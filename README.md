@@ -41,7 +41,7 @@ The admin role grants no read rights. Admins see questions and traces, never evi
 
 ![The evidence sheet on a phone.](evals/results/2026-10-08-redesign/phase-7/18-mobile-evidence-sheet.png)
 
-## The eval story: 72% to 95% without touching the scorer
+## The eval story: 72% to 98.3% without touching the scorer
 
 The system is measured against a locked 120-question battery over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop questions. The scoring rules are harsh and were never loosened: a multi-hop answer must cite every gold document, permission and unanswerable questions must return `insufficient_evidence`, and retrieving any forbidden document is a fail regardless of the answer.
 
@@ -49,14 +49,18 @@ The system is measured against a locked 120-question battery over a 65-document 
 | --- | --- | --- |
 | Pre-repair baseline | 77/107 (72%) | 13 permission questions couldn't be scored |
 | Pass 1: honest measurement | 95/120 (79.2%) | all 120 scored, multi-hop collapsed to 0/10 |
-| Pass 2: answer-layer repair | **114/120 (95.0%)** | multi-hop 9/10, zero ACL leaks, zero forbidden retrievals |
+| Pass 2: answer-layer repair | 114/120 (95.0%) | multi-hop 9/10, zero ACL leaks, zero forbidden retrievals |
+| Pass 3: pointer-triggered coverage (2026-09-06) | **118/120 (98.3%)** | corpus-agnostic fixes only, unanswerable 10/10 |
+| Current chat model (2026-10-25) | **118/120 (98.3%)** | DeepSeek V4.1 Flash on the fixed build, zero leaks |
 
-Every gain came from the answer layer. Retrieval metrics and every scoring rule stayed locked the whole time. The full campaign write-ups live in [`evals/`](evals/):
+Full runs on this battery vary by a few questions (115 to 118 since September, always with zero leaks), so each report states the run it measured. Every gain through September came from the answer layer, with retrieval locked. Every scoring rule stayed locked the whole time. The full campaign write-ups live in [`evals/`](evals/):
 
 - [From 72% to 95%: repairing a grounded RAG agent without touching the scorer](evals/system-evals/2026-08-31-northwind-grounding-repair.md)
+- [Pointer-triggered coverage: 116 to 118 without fitting the corpus](evals/system-evals/2026-09-06-northwind-pointer-coverage.md)
+- [DeepSeek V4.1 Flash against GLM 5.3 Flash](evals/model-evals/2026-10-25-workers-ai-chat-models.md)
 - [Chat model bake-off: GLM 5.3 Flash confirmed across seven candidates](evals/model-evals/2026-08-31-chat-model-bakeoff.md)
 
-Frozen result snapshots back both reports in [`evals/results/`](evals/results/).
+Frozen result snapshots back every report in [`evals/results/`](evals/results/).
 
 ![The admin Evals page for the locked Northwind campaign.](evals/results/2026-10-08-redesign/phase-7/14-evals-light.png)
 
