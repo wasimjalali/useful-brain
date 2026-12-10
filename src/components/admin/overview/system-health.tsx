@@ -1,3 +1,4 @@
+import { Item, ItemGroup } from "@/components/ui/item";
 import { StatusDot } from "@/ui/status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 
@@ -5,6 +6,7 @@ import { SectionHeader } from "./section-header";
 import { Tip } from "@/ui/tip";
 
 const DOT = { ok: "success", warning: "warning", error: "danger" } as const;
+const ROW = "h-10 flex-nowrap gap-2.5 rounded-none border-0 border-b border-border p-0 text-[length:inherit]";
 const TEXT = { ok: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
 
 export function SystemHealth({ rows }: { rows: SystemRowView[] }) {
@@ -15,17 +17,17 @@ export function SystemHealth({ rows }: { rows: SystemRowView[] }) {
         right={warnings ? <span className="text-warning-text">{`${warnings} ${warnings === 1 ? "warning" : "warnings"}`}</span> : null}
         title="System"
       />
-      <ul className="m-0 list-none p-0">
+      <ItemGroup className="gap-0">
         {rows.map((r) => (
-          <li className="flex h-10 items-center gap-2.5 border-b border-border" key={r.id}>
+          <Item className={ROW} key={r.id} role="listitem">
             <StatusDot tone={DOT[r.status]} />
             <span className="flex-1 text-[13px] text-foreground">{r.name}</span>
             <span className={`text-xs leading-4 ${TEXT[r.status]}`}>
               <Detail row={r} />
             </span>
-          </li>
+          </Item>
         ))}
-      </ul>
+      </ItemGroup>
     </section>
   );
 }

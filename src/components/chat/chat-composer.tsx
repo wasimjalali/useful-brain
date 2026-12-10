@@ -1,14 +1,23 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 
+import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ArrowUpIcon, SquareIcon } from "@/components/icons";
+import { InputGroupAddon } from "@/components/ui/input-group";
+import { cn } from "@/lib/utils";
+
+import { QUESTION_MAX_LENGTH, withoutControls } from "./question-text";
 
 const LINE_HEIGHT = 24;
 const MAX_HEIGHT = 192;
+/** The count shows from here, so the limit doesn't arrive as a surprise. */
+const COUNT_FROM = 1800;
 
 type ChatComposerProps = {
   disabled?: boolean;
+  /** The field, for a caller that moves focus into it (after a send or a picked suggestion). */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
   onSend: () => void;
   onStop?: () => void;
@@ -18,12 +27,16 @@ type ChatComposerProps = {
   value: string;
 };
 
+const count = (n: number) => n.toLocaleString("en-US");
+const CUT_NOTE = `Your paste was cut to fit ${count(QUESTION_MAX_LENGTH)} characters.`;
+
 /**
- * A 52px pill that grows into a 22px-radius box when the text wraps. The
- * button is Send (36px circle), and Stop while an answer is running.
+ * A 52px pill that grows into a 22px-radius box when the text wraps. AI Elements' prompt input gives the keys and the
+ * one button, which is Send (36px circle), and Stop while an answer is running.
  */
 export function ChatComposer({
   disabled = false,
+  fieldRef,
   onChange,
   onSend,
   onStop,
@@ -33,94 +46,183 @@ export function ChatComposer({
   value,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [height, setHeight] = useState(LINE_HEIGHT);
-  const expanded = height > LINE_HEIGHT + 4;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [wraps, setWraps] = useState(false);
+  const [atMax, setAtMax] = useState(false);
+  const [pasteCut, setPasteCut] = useState(false);
+
   const hasText = value.trim().length > 0;
+  const stopMode = pending && onStop !== undefined;
+  const canSend = hasText && !disabled && !pending;
+  const buttonDisabled = stopMode ? stopping : !canSend;
+  const showCount = value.length >= COUNT_FROM;
+  const showCutNote = pasteCut && value.length >= QUESTION_MAX_LENGTH;
+  const expanded = wraps || showCount;
+
+  // Read by measure(), which also runs from the resize observer, outside a render.
+  const expandedRef = useRef(expanded);
+  useLayoutEffect(() => {
+    expandedRef.current = expanded;
+  }, [expanded]);
+
+  /**
+   * Sizes the field to its text, up to 192px, and picks pill or box. The box puts Send below the text instead of
+   * beside it, so its field is wider by Send's width. The choice is always made at the pill's width, so switching
+   * layout never changes it: the composer can't flip between the two at the wrap point.
+   */
+  const measure = useCallback(() => {
+    const area = textareaRef.current;
+    const button = buttonRef.current;
+    if (!area || !button) {
+      return;
+    }
+    area.style.height = "0px";
+    let pillHeight: number | null = null;
+    if (expandedRef.current) {
+      area.style.width = `${area.offsetWidth - button.offsetWidth}px`;
+      pillHeight = area.scrollHeight;
+      area.style.width = "";
+    }
+    const next = Math.min(Math.max(area.scrollHeight, LINE_HEIGHT), MAX_HEIGHT);
+    area.style.height = `${next}px`;
+    setWraps((pillHeight ?? area.scrollHeight) > LINE_HEIGHT + 4);
+    setAtMax(next >= MAX_HEIGHT);
+  }, []);
 
   useLayoutEffect(() => {
-    const field = textareaRef.current;
-    if (!field) {
+    measure();
+  }, [measure, value, expanded]);
+
+  // The field's width changes with the window, the rail, the evidence panel and the pill-to-box switch.
+  useEffect(() => {
+    const area = textareaRef.current;
+    if (!area) {
       return;
     }
-    field.style.height = "0px";
-    const next = Math.min(Math.max(field.scrollHeight, LINE_HEIGHT), MAX_HEIGHT);
-    field.style.height = `${next}px`;
-    setHeight(next);
-  }, [value]);
+    let width = area.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (area.offsetWidth !== width) {
+        width = area.offsetWidth;
+        measure();
+      }
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [measure]);
 
-  function submit() {
-    if (disabled || pending || !hasText) {
+  // A focused button that turns disabled (Stop pressed, or the answer ending with the field empty) would drop focus
+  // to the page. Move it into the field instead. A layout effect runs before the browser blurs the button.
+  useLayoutEffect(() => {
+    if (buttonDisabled && document.activeElement === buttonRef.current) {
+      textareaRef.current?.focus();
+    }
+  }, [buttonDisabled]);
+
+  function change(next: string) {
+    if (next.length < QUESTION_MAX_LENGTH) {
+      setPasteCut(false);
+    }
+    onChange(next);
+  }
+
+  // Control characters become spaces (Brain refuses them), and a paste past the limit is cut and says so. A clean
+  // paste that fits is left to the browser, which keeps it undoable.
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const area = event.currentTarget;
+    const pasted = event.clipboardData.getData("text/plain");
+    const clean = withoutControls(pasted);
+    const room = QUESTION_MAX_LENGTH - (area.value.length - (area.selectionEnd - area.selectionStart));
+    const cut = clean.length > room;
+    setPasteCut(cut);
+    if (!cut && clean === pasted) {
       return;
     }
-    onSend();
+    event.preventDefault();
+    // Don't split a surrogate pair at the cut.
+    const end = cut && /[\uD800-\uDBFF]/.test(clean.charAt(room - 1)) ? room - 1 : room;
+    area.setRangeText(clean.slice(0, Math.max(end, 0)), area.selectionStart, area.selectionEnd, "end");
+    onChange(area.value);
   }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  }
-
-  const stopMode = pending && onStop;
 
   return (
-    <form
-      className={`flex w-full bg-fill-picked shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)] ${
+    <PromptInput
+      groupClassName={cn(
+        "h-auto border-0 bg-fill-picked text-foreground shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)] has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)]",
         expanded
-          ? "flex-col rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
-          : "min-h-[52px] items-center rounded-full pl-5 pr-2"
-      }`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
+          ? "flex-col items-stretch rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
+          : "min-h-[52px] items-center rounded-full pl-5 pr-2",
+      )}
+      onSubmit={() => {
+        if (canSend) {
+          onSend();
+        }
       }}
     >
       <label className="sr-only" htmlFor="chat-question">
         Question
       </label>
-      <textarea
-        className={`w-full min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-none disabled:text-muted-foreground ${
-          height >= MAX_HEIGHT ? "overflow-y-auto" : "overflow-hidden"
-        }`}
+      <PromptInputTextarea
+        className={cn(
+          "block min-h-0 w-full min-w-0 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-foreground outline-none field-sizing-fixed placeholder:text-muted-foreground focus:outline-none disabled:text-muted-foreground disabled:opacity-100",
+          // In the pill the field takes the width beside Send. In the box (a column) a flex-1 basis would override
+          // the measured height and hold the field at one line, so it keeps its own height there.
+          expanded ? "flex-none" : "flex-1",
+          atMax ? "overflow-y-auto" : "overflow-hidden",
+        )}
         data-composer="true"
         disabled={disabled}
         id="chat-question"
-        maxLength={2000}
-        name="question"
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={handleKeyDown}
+        maxLength={QUESTION_MAX_LENGTH}
+        onChange={(event) => change(event.target.value)}
+        onPaste={handlePaste}
         placeholder={placeholder}
-        ref={textareaRef}
+        ref={(node) => {
+          textareaRef.current = node;
+          if (fieldRef) {
+            fieldRef.current = node;
+          }
+        }}
         rows={1}
         value={value}
       />
-      <div className={expanded ? "flex justify-end pt-1.5" : "flex shrink-0"}>
-        {stopMode ? (
-          <button
-            aria-label="Stop"
-            className="ub-ring grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-[120ms] hover:opacity-[0.86] disabled:opacity-60"
-            disabled={stopping}
-            onClick={onStop}
-            type="button"
-          >
-            <SquareIcon className="size-3.5" />
-          </button>
-        ) : (
-          <button
-            aria-label="Send"
-            className={`ub-ring grid size-9 place-items-center rounded-full transition-colors duration-[120ms] ${
-              hasText && !disabled && !pending
-                ? "bg-primary text-primary-foreground hover:opacity-[0.86]"
-                : "cursor-not-allowed bg-fill text-faint"
-            }`}
-            disabled={disabled || pending || !hasText}
-            type="submit"
-          >
-            <ArrowUpIcon className="size-4" />
-          </button>
+      <InputGroupAddon
+        align={expanded ? "block-end" : "inline-end"}
+        className={cn(
+          "cursor-auto gap-0 p-0 has-[>button]:mr-0",
+          expanded ? "w-full justify-end pt-1.5" : "shrink-0",
         )}
-      </div>
-    </form>
+      >
+        {showCount ? (
+          <span className="mr-auto self-center text-xs leading-4 font-normal text-muted-foreground">
+            {showCutNote ? (
+              <span aria-hidden="true">{CUT_NOTE}</span>
+            ) : (
+              `${count(value.length)} of ${count(QUESTION_MAX_LENGTH)}`
+            )}
+          </span>
+        ) : null}
+        {/* Always on the page, so a screen reader hears the note when it's filled in. */}
+        <span className="sr-only" role="status">
+          {showCutNote ? CUT_NOTE : ""}
+        </span>
+        <PromptInputSubmit
+          aria-label={stopMode ? "Stop" : "Send"}
+          className={cn(
+            "ub-ring grid size-9 place-items-center gap-0 rounded-full p-0 duration-[120ms] disabled:opacity-100",
+            stopMode
+              ? "bg-primary text-primary-foreground transition-opacity hover:bg-primary hover:opacity-[0.86] disabled:opacity-60"
+              : canSend
+                ? "bg-primary text-primary-foreground transition-colors hover:bg-primary hover:opacity-[0.86]"
+                : "cursor-not-allowed bg-fill text-faint transition-colors hover:bg-fill disabled:pointer-events-auto",
+          )}
+          disabled={buttonDisabled}
+          onStop={onStop}
+          ref={buttonRef}
+          status={stopMode ? "streaming" : "ready"}
+        >
+          {stopMode ? <SquareIcon className="size-3.5" /> : <ArrowUpIcon className="size-4" />}
+        </PromptInputSubmit>
+      </InputGroupAddon>
+    </PromptInput>
   );
 }

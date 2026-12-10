@@ -2,11 +2,13 @@
 
 import { CheckIcon, FileTextIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChips } from "@/ui/filter-chip";
 import { SearchField } from "@/ui/field";
 import { Skeleton } from "@/ui/skeleton";
 import {
+  PlainTableCell,
   Table,
+  TableBody,
   TableCell,
   TableHead,
   TableHeaderRow,
@@ -57,20 +59,15 @@ export function LibraryBody({
         value={query}
         width={340}
       />
-      <div className="flex flex-wrap gap-2">
-        {chips
+      <FilterChips
+        gap={2}
+        label="Filter by department"
+        onChange={onDepartmentChange}
+        options={chips
           .filter((chip) => chip.count > 0 || chip.label === department)
-          .map((chip) => (
-            <FilterChip
-              count={chip.count}
-              key={chip.label}
-              onClick={() => onDepartmentChange(chip.label)}
-              pressed={chip.label === department}
-            >
-              {chip.label}
-            </FilterChip>
-          ))}
-      </div>
+          .map((chip) => ({ value: chip.label, label: chip.label, count: chip.count }))}
+        value={department}
+      />
       {empty ? (
         <div className="flex flex-col items-start gap-1 py-10">
           <p className="text-[15px] font-medium text-foreground">
@@ -124,32 +121,36 @@ export function LibraryBody({
             </TableHead>
           </TableHeaderRow>
           {loading ? (
-            <div aria-busy="true">
-              <span className="sr-only">Loading documents</span>
+            <TableBody aria-busy="true">
               {SKELETON_WIDTHS.map((width, index) => (
-                <div className="ub-tr" data-skeleton-row key={index}>
-                  <Skeleton height={10} width={width} />
-                </div>
+                <TableRow data-skeleton-row key={index}>
+                  <PlainTableCell colSpan={4}>
+                    {index === 0 ? <span className="sr-only">Loading documents</span> : null}
+                    <Skeleton height={10} width={width} />
+                  </PlainTableCell>
+                </TableRow>
               ))}
-            </div>
+            </TableBody>
           ) : (
-            rows.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell>
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
-                    <span className="truncate text-[14px] font-medium">{row.title}</span>
-                  </span>
-                </TableCell>
-                <TableCell>{row.department}</TableCell>
-                <TableCell>{row.readers}</TableCell>
-                <TableRowActions>
-                  <Button onClick={() => onAsk(row.id)} size={32} variant="secondary">
-                    Ask about this
-                  </Button>
-                </TableRowActions>
-              </TableRow>
-            ))
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
+                      <span className="truncate text-[14px] font-medium">{row.title}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell>{row.department}</TableCell>
+                  <TableCell>{row.readers}</TableCell>
+                  <TableRowActions>
+                    <Button onClick={() => onAsk(row.id)} size={32} variant="secondary">
+                      Ask about this
+                    </Button>
+                  </TableRowActions>
+                </TableRow>
+              ))}
+            </TableBody>
           )}
         </Table>
       )}

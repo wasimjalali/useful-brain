@@ -8,18 +8,17 @@ import {
   NoEvidence,
   RestrictedNote,
   SourcesRow,
-  SourcesSummary,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
 import { paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
 import type { ChatTurnState } from "./turn-model";
+import { Message, MessageContent } from "@/components/ui/message";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
   /** Documents the asker can read, for "Searched N documents". */
   documentsSearched: number;
-  mobile: boolean;
   now: number;
   approvalBusy: boolean;
   /** Short failure text for the last action on this turn (feedback, request, approval). */
@@ -30,18 +29,29 @@ export type AssistantTurnProps = {
   onCopy: () => void;
   onFeedback: (value: FeedbackValue | null) => void;
   onRequestDocument: () => void;
-  onOpenEvidence: () => void;
   onApprove: () => void;
   onDeny: () => void;
   onOpenTicket: (ticketId: string) => void;
   onSignIn: () => void;
+  className?: string;
 };
 
-/** The assistant side of one turn. The working state is the status line in the workspace. */
-export function AssistantTurn({
+/** The assistant side of one turn, as its message. The working state is the status line in the workspace. */
+export function AssistantTurn({ className, ...props }: AssistantTurnProps) {
+  const failed = !props.turn.answer;
+  const refused = props.turn.answer?.structuredAnswer.answerType === "insufficient_evidence";
+  return (
+    <Message className={className}>
+      <MessageContent className={failed || refused ? "gap-3" : "gap-4"}>
+        <AssistantBody {...props} />
+      </MessageContent>
+    </Message>
+  );
+}
+
+function AssistantBody({
   turn,
   documentsSearched,
-  mobile,
   now,
   approvalBusy,
   actionError,
@@ -50,12 +60,11 @@ export function AssistantTurn({
   onCopy,
   onFeedback,
   onRequestDocument,
-  onOpenEvidence,
   onApprove,
   onDeny,
   onOpenTicket,
   onSignIn,
-}: AssistantTurnProps) {
+}: Omit<AssistantTurnProps, "className">) {
   const answer = turn.answer;
   if (!answer) {
     return (
@@ -73,7 +82,7 @@ export function AssistantTurn({
   if (answer.structuredAnswer.answerType === "insufficient_evidence") {
     const diagnostic = turn.adminDiagnostic?.[0];
     return (
-      <div className="flex flex-col gap-3">
+      <>
         <NoEvidence
           documentsSearched={documentsSearched}
           latencyMs={turn.latencyMs ?? undefined}
@@ -84,14 +93,14 @@ export function AssistantTurn({
           <RestrictedNote readers={readersPhrase(diagnostic.readers)} title={diagnostic.title} />
         ) : null}
         {actionError ? <ActionError message={actionError} /> : null}
-      </div>
+      </>
     );
   }
 
   const sources = sourceRefs(answer);
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <AnswerText paragraphs={paragraphDisplayViews(answer)} />
       {card ? (
         <ApprovalCard
@@ -102,17 +111,7 @@ export function AssistantTurn({
           onOpenTicket={card.status === "done" ? () => onOpenTicket(card.ticketId) : undefined}
         />
       ) : null}
-      {sources.length > 0 ? (
-        mobile ? (
-          <SourcesSummary
-            onOpen={onOpenEvidence}
-            passages={turn.passagesRetrieved ?? answer.retrieval.results.length}
-            sources={sources}
-          />
-        ) : (
-          <SourcesRow sources={sources} />
-        )
-      ) : null}
+      {sources.length > 0 ? <SourcesRow sources={sources} /> : null}
       <AnswerActions
         feedback={turn.feedback ?? null}
         latencyMs={turn.latencyMs ?? undefined}
@@ -122,7 +121,7 @@ export function AssistantTurn({
         passages={turn.passagesRetrieved ?? undefined}
       />
       {actionError ? <ActionError message={actionError} /> : null}
-    </div>
+    </>
   );
 }
 

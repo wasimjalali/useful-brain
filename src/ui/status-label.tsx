@@ -1,28 +1,24 @@
 import type { ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
+
 export type StatusTone = "neutral" | "success" | "warning" | "danger";
 
-export function StatusLabel({
-  children,
-  tone,
-}: {
-  children: ReactNode;
-  tone: StatusTone;
-}) {
-  const toneClass =
-    tone === "success"
-      ? "border-success/25 bg-success-tint text-success"
-      : tone === "warning"
-        ? "border-warning-text/25 bg-warning-tint text-warning-text"
-        : tone === "danger"
-          ? "border-destructive/25 bg-destructive-tint text-destructive"
-          : "border-border bg-background text-foreground-3";
+const TONE = {
+  success: { variant: "status", className: "border-success/25 bg-success-tint text-success" },
+  warning: { variant: "warning", className: "border-warning-text/25 bg-warning-tint text-warning-text" },
+  danger: { variant: "destructive", className: "border-destructive/25 bg-destructive-tint text-destructive" },
+  neutral: { variant: "status", className: "border-border bg-background text-foreground-3" },
+} as const;
 
+/** A rounded status tag with a tinted edge, on the base Badge. */
+export function StatusLabel({ children, tone }: { children: ReactNode; tone: StatusTone }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs leading-4 font-medium ${toneClass}`}
+    <Badge
+      className={`h-auto w-auto justify-start gap-0 overflow-visible px-2.5 py-0.5 text-xs leading-4 font-medium ${TONE[tone].className}`}
+      variant={TONE[tone].variant}
     >
       {children}
-    </span>
+    </Badge>
   );
 }
