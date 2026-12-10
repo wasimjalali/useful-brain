@@ -21,13 +21,11 @@ import {
 // and on anything fixed, so this list only shrinks, by deliberate edits. Never add to it to make a check pass.
 // Recorded from the first CI run (2026-12-10). Where each comes from:
 // - label-content-name-mismatch: a source chip's label ("Source 1: <document>, <section>") doesn't contain its
-//   visible text (src/components/chat/answer/sources-row.tsx); on /open, the header's "Useful Brain, by Useful Build"
-//   link (src/components/open/open-landing.tsx).
+//   visible text (src/components/chat/answer/sources-row.tsx).
 // - color-contrast: a hovered filter chip's count, 4.03:1 light and 4.16:1 dark. /design-check forces the hover fill
 //   but not the count's step up (src/ui/filter-chip.tsx).
 const KNOWN_AXE: Record<string, AxeCounts> = {
   "design-check-light": { "color-contrast": 2, "label-content-name-mismatch": 4 },
-  "open-light": { "label-content-name-mismatch": 1 },
   "chat-answer-light": { "label-content-name-mismatch": 2 },
   "evidence-light": { "label-content-name-mismatch": 2 },
   "chat-answer-dark": { "label-content-name-mismatch": 2 },

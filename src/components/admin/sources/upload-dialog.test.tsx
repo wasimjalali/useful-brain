@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { UploadFileView } from "@/lib/contracts/admin-manage-view";
 
 import { UploadDialog } from "./upload-dialog";
+import { UploadFlow, type UploadActions } from "./upload-flow";
 
 const files: UploadFileView[] = [
   { id: "1", name: "holiday-calendar-2027.pdf", sizeLabel: "412 KB", stage: "ready" },
@@ -47,6 +48,25 @@ describe("UploadDialog", () => {
     expect(screen.getByText("Embedding")).toBeInTheDocument();
     expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 ready")).toBeInTheDocument();
+  });
+
+  it("puts each file on the base Attachment with its uploading, processing, error or done state", () => {
+    setup({
+      files: [
+        { id: "a", name: "a.md", sizeLabel: "1 KB", stage: "parsing", uploading: true },
+        { id: "b", name: "b.md", sizeLabel: "1 KB", stage: "chunking" },
+        { id: "c", name: "c.pdf", sizeLabel: "1 MB", stage: "failed", error: "No text layer" },
+        { id: "d", name: "d.md", sizeLabel: "1 KB", stage: "ready" },
+      ],
+    });
+    const rows = within(screen.getByRole("list", { name: "Files" })).getAllByRole("listitem");
+    const states = rows.map((row) => row.querySelector('[data-slot="attachment"]')?.getAttribute("data-state"));
+    expect(states).toEqual(["uploading", "processing", "error", "done"]);
+    expect(within(rows[0]).getByText("Uploading")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Chunking")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("No text layer")).toBeInTheDocument();
+    expect(within(rows[2]).getByRole("button", { name: "Remove c.pdf" })).toBeInTheDocument();
+    expect(within(rows[3]).getByText("Ready")).toBeInTheDocument();
   });
 
   it("keeps Add to draft disabled until every file is ready", () => {
@@ -118,5 +138,26 @@ describe("UploadDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(p.onCancel).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("UploadFlow", () => {
+  it("shows a file as uploading until its bytes reach the server, then as processing", async () => {
+    let land: () => void = () => undefined;
+    const actions: UploadActions = {
+      createUpload: vi.fn(async () => ({ ok: true as const, data: { batchId: "b1", files: [{ id: "f0", name: "a.md" }] } })),
+      putFile: vi.fn(() => new Promise<{ ok: true }>((resolve) => (land = () => resolve({ ok: true })))),
+      uploadStatus: vi.fn(),
+    };
+    render(<UploadFlow actions={actions} onAdded={vi.fn()} onClose={vi.fn()} peopleCount={148} />);
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Choose files"), { target: { files: [file("a.md", 10)] } });
+    });
+    const row = () => document.querySelector('[data-slot="attachment"]');
+    expect(row()).toHaveAttribute("data-state", "uploading");
+    expect(screen.getByText("Uploading")).toBeInTheDocument();
+    await act(async () => land());
+    expect(row()).toHaveAttribute("data-state", "processing");
+    expect(screen.getByText("Parsing")).toBeInTheDocument();
   });
 });

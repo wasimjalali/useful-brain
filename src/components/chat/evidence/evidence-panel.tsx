@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, XIcon } from "@/components/icons";
-import { IconButton } from "@/ui/button";
-import { Segmented } from "@/ui/segmented";
+import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { SegmentedTabsList } from "@/ui/segmented";
 import { PassageSkeleton } from "@/ui/skeleton";
 import type {
   CitedPassageView,
@@ -17,6 +19,7 @@ import { CitationChip } from "@/ui/citation-chip";
 
 import { shortGenerationId } from "@/lib/labels";
 import { useCitationBinding } from "./citation-link";
+import { Inspector, InspectorActions, InspectorBody, InspectorClose, InspectorHeader, InspectorTitle } from "./inspector";
 import { useScrollWhenActive } from "./use-scroll-when-active";
 import { Tip } from "@/ui/tip";
 
@@ -80,17 +83,18 @@ function CopyChunkButton({ value }: { value: string }) {
       setState("failed");
     }
   }
+  // The base ghost Button, shrunk to the glyph (and its word while it shows), with a 32px hit area around it.
   return (
-    <button
+    <Button
       aria-label="Copy chunk ID"
-      className="ub-ring relative inline-flex items-center gap-1 rounded-xs p-0.5 text-muted-foreground transition-colors duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
+      className="relative h-auto gap-1 rounded-xs p-0.5 font-normal text-muted-foreground duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
       onClick={copy}
-      type="button"
+      variant="ghost"
     >
       {state === "copied" ? <span className="text-[11px]">Copied</span> : null}
       {state === "failed" ? <span className="text-[11px]">Copy failed</span> : null}
       {state === "copied" ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-    </button>
+    </Button>
   );
 }
 
@@ -103,8 +107,7 @@ function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
       return false;
     }
   });
-  function toggle() {
-    const next = !open;
+  function change(next: boolean) {
     setOpen(next);
     try {
       window.localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
@@ -118,48 +121,41 @@ function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
     ["Rerank", passage.rerankScore],
   ] as const;
   return (
-    <div className="ml-[26px] rounded-lg bg-fill">
-      <button
-        aria-expanded={open}
-        className="ub-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs leading-4 text-foreground-3"
-        onClick={toggle}
-        type="button"
-      >
+    <Collapsible className="ml-[26px] rounded-lg bg-fill" onOpenChange={change} open={open}>
+      <CollapsibleTrigger className="ub-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs leading-4 text-foreground-3">
         Retrieval details
         <ChevronRightIcon
           aria-hidden="true"
           className={`size-3.5 transition-transform duration-[160ms] ${open ? "rotate-90" : ""}`}
         />
-      </button>
-      {open ? (
-        <div className="flex flex-col gap-2 px-2.5 pb-2.5">
-          <div className="grid grid-cols-3 rounded-md bg-card shadow-[0_0_0_1px_var(--app-edge)]">
-            {scores.map(([label, value]) => (
-              <div className="flex flex-col gap-px border-l border-border px-[9px] py-[7px] first:border-l-0" key={label}>
-                <span className="text-[10.5px] text-muted-foreground">{label}</span>
-                <span className="font-mono text-[13px] tabular-nums text-foreground">{score(value)}</span>
-              </div>
-            ))}
-          </div>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
-            <dt>Chunk</dt>
-            <Tip text={passage.chunkId}>
-              <dd className="m-0 truncate font-mono text-foreground-3">{passage.chunkId}</dd>
-            </Tip>
-            <CopyChunkButton value={passage.chunkId} />
-            {passage.generation ? (
-              <>
-                <dt>Generation</dt>
-                <Tip text={passage.generation}>
-                  <dd className="m-0 truncate font-mono text-foreground-3">{shortGenerationId(passage.generation)}</dd>
-                </Tip>
-                <span />
-              </>
-            ) : null}
-          </dl>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-2 px-2.5 pb-2.5">
+        <div className="grid grid-cols-3 rounded-md bg-card shadow-[0_0_0_1px_var(--app-edge)]">
+          {scores.map(([label, value]) => (
+            <div className="flex flex-col gap-px border-l border-border px-[9px] py-[7px] first:border-l-0" key={label}>
+              <span className="text-[10.5px] text-muted-foreground">{label}</span>
+              <span className="font-mono text-[13px] tabular-nums text-foreground">{score(value)}</span>
+            </div>
+          ))}
         </div>
-      ) : null}
-    </div>
+        <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+          <dt>Chunk</dt>
+          <Tip text={passage.chunkId}>
+            <dd className="m-0 truncate font-mono text-foreground-3">{passage.chunkId}</dd>
+          </Tip>
+          <CopyChunkButton value={passage.chunkId} />
+          {passage.generation ? (
+            <>
+              <dt>Generation</dt>
+              <Tip text={passage.generation}>
+                <dd className="m-0 truncate font-mono text-foreground-3">{shortGenerationId(passage.generation)}</dd>
+              </Tip>
+              <span />
+            </>
+          ) : null}
+        </dl>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -241,63 +237,58 @@ export function EvidencePanel({
   onOpenDocument: (n: number) => void;
 }) {
   return (
-    <aside
-      aria-label="Evidence"
-      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-card"
-    >
-      <div className="flex h-[52px] shrink-0 items-center justify-between pl-5 pr-3">
-        <h2 className="m-0 text-base leading-5 font-semibold text-foreground">Evidence</h2>
-        <IconButton aria-label="Close evidence" onClick={onClose}>
-          <XIcon className="size-4" />
-        </IconButton>
-      </div>
-      <div className="px-5 pb-2">
-        <Segmented
-          label="Evidence view"
-          mode="tablist"
-          onChange={(value) => onTabChange(value as EvidenceTab)}
-          options={[
-            { value: "cited", label: "Cited", count: cited.length },
-            { value: "retrieved", label: "Retrieved", count: retrieved.length },
-          ]}
-          value={tab}
-        />
-      </div>
-      <div
-        aria-label={tab === "cited" ? "Cited passages" : "Retrieved passages"}
-        className="min-h-0 flex-1 overflow-y-auto"
-        role="tabpanel"
-      >
-        {tab === "cited" ? (
-          loading ? (
-            <div className="flex flex-col gap-6 px-5 py-4">
-              <PassageSkeleton />
-              <PassageSkeleton />
-            </div>
-          ) : (
-            cited.map((passage, index) => (
-              <div className={index > 0 ? "mx-5 border-t border-border" : undefined} key={passage.n}>
-                <div className={index > 0 ? "-mx-5" : undefined}>
-                  <CitedRow isAdmin={isAdmin} onOpenDocument={onOpenDocument} passage={passage} />
+    <Inspector label="Evidence">
+      <InspectorHeader>
+        <InspectorTitle>Evidence</InspectorTitle>
+        <InspectorActions>
+          <InspectorClose label="Close evidence" onClick={onClose} />
+        </InspectorActions>
+      </InspectorHeader>
+      <Tabs className="min-h-0 flex-1 gap-0" onValueChange={(value) => onTabChange(value as EvidenceTab)} value={tab}>
+        <div className="px-5 pb-2">
+          <SegmentedTabsList
+            label="Evidence view"
+            options={[
+              { value: "cited", label: "Cited", count: cited.length },
+              { value: "retrieved", label: "Retrieved", count: retrieved.length },
+            ]}
+          />
+        </div>
+        <TabsContent asChild value="cited">
+          <InspectorBody>
+            {loading ? (
+              <div className="flex flex-col gap-6 px-5 py-4">
+                <PassageSkeleton />
+                <PassageSkeleton />
+              </div>
+            ) : (
+              cited.map((passage, index) => (
+                <div className={index > 0 ? "mx-5 border-t border-border" : undefined} key={passage.n}>
+                  <div className={index > 0 ? "-mx-5" : undefined}>
+                    <CitedRow isAdmin={isAdmin} onOpenDocument={onOpenDocument} passage={passage} />
+                  </div>
                 </div>
-              </div>
-            ))
-          )
-        ) : (
-          <div className="py-2">
-            {retrieved.map((row) => (
-              <RetrievedRow isAdmin={isAdmin} key={row.chunkId} row={row} />
-            ))}
-            {isAdmin && generation ? (
-              <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-muted-foreground">
-                Rerank score · floor {rerankFloor ?? "n/a"} · <Tip text={generation}>
-                  <span>{shortGenerationId(generation)}</span>
-                </Tip>
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
-    </aside>
+              ))
+            )}
+          </InspectorBody>
+        </TabsContent>
+        <TabsContent asChild value="retrieved">
+          <InspectorBody>
+            <div className="py-2">
+              {retrieved.map((row) => (
+                <RetrievedRow isAdmin={isAdmin} key={row.chunkId} row={row} />
+              ))}
+              {isAdmin && generation ? (
+                <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-muted-foreground">
+                  Rerank score · floor {rerankFloor ?? "n/a"} · <Tip text={generation}>
+                    <span>{shortGenerationId(generation)}</span>
+                  </Tip>
+                </div>
+              ) : null}
+            </div>
+          </InspectorBody>
+        </TabsContent>
+      </Tabs>
+    </Inspector>
   );
 }

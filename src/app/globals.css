@@ -170,6 +170,8 @@
     0 0 0 4px var(--foreground);
   --shadow-field-focus: 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)),
     0 0 0 4px var(--foreground);
+  /* A field raised off the page (sign-in and invite accept): the edge plus the float elevation. */
+  --shadow-field-raised: 0 0 0 1px var(--app-edge), var(--elevation-float);
   --shadow-invalid: 0 0 0 1px var(--destructive);
   --shadow-invalid-focus: 0 0 0 1px var(--destructive), 0 0 0 2px var(--app-ring-gap, var(--card)),
     0 0 0 4px var(--foreground);
@@ -504,50 +506,6 @@
   }
 }
 
-/* Evidence card + signature highlight */
-.evidence-card {
-  border: 1px solid var(--border);
-  border-radius: var(--app-radius-card);
-  background: var(--card);
-  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
-}
-.evidence-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--app-shadow-stage);
-}
-.evidence-card[data-active="true"] {
-  border-color: var(--primary);
-  background: var(--accent);
-}
-.evidence-card[data-flash="true"] {
-  border-color: var(--primary);
-  background: var(--accent);
-}
-
-.evidence-tab {
-  position: relative;
-  color: var(--foreground-3);
-}
-.evidence-tab::after {
-  content: "";
-  position: absolute;
-  right: 12px;
-  bottom: 0;
-  left: 12px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--primary);
-  transform: scaleX(0);
-  transition: transform 180ms var(--ease-out);
-}
-.evidence-tab[aria-selected="true"] {
-  color: var(--foreground);
-}
-.evidence-tab[aria-selected="true"]::after {
-  transform: scaleX(1);
-}
-
 .source-trigger {
   display: inline-flex;
   align-items: center;
@@ -621,13 +579,6 @@
   border-color: var(--border-strong);
   background: var(--fill);
   box-shadow: var(--app-shadow-stage);
-}
-
-.evidence-sentence {
-  border-radius: --theme(--radius-xs);
-  background: var(--accent);
-  color: var(--foreground);
-  padding: 1px 2px;
 }
 
 .first-run-panel {
@@ -853,22 +804,6 @@
   box-shadow: 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
 }
 
-.ub-iconbtn {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: --theme(--radius-lg);
-  color: var(--foreground-3);
-  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out),
-    transform var(--app-dur-tone) var(--ease-out);
-}
-.ub-iconbtn:not(:disabled):hover { background: var(--fill); color: var(--foreground); }
-.ub-iconbtn:not(:disabled):active { background: var(--fill-hover); color: var(--foreground); }
-.ub-iconbtn[aria-pressed="true"] { background: var(--fill); color: var(--foreground); }
-.ub-iconbtn:disabled { color: var(--faint); cursor: not-allowed; }
-
 .ub-cite {
   display: inline-flex;
   align-items: center;
@@ -934,7 +869,6 @@
 .field-input:focus-visible,
 .chip:focus-visible,
 .suggestion-button:focus-visible,
-.evidence-card:focus-visible,
 .cite:focus-visible,
 .nav-item:focus-visible {
   outline: 2px solid var(--foreground);

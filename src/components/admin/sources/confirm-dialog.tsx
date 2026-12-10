@@ -1,8 +1,23 @@
 "use client";
 
-import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
+import { appButton } from "@/ui/button";
+import { useFocusReturn, windowProps } from "@/ui/dialog";
 
+/**
+ * Asks before a step that changes what readers see, on the base AlertDialog: focus starts on Cancel, Escape cancels
+ * and a click outside does nothing. Confirm keeps the window open while `busy`; the caller closes it when the step ends.
+ */
 export function ConfirmDialog({
   title,
   body,
@@ -18,20 +33,44 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  useFocusReturn();
+  const look = windowProps(160, 440);
   return (
-    <Dialog ariaLabel={title} onClose={onCancel} top={160} width={440}>
-      <div className="flex flex-col gap-2 px-6 pt-5">
-        <h2 className="text-lg leading-6 font-semibold tracking-[-0.01em]">{title}</h2>
-        <p className="text-[13px] leading-5 text-foreground-3">{body}</p>
-      </div>
-      <div className="flex items-center justify-end gap-2 pt-5 pr-4 pb-4 pl-6">
-        <Button onClick={onCancel} size={36} variant="secondary">
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={onConfirm} size={36} variant="primary">
-          {confirmLabel}
-        </Button>
-      </div>
-    </Dialog>
+    <AlertDialog
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      open
+    >
+      <AlertDialogContent
+        aria-modal="true"
+        className={cn(look.className, "data-[size=default]:sm:max-w-[calc(100%-2rem)]")}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        style={look.style}
+      >
+        <AlertDialogHeader className="place-items-start gap-2 px-6 pt-5 text-left">
+          <AlertDialogTitle className="text-lg leading-6 font-semibold tracking-[-0.01em]">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="text-[13px] leading-5 text-wrap text-foreground-3 md:text-wrap">
+            {body}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="items-center justify-end gap-2 pt-5 pr-4 pb-4 pl-6">
+          <AlertDialogCancel className={appButton({ variant: "secondary", size: 36, icon: false })} variant="soft">
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className={appButton({ variant: "primary", size: 36, icon: false })}
+            disabled={busy}
+            onClick={(event) => {
+              // The action closes the window by default; it stays open until the step ends.
+              event.preventDefault();
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -35,7 +35,10 @@ describe("SearchDialog", () => {
     const input = screen.getByRole("combobox");
     expect(screen.getByRole("listbox")).toBeTruthy();
     expect(screen.getAllByRole("option").length).toBe(3);
-    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0].id);
+    // cmdk picks the first row; the input names the active row once the arrows move it.
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
     expect(screen.getByText("1 chat · 2 documents")).toBeTruthy();
     expect(screen.getAllByText("Parental")[0].tagName).toBe("SPAN");
     expect(screen.getAllByText("Parental")[0].style.fontWeight).toBe("600");

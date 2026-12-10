@@ -1,0 +1,129 @@
+"use client";
+
+// From AI Elements (github.com/vercel/ai-elements), packages/elements/src/artifact.tsx at ai-elements@1.9.1
+// (commit ca8be600bfd01b3131f9bf6134b51602a71f4374). Copyright 2023 Vercel, Inc. Apache-2.0: see LICENSE beside
+// this file. Restyled for ui-base per decision 0004: the app's icons, cn from @/lib/utils, ui-base's Button and
+// Tooltip, tokens only. Changes from upstream:
+// - Artifact and ArtifactTitle take `asChild`, so a caller can render its own landmark (`aside`) and heading (`h2`).
+// - ArtifactAction's `icon` is any icon component, not a lucide one.
+// - Artifact's `shadow-sm` is ui-base's `shadow-card` (ui-base has no `sm` shadow).
+
+import type { ComponentProps, ComponentType, HTMLAttributes } from "react";
+import { Slot } from "radix-ui";
+
+import { XIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+export type ArtifactProps = HTMLAttributes<HTMLDivElement> & { asChild?: boolean };
+
+export const Artifact = ({ className, asChild = false, ...props }: ArtifactProps) => {
+  const Comp = asChild ? Slot.Root : "div";
+  return (
+    <Comp
+      className={cn("flex flex-col overflow-hidden rounded-lg border bg-background shadow-card", className)}
+      {...props}
+    />
+  );
+};
+
+export type ArtifactHeaderProps = HTMLAttributes<HTMLDivElement>;
+
+export const ArtifactHeader = ({ className, ...props }: ArtifactHeaderProps) => (
+  <div
+    className={cn("flex items-center justify-between border-b bg-muted/50 px-4 py-3", className)}
+    {...props}
+  />
+);
+
+export type ArtifactCloseProps = ComponentProps<typeof Button>;
+
+export const ArtifactClose = ({
+  className,
+  children,
+  size = "sm",
+  variant = "ghost",
+  ...props
+}: ArtifactCloseProps) => (
+  <Button
+    className={cn("size-8 p-0 text-muted-foreground hover:text-foreground", className)}
+    size={size}
+    type="button"
+    variant={variant}
+    {...props}
+  >
+    {children ?? <XIcon className="size-4" />}
+    <span className="sr-only">Close</span>
+  </Button>
+);
+
+export type ArtifactTitleProps = HTMLAttributes<HTMLParagraphElement> & { asChild?: boolean };
+
+export const ArtifactTitle = ({ className, asChild = false, ...props }: ArtifactTitleProps) => {
+  const Comp = asChild ? Slot.Root : "p";
+  return <Comp className={cn("font-medium text-foreground text-sm", className)} {...props} />;
+};
+
+export type ArtifactDescriptionProps = HTMLAttributes<HTMLParagraphElement>;
+
+export const ArtifactDescription = ({ className, ...props }: ArtifactDescriptionProps) => (
+  <p className={cn("text-muted-foreground text-sm", className)} {...props} />
+);
+
+export type ArtifactActionsProps = HTMLAttributes<HTMLDivElement>;
+
+export const ArtifactActions = ({ className, ...props }: ArtifactActionsProps) => (
+  <div className={cn("flex items-center gap-1", className)} {...props} />
+);
+
+export type ArtifactActionProps = ComponentProps<typeof Button> & {
+  tooltip?: string;
+  label?: string;
+  icon?: ComponentType<{ className?: string }>;
+};
+
+export const ArtifactAction = ({
+  tooltip,
+  label,
+  icon: Icon,
+  children,
+  className,
+  size = "sm",
+  variant = "ghost",
+  ...props
+}: ArtifactActionProps) => {
+  const button = (
+    <Button
+      className={cn("size-8 p-0 text-muted-foreground hover:text-foreground", className)}
+      size={size}
+      type="button"
+      variant={variant}
+      {...props}
+    >
+      {Icon ? <Icon className="size-4" /> : children}
+      <span className="sr-only">{label || tooltip}</span>
+    </Button>
+  );
+
+  if (tooltip) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipContent>
+            <p>{tooltip}</p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return button;
+};
+
+export type ArtifactContentProps = HTMLAttributes<HTMLDivElement>;
+
+export const ArtifactContent = ({ className, ...props }: ArtifactContentProps) => (
+  <div className={cn("flex-1 overflow-auto p-4", className)} {...props} />
+);

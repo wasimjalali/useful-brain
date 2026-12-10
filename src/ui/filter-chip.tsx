@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import { CheckIcon } from "@/components/icons";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,46 @@ export function FilterChips<T extends string>({
         <ToggleGroupItem className={CHIP} key={option.value} value={option.value}>
           {option.label}
           <Count count={option.count} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/**
+ * A set of chips to pick any number from, on the base ToggleGroup (multiple): Tab enters the set once, arrows move
+ * between chips and Space or Enter presses one. A pressed chip shows a check. `onToggle` reports the chip that changed.
+ */
+export function FilterChipGroup({
+  label,
+  options,
+  value,
+  onToggle,
+  disabled = false,
+}: {
+  label: string;
+  options: readonly string[];
+  value: readonly string[];
+  onToggle: (option: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={label}
+      className="flex-wrap gap-1.5 overflow-visible rounded-none bg-transparent p-0 font-normal"
+      disabled={disabled}
+      onValueChange={(next) => {
+        const changed = options.find((option) => next.includes(option) !== value.includes(option));
+        if (changed !== undefined) onToggle(changed);
+      }}
+      type="multiple"
+      value={[...value]}
+    >
+      {options.map((option) => (
+        // The base item clears its hover fill; the chip keeps its own fills, hovered or not.
+        <ToggleGroupItem className={cn(CHIP, "py-0 hover:bg-fill data-[state=on]:hover:bg-primary")} key={option} value={option}>
+          {value.includes(option) ? <CheckIcon className="size-[13px]" strokeWidth={2} /> : null}
+          {option}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
