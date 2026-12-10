@@ -32,9 +32,18 @@ Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2
 
 Worker secrets come only from Environment secrets, through `wrangler deploy --secrets-file` (written to `$RUNNER_TEMP`, removed after). It's additive: a secret the Environment doesn't hold stays as it is on the Worker. Brain gets `SIGNUP_CODE`; Ingestion gets `VECTORIZE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` when the token is set. Cloudflare credentials are set per step, never for `npm ci`.
 
-**Concurrency:** one group per target (`deploy-preview`, `deploy-staging`, `deploy-demo`), with `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
+**Concurrency:** one group per target (`deploy-preview`, `deploy-staging`, `deploy-demo`), shared with `ops.yml`, with `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
 
 **Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above, the demo reviewer and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the web Worker's URL: `useful-brain-preview` on the account's `workers.dev` subdomain for the preview); then set `DEPLOY_ENABLED` to `true` and re-run the latest fleet push's Deploy run.
+
+## `ops.yml`
+
+Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the same structure: `gate` checks the inputs and the branch (staging and demo from `main`, preview from a `fleet/` branch) and sets `target` only when deploys are on; the job that names an Environment takes its name from `target`. Each run joins the target's deploy queue.
+
+| Job | Does |
+|---|---|
+| `rollback` | Rolls one Worker (web, Ingestion or Brain) on a target back to a version: the one given, or by default the version live before the current deployment, read from `wrangler deployments list`. Not wrangler's own default, which is the version uploaded before the latest and isn't the previous deployment after an earlier rollback. Then confirms it's live at 100% and checks `/api/health`. Runbook: `runbooks/rollback.md` |
+| `demo-data` | Demo only. Preflight, migrations, builds the corpus locally with no model and replaces the remote corpus in one transaction, checks it matches the build, then seeds the 148 people with a thrown-away random password. Runbook: `runbooks/demo.md` |
 
 ## `pr-gates.yml`
 
