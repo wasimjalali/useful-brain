@@ -1,0 +1,260 @@
+# CI for Useful Brain, built from the Useful-Build web-app template (2026-12-10). Mechanics: docs/ci.md.
+# No Actions cache anywhere, every action pinned to a commit SHA, no persisted git credentials, one roll-up
+# check (`ci`) and a `pr-gates` check for the commit trailer, scratch files and changed checks.
+# Action pins: checkout v7.0.1, setup-node v7.1.0 (the template's pins). Bump a pin by its SHA, with the tag in
+# the comment.
+# Runs on every pull request, whatever its base (main and fleet/** alike), and on pushes to main.
+# No e2e job yet: the repo has no Playwright specs. Adding them is a ROADMAP theme (Playwright E2E); when it
+# lands, add an e2e job to `ci`'s needs and drop --no-e2e from the feature map check.
+# npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # A new push cancels the branch's old run. Runs on main always finish, so each merge keeps a record.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npx tsc --noEmit
+      - run: npm run typecheck:workers
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npm run lint
+
+  # Vitest in jsdom, then the Brain and Ingestion workerd suites.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npm test
+
+  # Next build plus the Wrangler dry runs for Brain and Ingestion (development and staging).
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npm run build
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain" --config workers/brain/wrangler.jsonc --env development
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion" --config workers/ingestion/wrangler.jsonc --env development
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-staging" --config workers/brain/wrangler.jsonc --env staging
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-staging" --config workers/ingestion/wrangler.jsonc --env staging
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - name: Dependency audit
+        # The npm registry audit endpoint intermittently answers 503, which
+        # fails the job after ~7 minutes of internal retries with a red main.
+        # Real vulnerabilities must still fail the build; only an audit
+        # endpoint outage degrades to a warning.
+        run: |
+          for attempt in 1 2 3; do
+            if npm audit --omit=dev --audit-level=high; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::warning::npm audit could not reach the registry audit endpoint (503). Skipped this run; rerun or audit locally with: npm audit --omit=dev --audit-level=high"
+              break
+            fi
+            sleep 30
+          done
+
+  # The Phase 0 Pi Worker spike keeps its own lockfile.
+  pi-spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run install:spike:pi
+      - run: npm run typecheck:spike:pi
+      - run: npm run test:spike:pi
+
+  # The guides stay lean and the feature map stays true. Needs no install.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Agents read these whole, so each has a byte budget, set to its size at adoption. One grows only by a
+      # rules PR that raises its number; mechanics go to docs/ instead.
+      - name: Guides within their byte budgets
+        run: |
+          fail=0
+          for entry in AGENTS.md:9409 REVIEW.md:8005 VERIFY.md:4879; do
+            file=${entry%%:*} budget=${entry##*:}
+            size=$(wc -c < "$file" | tr -d ' ')
+            echo "$file: $size of $budget bytes"
+            [ "$size" -le "$budget" ] || { echo "::error::$file is $size bytes, over its $budget-byte budget. Move mechanics to docs/, or raise the budget in a rules PR."; fail=1; }
+          done
+          exit "$fail"
+      # --no-e2e until the first Playwright spec lands (see the header).
+      - name: Feature map
+        if: ${{ !cancelled() }}
+        run: node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e
+      - name: Script tests
+        if: ${{ !cancelled() }}
+        run: node --test scripts/check-feature-map-test.mjs
+
+  # The one check the ruleset requires for the code. always(): a failed, cancelled or skipped job
+  # makes ci red, never skipped (a skipped required check counts as passing).
+  ci:
+    needs: [typecheck, lint, unit, build, audit, pi-spike, docs]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null ||
+            { echo "::error::A job above didn't pass. A cancelled job means a newer run replaced this one."; exit 1; }
+
+  pr-gates:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Dependabot's commits carry no trailer. A PR's author login is set by GitHub, unlike a commit's.
+      - name: Every commit has a Verified trailer
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=""
+          commits=$(git log --no-merges --format=%H "$BASE..$HEAD")
+          for c in $commits; do
+            git log -1 --format=%B "$c" | git interpret-trailers --parse |
+              grep -qiE '^Verified:[[:space:]]*[^[:space:]]' ||
+              missing="$missing$(git log -1 --format='%h %s' "$c")"$'\n'
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Commits without a Verified: trailer:"; printf '%s' "$missing"; exit 1
+          fi
+      # Clean before review (AGENTS.md): a PR adds no file that only served the work on its branch. Refused: a
+      # backup, merge leftover, swap or Finder file, a macOS or Windows baseline, anything under verify/ or
+      # .claude/worktrees/, a log outside a fixtures/ folder, and outside docs/ a note (.md, .txt or no extension)
+      # whose name starts or ends with handoff or scratch(pad). --no-renames, so a renamed note counts as added.
+      # Exceptions: add the path to `allow` (an extended regex), with the reason in a comment above it.
+      - name: No scratch files
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          allow='^$'
+          refuse='\.(bak|orig|rej|tmp|swp|swo)$|~$|(^|/)\.DS_Store$|-(darwin|win32)\.png$|^verify/|^\.claude/worktrees/'
+          note='(^|/)(hand[-_]?off|scratch(pad)?)([-_][^/.]*)?(\.(md|txt))?$|[-_](hand[-_]?off|scratch(pad)?)(\.(md|txt))?$'
+          added=$(git -c core.quotepath=off diff --no-renames --name-only --diff-filter=A "$BASE...$HEAD")
+          shopt -s nocasematch
+          hits=""
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if [[ $f =~ $refuse ]] || { [[ $f =~ \.log$ ]] && [[ ! $f =~ (^|/)fixtures/ ]]; } ||
+              { [[ $f =~ $note ]] && [[ ! $f =~ ^docs/ ]]; }; then
+              [[ $f =~ $allow ]] || hits+="$f"$'\n'
+            fi
+          done <<< "$added"
+          [ -z "$hits" ] || { echo "::error::Remove what only served the work (AGENTS.md, clean before review):"; printf '%s' "$hits"; exit 1; }
+      # Edits to existing checks need a reason in the PR body. Match the paths to where this repo's
+      # checks live.
+      - name: Flag changes to existing checks
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          paths=(scripts .github .githooks ':(glob)workers/*/test/**' ':(glob)vitest.config.*'
+            ':(glob)workers/*/vitest.config.*' ':(glob)eslint.config.*' ':(glob)tsconfig*.json'
+            ':(glob)**/*.test.ts' ':(glob)**/*.test.tsx')
+          files=$(git -c core.quotepath=off diff --name-status --diff-filter=MDR "$BASE...$HEAD" -- "${paths[@]}")
+          [ -z "$files" ] && exit 0
+          { echo "### Changed existing checks"; echo '```'; echo "$files"; echo '```'
+            echo "Reviewer: the PR body must explain each one."; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::This PR changes existing checks. See the job summary."

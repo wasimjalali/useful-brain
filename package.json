@@ -33,6 +33,7 @@
     "types:workers": "wrangler types workers/brain/worker-configuration.d.ts -c workers/brain/wrangler.jsonc && wrangler types workers/ingestion/worker-configuration.d.ts -c workers/ingestion/wrangler.jsonc",
     "typecheck:workers": "npm run types:workers && tsc --noEmit -p workers/brain/tsconfig.json && tsc --noEmit -p workers/ingestion/tsconfig.json",
     "test:watch": "vitest",
+    "prepare": "git rev-parse --git-dir > /dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "install:spike:pi": "npm --prefix spikes/phase-0-pi-worker ci --legacy-peer-deps",
     "typecheck:spike:pi": "npm --prefix spikes/phase-0-pi-worker run typecheck",
     "test:spike:pi": "npm --prefix spikes/phase-0-pi-worker test",
