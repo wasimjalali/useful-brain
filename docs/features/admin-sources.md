@@ -12,9 +12,9 @@ Sources: upload into a draft
 
 Sources: draft checks and promote
   Selector: buttons "Promote draft" and "Discard"
-  Expected: the draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged.
+  Expected: the draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. In a draft a GitHub sync opened, every document from that repository must carry the readers the sync started with, or the draft fails with an ACL leak; uploads in the same draft and drafts with no sync aren't held to them. A sync that only removes files still counts as a change, so its draft doesn't fail as adding nothing.
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
-            workers/ingestion/test/draft-pipeline.test.ts, src/lib/store/generations.test.ts,
+            workers/ingestion/test/draft-pipeline.test.ts, workers/ingestion/test/connector-sync.test.ts, src/lib/store/generations.test.ts,
             src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts
 
 Sources: a synced GitHub draft

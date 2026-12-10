@@ -38,6 +38,7 @@ import {
   type VectorPort,
 } from "../../../src/lib/ingest/draft-index";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { MAX_UPLOAD_BYTES, uploadSourcePath } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
@@ -701,20 +702,18 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
       const summary = aggregateRecall(batches);
-      const added = await this.db()
-        .prepare(
-          `SELECT COUNT(*) AS n FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
-           WHERE b.generation_id = ? AND f.stage = 'ready'`,
-        )
-        .bind(generationId)
-        .first<{ n: number }>();
+      // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
+      const synced = await syncedSourceAclCheck(this.db(), generationId);
+      const changes = draft?.kind === "upload" ? await draftChanges(this.db(), draft) : null;
+      const aclLeaks = probe.leaks + summary.leaks + synced.aclMismatches;
       const decision = decideChecks({
         reconciled: reconciled.reconciled,
-        aclLeaks: probe.leaks + summary.leaks,
+        aclLeaks,
         parityErrors: probe.parityErrors,
         liveRecall: summary.liveRecall,
         retrievalAvailable: retrievalAvailable && !retrievalFailed,
-        documentsAdded: draft?.kind === "upload" ? (added?.n ?? 0) : null,
+        documentsAdded: changes?.added ?? null,
+        documentsRemoved: changes?.removed ?? null,
       });
       const { errorCode, status } = decision;
       await finishCheckRun(this.db(), generationId, {
@@ -724,7 +723,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         inventoryChecked: reconciled.inventoryChecked,
         orphanVectors: reconciled.orphanVectors,
         orphanVectorsInDraft: reconciled.orphanVectorsInDraft,
-        aclLeaks: probe.leaks + summary.leaks,
+        aclLeaks,
         liveRecall: summary.liveRecall,
         questionsRun: summary.questionsRun,
         errorCode,
