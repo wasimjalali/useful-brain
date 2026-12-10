@@ -249,7 +249,7 @@ export async function recordUploadedObject(
   const result = await db
     .prepare(
       `UPDATE upload_files SET r2_key = ?, updated_at = ?
-       WHERE id = ? AND stage = 'parsing'
+       WHERE id = ? AND stage = 'parsing' AND source_path IS NULL
          AND EXISTS (
            SELECT 1 FROM upload_batches b
            JOIN drafts d ON d.generation_id = b.generation_id

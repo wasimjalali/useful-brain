@@ -337,6 +337,17 @@ describe("a connector sync and its draft", () => {
   });
   const fileRows = async () => (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_files").first<{ n: number }>())?.n;
 
+  it("an upload PUT can't repoint a synced file's object", async () => {
+    const draft = await building();
+    const syncId = await connectorWithSync();
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+    const synced = { ...file(syncId, draft.generationId, 1), r2Key: "connectors/conn-gh-race/abc" };
+    expect(await insertSyncedFile(db(), synced)).toBe("parsing");
+    expect(await recordUploadedObject(db(), synced.fileId, "uploads/x/other")).toBe(false);
+    const row = await env.CORPUS_DB.prepare("SELECT r2_key FROM upload_files WHERE id = ?").bind(synced.fileId).first<{ r2_key: string }>();
+    expect(row?.r2_key).toBe("connectors/conn-gh-race/abc");
+  });
+
   it("a sync that loses the race to claimFinalize links nothing and writes no batch", async () => {
     const draft = await building();
     const syncId = await connectorWithSync();

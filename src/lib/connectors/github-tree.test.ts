@@ -6,6 +6,7 @@ import { seededRandom, type SeededRandom } from "../../test/seeded-random";
 import {
   canDeleteStale,
   isPermanentFileFailure,
+  planOpensDraft,
   planSync,
   staleRemovals,
   type CatalogEntry,
@@ -140,6 +141,29 @@ describe("GitHub sync budgets", () => {
     expect(result.tooLarge.map((file) => file.path)).toEqual(["a-long-name.md", "a.md"]);
     expect(result.fetch).toEqual([]);
   });
+
+  it("opens a draft for an oversized file only when its old version has the wrong ACL", () => {
+    const withCatalog = (catalog: CatalogEntry[]) =>
+      planSync({
+        tree: { tree: [blob("docs/big.md", { size: 401, sha: SHA_B })] },
+        pathPrefix: "",
+        sourceId: SOURCE,
+        snapshotAcl: ENGINEERING,
+        catalog,
+        limits,
+      });
+    const cases = [
+      withCatalog([]),
+      withCatalog([doc("docs/big.md", SHA_A)]),
+      withCatalog([doc("docs/big.md", SHA_A, ENGINEERING_AND_SUPPORT)]),
+    ];
+    for (const result of cases) {
+      expect(result.ok && result.tooLarge.map((file) => file.path)).toEqual(["docs/big.md"]);
+    }
+    expect(cases.map(planOpensDraft)).toEqual([false, false, true]);
+    expect(planOpensDraft(run([blob("a.md")]))).toBe(true);
+    expect(planOpensDraft(run([blob("a.md"), blob("b.md"), blob("c.md")]))).toBe(false);
+  });
 });
 
 describe("GitHub diff against the active catalog", () => {
@@ -210,10 +234,19 @@ describe("stale removal and permanent failures", () => {
 
   it("keeps a permanently failed file's previous version only when its ACL matches the snapshot", () => {
     const outcomes: FileOutcome[] = [
-      { path: "same-acl.md", status: "failed", code: "NO_TEXT" },
+      { path: "same-acl.md", status: "failed", code: "TEXT_TOO_LARGE" },
       { path: "old-acl.md", status: "failed", code: "FILE_TOO_LARGE" },
     ];
     expect(staleRemovals(result, outcomes).map((entry) => entry.path)).toEqual(["gone.md", "old-acl.md"]);
+  });
+
+  it.each(["EMPTY_FILE", "NO_TEXT"] as const)("removes the old version of a file emptied on GitHub (%s)", (code) => {
+    const outcomes: FileOutcome[] = [
+      { path: "same-acl.md", status: "failed", code },
+      { path: "old-acl.md", status: "ready" },
+    ];
+    expect(canDeleteStale(result, outcomes)).toBe(true);
+    expect(staleRemovals(result, outcomes).map((entry) => entry.path)).toEqual(["gone.md", "same-acl.md"]);
   });
 
   it("removes nothing while a file is unfinished or failed transiently", () => {
@@ -410,7 +443,13 @@ describe("GitHub sync properties", () => {
       const kept = new Set([
         ...result.unchanged.map((file) => file.path),
         ...outcomes.filter((outcome) => outcome.status === "ready").map((outcome) => outcome.path),
-        ...result.change.filter((changed) => changed.previousAclMatches).map((changed) => changed.file.path),
+        ...result.change
+          .filter((changed) => {
+            const outcome = outcomes.find((candidate) => candidate.path === changed.file.path);
+            const emptied = outcome?.status === "failed" && ["EMPTY_FILE", "NO_TEXT"].includes(outcome.code);
+            return changed.previousAclMatches && !emptied;
+          })
+          .map((changed) => changed.file.path),
       ]);
       for (const entry of removed) {
         expect(input.catalog).toContain(entry);

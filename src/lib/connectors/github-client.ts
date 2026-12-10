@@ -171,6 +171,8 @@ export class GithubClientError extends Error {
     readonly code: GithubClientErrorCode,
     readonly status: number | null,
     readonly retryAtMs: number | null = null,
+    /** The clock reading `retryAtMs` was measured from, so a wait isn't shortened by later drift. */
+    readonly atMs: number | null = null,
   ) {
     super(ERROR_MESSAGES[code]);
     this.name = "GithubClientError";
@@ -334,9 +336,10 @@ export class GithubClient {
 
   /** Classifies and drops the body: only the code, status and retry time leave. */
   private raise(status: number, headers: Headers, body: string, resource: GithubResource): never {
-    const verdict = classifyGithubResponse({ status, headers, body }, resource, this.now());
+    const now = this.now();
+    const verdict = classifyGithubResponse({ status, headers, body }, resource, now);
     if (verdict.kind === "rate_limited") {
-      throw new GithubClientError("RATE_LIMITED", status, verdict.retryAtMs);
+      throw new GithubClientError("RATE_LIMITED", status, verdict.retryAtMs, now);
     }
     if (verdict.kind === "rejected") {
       throw new GithubClientError(verdict.code, status);

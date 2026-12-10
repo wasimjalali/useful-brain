@@ -164,32 +164,43 @@ function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
 export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): Promise<void> {
   const corpus = requireCorpus(env);
   const requestId = crypto.randomUUID();
-  // Reap first, so a dead sync's draft is failed before its jobs would be republished.
-  if ((await reapExpiredSyncs(corpus, now)).length > 0) {
+  // A connector fault must not starve the upload upkeep below; the next run tries again.
+  try {
+    // Reap first, so a dead sync's draft is failed before its jobs would be republished.
+    if ((await reapExpiredSyncs(corpus, now)).length > 0) {
+      writeOperationalLog({
+        requestId,
+        operation: "connector-sync-reap",
+        status: "error",
+        durationMs: Date.now() - now,
+        errorCode: "TIMED_OUT",
+      });
+    }
+    if (env.INGEST_QUEUE) {
+      for (const syncId of await unpublishedSyncIds(corpus, now)) {
+        try {
+          await enqueueJob(env.INGEST_QUEUE, syncId);
+        } catch {
+          writeOperationalLog({
+            requestId,
+            operation: "connector-sync-enqueue",
+            status: "error",
+            durationMs: Date.now() - now,
+            errorCode: "ENQUEUE_FAILED",
+          });
+          continue;
+        }
+        await markSyncPublished(corpus, syncId, now);
+      }
+    }
+  } catch {
     writeOperationalLog({
       requestId,
-      operation: "connector-sync-reap",
+      operation: "connector-sync-maintenance",
       status: "error",
       durationMs: Date.now() - now,
-      errorCode: "TIMED_OUT",
+      errorCode: "INTERNAL",
     });
-  }
-  if (env.INGEST_QUEUE) {
-    for (const syncId of await unpublishedSyncIds(corpus, now)) {
-      try {
-        await enqueueJob(env.INGEST_QUEUE, syncId);
-      } catch {
-        writeOperationalLog({
-          requestId,
-          operation: "connector-sync-enqueue",
-          status: "error",
-          durationMs: Date.now() - now,
-          errorCode: "ENQUEUE_FAILED",
-        });
-        continue;
-      }
-      await markSyncPublished(corpus, syncId, now);
-    }
   }
   if (env.INGEST_QUEUE) {
     const open = await getOpenDraft(corpus);

@@ -296,6 +296,46 @@ export async function finishSync(
 }
 
 /**
+ * Ends a running sync whose files all failed permanently and that removes nothing,
+ * as `no_changes`, and discards its draft, in one batch. Finalizing that draft would
+ * only fail `NOTHING_ADDED` and hold `DRAFT_BUSY` until an admin discards it. Applies
+ * only while the draft holds nothing but the sync's own batch: an upload that joined
+ * the draft keeps it, and the caller finalizes as usual. True when this sync is now
+ * `no_changes` on this draft, so a re-run after a lost answer also returns true.
+ */
+export async function endSyncNothingChanged(
+  db: SqlExecutor,
+  input: { syncId: string; generationId: string; now?: number },
+): Promise<boolean> {
+  const now = input.now ?? Date.now();
+  const { syncId, generationId } = input;
+  const discarded = `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'failed' AND error_code = 'DISCARDED')`;
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE corpus_generations SET state = 'failed', error_code = 'DISCARDED', updated_at = ?
+         WHERE id = ? AND ${DRAFT_BUILDING} AND ${SYNC_RUNNING_ON}
+           AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)`,
+      )
+      .bind(now, generationId, generationId, syncId, generationId, generationId, syncBatchId(syncId)),
+    db
+      .prepare(`UPDATE drafts SET closed_at = COALESCE(closed_at, ?) WHERE generation_id = ? AND ${discarded}`)
+      .bind(now, generationId, generationId),
+    db
+      .prepare(
+        `UPDATE connector_syncs SET status = 'no_changes', finished_at = ?, updated_at = ?
+         WHERE id = ? AND status = 'running' AND generation_id = ? AND ${discarded}`,
+      )
+      .bind(now, now, syncId, generationId, generationId),
+  ]);
+  const ended = await db
+    .prepare(`SELECT 1 AS ended FROM connector_syncs WHERE id = ? AND status = 'no_changes' AND generation_id = ?`)
+    .bind(syncId, generationId)
+    .first<{ ended: number }>();
+  return ended !== null;
+}
+
+/**
  * Fails a queued or running sync and, when it was running on a draft, fails
  * and closes that draft with the same code, all in one batch: the draft
  * statements run first and match only while the sync is still `running`, so
