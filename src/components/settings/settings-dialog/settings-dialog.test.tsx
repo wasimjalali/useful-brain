@@ -83,7 +83,7 @@ describe("SettingsDialog", () => {
     expect(props.onSignOut).toHaveBeenCalledOnce();
   });
 
-  it("renders read-only config and a disabled GitHub connect for admins", () => {
+  it("renders read-only config and connects only wired connectors for admins", () => {
     setup({
       isAdmin: true,
       config,
@@ -96,6 +96,7 @@ describe("SettingsDialog", () => {
           status: "not_connected",
           connectable: true,
         },
+        { id: "mail", name: "Mail", description: "Sends email", status: "not_connected" },
       ],
     });
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
@@ -108,8 +109,10 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Retrieval")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
-    expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
-    expect(screen.queryByText("Not connected")).toBeNull();
+    // One Connect button, for GitHub, and enabled. A connector nothing wires shows its status only.
+    expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(screen.getAllByText("Not connected")).toHaveLength(1);
     expect(screen.getByText("Active")).toBeInTheDocument();
   });
 

@@ -13,6 +13,8 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
+import { GithubConnector } from "@/components/settings/github-connector";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Segmented } from "@/ui/segmented";
@@ -39,6 +41,7 @@ const CONNECTOR_STATUS: Record<
 > = {
   active: { label: "Active", tone: "success" },
   connected: { label: "Connected", tone: "success" },
+  needs_token: { label: "Needs a new token", tone: "warning" },
   not_connected: { label: "Not connected", tone: "faint" },
 };
 
@@ -59,24 +62,6 @@ function AccountChip({ label, value }: { label: string; value: string }) {
       <span className="text-muted-foreground">{label}</span>
       {value}
     </span>
-  );
-}
-
-function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="pl-0.5 text-[11.5px] text-muted-foreground">{label}</p>
-      <div className="overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--border)]">{children}</div>
-    </div>
-  );
-}
-
-function SettingsRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center justify-between gap-4 px-3 py-[9px] text-[13px] [&+&]:border-t [&+&]:border-border">
-      <span className="shrink-0 text-foreground-3">{label}</span>
-      <span className="flex min-w-0 flex-col items-end text-right">{children}</span>
-    </div>
   );
 }
 
@@ -118,6 +103,9 @@ export function SettingsDialog({
     adminSection && !isAdmin ? "appearance" : initialSection,
   );
   const { choice, resolved, setChoice } = useTheme();
+  const [githubOpen, setGithubOpen] = useState(false);
+  // What the GitHub panel last saw, so the list doesn't show a stale status after a change.
+  const [githubStatus, setGithubStatus] = useState<SettingsConnector["status"] | null>(null);
 
   function renderNav(item: NavItem) {
     const on = item.id === section;
@@ -276,13 +264,17 @@ export function SettingsDialog({
                 </SettingsGroup>
               </section>
             ) : null}
-            {section === "connectors" && isAdmin && !adminError ? (
+            {section === "connectors" && isAdmin && !adminError && githubOpen ? (
+              <GithubConnector onBack={() => setGithubOpen(false)} onStatus={setGithubStatus} />
+            ) : null}
+            {section === "connectors" && isAdmin && !adminError && !githubOpen ? (
               <section className="flex flex-col gap-3.5">
                 <h3 className="text-base leading-5 font-semibold">Connectors</h3>
                 <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg p-0 shadow-[0_0_0_1px_var(--border)]">
-                  {(connectors ?? []).map((connector) => {
+                  {(connectors ?? []).map((listed) => {
+                    const connector =
+                      listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
                     const status = CONNECTOR_STATUS[connector.status];
-                    const showConnect = connector.connectable && connector.status === "not_connected";
                     return (
                       <li
                         className="flex min-w-0 items-center justify-between gap-4 px-3 py-[9px] [&+&]:border-t [&+&]:border-border"
@@ -292,16 +284,19 @@ export function SettingsDialog({
                           <p className="text-[13px]">{connector.name}</p>
                           <p className="text-xs leading-4 text-muted-foreground">{connector.description}</p>
                         </div>
-                        {showConnect ? (
-                          <Button disabled size={32}>
-                            Connect
-                          </Button>
-                        ) : (
-                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-                            <StatusDot tone={status.tone} />
-                            {status.label}
-                          </span>
-                        )}
+                        <div className="flex shrink-0 items-center gap-2">
+                          {connector.status === "not_connected" && connector.connectable ? null : (
+                            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
+                              <StatusDot tone={status.tone} />
+                              {status.label}
+                            </span>
+                          )}
+                          {connector.id === "github" && connector.connectable ? (
+                            <Button onClick={() => setGithubOpen(true)} size={32}>
+                              {connector.status === "not_connected" ? "Connect" : "Manage"}
+                            </Button>
+                          ) : null}
+                        </div>
                       </li>
                     );
                   })}

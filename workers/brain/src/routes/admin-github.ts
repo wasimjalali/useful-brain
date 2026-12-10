@@ -14,7 +14,11 @@ import { sealToken, TokenEnvelopeError, validatePublicJwk } from "../../../../sr
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
-import type { GithubConnectorMutation, GithubConnectorStatus } from "../../../../src/lib/contracts/github-connector";
+import {
+  GITHUB_COPY,
+  type GithubConnectorMutation,
+  type GithubConnectorStatus,
+} from "../../../../src/lib/contracts/github-connector";
 import { aclToReaders, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import type { SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
@@ -45,32 +49,23 @@ class GithubRouteError extends Error {
   }
 }
 
-const INPUT_COPY: Record<GithubInputField | "readers" | "revision", string> = {
-  repository: "Enter the repository as owner/name.",
-  branch: "That branch name isn't valid.",
-  pathPrefix: "That path prefix isn't valid.",
-  token: "Use a fine-grained token. It starts with github_pat_.",
-  readers: "Pick who can read these files.",
-  revision: "Reload the connector and try again.",
-};
-
-function invalid(field: keyof typeof INPUT_COPY): GithubRouteError {
-  return new GithubRouteError(400, "VALIDATION_FAILED", INPUT_COPY[field]);
+function invalid(field: GithubInputField | "readers" | "revision"): GithubRouteError {
+  return new GithubRouteError(400, "VALIDATION_FAILED", GITHUB_COPY[field]);
 }
 
 /** What the connect check's failures tell the admin. Nothing is stored on any of them. */
 function connectCheckError(error: GithubClientError): GithubRouteError {
   switch (error.code) {
     case "TOKEN_REJECTED":
-      return new GithubRouteError(400, "TOKEN_REJECTED", "This token can't read that repository.");
+      return new GithubRouteError(400, "TOKEN_REJECTED", GITHUB_COPY.tokenRejected);
     case "BRANCH_NOT_FOUND":
-      return new GithubRouteError(400, "BRANCH_NOT_FOUND", "That branch doesn't exist.");
+      return new GithubRouteError(400, "BRANCH_NOT_FOUND", GITHUB_COPY.branchNotFound);
     case "RATE_LIMITED":
-      return new GithubRouteError(429, "RATE_LIMITED", "GitHub is rate limiting this token. Try again later.");
+      return new GithubRouteError(429, "RATE_LIMITED", GITHUB_COPY.rateLimited);
     case "REDIRECT_REFUSED":
-      return new GithubRouteError(400, "REPOSITORY_MOVED", "That repository moved. Enter its new name.");
+      return new GithubRouteError(400, "REPOSITORY_MOVED", GITHUB_COPY.moved);
     default:
-      return new GithubRouteError(503, "GITHUB_UNAVAILABLE", "GitHub didn't answer. Try again.");
+      return new GithubRouteError(503, "GITHUB_UNAVAILABLE", GITHUB_COPY.unavailable);
   }
 }
 
@@ -153,7 +148,7 @@ async function statusOf(db: SqlExecutor, view: ConnectorView): Promise<GithubCon
 
 async function mutation(db: SqlExecutor, result: CasResult): Promise<GithubConnectorMutation> {
   if (result.outcome === "sync_running") {
-    throw new GithubRouteError(409, "CONFLICT", "Wait for the running sync to finish.");
+    throw new GithubRouteError(409, "CONFLICT", GITHUB_COPY.syncRunning);
   }
   return { outcome: result.outcome, connector: await statusOf(db, result.current) };
 }
@@ -177,7 +172,7 @@ async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unk
   const key = publicKey(env);
   const existing = await getGithubConnector(db);
   if (existing && existing.status !== "revoked") {
-    throw new GithubRouteError(409, "CONFLICT", "GitHub is already connected. Edit it or replace the token.");
+    throw new GithubRouteError(409, "CONFLICT", GITHUB_COPY.alreadyConnected);
   }
   if (existing && body.revision !== existing.revision) {
     return { outcome: "stale" as const, connector: await statusOf(db, existing) };
@@ -304,7 +299,7 @@ export async function handleAdminGithubRoute(input: {
     if (error instanceof GithubInputError) {
       error = invalid(error.field);
     } else if (error instanceof TokenEnvelopeError) {
-      error = new GithubRouteError(503, "KEY_UNAVAILABLE", "The connector key isn't set up. The operator needs to add it.");
+      error = new GithubRouteError(503, "KEY_UNAVAILABLE", GITHUB_COPY.keyUnavailable);
     }
     if (error instanceof GithubRouteError) {
       log(error.code);

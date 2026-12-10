@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { UploadFileView, UploadScope, UploadStage } from "@/lib/contracts/admin-manage-view";
+import { readersFor, type UploadFileView, type UploadScope, type UploadStage } from "@/lib/contracts/admin-manage-view";
 import type { UploadCreated, UploadReaders, UploadRequest, UploadStatus } from "@/lib/contracts/sources";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
@@ -19,29 +19,6 @@ export type UploadActions = {
   /** Streams one file to /api/admin/uploads/:batchId/files/:fileId. */
   putFile: (batchId: string, fileId: string, file: File) => Promise<{ ok: true } | { ok: false; message: string }>;
 };
-
-/** Wire names for the role chips in the dialog (NORTHWIND_ROLES in contracts/people). */
-const ROLE_WIRE: Record<string, string> = {
-  Managers: "manager",
-  Directors: "director",
-  "HR managers": "hr_manager",
-  "Finance managers": "finance_manager",
-  "Support managers": "support_manager",
-  "Sales managers": "sales_manager",
-};
-
-/** Null while the choice is incomplete: nothing is uploaded until someone can read it. */
-function readersFor(scope: UploadScope, groups: string[]): UploadReaders | null {
-  if (scope === "everyone") {
-    return { kind: "everyone" };
-  }
-  if (groups.length === 0) {
-    return null;
-  }
-  return scope === "departments"
-    ? { kind: "departments", names: groups.map((group) => group.toLowerCase()) }
-    : { kind: "roles", names: groups.map((group) => ROLE_WIRE[group] ?? group.toLowerCase().replace(/ /g, "_")) };
-}
 
 function sizeLabel(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
