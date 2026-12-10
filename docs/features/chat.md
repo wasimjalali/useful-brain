@@ -48,7 +48,7 @@ Chat: approve an action
 
 Chat: evidence inspector
   Path:     an answer, then "Evidence" or a citation
-  Selector: button "Evidence", tabs "Cited" and "Retrieved", dialog "Evidence" (phone sheet)
+  Selector: button "Evidence", tabs "Cited" and "Retrieved", dialog "Evidence" (the sheet below 1200px)
   Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
             src/lib/retrieve/trace-leak.test.ts

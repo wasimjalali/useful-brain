@@ -853,22 +853,6 @@
   box-shadow: 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
 }
 
-.ub-iconbtn {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: --theme(--radius-lg);
-  color: var(--foreground-3);
-  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out),
-    transform var(--app-dur-tone) var(--ease-out);
-}
-.ub-iconbtn:not(:disabled):hover { background: var(--fill); color: var(--foreground); }
-.ub-iconbtn:not(:disabled):active { background: var(--fill-hover); color: var(--foreground); }
-.ub-iconbtn[aria-pressed="true"] { background: var(--fill); color: var(--foreground); }
-.ub-iconbtn:disabled { color: var(--faint); cursor: not-allowed; }
-
 .ub-cite {
   display: inline-flex;
   align-items: center;
