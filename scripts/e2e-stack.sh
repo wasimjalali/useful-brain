@@ -24,9 +24,8 @@ CI=true npx wrangler d1 migrations apply useful-brain-corpus-demo --local --env 
 CI=true npx wrangler d1 migrations apply useful-brain-operations-demo --local --env demo -c "$BRAIN_CONFIG" --persist-to "$STATE"
 npm run build:demo-corpus -- "$STATE" "$STATE/demo-corpus.sql"
 # Only three personas can sign in with this password, and nothing does: it's random and thrown away with the state.
-# Run through jiti: `npm run seed:demo` calls an esbuild binary the install doesn't link (docs/backlog.md).
 DEMO_PASSWORD="$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("hex"))')" \
-  npx jiti scripts/seed-demo.ts --env demo --persist-to "$STATE"
+  npm run seed:demo -- --env demo --persist-to "$STATE"
 
 # The demo's web config routes a custom domain, which wrangler dev would otherwise take as the origin it rewrites
 # requests to. --local-upstream keeps every request (and the demo sign-in's redirect) on 127.0.0.1.

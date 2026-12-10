@@ -49,6 +49,7 @@ Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIE
 - Root production: `@earendil-works/pi-agent-core@0.84.3`, `@earendil-works/pi-ai@0.84.3` (minimum provider imports only) and `typebox@1.3.7`.
 - Root development: `@cloudflare/vitest-plugin@1.1.0`. Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
+- `esbuild@0.28.1` (development): `@opennextjs/cloudflare` imports it without declaring it, so a clean install couldn't run `opennextjs-cloudflare build` (and `npm run seed:demo` found no `esbuild` binary). Pinned at the version wrangler and Vite already use, so the tree only hoists it.
 - Connectors: `@modelcontextprotocol/sdk@1.30.0`.
 - Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.
 
