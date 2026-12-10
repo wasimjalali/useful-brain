@@ -1,4 +1,4 @@
-// Lucide icons (lucide-static 0.460.0, ISC), ported from docs/design/handoff-2026-10-08/ub-icon.js.
+// Lucide icons (lucide-static 0.460.0, ISC), ported from docs/history/design/handoff-2026-10-08/ub-icon.js.
 import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;

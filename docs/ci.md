@@ -6,11 +6,22 @@ CI holds only the must-haves. Two workflows run on pull requests into `main` and
 
 | Job | Runs |
 |---|---|
-| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
+| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md` (every E2E spec named); `node --test scripts/check-feature-map-test.mjs` |
 | `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then the dependency audit: it reads `npm audit --omit=dev --json` and fails on any high or critical advisory. Only a missing report (the registry's audit endpoint down) degrades to a warning, after 3 tries |
-| `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
+| `e2e` | the UI suite (`npm run test:e2e`, `playwright.config.ts`) in the Playwright image that matches the pinned `@playwright/test`: it builds the app, boots the model-free demo stack on 127.0.0.1 (`scripts/e2e-stack.sh`), then shoots every screen in light and dark at 1440px against the committed Linux baselines, with an axe check on each. Uploads `e2e-report` (the HTML report) and `e2e-screenshots` (every screen's image, plus expected, actual and diff for a failure) |
+| `ci` | the roll-up: green only when `check`, `build` and `e2e` all passed. A failed, skipped or cancelled job makes it red |
 
-`npm run lint` includes the ui-base token check (`lint:tokens`). There's no E2E job yet: when Playwright lands (theme issue #98), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
+`npm run lint` includes the ui-base token check (`lint:tokens`).
+
+## The e2e baselines
+
+The baselines live in `e2e/visual.spec.ts-snapshots/` and are made only on Linux, in CI, never on a Mac (`pr-gates` refuses macOS and Windows images). A PR that changes the look on purpose regenerates them:
+
+1. `gh workflow run ci.yml --ref <branch> -f update-baselines=true`. The `e2e` job rewrites every baseline, uploads them as the `e2e-baselines` artifact, then runs the normal check against them on a fresh stack. Nothing is committed from CI.
+2. `gh run download <run-id> -n e2e-baselines -D e2e/`, check the images, and commit them, so the diff shows in the PR.
+3. The PR's own `e2e` run must pass against them.
+
+Dynamic text (dates, weekdays, relative times, durations, clock times and ids) is masked with a fixed placeholder before each shot (`e2e/support.ts`). The axe check holds each screen to its entry in `KNOWN_AXE` (`e2e/visual.spec.ts`): a new issue fails, and so does a fixed one until its entry is lowered, so the list only shrinks.
 
 ## `pr-gates.yml`
 
