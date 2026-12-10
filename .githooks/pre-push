@@ -1,0 +1,6 @@
+#!/bin/sh
+# Pass-through. core.hooksPath .githooks replaces .git/hooks, so this runs the global and the repo's own
+# pre-push hooks (chain.sh), keeping any hook a contributor already had.
+. "$(dirname "$0")/chain.sh"
+chain_hooks pre-push "$@"
+exit $?
