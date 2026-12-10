@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { EmptyState } from "./empty-state";
 import { Highlight } from "./highlight";
 import { InlineAlert } from "./inline-alert";
 import { Kbd } from "./kbd";
@@ -19,6 +20,27 @@ describe("InlineAlert", () => {
     expect(alert).toHaveTextContent("The answer stopped before it finished.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EmptyState", () => {
+  it("is the base Empty with an icon tile, a title, a description and actions", () => {
+    render(
+      <EmptyState description="Questions people ask show up here." icon={<svg />} title="No activity this week">
+        <button type="button">Show all</button>
+      </EmptyState>,
+    );
+    const empty = screen.getByText("No activity this week").closest('[data-slot="empty"]') as HTMLElement;
+    expect(empty.querySelector('[data-slot="empty-icon"]')).not.toBeNull();
+    expect(empty).toHaveTextContent("Questions people ask show up here.");
+    expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("drops the tile when compact and announces a live title", () => {
+    render(<EmptyState compact icon={<svg />} live title="No results for “leave”" />);
+    expect(screen.getByRole("status")).toHaveTextContent("No results for “leave”");
+    expect(document.querySelector('[data-slot="empty-icon"]')).toBeNull();
   });
 });
 

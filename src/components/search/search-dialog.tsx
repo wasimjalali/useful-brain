@@ -16,6 +16,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Dialog } from "@/ui/dialog";
+import { EmptyState } from "@/ui/empty-state";
 import { Kbd } from "@/ui/kbd";
 import type { MatchRange } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -128,10 +129,10 @@ export function SearchDialog({
               <p className="text-destructive" role="alert">
                 {error}
               </p>
+            ) : query.trim() ? (
+              <EmptyState compact description="Try another word, or ask about it in a chat." live title={`No results for “${query}”`} />
             ) : (
-              <p className="text-foreground-3" role="status">
-                {query.trim() ? `No results for “${query}”` : "Type to search your chats and documents"}
-              </p>
+              <EmptyState compact live title="Type to search your chats and documents" />
             )}
           </CommandEmpty>
         ) : null}

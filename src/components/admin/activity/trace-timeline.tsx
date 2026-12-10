@@ -1,7 +1,23 @@
 import type { ReactNode } from "react";
 
-import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { Meter } from "@/ui/meter";
+import {
+  ClipboardCheckIcon,
+  LayersIcon,
+  MessageSquareIcon,
+  SearchIcon,
+  SquarePenIcon,
+  TicketIcon,
+} from "@/components/icons";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
 import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
@@ -12,10 +28,34 @@ const STEP_NAME: Record<string, string> = {
   retrieve: "Search",
   rerank: "Rerank",
   generate: "Write answer",
-  "tool call": "Create ticket",
-  tool_call: "Create ticket",
+  "tool call": "Proposal",
+  tool_call: "Proposal",
   approval: "Approval",
   result: "Result",
+};
+
+const STEP_ICON: Record<string, ReactNode> = {
+  rewrite: <SquarePenIcon />,
+  retrieve: <SearchIcon />,
+  rerank: <LayersIcon />,
+  generate: <MessageSquareIcon />,
+  "tool call": <TicketIcon />,
+  tool_call: <TicketIcon />,
+  approval: <ClipboardCheckIcon />,
+};
+
+/** Steps that happen inside the answer step, so they nest under it. */
+const NESTED = new Set(["tool call", "tool_call", "approval"]);
+
+/** The detail each step leads with, beside its name. The rest opens below. */
+const HEADLINE: Record<string, string> = {
+  rewrite: "queryTokens",
+  retrieve: "candidates",
+  generate: "citations",
+  "tool call": "tool",
+  tool_call: "tool",
+  approval: "state",
+  result: "answerType",
 };
 
 const RESULT: Record<string, { label: string; tone: StatusTone }> = {
@@ -61,7 +101,7 @@ function Chip({ children, mono, title }: { children: ReactNode; mono?: boolean; 
   );
 }
 
-function chipText(step: string, key: string, value: string): string {
+function detailText(step: string, key: string, value: string): string {
   switch (`${step}.${key}`) {
     case "rewrite.queryTokens":
       return plural(value, "token", "tokens");
@@ -79,99 +119,143 @@ function chipText(step: string, key: string, value: string): string {
       return plural(value, "citation", "citations");
     case "generate.toolProposals":
       return plural(value, "ticket proposal", "ticket proposals");
+    case "tool call.tool":
+    case "tool_call.tool":
+    case "approval.state":
+      return humanize(value);
     default:
       return `${humanize(key)} ${value}`.trim();
   }
 }
 
-function Chips({ step, detail }: { step: string; detail: string }) {
+/** A step's details: its headline for the line, and chips for everything else. */
+function splitDetail(step: string, detail: string): { headline: ReactNode; chips: ReactNode[] } {
   const parsed = parseDetail(detail);
-  // Rerank reports its leading scores as score1, score2, ...: one chip lists them in rank order.
-  const scores = step === "rerank" ? parsed.filter(([k]) => /^score\d+$/.test(k)) : [];
-  const entries = scores.length > 0 ? parsed.filter(([k]) => !/^score\d+$/.test(k)) : parsed;
+  // Rerank reports its leading scores as score1, score2, ...: the headline lists them in rank order.
+  if (step === "rerank") {
+    const scores = parsed.filter(([k]) => /^score\d+$/.test(k)).map(([, v]) => v);
+    const rest = parsed.filter(([k]) => !/^score\d+$/.test(k));
+    return {
+      headline: scores.length === 0 ? null : `${scores.length === 1 ? "Top score" : "Top scores"} ${scores.join(" · ")}`,
+      chips: rest.map(([k, v]) => chip(step, k, v)),
+    };
+  }
+  const lead = parsed.find(([k]) => k === HEADLINE[step]);
+  let headline: ReactNode = lead ? detailText(step, lead[0], lead[1]) : null;
+  if (step === "result" && lead) {
+    const o = RESULT[lead[1]] ?? { label: humanize(lead[1]), tone: "faint" as StatusTone };
+    headline = (
+      <span className="inline-flex items-center gap-[7px] text-foreground">
+        <StatusDot tone={o.tone} />
+        {o.label}
+      </span>
+    );
+  }
+  return { headline, chips: parsed.filter((entry) => entry !== lead).map(([k, v]) => chip(step, k, v)) };
+}
+
+function chip(step: string, k: string, v: string): ReactNode {
+  if (step === "retrieve" && k === "generation") {
+    return (
+      <Chip key={k} mono title={v}>
+        {shortGenerationId(v)}
+      </Chip>
+    );
+  }
+  if (step === "generate" && k === "model") {
+    // Add new models to MODEL_NAMES in src/lib/labels.ts (modelDisplayName).
+    return (
+      <Chip key={k} title={v}>
+        {modelDisplayName(v)}
+      </Chip>
+    );
+  }
+  if (step === "rerank" && /^chunk\d+$/.test(k)) {
+    return (
+      <Chip key={k} mono title={v}>
+        {humanize(k)}
+      </Chip>
+    );
+  }
+  return <Chip key={k}>{detailText(step, k, v)}</Chip>;
+}
+
+function timing(step: TraceStepView, total?: string): string | null {
+  if (step.step === "result") return total && total !== "-" ? `${total} total` : null;
+  const ms = millis(step.duration);
+  if (ms === null) return null;
+  return ms === 0 ? "instant" : `${(ms / 1000).toFixed(1)} s`;
+}
+
+type Node = { step: TraceStepView; nested: TraceStepView[] };
+
+function nest(steps: TraceStepView[]): Node[] {
+  const nodes: Node[] = [];
+  for (const step of steps) {
+    const parent = nodes.at(-1);
+    if (NESTED.has(step.step) && parent?.step.step === "generate") {
+      parent.nested.push(step);
+    } else {
+      nodes.push({ step, nested: [] });
+    }
+  }
+  return nodes;
+}
+
+function Line({ step, total }: { step: TraceStepView; total?: string }) {
+  const { headline } = splitDetail(step.step, step.detail);
+  const time = timing(step, total);
   return (
-    <>
-      {scores.length > 0 ? (
-        <Chip key="scores">
-          {scores.length === 1 ? "Top score" : "Top scores"} {scores.map(([, v]) => v).join(" · ")}
-        </Chip>
-      ) : null}
-      {entries.map(([k, v]) => {
-        if (step === "result" && k === "answerType") {
-          const o = RESULT[v] ?? { label: humanize(v), tone: "faint" as StatusTone };
-          return (
-            <span className="inline-flex items-center gap-[7px] text-[13px] text-foreground" key={k}>
-              <StatusDot tone={o.tone} />
-              {o.label}
-            </span>
-          );
-        }
-        if (step === "retrieve" && k === "generation") {
-          return (
-            <Chip key={k} mono title={v}>
-              {shortGenerationId(v)}
-            </Chip>
-          );
-        }
-        if (step === "generate" && k === "model") {
-          // Add new models to MODEL_NAMES in src/lib/labels.ts (modelDisplayName).
-          return (
-            <Chip key={k} title={v}>
-              {modelDisplayName(v)}
-            </Chip>
-          );
-        }
-        if (step === "rerank" && /^chunk\d+$/.test(k)) {
-          return (
-            <Chip key={k} mono title={v}>
-              {humanize(k)}
-            </Chip>
-          );
-        }
-        return <Chip key={k}>{chipText(step, k, v)}</Chip>;
-      })}
-    </>
+    <TraceLine className="gap-2 text-[13px] leading-5">
+      <TraceIcon className="text-foreground-3 [&_svg]:size-3.5">
+        {STEP_ICON[step.step] ?? <span className="size-1.5 rounded-full bg-faint" />}
+      </TraceIcon>
+      <TraceTitle className="font-medium text-foreground">{STEP_NAME[step.step] ?? humanize(step.step)}</TraceTitle>
+      {headline ? <span className="min-w-0 truncate text-foreground-3">{headline}</span> : null}
+      {time ? <TraceDescription className="font-mono text-xs leading-4">{time}</TraceDescription> : null}
+    </TraceLine>
   );
 }
 
-/** `total` is the turn latency as shown in the table row. Steps overlap, so durations are never summed. */
-export function TraceTimeline({ steps, total }: { steps: TraceStepView[]; total?: string }) {
-  const timings = steps.map((s) => millis(s.duration));
-  const longest = Math.max(0, ...timings.map((t) => t ?? 0));
+function Step({ node, total }: { node: Node; total?: string }) {
+  const { chips } = splitDetail(node.step.step, node.step.detail);
+  if (chips.length === 0 && node.nested.length === 0) {
+    return (
+      <div role="listitem">
+        <Line step={node.step} total={total} />
+      </div>
+    );
+  }
   return (
-    <Trace className="col-span-full gap-3" role="list">
-      {steps.map((s, i) => {
-        const ms = timings[i];
-        return (
-          <TraceLine
-            className="grid w-full grid-cols-[132px_minmax(0,1fr)_132px] items-center gap-4 font-sans text-[13px] text-foreground"
-            key={`${s.step}-${i}`}
-            role="listitem"
-          >
-            <span className="inline-flex min-w-0 items-center gap-2">
-              <TraceIcon className="size-auto">
-                <span className="size-1.5 rounded-full bg-faint" />
-              </TraceIcon>
-              <TraceTitle>{STEP_NAME[s.step] ?? humanize(s.step)}</TraceTitle>
-            </span>
-            <span className="flex flex-wrap items-center gap-1.5">
-              <Chips detail={s.detail} step={s.step} />
-            </span>
-            <TraceDescription className="flex items-center justify-end gap-2 text-xs leading-4 text-foreground-3">
-              {s.step === "result" ? (
-                total && total !== "-" ? <span>{`${total} total`}</span> : null
-              ) : ms === null ? null : ms === 0 ? (
-                <span className="text-muted-foreground">instant</span>
-              ) : (
-                <>
-                  <Meter className="w-12 bg-border" percent={Math.round((ms / longest) * 100)} tone="muted" />
-                  <span className="font-mono">{`${(ms / 1000).toFixed(1)} s`}</span>
-                </>
-              )}
-            </TraceDescription>
-          </TraceLine>
-        );
-      })}
+    <TraceCollapsible defaultOpen={node.nested.length > 0} role="listitem">
+      <TraceCollapsibleTrigger className="ub-ring">
+        <Line step={node.step} total={total} />
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="flex flex-col gap-2.5">
+        {chips.length > 0 ? <span className="flex flex-wrap items-center gap-1.5">{chips}</span> : null}
+        {node.nested.length > 0 ? (
+          <Trace className="gap-2.5" role="list">
+            {node.nested.map((step, i) => (
+              <Step key={`${step.step}-${i}`} node={{ step, nested: [] }} />
+            ))}
+          </Trace>
+        ) : null}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
+}
+
+/**
+ * A question's steps on the base Trace: each step's name, its headline detail and its time on one line, and its
+ * other details one click below (TraceCollapsible). Ticket and approval steps nest under Write answer, which opens
+ * when it has them. `total` is the turn latency as shown in the table row. Steps overlap, so times are never summed.
+ */
+export function TraceTimeline({ steps, total }: { steps: TraceStepView[]; total?: string }) {
+  return (
+    <Trace className="col-span-full gap-2.5" role="list">
+      {nest(steps).map((node, i) => (
+        <Step key={`${node.step.step}-${i}`} node={node} total={total} />
+      ))}
     </Trace>
   );
 }

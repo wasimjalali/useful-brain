@@ -12,7 +12,7 @@ Sources: upload into a draft
 
 Sources: draft checks and promote
   Selector: buttons "Promote draft" and "Discard", progressbar "Embedding progress", radio group "Filter by status"
-  Expected: the draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing.
+  Expected: a building draft shows the base Spinner (named "Building draft") and its embedding bar. The draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing.
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
             workers/ingestion/test/draft-pipeline.test.ts, src/lib/store/generations.test.ts,

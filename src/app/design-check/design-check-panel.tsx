@@ -18,6 +18,7 @@ import {
   TableRowsSkeleton,
 } from "@/ui/skeleton";
 import { StatusDot, StatusPill } from "@/ui/status";
+import { StatusLabel } from "@/ui/status-label";
 import {
   Table,
   TableBody,
@@ -49,6 +50,8 @@ const FORCE_CSS = `
 .dc-force [data-slot="table-row"][data-force="hover"] { background: var(--fill); }
 .dc-force [data-slot="table-row"][data-force="hover"] [data-row-actions] { opacity: 1; }
 `;
+
+const noop = () => {};
 
 const STATES = ["default", "hover", "focus", "active", "disabled"] as const;
 
@@ -158,6 +161,12 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
             <Kbd>esc</Kbd>
             <Kbd>⌘K</Kbd>
           </Row>
+          <Row name="label">
+            <StatusLabel tone="neutral">Member</StatusLabel>
+            <StatusLabel tone="success">Admin</StatusLabel>
+            <StatusLabel tone="warning">Paused</StatusLabel>
+            <StatusLabel tone="danger">Failed</StatusLabel>
+          </Row>
         </Group>
 
         <Group title="Segmented">
@@ -183,6 +192,18 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
                 { value: "retrieved", label: "Retrieved", count: 8 },
               ]}
               value={view}
+            />
+          </Row>
+          <Row name="disabled">
+            <Segmented
+              label="Who can read, with one option off"
+              onChange={noop}
+              options={[
+                { value: "everyone", label: "Everyone" },
+                { value: "departments", label: "Departments" },
+                { value: "people", label: "People", disabled: true },
+              ]}
+              value="everyone"
             />
           </Row>
         </Group>
@@ -233,6 +254,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
           <InlineAlert action={{ label: "Retry", onClick: () => {} }}>
             The answer stopped before it finished. Your question is saved.
           </InlineAlert>
+          <InlineAlert>Couldn&apos;t load activity. The operations database didn&apos;t respond.</InlineAlert>
         </Group>
 
         <Group title="Loading">

@@ -764,11 +764,6 @@
     transform: translateY(8px);
   }
 }
-@keyframes ub-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .status-rise {
   animation: status-rise var(--app-dur-rise) var(--ease-out) both;
 }
@@ -781,10 +776,6 @@
 .page-in {
   animation: page-in var(--app-dur-rise) var(--ease-out) both;
 }
-.ub-spin {
-  animation: ub-spin 900ms linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
