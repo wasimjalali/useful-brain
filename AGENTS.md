@@ -2,7 +2,7 @@
 
 ## 1. What this repo is
 
-Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and Workers AI, plus a model-free public demo and a macOS shell. No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
+Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and Workers AI, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
 
 ## 2. Repo guides (read when relevant)
 
@@ -21,11 +21,11 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 - `src/app/` routes (member in `(app)/`, admin in `(app)/admin/`), `src/components/` UI, `src/lib/` shared logic Brain imports (`acl`, `auth`, `agent`, `answer`, `retrieve`, `store`, `ingest`, `eval`). Product terms: `src/lib/useful-brain-config.ts`.
 - `workers/brain/`, `workers/ingestion/` with workerd tests; `migrations/corpus/` and `migrations/operations/` (D1).
-- `content/northwind/` synthetic corpus (65 documents, 120 questions), `evals/` write-ups and frozen results, `macos/` app shell.
+- `content/northwind/` synthetic corpus (65 documents, 120 questions), `evals/` write-ups and frozen results.
 
 ## 4. Commands
 
-**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs and the dependency audit run in CI on the PR (`docs/ci.md`); read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack or the Mac app when Wasim asks to see it, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
+**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs and the dependency audit run in CI on the PR (`docs/ci.md`); read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack when Wasim asks to see it, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
 
 - Light (laptop): `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test`
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`

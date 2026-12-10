@@ -10,7 +10,7 @@ CI holds only the must-haves. Two workflows run on pull requests into `main` and
 | `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
 | `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
 
-`npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check. The Phase 0 Pi spike (`spikes/`) isn't in CI; nothing outside it imports from it.
+`npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
 
 ## `pr-gates.yml`
 

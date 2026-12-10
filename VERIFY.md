@@ -25,7 +25,7 @@ Test rules (every test is code someone reads, runs and fixes):
 |---|---|---|
 | A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
 | B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit | CI's `build` job |
-| C. Real world | Staging and the public demo after a deploy, the Northwind eval, the Mac app | Cloud or Mac, on request |
+| C. Real world | Staging and the public demo after a deploy, the Northwind eval | Cloud, on request |
 
 ## 3. Booting and driving
 
@@ -51,4 +51,3 @@ Test rules (every test is code someone reads, runs and fixes):
 
 - Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against a deployed URL, never a local build, in a fresh context that isn't the builder. Until PR previews exist, that's staging or the demo after the deploy; before merge, the proof is the jsdom and workerd tests. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
 - Visual proof (UI changes): check light and dark at phone and desktop widths for clipping, overflow, contrast and wrapping. Keep screenshots in gitignored `verify/<branch>/`.
-- Mac app (`macos/`, only when the change touches it or Wasim asks): `make -C macos test|bundle|install` under the heavy lock (`docs/macos-app.md`), then drive the app window in the background with the `mac-computer-use` skill. Anything that moves is checked frame by frame from a window recording, not spaced screenshots. Artifacts go in `verify/<branch>/`.
