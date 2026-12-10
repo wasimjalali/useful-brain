@@ -120,12 +120,24 @@ describe("linked citation hover", () => {
 });
 
 describe("EvidencePanel", () => {
-  it("is a labelled complementary region with a real tablist", () => {
+  it("is a labelled complementary region with a heading and a real tablist", () => {
     render(<Harness />);
     expect(screen.getByRole("complementary", { name: "Evidence" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Evidence" })).toBeInTheDocument();
     const tabs = screen.getAllByRole("tab");
     expect(tabs).toHaveLength(2);
     expect(screen.getByRole("tab", { name: /Cited/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("points each selected tab at its panel, and names the panel after the tab", () => {
+    render(<Harness />);
+    for (const name of [/Cited/, /Retrieved/]) {
+      const tab = screen.getByRole("tab", { name });
+      fireEvent.mouseDown(tab);
+      const panel = screen.getByRole("tabpanel");
+      expect(tab).toHaveAttribute("aria-controls", panel.id);
+      expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+    }
   });
 
   it("switches between Cited and Retrieved", () => {
@@ -158,6 +170,7 @@ describe("EvidencePanel", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const chunk = screen.getByText("nw_hr_parental_leave:c02");
+    expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toContainElement(chunk);
     fireEvent.focus(chunk);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("nw_hr_parental_leave:c02");
     fireEvent.blur(chunk);
@@ -299,6 +312,8 @@ describe("DocumentReader", () => {
         <DocumentReader activeN={1} doc={doc} onBack={() => {}} onClose={() => {}} onOpenInLibrary={() => {}} />
       </CitationLinkProvider>,
     );
+    expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(screen.getByText("Version")).toBeInTheDocument();
     expect(screen.getByText("2.0")).toBeInTheDocument();
     expect(screen.getByText("Everyone")).toBeInTheDocument();

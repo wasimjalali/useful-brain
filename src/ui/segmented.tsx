@@ -29,10 +29,37 @@ function OptionContent({ option }: { option: SegmentedOption }) {
   );
 }
 
+function TabOptions({ label, options, controls }: { label: string; options: SegmentedOption[]; controls: boolean }) {
+  return (
+    <TabsList aria-label={label} className={`${TRACK} group-data-horizontal/tabs:h-auto`}>
+      {options.map((option) => (
+        <TabsTrigger
+          // A tab with no TabsContent would point at a missing panel, which axe flags.
+          {...(controls ? {} : { "aria-controls": undefined })}
+          className={`${OPTION} h-auto flex-none border-0 data-active:font-medium group-data-[variant=default]/tabs-list:data-active:shadow-picked group-data-[variant=default]/tabs-list:data-active:focus-visible:shadow-picked-focus`}
+          disabled={option.disabled}
+          key={option.value}
+          value={option.value}
+        >
+          <OptionContent option={option} />
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  );
+}
+
+/**
+ * The segmented tab list for a caller that owns the base `Tabs` root and renders a `TabsContent` per option, so each
+ * tab controls its panel (`aria-controls`) and each panel is labelled by its tab.
+ */
+export function SegmentedTabsList({ label, options }: { label: string; options: SegmentedOption[] }) {
+  return <TabOptions controls label={label} options={options} />;
+}
+
 /**
  * One choice from a few. `radiogroup` mode is the base ToggleGroup (single): arrows move focus, Space or Enter picks,
- * and a click on the picked option keeps it. `tablist` mode is the base Tabs: arrows move and pick. Callers render
- * their own panel, so the tabs don't point at one.
+ * and a click on the picked option keeps it. `tablist` mode is the base Tabs: arrows move and pick. Its callers render
+ * their own panel, so the tabs don't point at one; `SegmentedTabsList` is the tab list with real panels.
  */
 export function Segmented({
   label,
@@ -50,19 +77,7 @@ export function Segmented({
   if (mode === "tablist") {
     return (
       <Tabs className="inline-flex gap-0" onValueChange={onChange} value={value}>
-        <TabsList aria-label={label} className={`${TRACK} group-data-horizontal/tabs:h-auto`}>
-          {options.map((option) => (
-            <TabsTrigger
-              aria-controls={undefined}
-              className={`${OPTION} h-auto flex-none border-0 data-active:font-medium group-data-[variant=default]/tabs-list:data-active:shadow-picked group-data-[variant=default]/tabs-list:data-active:focus-visible:shadow-picked-focus`}
-              disabled={option.disabled}
-              key={option.value}
-              value={option.value}
-            >
-              <OptionContent option={option} />
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <TabOptions controls={false} label={label} options={options} />
       </Tabs>
     );
   }

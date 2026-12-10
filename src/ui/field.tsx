@@ -6,7 +6,7 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react
 import { EyeIcon, EyeOffIcon, SearchIcon, XIcon } from "@/components/icons";
 import { Field as BaseField, FieldError, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { ICON_BUTTON } from "@/ui/button";
+import { iconButtonClass } from "@/ui/button";
 
 /**
  * The app's text field on the base InputGroup: a soft well with a hairline edge that lifts to the picked surface and
@@ -107,7 +107,7 @@ export function PasswordField(props: Omit<FieldProps, "type" | "trailing">) {
         <InputGroupButton
           aria-label={shown ? "Hide password" : "Show password"}
           aria-pressed={shown}
-          className={ICON_BUTTON}
+          className={iconButtonClass}
           onClick={() => setShown((value) => !value)}
           size="icon-sm"
         >

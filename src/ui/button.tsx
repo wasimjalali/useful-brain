@@ -54,8 +54,11 @@ type IconButtonProps = Omit<ComponentProps<"button">, "className" | "aria-label"
   "aria-label": string;
 };
 
-/** The glyph button look: muted until hovered or pressed, faint when disabled. Also styles base buttons in a slot. */
-export const ICON_BUTTON = cn(
+/**
+ * The 32px glyph button's look over a base ghost `size="icon"` Button: muted until hovered or pressed, faint when
+ * disabled. Exported for base-built parts that render their own Button (AI Elements' artifact actions).
+ */
+export const iconButtonClass = cn(
   "inline-grid place-items-center rounded-lg text-foreground-3",
   "transition-[background-color,color,scale] duration-(--app-dur-tone) ease-out",
   "hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground",
@@ -67,7 +70,7 @@ export const ICON_BUTTON = cn(
 export function IconButton({ type = "button", ...props }: IconButtonProps) {
   return (
     <BaseButton
-      className={ICON_BUTTON}
+      className={iconButtonClass}
       size="icon"
       type={type}
       variant="ghost"
