@@ -28,6 +28,7 @@ type ChatComposerProps = {
 };
 
 const count = (n: number) => n.toLocaleString("en-US");
+const CUT_NOTE = `Your paste was cut to fit ${count(QUESTION_MAX_LENGTH)} characters.`;
 
 /**
  * A 52px pill that grows into a 22px-radius box when the text wraps. AI Elements' prompt input gives the keys and the
@@ -194,12 +195,16 @@ export function ChatComposer({
         {showCount ? (
           <span className="mr-auto self-center text-xs leading-4 font-normal text-muted-foreground">
             {showCutNote ? (
-              <span role="status">Your paste was cut to fit {count(QUESTION_MAX_LENGTH)} characters.</span>
+              <span aria-hidden="true">{CUT_NOTE}</span>
             ) : (
               `${count(value.length)} of ${count(QUESTION_MAX_LENGTH)}`
             )}
           </span>
         ) : null}
+        {/* Always on the page, so a screen reader hears the note when it's filled in. */}
+        <span className="sr-only" role="status">
+          {showCutNote ? CUT_NOTE : ""}
+        </span>
         <PromptInputSubmit
           aria-label={stopMode ? "Stop" : "Send"}
           className={cn(

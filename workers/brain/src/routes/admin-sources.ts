@@ -30,6 +30,7 @@ import {
   unpublishedJobIds,
 } from "../../../../src/lib/store/drafts";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
+import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
 import { buildSourcesView } from "../../../../src/lib/store/sources-view";
 import {
   createUploadBatch,
@@ -152,15 +153,55 @@ function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
 }
 
 /**
- * Scheduled upkeep that must not wait for a client request: republishes every
- * job intent of the open draft that never reached the queue (a batch expiry
- * job above all, or a never-PUT batch would hold the draft open for ever), and
- * empties discarded drafts, including what a writer that was in flight at the
- * discard added afterwards. Idempotent; each run does a bounded amount of work.
+ * Scheduled upkeep that must not wait for a client request: fails connector
+ * syncs past their deadline (and the drafts they linked), republishes sync jobs
+ * that never reached the queue, republishes every job intent of the open draft
+ * that never reached the queue (a batch expiry job above all, or a never-PUT
+ * batch would hold the draft open for ever), and empties discarded drafts,
+ * including what a writer that was in flight at the discard added afterwards.
+ * Idempotent; each run does a bounded amount of work.
  */
 export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): Promise<void> {
   const corpus = requireCorpus(env);
   const requestId = crypto.randomUUID();
+  // A connector fault must not starve the upload upkeep below; the next run tries again.
+  try {
+    // Reap first, so a dead sync's draft is failed before its jobs would be republished.
+    if ((await reapExpiredSyncs(corpus, now)).length > 0) {
+      writeOperationalLog({
+        requestId,
+        operation: "connector-sync-reap",
+        status: "error",
+        durationMs: Date.now() - now,
+        errorCode: "TIMED_OUT",
+      });
+    }
+    if (env.INGEST_QUEUE) {
+      for (const syncId of await unpublishedSyncIds(corpus, now)) {
+        try {
+          await enqueueJob(env.INGEST_QUEUE, syncId);
+        } catch {
+          writeOperationalLog({
+            requestId,
+            operation: "connector-sync-enqueue",
+            status: "error",
+            durationMs: Date.now() - now,
+            errorCode: "ENQUEUE_FAILED",
+          });
+          continue;
+        }
+        await markSyncPublished(corpus, syncId, now);
+      }
+    }
+  } catch {
+    writeOperationalLog({
+      requestId,
+      operation: "connector-sync-maintenance",
+      status: "error",
+      durationMs: Date.now() - now,
+      errorCode: "INTERNAL",
+    });
+  }
   if (env.INGEST_QUEUE) {
     const open = await getOpenDraft(corpus);
     if (open) {

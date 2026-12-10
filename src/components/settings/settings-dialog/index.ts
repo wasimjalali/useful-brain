@@ -1,1 +1,2 @@
-export { SettingsDialog, SettingsGroup, SettingsPanel, SettingsRow } from "./settings-dialog";
+export { SettingsDialog, SettingsPanel } from "./settings-dialog";
+export { SettingsGroup, SettingsRow } from "../settings-rows";
