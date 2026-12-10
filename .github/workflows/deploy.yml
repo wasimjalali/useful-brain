@@ -60,7 +60,8 @@ jobs:
             if [ "$EVENT:$REF" = push:refs/heads/main ]; then echo "ci=true" >> "$GITHUB_OUTPUT"; fi
           fi
 
-  ci:
+  # Not named `ci`: a skipped caller job posts a check under its own name, and `main` requires the real `ci` check.
+  run-ci:
     needs: gate
     if: needs.gate.outputs.ci == 'true'
     permissions:
@@ -68,7 +69,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    needs: [gate, ci]
+    needs: [gate, run-ci]
     # Implicit success(): a failed or skipped CI run skips the deploy.
     if: needs.gate.outputs.target != ''
     runs-on: ubuntu-latest
