@@ -817,9 +817,11 @@
 }
 
 /* The chat thread on the base MessageScroller (src/components/chat/chat-workspace.tsx). It scrolls natively, so its
-   bar takes the knob's colors. No edge fade: the thread's edges stay as they were. Turns always paint in full:
-   skipping off-screen ones (content-visibility) also clips a turn's focus rings and card shadows at its edges. */
+   bar takes the knob's colors, and no gutter is kept for it: the column stays centered as before. No edge fade: the
+   thread's edges stay as they were. Turns always paint in full: skipping off-screen ones (content-visibility) also
+   clips a turn's focus rings and card shadows at its edges. */
 .app-thread > [data-slot="message-scroller-viewport"] {
+  scrollbar-gutter: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--app-scroll-knob) transparent;
   -webkit-mask-image: none;
