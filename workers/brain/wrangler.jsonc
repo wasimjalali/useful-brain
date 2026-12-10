@@ -198,19 +198,19 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "LOOPBACK_SUBJECT": "",
-        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "{\"kty\":\"RSA\",\"n\":\"8cDNHn6Kg5SMgyW2CmdMUDD2pl0gCWK_84nLO9ClyYqEXU7MJKrM09p5EOoLaCzjiTFL-MJkrWuS31X0F9OdsYVcAYwGlQjeL9Vw7g9SCXfowCvQDSy8KyK6zn7owIc10Bod7VwZyMnFxkE9eCN3J9b32wXe4XAeMHKL5KvrF-FQGxUaHqqrGRw5qP-O9YDS_CTzwlrI_5dhrGNYp3MR1NxUUYdsnPPcnbroQ0ssLhkcsPybc3ge_8dyrwDnKBkiu6yMJb2-HHMFi4hRG9XyhWHr2y5-nhGb53iSW3KJ6D41RPzaaHM4qwG96czj2rXbjfizEzPtCuvDxCiw_eb08ExfDddv6o5LTK445uWw9CrFU5voaAyB5nSqNyZqi8I8MZCWzqwUjtOR9BLeF4jp0Bi_4aOR509sBaaV3lFD9w3X7Usm2iKTH69txPEgydZt_eE5RcGN2TU8UOQH2BCeHl7mos0t4kjmtSdDhnDaXeY7yBsGTEUbdwfk3UGVU8Cx\",\"e\":\"AQAB\"}"
       },
       "d1_databases": [
         {
           "binding": "CORPUS_DB",
           "database_name": "useful-brain-corpus-staging",
-          "database_id": "d9c08e55-e2fa-4489-a9ee-50fdf818d62c",
+          "database_id": "f1bcda59-228b-46df-a3af-9b89bb2cb7bb",
           "migrations_dir": "../../migrations/corpus"
         },
         {
           "binding": "OPERATIONS_DB",
           "database_name": "useful-brain-operations-staging",
-          "database_id": "c2f5b3bc-3924-4e7e-be25-b1aa2020ac3e",
+          "database_id": "247dbbe1-30f0-43db-b4ca-29f3a79f7073",
           "migrations_dir": "../../migrations/operations"
         }
       ],

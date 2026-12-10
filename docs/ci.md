@@ -33,7 +33,7 @@ Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2
 | Push to `main` | `staging` | `staging` (deployment branches `main`) |
 | Manual run from `main` | `demo` | `demo` (deployment branches `main`, required reviewer) |
 
-**Off until the repository variable `DEPLOY_ENABLED` is `true`.** Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
+**Off until the repository variable `DEPLOY_ENABLED` is `true`.** The preview also needs `PREVIEW_DEPLOY_ENABLED` set to `true`, so fleet pushes skip it cleanly until its resources exist. Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
 
 1. `gate` runs first and names no Environment. It maps the event to a target and sets its `target` output only when `DEPLOY_ENABLED` is `true`; otherwise it leaves a notice and succeeds.
 2. `ci` calls `ci.yml` when deploys are on, and on every push to `main` either way.
@@ -45,7 +45,7 @@ Worker secrets come only from Environment secrets, through `wrangler deploy --se
 
 **Concurrency:** one group per target (`deploy-preview`, `deploy-staging`, `deploy-demo`), shared with `ops.yml`, with `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
 
-**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above, the demo reviewer and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the web Worker's URL: `useful-brain-preview` on the account's `workers.dev` subdomain for the preview); then set `DEPLOY_ENABLED` to `true` and re-run the latest fleet push's Deploy run.
+**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above, the demo reviewer and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the preview has no public URL: it runs real models, so before turning it on give it its own token and a hostname behind Cloudflare Access like staging's); then set `DEPLOY_ENABLED` to `true` (and `PREVIEW_DEPLOY_ENABLED` to `true` once the preview resources exist) and re-run the latest fleet push's Deploy run. Staging's `APP_URL` is `https://brain-app.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
 
 ## `ops.yml`
 

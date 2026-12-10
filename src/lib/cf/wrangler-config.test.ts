@@ -160,19 +160,23 @@ describe("protected Worker configuration", () => {
     inspect(environments.production, []);
   });
 
-  it("exposes only staging and preview Web on workers.dev and keeps loopback off those URLs", () => {
+  it("serves staging Web only on its Access-gated host, preview Web on workers.dev, and keeps loopback off both", () => {
     const config = readJsonc("wrangler.jsonc");
     expectInternalWorker(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
     expectInternalWorker(environments.development);
     expectInternalWorker(environments.production);
     expect(environments.demo.workers_dev).toBe(false);
+    // Staging sits behind Cloudflare Access on its custom domain; a workers.dev URL would bypass Access.
+    expect(environments.staging.workers_dev).toBe(false);
+    expect(environments.staging.routes).toEqual([{ pattern: "brain-app.usefulbuild.com", custom_domain: true }]);
+    // The preview runs real models behind session sign-in; it gets no public URL either.
+    expect(environments.preview.workers_dev).toBe(false);
+    expect(environments.preview.routes).toBeUndefined();
     for (const name of ["staging", "preview"]) {
       const target = environments[name];
-      expect(target.workers_dev, name).toBe(true);
       expect(target.preview_urls, name).toBe(false);
       expect(target.route, name).toBeUndefined();
-      expect(target.routes, name).toBeUndefined();
       const vars = target.vars as Record<string, string>;
       expect(vars.IDENTITY_MODE, name).toBe("session");
       expect(vars.LOOPBACK_RUNTIME, name).toBe("false");
