@@ -13,11 +13,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".remember/**",
-    "spikes/**",
     "workers/**",
     ".open-next/**",
     // Design handoff bundles are reference HTML and a vendored prototype runtime.
-    "docs/design/handoff-*/**",
+    "docs/history/design/handoff-*/**",
     ".wrangler/**",
   ]),
 ]);

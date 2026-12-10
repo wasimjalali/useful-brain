@@ -267,7 +267,7 @@ export async function listRecoverableApprovalResumes(
   );
 }
 
-export async function expireOverdueApprovalResumes(
+async function expireOverdueApprovalResumes(
   db: OperationsDatabase,
   now = Date.now(),
   limit = 20,

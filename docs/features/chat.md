@@ -1,0 +1,57 @@
+# Chat, answers and the evidence inspector
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
+
+Chat: ask a question and get a cited answer
+  Path:     /chat, type a question, send
+  Selector: the composer textbox, role "status" (progress line), citation links
+  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence; the turn persists with its evidence snapshot.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
+            src/components/chat/answer/answer.test.tsx, src/app/chat-actions.test.ts,
+            src/app/api/turns/[requestId]/route.test.ts, workers/brain/test/chat-progress.test.ts,
+            workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts
+
+Chat: honest refusal
+  Path:     ask something the readable corpus can't answer
+  Selector: button "Request this document"
+  Expected: the not-enough-evidence answer, no invented citations, and a document request when a restricted document likely holds the answer.
+  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
+            src/lib/agent/host-grounding.test.ts
+
+Chat: retry, cancel and unavailable
+  Path:     a turn that fails or is stopped
+  Selector: button "Retry", role "alert"
+  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation; a stop is recorded as cancelled, never as an answer.
+  Covered:  workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-cancellation.test.ts,
+            workers/brain/test/turn-availability.test.ts
+
+Chat: feedback
+  Selector: buttons "Good" and "Bad"
+  Expected: one vote per person per answer, which they can switch or clear.
+  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-feedback.test.ts
+
+Chat: approve an action
+  Path:     an answer that proposes a ticket
+  Selector: buttons "Approve and run" and "Deny"
+  Expected: the card shows customer, subject and time; approval binds the exact arguments; an approved run creates one SUP ticket, viewable at /tickets/<id>.
+  Covered:  src/components/chat/approval-card-view.test.ts, src/components/chat/answer/answer.test.tsx,
+            workers/brain/test/approval-start.test.ts, workers/brain/test/approval-answer.test.ts,
+            workers/brain/test/create-ticket.test.ts, workers/brain/test/tickets-route.test.ts,
+            src/app/(app)/tickets/[id]/page.test.tsx
+
+Chat: evidence inspector
+  Path:     an answer, then "Evidence" or a citation
+  Selector: button "Evidence", tabs "Cited" and "Retrieved", dialog "Evidence" (phone sheet)
+  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; denied chunks never appear.
+  Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
+            src/lib/retrieve/trace-leak.test.ts
+
+Chat: document reader
+  Path:     evidence, Open document
+  Expected: the full readable document with the cited spans highlighted; unreadable ids are not found.
+  Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts
+
+Chat: View as banner
+  Path:     an admin using View as from People
+  Expected: a banner names the person; answers use their grants; nothing is stored.
+  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts

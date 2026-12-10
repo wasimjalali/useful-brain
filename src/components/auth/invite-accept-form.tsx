@@ -5,8 +5,8 @@ import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { Button, IconButton } from "@/ui/button";
+import { Field } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
@@ -45,15 +45,15 @@ export function InviteAcceptForm({ token }: { token: string }) {
   }
 
   return (
-    <main className="flex min-h-full flex-1 bg-canvas">
+    <main className="flex min-h-full flex-1 bg-background">
       <div className="flex w-full shrink-0 flex-col px-6 pb-8 pt-9 sm:px-[72px] lg:w-[560px]">
         <UsefulBrainLogo />
         <div className="flex max-w-[376px] flex-1 flex-col justify-center gap-7 py-10">
-          <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-ink">
+          <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-foreground">
             Create your account
           </h1>
           <form
-            className="flex flex-col gap-3 [&_.ub-field:not(:focus-within):not([data-invalid=true])]:bg-bubble [&_.ub-field:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--edge),var(--lift)]"
+            className="flex flex-col gap-3 [&_.ub-field:not(:focus-within):not([data-invalid=true])]:bg-fill-picked [&_.ub-field:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
             noValidate
             onSubmit={onSubmit}
           >
@@ -92,7 +92,7 @@ export function InviteAcceptForm({ token }: { token: string }) {
             </Button>
           </form>
         </div>
-        <p className="text-xs text-ink-faint-text">{DEFAULT_USEFUL_BRAIN_CONFIG.companyName} Systems</p>
+        <p className="text-xs leading-4 text-muted-foreground">{DEFAULT_USEFUL_BRAIN_CONFIG.companyName} Systems</p>
       </div>
       <ProofStage />
     </main>

@@ -1,10 +1,10 @@
 "use client";
 
 import { CheckIcon, FileTextIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { SearchField } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/ui/button";
+import { FilterChip } from "@/ui/filter-chip";
+import { SearchField } from "@/ui/field";
+import { Skeleton } from "@/ui/skeleton";
 import {
   Table,
   TableCell,
@@ -12,7 +12,7 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
 
 const COLUMNS = "minmax(0,2.4fr) minmax(0,1fr) minmax(0,1.6fr) 140px";
@@ -73,11 +73,11 @@ export function LibraryBody({
       </div>
       {empty ? (
         <div className="flex flex-col items-start gap-1 py-10">
-          <p className="text-[15px] font-medium text-ink">
+          <p className="text-[15px] font-medium text-foreground">
             {hasQuery ? `Nothing you can read matches “${query}”` : "No documents you can read yet"}
           </p>
           {hasQuery ? (
-            <p className="text-[13px] text-ink-muted">
+            <p className="text-[13px] text-foreground-3">
               It may not exist yet, or it may be restricted to another team.
             </p>
           ) : null}
@@ -85,7 +85,7 @@ export function LibraryBody({
             {!hasQuery ? null : onRequest && requested ? (
               <span
                 aria-disabled="true"
-                className="inline-flex h-[34px] items-center gap-[7px] rounded-[10px] bg-sunken pl-3 pr-3.5 text-[13px] font-medium text-ink-muted"
+                className="inline-flex h-[34px] items-center gap-[7px] rounded-lg bg-fill pl-3 pr-3.5 text-[13px] font-medium text-foreground-3"
               >
                 <CheckIcon aria-hidden className="text-success" height={15} strokeWidth={2} width={15} />
                 Requested
@@ -108,7 +108,7 @@ export function LibraryBody({
             ) : null}
           </div>
           {requestError ? (
-            <p className="mt-2 text-[12px] text-danger" role="alert">
+            <p className="mt-2 text-[12px] text-destructive" role="alert">
               Couldn&apos;t send the request. Try again.
             </p>
           ) : null}
@@ -137,7 +137,7 @@ export function LibraryBody({
               <TableRow key={row.id}>
                 <TableCell>
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                    <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
                     <span className="truncate text-[14px] font-medium">{row.title}</span>
                   </span>
                 </TableCell>

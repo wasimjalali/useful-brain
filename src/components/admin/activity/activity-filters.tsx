@@ -1,4 +1,4 @@
-import { FilterChip } from "@/components/ui/filter-chip";
+import { FilterChip } from "@/ui/filter-chip";
 import type { ActivityFilterValue, ActivityFilterView } from "@/lib/contracts/admin-insights-view";
 
 export function ActivityFilters({

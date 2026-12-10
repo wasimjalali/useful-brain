@@ -37,7 +37,7 @@ function resultByNumber(results: Results): Map<number, CitedRetrievalResult> {
 }
 
 /** Catalog title when the stored snapshot has one, else the source name. */
-export function documentName(result: CitedRetrievalResult): string {
+function documentName(result: CitedRetrievalResult): string {
   return (result as ChatEvidenceRow).documentTitle ?? result.source;
 }
 
@@ -62,7 +62,7 @@ export function paragraphDisplayViews(answer: GroundedAnswerResponse): AnswerPar
 }
 
 /** Citation numbers the answer relied on, in order of first citation. */
-export function citedNumbers(answer: GroundedAnswerResponse): number[] {
+function citedNumbers(answer: GroundedAnswerResponse): number[] {
   const order: number[] = [];
   for (const paragraph of paragraphViews(answer)) {
     const valid = new Set(paragraph.citations);

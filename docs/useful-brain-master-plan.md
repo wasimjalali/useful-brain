@@ -4,7 +4,7 @@ Status: finalized and approved for phased implementation, version 1.5
 
 Date: 2026-08-26; product-boundary update 2026-08-27; redesign update 2026-10-08
 
-Implementation status: approved. Phase 0 is merged ([PR #10](https://github.com/wasimjalali/useful-brain/pull/10)). Phase 1 code is merged ([PR #11](https://github.com/wasimjalali/useful-brain/pull/11)). Staging resources are provisioned. Wasim 2026-08-27: this is a local portfolio product, not a billed or public company SaaS. Cloudflare Access is not a launch requirement. Standing authorization (2026-08-26) covers Phase 1 through Phase 6 and Phase 7A. Phase 7B remains closed.
+Implementation status: approved. Phase 0 is merged ([PR #10](https://github.com/wasimjalali/useful-brain/pull/10)). Phase 1 code is merged ([PR #11](https://github.com/wasimjalali/useful-brain/pull/11)). Staging resources are provisioned. Wasim 2026-08-27: this is a local portfolio product, not a billed or public company SaaS. Cloudflare Access is not a launch requirement. Standing authorization (2026-08-26) covers Phase 1 through Phase 6 and Phase 7A. Phase 7B remains closed. Wasim 2026-12-10: the web app is the only product surface; the macOS app built outside this plan is removed ([decision 0003](decisions/0003-web-app-only.md)).
 
 ## 1. Decision
 
@@ -409,7 +409,7 @@ Two quality ratchets are required: deterministic fake-provider CI floors and rea
 
 - Complete the Useful Brain product, repository and local-directory rename.
 - Keep historical Nura design documents as historical records.
-- Run the external critical review prompt in `docs/useful-brain-critical-review-prompt.md`.
+- Run the external critical review prompt in `docs/history/useful-brain-critical-review-prompt.md`.
 - Incorporate accepted gaps into this plan.
 - Prove Pi Worker compatibility and Next.js OpenNext compatibility in throwaway spikes.
 - Record baseline results from both current Nura and Burooj Sanad, including the exact Sanad commit and retrieval fingerprint.
@@ -591,7 +591,7 @@ Implementation uses one bounded phase at a time with explicit acceptance evidenc
 - Reviews scale with the PR: Sonnet alone for small changes, plus GPT Sol via Codex for features, plus Opus for sensitive ones. Medium or high effort, never xhigh. At most 3 review rounds.
 - The enabled security and code-review checks remain independent merge gates for critical work.
 
-The orchestrator works from `docs/useful-brain-execution-tracker.md` and the checked-in execution prompt. Standing authorization covers Phase 1 through Phase 6 and Phase 7A. Every phase lands through a branch and PR. Independent review follows the size-scaled reviewer rule above; a self-review is not independent. Merge only when GitHub checks and independent review are green. Stop on architecture drift, a failed phase exit, a remaining stop condition in `AGENTS.md`, or a newly discovered high-severity risk with no in-plan fix. Phase 7B and destructive retirement remain closed.
+The orchestrator works from `docs/history/useful-brain-execution-tracker.md` and the checked-in execution prompt. Standing authorization covers Phase 1 through Phase 6 and Phase 7A. Every phase lands through a branch and PR. Independent review follows the size-scaled reviewer rule above; a self-review is not independent. Merge only when GitHub checks and independent review are green. Stop on architecture drift, a failed phase exit, a remaining stop condition in `AGENTS.md`, or a newly discovered high-severity risk with no in-plan fix. Phase 7B and destructive retirement remain closed.
 
 ## 14. Finalized choices and open validation gates
 

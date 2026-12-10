@@ -359,15 +359,3 @@ export async function getUploadStatus(db: SqlExecutor, batchId: string): Promise
     }),
   };
 }
-
-/** True when every uploaded file of the draft has finished (ready or failed). */
-export async function allUploadsTerminal(db: SqlExecutor, generationId: string): Promise<boolean> {
-  const row = await db
-    .prepare(
-      `SELECT COUNT(*) AS open FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
-       WHERE b.generation_id = ? AND f.stage NOT IN ('ready', 'failed')`,
-    )
-    .bind(generationId)
-    .first<{ open: number }>();
-  return (row?.open ?? 0) === 0;
-}

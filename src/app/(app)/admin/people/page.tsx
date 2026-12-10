@@ -1,5 +1,5 @@
 import { createInviteAction } from "@/app/admin-people-actions";
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 import { PeopleWorkspace } from "@/components/admin/people/people-workspace";
 import { PageBody } from "@/components/shell/page-body";
 import { brainJson } from "@/lib/cf/brain-client";

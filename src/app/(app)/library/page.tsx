@@ -1,5 +1,5 @@
 import { LibraryClient } from "@/components/library/library-client";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { LibraryResponse } from "@/lib/contracts/library";
 import { toPublicAppError } from "@/lib/rag/app-errors";
@@ -23,7 +23,7 @@ export default async function LibraryPage() {
       {documents ? (
         <LibraryClient documents={documents} />
       ) : (
-        <p className="px-12 py-8 text-[13px] text-ink-muted" role="alert">
+        <p className="px-12 py-8 text-[13px] text-foreground-3" role="alert">
           {error}
         </p>
       )}

@@ -13,7 +13,7 @@ Local portfolio agent. Synthetic data only. No billing or production cutover.
 
 ## Staging surfaces
 
-- Web: `https://useful-brain-staging.karko-ai.workers.dev`
+- Web: the `useful-brain-staging` Worker's `workers.dev` URL. Find it in the Cloudflare dashboard under Workers & Pages, the Worker, Settings, Domains & Routes.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
 - Corpus D1: `useful-brain-corpus-staging`

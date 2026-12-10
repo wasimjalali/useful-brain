@@ -6,7 +6,7 @@ export type ThemeChoice = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 export { THEME_STORAGE_KEY } from "./theme-key";
-import { THEME_STORAGE_KEY } from "./theme-key";
+import { isLightOnlyPath, THEME_STORAGE_KEY } from "./theme-key";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function isChoice(value: unknown): value is ThemeChoice {
@@ -31,7 +31,7 @@ export function writeTheme(choice: ThemeChoice): void {
   applyTheme(choice);
 }
 
-export function systemPrefersDark(): boolean {
+function systemPrefersDark(): boolean {
   return typeof window !== "undefined" && window.matchMedia(DARK_QUERY).matches;
 }
 
@@ -42,14 +42,14 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Resolved
   return choice;
 }
 
-/** Light and dark set data-theme on the root. System removes it so the media query decides. */
+/**
+ * Puts the base's `.dark` class on the root when the choice resolves to dark (system follows the OS), except on a
+ * light-only page. Must match THEME_INIT_SCRIPT in theme-init.ts.
+ */
 export function applyTheme(choice: ThemeChoice): void {
-  const root = document.documentElement;
-  if (choice === "system") {
-    delete root.dataset.theme;
-  } else {
-    root.dataset.theme = choice;
-  }
+  const dark =
+    !isLightOnlyPath(window.location.pathname) && resolveTheme(choice, systemPrefersDark()) === "dark";
+  document.documentElement.classList.toggle("dark", dark);
 }
 
 const CHOICE_EVENT = "useful-brain:theme";
@@ -71,8 +71,12 @@ function subscribeChoice(notify: () => void) {
 
 function subscribeSystem(notify: () => void) {
   const media = window.matchMedia(DARK_QUERY);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
+  const onChange = () => {
+    applyTheme(readTheme());
+    notify();
+  };
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
 }
 
 export function useTheme(): {

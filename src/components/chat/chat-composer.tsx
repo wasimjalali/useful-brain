@@ -66,7 +66,7 @@ export function ChatComposer({
 
   return (
     <form
-      className={`flex w-full bg-bubble shadow-[0_0_0_1px_var(--edge),var(--lift)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--lift)] ${
+      className={`flex w-full bg-fill-picked shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)] ${
         expanded
           ? "flex-col rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
           : "min-h-[52px] items-center rounded-full pl-5 pr-2"
@@ -80,7 +80,7 @@ export function ChatComposer({
         Question
       </label>
       <textarea
-        className={`w-full min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-ink outline-none placeholder:text-ink-faint-text focus:outline-none disabled:text-ink-faint-text ${
+        className={`w-full min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-none disabled:text-muted-foreground ${
           height >= MAX_HEIGHT ? "overflow-y-auto" : "overflow-hidden"
         }`}
         data-composer="true"
@@ -99,7 +99,7 @@ export function ChatComposer({
         {stopMode ? (
           <button
             aria-label="Stop"
-            className="ub-ring grid size-9 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-[120ms] hover:opacity-[0.86] disabled:opacity-60"
+            className="ub-ring grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-[120ms] hover:opacity-[0.86] disabled:opacity-60"
             disabled={stopping}
             onClick={onStop}
             type="button"
@@ -111,8 +111,8 @@ export function ChatComposer({
             aria-label="Send"
             className={`ub-ring grid size-9 place-items-center rounded-full transition-colors duration-[120ms] ${
               hasText && !disabled && !pending
-                ? "bg-accent text-accent-ink hover:opacity-[0.86]"
-                : "cursor-not-allowed bg-sunken text-ink-faint"
+                ? "bg-primary text-primary-foreground hover:opacity-[0.86]"
+                : "cursor-not-allowed bg-fill text-faint"
             }`}
             disabled={disabled || pending || !hasText}
             type="submit"

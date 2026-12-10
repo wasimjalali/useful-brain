@@ -1,0 +1,123 @@
+# CI for Useful Brain: the must-haves only (mechanics in docs/ci.md). Two jobs and a roll-up: `check` (types,
+# lint, tests and the docs checks) and `build` (Next build, Wrangler dry runs, dependency audit). `ci` is the one
+# check the ruleset requires, with `pr-gates` (.github/workflows/pr-gates.yml).
+# No Actions cache anywhere, every action pinned to a commit SHA (checkout v7.0.1, setup-node v7.1.0, the template's
+# pins), no persisted git credentials. Bump a pin by its SHA, with the tag in the comment.
+# Runs on pull requests into main and fleet/** and on pushes to main.
+# No e2e job yet: the repo has no Playwright specs (theme issue #82). When they land, add an e2e job to `ci`'s needs
+# and drop --no-e2e from the feature map check.
+# npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main, 'fleet/**']
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A new push cancels the PR's old run (grouped by PR number, so fork PRs with the same branch name don't collide). Runs on main always finish, so each merge keeps a record.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npx tsc --noEmit
+      - run: npm run typecheck:workers
+      - run: npm run lint
+      # Vitest in jsdom, then the Brain and Ingestion workerd suites.
+      - run: npm test
+      # Agents read these whole, so each has a byte budget, set to its size at adoption. One grows only by a
+      # rules PR that raises its number; mechanics go to docs/ instead.
+      - name: Guides within their byte budgets
+        if: ${{ !cancelled() }}
+        run: |
+          fail=0
+          for entry in AGENTS.md:9468 REVIEW.md:8005 VERIFY.md:5018; do
+            file=${entry%%:*} budget=${entry##*:}
+            size=$(wc -c < "$file" | tr -d ' ')
+            echo "$file: $size of $budget bytes"
+            [ "$size" -le "$budget" ] || { echo "::error::$file is $size bytes, over its $budget-byte budget. Move mechanics to docs/, or raise the budget in a rules PR."; fail=1; }
+          done
+          exit "$fail"
+      - name: Feature map
+        if: ${{ !cancelled() }}
+        run: node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e
+      - name: Feature map check tests
+        if: ${{ !cancelled() }}
+        run: node --test scripts/check-feature-map-test.mjs
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - run: npm run build
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain" --config workers/brain/wrangler.jsonc --env development
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion" --config workers/ingestion/wrangler.jsonc --env development
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-staging" --config workers/brain/wrangler.jsonc --env staging
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-staging" --config workers/ingestion/wrangler.jsonc --env staging
+      - name: Dependency audit
+        # Fails on any high or critical advisory in production dependencies, decided from the JSON report (npm
+        # audit's exit code is the same for findings and for a registry outage). Only a missing report, when the
+        # registry's audit endpoint is down (it intermittently answers 503), degrades to a warning after 3 tries.
+        run: |
+          report="$RUNNER_TEMP/audit.json"
+          for attempt in 1 2 3; do
+            npm audit --omit=dev --json > "$report" 2> /dev/null || true
+            if jq -e '.metadata.vulnerabilities' "$report" > /dev/null 2>&1; then
+              blocking=$(jq '.metadata.vulnerabilities.high + .metadata.vulnerabilities.critical' "$report")
+              if [ "$blocking" -gt 0 ]; then
+                npm audit --omit=dev --audit-level=high || true
+                echo "::error::$blocking high or critical advisories in production dependencies. Bump the package, or override a transitive one in package.json."
+                exit 1
+              fi
+              echo "No high or critical advisories in production dependencies."
+              exit 0
+            fi
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          echo "::warning::npm audit returned no report 3 times (registry audit endpoint down). Rerun, or audit locally with: npm audit --omit=dev --audit-level=high"
+
+  # The one check the ruleset requires for the code. always(): a failed, cancelled or skipped job
+  # makes ci red, never skipped (a skipped required check counts as passing).
+  ci:
+    needs: [check, build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null ||
+            { echo "::error::A job above didn't pass. A cancelled job means a newer run replaced this one."; exit 1; }

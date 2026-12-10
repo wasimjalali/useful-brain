@@ -5,7 +5,7 @@ import {
   type RetrievalResultForAnswer,
 } from "./contract";
 
-export function tokenEstimate(text: string): number {
+function tokenEstimate(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 

@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 
-import { CitationChip } from "@/components/ui/citation-chip";
+import { CitationChip } from "@/ui/citation-chip";
 import type { AnswerParagraphView } from "@/lib/contracts/chat-view";
 
 import { useCitationBinding } from "../evidence/citation-link";
@@ -23,7 +23,7 @@ function Paragraph({ paragraph, muted }: { paragraph: AnswerParagraphView; muted
   const hasInline = parts.some((part, index) => index % 2 === 1 && valid.has(Number(part)));
 
   return (
-    <p className={`m-0 text-[15px] leading-6 ${muted ? "text-ink-muted" : "text-ink"}`}>
+    <p className={`m-0 text-[15px] leading-6 ${muted ? "text-foreground-3" : "text-foreground"}`}>
       {parts.map((part, index) => {
         if (index % 2 === 0) {
           return <Fragment key={index}>{part}</Fragment>;

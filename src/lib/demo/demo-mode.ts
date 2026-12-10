@@ -5,7 +5,7 @@
  */
 export const DEMO_READ_ONLY_MESSAGE = "Changes are turned off in this demo.";
 
-export class DemoConfigError extends Error {
+class DemoConfigError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "DemoConfigError";

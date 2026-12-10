@@ -1,6 +1,6 @@
 import { EMBEDDING_DIMENSIONS, embeddingPayload, type EmbeddingRequest } from "./instructions";
 
-export class EmbeddingError extends Error {
+class EmbeddingError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "EmbeddingError";

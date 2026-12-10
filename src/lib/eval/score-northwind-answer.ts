@@ -40,7 +40,7 @@ export type NorthwindAnswerScore = {
 const LOOPBACK_SKIP =
   "Live loopback principal is operator across all departments; ACL cases run on the retrieval layer with the question principal.";
 
-export function citedDocumentIds(answer: NorthwindAnswerForEval): string[] {
+function citedDocumentIds(answer: NorthwindAnswerForEval): string[] {
   const byLabel = new Map(
     answer.retrieval.results.map((result) => [result.citationLabel, result.documentId ?? ""]),
   );
@@ -56,7 +56,7 @@ export function citedDocumentIds(answer: NorthwindAnswerForEval): string[] {
   return [...ids];
 }
 
-export function retrievedDocumentIds(answer: NorthwindAnswerForEval): string[] {
+function retrievedDocumentIds(answer: NorthwindAnswerForEval): string[] {
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const result of answer.retrieval.results) {

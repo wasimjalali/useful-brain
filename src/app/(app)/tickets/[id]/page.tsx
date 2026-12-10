@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { PageBody } from "@/components/shell/page-body";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import { toPublicAppError } from "@/lib/rag/app-errors";
 
@@ -54,13 +54,13 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           <dl className="m-0 grid max-w-[640px] grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-[13px] leading-5">
             {rows.map(([key, value]) => (
               <div className="contents" key={key}>
-                <dt className="text-ink-faint-text">{key}</dt>
-                <dd className="m-0 break-words text-ink">{value}</dd>
+                <dt className="text-muted-foreground">{key}</dt>
+                <dd className="m-0 break-words text-foreground">{value}</dd>
               </div>
             ))}
           </dl>
         ) : (
-          <p className="m-0 text-[13px] text-ink-muted" role="alert">
+          <p className="m-0 text-[13px] text-foreground-3" role="alert">
             {error}
           </p>
         )}

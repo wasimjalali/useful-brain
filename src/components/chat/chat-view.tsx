@@ -73,8 +73,8 @@ export type ChatViewProps = {
  * How long Approve and run waits for the run to finish: 15 checks, one second
  * apart. It stops early on denied, expired, or approved with its ticket.
  */
-export const APPROVAL_POLL_MS = 1000;
-export const APPROVAL_POLL_TRIES = 15;
+const APPROVAL_POLL_MS = 1000;
+const APPROVAL_POLL_TRIES = 15;
 
 const RERANK_FLOOR = REAL_STACK_FINGERPRINT.relevanceFloor;
 

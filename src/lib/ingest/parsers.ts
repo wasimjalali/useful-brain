@@ -1,5 +1,5 @@
 export const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
-export const MAX_PDF_BYTES = 8 * 1024 * 1024;
+const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 export class SourceParseError extends Error {
   constructor(message: string) {
@@ -89,7 +89,7 @@ export async function parseSourceBytes(
   return { mime, text, byteSize: bytes.byteLength };
 }
 
-export function htmlToText(html: string): string {
+function htmlToText(html: string): string {
   return html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")

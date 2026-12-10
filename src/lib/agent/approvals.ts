@@ -3,8 +3,6 @@ import { sha256Hex } from "../ingest/digests";
 import type { OperationsDatabase } from "../store/conversations";
 import { approvalsMatch, argumentFingerprint, type ApprovalBinding } from "./policy";
 
-export type SideEffect = { key: string; result: unknown };
-
 type IdempotencyRecord =
   | { status: "in_progress" }
   | { status: "completed"; result: unknown };

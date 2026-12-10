@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 
 export function ActivityEmpty({
   message,
@@ -10,7 +10,7 @@ export function ActivityEmpty({
 }) {
   return (
     <div className="flex flex-col items-start gap-1.5 py-10">
-      <span className="text-sm font-medium text-ink">{message}</span>
+      <span className="text-base leading-5 font-medium text-foreground">{message}</span>
       <Button onClick={onShowAll} size={32} variant="secondary">
         Show all outcomes
       </Button>

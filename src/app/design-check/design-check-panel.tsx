@@ -3,21 +3,21 @@
 import { useState } from "react";
 
 import { CopyIcon, FileTextIcon, RotateCcwIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { CitationChip } from "@/components/ui/citation-chip";
-import { Dialog } from "@/components/ui/dialog";
-import { Field, SearchField } from "@/components/ui/field";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { Highlight } from "@/components/ui/highlight";
-import { InlineAlert } from "@/components/ui/inline-alert";
-import { Kbd } from "@/components/ui/kbd";
-import { Segmented } from "@/components/ui/segmented";
+import { Button, IconButton } from "@/ui/button";
+import { CitationChip } from "@/ui/citation-chip";
+import { Dialog } from "@/ui/dialog";
+import { Field, SearchField } from "@/ui/field";
+import { FilterChip } from "@/ui/filter-chip";
+import { Highlight } from "@/ui/highlight";
+import { InlineAlert } from "@/ui/inline-alert";
+import { Kbd } from "@/ui/kbd";
+import { Segmented } from "@/ui/segmented";
 import {
   AnswerSkeleton,
   PassageSkeleton,
   TableRowsSkeleton,
-} from "@/components/ui/skeleton";
-import { StatusDot, StatusPill } from "@/components/ui/status";
+} from "@/ui/skeleton";
+import { StatusDot, StatusPill } from "@/ui/status";
 import {
   Table,
   TableCell,
@@ -25,26 +25,27 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import { DesignCheckGallery } from "./design-check-gallery";
+import { Tip } from "@/ui/tip";
 
 /* Forced states for review only. Real components use :hover, :active and
    :focus-visible; these attribute selectors mirror them so the sheet can show
    every state at once. */
 const FORCE_CSS = `
-.dc-force [data-force="focus"] { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
-.dc-force .ub-btn[data-force="focus"][data-variant="secondary"] { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.dc-force [data-force="focus"] { outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+.dc-force .ub-btn[data-force="focus"][data-variant="secondary"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
 .dc-force .ub-btn[data-force="hover"][data-variant="primary"] { opacity: .86; }
 .dc-force .ub-btn[data-force="hover"][data-variant="secondary"] { background: var(--border-strong); }
-.dc-force .ub-btn[data-force="hover"][data-variant="ghost"] { background: var(--sunken); }
+.dc-force .ub-btn[data-force="hover"][data-variant="ghost"] { background: var(--fill); }
 .dc-force .ub-btn[data-force="active"][data-variant="primary"] { opacity: .76; transform: scale(.98); }
 .dc-force .ub-btn[data-force="active"][data-variant="secondary"] { background: var(--border-strong); transform: scale(.98); }
 .dc-force .ub-btn[data-force="active"][data-variant="ghost"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force .ub-iconbtn[data-force="hover"] { background: var(--sunken); color: var(--ink); }
-.dc-force .ub-iconbtn[data-force="active"] { background: var(--border-strong); color: var(--ink); }
+.dc-force .ub-iconbtn[data-force="hover"] { background: var(--fill); color: var(--foreground); }
+.dc-force .ub-iconbtn[data-force="active"] { background: var(--border-strong); color: var(--foreground); }
 .dc-force .ub-chip[data-force="hover"] { background: var(--border-strong); }
-.dc-force .ub-cite[data-force="hover"] { background: var(--accent); color: var(--accent-ink); }
-.dc-force .ub-tr[data-force="hover"] { background: var(--sunken); }
+.dc-force .ub-cite[data-force="hover"] { background: var(--primary); color: var(--primary-foreground); }
+.dc-force .ub-tr[data-force="hover"] { background: var(--fill); }
 .dc-force .ub-tr[data-force="hover"] .ub-tr-actions { opacity: 1; }
 `;
 
@@ -59,7 +60,7 @@ function force(state: (typeof STATES)[number]) {
 function Row({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div className="grid items-center gap-3 [grid-template-columns:96px_1fr]">
-      <span className="text-xs font-medium text-ink-faint-text">{name}</span>
+      <span className="text-xs leading-4 font-medium text-muted-foreground">{name}</span>
       <div className="flex flex-wrap items-center gap-3">{children}</div>
     </div>
   );
@@ -68,7 +69,7 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-5">
-      <h2 className="text-xs font-medium text-ink-faint-text">{title}</h2>
+      <h2 className="text-xs leading-4 font-medium text-muted-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -83,32 +84,31 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
 
   return (
     <div
-      className="dc-force rounded-3xl bg-canvas p-2.5 text-ink"
-      data-theme={theme}
-      style={{ ["--ring-bg" as string]: "var(--surface)" }}
+      className={`dc-force rounded-stage bg-background p-2.5 text-foreground ${theme === "dark" ? "dark" : ""}`}
+      style={{ ["--app-ring-gap" as string]: "var(--card)" }}
     >
       <style>{FORCE_CSS}</style>
       <div
-        className="flex flex-col gap-5 rounded-3xl bg-surface p-6"
-        style={{ boxShadow: "0 0 0 1px var(--edge), var(--stage-shadow)" }}
+        className="flex flex-col gap-5 rounded-stage bg-card p-6"
+        style={{ boxShadow: "0 0 0 1px var(--app-edge), var(--app-shadow-stage)" }}
       >
-        <h1 className="text-2xl font-semibold tracking-tight">Design check, {theme}</h1>
+        <h1 className="text-2xl leading-8 font-semibold tracking-tight">Design check, {theme}</h1>
 
         <Group title="Buttons">
           {(["primary", "secondary", "ghost"] as const).map((variant) => (
             <Row key={variant} name={variant}>
               {STATES.map((state) => (
-                <Button
-                  disabled={state === "disabled"}
-                  icon={variant === "secondary" ? <RotateCcwIcon className="size-3.5" /> : undefined}
-                  key={state}
-                  size={36}
-                  title={state}
-                  variant={variant}
-                  {...force(state)}
-                >
-                  {variant === "primary" ? "Approve and run" : "Retry"}
-                </Button>
+                <Tip key={state} text={state}>
+                  <Button
+                    disabled={state === "disabled"}
+                    icon={variant === "secondary" ? <RotateCcwIcon className="size-3.5" /> : undefined}
+                    size={36}
+                    variant={variant}
+                    {...force(state)}
+                  >
+                    {variant === "primary" ? "Approve and run" : "Retry"}
+                  </Button>
+                </Tip>
               ))}
             </Row>
           ))}
@@ -207,8 +207,8 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
             {["Parental Leave Policy", "P1 Incident Response"].map((title, index) => (
               <TableRow key={title} {...(index === 0 ? { "data-force": "hover" } : {})}>
                 <TableCell>
-                  <span className="inline-flex items-center gap-2 text-sm font-medium">
-                    <FileTextIcon className="size-4 text-ink-muted" />
+                  <span className="inline-flex items-center gap-2 text-base leading-5 font-medium">
+                    <FileTextIcon className="size-4 text-foreground-3" />
                     {title}
                   </span>
                 </TableCell>
@@ -223,7 +223,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
         </Group>
 
         <Group title="Highlight and alert">
-          <p className="text-[13px] leading-[21px] text-ink-muted">
+          <p className="text-[13px] leading-[21px] text-foreground-3">
             You get <Highlight>sixteen weeks of fully paid parental leave</Highlight> per child.
             Eligible after <Highlight active>six months of continuous service</Highlight>.
           </p>
@@ -243,7 +243,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
         <Group title="Dialog">
           <div className="dialog-panel" style={{ width: 360, maxWidth: "100%", animation: "none" }}>
             <div className="flex flex-col gap-3 p-5">
-              <h3 className="text-base font-semibold">Upload documents</h3>
+              <h3 className="text-lg leading-6 font-semibold">Upload documents</h3>
               <div className="flex justify-end gap-2">
                 <Button variant="ghost">Cancel</Button>
                 <Button variant="primary">Add to draft</Button>
@@ -259,8 +259,8 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
       </div>
       {open ? (
         <Dialog ariaLabel="Example dialog" onClose={() => setOpen(false)} top={96} width={480}>
-          <div data-theme={theme} className="flex flex-col gap-3 rounded-2xl bg-surface p-5 text-ink">
-            <h3 className="text-base font-semibold">Example dialog</h3>
+          <div className={`${theme === "dark" ? "dark " : ""}flex flex-col gap-3 rounded-2xl bg-card p-5 text-foreground`}>
+            <h3 className="text-lg leading-6 font-semibold">Example dialog</h3>
             <Field label="Name" />
             <div className="flex justify-end gap-2">
               <Button onClick={() => setOpen(false)} variant="ghost">Cancel</Button>

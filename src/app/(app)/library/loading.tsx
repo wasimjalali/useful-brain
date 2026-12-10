@@ -1,5 +1,5 @@
 import { LibraryClient } from "@/components/library/library-client";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 
 export default function LibraryLoading() {
   return (

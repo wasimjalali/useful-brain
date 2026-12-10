@@ -1,4 +1,4 @@
-export const SECRET_BINDING_RE = /^CONNECTOR_[A-Z0-9_]+$/;
+const SECRET_BINDING_RE = /^CONNECTOR_[A-Z0-9_]+$/;
 
 const SECRET_KEYS = new Set([
   "token",

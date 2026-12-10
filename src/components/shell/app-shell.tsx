@@ -15,7 +15,7 @@ import {
 import type { WorkspaceIdentity } from "@/app/actions";
 import { MenuIcon, SquarePenIcon } from "@/components/icons";
 import { SearchHost } from "@/components/search/search-host";
-import { IconButton } from "@/components/ui/button";
+import { IconButton } from "@/ui/button";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";

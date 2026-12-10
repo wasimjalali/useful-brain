@@ -1,5 +1,5 @@
 import { EyeIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import {
   Table,
   TableCell,
@@ -7,12 +7,13 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { PersonRowView } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 92px 120px 150px 120px 108px";
 
-export function initialsOf(name: string) {
+function initialsOf(name: string) {
   return name
     .split(/\s+/)
     .filter(Boolean)
@@ -52,12 +53,12 @@ export function PeopleTable({
               {initialsOf(person.name)}
             </span>
             <span className="flex min-w-0 flex-col gap-px">
-              <span className="truncate text-[13px] leading-[18px] font-medium" title={person.name}>
-                {person.name}
-              </span>
-              <span className="truncate text-xs leading-4 text-ink-faint-text" title={person.email}>
-                {person.email}
-              </span>
+              <Tip text={person.name}>
+                <span className="truncate text-[13px] leading-[18px] font-medium">{person.name}</span>
+              </Tip>
+              <Tip text={person.email}>
+                <span className="truncate text-xs leading-4 text-muted-foreground">{person.email}</span>
+              </Tip>
             </span>
           </div>
           <TableCell>{person.role}</TableCell>
@@ -70,11 +71,11 @@ export function PeopleTable({
                 aria-valuemax={readableTotal}
                 aria-valuemin={0}
                 aria-valuenow={person.readableCount}
-                className="h-1 w-[72px] overflow-hidden rounded-full bg-sunken"
+                className="h-1 w-[72px] overflow-hidden rounded-full bg-fill"
                 role="meter"
               >
                 <span
-                  className="block h-full rounded-full bg-ink-muted"
+                  className="block h-full rounded-full bg-foreground-3"
                   style={{
                     width: `${Math.min(100, Math.round((person.readableCount / readableTotal) * 100))}%`,
                   }}

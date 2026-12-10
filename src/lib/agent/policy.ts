@@ -1,4 +1,4 @@
-export type RiskClass = "read" | "reversible_write" | "external_write" | "high_risk";
+type RiskClass = "read" | "reversible_write" | "external_write" | "high_risk";
 
 export type ToolPolicy = {
   name: string;
@@ -56,7 +56,7 @@ export function nonReadToolPolicies(): ToolPolicy[] {
   return Object.values(REGISTRY).filter((policy) => policy.risk !== "read");
 }
 
-export function assertMutatingToolsSequential(name: string): void {
+function assertMutatingToolsSequential(name: string): void {
   const policy = toolPolicy(name);
   if (policy.risk !== "read" && policy.executionMode !== "sequential") {
     throw new PolicyError(`${name} must declare sequential execution`);

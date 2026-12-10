@@ -194,7 +194,7 @@ export function snapshotAgentMessages(messages: AgentMessage[]): AgentMessage[] 
   return structuredClone(messages);
 }
 
-export function toTranscript(messages: AgentMessage[]): TranscriptMessage[] {
+function toTranscript(messages: AgentMessage[]): TranscriptMessage[] {
   return messages.map((message) => {
     if (message.role === "user") {
       const text =
@@ -257,7 +257,7 @@ export function toolCallsFromMessages(messages: AgentMessage[]): RecordedToolCal
   return recorded;
 }
 
-export function assistantTokenTotals(messages: AgentMessage[]): { input: number; output: number } {
+function assistantTokenTotals(messages: AgentMessage[]): { input: number; output: number } {
   let input = 0;
   let output = 0;
   for (const message of messages) {
@@ -936,7 +936,7 @@ export async function runKnowledgeAgent(input: {
   };
 }
 
-export function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] {
+function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] {
   return [...ledger.byLabel.entries()]
     .sort((left, right) => left[0] - right[0])
     .map(([label, identity]) => ({

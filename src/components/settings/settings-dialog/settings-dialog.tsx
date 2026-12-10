@@ -13,10 +13,10 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Segmented } from "@/components/ui/segmented";
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { Button, IconButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { Segmented } from "@/ui/segmented";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -55,8 +55,8 @@ const ADMIN_NAV: NavItem[] = [
 
 function AccountChip({ label, value }: { label: string; value: string }) {
   return (
-    <span className="inline-flex gap-1 rounded-md px-2 py-0.5 text-xs text-ink-muted shadow-[0_0_0_1px_var(--border)]">
-      <span className="text-ink-faint-text">{label}</span>
+    <span className="inline-flex gap-1 rounded-sm px-2 py-0.5 text-xs leading-4 text-foreground-3 shadow-[0_0_0_1px_var(--border)]">
+      <span className="text-muted-foreground">{label}</span>
       {value}
     </span>
   );
@@ -65,8 +65,8 @@ function AccountChip({ label, value }: { label: string; value: string }) {
 function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="pl-0.5 text-[11.5px] text-ink-faint-text">{label}</p>
-      <div className="overflow-hidden rounded-[10px] shadow-[0_0_0_1px_var(--border)]">{children}</div>
+      <p className="pl-0.5 text-[11.5px] text-muted-foreground">{label}</p>
+      <div className="overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--border)]">{children}</div>
     </div>
   );
 }
@@ -74,7 +74,7 @@ function SettingsGroup({ label, children }: { label: string; children: ReactNode
 function SettingsRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-4 px-3 py-[9px] text-[13px] [&+&]:border-t [&+&]:border-border">
-      <span className="shrink-0 text-ink-muted">{label}</span>
+      <span className="shrink-0 text-foreground-3">{label}</span>
       <span className="flex min-w-0 flex-col items-end text-right">{children}</span>
     </div>
   );
@@ -86,7 +86,7 @@ function ModelValue({ id }: { id: string }) {
     <>
       <span>{name}</span>
       {name !== id ? (
-        <span className="max-w-full truncate font-mono text-[11px] text-ink-faint-text">{id}</span>
+        <span className="max-w-full truncate font-mono text-[11px] text-muted-foreground">{id}</span>
       ) : null}
     </>
   );
@@ -124,13 +124,13 @@ export function SettingsDialog({
     return (
       <button
         aria-current={on ? "page" : undefined}
-        className="ub-ring flex h-[34px] items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] text-ink data-[on=true]:bg-sunken data-[on=true]:font-medium"
+        className="ub-ring flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-foreground data-[on=true]:bg-fill data-[on=true]:font-medium"
         data-on={on ? "true" : undefined}
         key={item.id}
         onClick={() => setSection(item.id)}
         type="button"
       >
-        <span className="inline-flex text-ink-muted">{item.icon}</span>
+        <span className="inline-flex text-foreground-3">{item.icon}</span>
         {item.label}
       </button>
     );
@@ -138,16 +138,16 @@ export function SettingsDialog({
 
   return (
     <Dialog ariaLabel="Settings" onClose={onClose} width={780}>
-      <div className="flex h-[580px] max-h-[calc(100dvh-32px)] overflow-hidden rounded-2xl bg-bubble">
+      <div className="flex h-[580px] max-h-[calc(100dvh-32px)] overflow-hidden rounded-2xl bg-fill-picked">
         <nav
           aria-label="Settings sections"
           className="flex w-[212px] shrink-0 flex-col gap-px px-2.5 py-4 shadow-[inset_-1px_0_0_var(--border)]"
         >
-          <h2 className="px-2.5 pb-3 pt-1 text-base font-semibold tracking-[-0.01em]">Settings</h2>
+          <h2 className="px-2.5 pb-3 pt-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Settings</h2>
           {GENERAL_NAV.map(renderNav)}
           {isAdmin ? (
             <>
-              <p className="px-2.5 pb-1.5 pt-4 text-xs font-medium text-ink-faint-text">Admin</p>
+              <p className="px-2.5 pb-1.5 pt-4 text-xs leading-4 font-medium text-muted-foreground">Admin</p>
               {ADMIN_NAV.map(renderNav)}
             </>
           ) : null}
@@ -161,7 +161,7 @@ export function SettingsDialog({
           <div className="flex flex-col gap-7 px-8 py-7">
             {section === "appearance" ? (
               <section className="flex flex-col gap-3.5">
-                <h3 className="text-sm font-semibold">Appearance</h3>
+                <h3 className="text-base leading-5 font-semibold">Appearance</h3>
                 <div className="flex items-center gap-4">
                   <span className="flex-1 text-[13px]">Theme</span>
                   <Segmented
@@ -171,7 +171,7 @@ export function SettingsDialog({
                     value={choice}
                   />
                 </div>
-                <p className="text-xs text-ink-faint-text">
+                <p className="text-xs leading-4 text-muted-foreground">
                   {choice === "system"
                     ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
                     : `Always ${choice}, whatever your device uses.`}
@@ -180,18 +180,18 @@ export function SettingsDialog({
             ) : null}
             {section === "account" ? (
               <section className="flex flex-col gap-3.5">
-                <h3 className="text-sm font-semibold">Account</h3>
+                <h3 className="text-base leading-5 font-semibold">Account</h3>
                 <div className="flex items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-sm font-semibold text-ink-muted"
+                    className="grid size-10 shrink-0 place-items-center rounded-full bg-fill text-base leading-5 font-semibold text-foreground-3"
                   >
                     {initials(account.name || account.email)}
                   </span>
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold">{account.name || account.email}</p>
+                    <p className="break-words text-base leading-5 font-semibold">{account.name || account.email}</p>
                     {account.name && account.name !== account.email ? (
-                      <p className="break-words text-[12.5px] text-ink-faint-text">{account.email}</p>
+                      <p className="break-words text-[12.5px] text-muted-foreground">{account.email}</p>
                     ) : null}
                   </div>
                 </div>
@@ -204,9 +204,9 @@ export function SettingsDialog({
                   </div>
                 ) : null}
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex justify-between text-[12.5px] text-ink-muted">
+                  <div className="flex justify-between text-[12.5px] text-foreground-3">
                     <span>Documents you can read</span>
-                    <span className="font-mono tabular-nums text-ink">
+                    <span className="font-mono tabular-nums text-foreground">
                       {account.totalDocuments === undefined
                         ? account.readableDocuments
                         : `${account.readableDocuments} of ${account.totalDocuments}`}
@@ -218,11 +218,11 @@ export function SettingsDialog({
                       aria-valuemax={account.totalDocuments}
                       aria-valuemin={0}
                       aria-valuenow={account.readableDocuments}
-                      className="h-[5px] overflow-hidden rounded-sm bg-sunken"
+                      className="h-[5px] overflow-hidden rounded-xs bg-fill"
                       role="meter"
                     >
                       <div
-                        className="h-full rounded-sm bg-ink"
+                        className="h-full rounded-xs bg-foreground"
                         style={{
                           width: `${Math.min(100, Math.max(0, (account.readableDocuments / account.totalDocuments) * 100))}%`,
                         }}
@@ -238,15 +238,15 @@ export function SettingsDialog({
               </section>
             ) : null}
             {(section === "model" || section === "connectors") && isAdmin && adminError ? (
-              <p className="text-sm text-ink" role="alert">
+              <p className="text-base leading-5 text-foreground" role="alert">
                 {adminError}
               </p>
             ) : null}
             {section === "model" && isAdmin && config ? (
               <section className="flex flex-col gap-3.5">
                 <div className="flex items-center gap-2.5 pr-10">
-                  <h3 className="text-sm font-semibold">Model and retrieval</h3>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sunken py-0.5 pl-1.5 pr-2 text-[11px] text-ink-faint-text">
+                  <h3 className="text-base leading-5 font-semibold">Model and retrieval</h3>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-fill py-0.5 pl-1.5 pr-2 text-[11px] text-muted-foreground">
                     <LockIcon aria-hidden="true" className="size-3" />
                     Read-only
                   </span>
@@ -278,8 +278,8 @@ export function SettingsDialog({
             ) : null}
             {section === "connectors" && isAdmin && !adminError ? (
               <section className="flex flex-col gap-3.5">
-                <h3 className="text-sm font-semibold">Connectors</h3>
-                <ul className="m-0 flex list-none flex-col overflow-hidden rounded-[10px] p-0 shadow-[0_0_0_1px_var(--border)]">
+                <h3 className="text-base leading-5 font-semibold">Connectors</h3>
+                <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg p-0 shadow-[0_0_0_1px_var(--border)]">
                   {(connectors ?? []).map((connector) => {
                     const status = CONNECTOR_STATUS[connector.status];
                     const showConnect = connector.connectable && connector.status === "not_connected";
@@ -290,14 +290,14 @@ export function SettingsDialog({
                       >
                         <div className="min-w-0">
                           <p className="text-[13px]">{connector.name}</p>
-                          <p className="text-xs text-ink-faint-text">{connector.description}</p>
+                          <p className="text-xs leading-4 text-muted-foreground">{connector.description}</p>
                         </div>
                         {showConnect ? (
                           <Button disabled size={32}>
                             Connect
                           </Button>
                         ) : (
-                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sunken py-0.5 pl-2 pr-2.5 text-[11px] text-ink-muted">
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
                             <StatusDot tone={status.tone} />
                             {status.label}
                           </span>

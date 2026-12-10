@@ -12,13 +12,7 @@ dist/
 coverage/
 tsconfig.tsbuildinfo
 
-.vercel/
-.turbo/
-
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
 
 .playwright-mcp/
 /audit-*.png
@@ -26,16 +20,10 @@ pnpm-debug.log*
 
 .open-next/
 .wrangler/
-.dev.vars
+.dev.vars*
 workers/**/worker-configuration.d.ts
 worker-startup.cpuprofile
 **/worker-startup.cpuprofile
-spikes/**/node_modules/
-spikes/**/.wrangler/
-spikes/**/dist/
-# Local convenience only. Spike installs use --legacy-peer-deps via
-# `npm run install:spike:pi`. Never add a root .npmrc with this flag.
-spikes/**/.npmrc
 
 # Personal AI-tooling config (not needed by users)
 .codex/

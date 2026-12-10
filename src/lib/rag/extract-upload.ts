@@ -1,4 +1,4 @@
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 // D1 stores one document body per row and caps rows at 2 MB. A 10 MB upload
 // of plain text cannot become one knowledge document, so text is capped below
 // that with a clear message instead of an opaque seed failure.

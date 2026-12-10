@@ -1,6 +1,6 @@
 import type { PublicAppError } from "../rag/app-errors";
 
-export type EvalCategory =
+type EvalCategory =
   | "Grounding"
   | "Guardrail"
   | "Visibility"

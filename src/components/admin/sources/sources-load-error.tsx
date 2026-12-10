@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 
 export function SourcesLoadError() {
   const router = useRouter();

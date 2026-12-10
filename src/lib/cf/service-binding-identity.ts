@@ -15,7 +15,7 @@ export class UnsignedPrincipalError extends Error {
   }
 }
 
-export function readAccessAssertion(headers: Headers): string | null {
+function readAccessAssertion(headers: Headers): string | null {
   const token = headers.get(ACCESS_ASSERTION_HEADER)?.trim();
   return token || null;
 }

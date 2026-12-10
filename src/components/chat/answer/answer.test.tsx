@@ -48,7 +48,7 @@ describe("AnswerText", () => {
       </CitationLinkProvider>,
     );
     expect(container.querySelectorAll("p")).toHaveLength(2);
-    expect(container.querySelector("p")).toHaveClass("text-ink-muted");
+    expect(container.querySelector("p")).toHaveClass("text-foreground-3");
   });
 });
 
@@ -99,7 +99,7 @@ describe("chat states copy", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "The answer stopped before it finished. Your question is saved.",
     );
-    expect(screen.getByText("You get sixteen")).toHaveClass("text-ink-muted");
+    expect(screen.getByText("You get sixteen")).toHaveClass("text-foreground-3");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalled();
   });

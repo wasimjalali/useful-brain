@@ -40,10 +40,10 @@ export type SeedDocumentInput = {
 const NORTHWIND_SOURCE_ID = "src-northwind";
 const EMBED_BATCH = 8;
 const UPSERT_BATCH = 20;
-export const MAX_SEED_BODY_BYTES = 1_000_000;
+const MAX_SEED_BODY_BYTES = 1_000_000;
 
 /** Runs before any write: bounded UTF-8 body size, and admin is never a read grant. */
-export function assertSeedDocumentsValid(documents: SeedDocumentInput[]): void {
+function assertSeedDocumentsValid(documents: SeedDocumentInput[]): void {
   const encoder = new TextEncoder();
   for (const document of documents) {
     if (typeof document.body !== "string" || encoder.encode(document.body).length > MAX_SEED_BODY_BYTES) {

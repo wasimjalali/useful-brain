@@ -3,7 +3,7 @@ import { createBrainServiceRequest, type BrainService } from "../cf/service-bind
 import { isDemoMode } from "./demo-mode";
 
 /** The route the sign-in redirect lands on (src/app/api/demo/landed/route.ts). */
-export const DEMO_LANDED_PATH = "/api/demo/landed";
+const DEMO_LANDED_PATH = "/api/demo/landed";
 
 /** In the demo these pages have nothing to show: a visitor is always signed in. */
 const SIGN_IN_PAGES = new Set(["/login", "/signup"]);

@@ -85,7 +85,7 @@ export function CitationScope({ turnId, children }: { turnId: string | null; chi
   return <CitationScopeContext.Provider value={turnId}>{children}</CitationScopeContext.Provider>;
 }
 
-export function useCitationLink() {
+function useCitationLink() {
   return useContext(CitationLinkContext);
 }
 

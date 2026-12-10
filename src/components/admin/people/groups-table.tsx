@@ -4,8 +4,9 @@ import {
   TableHead,
   TableHeaderRow,
   TableRow,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { GroupRowView } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 110px 90px 150px 260px";
 
@@ -23,17 +24,21 @@ export function GroupsTable({ groups }: { groups: GroupRowView[] }) {
       </TableHeaderRow>
       {groups.map((group) => (
         <TableRow key={group.id}>
-          <div className="truncate text-[13px] font-medium" role="cell" title={group.name}>
-            {group.name}
-          </div>
+          <Tip text={group.name}>
+            <div className="truncate text-[13px] font-medium" role="cell">
+              {group.name}
+            </div>
+          </Tip>
           <TableCell>{group.type}</TableCell>
           <div className="text-right text-[13px]" role="cell">
             {group.people}
           </div>
           <TableCell>{group.addsDocuments}</TableCell>
-          <div className="truncate font-mono text-xs text-ink-muted" role="cell" title={group.rule}>
-            {group.rule}
-          </div>
+          <Tip text={group.rule}>
+            <div className="truncate font-mono text-xs leading-4 text-foreground-3" role="cell">
+              {group.rule}
+            </div>
+          </Tip>
         </TableRow>
       ))}
     </Table>
