@@ -1,0 +1,328 @@
+/**
+ * The read-only GitHub client (plan §2). It sends only `GET` to four path
+ * shapes on the public API host, never follows a redirect and checks the
+ * parsed URL it's about to send, not the template, so a value URL parsing
+ * collapses can't reach a fifth shape. Every failure is a `GithubClientError`
+ * with a fixed code, message and the status: never a body or a header.
+ */
+
+import { classifyGithubResponse, RATE_LIMIT_BODY_BYTES, type GithubResource } from "./github-rate-limit";
+
+export const GITHUB_API_ORIGIN = "https://api.github.com";
+const REQUEST_DEADLINE_MS = 10_000;
+/** The master plan's raw external response budget. */
+const MAX_JSON_BYTES = 1024 * 1024;
+
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+const BRANCH = /^[A-Za-z0-9._/-]{1,255}$/;
+const PREFIX = /^[\w. /-]{1,512}$/;
+const TOKEN = /^github_pat_[A-Za-z0-9_]{20,244}$/;
+const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+export type GithubInputField = "repository" | "branch" | "pathPrefix" | "token";
+
+export class GithubInputError extends Error {
+  constructor(readonly field: GithubInputField) {
+    super(`invalid ${field}`);
+    this.name = "GithubInputError";
+  }
+}
+
+function hasDotOrEmptySegment(value: string): boolean {
+  return value.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+}
+
+/** `owner/repo`, each part on GitHub's own character rules, never a dot segment. */
+export function parseRepository(value: string): { owner: string; repo: string } {
+  const parts = value.trim().split("/");
+  if (parts.length !== 2 || !OWNER.test(parts[0]) || !REPO.test(parts[1]) || hasDotOrEmptySegment(parts[1])) {
+    throw new GithubInputError("repository");
+  }
+  return { owner: parts[0], repo: parts[1] };
+}
+
+/** `""` passes only where the caller allows the default branch. */
+export function parseBranch(value: string, allowBlank: boolean): string {
+  const branch = value.trim();
+  if (branch === "" && allowBlank) {
+    return "";
+  }
+  if (!BRANCH.test(branch) || hasDotOrEmptySegment(branch) || branch.includes("..") || branch.startsWith("-")) {
+    throw new GithubInputError("branch");
+  }
+  return branch;
+}
+
+/** Stored as `seg(/seg)*` with no leading or trailing slash; `""` is the repository root. */
+export function parsePathPrefix(value: string): string {
+  const prefix = value.trim().replace(/^\/+|\/+$/g, "");
+  if (prefix === "") {
+    return "";
+  }
+  if (!PREFIX.test(prefix) || hasDotOrEmptySegment(prefix)) {
+    throw new GithubInputError("pathPrefix");
+  }
+  return prefix;
+}
+
+/** Fine-grained tokens only: a classic `ghp_` token can't be limited to one repository. */
+export function parseToken(value: unknown): string {
+  if (typeof value !== "string" || !TOKEN.test(value)) {
+    throw new GithubInputError("token");
+  }
+  return value;
+}
+
+export function isGitSha(value: unknown): value is string {
+  return typeof value === "string" && SHA.test(value);
+}
+
+export type GithubRequest =
+  | { resource: "repository"; owner: string; repo: string }
+  | { resource: "branch"; owner: string; repo: string; branch: string }
+  | { resource: "tree"; owner: string; repo: string; sha: string }
+  | { resource: "blob"; owner: string; repo: string; sha: string };
+
+const SEGMENT = "[A-Za-z0-9._%-]+";
+const SHA_SEGMENT = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+const ALLOWED_SHAPES: ReadonlyArray<{ path: RegExp; search: string }> = [
+  { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}$`), search: "" },
+  { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/branches/${SEGMENT}$`), search: "" },
+  { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/git/trees/${SHA_SEGMENT}$`), search: "?recursive=1" },
+  { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/git/blobs/${SHA_SEGMENT}$`), search: "" },
+];
+
+/** The allowlist, on a parsed URL: the API origin, one of the four shapes and nothing else. */
+export function isAllowedGithubUrl(method: string, url: URL): boolean {
+  return (
+    method === "GET" &&
+    url.origin === GITHUB_API_ORIGIN &&
+    url.username === "" &&
+    url.password === "" &&
+    url.hash === "" &&
+    ALLOWED_SHAPES.some((shape) => shape.path.test(url.pathname) && url.search === shape.search)
+  );
+}
+
+/**
+ * Validates every value, encodes it as one path segment and refuses the URL
+ * unless parsing left the path exactly as built and it passes the allowlist.
+ */
+export function githubRequestUrl(request: GithubRequest): URL {
+  const base = `/repos/${encodeURIComponent(request.owner)}/${encodeURIComponent(request.repo)}`;
+  parseRepository(`${request.owner}/${request.repo}`);
+  let path = base;
+  let search = "";
+  if (request.resource === "branch") {
+    path = `${base}/branches/${encodeURIComponent(parseBranch(request.branch, false))}`;
+  } else if (request.resource === "tree" || request.resource === "blob") {
+    if (!isGitSha(request.sha)) {
+      throw new GithubClientError("RESPONSE_INVALID", null);
+    }
+    path = `${base}/git/${request.resource}s/${request.sha}`;
+    search = request.resource === "tree" ? "?recursive=1" : "";
+  }
+  const url = new URL(`${GITHUB_API_ORIGIN}${path}${search}`);
+  if (url.pathname !== path || !isAllowedGithubUrl("GET", url)) {
+    throw new GithubClientError("REQUEST_REFUSED", null);
+  }
+  return url;
+}
+
+export type GithubClientErrorCode =
+  | "REQUEST_REFUSED"
+  | "REDIRECT_REFUSED"
+  | "TOKEN_REJECTED"
+  | "BRANCH_NOT_FOUND"
+  | "RATE_LIMITED"
+  | "UNEXPECTED_STATUS"
+  | "RESPONSE_INVALID"
+  | "TIMEOUT"
+  | "UNAVAILABLE";
+
+const ERROR_MESSAGES: Record<GithubClientErrorCode, string> = {
+  REQUEST_REFUSED: "The GitHub request isn't allowed.",
+  REDIRECT_REFUSED: "GitHub answered with a redirect.",
+  TOKEN_REJECTED: "GitHub rejected the token.",
+  BRANCH_NOT_FOUND: "GitHub has no such branch.",
+  RATE_LIMITED: "GitHub is rate limiting the token.",
+  UNEXPECTED_STATUS: "GitHub answered with an unexpected status.",
+  RESPONSE_INVALID: "GitHub's answer wasn't valid.",
+  TIMEOUT: "GitHub didn't answer in time.",
+  UNAVAILABLE: "GitHub couldn't be reached.",
+};
+
+export class GithubClientError extends Error {
+  constructor(
+    readonly code: GithubClientErrorCode,
+    readonly status: number | null,
+    readonly retryAtMs: number | null = null,
+  ) {
+    super(ERROR_MESSAGES[code]);
+    this.name = "GithubClientError";
+  }
+}
+
+/** Reads at most `maxBytes`; `null` when the body is longer. The rest is cancelled, never buffered. */
+export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  if (!response.body) {
+    return new Uint8Array(0);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/** The first 4 KiB of an error body, for classification only. */
+async function headOfBody(response: Response): Promise<string> {
+  if (!response.body) {
+    return "";
+  }
+  const reader = response.body.getReader();
+  const head = new Uint8Array(RATE_LIMIT_BODY_BYTES);
+  let length = 0;
+  while (length < head.length) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    const take = value.subarray(0, head.length - length);
+    head.set(take, length);
+    length += take.byteLength;
+  }
+  await reader.cancel();
+  return new TextDecoder().decode(head.subarray(0, length));
+}
+
+export type GithubFetch = (request: Request) => Promise<Response>;
+
+export class GithubClient {
+  constructor(
+    private readonly token: string,
+    private readonly fetchImpl: GithubFetch = (request) => fetch(request),
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /** The repository exists and the token can see it. */
+  async getRepository(owner: string, repo: string): Promise<{ defaultBranch: string }> {
+    const body = await this.getJson({ resource: "repository", owner, repo });
+    const branch = (body as { default_branch?: unknown }).default_branch;
+    if (typeof branch !== "string") {
+      throw new GithubClientError("RESPONSE_INVALID", 200);
+    }
+    try {
+      return { defaultBranch: parseBranch(branch, false) };
+    } catch {
+      throw new GithubClientError("RESPONSE_INVALID", 200);
+    }
+  }
+
+  /** The commit the branch points at, checked as a SHA before anything uses it. */
+  async getBranch(owner: string, repo: string, branch: string): Promise<{ commitSha: string }> {
+    const body = await this.getJson({ resource: "branch", owner, repo, branch });
+    const sha = (body as { commit?: { sha?: unknown } }).commit?.sha;
+    if (!isGitSha(sha)) {
+      throw new GithubClientError("RESPONSE_INVALID", 200);
+    }
+    return { commitSha: sha };
+  }
+
+  private async send(request: GithubRequest): Promise<Response> {
+    const url = githubRequestUrl(request);
+    let response: Response;
+    try {
+      response = await this.fetchImpl(
+        new Request(url, {
+          method: "GET",
+          redirect: "manual",
+          headers: {
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${this.token}`,
+            "user-agent": "useful-brain-connector",
+            "x-github-api-version": "2022-11-28",
+          },
+          signal: AbortSignal.timeout(REQUEST_DEADLINE_MS),
+        }),
+      );
+    } catch (error) {
+      const timedOut = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new GithubClientError(timedOut ? "TIMEOUT" : "UNAVAILABLE", null);
+    }
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new GithubClientError("REDIRECT_REFUSED", response.status);
+    }
+    // A fetch that followed a redirect anyway would report another URL here.
+    if (response.url !== "" && response.url !== url.href) {
+      await response.body?.cancel();
+      throw new GithubClientError("REDIRECT_REFUSED", response.status);
+    }
+    return response;
+  }
+
+  private async getJson(request: GithubRequest): Promise<unknown> {
+    const response = await this.send(request);
+    if (!response.ok) {
+      this.raise(response.status, response.headers, await headOfBody(response), request.resource);
+    }
+    const bytes = await readBounded(response, MAX_JSON_BYTES);
+    if (bytes === null) {
+      throw new GithubClientError("RESPONSE_INVALID", response.status);
+    }
+    try {
+      const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      if (!body || typeof body !== "object") {
+        throw new Error("not an object");
+      }
+      return body;
+    } catch {
+      throw new GithubClientError("RESPONSE_INVALID", response.status);
+    }
+  }
+
+  /** Classifies and drops the body: only the code, status and retry time leave. */
+  private raise(status: number, headers: Headers, body: string, resource: GithubResource): never {
+    const verdict = classifyGithubResponse({ status, headers, body }, resource, this.now());
+    if (verdict.kind === "rate_limited") {
+      throw new GithubClientError("RATE_LIMITED", status, verdict.retryAtMs);
+    }
+    if (verdict.kind === "rejected") {
+      throw new GithubClientError(verdict.code, status);
+    }
+    throw new GithubClientError("UNEXPECTED_STATUS", status);
+  }
+}
+
+/**
+ * The connect check: the token can read the repository and the branch exists.
+ * A blank branch resolves to the repository's default branch.
+ */
+export async function checkGithubAccess(
+  client: GithubClient,
+  target: { owner: string; repo: string; branch: string },
+): Promise<{ branch: string; commitSha: string }> {
+  const { defaultBranch } = await client.getRepository(target.owner, target.repo);
+  const branch = target.branch === "" ? defaultBranch : target.branch;
+  const { commitSha } = await client.getBranch(target.owner, target.repo, branch);
+  return { branch, commitSha };
+}
