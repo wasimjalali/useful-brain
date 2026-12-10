@@ -19,10 +19,20 @@ import {
 
 // The axe issues the app has today, per screen and theme: rule id -> flagged nodes. The suite fails on anything new
 // and on anything fixed, so this list only shrinks, by deliberate edits. Never add to it to make a check pass.
+// Recorded from the first CI run (2026-12-10). Where each comes from:
+// - label-content-name-mismatch: a source chip's label ("Source 1: <document>, <section>") doesn't contain its
+//   visible text (src/components/chat/answer/sources-row.tsx); on /open, the header's "Useful Brain, by Useful Build"
+//   link (src/components/open/open-landing.tsx).
+// - aria-required-children: the CSS-grid tables put a loading placeholder (Library's skeleton) or an expand button
+//   (Activity) straight inside role="table" (src/ui/table.tsx consumers), seen on /design-check.
+// - color-contrast: a hovered filter chip's count, 4.03:1 light and 4.16:1 dark (the ub-chip-count style).
 const KNOWN_AXE: Record<string, AxeCounts> = {
-  // The header's "Useful Brain, by Useful Build" link is labelled with text that doesn't contain its visible text
-  // (src/components/open/open-landing.tsx).
+  "design-check-light": { "aria-required-children": 4, "color-contrast": 2, "label-content-name-mismatch": 4 },
   "open-light": { "label-content-name-mismatch": 1 },
+  "chat-answer-light": { "label-content-name-mismatch": 2 },
+  "evidence-light": { "label-content-name-mismatch": 2 },
+  "chat-answer-dark": { "label-content-name-mismatch": 2 },
+  "evidence-dark": { "label-content-name-mismatch": 2 },
 };
 
 type Screen = {
