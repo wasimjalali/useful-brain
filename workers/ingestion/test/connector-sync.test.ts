@@ -2,15 +2,29 @@ import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { aclFilterFor, aclSqlAndParams, canAccessChunk, readableDocumentPredicate, type Principal } from "../../../src/lib/acl/access";
 import { sealToken } from "../../../src/lib/connectors/token-envelope";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
+import { decideChecks } from "../../../src/lib/ingest/draft-checks";
+import {
+  copyBaseChunkPage,
+  copyBaseDocuments,
+  finalizeDocument,
+  UPLOADS_SOURCE_ID,
+  writeDocumentChunks,
+  type DocumentToIndex,
+} from "../../../src/lib/ingest/draft-index";
+import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
+import { CloudflareKnowledgePipeline, type CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
+import { WorkersAiReranker } from "../../../src/lib/retrieve/workers-ai-reranker";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
-import { syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
+import { linkSyncToDraft, syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
-import { ACTIVE_DOCUMENTS, db, resetPipeline } from "./helpers";
+import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
+import { ACTIVE_DOCUMENTS, db, fakeAi, resetPipeline } from "./helpers";
 
 // A synthetic canary token for the made-up Northwind repository. The key pair is generated per run, never committed.
 const CANARY = "github_pat_CANARYnorthwindSYNC0000000000000000000000000001";
@@ -423,6 +437,8 @@ describe("resync, removal and failures", () => {
     expect(kept).toMatchObject({ status: "succeeded" });
     expect(await env.CORPUS_DB.prepare("SELECT stage, error_code FROM upload_files").first()).toEqual({ stage: "failed", error_code: "EMPTY_FILE" });
     expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = ?", kept!.generation_id, documentId)).toBe(1);
+    // The kept version carries the snapshot ACL, so the source check finds no leak.
+    expect(await count("SELECT acl_leaks AS n FROM draft_checks WHERE generation_id = ?", kept!.generation_id)).toBe(0);
 
     await resetPipeline();
     await seedSynced([previous]);
@@ -432,6 +448,7 @@ describe("resync, removal and failures", () => {
     expect(removed).toMatchObject({ status: "succeeded" });
     expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = ?", removed!.generation_id, documentId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ? AND document_id = ?", removed!.generation_id, documentId)).toBe(0);
+    expect(await count("SELECT acl_leaks AS n FROM draft_checks WHERE generation_id = ?", removed!.generation_id)).toBe(0);
   });
 
   it("fails the sync and its draft on a transient fetch failure, so a mix of commits never finalizes", async () => {
@@ -685,5 +702,252 @@ describe("no token outside the four encrypted columns", () => {
     // The token did reach GitHub, only there.
     const sent = fetchSpy.mock.calls.map(([request]) => (request as Request).headers.get("authorization"));
     expect(sent.every((value) => value === `Bearer ${CANARY}`)).toBe(true);
+  });
+});
+
+describe("ACL over synced documents", () => {
+  const DEPARTMENTS = ["engineering", "finance", "hr", "legal"];
+  const ROLES = ["director", "hr_manager", "manager"];
+  const ctx = () => ({ db: db(), ai: null, vectors: null });
+
+  function randomAcl(random: SeededRandom): UploadAcl {
+    const kind = random.pick(["everyone", "departments", "roles"] as const);
+    if (kind === "everyone") {
+      return readersToAcl({ kind });
+    }
+    const pool = kind === "departments" ? DEPARTMENTS : ROLES;
+    const names = pool.filter(() => random.chance(0.4));
+    return readersToAcl({ kind, names: names.length > 0 ? names : [random.pick(pool)] });
+  }
+
+  function randomPrincipal(random: SeededRandom, id: number): Principal {
+    return {
+      userId: `northwind-user-${id}`,
+      roles: ["standard", ...ROLES.filter(() => random.chance(0.3)), ...(random.chance(0.3) ? ["admin"] : [])],
+      departments: DEPARTMENTS.filter(() => random.chance(0.3)),
+    };
+  }
+
+  /** Who the snapshot names as a reader, without the ACL code under test. */
+  function named(acl: UploadAcl, principal: Principal): boolean {
+    if (acl.accessScope === "public") return true;
+    if (acl.accessScope === "department") return acl.allowedDepartments.some((name) => principal.departments.includes(name));
+    return acl.allowedRoles.some((name) => principal.roles.includes(name));
+  }
+
+  /** Writes one document into the draft as a synced file job (or an upload) does. */
+  async function writeDoc(generationId: string, input: { path: string; acl: UploadAcl; sourceId: string; body?: string }) {
+    const body = input.body ?? `# ${input.path}\n\nSynthetic Northwind notes about ${input.path}.`;
+    const sha = await shaOf(body);
+    const doc: DocumentToIndex = {
+      documentId: input.sourceId === SOURCE ? await syncDocumentId(SOURCE, input.path) : `upl-${sha.slice(0, 12)}`,
+      title: input.path,
+      sourcePath: `${OWNER}/${REPO}/${input.path}`,
+      sourceName: input.path,
+      ...input.acl,
+      metadata: { source_path: input.path, source_sha: sha },
+      r2Key: `connectors/${CONNECTOR}/${sha}`,
+      fileName: input.path,
+    };
+    await writeDocumentChunks(ctx(), { generationId, doc, body, documentSourceId: input.sourceId });
+    await finalizeDocument(ctx(), { generationId, doc, body, department: null });
+    return doc.documentId;
+  }
+
+  /** The synced documents a principal can read, by each path retrieval and the oracle take. */
+  async function readableBy(generationId: string, principal: Principal, ids: string[]) {
+    const marks = ids.map(() => "?").join(",");
+    const chunkAcl = aclSqlAndParams(aclFilterFor(principal));
+    const viaChunks = await env.CORPUS_DB.prepare(
+      `SELECT DISTINCT c.document_id FROM chunks c WHERE c.generation_id = ? AND c.document_id IN (${marks}) AND ${chunkAcl.sql}`,
+    )
+      .bind(generationId, ...ids, ...chunkAcl.params)
+      .all<{ document_id: string }>();
+    const catalog = readableDocumentPredicate(generationId, principal);
+    const viaCatalog = await env.CORPUS_DB.prepare(
+      `SELECT c.document_id FROM document_catalog c WHERE ${catalog.sql} AND c.document_id IN (${marks})`,
+    )
+      .bind(...catalog.params, ...ids)
+      .all<{ document_id: string }>();
+    const rows = await env.CORPUS_DB.prepare(
+      `SELECT document_id, access_scope, allowed_roles, allowed_departments FROM chunks WHERE generation_id = ? AND document_id IN (${marks})`,
+    )
+      .bind(generationId, ...ids)
+      .all<{ document_id: string; access_scope: string; allowed_roles: string; allowed_departments: string }>();
+    const viaOracle = rows.results.filter(
+      (row) =>
+        canAccessChunk(principal, {
+          accessScope: row.access_scope,
+          allowedRoles: JSON.parse(row.allowed_roles) as string[],
+          allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+        }).allowed,
+    );
+    const sorted = (list: Array<{ document_id: string }>) => [...new Set(list.map((row) => row.document_id))].sort();
+    return { chunks: sorted(viaChunks.results), catalog: sorted(viaCatalog.results), oracle: sorted(viaOracle) };
+  }
+
+  /** Keyword retrieval through the real pipeline (no index bound), as a member asks. */
+  async function retrieved(generationId: string, principal: Principal, query: string): Promise<string[]> {
+    const ai = fakeAi();
+    const pipeline = new CloudflareKnowledgePipeline({
+      db: db() as unknown as CorpusSql,
+      vectorize: null,
+      ai,
+      reranker: new WorkersAiReranker(ai),
+      generationId,
+    });
+    const response = await pipeline.search({ query, principal, topK: 8, candidateLimit: 24 });
+    return response.hits.map((hit) => hit.citation.documentId);
+  }
+
+  async function checksOf(generationId: string) {
+    return env.CORPUS_DB.prepare("SELECT status, error_code, acl_leaks FROM draft_checks WHERE generation_id = ?")
+      .bind(generationId)
+      .first<{ status: string; error_code: string | null; acl_leaks: number }>();
+  }
+
+  const FLIP_SCOPE = "access_scope = CASE access_scope WHEN 'public' THEN 'department' ELSE 'public' END";
+  const DRIFTS = [
+    "reingest",
+    `UPDATE chunks SET ${FLIP_SCOPE} WHERE generation_id = ? AND document_id = ?`,
+    // The two list drifts keep the chunk's acl_group, so only the lists give them away.
+    `UPDATE chunks SET allowed_departments = '["sales"]' WHERE generation_id = ? AND document_id = ?`,
+    `UPDATE chunks SET allowed_roles = '["sales_manager"]' WHERE generation_id = ? AND document_id = ?`,
+    "UPDATE chunks SET acl_group = '00000000000000000000000000000000' WHERE chunk_id = (SELECT MIN(chunk_id) FROM chunks WHERE generation_id = ? AND document_id = ?)",
+    `UPDATE document_catalog SET ${FLIP_SCOPE} WHERE generation_id = ? AND document_id = ?`,
+  ];
+
+  it("a reader outside the snapshot never reads a synced document, and any drift from the snapshot is a leak", async () => {
+    await seedBase();
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const random = seededRandom(seed);
+      const snapshot = randomAcl(random);
+      const syncId = await queueSync({ acl: snapshot });
+      const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+      expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+      const paths = Array.from({ length: random.int(1, 4) }, (_, n) => `docs/seed-${seed}/file-${n}.md`);
+      const synced: string[] = [];
+      for (const path of paths) {
+        synced.push(await writeDoc(draft.generationId, { path, acl: snapshot, sourceId: SOURCE }));
+      }
+      // Uploads join the same draft under their own readers; the check leaves them alone.
+      for (let n = random.int(0, 2); n > 0; n -= 1) {
+        await writeDoc(draft.generationId, { path: `upload-${seed}-${n}.md`, acl: randomAcl(random), sourceId: UPLOADS_SOURCE_ID });
+      }
+      expect(await syncedSourceAclCheck(db(), draft.generationId), `seed ${seed}`).toEqual({
+        syncs: 1,
+        documentsChecked: synced.length,
+        aclMismatches: 0,
+      });
+      for (let id = 0; id < 6; id += 1) {
+        const principal = randomPrincipal(random, id);
+        const expected = named(snapshot, principal) ? [...synced].sort() : [];
+        expect(await readableBy(draft.generationId, principal, synced), `seed ${seed} principal ${id}`).toEqual({
+          chunks: expected,
+          catalog: expected,
+          oracle: expected,
+        });
+      }
+      // Drift one synced document's stored ACL the way a bug could. Every kind runs across the seeds.
+      const victim = random.int(0, synced.length - 1);
+      const kind = seed % DRIFTS.length;
+      if (DRIFTS[kind] === "reingest") {
+        // Written whole under other readers of the same scope (say the connector's live readers, not the snapshot).
+        const other: UploadAcl =
+          snapshot.accessScope === "role"
+            ? { ...snapshot, allowedRoles: ["sales_manager"] }
+            : { accessScope: "department", allowedRoles: [], allowedDepartments: ["sales"] };
+        await writeDoc(draft.generationId, { path: paths[victim], acl: other, sourceId: SOURCE });
+      } else {
+        await env.CORPUS_DB.prepare(DRIFTS[kind]).bind(draft.generationId, synced[victim]).run();
+      }
+      const leaked = await syncedSourceAclCheck(db(), draft.generationId);
+      expect(leaked.aclMismatches, `seed ${seed}: ${DRIFTS[kind]}`).toBe(1);
+      expect(
+        decideChecks({ reconciled: true, aclLeaks: leaked.aclMismatches, parityErrors: 0, liveRecall: 1, retrievalAvailable: true, documentsAdded: synced.length, documentsRemoved: 0 }).errorCode,
+      ).toBe("ACL_LEAK");
+      await claimDiscard(db(), draft.generationId);
+    }
+  });
+
+  it("checks only a sync's draft: an upload-only draft keeps base ACLs, a sync's draft holds copied documents to its snapshot", async () => {
+    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const active = await seedSynced(files.map((file) => ({ ...file, acl: ENGINEERING })));
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active });
+    await copyBaseChunkPage(ctx(), { draftGenerationId: draft.generationId, baseGenerationId: active, afterId: 0 });
+    expect(await syncedSourceAclCheck(db(), draft.generationId)).toEqual({ syncs: 0, documentsChecked: 0, aclMismatches: 0 });
+    // The same copied documents under a sync whose readers changed are a leak until the sync re-ingests them.
+    const syncId = await queueSync({ acl: HR });
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+    expect(await syncedSourceAclCheck(db(), draft.generationId)).toEqual({ syncs: 1, documentsChecked: 3, aclMismatches: 3 });
+  });
+
+  it("a reader change applies only after the next promoted sync", async () => {
+    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const active = await seedSynced(files.map((file) => ({ ...file, acl: ENGINEERING })));
+    const deploys = await syncDocumentId(SOURCE, "docs/engineering/deploys.md");
+    const engineer: Principal = { userId: "eng-user", roles: ["standard"], departments: ["engineering"] };
+    const hrReader: Principal = { userId: "hr-user", roles: ["standard"], departments: ["hr"] };
+    const query = "deploys tuesdays change review";
+    expect(await retrieved(active, engineer, query)).toContain(deploys);
+    expect(await retrieved(active, hrReader, query)).not.toContain(deploys);
+
+    // The readers change to HR. The sync re-ingests every file under the new snapshot.
+    const id = await queueSync({ acl: HR });
+    await runSync(id);
+    const generationId = (await syncRow(id))!.generation_id!;
+    expect(await count("SELECT COUNT(*) AS n FROM upload_files WHERE stage = 'ready'")).toBe(3);
+    expect(await syncedSourceAclCheck(db(), generationId)).toEqual({ syncs: 1, documentsChecked: 3, aclMismatches: 0 });
+    expect(await checksOf(generationId)).toMatchObject({ acl_leaks: 0 });
+    // Until the draft is promoted, members still read the active generation under the old readers.
+    expect(await retrieved(active, engineer, query)).toContain(deploys);
+    expect(await retrieved(active, hrReader, query)).not.toContain(deploys);
+
+    // With a model bound the checks would pass; this test has none, so the draft is marked ready by hand.
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId).run();
+    await promoteGeneration(db(), generationId);
+    expect(await retrieved(generationId, hrReader, query)).toContain(deploys);
+    expect(await retrieved(generationId, engineer, query)).not.toContain(deploys);
+  });
+
+  it("a removal the sync skipped leaves an old-ACL version behind, and the check fails the draft ACL_LEAK", async () => {
+    const previous = { path: "docs/engineering/deploys.md", content: "# Deploys\n\nPrevious wording.", acl: ENGINEERING };
+    repoFiles = [{ path: previous.path, content: "" }];
+    await seedSynced([previous]);
+    const id = await queueSync({ acl: HR });
+    // Break the permanent-failure rule on purpose: the removal step reports success without removing.
+    await runSync(id, { modify: (m) => m.mockStepResult({ name: "sync-remove-0" }, { removed: 1 }) });
+    const generationId = (await syncRow(id))!.generation_id!;
+    expect(await syncedSourceAclCheck(db(), generationId)).toEqual({ syncs: 1, documentsChecked: 1, aclMismatches: 1 });
+    expect(await checksOf(generationId)).toEqual({ status: "failed", error_code: "ACL_LEAK", acl_leaks: 1 });
+  });
+
+  it("a sync that only removes files counts its removals, so its draft isn't NOTHING_ADDED", async () => {
+    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const active = await seedSynced([
+      ...files.map((file) => ({ ...file, acl: ENGINEERING })),
+      { path: "docs/retired.md", content: "# Retired\n\nDeleted upstream.", acl: ENGINEERING },
+    ]);
+    const id = await queueSync();
+    await runSync(id);
+    expect(await syncRow(id)).toMatchObject({ status: "succeeded" });
+    const generationId = (await syncRow(id))!.generation_id!;
+    expect(await count("SELECT COUNT(*) AS n FROM upload_files")).toBe(0);
+    const changes = await draftChanges(db(), { generationId, baseGenerationId: active });
+    expect(changes).toEqual({ added: 0, removed: 1 });
+    const passing = { reconciled: true, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true };
+    expect(decideChecks({ ...passing, documentsAdded: changes.added, documentsRemoved: changes.removed })).toEqual({ status: "passed", errorCode: null });
+
+    // An upload draft that changed nothing still fails NOTHING_ADDED: only a sync's removals count.
+    await claimDiscard(db(), generationId);
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active });
+    await env.CORPUS_DB.prepare("DELETE FROM document_catalog WHERE generation_id = ? AND document_id = ?")
+      .bind(draft.generationId, await syncDocumentId(SOURCE, "docs/retired.md"))
+      .run();
+    const none = await draftChanges(db(), { generationId: draft.generationId, baseGenerationId: active });
+    expect(none).toEqual({ added: 0, removed: 0 });
+    expect(decideChecks({ ...passing, documentsAdded: none.added, documentsRemoved: none.removed }).errorCode).toBe("NOTHING_ADDED");
   });
 });

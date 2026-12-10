@@ -1241,7 +1241,7 @@ describe("check budget and decision", () => {
   });
 
   it("decides pass only when every gate holds", () => {
-    const ok = { reconciled: true, aclLeaks: 0, parityErrors: 0, liveRecall: 0.995, retrievalAvailable: true, documentsAdded: 2 };
+    const ok = { reconciled: true, aclLeaks: 0, parityErrors: 0, liveRecall: 0.995, retrievalAvailable: true, documentsAdded: 2, documentsRemoved: 0 };
     expect(decideChecks(ok)).toEqual({ status: "passed", errorCode: null });
     expect(decideChecks({ ...ok, reconciled: false }).errorCode).toBe("RECONCILIATION_FAILED");
     expect(decideChecks({ ...ok, aclLeaks: 1 }).errorCode).toBe("ACL_LEAK");
@@ -1250,7 +1250,12 @@ describe("check budget and decision", () => {
     expect(decideChecks({ ...ok, liveRecall: null }).errorCode).toBe("RETRIEVAL_UNAVAILABLE");
     expect(decideChecks({ ...ok, liveRecall: DRAFT_LIVE_RECALL_FLOOR - 0.01 }).errorCode).toBe("RECALL_BELOW_FLOOR");
     expect(decideChecks({ ...ok, documentsAdded: 0 }).errorCode).toBe("NOTHING_ADDED");
-    expect(decideChecks({ ...ok, documentsAdded: null }).status).toBe("passed");
+    // A sync that only removed stale documents changed the draft.
+    expect(decideChecks({ ...ok, documentsAdded: 0, documentsRemoved: 1 })).toEqual({ status: "passed", errorCode: null });
+    expect(decideChecks({ ...ok, documentsAdded: 0, documentsRemoved: null }).errorCode).toBe("NOTHING_ADDED");
+    // Removals never hide a leak.
+    expect(decideChecks({ ...ok, documentsAdded: 0, documentsRemoved: 1, aclLeaks: 1 }).errorCode).toBe("ACL_LEAK");
+    expect(decideChecks({ ...ok, documentsAdded: null, documentsRemoved: null }).status).toBe("passed");
   });
 });
 
@@ -1399,7 +1404,7 @@ describe("reconcileWithFinalRecord", () => {
     expect(outcome).toMatchObject({ reconciled: false, missing: 1 });
     const audit = await env.CORPUS_DB.prepare("SELECT missing_count FROM reconciliation_audits WHERE id = ?").bind(draft.generationId).first<{ missing_count: number }>();
     expect(audit?.missing_count).toBe(1);
-    expect(decideChecks({ reconciled: outcome.reconciled, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true, documentsAdded: 1 }).errorCode).toBe("RECONCILIATION_FAILED");
+    expect(decideChecks({ reconciled: outcome.reconciled, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true, documentsAdded: 1, documentsRemoved: 0 }).errorCode).toBe("RECONCILIATION_FAILED");
   });
 
   it("an unexpected error in both steps still yields a failed outcome, never a thrown workflow", async () => {
