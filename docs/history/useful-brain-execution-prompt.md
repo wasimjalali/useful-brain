@@ -6,7 +6,7 @@ Repository: `wasimjalali/useful-brain`
 Current branch: `phase-1-through-7a-staging` from `main` `45e8ffd`.
 One consolidated PR after Phase 7A. Do not open a PR per phase.
 
-Read and obey `AGENTS.md`, `docs/useful-brain-master-plan.md`, `docs/useful-brain-execution-tracker.md` and `docs/burooj-migration-ledger.md` before changing anything.
+Read and obey `AGENTS.md`, `docs/useful-brain-master-plan.md`, `docs/history/useful-brain-execution-tracker.md` and `docs/history/burooj-migration-ledger.md` before changing anything.
 
 ## Standing authorization (2026-08-26)
 

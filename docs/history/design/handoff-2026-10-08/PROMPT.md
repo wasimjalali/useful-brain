@@ -9,8 +9,8 @@ You are implementing the Useful Brain redesign end to end: the complete UI/UX fr
 ## Read first, in this order
 1. `AGENTS.md` and `CLAUDE.md`. Their safety rules, approved-package list, stop conditions and verification workflow are binding and override anything below.
 2. `docs/useful-brain-master-plan.md` for architecture contracts.
-3. The handoff bundle, which I'll place at `docs/design/handoff-2026-10-08/`: `README.md` is the full spec (tokens, every screen, states, routes, the backend gap list and audit corrections), and `*.dc.html` are the interactive design references.
-4. To view the designs, serve that folder statically (`npx serve docs/design/handoff-2026-10-08`) and open `Useful Brain Redesign.dc.html`. Always view screens through that canvas page: each screen gets its light or dark colours from the canvas, so a screen file opened on its own shows up unstyled. Treat the HTML as reference only. Don't copy the HTML or `support.js` into the app.
+3. The handoff bundle, which I'll place at `docs/history/design/handoff-2026-10-08/`: `README.md` is the full spec (tokens, every screen, states, routes, the backend gap list and audit corrections), and `*.dc.html` are the interactive design references.
+4. To view the designs, serve that folder statically (`npx serve docs/history/design/handoff-2026-10-08`) and open `Useful Brain Redesign.dc.html`. Always view screens through that canvas page: each screen gets its light or dark colours from the canvas, so a screen file opened on its own shows up unstyled. Treat the HTML as reference only. Don't copy the HTML or `support.js` into the app.
 
 ## Goal
 Members can ask a question and trust the answer: cited claims, visible evidence with the graphite highlight, honest refusals, and approvals that bind exact arguments. Admins can manage sources, people and access, check quality, and watch activity and health. Every artboard in the canvas (01–18 plus the States sheet) works in the real app in light and dark, backed by real Brain Worker endpoints and D1 data. No mocks in production paths.
@@ -30,7 +30,7 @@ Members can ask a question and trust the answer: cited claims, visible evidence 
 
 ## Phases (finish each phase's exit criteria before moving on)
 
-**Phase 0: recon and plan.** Map every artboard to its current route, components and endpoints. Confirm each backend gap in README §"Backend" against the code, and note anything that already exists. Write `docs/design/2026-10-08-redesign-implementation-plan.md` with the mapping, the endpoint contracts (request and response types), the migrations, and the test list.
+**Phase 0: recon and plan.** Map every artboard to its current route, components and endpoints. Confirm each backend gap in README §"Backend" against the code, and note anything that already exists. Write `docs/history/design/2026-10-08-redesign-implementation-plan.md` with the mapping, the endpoint contracts (request and response types), the migrations, and the test list.
 - Exit: the plan is committed. Stop and report only if a gap contradicts the master plan.
 
 **Phase 1: foundations.**

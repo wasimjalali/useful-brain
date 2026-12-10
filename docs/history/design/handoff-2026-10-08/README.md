@@ -1,7 +1,7 @@
 # Handoff: Useful Brain redesign (UI/UX + backend gaps)
 
 Target repo: `wasimjalali/useful-brain` (Next.js 16 App Router, Tailwind v4, Cloudflare Workers: web, Brain, ingestion; D1, Vectorize, Workers AI, Pi Agent Core).
-Source brief: `docs/design/2026-10-07-redesign-brief.md`. This README is self-sufficient; the brief is background.
+Source brief: `docs/history/design/2026-10-07-redesign-brief.md`. This README is self-sufficient; the brief is background.
 
 ## About the design files
 

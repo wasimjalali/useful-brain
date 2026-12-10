@@ -1,11 +1,11 @@
 # Useful Brain redesign: implementation plan
 
-Date: 2026-10-08. Spec: `docs/design/handoff-2026-10-08/README.md` (wins over the prototypes). Prompt: `docs/design/handoff-2026-10-08/PROMPT.md`.
+Date: 2026-10-08. Spec: `docs/history/design/handoff-2026-10-08/README.md` (wins over the prototypes). Prompt: `docs/history/design/handoff-2026-10-08/PROMPT.md`.
 
 Evidence for everything below lives in two recon reports, kept in the repo:
 
-- `docs/design/2026-10-08-recon-frontend.md`: route and component inventory, artboard mapping (01–18 plus States), token deltas, test churn, frontend file plan.
-- `docs/design/2026-10-08-recon-backend.md`: Brain HTTP surface, schema, status of all 17 backend gaps, turn pipeline, approvals, ingestion, test harness, endpoint contracts (TypeScript), migrations and the test list.
+- `docs/history/design/2026-10-08-recon-frontend.md`: route and component inventory, artboard mapping (01–18 plus States), token deltas, test churn, frontend file plan.
+- `docs/history/design/2026-10-08-recon-backend.md`: Brain HTTP surface, schema, status of all 17 backend gaps, turn pipeline, approvals, ingestion, test harness, endpoint contracts (TypeScript), migrations and the test list.
 
 This file records the decisions, the amendments to the recon contracts and the delivery order. Where this file and a recon report disagree, this file wins.
 

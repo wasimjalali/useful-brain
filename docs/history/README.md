@@ -1,0 +1,11 @@
+# History
+
+Finished plans, trackers, reports and prompts. Read them for why something is the way it is, not for what's current: the root guides and `docs/architecture.md` win.
+
+- [useful-brain-execution-tracker.md](useful-brain-execution-tracker.md): Phases 0 to 7A, the Cloudflare cutover, the redesign and the model switches, with evidence. Open items moved to `docs/backlog.md` and `ROADMAP.md`.
+- [useful-brain-execution-prompt.md](useful-brain-execution-prompt.md) and [useful-brain-critical-review-prompt.md](useful-brain-critical-review-prompt.md): the prompts that drove the phased build and its pre-build review.
+- [implementation-reports/](implementation-reports/): one report per phase, 0 to 7A.
+- [independent-review-p2-backlog.md](independent-review-p2-backlog.md): the Phase 7A P2 findings, all repaired. Remaining risks moved to `docs/backlog.md`.
+- [burooj-migration-ledger.md](burooj-migration-ledger.md): how each retained Burooj behaviour maps to a Useful Brain test.
+- [design/](design/) and [handoffs/](handoffs/): the October 2026 redesign (brief, recon, plan, handoff bundle and follow-ups).
+- [superpowers/](superpowers/): the July 2026 Nura design and plan, before the rename.

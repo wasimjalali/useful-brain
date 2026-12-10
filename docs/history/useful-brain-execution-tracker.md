@@ -4,7 +4,7 @@ Status: Phase 7A is merged on `main` ([PR #13](https://github.com/wasimjalali/us
 
 Architecture authority: `docs/useful-brain-master-plan.md`
 
-Execution prompt: `docs/useful-brain-execution-prompt.md`
+Execution prompt: `docs/history/useful-brain-execution-prompt.md`
 
 Standing authorization: 2026-08-26 for Phases 1–7A. Wasim 2026-08-28 authorized local UI cutover, Convex removal, Workers AI GLM 5.3 Flash, and Burooj deletion after Northwind is in this repo.
 
@@ -78,7 +78,7 @@ For every phase:
 8. Run `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`, relevant workerd tests, Wrangler dry runs, phase-specific evals, `npm audit --omit=dev --audit-level=high` and security tests.
 9. Independent review is deferred to the single consolidated PR after Phase 7A. A different-model reviewer owns that review. Do not open a per-phase PR. GitHub Actions quota is exhausted; do not wait on Actions.
 10. Commit conventionally per phase on `phase-1-through-7a-staging`.
-11. Add `docs/implementation-reports/phase-N-<name>.md` with the evidence template in Section 13.
+11. Add `docs/history/implementation-reports/phase-N-<name>.md` with the evidence template in Section 13.
 12. After Phase 7A, open one PR against `main`. Fix confirmed P0/P1 and high/critical findings from the independent reviewer, then merge.
 
 Do not weaken or delete a failing test to make a gate pass. Record deviations and unresolved failures explicitly. A Wrangler dry-run that only bundles an exported symbol is not evidence that a Workflow, Durable Object or Service Binding path works.
@@ -144,7 +144,7 @@ Local `opennextjs-cloudflare build` and `preview` only. No `migrate`, `deploy`, 
 
 ### Product inputs
 
-Recorded as the first-pilot planning profile. These are planning assumptions, not customer contractual promises. Source of truth: [master plan](useful-brain-master-plan.md) Phase 0 first-pilot planning profile and [phase-0 report](implementation-reports/phase-0-feasibility.md) section 6.
+Recorded as the first-pilot planning profile. These are planning assumptions, not customer contractual promises. Source of truth: [master plan](../useful-brain-master-plan.md) Phase 0 first-pilot planning profile and [phase-0 report](implementation-reports/phase-0-feasibility.md) section 6.
 
 - [x] Record company 1 residency and retention requirements. Evidence: EU-based first pilot; GDPR-compatible processing with contractual transfer safeguards, not strict EU-only; D1 and R2 `eu` jurisdiction; 30/90/30/365 day retention classes; AI Gateway payload storage disabled; synthetic data until a production data-handling review.
 - [x] Record expected corpus size, file-size range and reindex cadence. Evidence: up to 10,000 documents, 10 GB sources, 25 MB max file, ~100,000 chunks; hourly incremental sync; monthly full rebuild and on retrieval-config changes.
@@ -342,15 +342,15 @@ Authorized for continuous execution after Phase 6. Synthetic data only.
 
 - [x] Staging load tests. Evidence: eight live `GET /api/health` requests to the web staging Worker's `workers.dev` URL returned 200 `ok`; `src/lib/release/modes.test.ts` measures the same synthetic load.
 - [x] D1 and R2 restore drills. Evidence: remote `sqlite_master` on both staging D1s; `corpus_state` empty; R2 `useful-brain-sources-staging` `--jurisdiction eu` is 0 objects / 0 B EEUR. Restore of the empty bucket is re-upload from the local synthetic corpus. Do not use D1 Time Travel.
-- [x] Incident drills. Evidence: `FAIL_CLOSED_INCIDENTS` in `src/lib/release/modes.ts` and [operations runbook](runbooks/operations.md).
-- [x] Corpus rollback proof (generation pointer, not Time Travel). Evidence: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.test.ts`, `src/lib/release/modes.test.ts`, [rollback runbook](runbooks/rollback.md).
+- [x] Incident drills. Evidence: `FAIL_CLOSED_INCIDENTS` in `src/lib/release/modes.ts` and [operations runbook](../runbooks/operations.md).
+- [x] Corpus rollback proof (generation pointer, not Time Travel). Evidence: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.test.ts`, `src/lib/release/modes.test.ts`, [rollback runbook](../runbooks/rollback.md).
 - [x] Synthetic shadow mode. Evidence: `planRelease("shadow")` keeps Convex live, `canaryPercent` 0.
 - [x] Synthetic canary mode. Evidence: `planRelease("canary")` keeps Convex live, `canaryPercent` 10.
 - [x] Staging-primary mode. Evidence: `planRelease("staging_primary")` uses Cloudflare staging, still `syntheticOnly: true`.
-- [x] Operational runbooks. Evidence: [docs/runbooks/operations.md](runbooks/operations.md).
-- [x] Rollback runbooks. Evidence: [docs/runbooks/rollback.md](runbooks/rollback.md).
+- [x] Operational runbooks. Evidence: [docs/runbooks/operations.md](../runbooks/operations.md).
+- [x] Rollback runbooks. Evidence: [docs/runbooks/rollback.md](../runbooks/rollback.md).
 - [x] Budget and alert validation. Evidence: `GROSS_USAGE_CEILINGS_USD` $25 / $75 / $100 as infrastructure safety limits, not a customer billing product. Gross model cost $0. Idle approximately the existing $5 Workers Paid minimum.
-- [x] Burooj migration-ledger completion. Evidence: [docs/burooj-migration-ledger.md](burooj-migration-ledger.md) complete for 7A. Phase 7B deletion stays closed.
+- [x] Burooj migration-ledger completion. Evidence: [docs/history/burooj-migration-ledger.md](burooj-migration-ledger.md) complete for 7A. Phase 7B deletion stays closed.
 - [x] Recoverable Burooj archive creation. Evidence: local gitignored `.archives/burooj-630ba08dc7cad6aa71942d6842ce6d8d55a26873.bundle` (~97 MB), SHA-256 `2e8733d7884f963ab02e5633646515131c33af870f75e9ffa332679f587dcaf8`, `git bundle verify` ok, `HEAD` / `refs/heads/main` `630ba08dc7cad6aa71942d6842ce6d8d55a26873`. Not committed. Do not push Burooj.
 - [x] Record independent-review P2 follow-ups for the implementation agent without blocking the Phase 7A PR. Evidence: [independent review P2 bug backlog](independent-review-p2-backlog.md).
 - [x] Repair the eight recorded P2 items on the P2-repairs branch with regressions, then follow-ups P2-9 through P2-30. Remaining independent review is assigned to a second model. Evidence: [independent-review-p2-backlog.md](independent-review-p2-backlog.md). Phase 7B stays closed.
@@ -361,7 +361,7 @@ Exit: staging is the release candidate with restore, incident and budget evidenc
 
 Authorized separately from commercial Phase 7B. Loopback + existing staging skeleton. No real company data. No new production resource set.
 
-- [x] Select GLM 5.3 Flash for chat (chat model superseded 2026-10-25 by the chat model switch to DeepSeek V4.1 Flash, see "Chat model switch (2026-10-25)"); keep Qwen 0.6b embeddings and BGE rerank. Embeddings superseded 2026-10-25 by BGE-M3, see "Embedder switch (2026-10-25)". Evidence: [model-selection-report.md](model-selection-report.md), `src/lib/models/selection.ts`.
+- [x] Select GLM 5.3 Flash for chat (chat model superseded 2026-10-25 by the chat model switch to DeepSeek V4.1 Flash, see "Chat model switch (2026-10-25)"); keep Qwen 0.6b embeddings and BGE rerank. Embeddings superseded 2026-10-25 by BGE-M3, see "Embedder switch (2026-10-25)". Evidence: [model-selection-report.md](../model-selection-report.md), `src/lib/models/selection.ts`.
 - [x] Point Next.js UI at Brain over the Service Binding. Evidence: `src/app/actions.ts`, `src/lib/cf/brain-client.ts`, `workers/brain/src/index.ts`, `workers/brain/test/ui-api.test.ts`.
 - [x] Northwind eval battery and sample questions. Evidence: `src/lib/eval/manual-eval-set.ts`, `src/lib/eval/northwind.test.ts`.
 - [x] Remove Convex from the live path and `package.json`.
@@ -413,7 +413,7 @@ Product decision: stay a Cloudflare web application, no macOS packaging, no Acce
 
 ### Redesign (2026-10-08)
 
-Plan: `docs/design/2026-10-08-redesign-implementation-plan.md` (decisions D1-D20).
+Plan: `docs/history/design/2026-10-08-redesign-implementation-plan.md` (decisions D1-D20).
 
 - [x] Phases 1-6 merged into `feat/redesign-2026-10` ([PR #59](https://github.com/wasimjalali/useful-brain/pull/59), [PR #60](https://github.com/wasimjalali/useful-brain/pull/60)).
 - [x] Shipped: app shell with rail, Cmd+K search and Library. Member chat with cited answers, an evidence panel with graphite highlight and a document reader, honest refusals with document requests, and approvals that bind exact arguments with persisted SUP tickets. Admin Overview, Sources (uploads with draft checks), People (invites, View as), Evals and Activity. Settings with themes. Admin routes enforced in Brain. Operations migrations 0012-0015, corpus migrations 0004-0005.

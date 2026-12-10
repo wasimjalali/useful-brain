@@ -151,7 +151,7 @@ Local `sanad evals --local` equivalent (`_run_evals(top_k=3, local=True)`):
 - corpus sha256 `d09189fc8f6def51d91f7f509624fddb783dcadb527e8ea694276d04c99ee031`
 - questions sha256 `3d3a96d1c327ce0c1241b8843318585f4299946ff3c37eee56e6e5b8c70a9ade`
 
-Real-stack baselines were **not** re-run. Re-running would ingest or query the live D1/Vectorize corpus. Locked numbers from Burooj docs at the same commit are in `docs/burooj-migration-ledger.md`.
+Real-stack baselines were **not** re-run. Re-running would ingest or query the live D1/Vectorize corpus. Locked numbers from Burooj docs at the same commit are in `docs/history/burooj-migration-ledger.md`.
 
 ## 6. First-pilot planning profile
 

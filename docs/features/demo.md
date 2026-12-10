@@ -1,0 +1,14 @@
+# Public demo and landing
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
+
+Demo: visit the public demo
+  Path:     the demo host (`--env demo`, runbook `docs/runbooks/demo.md`)
+  Expected: a page visit signs the visitor in as their own demo admin; six starter questions answer with verbatim cited sentences, others get the not-enough-evidence answer; every shared write returns 403; no model or vector index is bound.
+  Covered:  src/lib/demo/demo.test.ts, workers/brain/test/demo-mode.test.ts, src/lib/cf/wrangler-config.test.ts
+
+Demo: landing page
+  Path:     /open
+  Selector: role "banner", headings "Chat", "Sources" and "Evals"
+  Expected: the product story with the latest eval score and a link to the code.
+  Covered:  src/components/open/open-landing.test.tsx

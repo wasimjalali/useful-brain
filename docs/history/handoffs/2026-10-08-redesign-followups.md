@@ -6,7 +6,7 @@ Start here in a new session. `main` is at the merge of PR #69. Nothing is in fli
 
 | PR | What |
 | --- | --- |
-| #59, #60, #62, #63, #64 | The redesign (handoff in `docs/design/handoff-2026-10-08/`), Phases 1 to 7, eval write-up `evals/system-evals/2026-10-08-redesign-verification.md` |
+| #59, #60, #62, #63, #64 | The redesign (handoff in `docs/history/design/handoff-2026-10-08/`), Phases 1 to 7, eval write-up `evals/system-evals/2026-10-08-redesign-verification.md` |
 | #65 | Wasim accepted the redesign's 115/120 |
 | #66 | D20: full Vectorize inventory in draft reconciliation, active only once the secrets below exist |
 | #67 | Backend failures end as 503 "unavailable" (not a fake refusal), model calls stop at the 90 s budget, Retry stays in the same conversation, the harness refuses to score 503s |
@@ -22,7 +22,7 @@ Start here in a new session. `main` is at the merge of PR #69. Nothing is in fli
 
 ## Google Drive: what exists and what it would take
 
-- **The mockup** (`docs/design/handoff-2026-10-08/Settings.dc.html`) showed a Google Drive connector in Settings → Connectors.
+- **The mockup** (`docs/history/design/handoff-2026-10-08/Settings.dc.html`) showed a Google Drive connector in Settings → Connectors.
 - **The handoff spec replaced it with GitHub on purpose** (`README.md` line ~240, "Audit correction": Drive isn't in the source kinds `upload | github | http`).
 - **The master plan** (§6 Ingestion) schedules Google Drive, SharePoint, Notion and Slack "after their auth and rate-limit contracts are designed". §8 calls per-user OAuth connectors a later security milestone (envelope-encrypted tokens, rotation, revocation, least-privilege scopes).
 - **Backend:** nothing for Drive. `src/lib/connectors/registry.ts` kinds are `http | github | mcp | action_sink | plugin`.
