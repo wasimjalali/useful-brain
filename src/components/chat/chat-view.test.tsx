@@ -220,7 +220,7 @@ describe("empty chat", () => {
 
   it("shows no suggestion rows when there are none", () => {
     renderChat({ suggestions: [] });
-    expect(screen.queryByRole("list")).toBeEmptyDOMElement();
+    expect(within(screen.getByRole("main")).queryByRole("list")).toBeEmptyDOMElement();
   });
 
   it("shows a setup state when an admin's corpus has no active generation", () => {
@@ -334,9 +334,11 @@ describe("working state", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderChat({ askAction: () => new Promise(() => undefined) });
     askQuestion("How much parental leave do I get?");
-    expect(screen.getByRole("status")).toHaveTextContent("Searching 34 documents");
+    // The progress line in the thread (the composer has a status region of its own).
+    const progress = () => within(screen.getByRole("log")).getByRole("status");
+    expect(progress()).toHaveTextContent("Searching 34 documents");
     await act(async () => {});
-    await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages"));
+    await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });
 
   it("turns Send into Stop and cancels by request id, then offers a retry", async () => {
@@ -495,7 +497,7 @@ describe("evidence panel", () => {
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveTextContent("3");
     expect(window.location.search).toBe("?evidence=cited");
 
-    fireEvent.click(within(panel()).getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     expect(window.location.search).toBe("?evidence=retrieved");
     expect(panel()).toHaveTextContent("Travel Policy");
 
@@ -607,13 +609,12 @@ describe("evidence panel", () => {
     expect(toggle.closest("header")).toHaveClass("max-[767px]:hidden");
   });
 
-  it("uses the bottom sheet and a 44px sources summary on a narrow screen", () => {
+  it("uses the bottom sheet on a narrow screen", () => {
     setViewport(390);
     renderChat({ initialTurns: [turn()] });
-    expect(screen.queryByRole("button", { name: /^Source 1/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Sources/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Source 1/ }));
     expect(screen.getByRole("dialog", { name: "Evidence" })).toHaveTextContent("Parental Leave Policy");
-    fireEvent.click(screen.getByRole("button", { name: "Close sheet" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Evidence" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
   });
 });
@@ -876,7 +877,7 @@ describe("review fixes", () => {
   it("keeps the tab when a click lands in the turn the open panel already shows", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
     fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
-    fireEvent.click(within(panel()).getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     fireEvent.click(screen.getByRole("button", { name: "Good" }));
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveAttribute("aria-selected", "true");
   });

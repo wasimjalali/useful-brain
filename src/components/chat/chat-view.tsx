@@ -5,13 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
+import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { departmentLabel } from "@/lib/labels";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import type { FeedbackValue } from "@/lib/contracts/chat";
 import type { EvidenceTab, ReaderDocumentView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
-import { useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 import { REAL_STACK_FINGERPRINT } from "@/lib/retrieve/fingerprint";
@@ -176,7 +176,6 @@ function ChatView({
   const router = useRouter();
   const shell = useShell();
   const searchParams = useSearchParams();
-  const mobile = useMediaQuery("(max-width: 767px)");
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
 
@@ -528,7 +527,7 @@ function ChatView({
         title={title}
       >
         {visibleTurns.map((turn) => (
-          <div
+          <MessageScrollerItem
             className="flex flex-col gap-4"
             key={turn.id}
             onClickCapture={
@@ -543,29 +542,26 @@ function ChatView({
             }
           >
             <UserBubble>{turn.question}</UserBubble>
-            <div className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}>
-              <CitationScope turnId={turn.id}>
-                <AssistantTurn
-                  actionError={actionErrors[turn.id] ?? null}
-                  approvalBusy={busyApprovals.has(turn.id)}
-                  documentsSearched={turn.assumedPerson?.readableDocuments ?? readable}
-                  mobile={mobile}
-                  now={now}
-                  onApprove={() => void decide(turn, "approve")}
-                  onCopy={() => void copy(turn)}
-                  onDeny={() => void decide(turn, "reject")}
-                  onFeedback={(value) => void sendFeedback(turn, value)}
-                  onOpenEvidence={() => openEvidenceFor(turn.id)}
-                  onOpenTicket={(ticketId) => router.push(`/tickets/${encodeURIComponent(ticketId)}`)}
-                  onSignIn={() => router.push("/login")}
-                  onRequestDocument={() => void requestDocument(turn)}
-                  onRetry={() => void chat.retryTurn(turn.id)}
-                  stored={messageIdOf(turn) !== null}
-                  turn={turn}
-                />
-              </CitationScope>
-            </div>
-          </div>
+            <CitationScope turnId={turn.id}>
+              <AssistantTurn
+                actionError={actionErrors[turn.id] ?? null}
+                approvalBusy={busyApprovals.has(turn.id)}
+                className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}
+                documentsSearched={turn.assumedPerson?.readableDocuments ?? readable}
+                now={now}
+                onApprove={() => void decide(turn, "approve")}
+                onCopy={() => void copy(turn)}
+                onDeny={() => void decide(turn, "reject")}
+                onFeedback={(value) => void sendFeedback(turn, value)}
+                onOpenTicket={(ticketId) => router.push(`/tickets/${encodeURIComponent(ticketId)}`)}
+                onSignIn={() => router.push("/login")}
+                onRequestDocument={() => void requestDocument(turn)}
+                onRetry={() => void chat.retryTurn(turn.id)}
+                stored={messageIdOf(turn) !== null}
+                turn={turn}
+              />
+            </CitationScope>
+          </MessageScrollerItem>
         ))}
       </ChatWorkspace>
 

@@ -4,10 +4,21 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Shell: open the workspace
   Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie, public hosts to /open)
-  Selector: link "New chat", button "Open navigation" (phone), dialog "Navigation"
+  Selector: complementary "Workspace", link "New chat", navigation "Primary"
   Expected: the rail lists recent chats, Library and, for admins, the admin pages; members land in chat, an admin with no ready corpus lands in Sources.
+            Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
+            every rail control is a native link or button in reading order. From 1200px the evidence panel is a second
+            stage beside the page; narrower, it's a right sheet (the base Sheet) that takes focus and closes on Escape.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
             src/app/shell-data.test.ts, src/proxy.test.ts
+
+Shell: shortcuts and layers
+  Path:     anywhere in the workspace
+  Selector: dialog "Search", dialog "Evidence"
+  Expected: Cmd+K opens search and Cmd+N starts a chat (Ctrl off the Mac), also from the composer but not from other
+            text fields. Neither fires while a dialog or sheet is open. Escape closes the top layer first (search, then
+            the side panel), and closing search gives focus back to what opened it.
+  Covered:  src/components/shell/app-shell.test.tsx
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu
@@ -22,5 +33,6 @@ Shell: legacy URLs
 
 Shell: design check
   Path:     /design-check (internal)
-  Expected: a gallery of the UI primitives in every state, for visual checks.
-  Covered:  none
+  Expected: a gallery of the UI primitives in every state, for visual checks. The src/ui primitives are thin
+            wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge, Alert, Dialog, ScrollArea).
+  Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx
