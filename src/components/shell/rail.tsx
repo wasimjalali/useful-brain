@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import { SettingsIcon, TrashIcon } from "@/components/icons";
+import { Empty, EmptyDescription } from "@/components/ui/empty";
 import {
   Sidebar,
   SidebarMenu,
@@ -160,7 +161,9 @@ export function Rail({
 
       <ScrollPane aria-label="Chats" className="ub-rail-chats" role="region">
         {groups.length === 0 ? (
-          <p className="ub-rail-empty">Questions you ask show up here.</p>
+          <Empty className="block flex-none rounded-none p-0 text-left text-wrap">
+            <EmptyDescription className="ub-rail-empty">Questions you ask show up here.</EmptyDescription>
+          </Empty>
         ) : (
           groups.map((group) => (
             <section aria-label={group.label} className="ub-rail-section" key={group.label}>

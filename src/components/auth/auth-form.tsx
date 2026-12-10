@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
-import { EyeIcon, EyeOffIcon } from "@/components/icons";
-import { Button, IconButton } from "@/ui/button";
-import { Field } from "@/ui/field";
+import { Button } from "@/ui/button";
+import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
@@ -22,7 +21,6 @@ export function AuthForm({
   const [signupCode, setSignupCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const isSignup = mode === "signup";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -69,41 +67,29 @@ export function AuthForm({
               Ask about company documents. Every answer shows the passage behind it.
             </p>
           </div>
-          <form
-            className="flex flex-col gap-3 [&_[data-slot=input-group]:not(:focus-within):not([data-invalid=true])]:bg-fill-picked [&_[data-slot=input-group]:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
-            noValidate
-            onSubmit={onSubmit}
-          >
+          <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
             <Field
               autoComplete="email"
               error={fieldError("email")}
               label="Email"
               name="email"
               onChange={(event) => setEmail(event.target.value)}
+              raised
               required
               size={44}
               type="email"
               value={email}
             />
-            <Field
+            <PasswordField
               autoComplete={isSignup ? "new-password" : "current-password"}
               error={fieldError("password")}
               label="Password"
               minLength={isSignup ? 8 : undefined}
               name="password"
               onChange={(event) => setPassword(event.target.value)}
+              raised
               required
               size={44}
-              trailing={
-                <IconButton
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-                </IconButton>
-              }
-              type={showPassword ? "text" : "password"}
               value={password}
             />
             {isSignup ? (
@@ -113,6 +99,7 @@ export function AuthForm({
                 label="Signup code"
                 name="signupCode"
                 onChange={(event) => setSignupCode(event.target.value)}
+                raised
                 size={44}
                 type="password"
                 value={signupCode}

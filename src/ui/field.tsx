@@ -1,15 +1,17 @@
 "use client";
 
 import { cva } from "class-variance-authority";
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 
-import { SearchIcon, XIcon } from "@/components/icons";
+import { EyeIcon, EyeOffIcon, SearchIcon, XIcon } from "@/components/icons";
 import { Field as BaseField, FieldError, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { iconButtonClass } from "@/ui/button";
 
 /**
  * The app's text field on the base InputGroup: a soft well with a hairline edge that lifts to the picked surface and
  * takes the focus ring while anything inside has focus. Invalid draws a destructive edge; disabled goes flat and muted.
+ * `raised` starts on the picked surface with the float elevation, for a form that stands alone on the page (sign-in).
  * The base's own focus look (darker border, halo) is replaced through the same variants so only one applies.
  */
 const box = cva(
@@ -22,7 +24,12 @@ const box = cva(
     "data-[invalid=true]:bg-fill-picked data-[invalid=true]:shadow-invalid data-[invalid=true]:focus-within:shadow-invalid-focus",
     "data-[disabled=true]:cursor-not-allowed data-[disabled=true]:bg-fill data-[disabled=true]:text-muted-foreground data-[disabled=true]:shadow-none",
   ],
-  { variants: { size: { 36: "h-9", 40: "h-10", 44: "h-11" } } },
+  {
+    variants: {
+      size: { 36: "h-9", 40: "h-10", 44: "h-11" },
+      raised: { true: "bg-fill-picked shadow-field-raised", false: "" },
+    },
+  },
 );
 
 const INPUT =
@@ -31,6 +38,7 @@ const INPUT =
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "size"> & {
   label: string;
   size?: 40 | 44;
+  raised?: boolean;
   error?: string;
   trailing?: ReactNode;
 };
@@ -38,6 +46,7 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "siz
 export function Field({
   label,
   size = 40,
+  raised = false,
   error,
   trailing,
   id,
@@ -54,7 +63,7 @@ export function Field({
         {label}
       </FieldLabel>
       <InputGroup
-        className={box({ size })}
+        className={box({ size, raised })}
         data-disabled={disabled ? "true" : undefined}
         data-invalid={error ? "true" : undefined}
       >
@@ -82,6 +91,31 @@ export function Field({
         </FieldError>
       ) : null}
     </BaseField>
+  );
+}
+
+/**
+ * A password Field with a reveal toggle in its trailing slot, the base InputGroupButton. The toggle's name says what a
+ * press does ("Show password" or "Hide password") and `aria-pressed` says whether the password shows.
+ */
+export function PasswordField(props: Omit<FieldProps, "type" | "trailing">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <Field
+      {...props}
+      trailing={
+        <InputGroupButton
+          aria-label={shown ? "Hide password" : "Show password"}
+          aria-pressed={shown}
+          className={iconButtonClass}
+          onClick={() => setShown((value) => !value)}
+          size="icon-sm"
+        >
+          {shown ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+        </InputGroupButton>
+      }
+      type={shown ? "text" : "password"}
+    />
   );
 }
 

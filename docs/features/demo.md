@@ -10,5 +10,5 @@ Demo: visit the public demo
 Demo: landing page
   Path:     /open
   Selector: role "banner", headings "Chat", "Sources" and "Evals"
-  Expected: the product story with the latest eval score and a link to the code.
+  Expected: the product story with the latest eval score and a link to the code. The header's maker link is named by its visible words, "by Useful Build".
   Covered:  src/components/open/open-landing.test.tsx

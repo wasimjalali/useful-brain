@@ -73,15 +73,18 @@ export function OpenLanding() {
             <a aria-label="Useful Brain" href="/open">
               <UsefulBrainLogo />
             </a>
+            {/* Named by its text, "by Useful Build", on every width: the spaces keep the words apart for assistive tech
+                (a flex row drops them from the layout), and on a phone the full name stays readable behind "UB". */}
             <a
-              aria-label="Useful Brain, by Useful Build"
               className="flex min-h-10 items-center gap-1.5 border-l border-border-strong pl-3.5 text-[13px] text-foreground-3 transition-colors duration-150 hover:text-foreground"
               href={OPEN_BUILD_HREF}
             >
-              <span>by</span>
-              <UsefulBuildMark className="size-[17px]" />
-              <strong className="hidden text-[13.5px] font-medium text-foreground sm:inline">Useful Build</strong>
-              <span className="font-medium text-foreground sm:hidden">UB</span>
+              <span>by</span>{" "}
+              <UsefulBuildMark className="size-[17px]" />{" "}
+              <strong className="sr-only text-[13.5px] font-medium text-foreground sm:not-sr-only">Useful Build</strong>
+              <span aria-hidden="true" className="font-medium text-foreground sm:hidden">
+                UB
+              </span>
             </a>
           </div>
           <a className="btn btn-primary min-h-10 px-3 text-base leading-5" href={OPEN_BOOK_HREF}>

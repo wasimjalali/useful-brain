@@ -9,10 +9,38 @@ import { cn } from "@/lib/utils";
 export const DIALOG_PANEL = "rounded-2xl bg-card text-foreground shadow-window";
 
 /**
+ * The classes and placement every app window puts over a base content part (DialogContent or AlertDialogContent): no
+ * border, padding or close button of its own, `top` px down or centred, scrolling inside itself when it's taller than
+ * the window.
+ */
+export function windowProps(top?: number, width?: number): { className: string; style: CSSProperties } {
+  return {
+    className: cn(
+      DIALOG_PANEL,
+      "block max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto border-0 p-0 sm:max-w-[calc(100%-2rem)]",
+      "focus-visible:shadow-window data-[state=open]:animate-[dialog-in_260ms_var(--ease-out)_both]",
+      top === undefined ? null : "translate-y-0",
+    ),
+    style: {
+      ...(width ? { width } : null),
+      ...(top === undefined ? null : { top, maxHeight: `calc(100dvh - ${top + 16}px)` }),
+    },
+  };
+}
+
+/** Radix restores focus on close a tick late; callers unmount a window to close it, so this restores it at once. */
+export function useFocusReturn() {
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    return () => previous?.focus?.();
+  }, []);
+}
+
+/**
  * The app's modal window on the base DialogContent: Radix traps focus, closes on Escape and hides the rest of the
- * page from assistive tech. The panel keeps the app's look (no border, padding or close button of its own; the
- * caller lays out the inside), sits `top` px down or centred, and scrolls inside itself when it's taller than the
- * window. A click on the scrim, not a pointer-down, closes it, as before.
+ * page from assistive tech. The caller lays out the inside. A window with a visible heading renders the base
+ * DialogTitle (inside DialogHeader) itself and leaves `ariaLabel` out; otherwise `ariaLabel` names it. A click on the
+ * scrim, not a pointer-down, closes it, as before.
  */
 export function Dialog({
   ariaLabel,
@@ -22,7 +50,8 @@ export function Dialog({
   top,
   width,
 }: {
-  ariaLabel: string;
+  /** The window's name when it shows no DialogTitle of its own. */
+  ariaLabel?: string;
   children: ReactNode;
   /** Legacy Tailwind max-width class, e.g. "max-w-2xl". Prefer `width`. */
   maxWidth?: string;
@@ -36,17 +65,8 @@ export function Dialog({
   useEffect(() => {
     onCloseRef.current = onClose;
   });
-
-  // Radix restores focus on close a tick late; the caller unmounts this window to close it, so restore it at once.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus?.();
-  }, []);
-
-  const style: CSSProperties = {
-    ...(width ? { width } : null),
-    ...(top === undefined ? null : { top, maxHeight: `calc(100dvh - ${top + 16}px)` }),
-  };
+  useFocusReturn();
+  const look = windowProps(top, width);
 
   return (
     <DialogRoot
@@ -58,20 +78,14 @@ export function Dialog({
       <DialogContent
         aria-describedby={undefined}
         aria-modal="true"
-        className={cn(
-          DIALOG_PANEL,
-          "block max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto border-0 p-0 sm:max-w-[calc(100%-2rem)]",
-          "focus-visible:shadow-window data-[state=open]:animate-[dialog-in_260ms_var(--ease-out)_both]",
-          top === undefined ? null : "translate-y-0",
-          maxWidth,
-        )}
+        className={cn(look.className, maxWidth)}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => event.preventDefault()}
         overlayProps={{ onClick: () => onCloseRef.current() }}
         showCloseButton={false}
-        style={style}
+        style={look.style}
       >
-        <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>
+        {ariaLabel === undefined ? null : <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>}
         {children}
       </DialogContent>
     </DialogRoot>
