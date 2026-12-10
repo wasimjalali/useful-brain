@@ -1,11 +1,15 @@
 "use client";
 
+import { Dialog as DialogPrimitive } from "radix-ui";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { Dialog as DialogRoot, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 
+/**
+ * The app's modal window on the base's Radix dialog: Radix traps focus, closes on Escape and hides the rest of the
+ * page from assistive tech. The panel sits inside the scrim (Radix's scrollable-overlay pattern) so a tall window
+ * scrolls with the page, and a click on the scrim, not a pointer-down, closes it, as before.
+ */
 export function Dialog({
   ariaLabel,
   children,
@@ -24,79 +28,47 @@ export function Dialog({
   /** Panel width in px. Shrinks to fit narrow viewports. */
   width?: number;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-
   useEffect(() => {
     onCloseRef.current = onClose;
   });
 
+  // Radix restores focus on close a tick late; the caller unmounts this window to close it, so restore it at once.
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel)?.focus();
-
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !panel) {
-        return;
-      }
-      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (items.length === 0) {
-        event.preventDefault();
-        panel.focus();
-        return;
-      }
-      const firstItem = items[0];
-      const lastItem = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === firstItem) {
-        event.preventDefault();
-        lastItem.focus();
-      } else if (!event.shiftKey && document.activeElement === lastItem) {
-        event.preventDefault();
-        firstItem.focus();
-      }
-    }
-
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      previous?.focus?.();
-    };
+    return () => previous?.focus?.();
   }, []);
 
-  if (typeof document === "undefined") {
-    return null;
-  }
+  const panelStyle: CSSProperties | undefined = width ? { width, maxWidth: "100%" } : undefined;
 
-  const panelStyle: CSSProperties | undefined = width
-    ? { width, maxWidth: "100%" }
-    : undefined;
-
-  return createPortal(
-    <div
-      className="dialog-overlay"
-      data-top={top === undefined ? undefined : "true"}
-      onClick={() => onCloseRef.current()}
-      style={top === undefined ? undefined : { paddingTop: top }}
+  return (
+    <DialogRoot
+      onOpenChange={(open) => {
+        if (!open) onCloseRef.current();
+      }}
+      open
     >
-      <div
-        aria-label={ariaLabel}
-        aria-modal="true"
-        className={`dialog-panel ${maxWidth ?? ""}`.trim()}
-        onClick={(event) => event.stopPropagation()}
-        ref={panelRef}
-        role="dialog"
-        style={panelStyle}
-        tabIndex={-1}
-      >
-        {children}
-      </div>
-    </div>,
-    document.body,
+      <DialogPortal>
+        <DialogOverlay
+          className={`flex justify-center overflow-y-auto p-4 ${top === undefined ? "items-center" : "items-start"}`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) onCloseRef.current();
+          }}
+          style={top === undefined ? undefined : { paddingTop: top }}
+        >
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            aria-modal="true"
+            className={`dialog-panel ${maxWidth ?? ""}`.trim()}
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onPointerDownOutside={(event) => event.preventDefault()}
+            style={panelStyle}
+          >
+            <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>
+            {children}
+          </DialogPrimitive.Content>
+        </DialogOverlay>
+      </DialogPortal>
+    </DialogRoot>
   );
 }
