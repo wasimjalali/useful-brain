@@ -10,7 +10,7 @@ Trust is the product: the evidence behind an answer is always one step away, ref
 
 Keep it. It's applied as app overrides on top of `ui-base`, never by editing base files.
 
-- Layout: a left rail and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet on phones), with graphite highlights on cited spans.
+- Layout: a left rail and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet below 1200px), with graphite highlights on cited spans.
 - Palette: neutral graphite. Ink is near-black, the accent is ink (no brand hue), and color is kept for status (success, warning, danger) and health dots.
 - Type: the system UI stack (SF Pro on the Mac) for text, Geist Mono for ids, scores and code. The document-and-quote mark and Nunito wordmark live in `src/components/useful-brain-logo.tsx`.
 - Never add decorative gradients, neon glow, glassmorphism or emoji icons.

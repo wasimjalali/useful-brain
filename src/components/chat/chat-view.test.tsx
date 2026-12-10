@@ -220,7 +220,7 @@ describe("empty chat", () => {
 
   it("shows no suggestion rows when there are none", () => {
     renderChat({ suggestions: [] });
-    expect(screen.queryByRole("list")).toBeEmptyDOMElement();
+    expect(within(screen.getByRole("main")).queryByRole("list")).toBeEmptyDOMElement();
   });
 
   it("shows a setup state when an admin's corpus has no active generation", () => {
@@ -614,7 +614,7 @@ describe("evidence panel", () => {
     renderChat({ initialTurns: [turn()] });
     fireEvent.click(screen.getByRole("button", { name: /^Source 1/ }));
     expect(screen.getByRole("dialog", { name: "Evidence" })).toHaveTextContent("Parental Leave Policy");
-    fireEvent.click(screen.getByRole("button", { name: "Close sheet" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Evidence" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
   });
 });

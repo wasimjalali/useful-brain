@@ -49,13 +49,14 @@ Chat: approve an action
 
 Chat: evidence inspector
   Path:     an answer, then "Evidence" or a citation
-  Selector: button "Evidence", tabs "Cited" and "Retrieved", dialog "Evidence" (phone sheet)
-  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; denied chunks never appear.
+  Selector: button "Evidence", complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
+  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
             src/lib/retrieve/trace-leak.test.ts
 
 Chat: document reader
   Path:     evidence, Open document
+  Selector: complementary "Document", buttons "Back to evidence", "Open in Library" and "Close"
   Expected: the full readable document with the cited spans highlighted; unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts
 
