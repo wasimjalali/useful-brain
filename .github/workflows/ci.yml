@@ -114,6 +114,12 @@ jobs:
                 exit 1
               fi
               echo "No high or critical advisories in production dependencies."
+              exit 0
+            fi
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          echo "::warning::npm audit returned no report 3 times (registry audit endpoint down). Rerun, or audit locally with: npm audit --omit=dev --audit-level=high"
+
   # The UI suite (playwright.config.ts, decision 0004): every screen in light and dark at 1440px against the committed
   # Linux baselines, with axe on each, on the model-free demo stack it builds and boots itself (scripts/e2e-stack.sh).
   # Runs in the Playwright image that matches the pinned @playwright/test, so fonts and browser match the baselines.
@@ -165,12 +171,6 @@ jobs:
           name: e2e-screenshots
           path: test-results/
           if-no-files-found: ignore
-
-              exit 0
-            fi
-            [ "$attempt" = 3 ] || sleep 30
-          done
-          echo "::warning::npm audit returned no report 3 times (registry audit endpoint down). Rerun, or audit locally with: npm audit --omit=dev --audit-level=high"
 
   # The one check the ruleset requires for the code. always(): a failed, cancelled or skipped job
   # makes ci red, never skipped (a skipped required check counts as passing).
