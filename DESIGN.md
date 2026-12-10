@@ -25,6 +25,7 @@ Keep it. It's applied as app overrides on top of `ui-base`, never by editing bas
 - `src/components/ui/icon.tsx`: the icon set the app uses.
 - `src/lib/merge-config.ts`: custom classes registered for class merging.
 - `scripts/check-tokens.allow.json`: token-check exceptions, each with a reason.
+- `src/components/ai-elements/`: AI Elements parts copied in as source and restyled like ui-base (decision 0004). Each file's header names its upstream version and what changed; the Apache-2.0 notice is the `LICENSE` beside them.
 - `src/ui/`: app components and thin wrappers around base components. A wrapper keeps its app API and adds only app classes over the base part; the shared edge and focus-ring shadows are `--shadow-*` app tokens in `globals.css`.
 
 Update the base: `npx shadcn@4.23.0 add Useful-Build/ui-base/update-next -y --overwrite`, then review the diff. Token check: `npm run lint:tokens`. Decision: [0002](docs/decisions/0002-adopt-ui-base.md).

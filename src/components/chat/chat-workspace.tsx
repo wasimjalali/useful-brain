@@ -10,6 +10,7 @@ import { ScrollPane } from "@/ui/scroll-pane";
 
 import { EmptyState, StatusLine, SuggestionList, UserBubble } from "./answer";
 import { ChatComposer } from "./chat-composer";
+import { withoutControls } from "./question-text";
 
 type ChatWorkspaceProps = {
   /** Banner above the head (View as). */
@@ -53,24 +54,44 @@ export function ChatWorkspace({
 }: ChatWorkspaceProps) {
   const [question, setQuestion] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // Bumped to put focus in the field after a render: the first question moves the composer from the empty state to
+  // the dock, which mounts a new field, and a picked suggestion should be ready to send with Enter.
+  const [focusRequest, setFocusRequest] = useState(0);
   const hasConversation = hasTurns || pendingQuestion !== null;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
   }, [hasTurns, pendingQuestion, progress]);
 
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (focusRequest === 0 || !field) {
+      return;
+    }
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [focusRequest]);
+
   function send(value = question) {
-    const next = value.trim();
+    const next = withoutControls(value).trim();
     if (!next || !ready || pendingQuestion) {
       return;
     }
     onSubmit(next);
     setQuestion("");
+    setFocusRequest((n) => n + 1);
+  }
+
+  function pick(picked: string) {
+    setQuestion(picked);
+    setFocusRequest((n) => n + 1);
   }
 
   const composer = (
     <ChatComposer
       disabled={!ready}
+      fieldRef={fieldRef}
       onChange={setQuestion}
       onSend={() => send()}
       onStop={onStop}
@@ -114,7 +135,7 @@ export function ChatWorkspace({
           <div className="mx-auto w-full max-w-[768px] px-4 min-[768px]:px-6">
             <EmptyState
               composer={composer}
-              onPick={(picked) => setQuestion(picked)}
+              onPick={pick}
               suggestions={suggestions}
             />
           </div>
@@ -136,7 +157,7 @@ export function ChatWorkspace({
                 </div>
               ) : null}
               {suggestionsAfterAnswers && !pendingQuestion && suggestions.length > 0 ? (
-                <SuggestionList onPick={(picked) => setQuestion(picked)} suggestions={suggestions} />
+                <SuggestionList onPick={pick} suggestions={suggestions} />
               ) : null}
               <div aria-hidden="true" ref={bottomRef} />
             </div>
