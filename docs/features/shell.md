@@ -10,7 +10,7 @@ Shell: open the workspace
             every rail control is a native link or button in reading order. From 1200px the evidence panel is a second
             stage beside the page; narrower, it's a right sheet (the base Sheet) that takes focus and closes on Escape.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
-            src/app/shell-data.test.ts, src/proxy.test.ts
+            src/app/shell-data.test.ts, src/proxy.test.ts, e2e/visual.spec.ts
 
 Shell: shortcuts and layers
   Path:     anywhere in the workspace
@@ -37,4 +37,4 @@ Shell: design check
             with a disabled option, an alert without an action, a still Settings panel and an Activity trace. The
             src/ui primitives are thin wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge,
             Alert, Dialog, ScrollArea, Empty). EmptyState (src/ui/empty-state.tsx) is the one empty-state look.
-  Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx
+  Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx, e2e/visual.spec.ts

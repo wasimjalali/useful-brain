@@ -9,7 +9,7 @@ Settings: open the dialog
   Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx,
             src/components/settings/settings-mapper.test.ts, src/components/shell/settings-host.test.tsx,
             src/lib/theme.test.ts, workers/brain/test/admin-whoami.test.ts,
-            e2e/workspace-member-flows.spec.ts
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Settings: connect GitHub
   Path:     Settings, Connectors, GitHub, Connect (or Manage once connected)
