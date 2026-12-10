@@ -1,0 +1,68 @@
+# PR gates for Useful Brain (mechanics in docs/ci.md): every non-merge commit carries a Verified: trailer, and a PR
+# adds no file that only served the work. The ruleset requires this job's `pr-gates` check next to `ci`.
+# Actions pinned to commit SHAs (checkout v7.0.1); no persisted git credentials; no cache.
+
+name: PR gates
+
+on:
+  pull_request:
+    branches: [main, 'fleet/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Dependabot's commits carry no trailer. A PR's author login is set by GitHub, unlike a commit's.
+      - name: Every commit has a Verified trailer
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=""
+          commits=$(git log --no-merges --format=%H "$BASE..$HEAD")
+          for c in $commits; do
+            git log -1 --format=%B "$c" | git interpret-trailers --parse |
+              grep -qiE '^Verified:[[:space:]]*[^[:space:]]' ||
+              missing="$missing$(git log -1 --format='%h %s' "$c")"$'\n'
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Commits without a Verified: trailer:"; printf '%s' "$missing"; exit 1
+          fi
+      # Clean before review (AGENTS.md): a PR adds no file that only served the work on its branch. Refused: a
+      # backup, merge leftover, swap or Finder file, a macOS or Windows baseline, anything under verify/ or
+      # .claude/worktrees/, a log outside a fixtures/ folder, and outside docs/ a note (.md, .txt or no extension)
+      # whose name starts or ends with handoff or scratch(pad). --no-renames, so a renamed note counts as added.
+      # Exceptions: add the path to `allow` (an extended regex), with the reason in a comment above it.
+      - name: No scratch files
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          allow='^$'
+          refuse='\.(bak|orig|rej|tmp|swp|swo)$|~$|(^|/)\.DS_Store$|-(darwin|win32)\.png$|^verify/|^\.claude/worktrees/'
+          note='(^|/)(hand[-_]?off|scratch(pad)?)([-_][^/.]*)?(\.(md|txt))?$|[-_](hand[-_]?off|scratch(pad)?)(\.(md|txt))?$'
+          added=$(git -c core.quotepath=off diff --no-renames --name-only --diff-filter=A "$BASE...$HEAD")
+          shopt -s nocasematch
+          hits=""
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if [[ $f =~ $refuse ]] || { [[ $f =~ \.log$ ]] && [[ ! $f =~ (^|/)fixtures/ ]]; } ||
+              { [[ $f =~ $note ]] && [[ ! $f =~ ^docs/ ]]; }; then
+              [[ $f =~ $allow ]] || hits+="$f"$'\n'
+            fi
+          done <<< "$added"
+          [ -z "$hits" ] || { echo "::error::Remove what only served the work (AGENTS.md, clean before review):"; printf '%s' "$hits"; exit 1; }

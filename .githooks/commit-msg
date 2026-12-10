@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses a commit whose message has no Verified: trailer that `git interpret-trailers --parse` can
+# read (pr-gates in ci.yml checks every commit the same way). Merge commits are exempt. Installed by
+# package.json's `prepare` script (core.hooksPath .githooks). After its check passes it runs the
+# global and the repo's own commit-msg hooks (chain.sh).
+. "$(dirname "$0")/chain.sh"
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 &&
+  ! git stripspace --strip-comments < "$1" | git interpret-trailers --parse | grep -qi '^Verified: *[^ ]'; then
+  echo "commit-msg: no parseable 'Verified: <checks>' trailer. Put it in the last paragraph, one line, directly above Co-Authored-By (no blank line)." >&2
+  exit 1
+fi
+chain_hooks commit-msg "$@"
+exit $?
