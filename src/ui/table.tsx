@@ -16,26 +16,33 @@ import { Tip } from "./tip";
 // --table-cols variable), so every column lines up the same as the grid rows did before, to the pixel. The table and
 // its row groups are plain blocks; the cells keep their native roles. Text keeps the size it inherits, not the base's.
 
-/** `columns` is a CSS grid-template-columns value shared by the header and every row. */
+/**
+ * `columns` is a CSS grid-template-columns value shared by the header and every row. Rows wider than the table spill
+ * past it, as the grid rows always did; `scroll` keeps them inside the base's sideways scroller instead.
+ */
 export function Table({
   columns,
   label,
+  scroll = false,
   className,
   children,
 }: {
   columns: string;
   label: string;
+  scroll?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <BaseTable
-      aria-label={label}
-      className={cn("block text-[length:inherit]", className)}
-      style={{ "--table-cols": columns } as CSSProperties}
-    >
-      {children}
-    </BaseTable>
+    <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
+      <BaseTable
+        aria-label={label}
+        className={cn("block text-[length:inherit]", className)}
+        style={{ "--table-cols": columns } as CSSProperties}
+      >
+        {children}
+      </BaseTable>
+    </div>
   );
 }
 

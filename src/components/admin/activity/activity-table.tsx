@@ -61,7 +61,7 @@ export function ActivityTable({
 
   return (
     <div>
-      <Table columns={COLUMNS} label="Activity">
+      <Table columns={COLUMNS} label="Activity" scroll>
         <TableHeaderRow className={`${ROW} leading-4`}>
           <TableHead>
             <span className="sr-only">Details</span>
