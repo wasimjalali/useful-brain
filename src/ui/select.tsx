@@ -135,7 +135,7 @@ export function Select({
         aria-controls={listId}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="field-input flex min-h-10 w-full items-center justify-between gap-2 px-3 text-left text-sm text-ink"
+        className="field-input flex min-h-10 w-full items-center justify-between gap-2 px-3 text-left text-base leading-5 text-foreground"
         disabled={disabled}
         id={fieldId}
         onClick={() => {
@@ -151,11 +151,11 @@ export function Select({
         type="button"
       >
         <span className="min-w-0 truncate">{selected?.label}</span>
-        <ChevronDownIcon className="size-4 shrink-0 text-ink-faint" />
+        <ChevronDownIcon className="size-4 shrink-0 text-faint" />
       </button>
       {open ? (
         <ul
-          className="uv-scroll absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-border bg-surface py-1 shadow-raise"
+          className="uv-scroll absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-border bg-card py-1 shadow-raise"
           id={listId}
           role="listbox"
         >
@@ -167,8 +167,8 @@ export function Select({
                 <button
                   aria-selected={isSelected}
                   className={[
-                    "flex w-full px-3 py-2 text-left text-sm",
-                    isActive ? "bg-sunken text-ink" : "text-ink hover:bg-sunken",
+                    "flex w-full px-3 py-2 text-left text-base leading-5",
+                    isActive ? "bg-fill text-foreground" : "text-foreground hover:bg-fill",
                     isSelected ? "font-medium" : "",
                   ].join(" ")}
                   id={`${listId}-${option.value}`}

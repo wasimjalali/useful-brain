@@ -55,7 +55,7 @@ export function PeopleTable({
               <span className="truncate text-[13px] leading-[18px] font-medium" title={person.name}>
                 {person.name}
               </span>
-              <span className="truncate text-xs leading-4 text-ink-faint-text" title={person.email}>
+              <span className="truncate text-xs leading-4 text-muted-foreground" title={person.email}>
                 {person.email}
               </span>
             </span>
@@ -70,11 +70,11 @@ export function PeopleTable({
                 aria-valuemax={readableTotal}
                 aria-valuemin={0}
                 aria-valuenow={person.readableCount}
-                className="h-1 w-[72px] overflow-hidden rounded-full bg-sunken"
+                className="h-1 w-[72px] overflow-hidden rounded-full bg-fill"
                 role="meter"
               >
                 <span
-                  className="block h-full rounded-full bg-ink-muted"
+                  className="block h-full rounded-full bg-foreground-3"
                   style={{
                     width: `${Math.min(100, Math.round((person.readableCount / readableTotal) * 100))}%`,
                   }}

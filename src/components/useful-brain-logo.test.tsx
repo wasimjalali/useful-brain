@@ -23,7 +23,7 @@ describe("UsefulBrainLogo", () => {
 
   it("places the inverted mark on a brand tile for avatars", () => {
     const { container } = render(<UsefulBrainAvatar />);
-    expect(container.querySelector(".bg-brand")).toBeInTheDocument();
+    expect(container.querySelector(".bg-primary")).toBeInTheDocument();
     expect(container.querySelector("svg")).toHaveAttribute("viewBox", "0 0 220 242");
   });
 });

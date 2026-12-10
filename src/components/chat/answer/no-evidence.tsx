@@ -17,12 +17,12 @@ export function NoEvidence({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-[15px] leading-6 text-ink">
+      <p className="m-0 text-[15px] leading-6 text-foreground">
         I couldn&apos;t find this in the documents you can read, so I won&apos;t guess.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {requested ? (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-sunken px-3 text-[13px] font-medium text-ink-faint-text">
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-[13px] font-medium text-muted-foreground">
             <CheckIcon className="size-4 text-success" />
             Requested
           </span>
@@ -31,13 +31,13 @@ export function NoEvidence({
             Request this document
           </Button>
         ) : null}
-        <span className="font-mono text-[11px] text-ink-faint-text">
+        <span className="font-mono text-[11px] text-muted-foreground">
           Searched {plural(documentsSearched, "document", "documents")}
           {latencyMs === undefined ? null : ` · ${formatSeconds(latencyMs)}`}
         </span>
       </div>
       {requested ? (
-        <p className="m-0 text-xs text-ink-faint-text">Admins see it under Unanswered questions.</p>
+        <p className="m-0 text-xs leading-4 text-muted-foreground">Admins see it under Unanswered questions.</p>
       ) : null}
     </div>
   );

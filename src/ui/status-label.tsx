@@ -11,16 +11,16 @@ export function StatusLabel({
 }) {
   const toneClass =
     tone === "success"
-      ? "border-success/25 bg-success-soft text-success"
+      ? "border-success/25 bg-success-tint text-success"
       : tone === "warning"
-        ? "border-warning/25 bg-warning-soft text-warning"
+        ? "border-warning-text/25 bg-warning-tint text-warning-text"
         : tone === "danger"
-          ? "border-danger/25 bg-danger-soft text-danger"
-          : "border-border bg-canvas text-ink-muted";
+          ? "border-destructive/25 bg-destructive-tint text-destructive"
+          : "border-border bg-background text-foreground-3";
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneClass}`}
+      className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs leading-4 font-medium ${toneClass}`}
     >
       {children}
     </span>

@@ -6,7 +6,7 @@ import { FailuresList } from "./failures-list";
 import { RetrievalMetrics } from "./retrieval-metrics";
 import { RunsChart } from "./runs-chart";
 
-const HEADING = "m-0 border-b border-border pb-2.5 text-xs font-medium text-ink-faint-text";
+const HEADING = "m-0 border-b border-border pb-2.5 text-xs leading-4 font-medium text-muted-foreground";
 
 export function EvalsView({ view }: { view: EvalsPageView }) {
   return (

@@ -49,10 +49,10 @@ export function SettingsHost({
     const message = !identity ? "Couldn't load your account." : null;
     return (
       <Dialog ariaLabel="Settings" onClose={onClose} width={780}>
-        <div className="flex h-[580px] max-h-[calc(100dvh-32px)] flex-col items-center justify-center gap-3 rounded-2xl bg-bubble px-8 text-center">
+        <div className="flex h-[580px] max-h-[calc(100dvh-32px)] flex-col items-center justify-center gap-3 rounded-2xl bg-fill-picked px-8 text-center">
           {message ? (
             <>
-              <p className="text-sm text-ink" role="alert">
+              <p className="text-base leading-5 text-foreground" role="alert">
                 {message}
               </p>
               <Button onClick={onClose} variant="secondary">
@@ -60,7 +60,7 @@ export function SettingsHost({
               </Button>
             </>
           ) : (
-            <p className="text-sm text-ink-muted" role="status">
+            <p className="text-base leading-5 text-foreground-3" role="status">
               Loading settings
             </p>
           )}

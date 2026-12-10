@@ -24,14 +24,14 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 py-1.5" role="cell">
       <span
-        className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-ink-muted" : ""}`}
+        className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}
         title={isPrivate ? undefined : (title ?? undefined)}
       >
         {title}
       </span>
       {sub ? (
         <span
-          className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-danger" : "text-ink-faint-text"}`}
+          className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-destructive" : "text-muted-foreground"}`}
           title={sub}
         >
           {sub}

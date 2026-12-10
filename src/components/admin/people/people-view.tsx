@@ -45,7 +45,7 @@ export function PeopleView({
       <header className="flex items-end gap-2 px-12 pt-9">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">People</h1>
-          <p className="mt-1 text-[13px] leading-5 text-ink-muted">
+          <p className="mt-1 text-[13px] leading-5 text-foreground-3">
             Access follows department and role. Use View as to check what someone can read.
           </p>
         </div>

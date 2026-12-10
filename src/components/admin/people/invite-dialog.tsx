@@ -51,7 +51,7 @@ export function InviteDialog({
   return (
     <Dialog ariaLabel="Invite people" onClose={onClose} top={96} width={480}>
       <div className="flex h-14 items-center pr-3 pl-6">
-        <h2 className="flex-1 text-base font-semibold tracking-[-0.01em]">Invite people</h2>
+        <h2 className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Invite people</h2>
         <IconButton aria-label="Close" onClick={onClose}>
           <XIcon className="size-4" />
         </IconButton>
@@ -70,8 +70,8 @@ export function InviteDialog({
             }
             value={state.link}
           />
-          <p className="text-xs text-ink-faint-text">{state.expiresLabel}</p>
-          <p aria-live="polite" className={`text-xs ${copy === "failed" ? "text-danger" : "text-success"}`}>
+          <p className="text-xs leading-4 text-muted-foreground">{state.expiresLabel}</p>
+          <p aria-live="polite" className={`text-xs leading-4 ${copy === "failed" ? "text-destructive" : "text-success"}`}>
             {copy === "copied" ? "Copied" : copy === "failed" ? "Couldn't copy. Select the link and copy it." : ""}
           </p>
           <div className="flex justify-end">
@@ -92,7 +92,7 @@ export function InviteDialog({
             value={email}
           />
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-ink-faint-text" htmlFor="invite-department">
+            <label className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-department">
               Department
             </label>
             <Select

@@ -20,7 +20,7 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
           key={v}
           style={{ top: 28 + (yPct(v) / 100) * 180 - 8 }}
         >
-          <span className="w-[34px] text-right text-[11px] text-ink-faint-text">{`${v}%`}</span>
+          <span className="w-[34px] text-right text-[11px] text-muted-foreground">{`${v}%`}</span>
           <span className="h-px flex-1 bg-border" />
         </div>
       ))}
@@ -34,7 +34,7 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
           <polyline
             fill="none"
             points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
-            stroke="var(--ink)"
+            stroke="var(--foreground)"
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={1.75}
@@ -48,12 +48,12 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
               data-testid="run-dot"
               data-filled={p.last ? "true" : "false"}
               style={{
-                background: p.last ? "var(--ink)" : "var(--surface)",
-                boxShadow: "0 0 0 2px var(--surface), inset 0 0 0 2px var(--ink)",
+                background: p.last ? "var(--foreground)" : "var(--card)",
+                boxShadow: "0 0 0 2px var(--card), inset 0 0 0 2px var(--foreground)",
               }}
             />
             <span
-              className="absolute -left-[60px] -top-[30px] w-[120px] whitespace-nowrap text-center text-[13px] text-ink"
+              className="absolute -left-[60px] -top-[30px] w-[120px] whitespace-nowrap text-center text-[13px] text-foreground"
               style={{ fontWeight: p.last ? 600 : 400 }}
             >
               {`${p.passed}/${p.total}`}
@@ -68,8 +68,8 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
             key={p.id}
             style={{ left: `${p.x}%` }}
           >
-            <span className="text-xs font-medium text-ink">{p.name}</span>
-            <span className="text-[11px] text-ink-faint-text">{p.date}</span>
+            <span className="text-xs leading-4 font-medium text-foreground">{p.name}</span>
+            <span className="text-[11px] text-muted-foreground">{p.date}</span>
           </div>
         ))}
       </div>

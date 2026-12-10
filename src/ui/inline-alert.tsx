@@ -13,7 +13,7 @@ export function InlineAlert({
 }) {
   return (
     <div className="ub-alert" role="alert">
-      <CircleAlertIcon className="size-4 shrink-0 text-danger" />
+      <CircleAlertIcon className="size-4 shrink-0 text-destructive" />
       <span className="flex-1">{children}</span>
       {action ? (
         <span className="shrink-0">
