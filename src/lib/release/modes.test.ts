@@ -41,7 +41,7 @@ describe("synthetic Cloudflare release plans", () => {
 
   it("measures a synthetic health load", async () => {
     const result = await measureHealthLoad({
-      url: "https://useful-brain-staging.karko-ai.workers.dev/api/health",
+      url: "https://staging.example.com/api/health",
       n: 8,
       fetchImpl: async () => new Response("ok", { status: 200 }),
     });
