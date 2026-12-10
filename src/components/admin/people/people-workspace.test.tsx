@@ -89,6 +89,18 @@ describe("PeopleWorkspace", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
   });
 
+  it("a refused invite says why, as the demo's read-only message does", async () => {
+    const create = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Changes are turned off in this demo.", retryable: false },
+    });
+    mount(create);
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Changes are turned off in this demo.");
+  });
+
   it("offers no Admin role and always sends a standard role", async () => {
     const create = vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/abc", expiresAt: Date.UTC(2026, 9, 15) } });
     mount(create);
