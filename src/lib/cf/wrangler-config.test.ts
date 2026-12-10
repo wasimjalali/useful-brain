@@ -2,10 +2,40 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { validatePublicJwk } from "../connectors/token-envelope";
+
+const ACCESS_NAMES = /ACCESS_TEAM_DOMAIN|ACCESS_AUD/;
+
+/**
+ * The Access values are secrets: their names may appear in a config only as
+ * entries of a `secrets.required` list, never as a key or any other value.
+ */
+function expectAccessNamesOnlyAsRequiredSecrets(node: unknown, trail: string[]): void {
+  if (typeof node === "string") {
+    const asRequiredSecret = trail.at(-2) === "required" && trail.at(-3) === "secrets";
+    if (ACCESS_NAMES.test(node)) {
+      expect(asRequiredSecret, trail.join(".")).toBe(true);
+    }
+    return;
+  }
+  if (node && typeof node === "object") {
+    for (const [key, value] of Object.entries(node)) {
+      expect(key, trail.join(".")).not.toMatch(ACCESS_NAMES);
+      expectAccessNamesOnlyAsRequiredSecrets(value, [...trail, key]);
+    }
+  }
+}
+
 function readJsonc(relativePath: string): Record<string, unknown> {
   const source = readFileSync(path.join(process.cwd(), relativePath), "utf8");
-  expect(source).not.toMatch(/ACCESS_TEAM_DOMAIN|ACCESS_AUD/);
-  return JSON.parse(source) as Record<string, unknown>;
+  const config = JSON.parse(source) as Record<string, unknown>;
+  expectAccessNamesOnlyAsRequiredSecrets(config, []);
+  return config;
+}
+
+/** The top level, then each named environment. */
+function configBlocks(config: Record<string, unknown>): Array<[string, Record<string, unknown>]> {
+  return [["top level", config], ...Object.entries((config.env ?? {}) as Record<string, Record<string, unknown>>)];
 }
 
 function expectInternalWorker(target: Record<string, unknown>): void {
@@ -213,6 +243,42 @@ describe("protected Worker configuration", () => {
       // The listing credentials are secrets (wrangler secret put), never vars.
       expect(vars, name).not.toHaveProperty("VECTORIZE_API_TOKEN");
       expect(vars, name).not.toHaveProperty("CLOUDFLARE_ACCOUNT_ID");
+    }
+  });
+
+  it("makes every Ingestion block require the connector private key, plus Access where it's used", () => {
+    const blocks = configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"));
+    expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "production"]);
+    for (const [name, block] of blocks) {
+      const vars = block.vars as Record<string, string>;
+      const required = (block.secrets as { required?: string[] } | undefined)?.required;
+      expect(required, name).toContain("CONNECTOR_TOKEN_PRIVATE_KEY");
+      expect(vars, name).not.toHaveProperty("CONNECTOR_TOKEN_PRIVATE_KEY");
+      for (const access of ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]) {
+        expect(required?.includes(access), `${name} ${access}`).toBe(vars.IDENTITY_MODE === "access");
+      }
+      // A deploy fails on any missing required secret, and the Vectorize
+      // inventory secrets are optional, so only local blocks list them: there
+      // the list decides which local secret-file keys load, and a missing one only warns.
+      const local = vars.LOOPBACK_RUNTIME === "true";
+      for (const inventory of ["VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) {
+        expect(required?.includes(inventory), `${name} ${inventory}`).toBe(local);
+      }
+    }
+  });
+
+  it("gives Brain only the connector public key, empty or public members alone", () => {
+    for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
+      const vars = block.vars as Record<string, string>;
+      const publicKey = vars.CONNECTOR_TOKEN_PUBLIC_KEY;
+      expect(typeof publicKey, name).toBe("string");
+      if (publicKey !== "") {
+        expect(Object.keys(JSON.parse(publicKey) as object).sort(), name).toEqual(["e", "kty", "n"]);
+        expect(() => validatePublicJwk(publicKey), name).not.toThrow();
+      }
+    }
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc"]) {
+      expect(readFileSync(path.join(process.cwd(), file), "utf8"), file).not.toMatch(/CONNECTOR_TOKEN_PRIVATE_KEY/);
     }
   });
 

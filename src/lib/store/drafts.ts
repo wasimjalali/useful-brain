@@ -145,7 +145,8 @@ export async function failDraft(
  * Claims a discard. One atomic batch moves every non-live generation to
  * failed/DISCARDED, closes its draft row and fails every file of it that had
  * not finished (DRAFT_CLOSED), so a transfer still streaming can no longer
- * attach its object and the upload status says why. A live generation (active
+ * attach its object and the upload status says why, and fails every running
+ * connector sync linked to it (DISCARDED). A live generation (active
  * or archived) matches nothing. Only a caller that gets true may delete what
  * the draft holds: if a promotion won the race the claim changes nothing and
  * the caller must leave the generation alone. Failed drafts are claimable
@@ -174,6 +175,15 @@ export async function claimDiscard(db: SqlExecutor, generationId: string, now = 
            AND EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'failed' AND error_code = 'DISCARDED')`,
       )
       .bind(now, generationId, generationId),
+    // A sync linked to the draft can't hold it any longer: it fails here and its
+    // workflow stops at its next step.
+    db
+      .prepare(
+        `UPDATE connector_syncs SET status = 'failed', error_code = 'DISCARDED', finished_at = ?, updated_at = ?
+         WHERE generation_id = ? AND status = 'running'
+           AND EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'failed' AND error_code = 'DISCARDED')`,
+      )
+      .bind(now, now, generationId, generationId),
   ]);
   return (results[0]?.meta?.changes ?? 0) > 0;
 }

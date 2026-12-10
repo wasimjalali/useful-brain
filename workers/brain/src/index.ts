@@ -77,6 +77,7 @@ import {
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
 import { listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
+import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
@@ -86,6 +87,8 @@ import { SELECTED_MODELS } from "../../../src/lib/models/selection";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
+import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
 import { handleLibraryRoute } from "./routes/documents";
@@ -112,6 +115,8 @@ export type BrainEnv = {
   SIGNUP_CODE?: string;
   LOOPBACK_SUBJECT?: string;
   DEMO_MODE?: string;
+  /** The connector public key (a JWK). Brain can seal a token but never open one. */
+  CONNECTOR_TOKEN_PUBLIC_KEY?: string;
   OPERATIONS_DB: {
     prepare(query: string): {
       bind(...values: unknown[]): {
@@ -437,14 +442,27 @@ const brainWorker = {
           label: string;
           kind: "upload" | "github" | "http" | "action";
           approval: boolean;
-          status: "active" | "connected" | "not_connected";
-        }> = sourceKinds.map((kind) => ({
-          id: `source-${kind}`,
-          label: kind,
-          kind: kind === "github" || kind === "http" || kind === "upload" ? kind : "upload",
+          status: "active" | "connected" | "needs_token" | "not_connected";
+          connectable?: boolean;
+        }> = sourceKinds
+          .filter((kind) => kind !== "github")
+          .map((kind) => ({
+            id: `source-${kind}`,
+            label: kind,
+            kind: kind === "http" || kind === "upload" ? kind : "upload",
+            approval: false,
+            status: "active",
+          }));
+        // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
+        const github = env.CORPUS_DB && !demo ? await getGithubConnector(env.CORPUS_DB as SqlExecutor) : null;
+        connectors.push({
+          id: "connector-github",
+          label: "github",
+          kind: "github",
           approval: false,
-          status: "active",
-        }));
+          status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
+          connectable: Boolean(env.CORPUS_DB) && !demo,
+        });
         for (const tool of nonReadToolPolicies()) {
           const decision = evaluateToolPolicy({
             tool: tool.name,
@@ -1236,6 +1254,16 @@ const brainWorker = {
       });
       if (peopleResponse) {
         return peopleResponse;
+      }
+
+      const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });
+      if (connectorsResponse) {
+        return connectorsResponse;
+      }
+
+      const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
+      if (githubResponse) {
+        return githubResponse;
       }
 
       const sourcesResponse = await handleAdminSourcesRoute({ request, path, env, principal, requestId, started });
