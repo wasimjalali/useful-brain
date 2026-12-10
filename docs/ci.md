@@ -33,7 +33,7 @@ One job, `pr-gates`, on pull requests only:
 
 ## Required checks
 
-`.github/rulesets/main.json` requires `ci` and `pr-gates` on the default branch and allows squash merges only. It's committed but not applied yet. Apply it once with `gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`, and turn on auto-merge with `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. A new job joins `ci`'s `needs`, never the ruleset.
+`main` uses classic branch protection that requires `ci` and `pr-gates` (set 2026-12-10). `.github/rulesets/main.json` is the equivalent ruleset, kept as a reference and not applied, so the two never stack. Auto-merge: `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. A new job joins `ci`'s `needs`, never the ruleset.
 
 ## Reading results
 
