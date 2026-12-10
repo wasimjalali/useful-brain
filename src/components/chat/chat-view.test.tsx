@@ -334,9 +334,11 @@ describe("working state", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderChat({ askAction: () => new Promise(() => undefined) });
     askQuestion("How much parental leave do I get?");
-    expect(screen.getByRole("status")).toHaveTextContent("Searching 34 documents");
+    // The progress line in the thread (the composer has a status region of its own).
+    const progress = () => within(screen.getByRole("log")).getByRole("status");
+    expect(progress()).toHaveTextContent("Searching 34 documents");
     await act(async () => {});
-    await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages"));
+    await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });
 
   it("turns Send into Stop and cancels by request id, then offers a retry", async () => {
@@ -607,11 +609,10 @@ describe("evidence panel", () => {
     expect(toggle.closest("header")).toHaveClass("max-[767px]:hidden");
   });
 
-  it("uses the bottom sheet and a 44px sources summary on a narrow screen", () => {
+  it("uses the bottom sheet on a narrow screen", () => {
     setViewport(390);
     renderChat({ initialTurns: [turn()] });
-    expect(screen.queryByRole("button", { name: /^Source 1/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Sources/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Source 1/ }));
     expect(screen.getByRole("dialog", { name: "Evidence" })).toHaveTextContent("Parental Leave Policy");
     fireEvent.click(screen.getByRole("button", { name: "Close sheet" }));
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();

@@ -54,17 +54,20 @@ type IconButtonProps = Omit<ComponentProps<"button">, "className" | "aria-label"
   "aria-label": string;
 };
 
+/** The app look of a 32px glyph button, for the base Button at `variant="ghost"` and `size="icon"`. */
+export const iconButtonClass = cn(
+  "inline-grid place-items-center rounded-lg text-foreground-3",
+  "transition-[background-color,color,scale] duration-(--app-dur-tone) ease-out",
+  "hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground",
+  "aria-pressed:bg-fill aria-pressed:text-foreground",
+  "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint disabled:opacity-100",
+);
+
 /** A 32px glyph button: muted until hovered or pressed, faint when disabled. */
 export function IconButton({ type = "button", ...props }: IconButtonProps) {
   return (
     <BaseButton
-      className={cn(
-        "inline-grid place-items-center rounded-lg text-foreground-3",
-        "transition-[background-color,color,scale] duration-(--app-dur-tone) ease-out",
-        "hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground",
-        "aria-pressed:bg-fill aria-pressed:text-foreground",
-        "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint disabled:opacity-100",
-      )}
+      className={iconButtonClass}
       size="icon"
       type={type}
       variant="ghost"
