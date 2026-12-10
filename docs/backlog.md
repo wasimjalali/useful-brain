@@ -14,7 +14,6 @@ The one list of open work that isn't a roadmap theme: deferred review findings, 
 - Post-answer repair and coverage model calls use agent-turn budget slots and their tokens aren't metered (`src/lib/agent/run.ts`). Same source.
 - No continuous 120-question live run has finished on a local `wrangler dev`: workerd floods `internal error` under sustained eval load, and the harness resumes from checkpoints. Retry on a fresh worker and find the cause. Same source.
 - Direct browser-to-R2 signed upload waits on a scoped R2 credential bootstrap from Wasim; uploads go through the web and Brain Workers today. Same source.
-- Settings shows a disabled Connect button for connectable connectors that nothing wires up (`src/components/settings/settings-dialog/settings-dialog.tsx`). Hide it until a connector is wired. From the 2026-10-08 redesign handoff.
 - Wasim, if not done yet: create the Vectorize read token, set the two Ingestion secrets and apply corpus migration 0006 on staging so draft reconciliation lists the full index (`docs/runbooks/operations.md`, redesign decision D20).
 - Wasim: delete the archived Burooj GitHub repo (blocked on the `delete_repo` token scope). From `docs/history/burooj-migration-ledger.md`.
 - `src/components/icons.tsx` line 1 names the old handoff path; it now lives under `docs/history/design/handoff-2026-10-08/`. From the foundation PR (src/ was out of scope).
