@@ -9,3 +9,4 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0001](0001-adopt-agent-foundation.md) | Adopt the Useful-Build agent foundation (root guides, docs layout, CI gates) |
 | [0002](0002-adopt-ui-base.md) | Build the UI on `Useful-Build/ui-base`, with Useful Brain's look as app overrides |
 | [0003](0003-web-app-only.md) | The web app is the only product: the macOS app and the Phase 0 spike are removed |
+| [0006](0006-github-connector-token-storage.md) | The GitHub connector's fine-grained token is stored envelope-encrypted in D1; only Ingestion can decrypt it (proposed) |
