@@ -86,7 +86,7 @@ test.describe("on the shared demo visitor", () => {
     await expect(generations).toContainText(/Retrieval\s*Keyword/);
     await expect(page.getByRole("button", { name: "Promote draft" })).toHaveCount(0);
 
-    const filters = page.getByRole("group", { name: "Filter by status" });
+    const filters = page.getByRole("radiogroup", { name: "Filter by status" });
     const all = filters.getByRole("radio", { name: new RegExp(`^All\\s*${DOCUMENTS}$`) });
     await expect(all).toBeChecked();
     await expect(filters.getByRole("radio", { name: new RegExp(`^Active\\s*${DOCUMENTS}$`) })).toBeVisible();
@@ -203,7 +203,7 @@ test.describe("on the shared demo visitor", () => {
   }) => {
     await page.goto("/admin/sources");
     await heading(page, "Sources");
-    const draft = page.getByRole("group", { name: "Filter by status" }).getByRole("radio", { name: /^Draft\s*0$/ });
+    const draft = page.getByRole("radiogroup", { name: "Filter by status" }).getByRole("radio", { name: /^Draft\s*0$/ });
 
     await page.getByRole("button", { name: "Re-index" }).click();
     // Filtered by text: Next's route announcer is an alert too.
@@ -255,7 +255,7 @@ test.describe("on a visitor of its own", () => {
 
     await page.goto("/admin/activity");
     await heading(page, "Activity");
-    const outcomes = page.getByRole("group", { name: "Filter by outcome" });
+    const outcomes = page.getByRole("radiogroup", { name: "Filter by outcome" });
     for (const [label, count] of [
       ["All", 2],
       ["Answered", 1],
