@@ -22,7 +22,7 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 
 ## Gaps
 
-- No Playwright E2E: no flow is proven end to end in a browser against the real Workers. Add it, starting with the ui-base regression suite (`ROADMAP.md`).
+- No Playwright E2E: no flow is proven end to end in a browser against the real Workers. Add it, starting with the ui-base regression suite (issue #82).
 - No PR previews: live QA runs on staging or the demo only after a deploy (`VERIFY.md` §5).
 - `/design-check` has no test.
 - The Mac app's window, menus and webview are checked by hand only; Swift tests cover the server lifecycle.

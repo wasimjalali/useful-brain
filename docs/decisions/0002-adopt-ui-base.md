@@ -12,4 +12,4 @@ Install `ui-base` and keep Useful Brain's look (left-aligned workspace, visible 
 
 ## What follows
 
-UI changes follow `DESIGN.md`. `npm run lint:tokens` guards raw colors. A ui-base update is a reviewed PR that runs the update command and checks the app in light and dark. The ui-base regression suite seeds the first Playwright E2E specs (`ROADMAP.md`).
+UI changes follow `DESIGN.md`. `npm run lint:tokens` guards raw colors. A ui-base update is a reviewed PR that runs the update command and checks the app in light and dark. The ui-base regression suite seeds the first Playwright E2E specs (#82).
