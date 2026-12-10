@@ -150,7 +150,7 @@ export function GithubConnector({
 
   return (
     <section className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-2 pr-10">
+      <div className="flex items-center gap-2">
         <Button icon={<ArrowLeftIcon className="size-4" />} onClick={onBack} size={32} variant="ghost">
           Connectors
         </Button>
@@ -167,18 +167,18 @@ export function GithubConnector({
             </InlineAlert>
           ) : null}
           <SettingsGroup label="Repository">
-            <SettingsRow label="Status">
+            <SettingsRow title="Status">
               <span className="inline-flex items-center gap-1.5">
                 <StatusDot tone={STATUS[connector.status].tone} />
                 {STATUS[connector.status].label}
               </span>
             </SettingsRow>
-            <SettingsRow label="Repository">{connector.repository}</SettingsRow>
-            <SettingsRow label="Branch">{connector.branch}</SettingsRow>
-            <SettingsRow label="Path prefix">{connector.pathPrefix || "Whole repository"}</SettingsRow>
-            <SettingsRow label="Readers">{readersLabel(connector)}</SettingsRow>
-            <SettingsRow label="Token">{connector.hasToken ? "Stored" : "None"}</SettingsRow>
-            <SettingsRow label="Last sync">{lastSyncLabel(connector.lastSync)}</SettingsRow>
+            <SettingsRow title="Repository">{connector.repository}</SettingsRow>
+            <SettingsRow title="Branch">{connector.branch}</SettingsRow>
+            <SettingsRow title="Path prefix">{connector.pathPrefix || "Whole repository"}</SettingsRow>
+            <SettingsRow title="Readers">{readersLabel(connector)}</SettingsRow>
+            <SettingsRow title="Token">{connector.hasToken ? "Stored" : "None"}</SettingsRow>
+            <SettingsRow title="Last sync">{lastSyncLabel(connector.lastSync)}</SettingsRow>
           </SettingsGroup>
           <div className="flex gap-2">
             {connector.status === "revoked" ? (

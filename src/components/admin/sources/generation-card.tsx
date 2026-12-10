@@ -1,4 +1,5 @@
-import { CircleCheckIcon, CircleXIcon, ClockIcon, LoaderCircleIcon } from "@/components/icons";
+import { CircleCheckIcon, CircleXIcon, ClockIcon } from "@/components/icons";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/ui/button";
 import { shortGenerationId } from "@/lib/labels";
 import { Meter } from "@/ui/meter";
@@ -68,7 +69,7 @@ function DraftRow({
         : 0;
     lead = (
       <>
-        <LoaderCircleIcon className="ub-spin size-4 text-foreground-3" />
+        <Spinner className="text-foreground-3" label="Building draft" />
         <span className="text-[13px] font-medium">Draft</span>
       </>
     );
