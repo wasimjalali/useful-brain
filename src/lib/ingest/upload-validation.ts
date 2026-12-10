@@ -83,6 +83,17 @@ export function readersToAcl(readers: UploadReaders): UploadAcl {
   return reject();
 }
 
+/** The inverse of `readersToAcl`, for showing a stored ACL as the readers an admin picked. */
+export function aclToReaders(acl: UploadAcl): UploadReaders {
+  if (acl.accessScope === "department") {
+    return { kind: "departments", names: [...acl.allowedDepartments] };
+  }
+  if (acl.accessScope === "role") {
+    return { kind: "roles", names: [...acl.allowedRoles] };
+  }
+  return { kind: "everyone" };
+}
+
 export function fileExtension(name: string): UploadExtension | null {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) {

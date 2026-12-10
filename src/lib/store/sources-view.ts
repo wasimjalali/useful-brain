@@ -21,6 +21,7 @@ type CatalogRow = {
   allowed_departments: string;
   chunk_count: number;
   updated_at: number;
+  source_name: string | null;
 };
 
 type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string };
@@ -33,9 +34,15 @@ type CheckRow = {
   error_code: string | null;
 };
 
-const CATALOG_SELECT = `SELECT document_id, title, file_name, department, access_scope,
-  allowed_roles, allowed_departments, chunk_count, updated_at
-  FROM document_catalog WHERE generation_id = ?`;
+/** A connector's source name (its repository), so synced documents say where they came from. */
+function sourceName(sourceIdSql: string): string {
+  return `(SELECT s.display_name FROM sources s WHERE s.id = ${sourceIdSql} AND s.kind <> 'upload')`;
+}
+
+const CATALOG_SELECT = `SELECT c.document_id, c.title, c.file_name, c.department, c.access_scope,
+  c.allowed_roles, c.allowed_departments, c.chunk_count, c.updated_at,
+  ${sourceName("(SELECT d.source_id FROM documents d WHERE d.id = c.document_id)")} AS source_name
+  FROM document_catalog c WHERE c.generation_id = ?`;
 
 /**
  * Private-owner documents never show a title to anyone, admins included:
@@ -52,6 +59,7 @@ function toDocument(row: CatalogRow, status: SourcesDocument["status"]): Sources
     chunks: row.chunk_count,
     updatedAt: row.updated_at,
     status,
+    ...(row.source_name ? { source: row.source_name } : {}),
   };
 }
 
@@ -179,6 +187,7 @@ type UploadRow = {
   access_scope: string;
   allowed_roles: string;
   allowed_departments: string;
+  source_name: string | null;
 };
 
 async function loadDocuments(
@@ -198,7 +207,8 @@ async function loadDocuments(
     const uploads = await db
       .prepare(
         `SELECT f.id, f.file_name, f.document_id, f.stage, f.error_code, f.chunks_total, f.updated_at,
-                b.access_scope, b.allowed_roles, b.allowed_departments
+                b.access_scope, b.allowed_roles, b.allowed_departments,
+                ${sourceName("b.source_id")} AS source_name
          FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
          WHERE b.generation_id = ? ORDER BY f.created_at, f.rowid`,
       )
@@ -218,6 +228,7 @@ async function loadDocuments(
           updatedAt: file.updated_at,
           status: "failed",
           errorMessage: uploadErrorMessage(file.error_code ?? "INTERNAL"),
+          ...(file.source_name ? { source: file.source_name } : {}),
         });
         continue;
       }
@@ -235,6 +246,7 @@ async function loadDocuments(
               chunks: file.chunks_total ?? 0,
               updatedAt: file.updated_at,
               status: "draft",
+              ...(file.source_name ? { source: file.source_name } : {}),
             },
       );
     }

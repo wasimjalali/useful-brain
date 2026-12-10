@@ -3,8 +3,9 @@ import Value from "typebox/value";
 
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
 import { CreateTicketParams } from "../../../src/lib/contracts/approvals";
-import { argumentFingerprint, policyGateway } from "../../../src/lib/agent/policy";
+import { argumentFingerprint, gatedConnector, policyGateway } from "../../../src/lib/agent/policy";
 import { expireApproval, loadAgentReplay } from "../../../src/lib/store/agent-runs";
+import { CONNECTOR_ACTIVE, CONNECTOR_REVOKED_RESULT } from "../../../src/lib/store/connector-states";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
 
 export type ApprovalResumeMessage = {
@@ -57,7 +58,7 @@ export async function resumeApprovedAgentRun(
   db: OperationsDatabase,
   payload: ApprovalResumeMessage,
   now = Date.now(),
-): Promise<{ resumed: boolean; duplicate?: boolean; expired?: boolean }> {
+): Promise<ResumeResult> {
   const { runId, idempotencyKey } = parseApprovalResumeMessage(payload);
   const run = await loadAgentReplay(db, runId);
   if (!run) {
@@ -71,6 +72,10 @@ export async function resumeApprovedAgentRun(
   }
   if (run.status === "failed" && run.approval?.status === "expired") {
     return { resumed: false, expired: true };
+  }
+  // A redelivery after the connector-revoked failure path: already terminal.
+  if (run.status === "failed" && run.approval?.status === "rejected" && run.approval.idempotencyKey === idempotencyKey) {
+    return { resumed: false, rejected: true };
   }
   if (run.status !== "pending_approval" || !run.approval) {
     throw new Error("agent run is not pending an approval");
@@ -136,6 +141,28 @@ const STILL_APPROVED_RESUME = `EXISTS (
     AND a.expires_at >= ?
 )`;
 
+type ResumeResult = { resumed: boolean; duplicate?: boolean; expired?: boolean; rejected?: boolean };
+
+/** The tool call bound to `?` (id, run id, result) was denied by the failure path. */
+const REVOKED_DENIAL = `EXISTS (
+  SELECT 1 FROM tool_calls
+  WHERE id = ? AND run_id = ? AND status = 'denied' AND redacted_result = ?
+)`;
+
+/**
+ * Commits an approved resume as one `db.batch`, so it ends in exactly one of
+ * completed or failed.
+ *
+ * Every success statement carries `STILL_APPROVED_RESUME` and, for a tool with
+ * a connector, `CONNECTOR_ACTIVE`, so the live state check and the effect are
+ * one transaction. When the connector isn't active (revoked or missing), the
+ * failure statements in the same batch reject the approval, deny the tool call
+ * and fail the run instead.
+ *
+ * This is atomic only while the effect is a row in operations D1, as every
+ * durable tool's effect is today. A tool whose effect is a real external write
+ * needs its own design for the gap between the check and the call.
+ */
 export async function commitApprovedResumeWrites(
   db: OperationsDatabase,
   input: {
@@ -146,8 +173,11 @@ export async function commitApprovedResumeWrites(
     args: Record<string, unknown>;
     now: number;
   },
-): Promise<{ resumed: boolean; duplicate?: boolean; expired?: boolean }> {
+): Promise<ResumeResult> {
   const { runId, idempotencyKey, tool, toolCallId, args, now } = input;
+  const connector = gatedConnector(tool);
+  const guard = connector ? `${STILL_APPROVED_RESUME} AND ${CONNECTOR_ACTIVE}` : STILL_APPROVED_RESUME;
+  const guardBinds: unknown[] = connector ? [runId, idempotencyKey, now, connector] : [runId, idempotencyKey, now];
   const argsJson = JSON.stringify(args);
   const isTicket = tool === "create_ticket";
   const ticketArgs = isTicket ? (assertSupportedArguments(tool, args) as Static<typeof CreateTicketParams>) : null;
@@ -165,7 +195,7 @@ export async function commitApprovedResumeWrites(
              idempotency_key, run_id, principal_id, desk, priority, customer, subject, created_at
            ) SELECT ?, ?, r.principal_id, ?, ?, ?, ?, ?
            FROM agent_runs r
-           WHERE r.id = ? AND ${STILL_APPROVED_RESUME}
+           WHERE r.id = ? AND ${guard}
            ON CONFLICT(idempotency_key) DO NOTHING`,
         )
         .bind(
@@ -177,65 +207,88 @@ export async function commitApprovedResumeWrites(
           ticketArgs.subject,
           now,
           runId,
-          runId,
-          idempotencyKey,
-          now,
+          ...guardBinds,
         )
     : db
         .prepare(
           `INSERT INTO synthetic_mutating_effects (
              idempotency_key, tool, normalized_arguments_json, created_at
            ) SELECT ?, ?, ?, ?
-           WHERE ${STILL_APPROVED_RESUME}
+           WHERE ${guard}
            ON CONFLICT(idempotency_key) DO NOTHING`,
         )
-        .bind(idempotencyKey, tool, argsJson, now, runId, idempotencyKey, now);
-  await db.batch([
+        .bind(idempotencyKey, tool, argsJson, now, ...guardBinds);
+  const statements = [
     effectStatement,
     db
       .prepare(
         `INSERT INTO idempotent_effects (
            idempotency_key, status, result_json, created_at, updated_at
          ) SELECT ?, 'completed', ${resultSql}, ?, ?
-         WHERE ${STILL_APPROVED_RESUME}
+         WHERE ${guard}
          ON CONFLICT(idempotency_key) DO UPDATE SET
            status = 'completed', result_json = excluded.result_json,
            updated_at = excluded.updated_at
-         WHERE ${STILL_APPROVED_RESUME}`,
+         WHERE ${guard}`,
       )
-      .bind(
-        idempotencyKey,
-        ...resultBinds,
-        now,
-        now,
-        runId,
-        idempotencyKey,
-        now,
-        runId,
-        idempotencyKey,
-        now,
-      ),
+      .bind(idempotencyKey, ...resultBinds, now, now, ...guardBinds, ...guardBinds),
     db
       .prepare(
         `UPDATE tool_calls SET status = 'ok', redacted_result = ${resultSql}
          WHERE id = ? AND run_id = ? AND status = 'pending_approval'
-           AND ${STILL_APPROVED_RESUME}`,
+           AND ${guard}`,
       )
-      .bind(...resultBinds, toolCallId, runId, runId, idempotencyKey, now),
+      .bind(...resultBinds, toolCallId, runId, ...guardBinds),
     db
       .prepare(
         `UPDATE agent_runs SET status = 'completed', updated_at = ?
          WHERE id = ? AND status = 'pending_approval'
-           AND ${STILL_APPROVED_RESUME}`,
+           AND ${guard}`,
       )
-      .bind(now, runId, runId, idempotencyKey, now),
-  ]);
+      .bind(now, runId, ...guardBinds),
+  ];
+  if (connector) {
+    // Failure path. When the success statements ran, the run is completed and
+    // none of these match. The tool call is denied first, while the approval
+    // still reads approved; the approval and run then key off that denial.
+    statements.push(
+      db
+        .prepare(
+          `UPDATE tool_calls SET status = 'denied', redacted_result = ?
+           WHERE id = ? AND run_id = ? AND status = 'pending_approval'
+             AND ${STILL_APPROVED_RESUME} AND NOT ${CONNECTOR_ACTIVE}`,
+        )
+        .bind(CONNECTOR_REVOKED_RESULT, toolCallId, runId, runId, idempotencyKey, now, connector),
+      db
+        .prepare(
+          `UPDATE approvals SET status = 'rejected'
+           WHERE idempotency_key = ? AND run_id = ? AND status = 'approved'
+             AND ${STILL_APPROVED_RESUME} AND ${REVOKED_DENIAL}`,
+        )
+        .bind(idempotencyKey, runId, runId, idempotencyKey, now, toolCallId, runId, CONNECTOR_REVOKED_RESULT),
+      db
+        .prepare(
+          `UPDATE agent_runs SET status = 'failed', updated_at = ?
+           WHERE id = ? AND status = 'pending_approval'
+             AND EXISTS (
+               SELECT 1 FROM approvals
+               WHERE run_id = ? AND idempotency_key = ? AND status = 'rejected'
+             )
+             AND ${REVOKED_DENIAL}`,
+        )
+        .bind(now, runId, runId, idempotencyKey, toolCallId, runId, CONNECTOR_REVOKED_RESULT),
+    );
+  }
+  await db.batch(statements);
   const after = await loadAgentReplay(db, runId);
   if (after?.status === "completed") {
     return { resumed: true };
   }
   if (after?.status === "failed" && after.approval?.status === "expired") {
     return { resumed: false, expired: true };
+  }
+  if (after?.status === "failed" && after.approval?.status === "rejected") {
+    return { resumed: false, rejected: true };
   }
   throw new Error("approved resume could not complete");
 }

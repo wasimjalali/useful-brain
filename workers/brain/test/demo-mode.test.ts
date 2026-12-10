@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { BRAIN_NOT_ENOUGH_EVIDENCE } from "../../../src/lib/agent/host-grounding";
@@ -143,6 +143,23 @@ describe("demo read-only guard", () => {
     await call("/knowledge/seed", visitor.cookie, { json: { documents: northwindSeedDocuments() } });
     const after = await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM corpus_generations`).first<{ n: number }>();
     expect(after?.n).toBe(before?.n);
+  });
+});
+
+describe("demo GitHub connector", () => {
+  it.each([
+    ["GET", "/admin/connectors/github", 404],
+    ["POST", "/admin/connectors/github", 403],
+    ["POST", "/admin/connectors/github/sync", 403],
+  ])("%s %s answers %i and calls nothing outside", async (method, path, status) => {
+    const outbound = vi.spyOn(globalThis, "fetch");
+    try {
+      const response = await call(path, visitor.cookie, { method, json: method === "GET" ? undefined : {} });
+      expect(response.status).toBe(status);
+      expect(outbound).not.toHaveBeenCalled();
+    } finally {
+      outbound.mockRestore();
+    }
   });
 });
 
