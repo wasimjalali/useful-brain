@@ -1,6 +1,6 @@
 # How CI runs
 
-CI holds only the must-haves. Two workflows run on every pull request, whatever its base (`main`, `fleet/**` or a stacked PR), and `ci.yml` also runs on pushes to `main`. A new push cancels the branch's older run; runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`, and `ci.yml` also runs on pushes to `main`. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the branch's older run; runs on `main` always finish.
 
 ## `ci.yml`
 
