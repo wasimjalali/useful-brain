@@ -16,7 +16,7 @@ CI holds only the must-haves. Two workflows run on pull requests into `main` and
 
 One job, `pr-gates`, on pull requests only:
 
-- Every non-merge commit has a parseable `Verified:` trailer.
+- Every non-merge commit has a parseable `Verified:` trailer. Commits already on `main` are skipped: they came through a gated PR, and a squash merge's GitHub-written message carries no trailer.
 - The PR adds no file that only served the work: backups, merge leftovers, swap and Finder files, logs outside `fixtures/`, anything under `verify/` or `.claude/worktrees/`, and handoff or scratch notes outside `docs/`. An exception goes in the step's `allow` regex with a reason.
 
 ## Rules for the workflows
