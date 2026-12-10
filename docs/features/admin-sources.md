@@ -16,7 +16,7 @@ Sources: draft checks and promote
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
             workers/ingestion/test/draft-pipeline.test.ts, workers/ingestion/test/connector-sync.test.ts, src/lib/store/generations.test.ts,
-            src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts, e2e/admin.spec.ts
+            src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
 Sources: a synced GitHub draft
   Path:     /admin/sources, after Settings, GitHub, Sync now

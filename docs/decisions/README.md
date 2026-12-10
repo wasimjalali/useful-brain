@@ -12,3 +12,4 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0004](0004-shadcn-ai-elements-desktop-playwright.md) | Every component on shadcn (through ui-base) or AI Elements copied in as source, without the `ai` package; desktop only from 1024px; Playwright screenshots and axe as the visual proof |
 | [0005](0005-deploy-from-ci.md) | Deploy from CI, never from a laptop, with a shared preview environment for fleets |
 | [0006](0006-github-connector-token-storage.md) | The GitHub connector's fine-grained token is stored envelope-encrypted in D1; only Ingestion can decrypt it (accepted) |
+| [0007](0007-coordinate-from-roadmap-themes.md) | Work is coordinated from the Roadmap's `theme` issues and fleets, not the execution tracker; `REVIEW.md` names the reviewer models |

@@ -11,7 +11,7 @@ Chat: ask a question and get a cited answer
             src/components/chat/answer/answer.test.tsx, src/app/chat-actions.test.ts,
             src/app/api/turns/[requestId]/route.test.ts, workers/brain/test/chat-progress.test.ts,
             workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts,
-            e2e/workspace-member-flows.spec.ts
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)
@@ -53,7 +53,7 @@ Chat: evidence inspector
   Selector: button "Evidence", complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
   Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
-            src/lib/retrieve/trace-leak.test.ts, e2e/workspace-member-flows.spec.ts
+            src/lib/retrieve/trace-leak.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: document reader
   Path:     evidence, Open document
