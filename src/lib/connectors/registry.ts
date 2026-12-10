@@ -1,11 +1,11 @@
 import { parseBoundedId } from "../cf/bounded-id";
 import { sanitizeStoredConfig, validateSecretBinding } from "./config-scrub";
 
-export type ConnectorKind = "http" | "github" | "mcp" | "action_sink" | "plugin";
-export type ConnectorCapability = "read" | "write";
-export type ConnectorAuth = "none" | "secret_binding";
-export type DataClassification = "public" | "internal" | "restricted";
-export type ConnectorHealth = "healthy" | "degraded" | "unhealthy" | "revoked";
+type ConnectorKind = "http" | "github" | "mcp" | "action_sink" | "plugin";
+type ConnectorCapability = "read" | "write";
+type ConnectorAuth = "none" | "secret_binding";
+type DataClassification = "public" | "internal" | "restricted";
+type ConnectorHealth = "healthy" | "degraded" | "unhealthy" | "revoked";
 
 export type ConnectorRecord = {
   id: string;

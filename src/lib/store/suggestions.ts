@@ -2,7 +2,7 @@ import { aclFilterFor, aclSqlAndParams, type Principal } from "../acl/access";
 import type { Suggestion } from "../contracts/chat";
 import type { SqlExecutor } from "./corpus-d1";
 
-export const MAX_SUGGESTIONS = 4;
+const MAX_SUGGESTIONS = 4;
 
 /**
  * Curated starter questions, each tied to the Northwind document that answers

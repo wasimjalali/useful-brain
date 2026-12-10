@@ -1,7 +1,7 @@
 import { newBoundedId } from "./conversations";
 import type { OperationsDatabase } from "./conversations";
 
-export const MAX_NORMALIZED_QUESTION_CHARS = 300;
+const MAX_NORMALIZED_QUESTION_CHARS = 300;
 
 /**
  * NFKC, lowercase, collapsed whitespace, trimmed, at most 300 characters.

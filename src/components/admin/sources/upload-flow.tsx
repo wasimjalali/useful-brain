@@ -8,7 +8,7 @@ import type { ActionResult } from "@/lib/rag/app-errors";
 
 import { UploadDialog } from "./upload-dialog";
 
-export const UPLOAD_POLL_MS = 1000;
+const UPLOAD_POLL_MS = 1000;
 /** Five minutes of polling. A file still working after that is left to the Sources page. */
 export const UPLOAD_MAX_POLLS = 300;
 const MAX_STATUS_FAILURES = 3;
@@ -31,7 +31,7 @@ const ROLE_WIRE: Record<string, string> = {
 };
 
 /** Null while the choice is incomplete: nothing is uploaded until someone can read it. */
-export function readersFor(scope: UploadScope, groups: string[]): UploadReaders | null {
+function readersFor(scope: UploadScope, groups: string[]): UploadReaders | null {
   if (scope === "everyone") {
     return { kind: "everyone" };
   }

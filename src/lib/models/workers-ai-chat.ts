@@ -23,7 +23,7 @@ export function runUntilAborted<T>(call: Promise<T>, signal: AbortSignal | undef
   return signal ? awaitWithDeadline(call, signal) : call;
 }
 
-export class ChatModelError extends Error {
+class ChatModelError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ChatModelError";
@@ -60,7 +60,7 @@ export function contextToWorkersAiMessages(context: Context): OpenAiChatMessage[
   return messages;
 }
 
-export function contextToWorkersAiTools(context: Context): Array<{
+function contextToWorkersAiTools(context: Context): Array<{
   type: "function";
   function: { name: string; description: string; parameters: unknown };
 }> {

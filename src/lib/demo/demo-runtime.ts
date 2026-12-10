@@ -41,7 +41,7 @@ function currentTurn(context: Context): { question: string; after: Message[] } {
 }
 
 /** Hits from this turn's search results, in the order search returned them. */
-export function evidenceHits(messages: Message[]): EvidenceHit[] {
+function evidenceHits(messages: Message[]): EvidenceHit[] {
   const hits: EvidenceHit[] = [];
   for (const message of messages) {
     if (message.role !== "toolResult" || message.toolName !== SEARCH_KNOWLEDGE_TOOL) {

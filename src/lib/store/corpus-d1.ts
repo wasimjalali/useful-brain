@@ -1,13 +1,12 @@
-import { auditStoreConsistency, type ConsistencyReport } from "./inventory-audit";
+import type { ConsistencyReport } from "./inventory-audit";
 import {
   assertTransition,
-  canMarkReady,
   GenerationTransitionError,
   type GenerationState,
 } from "./generations";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
 
-export type SqlRunResult = {
+type SqlRunResult = {
   meta?: { changes?: number };
 };
 
@@ -58,7 +57,7 @@ export async function ensureDraftGeneration(
   return { generationId: row.id, state: row.state };
 }
 
-export async function generationEmbeddingModel(
+async function generationEmbeddingModel(
   db: SqlExecutor,
   generationId: string,
 ): Promise<string | null> {
@@ -70,7 +69,7 @@ export async function generationEmbeddingModel(
 }
 
 /** Fail closed: a generation built with another embedder can't serve or be built on here. */
-export async function assertGenerationEmbedder(
+async function assertGenerationEmbedder(
   db: SqlExecutor,
   generationId: string,
   what: string,
@@ -245,49 +244,4 @@ export async function recordAudit(
       now,
     )
     .run();
-}
-
-export async function reconcileAndFinalize(
-  db: SqlExecutor,
-  generationId: string,
-  now = Date.now(),
-): Promise<{ generationId: string; state: GenerationState; auditStatus: ConsistencyReport["status"] }> {
-  const current = await getGeneration(db, generationId);
-  if (current?.state === "ready" || current?.state === "failed") {
-    const audit = await db
-      .prepare(`SELECT status FROM reconciliation_audits WHERE id = ?`)
-      .bind(generationId)
-      .first<{ status: ConsistencyReport["status"] }>();
-    return {
-      generationId,
-      state: current.state,
-      auditStatus: audit?.status ?? "unsupported",
-    };
-  }
-  await ensureGenerationState(db, generationId, "indexing", now);
-  await ensureGenerationState(db, generationId, "reconciling", now);
-  const expected = await loadExpectedVectorIds(db, generationId);
-  const report = auditStoreConsistency({
-    inventoryWatermark: () => null,
-    expectedVectorIds: () => expected,
-    vectorIds: () => [],
-  });
-  await recordAudit(db, generationId, report, now);
-  if (report.clean) {
-    await db
-      .prepare(`UPDATE corpus_generations SET metadata_index_ready = 1, updated_at = ? WHERE id = ?`)
-      .bind(now, generationId)
-      .run();
-    canMarkReady({
-      auditStatus: report.status,
-      auditClean: report.clean,
-      metadataIndexReady: true,
-      dimensions: EMBEDDING_DIMENSIONS,
-      expectedDimensions: EMBEDDING_DIMENSIONS,
-    });
-    await ensureGenerationState(db, generationId, "ready", now);
-    return { generationId, state: "ready", auditStatus: report.status };
-  }
-  await ensureGenerationState(db, generationId, "failed", now);
-  return { generationId, state: "failed", auditStatus: report.status };
 }

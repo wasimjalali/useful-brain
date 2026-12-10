@@ -8,7 +8,7 @@ import { plural } from "./format";
 
 const MIN_DWELL_MS = 260;
 
-export function progressLabel(progress: ChatProgressView): string {
+function progressLabel(progress: ChatProgressView): string {
   switch (progress.kind) {
     case "searching":
       return `Searching ${plural(progress.readableDocuments, "document", "documents")}`;

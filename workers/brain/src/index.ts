@@ -80,7 +80,7 @@ import { listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
-import { aclFilterFor, countReadableDocuments } from "../../../src/lib/acl/access";
+import { countReadableDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
 import { SELECTED_MODELS } from "../../../src/lib/models/selection";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";

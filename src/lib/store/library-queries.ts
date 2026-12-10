@@ -14,7 +14,7 @@ import type {
 import type { SqlExecutor } from "./corpus-d1";
 import type { OperationsDatabase } from "./conversations";
 
-export const SEARCH_RESULT_LIMIT = 5;
+const SEARCH_RESULT_LIMIT = 5;
 const SNIPPET_LENGTH = 110;
 
 type CatalogRow = {
@@ -32,7 +32,7 @@ type CatalogRow = {
 const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date,
   c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments`;
 
-export { readableDocumentPredicate };
+;
 
 function parseList(value: string): string[] {
   try {
@@ -287,14 +287,14 @@ export function searchTokens(query: string): string[] {
 }
 
 /** Quoted prefix terms joined by AND: syntax in the user's text can never reach FTS5. */
-export function ftsPrefixQuery(tokens: string[]): string | null {
+function ftsPrefixQuery(tokens: string[]): string | null {
   if (tokens.length === 0) {
     return null;
   }
   return tokens.map((token) => `"${token.replaceAll('"', '""')}"*`).join(" ");
 }
 
-export function matchRanges(text: string, tokens: string[]): MatchRange[] {
+function matchRanges(text: string, tokens: string[]): MatchRange[] {
   const lower = text.toLowerCase();
   const ranges: MatchRange[] = [];
   for (const token of tokens) {

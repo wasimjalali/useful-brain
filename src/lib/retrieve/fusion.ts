@@ -1,13 +1,11 @@
 import type { ChunkRecord, RetrievalHit, ScoredChunk } from "./types";
 
-export const VECTOR_WEIGHT = 0.7;
-export const KEYWORD_WEIGHT = 0.3;
-export const FAKE_VECTOR_WEIGHT = 0.2;
-export const FAKE_KEYWORD_WEIGHT = 0.8;
+const VECTOR_WEIGHT = 0.7;
+const KEYWORD_WEIGHT = 0.3;
 
 const COSINE_EPSILON = 1e-6;
 
-export class FusionError extends Error {
+class FusionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "FusionError";

@@ -1,20 +1,20 @@
 export type CampaignKey = "baseline" | "pass1" | "final" | "coverage" | "redesign" | "redesignFix" | "latest";
 
-export type CampaignCategoryId =
+type CampaignCategoryId =
   | "factual"
   | "trap"
   | "permission"
   | "unanswerable"
   | "multi_hop";
 
-export type CampaignCategory = {
+type CampaignCategory = {
   id: CampaignCategoryId;
   label: string;
   passed: number;
   scored: number;
 };
 
-export type CampaignFailure = {
+type CampaignFailure = {
   id: string;
   category: CampaignCategoryId;
   detail: string;
@@ -48,7 +48,7 @@ function category(
   return { id, label: CATEGORY_LABEL[id], passed, scored };
 }
 
-export const NORTHWIND_CAMPAIGN_RUNS: CampaignRun[] = [
+const NORTHWIND_CAMPAIGN_RUNS: CampaignRun[] = [
   {
     key: "baseline",
     label: "Baseline",

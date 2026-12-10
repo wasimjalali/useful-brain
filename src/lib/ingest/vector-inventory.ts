@@ -3,7 +3,7 @@
  * list call, so this reads the REST API with a Vectorize Read token. Its errors
  * never carry the token, the account id or the request URL.
  */
-export type VectorListing = { ids: string[]; totalCount: number };
+type VectorListing = { ids: string[]; totalCount: number };
 
 export type VectorInventory = {
   /** Every vector id in the index, from one consistent snapshot. Throws, never returns a partial list. */
@@ -20,7 +20,7 @@ export class VectorInventoryError extends Error {
 /** A maximum: the API may return shorter pages, so progress is checked per page instead of counted. */
 export const VECTOR_LIST_PAGE_SIZE = 1000;
 /** Generous safety cap on pages in one sequence. Termination itself comes from the progress checks. */
-export const MAX_LIST_PAGES = 1000;
+const MAX_LIST_PAGES = 1000;
 const DEFAULT_PAGE_GAP_MS = 100;
 /** Retries of one page after a 429, however short the Retry-After. */
 const MAX_RATE_LIMIT_RETRIES = 5;

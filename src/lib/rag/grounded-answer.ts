@@ -14,14 +14,14 @@ export type CitedRetrievalResult = {
   rerankScore?: number | null;
 };
 
-export type GroundedAnswerParagraph = {
+type GroundedAnswerParagraph = {
   text: string;
   citations: string[];
   /** Host-typed paragraph (see ACTION_NOTE_TEXT); absent on grounded paragraphs. */
   kind?: "action_note";
 };
 
-export type StructuredGroundedAnswer = {
+type StructuredGroundedAnswer = {
   answerType: "grounded" | "insufficient_evidence";
   paragraphs: GroundedAnswerParagraph[];
 };

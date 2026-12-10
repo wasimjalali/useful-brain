@@ -78,7 +78,7 @@ export function markFailedTurn<T>(error: T, turn: FailedTurnRef): T {
   return error;
 }
 
-export type WorkerErrorCode =
+type WorkerErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
   | "NOT_FOUND"

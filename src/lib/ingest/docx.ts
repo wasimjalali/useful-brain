@@ -2,9 +2,9 @@ import { UploadFailure } from "./error-codes";
 
 /** D8 budgets for the package-free DOCX extractor. */
 export const DOCX_MAX_ENTRIES = 2_000;
-export const DOCX_MAX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
-export const DOCX_MAX_RATIO = 10;
-export const DOCX_TIME_BUDGET_MS = 10_000;
+const DOCX_MAX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+const DOCX_MAX_RATIO = 10;
+const DOCX_TIME_BUDGET_MS = 10_000;
 export const MAX_EXTRACTED_TEXT_BYTES = 1_000_000;
 const MAX_PENDING_XML_CHARS = 4 * 1024 * 1024;
 
@@ -31,7 +31,7 @@ function tooLarge(): never {
 }
 
 /** Reads the central directory. Declared sizes are checked here, actual sizes while inflating. */
-export function readZipEntries(bytes: Uint8Array): ZipEntry[] {
+function readZipEntries(bytes: Uint8Array): ZipEntry[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   const lowest = Math.max(0, bytes.byteLength - 22 - 0xffff);

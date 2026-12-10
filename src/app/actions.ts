@@ -17,7 +17,6 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import type { Conversation } from "@/lib/rag/chat-history";
 import { emptyEmbeddingStorageStatus, type EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { DocumentChunk, KnowledgeDocument } from "@/lib/rag/types";
-import { northwindSeedDocuments } from "@/lib/eval/northwind-seed";
 import type { SeedDocumentInput } from "@/lib/store/corpus-seed";
 import type { EvalRunResult } from "@/lib/eval/manual-eval-set";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
@@ -42,33 +41,6 @@ function revalidateWorkspace() {
   revalidatePath("/", "layout");
 }
 
-export async function embedSyntheticDocumentsAction() {
-  try {
-    await brainJson("/knowledge/seed", {
-      method: "POST",
-      json: { documents: northwindSeedDocuments() },
-    });
-  } catch (error) {
-    const inProgress =
-      error instanceof Error && error.message.includes("already in progress");
-    throwPublicAppError(
-      error,
-      inProgress
-        ? {
-            code: "RATE_LIMITED",
-            message: "An indexing run is already in progress. Try again in a moment.",
-            retryable: true,
-          }
-        : {
-            code: "PROVIDER_TEMPORARY",
-            message: "Indexing failed. Check the model connection and try again.",
-            retryable: true,
-          },
-    );
-  }
-  revalidateWorkspace();
-}
-
 export async function reindexKnowledgeAction() {
   try {
     await brainJson("/knowledge/reindex", { method: "POST", json: {} });
@@ -76,19 +48,6 @@ export async function reindexKnowledgeAction() {
     throwPublicAppError(error, {
       code: "PROVIDER_TEMPORARY",
       message: "The knowledge base could not be re-indexed.",
-      retryable: true,
-    });
-  }
-  revalidateWorkspace();
-}
-
-export async function promoteCorpusVersionAction(versionId: string) {
-  try {
-    await brainJson("/knowledge/promote", { method: "POST", json: { generationId: versionId } });
-  } catch (error) {
-    throwPublicAppError(error, {
-      code: "INTERNAL_ERROR",
-      message: "The ready corpus could not be promoted.",
       retryable: true,
     });
   }
@@ -195,29 +154,6 @@ export async function deleteConversationAction(conversationId: string) {
       retryable: true,
     });
   }
-}
-
-export async function deleteKnowledgeDocumentAction(documentId: string) {
-  try {
-    await brainJson(`/knowledge/documents/${encodeURIComponent(documentId)}`, {
-      method: "DELETE",
-    });
-    revalidateWorkspace();
-    return actionSuccess(null);
-  } catch (error) {
-    return actionFailure(error, {
-      code: "INTERNAL_ERROR",
-      message: "The document could not be deleted.",
-      retryable: true,
-    });
-  }
-}
-
-export async function importLegacyConversationsAction(
-  conversations: Conversation[],
-) {
-  void conversations;
-  return actionSuccess(null);
 }
 
 export async function addSyntheticDocumentAction(

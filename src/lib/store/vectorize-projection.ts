@@ -1,11 +1,7 @@
 export const VECTORIZE_METADATA_INDEX = "acl_group";
 export const VECTORIZE_FILTER_MAX_BYTES = 2048;
 
-export type VectorMutation = {
-  mutationId: string;
-};
-
-export class VectorizeContractError extends Error {
+class VectorizeContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "VectorizeContractError";

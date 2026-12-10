@@ -19,7 +19,7 @@ export const PRODUCTION_EVAL_AXES = [
 
 export type ProductionEvalAxis = (typeof PRODUCTION_EVAL_AXES)[number];
 
-export const NORTHWIND_CATEGORY_AXES: Record<EvalCategory, ProductionEvalAxis[]> = {
+const NORTHWIND_CATEGORY_AXES: Record<EvalCategory, ProductionEvalAxis[]> = {
   factual: ["retrieval_quality", "answer_accuracy", "response_relevance", "citation_grounding", "structured_output"],
   trap: ["retrieval_quality", "trap_robustness", "citation_grounding", "answer_accuracy"],
   permission: ["acl_isolation", "abstention", "structured_output"],

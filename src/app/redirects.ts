@@ -9,7 +9,7 @@ export const LEGACY_REDIRECTS = {
   "/settings": "/chat?settings=1",
 } as const;
 
-export type LegacyPath = keyof typeof LEGACY_REDIRECTS;
+type LegacyPath = keyof typeof LEGACY_REDIRECTS;
 
 export function legacyRedirectTarget(pathname: string): string | null {
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;

@@ -14,7 +14,7 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 
-export type AssumedPrincipal = {
+type AssumedPrincipal = {
   userId: string;
   roles: string[];
   departments: string[];
@@ -62,7 +62,7 @@ export type UseChatTurnOptions = {
 const POLL_INTERVAL_MS = 2000;
 
 /** Reads the closed progress union from the poll. Anything else is not progress. */
-export function parseProgress(body: unknown): ChatProgressView | null {
+function parseProgress(body: unknown): ChatProgressView | null {
   if (!body || typeof body !== "object") {
     return null;
   }
@@ -93,7 +93,7 @@ function withMessageIds(turns: ChatTurnState[]): ChatTurnState[] {
  * Stored extras of a just-finished turn (latency, passage count, catalog
  * titles, approval). Local choices made since the answer landed win.
  */
-export function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnState {
+function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnState {
   return {
     ...local,
     latencyMs: stored.latencyMs ?? local.latencyMs ?? null,

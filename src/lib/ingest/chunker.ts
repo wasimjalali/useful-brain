@@ -71,7 +71,7 @@ export function splitTokens(
   return splitTokenSpans(text, options.maxTokens, options.overlapTokens).map(([part]) => part);
 }
 
-export function splitTokenSpans(
+function splitTokenSpans(
   text: string,
   maxTokens: number,
   overlapTokens: number,

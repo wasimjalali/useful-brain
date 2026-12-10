@@ -23,7 +23,7 @@ const NUMBER_WORD: Record<number, string> = { 3: "three", 4: "four", 5: "five", 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-09-06" as "6 Sep 2026", or "6 Sep" without the year. */
-export function formatRunDate(date: string, withYear: boolean): string {
+function formatRunDate(date: string, withYear: boolean): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
   if (!match) return date;
   const base = `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]}`;

@@ -20,7 +20,7 @@ export const ACTIVITY_PAGE_DEFAULT = 25;
 export const ACTIVITY_PAGE_MAX = 50;
 
 /** Range start for the 7-day window: UTC midnight, six days before today's. */
-export function windowStart(now: number): number {
+function windowStart(now: number): number {
   return Math.floor(now / DAY_MS) * DAY_MS - (DAYS - 1) * DAY_MS;
 }
 
@@ -253,7 +253,7 @@ type ActivitySqlRow = {
 
 const CURSOR_PATTERN = /^(\d{1,16})~([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
 
-export function encodeActivityCursor(row: { created_at: number; id: string }): string {
+function encodeActivityCursor(row: { created_at: number; id: string }): string {
   return `${row.created_at}~${row.id}`;
 }
 

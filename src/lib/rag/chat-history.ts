@@ -26,7 +26,7 @@ export type Conversation = {
 // Browser-local draft history. Server-owned conversations live in operations D1.
 const STORAGE_KEY = "nura.conversations.v1";
 const MIGRATION_KEY = "nura.conversations.migrated-to-convex.v1";
-export const MAX_CONVERSATIONS = 30;
+const MAX_CONVERSATIONS = 30;
 
 type BrowserStorage = {
   getItem(key: string): string | null;
@@ -39,7 +39,7 @@ function browserStorage(): BrowserStorage | null {
   return candidate ?? null;
 }
 
-export function loadConversations(): Conversation[] {
+function loadConversations(): Conversation[] {
   const storage = browserStorage();
   if (!storage) {
     return [];
