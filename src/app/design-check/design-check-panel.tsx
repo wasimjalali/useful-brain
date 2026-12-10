@@ -20,6 +20,7 @@ import {
 import { StatusDot, StatusPill } from "@/ui/status";
 import {
   Table,
+  TableBody,
   TableCell,
   TableHead,
   TableHeaderRow,
@@ -45,8 +46,8 @@ const FORCE_CSS = `
 .dc-force [data-size="icon"][data-force="active"] { background: var(--border-strong); color: var(--foreground); }
 .dc-force [data-slot="toggle"][data-force="hover"] { background: var(--border-strong); }
 .dc-force .ub-cite[data-force="hover"] { background: var(--primary); color: var(--primary-foreground); }
-.dc-force .ub-tr[data-force="hover"] { background: var(--fill); }
-.dc-force .ub-tr[data-force="hover"] .ub-tr-actions { opacity: 1; }
+.dc-force [data-slot="table-row"][data-force="hover"] { background: var(--fill); }
+.dc-force [data-slot="table-row"][data-force="hover"] [data-row-actions] { opacity: 1; }
 `;
 
 const STATES = ["default", "hover", "focus", "active", "disabled"] as const;
@@ -204,21 +205,23 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
               <TableHead>Who can read</TableHead>
               <TableHead>{" "}</TableHead>
             </TableHeaderRow>
-            {["Parental Leave Policy", "P1 Incident Response"].map((title, index) => (
-              <TableRow key={title} {...(index === 0 ? { "data-force": "hover" } : {})}>
-                <TableCell>
-                  <span className="inline-flex items-center gap-2 text-base leading-5 font-medium">
-                    <FileTextIcon className="size-4 text-foreground-3" />
-                    {title}
-                  </span>
-                </TableCell>
-                <TableCell>{index === 0 ? "HR" : "Support"}</TableCell>
-                <TableCell>Everyone</TableCell>
-                <TableRowActions>
-                  <Button size={32} variant="secondary">Ask about this</Button>
-                </TableRowActions>
-              </TableRow>
-            ))}
+            <TableBody>
+              {["Parental Leave Policy", "P1 Incident Response"].map((title, index) => (
+                <TableRow key={title} {...(index === 0 ? { "data-force": "hover" } : {})}>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-2 text-base leading-5 font-medium">
+                      <FileTextIcon className="size-4 text-foreground-3" />
+                      {title}
+                    </span>
+                  </TableCell>
+                  <TableCell>{index === 0 ? "HR" : "Support"}</TableCell>
+                  <TableCell>Everyone</TableCell>
+                  <TableRowActions>
+                    <Button size={32} variant="secondary">Ask about this</Button>
+                  </TableRowActions>
+                </TableRow>
+              ))}
+            </TableBody>
           </Table>
         </Group>
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Button, IconButton } from "./button";
 import { CitationChip } from "./citation-chip";
-import { FilterChip } from "./filter-chip";
+import { FilterChip, FilterChips } from "./filter-chip";
 import { XIcon } from "@/components/icons";
 
 describe("Button", () => {
@@ -88,5 +88,25 @@ describe("CitationChip", () => {
     expect(onHover).toHaveBeenCalledWith(false);
     fireEvent.click(chip);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FilterChips", () => {
+  const options = [
+    { value: "all", label: "All", count: 3 },
+    { value: "hr", label: "HR", count: 2 },
+  ];
+
+  it("is one radio group whose picked chip stays picked when clicked again", () => {
+    const onChange = vi.fn();
+    render(<FilterChips label="Filter by department" onChange={onChange} options={options} value="all" />);
+    expect(screen.getByRole("radiogroup", { name: "Filter by department" })).toHaveAttribute("data-slot", "toggle-group");
+    const all = screen.getByRole("radio", { name: /All/ });
+    expect(all).toHaveAttribute("aria-checked", "true");
+    expect(all).toHaveTextContent("3");
+    fireEvent.click(all);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: /HR/ }));
+    expect(onChange).toHaveBeenCalledWith("hr");
   });
 });

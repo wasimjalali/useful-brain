@@ -4,7 +4,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 People: list people and groups
   Path:     /admin/people
-  Expected: each person's role (admin or member), department, last active and readable count; the admin role adds no read rights.
+  Expected: each person's role (admin or member), department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             workers/brain/test/admin-people.test.ts
 

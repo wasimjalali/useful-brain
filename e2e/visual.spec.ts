@@ -22,12 +22,10 @@ import {
 // Recorded from the first CI run (2026-12-10). Where each comes from:
 // - label-content-name-mismatch: a source chip's label ("Source 1: <document>, <section>") doesn't contain its
 //   visible text (src/components/chat/answer/sources-row.tsx).
-// - aria-required-children: the CSS-grid tables put a loading placeholder (Library's skeleton) or an expand button
-//   (Activity) straight inside role="table" (src/ui/table.tsx consumers), seen on /design-check.
 // - color-contrast: a hovered filter chip's count, 4.03:1 light and 4.16:1 dark. /design-check forces the hover fill
 //   but not the count's step up (src/ui/filter-chip.tsx).
 const KNOWN_AXE: Record<string, AxeCounts> = {
-  "design-check-light": { "aria-required-children": 4, "color-contrast": 2, "label-content-name-mismatch": 4 },
+  "design-check-light": { "color-contrast": 2, "label-content-name-mismatch": 4 },
   "chat-answer-light": { "label-content-name-mismatch": 2 },
   "evidence-light": { "label-content-name-mismatch": 2 },
   "chat-answer-dark": { "label-content-name-mismatch": 2 },

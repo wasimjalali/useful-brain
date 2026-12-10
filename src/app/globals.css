@@ -829,41 +829,6 @@
 }
 .ub-cite:focus-visible:not([data-active="true"]):not(:hover) { color: var(--foreground); }
 
-.ub-tr {
-  display: grid;
-  grid-template-columns: var(--ub-cols);
-  align-items: center;
-  gap: 16px;
-  min-height: 46px;
-  padding: 0 12px;
-  border-radius: --theme(--radius-lg);
-  transition: background-color var(--app-dur-tone) var(--ease-out);
-}
-.ub-tr[data-tall="true"] { min-height: 56px; }
-.ub-tr:hover { background: var(--fill); }
-.ub-tr-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity var(--app-dur-tone) var(--ease-out);
-}
-.ub-tr:hover .ub-tr-actions,
-.ub-tr:focus-within .ub-tr-actions { opacity: 1; }
-.ub-th {
-  display: grid;
-  grid-template-columns: var(--ub-cols);
-  align-items: center;
-  gap: 16px;
-  height: 32px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 500;
-}
-
 .ub-mark {
   background: var(--app-highlight);
   color: var(--foreground);

@@ -88,12 +88,12 @@ const rows: SourceRowView[] = [
 describe("SourcesTable", () => {
   it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
     render(<SourcesTable rows={rows} />);
-    const row = screen.getByText("Anti-Harassment Policy").closest("[role=row]") as HTMLElement;
+    const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;
     expect(within(row).getByText("anti-harassment-policy.md")).toBeInTheDocument();
     expect(within(row).getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    const failed = screen.getByText("Failed").closest("[role=row]") as HTMLElement;
+    const failed = screen.getByText("Failed").closest("tr") as HTMLElement;
     expect(within(failed).getByText("0")).toBeInTheDocument();
     expect(failed.textContent).not.toContain("\u2014");
   });
@@ -148,8 +148,8 @@ describe("SourcesView", () => {
 
   it("status chips show counts and report the chosen filter", () => {
     const p = view();
-    expect(screen.getByRole("button", { name: /^All\s*65$/ })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: /^Failed\s*1$/ }));
+    expect(screen.getByRole("radio", { name: /^All\s*65$/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /^Failed\s*1$/ }));
     expect(p.onFilterChange).toHaveBeenCalledWith("failed");
   });
 
