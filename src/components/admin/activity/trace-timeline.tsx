@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
+import { Tip } from "@/ui/tip";
 
 const STEP_NAME: Record<string, string> = {
   rewrite: "Rewrite question",
@@ -48,12 +49,13 @@ function millis(duration: string): number | null {
 
 function Chip({ children, mono, title }: { children: ReactNode; mono?: boolean; title?: string }) {
   return (
-    <span
-      className={`inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs leading-4 text-foreground ${mono ? "font-mono" : ""}`}
-      title={title}
-    >
-      {children}
-    </span>
+    <Tip text={title}>
+      <span
+        className={`inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs leading-4 text-foreground ${mono ? "font-mono" : ""}`}
+      >
+        {children}
+      </span>
+    </Tip>
   );
 }
 

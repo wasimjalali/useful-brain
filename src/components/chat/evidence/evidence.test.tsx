@@ -147,7 +147,7 @@ describe("EvidencePanel", () => {
     expect(screen.queryByText("0.991")).not.toBeInTheDocument();
   });
 
-  it("puts collapsed retrieval details below Open document for admins", () => {
+  it("puts collapsed retrieval details below Open document for admins", async () => {
     window.localStorage.clear();
     render(<Harness isAdmin />);
     const toggle = screen.getAllByRole("button", { name: "Retrieval details" })[0];
@@ -157,10 +157,10 @@ describe("EvidencePanel", () => {
     expect(open.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("nw_hr_parental_leave:c02")).toHaveAttribute(
-      "title",
-      "nw_hr_parental_leave:c02",
-    );
+    const chunk = screen.getByText("nw_hr_parental_leave:c02");
+    fireEvent.focus(chunk);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("nw_hr_parental_leave:c02");
+    fireEvent.blur(chunk);
     expect(screen.getAllByText("0.868")[0]).toBeInTheDocument();
     expect(screen.getAllByText("0.840")[0]).toBeInTheDocument();
     expect(screen.getAllByText("0.991")[0]).toBeInTheDocument();

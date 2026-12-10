@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
@@ -44,10 +44,13 @@ describe("TraceTimeline", () => {
     expect(screen.queryByText(/queryTokens|toolProposals|score1/)).toBeNull();
   });
 
-  it("shortens the generation and the model, keeping the raw ids in titles", () => {
+  it("shortens the generation and the model, keeping the raw ids in tooltips", async () => {
     render(<TraceTimeline steps={steps} />);
-    expect(screen.getByText("g-55d7d6cf")).toHaveAttribute("title", GEN);
-    expect(screen.getByText("DeepSeek V4.1 Flash")).toHaveAttribute("title", "@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    fireEvent.focus(screen.getByText("g-55d7d6cf"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(GEN);
+    fireEvent.blur(screen.getByText("g-55d7d6cf"));
+    fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
   });
 
   it("formats durations in seconds, scales the bars", () => {

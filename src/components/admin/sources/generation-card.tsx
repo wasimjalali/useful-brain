@@ -3,6 +3,7 @@ import { Button } from "@/ui/button";
 import { shortGenerationId } from "@/lib/labels";
 import { StatusDot } from "@/ui/status";
 import type { ActiveGenerationView, DraftGenerationView } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -42,9 +43,11 @@ function DraftRow({
   onPromote: () => void;
   onDiscard: () => void;
 }) {
-  const id = <span className="font-mono text-xs leading-4 text-foreground-3" title={draft.id}>
-      {shortGenerationId(draft.id)}
-    </span>;
+  const id = (
+    <Tip text={draft.id}>
+      <span className="font-mono text-xs leading-4 text-foreground-3">{shortGenerationId(draft.id)}</span>
+    </Tip>
+  );
   const canPromote = draft.state === "checks_passed" && !busy;
   const promote = (
     <Button
@@ -111,9 +114,9 @@ function DraftRow({
     <div className="flex items-center gap-3 border-t border-border py-3 pr-4 pl-5">
       {lead}
       {id}
-      <span className="min-w-0 truncate text-[13px] text-foreground-3" title={detail}>
-        {detail}
-      </span>
+      <Tip text={detail}>
+        <span className="min-w-0 truncate text-[13px] text-foreground-3">{detail}</span>
+      </Tip>
       <span className="flex-1" />
       {tail}
     </div>
@@ -143,10 +146,12 @@ export function GenerationCard({
       <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))] items-center px-5 py-4">
         <div className="flex flex-col gap-1">
           <span className="text-xs leading-4 font-medium text-muted-foreground">Active generation</span>
-          <span className="inline-flex items-center gap-2 font-mono text-base leading-5 font-medium" title={active.id}>
-            <StatusDot tone="success" />
-            {shortGenerationId(active.id)}
-          </span>
+          <Tip text={active.id}>
+            <span className="inline-flex items-center gap-2 font-mono text-base leading-5 font-medium">
+              <StatusDot tone="success" />
+              {shortGenerationId(active.id)}
+            </span>
+          </Tip>
         </div>
         <Fact label="Promoted">{active.promotedLabel}</Fact>
         <Fact label="Documents">{active.documents}</Fact>

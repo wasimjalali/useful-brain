@@ -27,6 +27,7 @@ import {
   TableRowActions,
 } from "@/ui/table";
 import { DesignCheckGallery } from "./design-check-gallery";
+import { Tip } from "@/ui/tip";
 
 /* Forced states for review only. Real components use :hover, :active and
    :focus-visible; these attribute selectors mirror them so the sheet can show
@@ -97,17 +98,17 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
           {(["primary", "secondary", "ghost"] as const).map((variant) => (
             <Row key={variant} name={variant}>
               {STATES.map((state) => (
-                <Button
-                  disabled={state === "disabled"}
-                  icon={variant === "secondary" ? <RotateCcwIcon className="size-3.5" /> : undefined}
-                  key={state}
-                  size={36}
-                  title={state}
-                  variant={variant}
-                  {...force(state)}
-                >
-                  {variant === "primary" ? "Approve and run" : "Retry"}
-                </Button>
+                <Tip key={state} text={state}>
+                  <Button
+                    disabled={state === "disabled"}
+                    icon={variant === "secondary" ? <RotateCcwIcon className="size-3.5" /> : undefined}
+                    size={36}
+                    variant={variant}
+                    {...force(state)}
+                  >
+                    {variant === "primary" ? "Approve and run" : "Retry"}
+                  </Button>
+                </Tip>
               ))}
             </Row>
           ))}

@@ -16,6 +16,7 @@ import {
   type UploadScope,
   type UploadStage,
 } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const STAGES: UploadStage[] = ["parsing", "chunking", "embedding", "ready"];
 const STAGE_LABEL: Record<UploadStage, string> = {
@@ -107,17 +108,17 @@ function FileRow({ file, onRemove }: { file: UploadFileView; onRemove?: (id: str
     >
       <FileTextIcon className="size-4 text-foreground-3" />
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[13px] font-medium" title={file.name}>
-          {file.name}
-        </span>
+        <Tip text={file.name}>
+          <span className="truncate text-[13px] font-medium">{file.name}</span>
+        </Tip>
         <span className="shrink-0 text-xs leading-4 text-muted-foreground">
           {file.sizeLabel}
           {file.readers ? ` · ${file.readers}` : ""}
         </span>
       </span>
-      <span className={`max-w-40 truncate text-xs leading-4 ${tone}`} title={stageText}>
-        {stageText}
-      </span>
+      <Tip text={stageText}>
+        <span className={`max-w-40 truncate text-xs leading-4 ${tone}`}>{stageText}</span>
+      </Tip>
       <span aria-hidden="true" className="grid grid-cols-4 gap-[3px]">
         {STAGES.map((_, index) => (
           <span

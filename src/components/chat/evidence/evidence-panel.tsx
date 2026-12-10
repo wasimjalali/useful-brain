@@ -18,6 +18,7 @@ import { CitationChip } from "@/ui/citation-chip";
 import { shortGenerationId } from "@/lib/labels";
 import { useCitationBinding } from "./citation-link";
 import { useScrollWhenActive } from "./use-scroll-when-active";
+import { Tip } from "@/ui/tip";
 
 function score(value: number | null | undefined): string {
   return value === null || value === undefined ? "n/a" : value.toFixed(3);
@@ -142,16 +143,16 @@ function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
           </div>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
             <dt>Chunk</dt>
-            <dd className="m-0 truncate font-mono text-foreground-3" title={passage.chunkId}>
-              {passage.chunkId}
-            </dd>
+            <Tip text={passage.chunkId}>
+              <dd className="m-0 truncate font-mono text-foreground-3">{passage.chunkId}</dd>
+            </Tip>
             <CopyChunkButton value={passage.chunkId} />
             {passage.generation ? (
               <>
                 <dt>Generation</dt>
-                <dd className="m-0 truncate font-mono text-foreground-3" title={passage.generation}>
-                  {shortGenerationId(passage.generation)}
-                </dd>
+                <Tip text={passage.generation}>
+                  <dd className="m-0 truncate font-mono text-foreground-3">{shortGenerationId(passage.generation)}</dd>
+                </Tip>
                 <span />
               </>
             ) : null}
@@ -289,7 +290,9 @@ export function EvidencePanel({
             ))}
             {isAdmin && generation ? (
               <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-muted-foreground">
-                Rerank score · floor {rerankFloor ?? "n/a"} · <span title={generation}>{shortGenerationId(generation)}</span>
+                Rerank score · floor {rerankFloor ?? "n/a"} · <Tip text={generation}>
+                  <span>{shortGenerationId(generation)}</span>
+                </Tip>
               </div>
             ) : null}
           </div>
