@@ -181,6 +181,9 @@
         "LOOPBACK_RUNTIME": "false",
         "VECTORIZE_INDEX_NAME": "useful-brain-preview-bge-m3"
       },
+      "secrets": {
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY"]
+      },
       "d1_databases": [
         {
           "binding": "CORPUS_DB",

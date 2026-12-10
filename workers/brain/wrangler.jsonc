@@ -274,7 +274,8 @@
         "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "LOOPBACK_SUBJECT": ""
+        "LOOPBACK_SUBJECT": "",
+        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
       },
       "d1_databases": [
         {

@@ -300,7 +300,7 @@ describe("protected Worker configuration", () => {
 
   it("makes every Ingestion block require the connector private key, plus Access where it's used", () => {
     const blocks = configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"));
-    expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "production"]);
+    expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "preview", "production"]);
     for (const [name, block] of blocks) {
       const vars = block.vars as Record<string, string>;
       const required = (block.secrets as { required?: string[] } | undefined)?.required;
