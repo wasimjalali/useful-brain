@@ -16,7 +16,7 @@ One workflow, `.github/workflows/ci.yml`, runs on every pull request (into `main
 | `ci` | the roll-up: green only when every job above passed. A skipped or cancelled job makes it red |
 | `pr-gates` | pull requests only: every non-merge commit has a `Verified:` trailer; no scratch, backup, log or `verify/` file is added; changes to existing checks are flagged in the job summary for the PR body to explain |
 
-There's no E2E job yet. When Playwright lands (`ROADMAP.md`), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
+There's no E2E job yet. When Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
 
 ## Rules for the workflow
 

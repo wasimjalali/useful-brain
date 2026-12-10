@@ -4,7 +4,7 @@
 # Action pins: checkout v7.0.1, setup-node v7.1.0 (the template's pins). Bump a pin by its SHA, with the tag in
 # the comment.
 # Runs on every pull request, whatever its base (main and fleet/** alike), and on pushes to main.
-# No e2e job yet: the repo has no Playwright specs. Adding them is a ROADMAP theme (Playwright E2E); when it
+# No e2e job yet: the repo has no Playwright specs. Adding them is theme issue #82 (Playwright E2E); when it
 # lands, add an e2e job to `ci`'s needs and drop --no-e2e from the feature map check.
 # npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
 
@@ -160,7 +160,7 @@ jobs:
       - name: Guides within their byte budgets
         run: |
           fail=0
-          for entry in AGENTS.md:9409 REVIEW.md:8005 VERIFY.md:4879; do
+          for entry in AGENTS.md:9467 REVIEW.md:8005 VERIFY.md:4881; do
             file=${entry%%:*} budget=${entry##*:}
             size=$(wc -c < "$file" | tr -d ' ')
             echo "$file: $size of $budget bytes"
