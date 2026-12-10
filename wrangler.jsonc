@@ -84,6 +84,31 @@
         }
       ]
     },
+    "preview": {
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "RUNTIME_ENV": "staging",
+        "IDENTITY_MODE": "session",
+        "RESOURCES_PROVISIONED": "true",
+        "WRANGLER_ACCESS_DEV": "false",
+        "LOOPBACK_RUNTIME": "false"
+      },
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "useful-brain-preview"
+        },
+        {
+          "binding": "BRAIN",
+          "service": "useful-brain-brain-preview"
+        }
+      ]
+    },
     "demo": {
       "workers_dev": false,
       "preview_urls": false,

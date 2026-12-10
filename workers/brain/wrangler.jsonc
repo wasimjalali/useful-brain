@@ -258,6 +258,80 @@
         "crons": ["*/5 * * * *"]
       }
     },
+    "preview": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      },
+      "vars": {
+        "RUNTIME_ENV": "staging",
+        "IDENTITY_MODE": "session",
+        "RESOURCES_PROVISIONED": "true",
+        "WRANGLER_ACCESS_DEV": "false",
+        "LOOPBACK_RUNTIME": "false",
+        "LOOPBACK_SUBJECT": ""
+      },
+      "d1_databases": [
+        {
+          "binding": "CORPUS_DB",
+          "database_name": "useful-brain-corpus-preview",
+          "migrations_dir": "../../migrations/corpus"
+        },
+        {
+          "binding": "OPERATIONS_DB",
+          "database_name": "useful-brain-operations-preview",
+          "migrations_dir": "../../migrations/operations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "SOURCES",
+          "bucket_name": "useful-brain-sources-preview",
+          "jurisdiction": "eu"
+        }
+      ],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
+      "ai": { "binding": "AI" },
+      "queues": {
+        "producers": [
+          { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-preview" },
+          {
+            "binding": "APPROVAL_RESUME_QUEUE",
+            "queue": "useful-brain-approval-resume-preview"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "useful-brain-approval-resume-preview",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "dead_letter_queue": "useful-brain-approval-resume-dlq-preview"
+          },
+          {
+            "queue": "useful-brain-approval-resume-dlq-preview",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3
+          }
+        ]
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }]
+      },
+      "workflows": [
+        {
+          "name": "useful-brain-approval-preview",
+          "binding": "APPROVAL_WORKFLOW",
+          "class_name": "ApprovalWorkflow"
+        }
+      ],
+      "triggers": {
+        "crons": ["*/5 * * * *"]
+      }
+    },
     "demo": {
       "workers_dev": false,
       "preview_urls": false,

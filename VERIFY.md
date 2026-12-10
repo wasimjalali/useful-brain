@@ -24,7 +24,7 @@ Test rules (every test is code someone reads, runs and fixes):
 | Group | What | Where |
 |---|---|---|
 | A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
-| B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit | CI's `build` job |
+| B. Build | `npm run build`, the Wrangler dry runs, the dependency audit | CI's `build` job |
 | C. Real world | Staging and the public demo after a deploy, the Northwind eval | Cloud, on request |
 
 ## 3. Booting and driving

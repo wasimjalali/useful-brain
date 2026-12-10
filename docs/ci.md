@@ -7,7 +7,7 @@ CI holds only the must-haves. Two workflows run on pull requests into `main` and
 | Job | Runs |
 |---|---|
 | `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
-| `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
+| `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development`, `staging` and `preview`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
 | `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
 
 `npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.

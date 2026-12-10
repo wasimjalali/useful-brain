@@ -84,6 +84,9 @@ jobs:
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion" --config workers/ingestion/wrangler.jsonc --env development
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-staging" --config workers/brain/wrangler.jsonc --env staging
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-staging" --config workers/ingestion/wrangler.jsonc --env staging
+      # Preview binds D1 by name with no database_id; a dry run accepts that, a real deploy looks the name up.
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-preview" --config workers/brain/wrangler.jsonc --env preview
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-preview" --config workers/ingestion/wrangler.jsonc --env preview
       - name: Dependency audit
         # The npm registry audit endpoint intermittently answers 503, which
         # fails the job after ~7 minutes of internal retries with a red main.
