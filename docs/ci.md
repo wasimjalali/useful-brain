@@ -1,24 +1,25 @@
 # How CI runs
 
-One workflow, `.github/workflows/ci.yml`, runs on every pull request (into `main` or a `fleet/**` branch alike) and on pushes to `main`. A new push cancels the branch's older run; runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on every pull request, whatever its base (`main`, `fleet/**` or a stacked PR), and `ci.yml` also runs on pushes to `main`. A new push cancels the branch's older run; runs on `main` always finish.
 
-## Jobs
+## `ci.yml`
 
 | Job | Runs |
 |---|---|
-| `typecheck` | `npx tsc --noEmit`, `npm run typecheck:workers` |
-| `lint` | `npm run lint` |
-| `unit` | `npm test`: Vitest in jsdom, then the Brain and Ingestion workerd suites |
-| `build` | `npm run build`, then `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging` |
-| `audit` | `npm audit --omit=dev --audit-level=high`, retried 3 times; only a registry outage degrades to a warning |
-| `pi-spike` | install, typecheck and test `spikes/phase-0-pi-worker` |
-| `docs` | byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
-| `ci` | the roll-up: green only when every job above passed. A skipped or cancelled job makes it red |
-| `pr-gates` | pull requests only: every non-merge commit has a `Verified:` trailer; no scratch, backup, log or `verify/` file is added; changes to existing checks are flagged in the job summary for the PR body to explain |
+| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
+| `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
+| `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
 
-There's no E2E job yet. When Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
+`npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check. The Phase 0 Pi spike (`spikes/`) isn't in CI; nothing outside it imports from it.
 
-## Rules for the workflow
+## `pr-gates.yml`
+
+One job, `pr-gates`, on pull requests only:
+
+- Every non-merge commit has a parseable `Verified:` trailer.
+- The PR adds no file that only served the work: backups, merge leftovers, swap and Finder files, logs outside `fixtures/`, anything under `verify/` or `.claude/worktrees/`, and handoff or scratch notes outside `docs/`. An exception goes in the step's `allow` regex with a reason.
+
+## Rules for the workflows
 
 - No GitHub Actions cache: no `actions/cache`, no `setup-node` `cache:`, and `package-manager-cache: false` on every `setup-node` step.
 - Every action is pinned to a commit SHA with its tag in a comment. Every checkout sets `persist-credentials: false`.
@@ -32,7 +33,7 @@ There's no E2E job yet. When Playwright lands (theme issue #82), add an `e2e` jo
 
 ## Required checks
 
-`.github/rulesets/main.json` requires `ci` and `pr-gates` on the default branch and allows squash merges only. It's committed but not applied yet. Apply it once with `gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`, and turn on auto-merge with `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. Add a new job to `ci`'s `needs`, never to the ruleset.
+`.github/rulesets/main.json` requires `ci` and `pr-gates` on the default branch and allows squash merges only. It's committed but not applied yet. Apply it once with `gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`, and turn on auto-merge with `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. A new job joins `ci`'s `needs`, never the ruleset.
 
 ## Reading results
 

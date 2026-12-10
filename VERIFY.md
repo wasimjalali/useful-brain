@@ -2,7 +2,7 @@
 
 ## 1. Verification principle
 
-Never call a change done from reading code alone. Prove it with automated checks and, for user-facing work, the running app, and report the exact commands and results. Say which check you skipped and why. When a bug escapes, add a test so it can't return. Where each check runs (light on the laptop, the rest in CI): `AGENTS.md` §4. How CI runs them: `docs/ci.md`.
+Never call a change done from reading code alone. Prove it with automated checks and, for user-facing work, the running app, and report the exact commands and results. Say which check you skipped and why. When a bug escapes, add a test so it can't return. Where each check runs (light on the laptop, the rest in CI): `AGENTS.md` §4. CI is two jobs, `check` and `build`, rolled up into the required `ci` check, plus `pr-gates` for the `Verified:` trailer and scratch files (`docs/ci.md`).
 
 ## 2. What tests to write
 
@@ -23,8 +23,8 @@ Test rules (every test is code someone reads, runs and fixes):
 
 | Group | What | Where |
 |---|---|---|
-| A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI |
-| B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit, the Pi spike | CI |
+| A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
+| B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit | CI's `build` job |
 | C. Real world | Staging and the public demo after a deploy, the Northwind eval, the Mac app | Cloud or Mac, on request |
 
 ## 3. Booting and driving

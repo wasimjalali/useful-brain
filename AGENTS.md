@@ -25,7 +25,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 ## 4. Commands
 
-**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs, the dependency audit and the Pi spike run in CI on the PR; read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack or the Mac app when Wasim asks to see it, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
+**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs and the dependency audit run in CI on the PR (`docs/ci.md`); read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack or the Mac app when Wasim asks to see it, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
 
 - Light (laptop): `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test`
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`
