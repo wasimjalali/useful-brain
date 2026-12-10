@@ -133,6 +133,18 @@ describe("SourcesRow and AnswerActions", () => {
     expect(btn).toHaveClass("whitespace-nowrap");
   });
 
+  it("SourcesRow names each chip with words that contain its visible text, in order", () => {
+    // Speech input users say what they see; axe's label-content-name-mismatch compares the words the same way.
+    const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");
+    render(
+      <CitationLinkProvider>
+        <SourcesRow sources={[{ n: 1, document: "Parental Leave Policy", section: "Paid Leave Duration" }]} />
+      </CitationLinkProvider>,
+    );
+    const btn = screen.getByRole("button", { name: "Source 1: Parental Leave Policy, Paid Leave Duration" });
+    expect(words(btn.getAttribute("aria-label")!)).toContain(words(btn.textContent!));
+  });
+
   it("AnswerActions: meta, feedback pressed state and callbacks", () => {
     const [onCopy, onRetry, onFeedback] = [vi.fn(), vi.fn(), vi.fn()];
     const { rerender } = render(

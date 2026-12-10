@@ -1,27 +1,25 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
 } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { MenuIcon, SquarePenIcon } from "@/components/icons";
 import { SearchHost } from "@/components/search/search-host";
-import { IconButton } from "@/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 
-import { conversationIdFromPath, routeFamily, titleForPath } from "./nav";
+import { conversationIdFromPath, routeFamily } from "./nav";
 import { Rail } from "./rail";
 import { SettingsHost } from "./settings-host";
 import {
@@ -30,8 +28,7 @@ import {
   type PanelRegistration,
   type ShellContextValue,
 } from "./shell-context";
-import { GlobalShortcuts } from "./shortcuts";
-import { useModalLayer } from "./use-modal-layer";
+import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
 
 import "./shell.css";
 
@@ -62,43 +59,27 @@ export function AppShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [now] = useState(() => Date.now());
 
-  // Breakpoints: >=1200 rail + stage + side panel, 768-1199 slide-over rail
-  // and right sheet, <768 mobile with a bottom sheet. Desktop is the default
-  // until the client reads the real viewport.
-  const overlayRail = useMediaQuery("(max-width: 1199px)");
-  const mobile = useMediaQuery("(max-width: 767px)");
-  const panelMode = mobile ? "bottom" : overlayRail ? "right" : "side";
-
-  // The slide-over is open only on the page it was opened on, so any
-  // navigation closes it without an effect.
-  const [railOpenPath, setRailOpenPath] = useState<string | null>(null);
-  const railOpen = overlayRail && railOpenPath === pathname;
-  const closeRail = useCallback(() => setRailOpenPath(null), []);
-  const railRef = useRef<HTMLElement>(null);
-  useModalLayer(railOpen, railRef, closeRail);
+  // Desktop only (decision 0004): the rail is always docked. From 1200px the evidence panel is a 380px second
+  // stage; narrower, it's a right sheet over the page. Desktop is the default until the client reads the viewport.
+  const narrow = useMediaQuery("(max-width: 1199px)");
 
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const sheetActive = panel !== null && panelMode !== "side" && panelHost !== null;
-  useModalLayer(sheetActive, sheetRef, () => panel?.onClose());
 
+  // Escape closes the side panel. A Radix layer above it (a dialog, a menu) takes Escape first and marks it handled.
   useEffect(() => {
-    if (!panel || panelMode !== "side") {
+    if (!panel || narrow) {
       return;
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) {
-        return;
-      }
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      if (event.key !== "Escape" || event.defaultPrevented || modalLayerOpen()) {
         return;
       }
       panel?.onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel, panelMode]);
+  }, [panel, narrow]);
 
   // New chat from a saved conversation leaves the URL where it was (the blank
   // chat remounts in place), so the active rail row follows this marker: the
@@ -238,100 +219,53 @@ export function AppShell({
     }
   }
 
-  const title = titleForPath(activePath, conversations);
-
   return (
     <ShellContext.Provider value={context}>
-      <div className="ub-shell" onClick={onShellClick}>
+      <SidebarProvider
+        className="ub-shell"
+        cookieName={null}
+        keyboardShortcut={null}
+        mobileBreakpoint={null}
+        onClick={onShellClick}
+      >
         <Rail
           conversationError={conversationError}
           conversations={conversations}
           identity={identity}
-          modal={railOpen}
           now={now}
-          onClose={closeRail}
           onDeleteConversation={(id) => void removeConversation(id)}
-          onNavigate={closeRail}
           onNewChat={newChat}
           onSearch={openSearch}
           onSettings={openSettings}
-          overlay={overlayRail}
           pathname={activePath}
-          railRef={railRef}
         />
-        {railOpen ? (
-          <button
-            aria-label="Close navigation"
-            className="ub-scrim"
-            onClick={closeRail}
-            type="button"
-          />
+        <SidebarInset className="ub-stage">
+          <div
+            className="ub-page"
+            data-leaving={leavingFrom === family ? "true" : undefined}
+            key={family}
+          >
+            {children}
+          </div>
+        </SidebarInset>
+        {panel && !narrow ? (
+          <div className="ub-panel">
+            <div className="ub-panel-body" ref={setPanelHost} />
+          </div>
         ) : null}
-        <div className="ub-main" data-rail-open={railOpen ? "true" : undefined}>
-          <main className="ub-stage">
-            <header className="ub-header">
-              <IconButton
-                aria-controls="app-rail"
-                aria-expanded={railOpen}
-                aria-label="Open navigation"
-                onClick={() => setRailOpenPath(pathname)}
-              >
-                <MenuIcon className="size-5" />
-              </IconButton>
-              {conversationIdFromPath(activePath) ? (
-                <h1 className="ub-header-title m-0">{title}</h1>
-              ) : (
-                <span className="ub-header-title m-0">{title}</span>
-              )}
-              <Link
-                aria-label="New chat"
-                className="ub-iconbtn ub-ring"
-                data-nav="true"
-                href="/chat"
-                onClick={() => newChat()}
-              >
-                <SquarePenIcon className="size-5" />
-              </Link>
-            </header>
-            <div
-              className="ub-page"
-              data-leaving={leavingFrom === family ? "true" : undefined}
-              key={family}
-            >
-              {children}
-            </div>
-          </main>
-          {panel && panelMode === "side" ? (
-            <div className="ub-panel">
-              <div className="ub-panel-body" ref={setPanelHost} />
-            </div>
-          ) : null}
-        </div>
+      </SidebarProvider>
 
-        {panel && panelMode !== "side" ? (
-          <>
-            <button
-              aria-label="Close sheet"
-              className="ub-scrim"
-              onClick={panel.onClose}
-              type="button"
-            />
-            <div
-              aria-label={panel.label}
-              aria-modal="true"
-              className={panelMode === "bottom" ? "ub-sheet-bottom" : "ub-sheet-right"}
-              ref={sheetRef}
-              role="dialog"
-              tabIndex={-1}
-            >
-              {panelMode === "bottom" ? (
-                <span aria-hidden="true" className="ub-grabber" />
-              ) : null}
-              <div className="ub-panel-body" ref={setPanelHost} />
-            </div>
-          </>
-        ) : null}
-      </div>
+      <Sheet
+        onOpenChange={(open) => {
+          if (!open) panel?.onClose();
+        }}
+        open={panel !== null && narrow}
+      >
+        <SheetContent aria-describedby={undefined} className="ub-sheet-right" showCloseButton={false} side="right">
+          <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
+          <div className="ub-panel-body" ref={setPanelHost} />
+        </SheetContent>
+      </Sheet>
 
       <GlobalShortcuts
         onNewChat={() => {

@@ -1,6 +1,8 @@
 /* App shell: flat rail on the canvas, white stage, optional second stage.
-   Tokens only. Breakpoints: >=1200 rail + stage + panel, 768-1199 slide-over
-   rail and right sheet, <768 mobile with a bottom sheet. */
+   Tokens only. Desktop only (decision 0004): the rail is always docked; from
+   1200px the evidence panel is a second stage, narrower it's a right sheet.
+   The rail and stage are the base Sidebar parts (src/components/ui/sidebar.tsx);
+   these rules keep the app look over the base classes. */
 
 .ub-shell {
   display: flex;
@@ -12,18 +14,14 @@
   font-family: var(--font-sans);
 }
 
-/* Rail */
+/* Rail: the Sidebar's fixed container. Its inner column holds the parts. */
+.ub-shell [data-slot="sidebar"] {
+  --sidebar-width: 248px;
+}
 .ub-rail {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  width: 248px;
-  min-height: 0;
   padding: 10px;
   background: var(--background);
-}
-.ub-rail:focus-visible {
-  outline: none;
+  color: var(--foreground);
 }
 .ub-rail-logo {
   display: flex;
@@ -45,9 +43,6 @@
   letter-spacing: -0.02em;
   line-height: 1;
 }
-.ub-rail-close {
-  margin-right: -10px;
-}
 .ub-rail-group {
   display: flex;
   flex-direction: column;
@@ -56,7 +51,7 @@
   padding: 0;
   list-style: none;
 }
-nav.ub-rail-group {
+.ub-rail-nav {
   margin-top: 10px;
 }
 .ub-rail-section {
@@ -69,16 +64,17 @@ nav.ub-rail-group {
   font-weight: 500;
   color: var(--muted-foreground);
 }
+/* The chat list is a ScrollPane (src/ui/scroll-pane.tsx): its content wrapper is the column. */
 .ub-rail-chats {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   margin-top: 18px;
 }
-.ub-rail-chats > .ub-rail-section {
+.ub-rail-chats.app-scroll-pane > [data-slot="scroll-area-viewport"] > div {
+  display: flex !important;
+  flex-direction: column;
+  gap: 16px;
+}
+.ub-rail-chats [data-slot="scroll-area-viewport"] > div > .ub-rail-section {
   margin-top: 0;
 }
 .ub-rail-empty {
@@ -116,6 +112,10 @@ nav.ub-rail-group {
 .ub-row:hover {
   background: var(--app-hover);
 }
+/* The ring is .ub-ring's shadow; the base button's outline color stays off. */
+.ub-row:focus-visible {
+  outline-color: transparent;
+}
 .ub-row[aria-current="page"] {
   background: var(--fill-picked);
   box-shadow: var(--app-shadow-picked);
@@ -148,20 +148,36 @@ nav.ub-rail-group {
 .ub-chat-row[aria-current="page"] {
   color: var(--foreground);
 }
+/* SidebarMenuAction, drawn as the app's 28px icon button. */
 .ub-chat-delete {
   position: absolute;
-  top: 0;
+  top: 2px;
   right: 2px;
   display: none;
-}
-.ub-chat-delete .ub-iconbtn {
+  place-items: center;
   width: 28px;
   height: 28px;
-  margin-top: 2px;
+  padding: 0;
+  border-radius: var(--radius); /* rounded-lg */
+  background: transparent;
+  color: var(--foreground-3);
+  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out);
+}
+.ub-chat-delete > svg {
+  width: 14px;
+  height: 14px;
+}
+.ub-chat-delete:hover {
+  background: var(--fill);
+  color: var(--foreground);
+}
+.ub-chat-delete:active {
+  background: var(--fill-hover);
+  color: var(--foreground);
 }
 .ub-chat-wrap:hover .ub-chat-delete,
 .ub-chat-wrap:focus-within .ub-chat-delete {
-  display: block;
+  display: grid;
 }
 
 .ub-rail-profile {
@@ -206,14 +222,7 @@ nav.ub-rail-group {
   color: var(--muted-foreground);
 }
 
-/* Stage and panel */
-.ub-main {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  gap: 10px;
-  margin: 10px 10px 10px 0;
-}
+/* Stage (SidebarInset) and panel, 10px apart and 10px in from the window. */
 .ub-stage,
 .ub-panel {
   min-width: 0;
@@ -227,12 +236,15 @@ nav.ub-rail-group {
   flex: 1;
   display: flex;
   flex-direction: column;
+  margin: 10px 10px 10px 0;
+  border: 0;
 }
 .ub-panel {
   flex: none;
   width: 380px;
   display: flex;
   flex-direction: column;
+  margin: 10px 10px 10px 0;
 }
 .ub-panel-body {
   display: flex;
@@ -258,103 +270,31 @@ nav.ub-rail-group {
   }
 }
 
-/* Header shown where the rail is a slide-over */
-.ub-header {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  height: 52px;
-  flex: none;
-  padding: 0 6px;
-}
-.ub-header-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 15px;
-  font-weight: 500;
-}
-.ub-header .ub-iconbtn {
-  width: 44px;
-  height: 44px;
-  color: var(--foreground);
-  text-decoration: none;
-}
-.ub-rail-close .ub-iconbtn {
-  width: 44px;
-  height: 44px;
-}
-.ub-rail-close {
-  display: none;
-}
-
-/* Scrim, sheets */
-.ub-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  border: 0;
-  padding: 0;
-  background: var(--scrim);
-  cursor: default;
-  animation: ub-fade 160ms var(--ease-out) both;
-}
-@keyframes ub-fade {
-  from {
-    opacity: 0;
-  }
-}
-.ub-sheet-right,
-.ub-sheet-bottom {
-  position: fixed;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-stage);
-  overflow: hidden;
-}
-.ub-sheet-right:focus-visible,
-.ub-sheet-bottom:focus-visible {
-  outline: none;
-}
+/* Evidence sheet below 1200px: the base SheetContent, drawn as a floating stage. */
 .ub-sheet-right {
   top: 10px;
   right: 10px;
   bottom: 10px;
+  height: auto;
   width: 380px;
   max-width: calc(100vw - 20px);
+  gap: 0;
+  border: 0;
   border-radius: var(--app-radius-stage);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-stage);
+  overflow: hidden;
   animation: ub-slide-left 260ms var(--ease-out) both;
 }
-.ub-sheet-bottom {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: min(612px, 92dvh);
-  border-radius: var(--app-radius-stage) var(--app-radius-stage) 0 0;
-  animation: ub-slide-up 260ms var(--ease-out) both;
+.ub-sheet-right[data-state="closed"] {
+  animation: none;
 }
-.ub-grabber {
-  flex: none;
-  align-self: center;
-  width: 36px;
-  height: 4px;
-  margin: 8px 0 4px;
-  border-radius: 999px;
-  background: var(--border-strong);
+.ub-sheet-right:focus-visible {
+  outline: none;
 }
 @keyframes ub-slide-left {
   from {
     transform: translateX(24px);
-    opacity: 0;
-  }
-}
-@keyframes ub-slide-up {
-  from {
-    transform: translateY(24px);
     opacity: 0;
   }
 }
@@ -386,67 +326,9 @@ nav.ub-rail-group {
   gap: 8px;
 }
 
-/* Tablet and mobile: the rail becomes a slide-over */
-@media (max-width: 1199px) {
-  .ub-rail {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 50;
-    width: 308px;
-    max-width: calc(100vw - 48px);
-    padding: 10px 12px;
-    border-radius: 0 var(--app-radius-stage) var(--app-radius-stage) 0;
-    box-shadow: var(--app-shadow-stage), 0 0 0 1px var(--app-edge);
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform 260ms var(--ease-out), visibility 0s linear 260ms;
-  }
-  .ub-rail[role="dialog"] {
-    transform: none;
-    visibility: visible;
-    transition: transform 260ms var(--ease-out);
-  }
-  .ub-rail-close {
-    display: block;
-  }
-  .ub-rail .ub-row {
-    height: 44px;
-    font-size: 15px;
-    gap: 12px;
-  }
-  .ub-rail .ub-chat-row {
-    height: 44px;
-  }
-  .ub-rail-logo {
-    height: 52px;
-  }
-  .ub-header {
-    display: flex;
-  }
-  .ub-main {
-    margin: 10px;
-  }
-}
-
-@media (max-width: 767px) {
-  .ub-main {
-    margin: 0;
-  }
-  .ub-stage {
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .ub-page-header {
-    padding: 20px 16px 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ub-page,
-  .ub-scrim,
-  .ub-sheet-right,
-  .ub-sheet-bottom,
-  .ub-rail {
+  .ub-sheet-right {
     animation: none;
     transition: none;
   }

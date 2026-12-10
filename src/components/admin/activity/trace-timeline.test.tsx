@@ -54,12 +54,12 @@ describe("TraceTimeline", () => {
   });
 
   it("formats durations in seconds, scales the bars", () => {
-    render(<TraceTimeline steps={steps} />);
+    const { container } = render(<TraceTimeline steps={steps} />);
     expect(screen.getByText("14.0 s")).toBeInTheDocument();
     expect(screen.getByText("43.2 s")).toBeInTheDocument();
     expect(screen.queryByText("instant")).toBeNull();
-    expect(screen.getByTestId("bar-generate").style.width).toBe("100%");
-    expect(screen.getByTestId("bar-retrieve").style.width).toBe("32%");
+    const bars = Array.from(container.querySelectorAll('[data-slot="progress"]'));
+    expect(bars.map((bar) => bar.getAttribute("aria-valuenow"))).toEqual(["32", "100"]);
   });
 
   it("says instant only for a measured 0 ms", () => {
@@ -67,11 +67,11 @@ describe("TraceTimeline", () => {
     expect(screen.getByText("instant")).toBeInTheDocument();
   });
 
-  it("is an ordered list of steps that stacks below sm", () => {
+  it("is a list of trace lines, one per step", () => {
     render(<TraceTimeline steps={steps} />);
-    expect(screen.getByRole("list").tagName).toBe("OL");
+    expect(screen.getByRole("list")).toHaveAttribute("data-slot", "trace");
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getAllByRole("listitem")[0].className).toContain("grid-cols-1");
+    expect(screen.getAllByRole("listitem")[0]).toHaveAttribute("data-slot", "trace-line");
   });
 
   it("renders the result as an outcome pill and keeps unknown keys as humanized chips", () => {

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { Meter } from "@/ui/meter";
 import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
@@ -137,42 +139,39 @@ export function TraceTimeline({ steps, total }: { steps: TraceStepView[]; total?
   const timings = steps.map((s) => millis(s.duration));
   const longest = Math.max(0, ...timings.map((t) => t ?? 0));
   return (
-    <ol className="col-span-full m-0 flex list-none flex-col gap-3 p-0">
+    <Trace className="col-span-full gap-3" role="list">
       {steps.map((s, i) => {
         const ms = timings[i];
         return (
-          <li
-            className="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 font-sans text-[13px] sm:grid-cols-[132px_minmax(0,1fr)_132px]"
+          <TraceLine
+            className="grid w-full grid-cols-[132px_minmax(0,1fr)_132px] items-center gap-4 font-sans text-[13px] text-foreground"
             key={`${s.step}-${i}`}
+            role="listitem"
           >
-            <span className="inline-flex items-center gap-2 text-foreground">
-              <span aria-hidden className="size-1.5 rounded-full bg-faint" />
-              {STEP_NAME[s.step] ?? humanize(s.step)}
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <TraceIcon className="size-auto">
+                <span className="size-1.5 rounded-full bg-faint" />
+              </TraceIcon>
+              <TraceTitle>{STEP_NAME[s.step] ?? humanize(s.step)}</TraceTitle>
             </span>
             <span className="flex flex-wrap items-center gap-1.5">
               <Chips detail={s.detail} step={s.step} />
             </span>
-            <span className="flex items-center gap-2 text-xs leading-4 text-foreground-3 sm:justify-end">
+            <TraceDescription className="flex items-center justify-end gap-2 text-xs leading-4 text-foreground-3">
               {s.step === "result" ? (
                 total && total !== "-" ? <span>{`${total} total`}</span> : null
               ) : ms === null ? null : ms === 0 ? (
                 <span className="text-muted-foreground">instant</span>
               ) : (
                 <>
-                  <span aria-hidden className="h-1 w-12 overflow-hidden rounded-full bg-border">
-                    <span
-                      className="block h-full rounded-full bg-foreground-3"
-                      data-testid={`bar-${s.step}`}
-                      style={{ width: `${Math.round((ms / longest) * 100)}%` }}
-                    />
-                  </span>
+                  <Meter className="w-12 bg-border" percent={Math.round((ms / longest) * 100)} tone="muted" />
                   <span className="font-mono">{`${(ms / 1000).toFixed(1)} s`}</span>
                 </>
               )}
-            </span>
-          </li>
+            </TraceDescription>
+          </TraceLine>
         );
       })}
-    </ol>
+    </Trace>
   );
 }

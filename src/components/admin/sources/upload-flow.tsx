@@ -53,6 +53,8 @@ type Entry = {
   key: string;
   file: File;
   started: boolean;
+  /** Its bytes reached the server. */
+  sent?: boolean;
   readers?: string;
   note?: string;
   batchId?: string;
@@ -220,9 +222,7 @@ export function UploadFlow({
         continue;
       }
       const sent = await actionsRef.current.putFile(batchId, fileId, entry.file);
-      if (!sent.ok) {
-        patch([entry.key], { stage: "failed", error: sent.message });
-      }
+      patch([entry.key], sent.ok ? { sent: true } : { stage: "failed", error: sent.message });
     }
     batchSentRef.current?.();
     schedulePoll();
@@ -270,6 +270,7 @@ export function UploadFlow({
     name: entry.file.name,
     sizeLabel: sizeLabel(entry.file.size),
     stage: entry.stage,
+    uploading: entry.started && !entry.sent,
     error: entry.error,
     readers: entry.readers,
     note: entry.note,

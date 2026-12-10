@@ -1,5 +1,8 @@
 import type { CSSProperties } from "react";
 
+import { Skeleton as BaseSkeleton } from "@/components/ui/skeleton";
+
+/** A still placeholder block on the base Skeleton (no pulse), sized by the caller. */
 export function Skeleton({
   width = "100%",
   height = 12,
@@ -10,7 +13,7 @@ export function Skeleton({
   radius?: number;
 }) {
   const style: CSSProperties = { width, height, borderRadius: radius };
-  return <span aria-hidden="true" className="ub-skel" style={style} />;
+  return <BaseSkeleton aria-hidden="true" className="block animate-none rounded-sm" style={style} />;
 }
 
 function Busy({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {

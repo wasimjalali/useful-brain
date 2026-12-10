@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
@@ -28,28 +29,28 @@ export function EmptyState({
 export function SuggestionList({
   suggestions,
   onPick,
-  className = "",
+  className,
 }: {
   suggestions: SuggestionView[];
   onPick: (question: string) => void;
   className?: string;
 }) {
   return (
-    <ul className={`m-0 flex list-none flex-col p-0 ${className}`}>
+    <Suggestions className={className}>
       {suggestions.map((suggestion) => (
-        <li key={suggestion.question}>
-          <button
-            className="ub-ring group flex h-11 w-full items-center gap-4 rounded-lg px-3 text-left transition-colors duration-[120ms] hover:bg-fill"
-            onClick={() => onPick(suggestion.question)}
-            type="button"
-          >
-            <span className="flex-1 truncate text-base leading-5 text-foreground-3 group-hover:text-foreground">
-              {suggestion.question}
-            </span>
-            <span className="shrink-0 text-xs leading-4 text-muted-foreground">{suggestion.department}</span>
-          </button>
-        </li>
+        <Suggestion
+          className="ub-ring group flex h-11 w-full justify-start gap-4 rounded-lg px-3 text-left font-normal whitespace-normal duration-[120ms] hover:bg-fill"
+          key={suggestion.question}
+          onClick={onPick}
+          suggestion={suggestion.question}
+          variant="ghost"
+        >
+          <span className="flex-1 truncate text-base leading-5 text-foreground-3 group-hover:text-foreground">
+            {suggestion.question}
+          </span>
+          <span className="shrink-0 text-xs leading-4 text-muted-foreground">{suggestion.department}</span>
+        </Suggestion>
       ))}
-    </ul>
+    </Suggestions>
   );
 }

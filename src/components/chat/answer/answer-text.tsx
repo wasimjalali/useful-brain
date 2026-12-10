@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { CitationChip } from "@/ui/citation-chip";
 import type { AnswerParagraphView } from "@/lib/contracts/chat-view";
 
@@ -51,11 +52,14 @@ export function AnswerText({
   paragraphs: AnswerParagraphView[];
   muted?: boolean;
 }) {
+  // The answer's own message: a ghost bubble (no fill, no padding), so the text sits on the page.
   return (
-    <div className="flex flex-col gap-3 max-[767px]:[&_.ub-cite]:relative max-[767px]:[&_.ub-cite]:h-5 max-[767px]:[&_.ub-cite]:min-w-[22px] max-[767px]:[&_.ub-cite]:after:absolute max-[767px]:[&_.ub-cite]:after:-inset-3 max-[767px]:[&_.ub-cite]:after:content-['']">
-      {paragraphs.map((paragraph, index) => (
-        <Paragraph key={index} muted={muted} paragraph={paragraph} />
-      ))}
-    </div>
+    <Bubble variant="ghost">
+      <BubbleContent className="flex flex-col gap-3 overflow-visible border-0">
+        {paragraphs.map((paragraph, index) => (
+          <Paragraph key={index} muted={muted} paragraph={paragraph} />
+        ))}
+      </BubbleContent>
+    </Bubble>
   );
 }
