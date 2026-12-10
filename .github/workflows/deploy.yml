@@ -1,0 +1,193 @@
+# Deploys Useful Brain from CI (decision 0005, plan docs/plans/2026-12-10-e2e-and-ship.md §2; mechanics in docs/ci.md).
+#   push to fleet/**          -> preview  (GitHub Environment `preview`)
+#   push to main              -> staging  (GitHub Environment `staging`)
+#   manual run from main      -> demo     (GitHub Environment `demo`, required reviewer)
+#
+# OFF until the repository variable DEPLOY_ENABLED is 'true'. The gate is the first job and names no
+# environment. It only sets `target` when deploys are on, and `deploy`, the one job that names an environment,
+# runs only when `target` is set and takes its environment name from it. While the gate is off, `deploy` is
+# skipped and never gets an environment name, so GitHub can't create an unprotected Environment or reach a
+# secret. Push runs on main still call CI, which replaces ci.yml's old push trigger.
+#
+# Hygiene as in ci.yml: no Actions cache, actions pinned to commit SHAs, no persisted git credentials. Cloudflare
+# secrets come only from the Environment and are set per step, never for `npm ci`.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main, 'fleet/**']
+  workflow_dispatch:
+
+# One queue per target, shared with ops.yml: deploys never overlap, a running one is never cancelled
+# (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && 'demo' || (github.ref == 'refs/heads/main' && 'staging' || 'preview') }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.gate.outputs.target }}
+      ci: ${{ steps.gate.outputs.ci }}
+    steps:
+      - id: gate
+        env:
+          ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          case "$EVENT:$REF" in
+            workflow_dispatch:refs/heads/main) target=demo ;;
+            workflow_dispatch:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
+            push:refs/heads/main) target=staging ;;
+            push:refs/heads/fleet/*) target=preview ;;
+            *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
+          esac
+          if [ "$ENABLED" = "true" ]; then
+            echo "target=$target" >> "$GITHUB_OUTPUT"
+            echo "ci=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying to $target."
+          else
+            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so the $target deploy is skipped."
+            # main keeps its CI run on every push, deploy or not.
+            if [ "$EVENT:$REF" = push:refs/heads/main ]; then echo "ci=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+
+  ci:
+    needs: gate
+    if: needs.gate.outputs.ci == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: [gate, ci]
+    # Implicit success(): a failed or skipped CI run skips the deploy.
+    if: needs.gate.outputs.target != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ needs.gate.outputs.target }}
+    permissions:
+      contents: read
+      deployments: read # the forward-only check reads this Environment's last successful deploy
+    env:
+      TARGET: ${{ needs.gate.outputs.target }}
+      APP_URL: ${{ vars.APP_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Environment is set up
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          fail=0
+          [ "$HAS_TOKEN" = true ] || { echo "::error::The $TARGET Environment has no CLOUDFLARE_API_TOKEN secret."; fail=1; }
+          [ "$HAS_ACCOUNT" = true ] || { echo "::error::The $TARGET Environment has no CLOUDFLARE_ACCOUNT_ID secret."; fail=1; }
+          [ -n "$APP_URL" ] || { echo "::error::The $TARGET Environment has no APP_URL variable (the web Worker's URL)."; fail=1; }
+          exit "$fail"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      # Built once; the build reads no per-environment values. Brain and Ingestion bundle at deploy.
+      - run: npx opennextjs-cloudflare build
+      - name: Preflight (every bound resource exists, no database ahead of this commit)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-preflight.mjs "$TARGET"
+      - name: Forward-only migrations since the last deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Newest first; this run's own deployment is still in progress, so it never counts.
+          deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$TARGET&per_page=50" --jq '.[] | "\(.id) \(.sha)"')
+          last=""
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+            if [ "$state" = success ]; then last=$sha; break; fi
+          done <<< "$deployments"
+          if [ -z "$last" ]; then
+            echo "::notice::No earlier successful CI deploy to $TARGET; the preflight's database check is the forward-only check this time."
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$last"
+          changed=$(git diff --name-status --diff-filter=DMRT "$last" HEAD -- migrations/)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Migrations are forward-only: these files existed at the last $TARGET deploy ($last) and were changed, renamed or deleted. Add a new migration instead."
+            exit 1
+          fi
+          echo "No migration that existed at $last changed."
+      - name: Apply D1 migrations (corpus, then operations)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI: 'true'
+        run: |
+          npx wrangler d1 migrations apply "useful-brain-corpus-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
+          npx wrangler d1 migrations apply "useful-brain-operations-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
+      # Additive: secrets left out of a file stay on the Worker (wrangler deploy --secrets-file).
+      - name: Worker secrets from the Environment
+        env:
+          SIGNUP_CODE: ${{ secrets.SIGNUP_CODE }}
+          VECTORIZE_API_TOKEN: ${{ secrets.VECTORIZE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          umask 077
+          jq -n '{SIGNUP_CODE: env.SIGNUP_CODE} | with_entries(select(.value != ""))' > "$RUNNER_TEMP/brain-secrets.json"
+          # Ingestion's inventory check needs the Vectorize read token and the account id together.
+          jq -n 'if env.VECTORIZE_API_TOKEN != "" then {VECTORIZE_API_TOKEN: env.VECTORIZE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID} else {} end' > "$RUNNER_TEMP/ingestion-secrets.json"
+          for worker in brain ingestion; do
+            echo "$worker: $(jq -r 'keys | if length == 0 then "no secrets uploaded (existing ones kept)" else join(", ") end' "$RUNNER_TEMP/$worker-secrets.json")"
+          done
+      # Brain first, so web's Service Binding always has a target. --tag maps each version to its commit.
+      - name: Deploy Brain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          args=(--env "$TARGET" -c workers/brain/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
+          [ "$(jq length "$RUNNER_TEMP/brain-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/brain-secrets.json")
+          npx wrangler deploy "${args[@]}"
+      # The demo has no Ingestion Worker.
+      - name: Deploy Ingestion
+        if: env.TARGET != 'demo'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          args=(--env "$TARGET" -c workers/ingestion/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
+          [ "$(jq length "$RUNNER_TEMP/ingestion-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/ingestion-secrets.json")
+          npx wrangler deploy "${args[@]}"
+      - name: Deploy web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env "$TARGET" -c wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL"
+      - name: Remove the secrets files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/brain-secrets.json" "$RUNNER_TEMP/ingestion-secrets.json"
+      # Web answers through Brain's Service Binding, so a 200 proves both. Up to about 60 seconds for the
+      # new versions to serve.
+      - name: Health check
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 10 \
+            --retry 11 --retry-delay 5 --retry-all-errors \
+            "${APP_URL%/}/api/health"
+          echo
+          echo "$TARGET is healthy at $APP_URL."

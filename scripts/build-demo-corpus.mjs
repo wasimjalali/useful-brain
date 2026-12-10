@@ -3,9 +3,12 @@
  * in a LOCAL demo D1 with the app's own seeding code and no model, so its
  * rows can be loaded into the remote demo database. See
  * docs/runbooks/demo.md for the full sequence.
- *   npm run build:demo-corpus -- <persist-dir> <output.sql>
+ *   npm run build:demo-corpus -- <persist-dir> <output.sql> [--replace]
  * The persist dir must already hold the corpus migrations
  * (wrangler d1 migrations apply ... --local --persist-to <persist-dir>).
+ * --replace starts the SQL by deleting every corpus row, children first, so
+ * the file rebuilds a demo database that already holds a corpus. D1 runs the
+ * file as one transaction, so a failure leaves the old corpus in place.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,10 +16,11 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 import { getPlatformProxy } from "wrangler";
 
-const [persistDir, outputFile] = process.argv.slice(2);
-if (!persistDir || !outputFile) {
-  throw new Error("usage: npm run build:demo-corpus -- <persist-dir> <output.sql>");
+const [persistDir, outputFile, flag] = process.argv.slice(2);
+if (!persistDir || !outputFile || (flag !== undefined && flag !== "--replace")) {
+  throw new Error("usage: npm run build:demo-corpus -- <persist-dir> <output.sql> [--replace]");
 }
+const replace = flag === "--replace";
 
 // The seeding code is the app's TypeScript; wrangler stays a native import.
 const jiti = createJiti(import.meta.url);
@@ -51,7 +55,8 @@ try {
 }
 
 /**
- * The corpus rows as INSERTs, parents before children. Migration bookkeeping
+ * The corpus rows as INSERTs, parents before children (after the DELETEs when
+ * replacing). Migration bookkeeping
  * and the FTS tables are left out: the remote database has its own migrations,
  * and its triggers rebuild both FTS indexes as chunks and catalog rows land.
  */
@@ -81,7 +86,8 @@ async function dataOnlySql(db) {
     if (typeof value === "string") return `'${value.replaceAll("'", "''")}'`;
     throw new Error(`unsupported column value: ${typeof value}`);
   };
-  const lines = [];
+  // --replace: children before parents, so no delete trips a foreign key. The FTS delete triggers empty both indexes.
+  const lines = replace ? [...ordered].reverse().map((name) => `DELETE FROM "${name}";`) : [];
   for (const name of ordered) {
     const { results: rows } = await db.prepare(`SELECT * FROM "${name}"`).all();
     for (const row of rows) {

@@ -1,0 +1,233 @@
+# Manual operations jobs (plan docs/plans/2026-12-10-e2e-and-ship.md §3 and §5; mechanics in docs/ci.md). They
+# replace the hand steps in docs/runbooks/demo.md and docs/runbooks/rollback.md.
+#   rollback   roll one Worker (web, Ingestion or Brain) on a target back to an earlier version
+#   demo-data  rebuild the demo corpus and its 148 synthetic people (target demo only)
+# Run staging and demo jobs from main and preview jobs from its fleet branch: the Environments' branch rules
+# say the same.
+#
+# OFF until the repository variable DEPLOY_ENABLED is 'true', with the same gate as deploy.yml: `gate` names no
+# environment and sets `target` only when deploys are on; the jobs that name an environment take its name from
+# `target` and are skipped without it. Same hygiene: no Actions cache, pinned actions, no persisted credentials,
+# Cloudflare secrets from the Environment, set per step.
+
+name: Ops
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [rollback, demo-data]
+        required: true
+      target:
+        description: Environment (demo-data is demo only)
+        type: choice
+        options: [staging, preview, demo]
+        required: true
+      worker:
+        description: 'rollback: the Worker. Roll back several in reverse deploy order: web, Ingestion, Brain'
+        type: choice
+        options: [web, ingestion, brain]
+        default: web
+      version:
+        description: 'rollback: version ID to go back to. Empty: the version live before the current deployment'
+        type: string
+        required: false
+      reason:
+        description: 'rollback: why (the rollback message, up to 100 characters)'
+        type: string
+        required: false
+
+# The same queue as deploy.yml for the target: an operation never runs during a deploy, or the other way round.
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+# pipefail: a failed wrangler call piped into jq fails the step.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.gate.outputs.target }}
+    steps:
+      - id: gate
+        env:
+          ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          REF: ${{ github.ref }}
+          JOB: ${{ inputs.job }}
+          TARGET: ${{ inputs.target }}
+          WORKER: ${{ inputs.worker }}
+          VERSION: ${{ inputs.version }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          case "$TARGET:$REF" in
+            staging:refs/heads/main | demo:refs/heads/main | preview:refs/heads/fleet/*) ;;
+            preview:*) fail "Run preview jobs from the fleet branch that's deployed there." ;;
+            *) fail "Run $TARGET jobs from main." ;;
+          esac
+          if [ "$JOB" = demo-data ]; then
+            [ "$TARGET" = demo ] || fail "demo-data runs only on the demo."
+          else
+            [ "$WORKER" != ingestion ] || [ "$TARGET" != demo ] || fail "The demo has no Ingestion Worker."
+            [ -z "$VERSION" ] || [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || fail "version must be a Worker version ID."
+            [ -n "$REASON" ] || fail "A rollback needs a reason."
+            [ "${#REASON}" -le 100 ] || fail "Keep the reason to 100 characters."
+          fi
+          if [ "$ENABLED" = "true" ]; then
+            echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so $JOB on $TARGET is skipped."
+          fi
+
+  rollback:
+    needs: gate
+    if: inputs.job == 'rollback' && needs.gate.outputs.target != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.gate.outputs.target }}
+    env:
+      TARGET: ${{ needs.gate.outputs.target }}
+      WORKER: ${{ inputs.worker }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      # Explicit, not wrangler's default: with no ID, wrangler rollback picks the version uploaded before the
+      # latest, which isn't the previous deployment after an earlier rollback.
+      - name: Choose the version
+        id: pick
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          case "$WORKER" in
+            web) config=wrangler.jsonc ;;
+            brain) config=workers/brain/wrangler.jsonc ;;
+            ingestion) config=workers/ingestion/wrangler.jsonc ;;
+          esac
+          deployments=$(npx wrangler deployments list --json --env "$TARGET" -c "$config")
+          current=$(jq -r 'last | if (.versions | length) == 1 then .versions[0].version_id else error("the current deployment splits traffic; finish or undo it in the dashboard") end' <<< "$deployments")
+          if [ -n "$VERSION" ]; then
+            version=$VERSION
+          else
+            version=$(jq -r --arg current "$current" '[.[] | select((.versions | length) == 1) | .versions[0].version_id | select(. != $current)] | last // ""' <<< "$deployments")
+            [ -n "$version" ] || { echo "::error::No earlier version in the recent deployments of $WORKER on $TARGET. Pass a version ID."; exit 1; }
+          fi
+          [ "$version" != "$current" ] || { echo "::error::$version is already live."; exit 1; }
+          echo "Rolling $WORKER on $TARGET back from $current to $version:"
+          npx wrangler versions view "$version" --json --env "$TARGET" -c "$config" | jq '{tag: .annotations["workers/tag"], message: .annotations["workers/message"], created: .metadata.created_on}'
+          { echo "config=$config"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+      - name: Roll back
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIG: ${{ steps.pick.outputs.config }}
+          VERSION: ${{ steps.pick.outputs.version }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          npx wrangler rollback "$VERSION" --env "$TARGET" -c "$CONFIG" -m "$REASON" -y
+          live=$(npx wrangler deployments list --json --env "$TARGET" -c "$CONFIG" | jq -r 'last | .versions | map(.version_id) | join(",")')
+          [ "$live" = "$VERSION" ] || { echo "::error::Expected $VERSION live at 100%, found $live."; exit 1; }
+          echo "$WORKER on $TARGET now serves $VERSION."
+      - name: Health check
+        run: |
+          [ -n "$APP_URL" ] || { echo "::error::The $TARGET Environment has no APP_URL variable."; exit 1; }
+          curl --fail-with-body --silent --show-error --max-time 10 \
+            --retry 11 --retry-delay 5 --retry-all-errors \
+            "${APP_URL%/}/api/health"
+          echo
+
+  demo-data:
+    needs: gate
+    if: inputs.job == 'demo-data' && needs.gate.outputs.target == 'demo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.target }}
+    env:
+      TARGET: ${{ needs.gate.outputs.target }}
+      CONFIG: workers/brain/wrangler.jsonc
+      CORPUS: useful-brain-corpus-demo
+      OPERATIONS: useful-brain-operations-demo
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      - name: Preflight (both databases exist, neither ahead of this commit)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-preflight.mjs "$TARGET"
+      # The corpus rows are built on this commit's schema, so the remote gets the same migrations first.
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler d1 migrations apply "$CORPUS" --remote --env "$TARGET" -c "$CONFIG"
+          npx wrangler d1 migrations apply "$OPERATIONS" --remote --env "$TARGET" -c "$CONFIG"
+      # Locally with the app's own seeding code and no model, so no credentials.
+      - name: Build the corpus
+        run: |
+          persist="$RUNNER_TEMP/demo-corpus"
+          npx wrangler d1 migrations apply "$CORPUS" --local --env "$TARGET" -c "$CONFIG" --persist-to "$persist"
+          npm run build:demo-corpus -- "$persist" "$persist/demo-corpus.sql" --replace
+      # One transaction: the old corpus is deleted and the new one lands together, or nothing changes.
+      - name: Replace the remote corpus
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 execute "$CORPUS" --remote --env "$TARGET" -c "$CONFIG" --file "$RUNNER_TEMP/demo-corpus/demo-corpus.sql" -y
+      - name: Remote corpus matches the build
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          query="SELECT (SELECT COUNT(*) FROM chunks) AS chunks, (SELECT COUNT(*) FROM chunks_fts) AS chunks_fts, (SELECT COUNT(*) FROM document_catalog) AS documents, (SELECT COUNT(*) FROM document_catalog_fts) AS documents_fts, (SELECT active_generation_id FROM corpus_state) AS active_generation"
+          built=$(npx wrangler d1 execute "$CORPUS" --local --env "$TARGET" -c "$CONFIG" --persist-to "$RUNNER_TEMP/demo-corpus" --json --command "$query" | jq -c '.[0].results[0]')
+          remote=$(npx wrangler d1 execute "$CORPUS" --remote --env "$TARGET" -c "$CONFIG" --json --command "$query" | jq -c '.[0].results[0]')
+          echo "built:  $built"
+          echo "remote: $remote"
+          [ "$built" = "$remote" ] || { echo "::error::The remote demo corpus doesn't match the build."; exit 1; }
+          jq -e '.chunks > 0 and .chunks == .chunks_fts and .documents == .documents_fts and .active_generation != null' <<< "$remote" > /dev/null ||
+            { echo "::error::The demo corpus is empty, has no active generation or its search indexes are out of step."; exit 1; }
+      # The password is random and thrown away: nobody signs in with it. The seed upserts, so a rerun is safe.
+      - name: Seed the people
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          DEMO_PASSWORD="$password" npm run seed:demo -- --remote --env "$TARGET"
+          people=$(npx wrangler d1 execute "$OPERATIONS" --remote --env "$TARGET" -c "$CONFIG" --json \
+            --command "SELECT COUNT(*) AS people FROM auth_users WHERE email LIKE '%@northwind.example'" | jq '.[0].results[0].people')
+          [ "$people" = 148 ] || { echo "::error::Expected 148 synthetic people on the demo, found $people."; exit 1; }
+          echo "The demo holds the corpus and 148 people."

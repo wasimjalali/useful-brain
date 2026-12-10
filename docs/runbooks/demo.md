@@ -20,44 +20,21 @@ The public demo is the real Useful Brain app on synthetic Northwind data, with n
 
 There is no R2 bucket, queue, workflow, Vectorize index or Ingestion Worker for the demo.
 
-## Build the data (fresh database)
+## Build the data
 
-Run from the repo root. `<dir>` is a new empty folder each time.
+CI rebuilds the demo data, never a laptop. From the Actions tab, run **Ops** on `main` with job `demo-data` and target `demo`; Wasim approves it in the `demo` Environment. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`. It works on a fresh database and on one that already holds a corpus. The job (`.github/workflows/ops.yml`):
 
-```bash
-# 1. Schema on both remote databases.
-CI=true npx wrangler d1 migrations apply useful-brain-corpus-demo --remote --env demo -c workers/brain/wrangler.jsonc
-CI=true npx wrangler d1 migrations apply useful-brain-operations-demo --remote --env demo -c workers/brain/wrangler.jsonc
+1. Checks both databases exist and neither records a migration the commit lacks (`scripts/deploy-preflight.mjs demo`), then applies the migrations to both.
+2. Seeds the corpus locally with the app's own code and no model (`npm run build:demo-corpus -- <dir> <dir>/demo-corpus.sql --replace`). The SQL deletes every corpus row, children first, then inserts the new rows; the remote's FTS triggers rebuild both search indexes as rows land.
+3. Loads the file into `useful-brain-corpus-demo`. D1 runs it as one transaction, so a failure leaves the old corpus in place.
+4. Fails unless the remote's chunk, FTS, catalog and active-generation numbers equal the local build's (808 chunks today), with the FTS indexes in step.
+5. Seeds the 148 synthetic people with a random password that's masked and thrown away (nobody signs in with it), then checks all 148 are there. The seed upserts, so a rerun is safe.
 
-# 2. Corpus: seed locally with the app's own code (no model), write the rows as SQL, load them.
-CI=true npx wrangler d1 migrations apply useful-brain-corpus-demo --local --env demo -c workers/brain/wrangler.jsonc --persist-to <dir>
-npm run build:demo-corpus -- <dir> <dir>/demo-corpus.sql
-CI=true npx wrangler d1 execute useful-brain-corpus-demo --remote --env demo -c workers/brain/wrangler.jsonc --file <dir>/demo-corpus.sql
-
-# 3. The 148 synthetic people. The password is random and thrown away: nobody signs in with it.
-DEMO_PASSWORD="$(openssl rand -hex 24)" npm run seed:demo -- --remote --env demo
-```
-
-The SQL file holds rows only. The remote's FTS triggers rebuild both search indexes as the rows land. Check with:
-
-```bash
-npx wrangler d1 execute useful-brain-corpus-demo --remote --env demo -c workers/brain/wrangler.jsonc \
-  --command "SELECT (SELECT COUNT(*) FROM chunks), (SELECT COUNT(*) FROM chunks_fts), (SELECT active_generation_id FROM corpus_state)"
-```
-
-Expect 808 chunks, 808 FTS rows and one active generation.
+Chats visitors already have may cite chunks the rebuild replaced; the hourly cleanup removes those visitors within a day.
 
 ## Deploy
 
-Deploy Brain first, so the web Worker's Service Binding has a target.
-
-```bash
-npx wrangler deploy -c workers/brain/wrangler.jsonc --env demo
-npx opennextjs-cloudflare build
-npx wrangler deploy -c wrangler.jsonc --env demo
-```
-
-On this Mac, run the build and deploys through `~/.agents/tools/heavy-lock.sh`.
+CI deploys the demo, never a laptop (decision 0005). From the Actions tab, run **Deploy** on `main`; Wasim approves it in the `demo` Environment. The job checks both databases exist, applies their migrations, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
 
 ## Smoke
 
