@@ -6,8 +6,8 @@ import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
 import { loadAdminSettingsAction, type AdminSettingsData } from "@/app/settings-actions";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
-import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 
 type AdminState =
   | { status: "loading" }

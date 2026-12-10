@@ -1,5 +1,5 @@
 import { LibraryClient } from "@/components/library/library-client";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { LibraryResponse } from "@/lib/contracts/library";
 import { toPublicAppError } from "@/lib/rag/app-errors";

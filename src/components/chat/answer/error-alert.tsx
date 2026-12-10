@@ -1,4 +1,4 @@
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 
 const STOPPED = "The answer stopped before it finished. Your question is saved.";
 const UNAVAILABLE = "The knowledge base is unavailable right now. Your question is saved.";

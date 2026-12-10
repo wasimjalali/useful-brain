@@ -4,7 +4,7 @@ import {
   TableHead,
   TableHeaderRow,
   TableRow,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { GroupRowView } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 110px 90px 150px 260px";

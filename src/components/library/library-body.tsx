@@ -1,10 +1,10 @@
 "use client";
 
 import { CheckIcon, FileTextIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { SearchField } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/ui/button";
+import { FilterChip } from "@/ui/filter-chip";
+import { SearchField } from "@/ui/field";
+import { Skeleton } from "@/ui/skeleton";
 import {
   Table,
   TableCell,
@@ -12,7 +12,7 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
 
 const COLUMNS = "minmax(0,2.4fr) minmax(0,1fr) minmax(0,1.6fr) 140px";

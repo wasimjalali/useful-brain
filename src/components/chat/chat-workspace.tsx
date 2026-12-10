@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { LayersIcon, PanelRightIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import type { ChatProgressView, SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 

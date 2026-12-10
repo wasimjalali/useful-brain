@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import { CitationLinkProvider } from "@/components/chat/evidence";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";
 import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";

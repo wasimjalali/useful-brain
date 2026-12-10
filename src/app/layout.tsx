@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
 
-import { ScrollChrome } from "@/components/ui/scroll-chrome";
-import { ThemeSync } from "@/components/ui/theme-sync";
+import { ScrollChrome } from "@/ui/scroll-chrome";
+import { ThemeSync } from "@/ui/theme-sync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init";
 
 import "./globals.css";

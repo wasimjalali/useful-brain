@@ -1,5 +1,5 @@
 import { CheckIcon, FilePlusIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 
 import { formatSeconds, plural } from "./format";
 

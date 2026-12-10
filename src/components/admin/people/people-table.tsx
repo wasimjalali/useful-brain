@@ -1,5 +1,5 @@
 import { EyeIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import {
   Table,
   TableCell,
@@ -7,7 +7,7 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { PersonRowView } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 92px 120px 150px 120px 108px";

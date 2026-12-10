@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
 

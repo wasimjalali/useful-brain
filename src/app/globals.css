@@ -917,7 +917,7 @@ body {
 }
 
 /* ------------------------------------------------------------------ *
- * Primitives (src/components/ui). Tokens only. Ring = 2px gap + 2px ink.
+ * Primitives (src/ui). Tokens only. Ring = 2px gap + 2px ink.
  * ------------------------------------------------------------------ */
 @layer components {
 .ub-ring:focus-visible {

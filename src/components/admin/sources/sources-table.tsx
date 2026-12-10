@@ -1,11 +1,11 @@
-import { StatusPill } from "@/components/ui/status";
+import { StatusPill } from "@/ui/status";
 import {
   Table,
   TableCell,
   TableHead,
   TableHeaderRow,
   TableRow,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px";

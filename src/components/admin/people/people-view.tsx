@@ -1,9 +1,9 @@
 "use client";
 
 import { UserPlusIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/field";
-import { Segmented } from "@/components/ui/segmented";
+import { Button } from "@/ui/button";
+import { SearchField } from "@/ui/field";
+import { Segmented } from "@/ui/segmented";
 import type {
   GroupRowView,
   PeopleTab,

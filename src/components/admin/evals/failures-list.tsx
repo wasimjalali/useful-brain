@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { ChevronRightIcon } from "@/components/icons";
-import { StatusLabel } from "@/components/ui/status-label";
+import { StatusLabel } from "@/ui/status-label";
 import type { EvalFailureView } from "@/lib/contracts/admin-insights-view";
 
 function askedAsLabel(role: string): string {

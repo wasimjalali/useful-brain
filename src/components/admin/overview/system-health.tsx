@@ -1,4 +1,4 @@
-import { StatusDot } from "@/components/ui/status";
+import { StatusDot } from "@/ui/status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 
 import { SectionHeader } from "./section-header";

@@ -1,9 +1,9 @@
 "use client";
 
 import { RefreshCwIcon, UploadIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/field";
-import { FilterChip } from "@/components/ui/filter-chip";
+import { Button } from "@/ui/button";
+import { SearchField } from "@/ui/field";
+import { FilterChip } from "@/ui/filter-chip";
 import type {
   ActiveGenerationView,
   DraftGenerationView,

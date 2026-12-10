@@ -3,10 +3,10 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { CheckIcon, FileTextIcon, FileUpIcon, LayersIcon, XIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { Segmented } from "@/components/ui/segmented";
+import { Button, IconButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { FilterChip } from "@/ui/filter-chip";
+import { Segmented } from "@/ui/segmented";
 import {
   UPLOAD_ACCEPTED_EXTENSIONS,
   UPLOAD_DEPARTMENTS,

@@ -3,21 +3,21 @@
 import { useState } from "react";
 
 import { CopyIcon, FileTextIcon, RotateCcwIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { CitationChip } from "@/components/ui/citation-chip";
-import { Dialog } from "@/components/ui/dialog";
-import { Field, SearchField } from "@/components/ui/field";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { Highlight } from "@/components/ui/highlight";
-import { InlineAlert } from "@/components/ui/inline-alert";
-import { Kbd } from "@/components/ui/kbd";
-import { Segmented } from "@/components/ui/segmented";
+import { Button, IconButton } from "@/ui/button";
+import { CitationChip } from "@/ui/citation-chip";
+import { Dialog } from "@/ui/dialog";
+import { Field, SearchField } from "@/ui/field";
+import { FilterChip } from "@/ui/filter-chip";
+import { Highlight } from "@/ui/highlight";
+import { InlineAlert } from "@/ui/inline-alert";
+import { Kbd } from "@/ui/kbd";
+import { Segmented } from "@/ui/segmented";
 import {
   AnswerSkeleton,
   PassageSkeleton,
   TableRowsSkeleton,
-} from "@/components/ui/skeleton";
-import { StatusDot, StatusPill } from "@/components/ui/status";
+} from "@/ui/skeleton";
+import { StatusDot, StatusPill } from "@/ui/status";
 import {
   Table,
   TableCell,
@@ -25,7 +25,7 @@ import {
   TableHeaderRow,
   TableRow,
   TableRowActions,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import { DesignCheckGallery } from "./design-check-gallery";
 
 /* Forced states for review only. Real components use :hover, :active and

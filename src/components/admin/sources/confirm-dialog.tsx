@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 
 export function ConfirmDialog({
   title,
