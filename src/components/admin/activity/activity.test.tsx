@@ -122,6 +122,11 @@ describe("empty and error states", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     expect(onShowAll).toHaveBeenCalled();
   });
+  it("an empty week has no filter to undo, so it offers no button", () => {
+    render(<ActivityEmpty message="No activity this week" />);
+    expect(screen.getByText("No activity this week").closest('[data-slot="empty"]')).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
   it("error is an alert with Retry", () => {
     const onRetry = vi.fn();
     render(<ActivityError onRetry={onRetry} />);

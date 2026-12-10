@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
+import { DIALOG_PANEL } from "@/ui/dialog";
 import { CitationLinkProvider } from "@/components/chat/evidence";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";
 import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
@@ -28,6 +29,7 @@ import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
 import { ActivityFilters } from "@/components/admin/activity/activity-filters";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
+import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { EvalsSummary } from "@/components/admin/overview/evals-summary";
 import { KpiStrip } from "@/components/admin/overview/kpi-strip";
 import { SystemHealth } from "@/components/admin/overview/system-health";
@@ -41,7 +43,7 @@ import { UploadDialog } from "@/components/admin/sources/upload-dialog";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
 import { SearchDialog } from "@/components/search/search-dialog";
-import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import type { LibraryChipView, LibraryRowView, SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 import type { SettingsAccount, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
@@ -65,6 +67,7 @@ import type {
   KpiView,
   RetrievalMetricView,
   SystemRowView,
+  TraceStepView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
 
@@ -271,6 +274,17 @@ const ACTIVITY_ROWS: ActivityRowView[] = [
   { id: "a1", time: "09:14", person: "Maya Chen", question: "How much parental leave do I get?", outcome: "answered", sources: 2, latency: "1.8 s" },
   { id: "a2", time: "09:02", person: "Priya Shah", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: null, latency: "0.6 s" },
   { id: "a3", time: "08:47", person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latency: "2.4 s" },
+];
+
+// A ticket turn: the proposal and its approval nest under Write answer, which opens because it has them.
+const TRACE_STEPS: TraceStepView[] = [
+  { step: "rewrite", detail: "queryTokens: 9", duration: "-" },
+  { step: "retrieve", detail: "mode: hybrid · generation: g-c305cf57 · readable: 148 · candidates: 12 · searches: 1", duration: "1320 ms" },
+  { step: "rerank", detail: "floor: 0.05 · chunk1: c-1 · score1: 0.91 · chunk2: c-2 · score2: 0.74", duration: "-" },
+  { step: "generate", detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1017 · citations: 1 · toolProposals: 1", duration: "1080 ms" },
+  { step: "tool call", detail: "tool: create_ticket", duration: "-" },
+  { step: "approval", detail: "state: pending", duration: "-" },
+  { step: "result", detail: "answerType: grounded", duration: "-" },
 ];
 
 const ACTIVE_GEN: ActiveGenerationView = {
@@ -656,6 +670,11 @@ export function DesignCheckGallery() {
           rows={ACTIVITY_ROWS}
           traces={{}}
         />
+        <Sample name="trace">
+          <div className="rounded-card bg-fill px-4 py-3.5">
+            <TraceTimeline steps={TRACE_STEPS} total="2.4 s" />
+          </div>
+        </Sample>
         <ActivityEmpty message="No denied actions this week" onShowAll={noop} />
         <ActivityError onRetry={noop} />
       </Group>
@@ -708,6 +727,27 @@ export function DesignCheckGallery() {
           tab="people"
         />
         <GroupsTable groups={GROUPS} />
+      </Group>
+
+      <Group title="Settings">
+        <Sample name="admin, model and retrieval">
+          <div className={DIALOG_PANEL}>
+            <SettingsPanel
+              account={ADMIN_ACCOUNT}
+              config={MODEL_CONFIG}
+              connectors={CONNECTORS}
+              initialSection="model"
+              isAdmin
+              onClose={noop}
+              onSignOut={noop}
+            />
+          </div>
+        </Sample>
+        <Sample name="member, account">
+          <div className={DIALOG_PANEL}>
+            <SettingsPanel account={ACCOUNT} initialSection="account" isAdmin={false} onClose={noop} onSignOut={noop} />
+          </div>
+        </Sample>
       </Group>
 
       <Group title="Dialogs and overlays">

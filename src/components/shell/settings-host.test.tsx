@@ -82,7 +82,7 @@ describe("SettingsHost", () => {
     await act(async () => {
       render(<SettingsHost identity={admin} onClose={vi.fn()} />);
     });
-    expect(screen.getByText("Appearance", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOutAction).toHaveBeenCalledOnce();

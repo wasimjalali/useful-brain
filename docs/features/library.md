@@ -10,6 +10,11 @@ Library: browse readable documents
             src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts,
             workers/brain/test/document-catalog.test.ts, e2e/workspace-member-flows.spec.ts
 
+Library: no match
+  Selector: label "Search titles and sections"
+  Expected: a query nothing readable matches shows the shared empty state with the query, why it may be missing, Request this document and Clear search. A person with nothing readable sees "No documents you can read yet".
+  Covered:  src/components/library/library-body.test.tsx
+
 Library: request a document
   Selector: button "Request this document"
   Expected: the request is recorded once and the button shows Requested.
