@@ -1,7 +1,8 @@
 import { mutatingIdempotencyKey } from "../agent/approvals";
 import { AGENT_BUDGETS } from "../agent/budgets";
-import { approvalsMatch, argumentFingerprint, type ApprovalBinding } from "../agent/policy";
+import { approvalsMatch, argumentFingerprint, gatedConnector, type ApprovalBinding } from "../agent/policy";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../cf/bounded-id";
+import { CONNECTOR_ACTIVE, CONNECTOR_REVOKED_RESULT } from "./connector-states";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 
 export type StoredToolCall = {
@@ -361,13 +362,59 @@ export async function decideApproval(
     return { resume: false, reason: `approval is ${row.status}` };
   }
   if (row.status === "pending") {
-    await db
-      .prepare(
-        `UPDATE approvals SET status = 'approved'
-         WHERE idempotency_key = ? AND status = 'pending'`,
-      )
+    const connector = gatedConnector(row.tool);
+    if (!connector) {
+      await db
+        .prepare(
+          `UPDATE approvals SET status = 'approved'
+           WHERE idempotency_key = ? AND status = 'pending'`,
+        )
+        .bind(key)
+        .run();
+      return { resume: true, idempotencyKey: key };
+    }
+    // Approving through a revoked (or unknown) connector rejects the approval
+    // the way a revoke at resume does. One batch: exactly one branch applies.
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE approvals SET status = 'approved'
+           WHERE idempotency_key = ? AND status = 'pending' AND ${CONNECTOR_ACTIVE}`,
+        )
+        .bind(key, connector),
+      db
+        .prepare(
+          `UPDATE tool_calls SET status = 'denied', redacted_result = ?
+           WHERE run_id = ? AND status = 'pending_approval'
+             AND EXISTS (SELECT 1 FROM approvals WHERE idempotency_key = ? AND status = 'pending')
+             AND NOT ${CONNECTOR_ACTIVE}`,
+        )
+        .bind(CONNECTOR_REVOKED_RESULT, runId, key, connector),
+      db
+        .prepare(
+          `UPDATE approvals SET status = 'rejected'
+           WHERE idempotency_key = ? AND status = 'pending' AND NOT ${CONNECTOR_ACTIVE}`,
+        )
+        .bind(key, connector),
+      db
+        .prepare(
+          `UPDATE agent_runs SET status = 'failed', updated_at = ?
+           WHERE id = ? AND status = 'pending_approval'
+             AND EXISTS (SELECT 1 FROM approvals WHERE idempotency_key = ? AND status = 'rejected')
+             AND EXISTS (
+               SELECT 1 FROM tool_calls
+               WHERE run_id = ? AND status = 'denied' AND redacted_result = ?
+             )`,
+        )
+        .bind(input.now, runId, key, runId, CONNECTOR_REVOKED_RESULT),
+    ]);
+    const after = await db
+      .prepare(`SELECT status FROM approvals WHERE idempotency_key = ?`)
       .bind(key)
-      .run();
+      .first<{ status: string }>();
+    if (after?.status !== "approved") {
+      return { resume: false, reason: CONNECTOR_REVOKED_RESULT };
+    }
   }
   return { resume: true, idempotencyKey: key };
 }
