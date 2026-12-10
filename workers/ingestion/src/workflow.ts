@@ -31,6 +31,7 @@ import {
   EMBED_RANGE,
   finalizeDocument,
   removeDocumentFromDraft,
+  UPLOADS_SOURCE_ID,
   writeDocumentChunks,
   type DocumentToIndex,
   type IndexContext,
@@ -407,7 +408,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         generationId: job.generationId,
         doc,
         body: extracted.text,
-        ensureDocumentRow: true,
+        documentSourceId: UPLOADS_SOURCE_ID,
       });
       await finalizeDocument(context, {
         generationId: job.generationId,
@@ -564,13 +565,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       allowedDepartments: JSON.parse(row.allowed_departments) as string[],
       metadata,
       r2Key: `corpus/${generationId}/${documentId}.md`,
+      fileName: row.file_name,
     };
     const context = this.context();
     const written = await writeDocumentChunks(context, {
       generationId,
       doc,
       body: row.body,
-      ensureDocumentRow: false,
+      documentSourceId: null,
     });
     for (let from = 0; from < written.chunkCount; from += EMBED_RANGE) {
       await embedChunkRange(context, {
