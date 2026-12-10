@@ -49,15 +49,7 @@ Expect 808 chunks, 808 FTS rows and one active generation.
 
 ## Deploy
 
-Deploy Brain first, so the web Worker's Service Binding has a target.
-
-```bash
-npx wrangler deploy -c workers/brain/wrangler.jsonc --env demo
-npx opennextjs-cloudflare build
-npx wrangler deploy -c wrangler.jsonc --env demo
-```
-
-On this Mac, run the build and deploys through `~/.agents/tools/heavy-lock.sh`.
+CI deploys the demo, never a laptop (decision 0005). From the Actions tab, run **Deploy** on `main`; Wasim approves it in the `demo` Environment. The job checks both databases exist, applies their migrations, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
 
 ## Smoke
 

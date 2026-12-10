@@ -3,7 +3,8 @@
 # check the ruleset requires, with `pr-gates` (.github/workflows/pr-gates.yml).
 # No Actions cache anywhere, every action pinned to a commit SHA (checkout v7.0.1, setup-node v7.1.0, the template's
 # pins), no persisted git credentials. Bump a pin by its SHA, with the tag in the comment.
-# Runs on pull requests into main and fleet/** and on pushes to main.
+# Runs on pull requests into main and fleet/**. Pushes to main run it through deploy.yml (workflow_call), so CI
+# runs once per merge whether or not deploys are on.
 # No e2e job yet: the repo has no Playwright specs (theme issue #82). When they land, add an e2e job to `ci`'s needs
 # and drop --no-e2e from the feature map check.
 # npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
@@ -13,13 +14,13 @@ name: CI
 on:
   pull_request:
     branches: [main, 'fleet/**']
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  # A new push cancels the branch's old run. Runs on main always finish, so each merge keeps a record.
+  # A new push cancels the branch's old run. Runs on main always finish, so each merge keeps a record; each gets
+  # its own group, so a staging and a demo deploy calling CI at once never cancel each other's pending run.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -64,6 +65,9 @@ jobs:
       - name: Feature map check tests
         if: ${{ !cancelled() }}
         run: node --test scripts/check-feature-map-test.mjs
+      - name: Deploy preflight tests
+        if: ${{ !cancelled() }}
+        run: node --test scripts/deploy-preflight-test.mjs
 
   build:
     runs-on: ubuntu-latest
