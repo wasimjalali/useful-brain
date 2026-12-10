@@ -31,17 +31,20 @@ import {
   EMBED_RANGE,
   finalizeDocument,
   removeDocumentFromDraft,
+  UPLOADS_SOURCE_ID,
   writeDocumentChunks,
   type DocumentToIndex,
   type IndexContext,
   type VectorPort,
 } from "../../../src/lib/ingest/draft-index";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { MAX_UPLOAD_BYTES, uploadSourcePath } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
 import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
+import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import {
@@ -56,6 +59,7 @@ import {
   setChunksTotal,
   UPLOAD_DELIVERY_TTL_MS,
 } from "../../../src/lib/store/uploads";
+import { runSyncJob, type SyncHost } from "./sync-job";
 
 export type IngestionWorkflowParams = {
   jobId: string;
@@ -118,6 +122,8 @@ const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Failure = { failure: UploadErrorCode };
+/** Where a synced file came from: the document is written under the connector's source and path. */
+type SyncedFrom = { sourceId: string; owner: string; repo: string; path: string };
 type FileJob = {
   kind: "file";
   fileId: string;
@@ -127,11 +133,14 @@ type FileJob = {
   r2Key: string | null;
   baseGenerationId: string | null;
   title: string;
+  synced: SyncedFrom | null;
 };
 type DraftJob = { kind: "draft"; generationId: string; draftKind: "upload" | "reindex"; baseGenerationId: string | null };
 /** Expires the files of one batch that never arrived, then lets the draft finish. */
 type SweepJob = { kind: "sweep"; batchId: string; generationId: string; createdAt: number };
-type Job = FileJob | DraftJob | SweepJob | { kind: "unknown" } | { kind: "closed" };
+/** One GitHub sync; the job id is the sync id. */
+type SyncJob = { kind: "sync"; syncId: string };
+type Job = FileJob | DraftJob | SweepJob | SyncJob | { kind: "unknown" } | { kind: "closed" };
 
 export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflowParams> {
   private db(): SqlExecutor {
@@ -179,8 +188,39 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await this.runDraftJob(step, job, event.instanceId);
     } else if (job.kind === "sweep") {
       await this.runSweepJob(step, job, event.instanceId);
+    } else if (job.kind === "sync") {
+      return { ...accepted, outcome: job.kind, sync: await runSyncJob(this.syncHost(), step, job.syncId, event.instanceId) };
     }
     return { ...accepted, outcome: job.kind };
+  }
+
+  private syncHost(): SyncHost {
+    return {
+      db: this.db(),
+      sources: this.env.SOURCES,
+      workflow: this.env.INGESTION_WORKFLOW,
+      privateKey: this.env.CONNECTOR_TOKEN_PRIVATE_KEY,
+      removeDocument: (generationId, documentId) => removeDocumentFromDraft(this.context(), { generationId, documentId }),
+      finalizeDraft: (step, generationId, owner) => this.finalizeDraft(step, generationId, owner),
+    };
+  }
+
+  /** The connector, repository and path of a synced file, from the sync linked to its draft. */
+  private async syncedFrom(batchSourceId: string | null, generationId: string, sourcePath: string | null): Promise<SyncedFrom | null> {
+    if (batchSourceId === null) {
+      return null;
+    }
+    const sync = await this.db()
+      .prepare(
+        `SELECT s.owner, s.repo FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
+         WHERE s.generation_id = ? AND c.source_id = ?`,
+      )
+      .bind(generationId, batchSourceId)
+      .first<{ owner: string; repo: string }>();
+    if (!sync || sourcePath === null) {
+      throw new Error("a synced file has no sync on its draft");
+    }
+    return { sourceId: batchSourceId, owner: sync.owner, repo: sync.repo, path: sourcePath };
   }
 
   private async loadJob(jobId: string): Promise<Job> {
@@ -201,6 +241,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         r2Key: file.r2_key,
         baseGenerationId: draft.baseGenerationId,
         title: file.file_name,
+        synced: await this.syncedFrom(batch.source_id, batch.generation_id, file.source_path),
       };
     }
     const batch = await getUploadBatch(db, jobId);
@@ -220,7 +261,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         baseGenerationId: draft.baseGenerationId,
       };
     }
-    return draft ? { kind: "closed" } : { kind: "unknown" };
+    if (draft) {
+      return { kind: "closed" };
+    }
+    return (await getConnectorSync(db, jobId)) ? { kind: "sync", syncId: jobId } : { kind: "unknown" };
   }
 
   // ---- one uploaded file -------------------------------------------------
@@ -391,23 +435,30 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const extracted = await extractUploadText(file.file_name, new Uint8Array(await object.arrayBuffer()));
       await advanceStage(db, job.fileId, "chunking");
       const acl = batchAcl(batch);
+      const synced = job.synced;
+      const sourceSha = synced ? blobShaOfSyncedObject(file.r2_key) : null;
+      if (synced && !sourceSha) {
+        throw new UploadFailure("INTERNAL");
+      }
       const doc: DocumentToIndex = {
         documentId: job.documentId,
         title: extracted.title,
-        sourcePath: uploadSourcePath(file.file_name),
+        sourcePath: synced ? `${synced.owner}/${synced.repo}/${synced.path}` : uploadSourcePath(file.file_name),
         sourceName: file.file_name,
         accessScope: acl.accessScope,
         allowedRoles: acl.allowedRoles,
         allowedDepartments: acl.allowedDepartments,
-        metadata: {},
+        // A synced document records its repository path and blob SHA: the next sync diffs against them.
+        metadata: synced ? { source_path: synced.path, source_sha: sourceSha } : {},
         r2Key: file.r2_key,
+        ...(synced ? { fileName: synced.path } : {}),
       };
       const context = this.context();
       const written = await writeDocumentChunks(context, {
         generationId: job.generationId,
         doc,
         body: extracted.text,
-        ensureDocumentRow: true,
+        documentSourceId: synced ? synced.sourceId : UPLOADS_SOURCE_ID,
       });
       await finalizeDocument(context, {
         generationId: job.generationId,
@@ -564,13 +615,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       allowedDepartments: JSON.parse(row.allowed_departments) as string[],
       metadata,
       r2Key: `corpus/${generationId}/${documentId}.md`,
+      fileName: row.file_name,
     };
     const context = this.context();
     const written = await writeDocumentChunks(context, {
       generationId,
       doc,
       body: row.body,
-      ensureDocumentRow: false,
+      documentSourceId: null,
     });
     for (let from = 0; from < written.chunkCount; from += EMBED_RANGE) {
       await embedChunkRange(context, {
@@ -650,20 +702,18 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
       const summary = aggregateRecall(batches);
-      const added = await this.db()
-        .prepare(
-          `SELECT COUNT(*) AS n FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
-           WHERE b.generation_id = ? AND f.stage = 'ready'`,
-        )
-        .bind(generationId)
-        .first<{ n: number }>();
+      // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
+      const synced = await syncedSourceAclCheck(this.db(), generationId);
+      const changes = draft?.kind === "upload" ? await draftChanges(this.db(), draft) : null;
+      const aclLeaks = probe.leaks + summary.leaks + synced.aclMismatches;
       const decision = decideChecks({
         reconciled: reconciled.reconciled,
-        aclLeaks: probe.leaks + summary.leaks,
+        aclLeaks,
         parityErrors: probe.parityErrors,
         liveRecall: summary.liveRecall,
         retrievalAvailable: retrievalAvailable && !retrievalFailed,
-        documentsAdded: draft?.kind === "upload" ? (added?.n ?? 0) : null,
+        documentsAdded: changes?.added ?? null,
+        documentsRemoved: changes?.removed ?? null,
       });
       const { errorCode, status } = decision;
       await finishCheckRun(this.db(), generationId, {
@@ -673,7 +723,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         inventoryChecked: reconciled.inventoryChecked,
         orphanVectors: reconciled.orphanVectors,
         orphanVectorsInDraft: reconciled.orphanVectorsInDraft,
-        aclLeaks: probe.leaks + summary.leaks,
+        aclLeaks,
         liveRecall: summary.liveRecall,
         questionsRun: summary.questionsRun,
         errorCode,

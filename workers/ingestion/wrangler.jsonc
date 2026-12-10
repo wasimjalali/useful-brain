@@ -20,6 +20,9 @@
     "LOOPBACK_RUNTIME": "true",
     "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
   },
+  "secrets": {
+    "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+  },
   "d1_databases": [
     {
       "binding": "CORPUS_DB",
@@ -74,6 +77,9 @@
         "LOOPBACK_RUNTIME": "true",
         "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
       },
+      "secrets": {
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+      },
       "d1_databases": [
         {
           "binding": "CORPUS_DB",
@@ -123,6 +129,9 @@
         "LOOPBACK_RUNTIME": "false",
         "VECTORIZE_INDEX_NAME": "useful-brain-staging-bge-m3"
       },
+      "secrets": {
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY"]
+      },
       "d1_databases": [
         {
           "binding": "CORPUS_DB",
@@ -167,6 +176,9 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "VECTORIZE_INDEX_NAME": "useful-brain-production"
+      },
+      "secrets": {
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]
       },
       "d1_databases": [
         {

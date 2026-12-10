@@ -22,7 +22,8 @@ export type BrainConfig = {
     label: string;
     kind: "upload" | "github" | "http" | "action";
     approval: boolean;
-    status: "active" | "connected" | "not_connected";
+    status: "active" | "connected" | "needs_token" | "not_connected";
+    connectable?: boolean;
   }>;
 };
 
@@ -65,13 +66,15 @@ export function mapAdminSettings(
     });
   }
   const github = config.connectors.find((connector) => connector.kind === "github");
-  connectors.push({
-    id: "github",
-    name: "GitHub",
-    description: "Sync a repository folder into a draft",
-    status: github ? github.status : "not_connected",
-    connectable: true,
-  });
+  if (github) {
+    connectors.push({
+      id: "github",
+      name: "GitHub",
+      description: "Sync a repository folder into a draft",
+      status: github.status === "active" ? "connected" : github.status,
+      connectable: github.connectable === true,
+    });
+  }
   return {
     config: {
       answerModel: config.models.answer,

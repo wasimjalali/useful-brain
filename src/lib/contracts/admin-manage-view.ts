@@ -1,6 +1,8 @@
 // View-model types for the admin Sources and People screens.
 // Components are presentational; pages map Brain responses into these shapes.
 
+import type { UploadReaders } from "./sources";
+
 export type SourceStatus = "active" | "draft" | "failed";
 
 export type ActiveGenerationView = {
@@ -79,6 +81,40 @@ export const UPLOAD_ROLES = [
   "Support managers",
   "Sales managers",
 ] as const;
+
+/** Wire names for the role chips (NORTHWIND_ROLES in contracts/people). */
+const ROLE_WIRE: Record<string, string> = {
+  Managers: "manager",
+  Directors: "director",
+  "HR managers": "hr_manager",
+  "Finance managers": "finance_manager",
+  "Support managers": "support_manager",
+  "Sales managers": "sales_manager",
+};
+
+function wireName(scope: "departments" | "roles", label: string): string {
+  return scope === "departments" ? label.toLowerCase() : (ROLE_WIRE[label] ?? label.toLowerCase().replace(/ /g, "_"));
+}
+
+/** Null while the choice is incomplete: nothing is stored until someone can read it. */
+export function readersFor(scope: UploadScope, groups: string[]): UploadReaders | null {
+  if (scope === "everyone") {
+    return { kind: "everyone" };
+  }
+  if (groups.length === 0) {
+    return null;
+  }
+  return { kind: scope, names: groups.map((group) => wireName(scope, group)) };
+}
+
+/** The inverse of `readersFor`, for showing stored readers as the chips an admin picked. */
+export function groupsFor(readers: UploadReaders): { scope: UploadScope; groups: string[] } {
+  if (readers.kind === "everyone") {
+    return { scope: "everyone", groups: [] };
+  }
+  const labels: readonly string[] = readers.kind === "departments" ? UPLOAD_DEPARTMENTS : UPLOAD_ROLES;
+  return { scope: readers.kind, groups: labels.filter((label) => readers.names.includes(wireName(readers.kind, label))) };
+}
 
 export const UPLOAD_ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".md", ".markdown", ".txt"] as const;
 export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
