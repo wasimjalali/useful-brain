@@ -55,4 +55,4 @@ Not allowed: Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare
 
 ## Phase history
 
-Phases 0 to 7A are done (records in [history/](history/README.md)). Phase 7B (production with real company data and a production resource set) needs Wasim's explicit approval and is tracked in `ROADMAP.md`.
+Phases 0 to 7A are done (records in [history/](history/README.md)). Phase 7B (production with real company data and a production resource set) needs Wasim's explicit approval and is tracked in issue #86.

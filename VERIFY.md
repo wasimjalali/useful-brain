@@ -7,7 +7,7 @@ Never call a change done from reading code alone. Prove it with automated checks
 ## 2. What tests to write
 
 - Vitest is the only runner today: component and logic tests in jsdom (`*.test.ts(x)` next to the code) and workerd tests for Brain and Ingestion (`workers/*/test/`), which run real D1 migrations in-process.
-- No Playwright yet. E2E on real user flows is a ROADMAP theme; until it lands, cover a flow at the lowest layer that can (a workerd route test for Brain behaviour, a jsdom test for the screen).
+- No Playwright yet. E2E on real user flows is a roadmap theme (#82); until it lands, cover a flow at the lowest layer that can (a workerd route test for Brain behaviour, a jsdom test for the screen).
 - Property tests for parsers, chunking, ACL predicates and state logic. Differential tests when swapping a system (an embedder, a store, a model path).
 
 Test rules (every test is code someone reads, runs and fixes):
@@ -32,7 +32,7 @@ Test rules (every test is code someone reads, runs and fixes):
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
 - Corpus: upload `content/northwind/` in Sources as an admin and promote the draft once its checks pass.
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
-- PR previews: none yet (ROADMAP). Staging and the demo are deployed by hand from `docs/runbooks/`.
+- PR previews: none yet (#83). Staging and the demo are deployed by hand from `docs/runbooks/`.
 
 ## 4. Checks by change type, and re-runs
 
