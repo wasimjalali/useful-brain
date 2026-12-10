@@ -45,7 +45,7 @@ describe("PeopleView", () => {
   it("tabs show counts and switch", () => {
     const p = view();
     expect(screen.getByRole("tab", { name: /People\s*148/ })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(screen.getByRole("tab", { name: /Groups\s*9/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Groups\s*9/ }));
     expect(p.onTabChange).toHaveBeenCalledWith("groups");
   });
 

@@ -161,6 +161,18 @@
   --radius-stage: var(--app-radius-stage);
   --shadow-stage: var(--app-shadow-stage);
   --shadow-picked: var(--app-shadow-picked);
+  /* The src/ui wrappers' edges and focus rings. The ring is a 2px gap in the ground behind (--app-ring-gap) and 2px
+     of ink, the same as the base layer's :focus-visible; these mix it with a control's own edge. */
+  --shadow-edge: inset 0 0 0 1px var(--app-edge);
+  --shadow-edge-focus: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)),
+    0 0 0 4px var(--foreground);
+  --shadow-picked-focus: var(--app-shadow-picked), 0 0 0 2px var(--app-ring-gap, var(--card)),
+    0 0 0 4px var(--foreground);
+  --shadow-field-focus: 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)),
+    0 0 0 4px var(--foreground);
+  --shadow-invalid: 0 0 0 1px var(--destructive);
+  --shadow-invalid-focus: 0 0 0 1px var(--destructive), 0 0 0 2px var(--app-ring-gap, var(--card)),
+    0 0 0 4px var(--foreground);
 }
 
 /* App font sizes. A block of their own after ui-base.css, whose --text-*: initial would clear them. */
@@ -323,41 +335,6 @@
   outline: none;
   border-color: var(--foreground);
   box-shadow: var(--focus-halo);
-}
-
-/* Scrollbars, matching Useful Voice's ThinScroller: hidden by default,
-   revealed while scrolling (the ScrollChrome client toggles .is-scrolling)
-   or on hover of the gutter, 5px rounded thumb, no track. The knob is a
-   light gray that reads on white and sunken surfaces; a step darker while
-   hovered or active. */
-.uv-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 220ms var(--ease-out);
-}
-.uv-scroll.is-scrolling,
-.uv-scroll:hover {
-  scrollbar-color: var(--app-scroll-knob) transparent;
-}
-.uv-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.uv-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.uv-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-  transition: background-color 220ms var(--ease-out);
-}
-.uv-scroll.is-scrolling::-webkit-scrollbar-thumb,
-.uv-scroll:hover::-webkit-scrollbar-thumb {
-  background: var(--app-scroll-knob);
-}
-.uv-scroll.is-scrolling::-webkit-scrollbar-thumb:hover,
-.uv-scroll:hover::-webkit-scrollbar-thumb:hover {
-  background: var(--app-scroll-knob-active);
 }
 
 .composer-scroll {
@@ -791,19 +768,7 @@
   }
 }
 
-/* Dialog panel (src/ui/dialog.tsx): 16px radius, edge + lift shadow; ease-out, no spring. The scrim is the
-   base's DialogOverlay. */
-.dialog-panel:focus-visible {
-  box-shadow: var(--elevation-window);
-}
-.dialog-panel {
-  width: 100%;
-  background: var(--card);
-  color: var(--foreground);
-  border-radius: --theme(--radius-2xl);
-  box-shadow: var(--elevation-window);
-  animation: dialog-in 260ms var(--ease-out) both;
-}
+/* The app dialog's entrance (src/ui/dialog.tsx): ease-out, no spring. */
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -888,51 +853,6 @@
   box-shadow: 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
 }
 
-.ub-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex-shrink: 0;
-  white-space: nowrap;
-  border-radius: --theme(--radius-lg);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  transition: background-color var(--app-dur-tone) var(--ease-out),
-    opacity var(--app-dur-tone) var(--ease-out), transform var(--app-dur-tone) var(--ease-out),
-    color var(--app-dur-tone) var(--ease-out);
-}
-.ub-btn[data-size="32"] { height: 32px; padding: 0 12px; }
-.ub-btn[data-size="34"] { height: 34px; padding: 0 14px; }
-.ub-btn[data-size="36"] { height: 36px; padding: 0 14px; }
-.ub-btn[data-icon="true"] { padding-left: 12px; }
-.ub-btn[data-variant="primary"] { background: var(--primary); color: var(--primary-foreground); }
-.ub-btn[data-variant="primary"]:not(:disabled):hover { opacity: 0.86; }
-.ub-btn[data-variant="primary"]:not(:disabled):active { opacity: 0.76; transform: scale(0.98); }
-.ub-btn[data-variant="secondary"] {
-  background: var(--fill);
-  color: var(--foreground);
-  box-shadow: inset 0 0 0 1px var(--app-edge);
-}
-.ub-btn[data-variant="secondary"]:not(:disabled):hover { background: var(--fill-hover); }
-.ub-btn[data-variant="secondary"]:not(:disabled):active { background: var(--fill-hover); transform: scale(0.98); }
-.ub-btn[data-variant="secondary"]:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
-}
-.ub-btn[data-variant="ghost"] { background: transparent; color: var(--foreground); }
-.ub-btn[data-variant="ghost"]:not(:disabled):hover { background: var(--fill); }
-.ub-btn[data-variant="ghost"]:not(:disabled):active { background: var(--fill-hover); transform: scale(0.98); }
-.ub-btn:disabled,
-.ub-btn[data-variant]:disabled {
-  background: var(--fill);
-  color: var(--muted-foreground);
-  box-shadow: none;
-  cursor: not-allowed;
-  opacity: 1;
-  transform: none;
-}
-
 .ub-iconbtn {
   display: inline-grid;
   place-items: center;
@@ -948,27 +868,6 @@
 .ub-iconbtn:not(:disabled):active { background: var(--fill-hover); color: var(--foreground); }
 .ub-iconbtn[aria-pressed="true"] { background: var(--fill); color: var(--foreground); }
 .ub-iconbtn:disabled { color: var(--faint); cursor: not-allowed; }
-
-.ub-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: --theme(--radius-sm);
-  background: var(--fill);
-  color: var(--foreground);
-  font-size: 13px;
-  white-space: nowrap;
-  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out);
-}
-.ub-chip-count { color: var(--muted-foreground); }
-.ub-chip:not(:disabled):not([aria-pressed="true"]):hover { background: var(--fill-hover); }
-/* Muted text is 4.0:1 on fill-hover: the count steps up while the chip is hovered. */
-.ub-chip:not(:disabled):not([aria-pressed="true"]):hover .ub-chip-count { color: var(--foreground-3); }
-.ub-chip[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
-.ub-chip[aria-pressed="true"] .ub-chip-count { color: var(--primary-foreground); font-weight: 400; }
-.ub-chip:disabled { color: var(--muted-foreground); cursor: not-allowed; }
 
 .ub-cite {
   display: inline-flex;
@@ -994,82 +893,6 @@
   color: var(--primary-foreground);
 }
 .ub-cite:focus-visible:not([data-active="true"]):not(:hover) { color: var(--foreground); }
-
-.ub-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: --theme(--radius-lg);
-  background: var(--fill);
-}
-.ub-seg-opt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 12px;
-  border-radius: --theme(--radius-md);
-  color: var(--foreground-3);
-  font-size: 13px;
-  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out);
-}
-.ub-seg-opt:not(:disabled):hover { color: var(--foreground); }
-.ub-seg-opt[data-selected="true"] {
-  background: var(--fill-picked);
-  box-shadow: var(--app-shadow-picked);
-  color: var(--foreground);
-  font-weight: 500;
-}
-.ub-seg-opt[data-selected="true"]:focus-visible {
-  box-shadow: var(--app-shadow-picked), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
-}
-.ub-seg-opt:disabled { color: var(--muted-foreground); cursor: not-allowed; }
-
-.ub-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: var(--app-radius-card);
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--app-edge);
-  transition: background-color var(--app-dur-tone) var(--ease-out), box-shadow var(--app-dur-tone) var(--ease-out);
-}
-.ub-field[data-size="40"] { height: 40px; }
-.ub-field[data-size="44"] { height: 44px; }
-.ub-field[data-size="36"] { height: 36px; }
-.ub-field:focus-within {
-  background: var(--fill-picked);
-  box-shadow: 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
-  outline: 2px solid transparent;
-}
-.ub-field[data-invalid="true"] {
-  background: var(--fill-picked);
-  box-shadow: 0 0 0 1px var(--destructive);
-}
-.ub-field[data-invalid="true"]:focus-within {
-  box-shadow: 0 0 0 1px var(--destructive), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
-}
-.ub-field[data-disabled="true"] {
-  background: var(--fill);
-  box-shadow: none;
-  color: var(--muted-foreground);
-  cursor: not-allowed;
-}
-.ub-field-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  background: transparent;
-  color: var(--foreground);
-  font-size: 13px;
-  outline: none;
-  box-shadow: none;
-}
-.ub-field-input::placeholder { color: var(--muted-foreground); }
-.ub-field-input:disabled { color: var(--muted-foreground); cursor: not-allowed; }
-.ub-field-input:focus-visible { outline: none; box-shadow: none; }
 
 .ub-tr {
   display: grid;
@@ -1106,12 +929,6 @@
   font-weight: 500;
 }
 
-.ub-skel {
-  display: block;
-  border-radius: --theme(--radius-sm);
-  background: var(--fill);
-}
-
 .ub-mark {
   background: var(--app-highlight);
   color: var(--foreground);
@@ -1122,55 +939,24 @@
   transition: background-color var(--app-dur-color) var(--ease-out);
 }
 .ub-mark[data-active="true"] { background: var(--app-highlight-strong); }
-
-.ub-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: --theme(--radius-sm);
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--app-edge);
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
 }
 
-.ub-alert {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 8px 8px 14px;
-  border-radius: var(--app-radius-card);
-  background: var(--destructive-tint);
-  color: var(--foreground);
-  font-size: 13px;
-  line-height: 20px;
+/* ScrollPane (src/ui/scroll-pane.tsx), unlayered so it wins over the base scroll area's utilities. Radix's content
+   wrapper stays a plain block, as in a plain scroller. The scrollbar is a 5px knob with no track, lighter than faint
+   so it reads as chrome, a step darker while hovered. Radix shows it while scrolling or hovered. */
+.app-scroll-pane > [data-slot="scroll-area-viewport"] > div {
+  display: block !important;
 }
-
-.ub-alert .ub-btn { background: var(--fill-picked); box-shadow: var(--app-shadow-picked); }
-.ub-alert .ub-btn:not(:disabled):hover { background: var(--fill-picked); opacity: 0.86; }
-.ub-alert .ub-btn:focus-visible {
-  box-shadow: var(--app-shadow-picked), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
+.app-scroll-pane > [data-slot="scroll-area-scrollbar"] {
+  width: 5px;
+  padding: 0;
+  border: 0;
 }
-
-.ub-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: --theme(--radius-sm);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
+.app-scroll-pane > [data-slot="scroll-area-scrollbar"] > [data-slot="scroll-area-thumb"] {
+  background: var(--app-scroll-knob);
 }
-.ub-pill[data-tone="active"] { background: var(--app-success-tint); color: var(--app-success); }
-.ub-pill[data-tone="draft"] { background: var(--fill); color: var(--foreground-3); }
-.ub-pill[data-tone="failed"] { background: var(--destructive-tint); color: var(--destructive); }
+.app-scroll-pane > [data-slot="scroll-area-scrollbar"] > [data-slot="scroll-area-thumb"]:hover {
+  background: var(--app-scroll-knob-active);
 }
 
 /* Legacy focusables keep an outline ring: their component-layer shadows would

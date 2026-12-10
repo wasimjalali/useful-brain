@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export type SegmentedOption = {
   value: string;
@@ -10,6 +13,27 @@ export type SegmentedOption = {
   disabled?: boolean;
 };
 
+// The segmented look on both base parts: a soft track, the picked option a raised, lighter step. Each option keeps a
+// 28px floor and normal weight until picked. The picked focus ring sits outside the raise.
+const TRACK = "gap-0.5 bg-fill p-0.75";
+const OPTION =
+  "min-h-7 min-w-0 gap-1.5 px-3 py-0 text-sm font-normal text-foreground-3 hover:text-foreground disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
+
+function OptionContent({ option }: { option: SegmentedOption }) {
+  return (
+    <>
+      {option.icon}
+      {option.label}
+      {option.count === undefined ? null : <span className="text-muted-foreground">{option.count}</span>}
+    </>
+  );
+}
+
+/**
+ * One choice from a few. `radiogroup` mode is the base ToggleGroup (single): arrows move focus, Space or Enter picks,
+ * and a click on the picked option keeps it. `tablist` mode is the base Tabs: arrows move and pick. Callers render
+ * their own panel, so the tabs don't point at one.
+ */
 export function Segmented({
   label,
   mode = "radiogroup",
@@ -23,74 +47,46 @@ export function Segmented({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const optionRole = mode === "tablist" ? "tab" : "radio";
-
-  const enabled = options.filter((o) => !o.disabled);
-  const stopValue = enabled.find((o) => o.value === value)?.value ?? enabled[0]?.value;
-
-  function onKeyDown(event: KeyboardEvent, index: number) {
-    if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      const target =
-        event.key === "Home"
-          ? options.findIndex((o) => !o.disabled)
-          : options.map((o) => !o.disabled).lastIndexOf(true);
-      if (target >= 0) {
-        onChange(options[target].value);
-        refs.current[target]?.focus();
-      }
-      return;
-    }
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (step === 0) {
-      return;
-    }
-    event.preventDefault();
-    for (let i = 1; i <= options.length; i += 1) {
-      const next = (index + step * i + options.length * i) % options.length;
-      if (!options[next].disabled) {
-        onChange(options[next].value);
-        refs.current[next]?.focus();
-        return;
-      }
-    }
+  if (mode === "tablist") {
+    return (
+      <Tabs className="inline-flex gap-0" onValueChange={onChange} value={value}>
+        <TabsList aria-label={label} className={`${TRACK} group-data-horizontal/tabs:h-auto`}>
+          {options.map((option) => (
+            <TabsTrigger
+              aria-controls={undefined}
+              className={`${OPTION} h-auto flex-none border-0 data-active:font-medium group-data-[variant=default]/tabs-list:data-active:shadow-picked group-data-[variant=default]/tabs-list:data-active:focus-visible:shadow-picked-focus`}
+              disabled={option.disabled}
+              key={option.value}
+              value={option.value}
+            >
+              <OptionContent option={option} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+    );
   }
-
   return (
-    <div aria-label={label} className="ub-seg" role={mode}>
-      {options.map((option, index) => {
-        const selected = option.value === value;
-        return (
-          <button
-            aria-checked={mode === "radiogroup" ? selected : undefined}
-            aria-selected={mode === "tablist" ? selected : undefined}
-            className="ub-seg-opt ub-ring"
-            data-selected={selected ? "true" : undefined}
-            disabled={option.disabled}
-            key={option.value}
-            onClick={() => onChange(option.value)}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            ref={(node) => {
-              refs.current[index] = node;
-            }}
-            role={optionRole}
-            tabIndex={option.value === stopValue ? 0 : -1}
-            type="button"
-          >
-            {option.icon}
-            {option.label}
-            {option.count === undefined ? null : (
-              <span className="text-muted-foreground">{option.count}</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleGroup
+      aria-label={label}
+      className={`${TRACK} inline-flex max-w-none overflow-visible`}
+      onValueChange={(next) => {
+        // The base group clears its value when the picked option is clicked again; a radio choice never empties.
+        if (next) onChange(next);
+      }}
+      type="single"
+      value={value}
+    >
+      {options.map((option) => (
+        <ToggleGroupItem
+          className={`${OPTION} data-[state=on]:font-medium data-[state=on]:shadow-picked data-[state=on]:focus-visible:shadow-picked-focus`}
+          disabled={option.disabled}
+          key={option.value}
+          value={option.value}
+        >
+          <OptionContent option={option} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }

@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 
+import { ScrollPane } from "@/ui/scroll-pane";
+
 /** Scrolling body for pages that live inside the stage. */
 export function PageBody({ children }: { children: ReactNode }) {
   return (
-    <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+    <ScrollPane className="flex-1">
       <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">{children}</div>
-    </div>
+    </ScrollPane>
   );
 }

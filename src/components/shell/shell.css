@@ -69,16 +69,17 @@ nav.ub-rail-group {
   font-weight: 500;
   color: var(--muted-foreground);
 }
+/* The chat list is a ScrollPane (src/ui/scroll-pane.tsx): its content wrapper is the column. */
 .ub-rail-chats {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   margin-top: 18px;
 }
-.ub-rail-chats > .ub-rail-section {
+.ub-rail-chats.app-scroll-pane > [data-slot="scroll-area-viewport"] > div {
+  display: flex !important;
+  flex-direction: column;
+  gap: 16px;
+}
+.ub-rail-chats [data-slot="scroll-area-viewport"] > div > .ub-rail-section {
   margin-top: 0;
 }
 .ub-rail-empty {
@@ -154,7 +155,7 @@ nav.ub-rail-group {
   right: 2px;
   display: none;
 }
-.ub-chat-delete .ub-iconbtn {
+.ub-chat-delete [data-slot="button"] {
   width: 28px;
   height: 28px;
   margin-top: 2px;
@@ -276,13 +277,13 @@ nav.ub-rail-group {
   font-size: 15px;
   font-weight: 500;
 }
-.ub-header .ub-iconbtn {
+.ub-header :is(.ub-iconbtn, [data-slot="button"]) {
   width: 44px;
   height: 44px;
   color: var(--foreground);
   text-decoration: none;
 }
-.ub-rail-close .ub-iconbtn {
+.ub-rail-close [data-slot="button"] {
   width: 44px;
   height: 44px;
 }

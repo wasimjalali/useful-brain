@@ -131,10 +131,10 @@ describe("EvidencePanel", () => {
   it("switches between Cited and Retrieved", () => {
     render(<Harness />);
     expect(screen.queryByText("Employee Handbook")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
     expect(screen.getByText("Employee Handbook")).toBeInTheDocument();
     expect(within(screen.getByRole("tabpanel")).getAllByText("Cited")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("tab", { name: /Cited/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Cited/ }));
     expect(screen.queryByText("Employee Handbook")).not.toBeInTheDocument();
   });
 
@@ -142,7 +142,7 @@ describe("EvidencePanel", () => {
     render(<Harness />);
     expect(screen.queryByText("nw_hr_parental_leave:c02")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retrieval details" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
     expect(screen.queryByText(/Rerank score · floor/)).not.toBeInTheDocument();
     expect(screen.queryByText("0.991")).not.toBeInTheDocument();
   });
@@ -238,7 +238,7 @@ describe("EvidencePanel", () => {
 
   it("shows the retrieved footer to admins", () => {
     render(<Harness isAdmin />);
-    fireEvent.click(screen.getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
     expect(screen.getByText("0.991")).toBeInTheDocument();
     expect(screen.getByText(/Rerank score · floor 0.05/)).toBeInTheDocument();
   });

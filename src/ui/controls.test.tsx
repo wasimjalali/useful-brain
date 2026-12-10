@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -43,13 +43,25 @@ describe("Segmented", () => {
     expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("selects on click and moves with arrow keys", () => {
+  it("picks on click and keeps the choice when the picked option is clicked again", () => {
     const onChange = vi.fn();
     render(<Radios onChange={onChange} />);
     fireEvent.click(screen.getByRole("radio", { name: "Retrieved" }));
     expect(onChange).toHaveBeenLastCalledWith("retrieved");
-    fireEvent.keyDown(screen.getByRole("radio", { name: "Retrieved" }), { key: "ArrowLeft" });
-    expect(onChange).toHaveBeenLastCalledWith("cited");
+    expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Retrieved" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("arrow keys move focus between options without picking", async () => {
+    const onChange = vi.fn();
+    render(<Radios onChange={onChange} />);
+    const cited = screen.getByRole("radio", { name: "Cited" });
+    cited.focus();
+    fireEvent.keyDown(cited, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveFocus());
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("tablist mode uses tab roles with aria-selected", () => {
@@ -59,52 +71,52 @@ describe("Segmented", () => {
     expect(screen.getByRole("tab", { name: "Cited" })).toHaveAttribute("aria-selected", "false");
   });
 
-  it("only the selected option is in the tab order", () => {
-    render(<Radios />);
-    expect(screen.getByRole("radio", { name: "Cited" })).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveAttribute("tabindex", "-1");
+  it("tablist mode picks with the pointer and with arrow keys", async () => {
+    function Tabs() {
+      const [value, setValue] = useState("cited");
+      return <Segmented label="Evidence" mode="tablist" onChange={setValue} options={options} value={value} />;
+    }
+    render(<Tabs />);
+    const cited = screen.getByRole("tab", { name: "Cited" });
+    const retrieved = screen.getByRole("tab", { name: "Retrieved" });
+    fireEvent.mouseDown(retrieved);
+    expect(retrieved).toHaveAttribute("aria-selected", "true");
+    retrieved.focus();
+    fireEvent.keyDown(retrieved, { key: "ArrowLeft" });
+    await waitFor(() => expect(cited).toHaveFocus());
+    expect(cited).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("tabs don't point at a panel the caller doesn't render", () => {
+    render(<Segmented label="Evidence" mode="tablist" onChange={() => {}} options={options} value="cited" />);
+    for (const tab of screen.getAllByRole("tab")) expect(tab).not.toHaveAttribute("aria-controls");
   });
 });
 
 describe("Segmented extras", () => {
-  it("keeps one tab stop when the value matches nothing and skips a disabled first option", () => {
-    render(
-      <Segmented
-        label="x"
-        onChange={() => {}}
-        options={[
-          { value: "a", label: "A", disabled: true },
-          { value: "b", label: "B" },
-          { value: "c", label: "C" },
-        ]}
-        value="none"
-      />,
-    );
-    const stops = screen.getAllByRole("radio").filter((r) => r.tabIndex === 0);
-    expect(stops).toHaveLength(1);
-    expect(stops[0]).toHaveTextContent("B");
+  const withDisabled = [
+    { value: "a", label: "A", disabled: true },
+    { value: "b", label: "B" },
+    { value: "c", label: "C" },
+    { value: "d", label: "D", disabled: true },
+  ];
+
+  it("arrow keys skip disabled options and wrap", async () => {
+    render(<Segmented label="x" onChange={() => {}} options={withDisabled} value="b" />);
+    const b = screen.getByRole("radio", { name: "B" });
+    b.focus();
+    fireEvent.keyDown(b, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("radio", { name: "C" })).toHaveFocus());
+    fireEvent.keyDown(screen.getByRole("radio", { name: "C" }), { key: "ArrowRight" });
+    await waitFor(() => expect(b).toHaveFocus());
   });
 
-  it("Home and End jump to the first and last enabled option", () => {
+  it("a disabled option can't be picked", () => {
     const onChange = vi.fn();
-    render(
-      <Segmented
-        label="x"
-        onChange={onChange}
-        options={[
-          { value: "a", label: "A", disabled: true },
-          { value: "b", label: "B" },
-          { value: "c", label: "C" },
-          { value: "d", label: "D", disabled: true },
-        ]}
-        value="b"
-      />,
-    );
-    const b = screen.getByRole("radio", { name: "B" });
-    fireEvent.keyDown(b, { key: "End" });
-    expect(onChange).toHaveBeenLastCalledWith("c");
-    fireEvent.keyDown(b, { key: "Home" });
-    expect(onChange).toHaveBeenLastCalledWith("b");
+    render(<Segmented label="x" onChange={onChange} options={withDisabled} value="b" />);
+    expect(screen.getByRole("radio", { name: "A" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "A" }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

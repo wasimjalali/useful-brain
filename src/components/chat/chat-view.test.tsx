@@ -495,7 +495,7 @@ describe("evidence panel", () => {
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveTextContent("3");
     expect(window.location.search).toBe("?evidence=cited");
 
-    fireEvent.click(within(panel()).getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     expect(window.location.search).toBe("?evidence=retrieved");
     expect(panel()).toHaveTextContent("Travel Policy");
 
@@ -876,7 +876,7 @@ describe("review fixes", () => {
   it("keeps the tab when a click lands in the turn the open panel already shows", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
     fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
-    fireEvent.click(within(panel()).getByRole("tab", { name: /Retrieved/ }));
+    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     fireEvent.click(screen.getByRole("button", { name: "Good" }));
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveAttribute("aria-selected", "true");
   });
