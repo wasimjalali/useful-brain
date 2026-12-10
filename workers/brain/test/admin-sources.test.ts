@@ -688,6 +688,41 @@ describe("GET /admin/sources", () => {
     expect(view.documents.filter((document) => document.status === "active")).toHaveLength(CORPUS_DOCUMENT_IDS.length);
   });
 
+  it("names the repository of a synced document, active or in the draft, and not an upload's source", async () => {
+    await env.CORPUS_DB.prepare(
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-view', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+    ).run();
+    const activeSynced = CORPUS_DOCUMENT_IDS.find((id) => id !== "doc-private-maya")!;
+    const original = await env.CORPUS_DB.prepare("SELECT source_id FROM documents WHERE id = ?")
+      .bind(activeSynced)
+      .first<{ source_id: string }>();
+    await env.CORPUS_DB.prepare("UPDATE documents SET source_id = 'src-gh-view' WHERE id = ?").bind(activeSynced).run();
+    try {
+      await createBatch({ files: [{ name: "Leave Policy.md", size: 10 }] });
+      const draft = await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>();
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(
+          `INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, created_at, source_id)
+           VALUES ('cs-view-batch', ?, 'member-jordan', 'public', 'cs-view-batch', 1, 'src-gh-view')`,
+        ).bind(draft!.generation_id),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO upload_files (id, batch_id, file_name, byte_size, document_id, stage, created_at, updated_at, source_path)
+           VALUES ('sf-view', 'cs-view-batch', 'docs/deploys.md', 10, 'gh-view', 'parsing', 1, 1, 'docs/deploys.md')`,
+        ),
+      ]);
+      const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      const byId = new Map(view.documents.map((document) => [document.id, document]));
+      expect(byId.get("gh-view")).toMatchObject({ fileName: "docs/deploys.md", source: "northwind-synthetic/handbook", status: "draft" });
+      expect(byId.get(activeSynced)).toMatchObject({ source: "northwind-synthetic/handbook", status: "active" });
+      const uploaded = view.documents.find((document) => document.title === "Leave Policy.md");
+      expect(uploaded).toBeDefined();
+      expect(uploaded).not.toHaveProperty("source");
+      expect(view.documents.filter((document) => document.source)).toHaveLength(2);
+    } finally {
+      await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = ?").bind(original!.source_id, activeSynced).run();
+    }
+  });
+
   it("derives the draft state from the generation and its checks", async () => {
     await createBatch();
     const draft = await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>();

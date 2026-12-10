@@ -73,6 +73,7 @@ describe("admin gate", () => {
     "/admin/connectors/github/edit",
     "/admin/connectors/github/token",
     "/admin/connectors/github/disconnect",
+    "/admin/connectors/github/sync",
   ]) {
     it(`POST ${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path, undefined, sessionEnv, "POST")).status).toBe(401);

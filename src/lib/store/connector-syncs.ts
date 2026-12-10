@@ -380,3 +380,82 @@ export async function markSyncPublished(db: SqlExecutor, syncId: string, now = D
     .bind(now, syncId)
     .run();
 }
+
+/** How long a sync may take from the moment Brain accepts it, rate-limit waits included. */
+export const SYNC_DEADLINE_MS = 2 * 60 * 60 * 1000;
+
+export type SyncRequestResult =
+  /** A new queued row, or the row this idempotency key already made. `publish` is false once its job reached the queue or it can't run any more. */
+  | { outcome: "accepted"; syncId: string; publish: boolean }
+  | { outcome: "draft_busy" | "sync_running" | "needs_token" | "not_connected" };
+
+type ReplayRow = { id: string; status: SyncStatus; job_enqueued_at: number | null; deadline_at: number };
+
+async function replay(db: SqlExecutor, idempotencyKey: string, now: number): Promise<SyncRequestResult | null> {
+  const row = await db
+    .prepare(`SELECT id, status, job_enqueued_at, deadline_at FROM connector_syncs WHERE idempotency_key = ?`)
+    .bind(idempotencyKey)
+    .first<ReplayRow>();
+  if (!row) {
+    return null;
+  }
+  const publish = row.status === "queued" && row.job_enqueued_at === null && row.deadline_at > now;
+  return { outcome: "accepted", syncId: row.id, publish };
+}
+
+/**
+ * Brain's sync request (plan §3 step 1). A replay of the same idempotency key
+ * returns the row it made. Otherwise one INSERT ... SELECT copies the
+ * connector's repository, branch, prefix and readers onto a `queued` row, and
+ * only while the connector is connected with a token and no draft is open.
+ * The partial unique index allows one queued or running sync per connector.
+ * The workflow checks all of this again, so this is the friendly refusal,
+ * not the guard.
+ */
+export async function requestConnectorSync(
+  db: SqlExecutor,
+  input: { connectorId: string; idempotencyKey: string; requestedBy: string; now?: number },
+): Promise<SyncRequestResult> {
+  const now = input.now ?? Date.now();
+  const replayed = await replay(db, input.idempotencyKey, now);
+  if (replayed) {
+    return replayed;
+  }
+  const id = `cs-${crypto.randomUUID()}`;
+  let inserted: boolean;
+  try {
+    const result = await db
+      .prepare(
+        `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix,
+           access_scope, allowed_roles, allowed_departments, requested_by, deadline_at, created_at, updated_at)
+         SELECT ?, c.id, ?, 'queued', c.owner, c.repo, c.branch, c.path_prefix, c.access_scope, c.allowed_roles,
+           c.allowed_departments, ?, ?, ?, ?
+         FROM connectors c
+         WHERE c.id = ? AND c.status = 'connected' AND c.token_ciphertext IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.closed_at IS NULL)`,
+      )
+      .bind(id, input.idempotencyKey, input.requestedBy, now + SYNC_DEADLINE_MS, now, now, input.connectorId)
+      .run();
+    inserted = (result.meta?.changes ?? 0) > 0;
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes("UNIQUE"))) {
+      throw error;
+    }
+    // Either a concurrent replay of this key won, or another sync is live.
+    return (await replay(db, input.idempotencyKey, now)) ?? { outcome: "sync_running" };
+  }
+  if (inserted) {
+    return { outcome: "accepted", syncId: id, publish: true };
+  }
+  const connector = await db
+    .prepare(`SELECT status, token_ciphertext IS NOT NULL AS has_token FROM connectors WHERE id = ?`)
+    .bind(input.connectorId)
+    .first<{ status: string; has_token: number }>();
+  if (connector?.status === "needs_token") {
+    return { outcome: "needs_token" };
+  }
+  if (connector?.status !== "connected" || !connector.has_token) {
+    return { outcome: "not_connected" };
+  }
+  return { outcome: "draft_busy" };
+}

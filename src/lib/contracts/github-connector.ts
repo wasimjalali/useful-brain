@@ -29,6 +29,8 @@ export type GithubTargetInput = {
 export type GithubConnectInput = GithubTargetInput & { token: string; revision: number | null };
 export type GithubEditInput = GithubTargetInput & { revision: number };
 export type GithubTokenInput = { token: string; revision: number };
+/** One key per Sync now click, so a retried request returns the same sync. */
+export type GithubSyncInput = { idempotencyKey: string };
 
 /**
  * Every message the GitHub routes send. Brain answers only with these, and the
@@ -49,4 +51,8 @@ export const GITHUB_COPY = {
   alreadyConnected: "GitHub is already connected. Edit it or replace the token.",
   syncRunning: "Wait for the running sync to finish.",
   keyUnavailable: "The connector key isn't set up. The operator needs to add it.",
+  syncKey: "Reload the connector and try again.",
+  draftBusy: "Promote or discard the current draft first.",
+  syncNeedsToken: "GitHub rejected the token. Replace it to sync again.",
+  notConnected: "Connect GitHub to sync.",
 } as const;

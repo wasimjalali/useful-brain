@@ -136,6 +136,19 @@ describe("mapSources", () => {
     const view = mapSources(response({ draft: draft({ state: "checks_paused" }) }));
     expect(view.draft).toMatchObject({ state: "paused", summary: "Checks are paused for today. They resume tomorrow." });
   });
+
+  it("names the repository a synced document came from, and finds it by that name", () => {
+    const rows = mapSources(
+      response({
+        documents: [
+          doc({ id: "gh", title: "Deploys", fileName: "docs/deploys.md", source: "northwind-synthetic/handbook" }),
+          doc({ id: "up", title: "Leave Policy", fileName: "leave-policy.md" }),
+        ],
+      }),
+    ).rows;
+    expect(rows.map((row) => row.fileName)).toEqual(["northwind-synthetic/handbook · docs/deploys.md", "leave-policy.md"]);
+    expect(filterRows(rows, "all", "handbook").map((row) => row.id)).toEqual(["gh"]);
+  });
 });
 
 describe("filterRows", () => {

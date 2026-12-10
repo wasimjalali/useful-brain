@@ -198,26 +198,35 @@ export async function updateConnectorTarget(
 ): Promise<CasResult> {
   const now = input.now ?? Date.now();
   const { target } = input;
-  const result = await db
-    .prepare(
-      `UPDATE connectors SET owner = ?, repo = ?, branch = ?, path_prefix = ?, access_scope = ?,
-         allowed_roles = ?, allowed_departments = ?, revision = revision + 1, updated_by = ?, updated_at = ?
-       WHERE id = ? AND revision = ? AND ${NO_LIVE_SYNC}`,
-    )
-    .bind(
-      target.owner,
-      target.repo,
-      target.branch,
-      target.pathPrefix,
-      target.acl.accessScope,
-      JSON.stringify(target.acl.allowedRoles),
-      JSON.stringify(target.acl.allowedDepartments),
-      input.updatedBy,
-      now,
-      input.id,
-      input.expectedRevision,
-    )
-    .run();
+  const [result] = await db.batch([
+    db
+      .prepare(
+        `UPDATE connectors SET owner = ?, repo = ?, branch = ?, path_prefix = ?, access_scope = ?,
+           allowed_roles = ?, allowed_departments = ?, revision = revision + 1, updated_by = ?, updated_at = ?
+         WHERE id = ? AND revision = ? AND ${NO_LIVE_SYNC}`,
+      )
+      .bind(
+        target.owner,
+        target.repo,
+        target.branch,
+        target.pathPrefix,
+        target.acl.accessScope,
+        JSON.stringify(target.acl.allowedRoles),
+        JSON.stringify(target.acl.allowedDepartments),
+        input.updatedBy,
+        now,
+        input.id,
+        input.expectedRevision,
+      ),
+    // The Sources view names the source after the repository, so it follows
+    // whatever the connector row holds after the statement above.
+    db
+      .prepare(
+        `UPDATE sources SET display_name = (SELECT owner || '/' || repo FROM connectors WHERE id = ?)
+         WHERE id = (SELECT source_id FROM connectors WHERE id = ?)`,
+      )
+      .bind(input.id, input.id),
+  ]);
   const current = await requireConnector(db, input.id);
   if (changed(result)) {
     return { outcome: "updated", current };

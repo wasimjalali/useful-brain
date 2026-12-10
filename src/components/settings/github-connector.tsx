@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   connectGithubAction,
@@ -8,6 +8,7 @@ import {
   editGithubAction,
   loadGithubConnectorAction,
   replaceGithubTokenAction,
+  syncGithubAction,
 } from "@/app/settings-actions";
 import { CheckIcon, ArrowLeftIcon } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
@@ -52,6 +53,7 @@ const SYNC_STATUS: Record<string, string> = {
 };
 
 const STALE = "Someone changed this connector first. Check it and try again.";
+const SYNC_STARTED = "Sync started. Changed files show up in Sources as a draft to review.";
 
 /** What the Connectors list shows for this connector. */
 export function connectorStatus(connector: GithubConnectorStatus | null): SettingsConnector["status"] {
@@ -71,9 +73,13 @@ function lastSyncLabel(sync: GithubConnectorStatus["lastSync"]): string {
   return sync.finishedAt ? `${status}, ${new Date(sync.finishedAt).toLocaleString()}` : status;
 }
 
+function syncing(connector: GithubConnectorStatus): boolean {
+  return connector.lastSync?.status === "queued" || connector.lastSync?.status === "running";
+}
+
 /**
- * Settings, Connectors, GitHub: the status of the one GitHub repository and
- * the forms to connect, edit, replace the token and disconnect. The token
+ * Settings, Connectors, GitHub: the status of the one GitHub repository,
+ * Sync now and the forms to connect, edit, replace the token and disconnect. The token
  * field is never prefilled and the status never shows the token.
  */
 export function GithubConnector({
@@ -89,6 +95,8 @@ export function GithubConnector({
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Kept until a sync is accepted, so a retry after a lost answer replays the same request.
+  const syncKey = useRef<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -123,6 +131,15 @@ export function GithubConnector({
       setNotice(STALE);
     }
     return true;
+  }
+
+  async function syncNow() {
+    syncKey.current ??= crypto.randomUUID();
+    const idempotencyKey = syncKey.current;
+    if (await run(() => syncGithubAction({ idempotencyKey }))) {
+      syncKey.current = null;
+      setNotice(SYNC_STARTED);
+    }
   }
 
   async function disconnect() {
@@ -170,6 +187,11 @@ export function GithubConnector({
               </Button>
             ) : (
               <>
+                {connector.status === "connected" ? (
+                  <Button disabled={busy || syncing(connector)} onClick={() => void syncNow()} variant="primary">
+                    {syncing(connector) ? "Syncing" : "Sync now"}
+                  </Button>
+                ) : null}
                 <Button onClick={() => setMode("edit")}>Edit</Button>
                 <Button onClick={() => setMode("token")}>Replace token</Button>
                 <Button onClick={() => setConfirming(true)} variant="ghost">
