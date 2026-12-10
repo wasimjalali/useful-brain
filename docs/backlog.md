@@ -18,5 +18,4 @@ The one list of open work that isn't a roadmap theme: deferred review findings, 
 - Settings shows a disabled Connect button for connectable connectors that nothing wires up (`src/components/settings/settings-dialog/settings-dialog.tsx`). Hide it until a connector is wired. From the 2026-10-08 redesign handoff.
 - Wasim, if not done yet: create the Vectorize read token, set the two Ingestion secrets and apply corpus migration 0006 on staging so draft reconciliation lists the full index (`docs/runbooks/operations.md`, redesign decision D20).
 - Wasim: delete the archived Burooj GitHub repo (blocked on the `delete_repo` token scope). From `docs/history/burooj-migration-ledger.md`.
-- `src/components/icons.tsx` line 1 names the old handoff path; it now lives under `docs/history/design/handoff-2026-10-08/`. From the foundation PR (src/ was out of scope).
 - `docs/useful-brain-master-plan.md` §13 still says the orchestrator works from the execution tracker, which is now history. Update it in a rules PR with a decision record.
