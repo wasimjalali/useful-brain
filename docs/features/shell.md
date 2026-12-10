@@ -33,6 +33,8 @@ Shell: legacy URLs
 
 Shell: design check
   Path:     /design-check (internal)
-  Expected: a gallery of the UI primitives in every state, for visual checks. The src/ui primitives are thin
-            wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge, Alert, Dialog, ScrollArea).
+  Expected: a gallery of the UI primitives in every state, for visual checks, including StatusLabel, a Segmented
+            with a disabled option, an alert without an action, a still Settings panel and an Activity trace. The
+            src/ui primitives are thin wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge,
+            Alert, Dialog, ScrollArea, Empty). EmptyState (src/ui/empty-state.tsx) is the one empty-state look.
   Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx
