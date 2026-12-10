@@ -3,8 +3,8 @@
 #   push to main              -> staging  (GitHub Environment `staging`)
 #   manual run from main      -> demo     (GitHub Environment `demo`, required reviewer)
 #
-# OFF until the repository variable DEPLOY_ENABLED is 'true'. The gate is the first job and names no
-# environment. It only sets `target` when deploys are on, and `deploy`, the one job that names an environment,
+# OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
+# 'true'. The gate is the first job and names no environment. It only sets `target` when deploys are on, and `deploy`, the one job that names an environment,
 # runs only when `target` is set and takes its environment name from it. While the gate is off, `deploy` is
 # skipped and never gets an environment name, so GitHub can't create an unprotected Environment or reach a
 # secret. Push runs on main still call CI, which replaces ci.yml's old push trigger.
@@ -40,6 +40,7 @@ jobs:
       - id: gate
         env:
           ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          PREVIEW_ENABLED: ${{ vars.PREVIEW_DEPLOY_ENABLED }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
         run: |
@@ -50,7 +51,10 @@ jobs:
             push:refs/heads/fleet/*) target=preview ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
-          if [ "$ENABLED" = "true" ]; then
+          # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
+          if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
+            echo "::notice::Preview deploys are off: the repository variable PREVIEW_DEPLOY_ENABLED isn't 'true' (create the preview resources first, docs/runbooks/preview.md)."
+          elif [ "$ENABLED" = "true" ]; then
             echo "target=$target" >> "$GITHUB_OUTPUT"
             echo "ci=true" >> "$GITHUB_OUTPUT"
             echo "Deploying to $target."

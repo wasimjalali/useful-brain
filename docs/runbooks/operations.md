@@ -7,15 +7,16 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 ## Operator identity
 
 - Local: `IDENTITY_MODE=loopback` on `127.0.0.1` with `LOOPBACK_RUNTIME=true`. A signed-in session cookie, if present, wins over the loopback operator.
-- Staging `workers.dev`: `IDENTITY_MODE=session`. Never enable loopback on a public URL.
+- Staging: `IDENTITY_MODE=session` behind Cloudflare Access (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
 - Signup is gated by `SIGNUP_CODE` (a Brain secret the deploy sets from the Environment's `SIGNUP_CODE`). Requests must carry the matching `signupCode`; when the secret is unset, signup is closed entirely. The code lives in the password manager, not in the repo.
-- Reserved debug account: `uismoke1@example.com` in staging operations D1. Its password is in Wasim's password manager (entry: "Useful Brain staging debug"). Used for verifying auth changes; never delete this row when cleaning test accounts.
+- Admin on staging: sign up with the signup code, then grant the role once with `wrangler d1 execute useful-brain-operations-staging --remote --env staging -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`. After that, admins invite everyone else from People.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## Staging surfaces
 
-- Web: the `useful-brain-staging` Worker's `workers.dev` URL. Find it in the Cloudflare dashboard under Workers & Pages, the Worker, Settings, Domains & Routes.
+- Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
+- Cloudflare Access: the self-hosted application `useful-brain-staging` on that host allows only the emails in its policy (one-time PIN login). A second application, `useful-brain-staging-health`, bypasses Access for `/api/health` alone, so the deploy's health check reaches it. Access is the outer gate; the app's own session sign-in still runs behind it.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
 - Corpus D1: `useful-brain-corpus-staging`
