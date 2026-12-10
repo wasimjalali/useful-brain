@@ -1,36 +1,82 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
+
+// The chip look on the base Toggle and ToggleGroupItem: a soft chip that turns ink while pressed. The count steps up a
+// shade on hover so it keeps its contrast on the darker fill.
+const CHIP = [
+  "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm bg-fill px-2.5 py-0 text-sm font-normal text-foreground hover:text-foreground",
+  "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
+  "enabled:data-[state=off]:hover:bg-fill-hover",
+  "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-none",
+  "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100",
+].join(" ");
+
+function Count({ count }: { count?: number }) {
+  return count === undefined ? null : (
+    <span className="text-muted-foreground group-enabled/chip:group-data-[state=off]/chip:group-hover/chip:text-foreground-3 group-data-[state=on]/chip:font-normal group-data-[state=on]/chip:text-primary-foreground">
+      {count}
+    </span>
+  );
+}
 
 type FilterChipProps = Omit<ComponentProps<"button">, "className"> & {
   pressed?: boolean;
   count?: number;
 };
 
-/**
- * A filter on the base Toggle: a soft chip that turns ink while pressed. The caller owns the state through `pressed`
- * and `onClick`. The count steps up a shade on hover so it keeps its contrast on the darker fill.
- */
+/** One chip on the base Toggle, for a pick of many. The caller owns the state through `pressed` and `onClick`. */
 export function FilterChip({ pressed = false, count, type = "button", children, ...props }: FilterChipProps) {
   return (
-    <Toggle
-      className={[
-        "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm bg-fill px-2.5 text-sm font-normal text-foreground hover:text-foreground",
-        "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
-        "enabled:data-[state=off]:hover:bg-fill-hover",
-        "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-none",
-        "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100",
-      ].join(" ")}
-      pressed={pressed}
-      type={type}
-      {...props}
-    >
+    <Toggle className={CHIP} pressed={pressed} type={type} {...props}>
       {children}
-      {count === undefined ? null : (
-        <span className="text-muted-foreground group-enabled/chip:group-data-[state=off]/chip:group-hover/chip:text-foreground-3 group-data-[state=on]/chip:font-normal group-data-[state=on]/chip:text-primary-foreground">
-          {count}
-        </span>
-      )}
+      <Count count={count} />
     </Toggle>
+  );
+}
+
+export type FilterChipOption<T extends string = string> = { value: T; label: ReactNode; count?: number };
+
+/**
+ * One filter from a row of chips, on the base ToggleGroup (single): arrows move focus, Space, Enter or a click picks,
+ * and a click on the picked chip keeps it. `gap` is the space between chips in spacing steps.
+ */
+export function FilterChips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  gap = 1.5,
+  className,
+}: {
+  label: string;
+  options: FilterChipOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  gap?: number;
+  className?: string;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={label}
+      className={cn("max-w-none flex-wrap overflow-visible rounded-none bg-transparent p-0", className)}
+      onValueChange={(next) => {
+        // The base group clears its value when the picked chip is clicked again; a filter never empties.
+        const picked = options.find((option) => option.value === next);
+        if (picked) onChange(picked.value);
+      }}
+      spacing={gap}
+      type="single"
+      value={value}
+    >
+      {options.map((option) => (
+        <ToggleGroupItem className={CHIP} key={option.value} value={option.value}>
+          {option.label}
+          <Count count={option.count} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }

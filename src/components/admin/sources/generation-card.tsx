@@ -1,6 +1,7 @@
 import { CircleCheckIcon, CircleXIcon, ClockIcon, LoaderCircleIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { shortGenerationId } from "@/lib/labels";
+import { Meter } from "@/ui/meter";
 import { StatusDot } from "@/ui/status";
 import type { ActiveGenerationView, DraftGenerationView } from "@/lib/contracts/admin-manage-view";
 import { Tip } from "@/ui/tip";
@@ -17,16 +18,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 function Progress({ percent }: { percent: number }) {
   return (
     <>
-      <span
-        aria-label="Embedding progress"
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={percent}
-        className="h-1 w-40 shrink-0 overflow-hidden rounded-full bg-fill"
-        role="progressbar"
-      >
-        <span className="block h-full rounded-full bg-foreground" style={{ width: `${percent}%` }} />
-      </span>
+      <Meter className="w-40 shrink-0" label="Embedding progress" percent={percent} />
       <span className="w-9 text-right text-xs leading-4 text-muted-foreground">{percent}%</span>
     </>
   );

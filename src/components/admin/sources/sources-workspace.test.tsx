@@ -86,7 +86,7 @@ describe("SourcesWorkspace rendering", () => {
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
     expect(screen.getByText("2 documents · readers only see the active generation")).toBeInTheDocument();
     expect(screen.getByText("Leave Policy")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Active\s*2/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Active\s*2/ })).toBeInTheDocument();
   });
 
   it("filters by search and by status chip", () => {
@@ -94,7 +94,7 @@ describe("SourcesWorkspace rendering", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search documents and file names" }), { target: { value: "expenses.pdf" } });
     expect(screen.queryByText("Leave Policy")).not.toBeInTheDocument();
     expect(screen.getByText("Expenses")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Draft\s*0/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Draft\s*0/ }));
     expect(screen.queryByText("Expenses")).not.toBeInTheDocument();
   });
 

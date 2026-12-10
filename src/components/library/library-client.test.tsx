@@ -30,21 +30,21 @@ describe("LibraryClient", () => {
   it("lists the returned documents with counts on the chips", () => {
     render(<LibraryClient documents={documents} />);
     expect(screen.getAllByRole("button", { name: "Ask about this" })).toHaveLength(3);
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("3");
-    expect(screen.getByRole("button", { name: /^HR/ })).toHaveTextContent("2");
+    expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("3");
+    expect(screen.getByRole("radio", { name: /^HR/ })).toHaveTextContent("2");
   });
 
   it("recomputes chip counts from the query and hides zero chips", () => {
     render(<LibraryClient documents={documents} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("1");
-    expect(screen.getByRole("button", { name: /Engineering/ })).toHaveTextContent("1");
-    expect(screen.queryByRole("button", { name: /^HR/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("1");
+    expect(screen.getByRole("radio", { name: /Engineering/ })).toHaveTextContent("1");
+    expect(screen.queryByRole("radio", { name: /^HR/ })).toBeNull();
   });
 
   it("filters rows by department", () => {
     render(<LibraryClient documents={documents} />);
-    fireEvent.click(screen.getByRole("button", { name: /^HR/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     expect(screen.getAllByRole("button", { name: "Ask about this" })).toHaveLength(2);
     expect(screen.queryByText("On-Call Rotation")).toBeNull();
   });
@@ -90,13 +90,13 @@ describe("LibraryClient", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("button", { name: /^HR/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^HR/ })).toBeInTheDocument();
     expect(screen.getByText("HR managers, Managers")).toBeInTheDocument();
   });
 
   it("falls back to All when the selected department chip disappears", () => {
     render(<LibraryClient documents={documents} />);
-    fireEvent.click(screen.getByRole("button", { name: /^HR/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
     expect(screen.getByText("On-Call Rotation")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing you can read matches/)).toBeNull();

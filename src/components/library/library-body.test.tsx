@@ -37,14 +37,14 @@ function setup(over: Partial<React.ComponentProps<typeof LibraryBody>> = {}) {
 describe("LibraryBody", () => {
   it("hides chips with zero count", () => {
     setup();
-    expect(screen.queryByRole("button", { name: /Legal/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /Engineering/ }).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("radio", { name: /Legal/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /Engineering/ }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("changes department and asks about a document", () => {
     const p = setup();
-    fireEvent.click(screen.getByRole("button", { name: /HR/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /HR/ }));
     expect(p.onDepartmentChange).toHaveBeenCalledWith("HR");
     fireEvent.click(screen.getAllByRole("button", { name: "Ask about this" })[1]);
     expect(p.onAsk).toHaveBeenCalledWith("d2");
