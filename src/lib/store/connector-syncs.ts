@@ -10,6 +10,9 @@
  * caller expects. So a late or repeated step can never undo a finished sync.
  */
 
+import { isGitSha } from "../connectors/github-client";
+import type { CatalogEntry } from "../connectors/github-tree";
+import { sha256Hex } from "../ingest/digests";
 import type { UploadAcl } from "../ingest/upload-validation";
 import type { UploadErrorCode } from "../contracts/sources";
 import type { SqlExecutor } from "./corpus-d1";
@@ -94,6 +97,74 @@ export async function getConnectorSync(db: SqlExecutor, id: string): Promise<Con
 /** One sync batch per sync, so a re-run of the link finds its own batch. */
 export function syncBatchId(syncId: string): string {
   return `${syncId}-batch`;
+}
+
+/** A hash of the sync id and path: stable across re-runs and within the 100-character instance id pattern. */
+export async function syncFileId(syncId: string, path: string): Promise<string> {
+  return `sf-${(await sha256Hex(`${syncId}\n${path}`)).slice(0, 40)}`;
+}
+
+/** Derived from the source and the repository path, so a resync replaces the same document. */
+export async function syncDocumentId(sourceId: string, path: string): Promise<string> {
+  return `gh-${(await sha256Hex(`${sourceId}\n${path}`)).slice(0, 32)}`;
+}
+
+/** Content-addressed, so a re-run writes the same key. */
+export function syncedObjectKey(connectorId: string, blobSha: string): string {
+  if (!isGitSha(blobSha)) {
+    throw new Error("a synced object key needs a validated blob SHA");
+  }
+  return `connectors/${connectorId}/${blobSha}`;
+}
+
+/** The blob SHA a synced object was stored under, or `null` for any other key. */
+export function blobShaOfSyncedObject(r2Key: string): string | null {
+  const sha = /^connectors\/[^/]+\/([^/]+)$/.exec(r2Key)?.[1];
+  return sha !== undefined && isGitSha(sha) ? sha : null;
+}
+
+/**
+ * This source's documents in a generation's catalog, as `planSync` diffs them.
+ * A connector document without its recorded repository path or blob SHA can't
+ * be matched to the listing, so it fails the read instead of looking stale.
+ */
+export async function connectorCatalog(
+  db: SqlExecutor,
+  generationId: string,
+  sourceId: string,
+): Promise<CatalogEntry[]> {
+  const rows = await db
+    .prepare(
+      `SELECT k.document_id, k.metadata, k.access_scope, k.allowed_roles, k.allowed_departments
+       FROM document_catalog k JOIN documents d ON d.id = k.document_id
+       WHERE k.generation_id = ? AND d.source_id = ? ORDER BY k.document_id`,
+    )
+    .bind(generationId, sourceId)
+    .all<{ document_id: string; metadata: string; access_scope: string; allowed_roles: string; allowed_departments: string }>();
+  return rows.results.map((row) => {
+    const metadata = JSON.parse(row.metadata) as { source_path?: unknown; source_sha?: unknown };
+    if (typeof metadata.source_path !== "string" || typeof metadata.source_sha !== "string") {
+      throw new Error("a connector document has no recorded source path or SHA");
+    }
+    return {
+      documentId: row.document_id,
+      sourceId,
+      path: metadata.source_path,
+      sourceSha: metadata.source_sha,
+      acl: {
+        accessScope: row.access_scope as UploadAcl["accessScope"],
+        allowedRoles: JSON.parse(row.allowed_roles) as string[],
+        allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+      },
+    };
+  });
+}
+
+export async function recordSyncCommit(db: SqlExecutor, syncId: string, commitSha: string, now = Date.now()): Promise<void> {
+  await db
+    .prepare(`UPDATE connector_syncs SET commit_sha = ?, updated_at = ? WHERE id = ? AND status = 'queued'`)
+    .bind(commitSha, now, syncId)
+    .run();
 }
 
 /**
