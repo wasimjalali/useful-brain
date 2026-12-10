@@ -12,11 +12,11 @@ Sources: upload into a draft
 
 Sources: draft checks and promote
   Selector: buttons "Promote draft" and "Discard", progressbar "Embedding progress", radio group "Filter by status"
-  Expected: the draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing. In a draft a GitHub sync opened, every document from that repository must carry the readers the sync started with, or the draft fails with an ACL leak; uploads in the same draft and drafts with no sync aren't held to them. A sync that only removes files still counts as a change, so its draft doesn't fail as adding nothing.
+  Expected: a building draft shows the base Spinner (named "Building draft") and its embedding bar. The draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing. In a draft a GitHub sync opened, every document from that repository must carry the readers the sync started with, or the draft fails with an ACL leak; uploads in the same draft and drafts with no sync aren't held to them. A sync that only removes files still counts as a change, so its draft doesn't fail as adding nothing.
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
             workers/ingestion/test/draft-pipeline.test.ts, workers/ingestion/test/connector-sync.test.ts, src/lib/store/generations.test.ts,
-            src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts, e2e/admin.spec.ts
+            src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
 Sources: a synced GitHub draft
   Path:     /admin/sources, after Settings, GitHub, Sync now

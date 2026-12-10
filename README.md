@@ -4,7 +4,7 @@ Useful Brain is a knowledge agent that answers questions about a company corpus 
 
 It's a portfolio project on synthetic data: no billing and no tenants. Local development signs you in as the loopback operator on `127.0.0.1`. Staging uses email and password sessions.
 
-![Useful Brain chat with a cited answer and the evidence panel open.](evals/results/2026-10-08-redesign/phase-7/02-chat-answer-evidence-light.png)
+![Useful Brain chat with a cited answer and the evidence panel open.](docs/images/readme/chat-evidence-light.png)
 
 ## What you can do
 
@@ -27,9 +27,13 @@ It's a portfolio project on synthetic data: no billing and no tenants. Local dev
 
 The admin role grants no read rights. Admins see questions and traces, never evidence text.
 
-![A cited answer awaiting approval, then done with a SUP ticket.](evals/results/2026-10-08-redesign/phase-7/05-chat-approval-done-light.png)
+![A cited answer in dark mode, with its two sources and the starter questions.](docs/images/readme/chat-answer-dark.png)
 
-![The document reader with the cited spans highlighted.](evals/results/2026-10-08-redesign/phase-7/07-document-reader-spans-light.png)
+![The Library: every document you can read, filtered by department, with who can read each one.](docs/images/readme/library-light.png)
+
+![Settings in dark mode, open on Appearance.](docs/images/readme/settings-dark.png)
+
+These screenshots are the CI suite's own Linux baselines (`e2e/visual.spec.ts-snapshots/`), taken at 1440px on the model-free demo stack. Dates and ids show as dots because the suite masks them.
 
 ## What it enforces
 
@@ -83,7 +87,7 @@ Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepsee
 - UI on the `ui-base` foundation (shadcn/ui on Radix primitives), with Useful Brain's own palette, type and layout on top. See [DESIGN.md](DESIGN.md).
 - Cloudflare Workers, D1, Vectorize, R2, Queues, Workflows, Durable Objects and Workers AI.
 - Pi Agent Core for the model and tool loop. No other agent framework.
-- Vitest (jsdom, plus workerd for the Brain and Ingestion Workers) and ESLint.
+- Vitest (jsdom, plus workerd for the Brain and Ingestion Workers), Playwright and ESLint.
 
 ## Run it locally
 
@@ -111,11 +115,11 @@ npm run lint
 npm test
 ```
 
-CI runs those plus `npm run build`, the Wrangler dry runs and a dependency audit ([docs/ci.md](docs/ci.md)).
+CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit and the Playwright suite: every screen in light and dark with an axe check, plus the member and admin flows on the model-free demo stack. Every deploy runs from CI too, never from a laptop ([docs/ci.md](docs/ci.md)).
 
 ## Public demo
 
-[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Northwind corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. Setup and deploy steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
+[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Northwind corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
 
 ## Repo map
 

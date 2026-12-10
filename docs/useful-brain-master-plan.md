@@ -585,13 +585,13 @@ Do not delete Burooj until all of the following are true:
 
 ## 13. Implementation coordination
 
-Implementation uses one bounded phase at a time with explicit acceptance evidence.
+Decision 0007 replaced the execution tracker and its prompt, which are now history (`docs/history/`).
 
-- Implementation is orchestrated by Claude Opus, with Sonnet workers writing the code, tests, documentation and phase reports.
-- Reviews scale with the PR: Sonnet alone for small changes, plus GPT Sol via Codex for features, plus Opus for sensitive ones. Medium or high effort, never xhigh. At most 3 review rounds.
-- The enabled security and code-review checks remain independent merge gates for critical work.
+- Work is planned as `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Each theme has a "Done when" list and is built as a fleet: a `fleet/<topic>` branch, the PRs into it and an approved plan in `docs/plans/`.
+- How work lands (branches, commits, proof, plans and decisions) is `AGENTS.md` §5. Lanes, reviewers and their models, the review cap and merging are `REVIEW.md`, the one place reviewer models are named.
+- Merge only when CI and the lane's reviews are green. Stop on architecture drift, a failed check the stuck rule can't clear, or a newly found high-severity risk with no in-plan fix.
 
-The orchestrator works from `docs/history/useful-brain-execution-tracker.md` and the checked-in execution prompt. Standing authorization covers Phase 1 through Phase 6 and Phase 7A. Every phase lands through a branch and PR. Independent review follows the size-scaled reviewer rule above; a self-review is not independent. Merge only when GitHub checks and independent review are green. Stop on architecture drift, a failed phase exit, a remaining stop condition in `AGENTS.md`, or a newly discovered high-severity risk with no in-plan fix. Phase 7B and destructive retirement remain closed.
+Phase 7B and destructive retirement remain closed until Wasim approves them (#86).
 
 ## 14. Finalized choices and open validation gates
 

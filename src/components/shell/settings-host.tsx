@@ -48,8 +48,8 @@ export function SettingsHost({
   if (!identity || (isAdmin && admin.status === "loading")) {
     const message = !identity ? "Couldn't load your account." : null;
     return (
-      <Dialog ariaLabel="Settings" onClose={onClose} width={780}>
-        <div className="flex h-[580px] max-h-[calc(100dvh-32px)] flex-col items-center justify-center gap-3 rounded-2xl bg-fill-picked px-8 text-center">
+      <Dialog ariaLabel="Settings" onClose={onClose} top={96} width={760}>
+        <div className="flex h-72 flex-col items-center justify-center gap-3 rounded-2xl px-8 text-center">
           {message ? (
             <>
               <p className="text-base leading-5 text-foreground" role="alert">
