@@ -22,6 +22,7 @@ import {
   canDeleteStale,
   isPermanentFileFailure,
   planSync,
+  planOpensDraft,
   staleRemovals,
   type FileOutcome,
   type ListedFile,
@@ -35,6 +36,7 @@ import { activeGenerationId, type SqlExecutor } from "../../../src/lib/store/cor
 import {
   connectorCatalog,
   failSync,
+  endSyncNothingChanged,
   finishSync,
   getConnectorSync,
   insertSyncedFile,
@@ -166,8 +168,10 @@ async function githubFailure(
     throw error;
   }
   switch (error.code) {
-    case "RATE_LIMITED":
-      return { rateLimitedUntil: error.retryAtMs ?? Date.now(), nowMs: Date.now() };
+    case "RATE_LIMITED": {
+      const nowMs = error.atMs ?? Date.now();
+      return { rateLimitedUntil: error.retryAtMs ?? nowMs, nowMs };
+    }
     case "TOKEN_REJECTED":
       await markConnectorNeedsToken(host.db, { id: sync.connectorId, ciphertext });
       throw new NonRetryableError("TOKEN_REJECTED");
@@ -422,7 +426,7 @@ export async function runSyncJob(host: SyncHost, step: WorkflowStep, syncId: str
     if (!plan.ok) {
       throw new SyncStop(plan.code);
     }
-    if (plan.fetch.length === 0 && plan.tooLarge.length === 0 && plan.remove.length === 0) {
+    if (!planOpensDraft(plan)) {
       await step.do("sync-no-changes", STEP_CONFIG, async () => {
         if (!(await finishSync(host.db, syncId, "no_changes"))) {
           throw new NonRetryableError("SYNC_CLOSED");
@@ -466,6 +470,14 @@ export async function runSyncJob(host: SyncHost, step: WorkflowStep, syncId: str
       throw new SyncStop(transient?.status === "failed" ? transient.code : "INTERNAL");
     }
     const removals = staleRemovals(plan, outcomes).map((entry) => entry.documentId);
+    if (removals.length === 0 && !outcomes.some((outcome) => outcome.status === "ready")) {
+      const ended = await step.do("sync-nothing-changed", STEP_CONFIG, async () => ({
+        ended: await endSyncNothingChanged(host.db, { syncId, generationId: ctx.generationId }),
+      }));
+      if (ended.ended) {
+        return "no_changes";
+      }
+    }
     for (let page = 0; page * REMOVE_PAGE < removals.length; page += 1) {
       const ids = removals.slice(page * REMOVE_PAGE, (page + 1) * REMOVE_PAGE);
       await step.do(`sync-remove-${page}`, STEP_CONFIG, () => removeStep(host, ctx, ids));

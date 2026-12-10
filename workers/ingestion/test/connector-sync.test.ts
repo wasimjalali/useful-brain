@@ -20,7 +20,7 @@ import { CloudflareKnowledgePipeline, type CorpusSql } from "../../../src/lib/re
 import { WorkersAiReranker } from "../../../src/lib/retrieve/workers-ai-reranker";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
-import { linkSyncToDraft, syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
+import { endSyncNothingChanged, linkSyncToDraft, syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
 import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
@@ -425,17 +425,77 @@ describe("resync, removal and failures", () => {
     expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
   });
 
-  it("keeps a permanently failed file's previous version only while its ACL equals the snapshot", async () => {
+  it("removes the previous version of a file emptied on GitHub", async () => {
     const previous = { path: "docs/engineering/deploys.md", content: "# Deploys\n\nPrevious wording.", acl: ENGINEERING };
     repoFiles = [{ path: "docs/engineering/deploys.md", content: "" }];
+    await seedSynced([previous]);
+    const id = await queueSync({ acl: ENGINEERING });
+    await runSync(id);
+    const row = await syncRow(id);
+    expect(row).toMatchObject({ status: "succeeded" });
+    expect(await env.CORPUS_DB.prepare("SELECT stage, error_code FROM upload_files").first()).toEqual({ stage: "failed", error_code: "EMPTY_FILE" });
+    const documentId = await syncDocumentId(SOURCE, previous.path);
+    expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = ?", row!.generation_id, documentId)).toBe(0);
+  });
+
+  it("ends no_changes and discards its draft when every fetched file failed permanently and nothing goes", async () => {
+    // An empty file is fetched and fails EMPTY_FILE on every sync.
+    const content = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    await seedSynced(content.map((file) => ({ ...file, acl: ENGINEERING })));
+    repoFiles = [...NORTHWIND, { path: "docs/engineering/blank.md", content: "" }];
+    const id = await queueSync({ acl: ENGINEERING });
+    expect(await runSync(id)).toMatchObject({ sync: "no_changes" });
+    const row = await syncRow(id);
+    expect(row).toMatchObject({ status: "no_changes" });
+    expect(await generationState(row!.generation_id!)).toMatchObject({ state: "failed", error_code: "DISCARDED" });
+    expect(await count("SELECT COUNT(*) AS n FROM drafts WHERE closed_at IS NULL")).toBe(0);
+  });
+
+  it("keeps a draft an upload joined, even when every synced file failed", async () => {
+    await seedBase();
+    const id = await queueSync();
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB, { kind: "upload", createdBy: "admin" });
+    expect(await linkSyncToDraft(env.CORPUS_DB, { syncId: id, generationId: draft.generationId })).toBe(true);
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, created_at)
+       VALUES ('admin-batch', ?, 'admin', 'public', 'admin-batch', 1)`,
+    )
+      .bind(draft.generationId)
+      .run();
+    expect(await endSyncNothingChanged(env.CORPUS_DB, { syncId: id, generationId: draft.generationId })).toBe(false);
+    expect(await syncRow(id)).toMatchObject({ status: "running" });
+    expect(await generationState(draft.generationId)).toMatchObject({ state: "draft", closed_at: null });
+
+    await env.CORPUS_DB.prepare("DELETE FROM upload_batches WHERE id = 'admin-batch'").run();
+    for (let run = 0; run < 2; run += 1) {
+      expect(await endSyncNothingChanged(env.CORPUS_DB, { syncId: id, generationId: draft.generationId })).toBe(true);
+    }
+    expect(await syncRow(id)).toMatchObject({ status: "no_changes" });
+    expect(await generationState(draft.generationId)).toMatchObject({ state: "failed", error_code: "DISCARDED" });
+  });
+
+  it("keeps a permanently failed file's previous version only while its ACL equals the snapshot", async () => {
+    const previous = { path: "docs/engineering/deploys.md", content: "# Deploys\n\nPrevious wording.", acl: ENGINEERING };
+    // Changed on GitHub but now over the per-file cap, so it fails FILE_TOO_LARGE without a fetch.
+    const oversized = { path: previous.path, content: "# Deploys\n\nNew wording.", size: 2 * 1024 * 1024 };
     const documentId = await syncDocumentId(SOURCE, previous.path);
 
+    // On its own, the oversized file has nothing to add or remove: no draft opens.
+    repoFiles = [oversized];
+    await seedSynced([previous]);
+    const alone = await queueSync({ acl: ENGINEERING });
+    expect(await runSync(alone)).toMatchObject({ sync: "no_changes" });
+    expect(await syncRow(alone)).toMatchObject({ status: "no_changes", generation_id: null });
+    expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
+
+    await resetPipeline();
+    repoFiles = [oversized, { path: "docs/engineering/oncall.md", content: "# On-call\n\nRotates weekly." }];
     await seedSynced([previous]);
     const same = await queueSync({ acl: ENGINEERING });
     await runSync(same);
     const kept = await syncRow(same);
     expect(kept).toMatchObject({ status: "succeeded" });
-    expect(await env.CORPUS_DB.prepare("SELECT stage, error_code FROM upload_files").first()).toEqual({ stage: "failed", error_code: "EMPTY_FILE" });
+    expect(await env.CORPUS_DB.prepare("SELECT error_code FROM upload_files WHERE stage = 'failed'").all()).toMatchObject({ results: [{ error_code: "FILE_TOO_LARGE" }] });
     expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = ?", kept!.generation_id, documentId)).toBe(1);
     // The kept version carries the snapshot ACL, so the source check finds no leak.
     expect(await count("SELECT acl_leaks AS n FROM draft_checks WHERE generation_id = ?", kept!.generation_id)).toBe(0);

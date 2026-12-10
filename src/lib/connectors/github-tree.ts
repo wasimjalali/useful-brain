@@ -97,6 +97,9 @@ export function isPermanentFileFailure(code: UploadErrorCode): boolean {
   return FILE_FAILURE_KIND[code] === "permanent";
 }
 
+/** A file emptied on GitHub says "no content", like a deletion: its old version goes instead of staying. */
+const RETRACTED: ReadonlySet<UploadErrorCode> = new Set(["EMPTY_FILE", "NO_TEXT"]);
+
 /** A terminal per-file result. A file with no outcome hasn't finished. */
 export type FileOutcome =
   { path: string; status: "ready" } | { path: string; status: "failed"; code: UploadErrorCode };
@@ -299,18 +302,39 @@ export function canDeleteStale(plan: SyncPlan, outcomes: readonly FileOutcome[])
 }
 
 /**
+ * Whether the plan needs a draft at all. A too-large file gets no document either way, so
+ * on its own it opens a draft only when it's a changed file whose old version has the
+ * wrong ACL and must go. Otherwise one oversize file would open an empty draft on every
+ * sync, fail `NOTHING_ADDED` and hold `DRAFT_BUSY` until an admin discards it.
+ */
+export function planOpensDraft(plan: SyncPlan): boolean {
+  if (!plan.ok) {
+    return false;
+  }
+  if (plan.fetch.length > 0 || plan.remove.length > 0) {
+    return true;
+  }
+  const tooLarge = new Set(plan.tooLarge.map((file) => file.path));
+  return plan.change.some((changed) => tooLarge.has(changed.file.path) && !changed.previousAclMatches);
+}
+
+/**
  * The documents to remove from the draft: stale paths, plus the previous version of a
  * changed file that failed permanently when that version's ACL isn't the snapshot's (so
- * an old-ACL copy can't survive a reader change). Throws when `canDeleteStale` doesn't
- * hold: the sync should have failed instead of reaching removal.
+ * an old-ACL copy can't survive a reader change) or when the file was emptied (so a
+ * retracted file stops serving its old text). Throws when `canDeleteStale` doesn't hold:
+ * the sync should have failed instead of reaching removal.
  */
 export function staleRemovals(plan: SyncPlan, outcomes: readonly FileOutcome[]): CatalogEntry[] {
   if (!plan.ok || !canDeleteStale(plan, outcomes)) {
     throw new Error("stale removal needs a complete listing and settled files");
   }
   const byPath = outcomesByPath(outcomes);
-  const failedOldAcl = plan.change
-    .filter((changed) => byPath.get(changed.file.path)?.status === "failed" && !changed.previousAclMatches)
+  const failedDropsOld = plan.change
+    .filter((changed) => {
+      const outcome = byPath.get(changed.file.path);
+      return outcome?.status === "failed" && (!changed.previousAclMatches || RETRACTED.has(outcome.code));
+    })
     .map((changed) => changed.previous);
-  return [...plan.remove, ...failedOldAcl];
+  return [...plan.remove, ...failedDropsOld];
 }

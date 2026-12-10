@@ -983,6 +983,20 @@ describe("sources maintenance (scheduled)", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("still republishes upload jobs when the connector upkeep throws", async () => {
+    failJob = (jobId) => jobId.startsWith("ub-");
+    const created = await createBatch();
+    failJob = null;
+    // A corpus database without the connector tables makes the reaper throw.
+    await env.CORPUS_DB.prepare("ALTER TABLE connector_syncs RENAME TO connector_syncs_hidden").run();
+    try {
+      await runSourcesMaintenance(sessionEnv as never);
+    } finally {
+      await env.CORPUS_DB.prepare("ALTER TABLE connector_syncs_hidden RENAME TO connector_syncs").run();
+    }
+    expect(sent.map((message) => message.jobId)).toContain(created.batchId);
+  });
+
   it("keeps an unpublished draft job for the next run instead of failing the draft while the queue is down", async () => {
     const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
     const lost = await createUploadBatch(env.CORPUS_DB as never, {
