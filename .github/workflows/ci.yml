@@ -138,6 +138,8 @@ jobs:
           path: e2e/*-snapshots/
           if-no-files-found: error
       - run: npm run test:e2e
+        # Also after a failed rewrite (a known-list mismatch fails it), so the run still shows the check's result.
+        if: ${{ !cancelled() }}
         env:
           # After a rewrite, the check reuses its build (scripts/e2e-stack.sh); the databases still start empty.
           E2E_SKIP_BUILD: ${{ inputs.update-baselines && '1' || '0' }}

@@ -28,7 +28,7 @@ DEMO_PASSWORD="$(node -e 'console.log(require("node:crypto").randomBytes(24).toS
   npm run seed:demo -- --env demo --persist-to "$STATE"
 
 # The demo's web config routes a custom domain, which wrangler dev would otherwise take as the origin it rewrites
-# requests to. --local-upstream keeps every request (and the demo sign-in's redirect) on 127.0.0.1.
+# requests to. --local-upstream keeps every request (and the demo sign-in's redirect) on this machine, as localhost.
 exec npx wrangler dev -c wrangler.jsonc -c "$BRAIN_CONFIG" --env demo \
-  --ip 127.0.0.1 --port 8787 --local-upstream 127.0.0.1:8787 --upstream-protocol http \
+  --ip 127.0.0.1 --port 8787 --local-upstream localhost:8787 --upstream-protocol http \
   --var DESIGN_CHECK:1 --persist-to "$STATE" --show-interactive-dev-session=false

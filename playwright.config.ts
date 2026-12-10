@@ -9,7 +9,9 @@ import { defineConfig, devices } from "@playwright/test";
 // budget per shot, animations off, baselines named per OS. One worker in a fixed order: the screens share one
 // stack, and the chat flows (which add activity) run after the admin screens.
 const port = 8787;
-const baseURL = `http://127.0.0.1:${port}`;
+// wrangler dev listens on 127.0.0.1 but hands the Worker `localhost` as the host, so the demo sign-in redirects
+// there: the suite uses the same name, so its session cookie stays on one host.
+const baseURL = `http://localhost:${port}`;
 const out = "test-results";
 
 export default defineConfig({
