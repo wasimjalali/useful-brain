@@ -12,7 +12,8 @@ import type {
 } from "../../../src/lib/contracts/sources";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { claimDiscard, ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
+import { claimDiscard, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
+import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch } from "../../../src/lib/store/uploads";
 import { DISCARD_GRACE_MS } from "../../../src/lib/ingest/draft-index";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
@@ -965,6 +966,69 @@ describe("sources maintenance (scheduled)", () => {
     failQueue = false;
     await scheduled();
     expect(sent.map((message) => message.jobId)).toEqual([draft.generationId, lost.batchId]);
+  });
+
+  async function connectorSync(status: "queued" | "running", deadlineAt: number, generationId: string | null = null) {
+    await env.CORPUS_DB.prepare(
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+    ).run();
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
+         token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
+       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
+         'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1) ON CONFLICT(id) DO NOTHING`,
+    ).run();
+    const id = `cs-${crypto.randomUUID()}`;
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
+         generation_id, requested_by, deadline_at, created_at, updated_at)
+       VALUES (?, 'conn-gh-maint', ?, ?, 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', ?, 'member-jordan', ?, 1, 1)`,
+    )
+      .bind(id, id, status, generationId, deadlineAt)
+      .run();
+    return id;
+  }
+  const syncRow = (id: string) =>
+    env.CORPUS_DB.prepare("SELECT status, error_code, job_enqueued_at FROM connector_syncs WHERE id = ?")
+      .bind(id)
+      .first<{ status: string; error_code: string | null; job_enqueued_at: number | null }>();
+
+  it("fails a sync whose instance died past its deadline, fails its draft, and then accepts the next sync", async () => {
+    await env.CORPUS_DB.prepare("DELETE FROM connector_syncs").run();
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    await markJobPublished(env.CORPUS_DB as never, draft.generationId, draft.generationId);
+    const dead = await connectorSync("running", Date.now() - 1, draft.generationId);
+    await scheduled();
+    expect(await syncRow(dead)).toMatchObject({ status: "failed", error_code: "TIMED_OUT" });
+    const state = await env.CORPUS_DB.prepare(
+      "SELECT d.closed_at, g.state, g.error_code FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id WHERE d.generation_id = ?",
+    ).bind(draft.generationId).first<{ closed_at: number | null; state: string; error_code: string }>();
+    expect(state).toMatchObject({ state: "failed", error_code: "TIMED_OUT" });
+    expect(state?.closed_at).not.toBeNull();
+    // A late step of the dead instance can't move it again: one terminal status.
+    expect(await finishSync(env.CORPUS_DB as never, dead, "succeeded")).toBe(false);
+    expect(await syncRow(dead)).toMatchObject({ status: "failed", error_code: "TIMED_OUT" });
+    // The one-live-sync index no longer holds the connector.
+    const next = await connectorSync("queued", Date.now() + 3_600_000);
+    expect(await syncRow(next)).toMatchObject({ status: "queued" });
+    expect(sent.map((message) => message.jobId)).toEqual([]);
+  });
+
+  it("republishes a queued sync whose job never reached the queue once, and reaps rather than republishes an expired one", async () => {
+    await env.CORPUS_DB.prepare("DELETE FROM connector_syncs").run();
+    const expired = await connectorSync("queued", Date.now() - 1);
+    await scheduled();
+    expect(await syncRow(expired)).toMatchObject({ status: "failed", error_code: "TIMED_OUT" });
+    const lost = await connectorSync("queued", Date.now() + 3_600_000);
+    failQueue = true;
+    await scheduled();
+    expect(await syncRow(lost)).toMatchObject({ status: "queued", job_enqueued_at: null });
+    failQueue = false;
+    await scheduled();
+    expect(sent).toEqual([{ jobId: lost, idempotencyKey: lost }]);
+    expect((await syncRow(lost))?.job_enqueued_at).not.toBeNull();
+    await scheduled();
+    expect(sent).toHaveLength(1);
   });
 
   it("purges a discarded draft for good once writers that were in flight can no longer run", async () => {

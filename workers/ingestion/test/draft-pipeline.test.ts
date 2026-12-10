@@ -22,6 +22,7 @@ import {
   embedChunkRange,
   finalizeDocument,
   purgeDiscardedDraft,
+  UPLOADS_SOURCE_ID,
   writeDocumentChunks,
   type DocumentToIndex,
 } from "../../../src/lib/ingest/draft-index";
@@ -31,6 +32,13 @@ import { inventoryFromSettings, VectorInventoryError, type VectorInventory } fro
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
 import { claimDiscard, closeDraft, ensureOpenDraft, failDraft, getOpenDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { claimFinalize, startIndexing } from "../../../src/lib/store/draft-state";
+import {
+  failSync,
+  finishSync,
+  insertSyncedFile,
+  linkSyncToDraft,
+  reapExpiredSyncs,
+} from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, expireUndeliveredFiles, failUploadFile, recordUploadedObject } from "../../../src/lib/store/uploads";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline, seedActive, vectorFor } from "./helpers";
@@ -281,6 +289,108 @@ describe("finalization claim", () => {
   });
 });
 
+describe("a connector sync and its draft", () => {
+  async function connectorWithSync(): Promise<string> {
+    await env.CORPUS_DB.prepare(
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-race', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+    ).run();
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, allowed_departments, status,
+         token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
+       VALUES ('conn-gh-race', 'github', 'src-gh-race', 'northwind-synthetic', 'handbook', 'main', 'docs', 'department',
+         '["engineering"]', 'connected', 'c', 'i', 'w', 'k', 'admin-test', 'admin-test', 1, 1) ON CONFLICT(id) DO NOTHING`,
+    ).run();
+    await env.CORPUS_DB.prepare("DELETE FROM connector_syncs").run();
+    const id = `cs-${crypto.randomUUID()}`;
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
+         allowed_departments, requested_by, deadline_at, created_at, updated_at)
+       VALUES (?, 'conn-gh-race', ?, 'queued', 'northwind-synthetic', 'handbook', 'main', 'docs', 'department', '["engineering"]',
+         'admin-test', ?, 1, 1)`,
+    )
+      .bind(id, id, Date.now() + 3_600_000)
+      .run();
+    return id;
+  }
+
+  async function building() {
+    await seedActive();
+    const draft = await newDraft();
+    await startIndexing(db(), draft.generationId);
+    await markBaseCopied(db(), draft.generationId);
+    return draft;
+  }
+
+  const syncStatus = async (id: string) =>
+    env.CORPUS_DB.prepare("SELECT status, error_code, generation_id FROM connector_syncs WHERE id = ?")
+      .bind(id)
+      .first<{ status: string; error_code: string | null; generation_id: string | null }>();
+  const file = (syncId: string, generationId: string, n: number) => ({
+    syncId,
+    generationId,
+    fileId: `sf-race-${n}-${crypto.randomUUID().slice(0, 8)}`,
+    path: `docs/page-${n}.md`,
+    size: 10,
+    documentId: `gh-race-${n}`,
+    r2Key: null,
+    failedCode: null,
+  });
+  const fileRows = async () => (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_files").first<{ n: number }>())?.n;
+
+  it("a sync that loses the race to claimFinalize links nothing and writes no batch", async () => {
+    const draft = await building();
+    const syncId = await connectorWithSync();
+    expect(await claimFinalize(db(), draft.generationId, "draft-instance")).toBe(true);
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(false);
+    expect(await syncStatus(syncId)).toEqual({ status: "queued", error_code: null, generation_id: null });
+    expect((await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_batches").first<{ n: number }>())?.n).toBe(0);
+    expect(await insertSyncedFile(db(), file(syncId, draft.generationId, 1))).toBeNull();
+    expect(await fileRows()).toBe(0);
+  });
+
+  it("a sync that wins makes claimFinalize wait until it ends, and a re-run of the link is success", async () => {
+    const draft = await building();
+    const syncId = await connectorWithSync();
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+    const batch = await env.CORPUS_DB.prepare("SELECT source_id, access_scope, allowed_departments FROM upload_batches WHERE generation_id = ?")
+      .bind(draft.generationId)
+      .all();
+    expect(batch.results).toEqual([{ source_id: "src-gh-race", access_scope: "department", allowed_departments: '["engineering"]' }]);
+    expect(await claimFinalize(db(), draft.generationId, "draft-instance")).toBe(false);
+    expect(await finishSync(db(), syncId, "succeeded")).toBe(true);
+    expect(await claimFinalize(db(), draft.generationId, "draft-instance")).toBe(true);
+  });
+
+  it.each([
+    ["a discard", async (_syncId: string, generationId: string) => void (await claimDiscard(db(), generationId)), "DISCARDED"],
+    ["the reaper", async (syncId: string) => {
+      await env.CORPUS_DB.prepare("UPDATE connector_syncs SET deadline_at = 5 WHERE id = ?").bind(syncId).run();
+      expect(await reapExpiredSyncs(db(), 10)).toEqual([syncId]);
+    }, "TIMED_OUT"],
+  ])("refuses every file row once %s ended the sync, and fails its draft in the same batch", async (_name, end, code) => {
+    const draft = await building();
+    const syncId = await connectorWithSync();
+    expect(await linkSyncToDraft(db(), { syncId, generationId: draft.generationId })).toBe(true);
+    expect(await insertSyncedFile(db(), file(syncId, draft.generationId, 1))).toBe("parsing");
+    await end(syncId, draft.generationId);
+    expect(await syncStatus(syncId)).toMatchObject({ status: "failed", error_code: code });
+    const generation = await env.CORPUS_DB.prepare(
+      "SELECT g.state, g.error_code, d.closed_at FROM corpus_generations g JOIN drafts d ON d.generation_id = g.id WHERE g.id = ?",
+    )
+      .bind(draft.generationId)
+      .first<{ state: string; error_code: string; closed_at: number | null }>();
+    expect(generation).toMatchObject({ state: "failed", error_code: code });
+    expect(generation?.closed_at).not.toBeNull();
+    expect(await insertSyncedFile(db(), file(syncId, draft.generationId, 2))).toBeNull();
+    expect(await fileRows()).toBe(1);
+    // A late step can't move the ended sync again.
+    expect(await finishSync(db(), syncId, "succeeded")).toBe(false);
+    expect(await failSync(db(), syncId, "INTERNAL")).toBe(false);
+    expect(await syncStatus(syncId)).toMatchObject({ status: "failed", error_code: code });
+  });
+});
+
 describe("undelivered files", () => {
   it("expires only files whose bytes never arrived, and refuses a late object record", async () => {
     await seedActive();
@@ -322,7 +432,7 @@ describe("document write, replace and embedding reuse", () => {
       generationId: draft.generationId,
       doc,
       body: `# Onboarding\n\n${long}`,
-      ensureDocumentRow: true,
+      documentSourceId: UPLOADS_SOURCE_ID,
     });
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: first.chunkCount, reuseFromGenerationId: null });
     const idsBefore = [...vectors.store.keys()];
@@ -331,7 +441,7 @@ describe("document write, replace and embedding reuse", () => {
       generationId: draft.generationId,
       doc,
       body: "# Onboarding\n\nShort now.",
-      ensureDocumentRow: true,
+      documentSourceId: UPLOADS_SOURCE_ID,
     });
     expect(second.chunkCount).toBe(1);
     const rows = await env.CORPUS_DB.prepare(
@@ -358,7 +468,7 @@ describe("document write, replace and embedding reuse", () => {
       generationId: draft.generationId,
       doc,
       body: unchanged,
-      ensureDocumentRow: true,
+      documentSourceId: UPLOADS_SOURCE_ID,
     });
     const result = await embedChunkRange(ctx, {
       generationId: draft.generationId,
@@ -376,7 +486,7 @@ describe("document write, replace and embedding reuse", () => {
       generationId: draft.generationId,
       doc: fresh,
       body: "# Fresh\n\nBrand new words nobody has embedded.",
-      ensureDocumentRow: true,
+      documentSourceId: UPLOADS_SOURCE_ID,
     });
     const r2 = await embedChunkRange(ctx, { generationId: draft.generationId, documentId: fresh.documentId, from: 0, to: w2.chunkCount, reuseFromGenerationId: active.generationId });
     expect(r2.embedded).toBe(w2.chunkCount);
@@ -387,7 +497,7 @@ describe("document write, replace and embedding reuse", () => {
     const draft = await newDraft();
     const ctx = { db: db(), ai: null, vectors: null };
     const doc = deptDoc("upl-kw", ["hr"]);
-    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# K\n\nwords", ensureDocumentRow: true });
+    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# K\n\nwords", documentSourceId: UPLOADS_SOURCE_ID });
     const result = await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     expect(result).toEqual({ embedded: 0, reused: 0, skipped: written.chunkCount });
     await finalizeDocument(ctx, { generationId: draft.generationId, doc, body: "# K\n\nwords", department: null });
@@ -414,14 +524,14 @@ describe("discard fences writers that were already in flight", () => {
     const draft = await newDraft();
     const ctx = { db: db(), ai, vectors: vectors.port };
     const doc = deptDoc("upl-late", ["hr"]);
-    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# Late\n\nEarly words.", ensureDocumentRow: true });
+    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# Late\n\nEarly words.", documentSourceId: UPLOADS_SOURCE_ID });
     // The step passed its open check, then the admin discarded the draft.
     expect(await claimDiscard(db(), draft.generationId)).toBe(true);
     await purgeDiscardedDraft(ctx, draft.generationId, { deleteVectorsNow: true });
     expect(await projectionCounts(draft.generationId)).toEqual(empty);
     // The step resumes. Every write it attempts is refused by the database.
     await expect(
-      writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# Late\n\nLate words.", ensureDocumentRow: true }),
+      writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# Late\n\nLate words.", documentSourceId: UPLOADS_SOURCE_ID }),
     ).rejects.toThrow(/DRAFT_CLOSED/);
     await expect(
       finalizeDocument(ctx, { generationId: draft.generationId, doc, body: "# Late\n\nLate words.", department: null }),
@@ -497,7 +607,7 @@ describe("discard fences writers that were already in flight", () => {
       generationId: draft.generationId,
       doc,
       body: "# Straggler\n\nWords embedded while the draft is discarded.",
-      ensureDocumentRow: true,
+      documentSourceId: UPLOADS_SOURCE_ID,
     });
     const namespace = await generationNamespace(draft.generationId);
     const inDraft = () => [...vectors.store.values()].filter((vector) => vector.namespace === namespace).length;
@@ -547,7 +657,7 @@ describe("discard fences writers that were already in flight", () => {
     const active = await seedActive({ ai, vectors });
     const draft = await newDraft();
     const ctx = { db: db(), ai, vectors: vectors.port };
-    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc: deptDoc("upl-keep", ["hr"]), body: "# Keep\n\nwords", ensureDocumentRow: true });
+    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc: deptDoc("upl-keep", ["hr"]), body: "# Keep\n\nwords", documentSourceId: UPLOADS_SOURCE_ID });
     const before = { draft: await projectionCounts(draft.generationId), active: await projectionCounts(active.generationId) };
     const far = Date.now() + DISCARD_GRACE_MS * 10;
     expect(await purgeDiscardedDraft(ctx, draft.generationId, { now: far, deleteVectorsNow: true })).toEqual({ purged: false });
@@ -567,7 +677,7 @@ describe("reconciliation", () => {
     const draft = await newDraft();
     const ctx = { db: db(), ai, vectors: vectors.port };
     const doc = deptDoc(`upl-rec-${crypto.randomUUID().slice(0, 8)}`, ["hr"]);
-    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# R\n\nreconcile me please", ensureDocumentRow: true });
+    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# R\n\nreconcile me please", documentSourceId: UPLOADS_SOURCE_ID });
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     return { vectors, draft, doc };
   }
@@ -1063,7 +1173,7 @@ describe("ACL parity probe", () => {
       accessScope: scope,
       allowedRoles: scope === "role" ? names : [],
     };
-    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# A\n\nsome restricted words", ensureDocumentRow: true });
+    await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# A\n\nsome restricted words", documentSourceId: UPLOADS_SOURCE_ID });
     return { draft, doc };
   }
 
@@ -1252,7 +1362,7 @@ describe("reconcileWithFinalRecord", () => {
     const draft = await newDraft();
     const ctx = { db: db(), ai, vectors: vectors.port };
     const doc = deptDoc(`upl-lag-${crypto.randomUUID().slice(0, 8)}`, ["hr"]);
-    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# L\n\nlagging", ensureDocumentRow: true });
+    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# L\n\nlagging", documentSourceId: UPLOADS_SOURCE_ID });
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     const stored = vectors.store.get(row!.vector_id)!;
@@ -1277,7 +1387,7 @@ describe("reconcileWithFinalRecord", () => {
     const draft = await newDraft();
     const ctx = { db: db(), ai, vectors: vectors.port };
     const doc = deptDoc(`upl-gap-${crypto.randomUUID().slice(0, 8)}`, ["hr"]);
-    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# G\n\nnever", ensureDocumentRow: true });
+    const written = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# G\n\nnever", documentSourceId: UPLOADS_SOURCE_ID });
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     vectors.drop(row!.vector_id);

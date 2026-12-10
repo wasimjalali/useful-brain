@@ -9,6 +9,8 @@ import {
   GithubInputError,
   githubRequestUrl,
   isAllowedGithubUrl,
+  MAX_BLOB_BYTES,
+  MAX_TREE_BYTES,
   parseBranch,
   parsePathPrefix,
   parseRepository,
@@ -181,6 +183,25 @@ describe("GithubClient", () => {
     expect((await failure(badDefault.client.getRepository("northwind-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
     const tooBig = recorder([new Response(`{"default_branch":"main","pad":"${"x".repeat(1024 * 1024)}"}`)]);
     expect((await failure(tooBig.client.getRepository("northwind-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
+  });
+
+  it("lists the tree at a pinned commit through an 8 MiB bound and reads the rate-limit headers", async () => {
+    const tree = { sha: COMMIT, truncated: false, tree: [{ path: "docs/a.md", mode: "100644", type: "blob", sha: COMMIT, size: 3 }] };
+    const { client, sent } = recorder([jsonResponse(tree, 200, { "x-ratelimit-remaining": "41", "x-ratelimit-reset": "1700000000" })]);
+    expect(await client.getTree("northwind-synthetic", "handbook", COMMIT)).toEqual(tree);
+    expect(sent[0].url).toBe(`https://api.github.com/repos/northwind-synthetic/handbook/git/trees/${COMMIT}?recursive=1`);
+    expect(client.lastRateLimit).toEqual({ remaining: 41, resetAtMs: 1_700_000_000_000 });
+    const huge = recorder([new Response(`{"tree":[],"pad":"${"x".repeat(MAX_TREE_BYTES)}"}`)]);
+    expect((await failure(huge.client.getTree("northwind-synthetic", "handbook", COMMIT))).code).toBe("RESPONSE_INVALID");
+  });
+
+  it("fetches a blob raw by its SHA and returns null past 1 MiB instead of buffering it", async () => {
+    const { client, sent } = recorder([new Response("# Onboarding"), new Response(new Uint8Array(MAX_BLOB_BYTES + 1))]);
+    expect(new TextDecoder().decode((await client.getBlob("northwind-synthetic", "handbook", COMMIT))!)).toBe("# Onboarding");
+    expect(sent[0].headers.get("accept")).toBe("application/vnd.github.raw+json");
+    expect(await client.getBlob("northwind-synthetic", "handbook", COMMIT)).toBeNull();
+    const limited = recorder([new Response("", { status: 429 })]);
+    expect((await failure(limited.client.getBlob("northwind-synthetic", "handbook", COMMIT))).code).toBe("RATE_LIMITED");
   });
 
   it("turns a network failure or timeout into a fixed code", async () => {

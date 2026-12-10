@@ -6,12 +6,25 @@
  * with a fixed code, message and the status: never a body or a header.
  */
 
-import { classifyGithubResponse, RATE_LIMIT_BODY_BYTES, type GithubResource } from "./github-rate-limit";
+import {
+  classifyGithubResponse,
+  RATE_LIMIT_BODY_BYTES,
+  readRateLimitState,
+  type GithubResource,
+  type RateLimitState,
+} from "./github-rate-limit";
+import type { GitHubTreePayload } from "./github-tree";
 
 export const GITHUB_API_ORIGIN = "https://api.github.com";
 const REQUEST_DEADLINE_MS = 10_000;
 /** The master plan's raw external response budget. */
 const MAX_JSON_BYTES = 1024 * 1024;
+/** GitHub caps a recursive tree at 7 MB; anything past this is refused, never buffered. */
+export const MAX_TREE_BYTES = 8 * 1024 * 1024;
+/** One blob, read through a bounded stream: a longer body is `FILE_TOO_LARGE`. */
+export const MAX_BLOB_BYTES = 1024 * 1024;
+const JSON_ACCEPT = "application/vnd.github+json";
+const RAW_ACCEPT = "application/vnd.github.raw+json";
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
@@ -217,6 +230,9 @@ async function headOfBody(response: Response): Promise<string> {
 export type GithubFetch = (request: Request) => Promise<Response>;
 
 export class GithubClient {
+  /** `x-ratelimit-*` from the last response GitHub sent, for the throttle before a fetch page. */
+  lastRateLimit: RateLimitState = { remaining: null, resetAtMs: null };
+
   constructor(
     private readonly token: string,
     private readonly fetchImpl: GithubFetch = (request) => fetch(request),
@@ -247,7 +263,22 @@ export class GithubClient {
     return { commitSha: sha };
   }
 
-  private async send(request: GithubRequest): Promise<Response> {
+  /** The recursive tree at a pinned commit, read through an 8 MiB bounded stream. `planSync` validates it. */
+  async getTree(owner: string, repo: string, commitSha: string): Promise<GitHubTreePayload> {
+    return (await this.getJson({ resource: "tree", owner, repo, sha: commitSha }, MAX_TREE_BYTES)) as GitHubTreePayload;
+  }
+
+  /** One file's bytes by its immutable blob SHA. `null` when the body is over 1 MiB. */
+  async getBlob(owner: string, repo: string, sha: string): Promise<Uint8Array | null> {
+    const request: GithubRequest = { resource: "blob", owner, repo, sha };
+    const response = await this.send(request, RAW_ACCEPT);
+    if (!response.ok) {
+      this.raise(response.status, response.headers, await headOfBody(response), request.resource);
+    }
+    return readBounded(response, MAX_BLOB_BYTES);
+  }
+
+  private async send(request: GithubRequest, accept = JSON_ACCEPT): Promise<Response> {
     const url = githubRequestUrl(request);
     let response: Response;
     try {
@@ -256,7 +287,7 @@ export class GithubClient {
           method: "GET",
           redirect: "manual",
           headers: {
-            accept: "application/vnd.github+json",
+            accept,
             authorization: `Bearer ${this.token}`,
             "user-agent": "useful-brain-connector",
             "x-github-api-version": "2022-11-28",
@@ -268,6 +299,7 @@ export class GithubClient {
       const timedOut = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
       throw new GithubClientError(timedOut ? "TIMEOUT" : "UNAVAILABLE", null);
     }
+    this.lastRateLimit = readRateLimitState(response.headers);
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();
       throw new GithubClientError("REDIRECT_REFUSED", response.status);
@@ -280,12 +312,12 @@ export class GithubClient {
     return response;
   }
 
-  private async getJson(request: GithubRequest): Promise<unknown> {
+  private async getJson(request: GithubRequest, maxBytes = MAX_JSON_BYTES): Promise<unknown> {
     const response = await this.send(request);
     if (!response.ok) {
       this.raise(response.status, response.headers, await headOfBody(response), request.resource);
     }
-    const bytes = await readBounded(response, MAX_JSON_BYTES);
+    const bytes = await readBounded(response, maxBytes);
     if (bytes === null) {
       throw new GithubClientError("RESPONSE_INVALID", response.status);
     }
