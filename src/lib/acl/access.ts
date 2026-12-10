@@ -44,7 +44,7 @@ export function aclFilterFor(principal: Principal): AclFilter {
   return { userId: principal.userId, roles, departments };
 }
 
-export function ownerFromControlled(item: AccessControlled): string {
+function ownerFromControlled(item: AccessControlled): string {
   if (item.metadata && Object.prototype.hasOwnProperty.call(item.metadata, "owner_user_id")) {
     return ownerOf(item.metadata);
   }
@@ -221,8 +221,7 @@ export function readableDocumentPredicate(
   };
 }
 
-export const FTS_MATCH_STRATEGY = "stopword-or-v1" as const;
-export const FTS_CANDIDATE_OVERFETCH = 4;
+const FTS_CANDIDATE_OVERFETCH = 4;
 
 const FTS_STOPWORDS = new Set([
   "a",

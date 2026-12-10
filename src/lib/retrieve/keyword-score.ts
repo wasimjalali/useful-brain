@@ -13,7 +13,7 @@ const CLAUSE_ANCHOR_RE = /\bclause\s+\d+(?:\.\d+)*(?:\s*\([a-z0-9]+\))?/i;
 const DOTTED_ID_RE = /\b[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*/i;
 const HYPHEN_PAIR_RE = /\b([A-Za-z0-9]+)-([A-Za-z0-9]+)\b/g;
 
-export function isIdentifierToken(token: string): boolean {
+function isIdentifierToken(token: string): boolean {
   if (!token) {
     return false;
   }
@@ -76,7 +76,7 @@ export function queryLooksLiteral(query: string): boolean {
   return false;
 }
 
-export function stem(token: string): string {
+function stem(token: string): string {
   if (!/^[\x00-\x7F]+$/.test(token)) {
     return token;
   }
@@ -100,7 +100,7 @@ export function stem(token: string): string {
   return next;
 }
 
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   return (text.toLowerCase().match(TOKEN_RE) ?? []).map(stem);
 }
 

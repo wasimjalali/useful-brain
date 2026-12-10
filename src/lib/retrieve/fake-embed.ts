@@ -1,6 +1,6 @@
 const TOKEN_RE = /[a-z0-9_]+/gi;
 
-export function l2Normalize(vec: number[]): number[] {
+function l2Normalize(vec: number[]): number[] {
   const norm = Math.sqrt(vec.reduce((sum, value) => sum + value * value, 0));
   if (norm === 0) {
     return vec;

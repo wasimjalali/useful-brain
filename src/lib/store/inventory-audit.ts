@@ -1,4 +1,4 @@
-export type AuditStatus = "complete" | "unsupported" | "partial";
+type AuditStatus = "complete" | "unsupported" | "partial";
 
 export type ConsistencyReport = {
   missingVectors: string[];

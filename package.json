@@ -26,7 +26,6 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
     "lint": "eslint && npm run lint:tokens",
     "test": "vitest run --config vitest.config.ts && npm run test:workers",
     "test:workers": "npm run types:workers && vitest run --config workers/brain/vitest.config.mts && vitest run --config workers/ingestion/vitest.config.mts",
@@ -34,7 +33,6 @@
     "typecheck:workers": "npm run types:workers && tsc --noEmit -p workers/brain/tsconfig.json && tsc --noEmit -p workers/ingestion/tsconfig.json",
     "test:watch": "vitest",
     "prepare": "git rev-parse --git-dir > /dev/null 2>&1 && git config core.hooksPath .githooks || true",
-    "build:cf": "opennextjs-cloudflare build",
     "seed:demo": "esbuild scripts/seed-demo.ts --bundle --platform=node --format=esm --log-level=error | node --input-type=module -",
     "build:demo-corpus": "node scripts/build-demo-corpus.mjs",
     "db:local": "CI=true wrangler d1 migrations apply useful-brain-corpus-development --local --persist-to .wrangler/state -c workers/brain/wrangler.jsonc && CI=true wrangler d1 migrations apply useful-brain-operations-development --local --persist-to .wrangler/state -c workers/brain/wrangler.jsonc",

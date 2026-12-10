@@ -33,7 +33,7 @@ export type TurnTraceInput = {
  * Keeps only values turn_steps accepts (ids, counts, scores, model names), so a
  * value outside the pattern drops one field instead of failing the whole trace.
  */
-export function safeStepDetail(detail: Record<string, unknown>): TurnStepDetail {
+function safeStepDetail(detail: Record<string, unknown>): TurnStepDetail {
   const safe: TurnStepDetail = {};
   for (const [key, value] of Object.entries(detail)) {
     if (Object.keys(safe).length >= MAX_KEYS) {
@@ -58,7 +58,7 @@ function round(value: number): number {
 }
 
 /** Approximate token count of a query. A count only, never the text. */
-export function queryTokenCount(query: string): number {
+function queryTokenCount(query: string): number {
   return query.split(/\s+/u).filter(Boolean).length;
 }
 

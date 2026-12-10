@@ -1,9 +1,7 @@
 import { splitTokens } from "../ingest/chunker";
 import { countTokens } from "../ingest/tokenizer";
 
-export const DEFAULT_MAX_INPUT_TOKENS = 512;
-export const DEFAULT_RERANK_CANDIDATES = 20;
-export const DEFAULT_RELEVANCE_FLOOR = 0.05;
+const DEFAULT_MAX_INPUT_TOKENS = 512;
 
 const ESTIMATOR_WORST_CASE = 1.18;
 const RESERVED_TOKENS = 8;
@@ -16,7 +14,7 @@ export class RerankError extends Error {
   }
 }
 
-export function deflatedBudget(maxInputTokens: number): number {
+function deflatedBudget(maxInputTokens: number): number {
   return Math.trunc((maxInputTokens - RESERVED_TOKENS) / ESTIMATOR_WORST_CASE);
 }
 
@@ -35,7 +33,7 @@ export function fitQuery(query: string, maxInputTokens = DEFAULT_MAX_INPUT_TOKEN
   return windows[0] ?? query.slice(0, cap * 4);
 }
 
-export function fitToBudget(
+function fitToBudget(
   query: string,
   passage: string,
   maxInputTokens = DEFAULT_MAX_INPUT_TOKENS,

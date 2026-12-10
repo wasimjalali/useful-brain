@@ -1,4 +1,4 @@
-export type ChatGroupLabel = "Today" | "Previous 7 days" | "Older";
+type ChatGroupLabel = "Today" | "Previous 7 days" | "Older";
 
 export type ChatGroup<T> = { label: ChatGroupLabel; items: T[] };
 

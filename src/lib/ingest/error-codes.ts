@@ -2,7 +2,7 @@ import type { UploadErrorCode } from "../contracts/sources";
 import { UPLOAD_ERROR_CODES } from "../contracts/sources";
 
 /** Plain-language messages for the closed upload error codes. */
-export const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
+const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   UNSUPPORTED_FORMAT: "This file type isn't supported. Use PDF, DOCX, Markdown or plain text.",
   FILE_TOO_LARGE: "This file is over the 25 MB limit.",
   EMPTY_FILE: "This file is empty.",

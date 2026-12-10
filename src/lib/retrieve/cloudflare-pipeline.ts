@@ -19,7 +19,6 @@ import { queryLooksLiteral, rescoreLocally } from "./keyword-score";
 import { applyRelevanceFloor, rerankWithHeading, type Reranker } from "./rerank";
 import { expandParent } from "./parent-off";
 import type { BestBelowFloor, ChunkRecord, SearchHit, SearchResponse, ScoredChunk } from "./types";
-import { VECTORIZE_METADATA_INDEX } from "../store/vectorize-projection";
 
 export type CorpusSql = {
   prepare(query: string): {
@@ -317,7 +316,7 @@ export class CloudflareKnowledgePipeline {
   }
 }
 
-export async function loadAclShapes(db: CorpusSql, generationId: string) {
+async function loadAclShapes(db: CorpusSql, generationId: string) {
   const rows = await db
     .prepare(
       `SELECT DISTINCT access_scope, allowed_roles, allowed_departments, metadata
@@ -484,8 +483,4 @@ function parseJsonObject(raw: string): Record<string, unknown> {
 function ownerFromMetadata(raw: string): string {
   const metadata = parseJsonObject(raw);
   return typeof metadata.owner_user_id === "string" ? metadata.owner_user_id : "";
-}
-
-export function vectorizeFilterUsesAclGroup(filter: Record<string, unknown>): boolean {
-  return VECTORIZE_METADATA_INDEX in filter;
 }

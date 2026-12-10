@@ -6,7 +6,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
-export const UNTRUSTED_MCP_PREFIX = "UNTRUSTED_MCP_RESULT";
+const UNTRUSTED_MCP_PREFIX = "UNTRUSTED_MCP_RESULT";
 
 export type SyntheticTicket = { id: string; title: string };
 

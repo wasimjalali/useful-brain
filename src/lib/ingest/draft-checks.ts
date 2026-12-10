@@ -27,12 +27,12 @@ export const DRAFT_LIVE_RECALL_FLOOR = 0.95;
 export const RETRIEVAL_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
 /** Rows per keyset page when subtracting known ids from the listing. */
-export const KNOWN_ID_PAGE = 5000;
+const KNOWN_ID_PAGE = 5000;
 /**
  * Unknown ids resolved per reconcile. More than this fails closed: skipping the
  * rest could miss an orphan in the draft's namespace.
  */
-export const ORPHAN_RESOLVE_CAP = 2000;
+const ORPHAN_RESOLVE_CAP = 2000;
 
 /** Retryable: ledger vectors are not visible in the index yet (ingestion lag). */
 export class MutationPendingError extends Error {

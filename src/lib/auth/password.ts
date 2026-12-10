@@ -2,7 +2,7 @@ const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const KEY_BITS = 256;
 
-export class PasswordHashError extends Error {
+class PasswordHashError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PasswordHashError";

@@ -80,7 +80,7 @@ export const DEMO_QUESTIONS: readonly DemoQuestion[] = [
 ];
 
 /** Case, spacing, curly quotes and closing punctuation don't count. */
-export function normalizeDemoQuestion(text: string): string {
+function normalizeDemoQuestion(text: string): string {
   return text
     .toLowerCase()
     .replace(/[‘’]/g, "'")

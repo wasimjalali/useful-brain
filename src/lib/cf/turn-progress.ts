@@ -20,14 +20,14 @@ const LEGACY_STAGE_TO_STAGE: Readonly<Record<string, TurnStage>> = {
 };
 
 /** Inclusive upper bound for a progress count. */
-export const TURN_PROGRESS_MAX_COUNT = 100_000;
+const TURN_PROGRESS_MAX_COUNT = 100_000;
 
 /**
  * Stored turn failure codes surfaced by the progress endpoint. These are the
  * only error_code values failTurn writes today; the set stays closed so a
  * stored value outside it can never reach the client raw.
  */
-export const TURN_FAILURE_CODES = [
+const TURN_FAILURE_CODES = [
   "CANCELLED",
   "RATE_LIMITED",
   "PROVIDER_TEMPORARY",
@@ -47,12 +47,6 @@ export type TurnProgress =
   | { stage: "writing"; passages?: number }
   | { stage: "done" }
   | { stage: "failed"; errorCode: TurnFailureCode };
-
-/** Stages that must carry a count, and the payload field that holds it. */
-export const COUNTED_STAGE_FIELD = {
-  searching: "readableDocuments",
-  reading: "passages",
-} as const;
 
 export function isTurnStage(value: unknown): value is TurnStage {
   return (

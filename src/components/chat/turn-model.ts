@@ -18,7 +18,3 @@ export type ChatTurnState = ChatTurn &
 export function messageIdOf(turn: ChatTurnState): string | null {
   return turn.answer?.assistantMessageId ?? turn.messageId ?? null;
 }
-
-export function isFailedTurn(turn: ChatTurnState): boolean {
-  return turn.answer === null;
-}

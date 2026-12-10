@@ -1,6 +1,6 @@
 import type { OperationsDatabase } from "./conversations";
 
-export const LOOPBACK_PRINCIPAL_ID = "principal-dev";
+const LOOPBACK_PRINCIPAL_ID = "principal-dev";
 
 /**
  * Explicit operator-read policy for the local single-operator deployment:

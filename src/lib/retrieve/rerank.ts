@@ -1,8 +1,6 @@
 import type { ScoredChunk } from "./types";
 
 export const RERANKER_MODEL = "@cf/baai/bge-reranker-base";
-export const DEFAULT_RERANK_CANDIDATES = 20;
-export const DEFAULT_RELEVANCE_FLOOR = 0.05;
 
 const TOKEN_RE = /[a-z0-9_]+/gi;
 

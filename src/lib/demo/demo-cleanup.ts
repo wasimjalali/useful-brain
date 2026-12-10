@@ -4,7 +4,7 @@ import type { OperationsDatabase } from "../store/conversations";
 /** Visitors are removed one day after they arrive, with everything they made. */
 export const DEMO_VISITOR_LIFETIME_MS = 24 * 60 * 60 * 1000;
 /** Visitors removed per transaction, and transactions per run: bounded work whatever the backlog. */
-export const DEMO_CLEANUP_BATCH = 100;
+const DEMO_CLEANUP_BATCH = 100;
 const MAX_BATCHES_PER_RUN = 20;
 
 /** ?1 is a JSON array of the batch's visitor ids. */

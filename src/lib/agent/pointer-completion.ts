@@ -16,7 +16,7 @@ import { normalizeSupportText, type CitedRetrievalResult } from "../answer/contr
  * corpus, not one phrasing.
  */
 
-export const TITLE_STOP_WORDS = new Set([
+const TITLE_STOP_WORDS = new Set([
   "and",
   "the",
   "of",

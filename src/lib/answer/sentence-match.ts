@@ -1,33 +1,10 @@
 /**
- * Locates the evidence sentence an answer relied on. Copied from the chat
- * evidence inspector (findEvidenceSentenceMatch) so the Library reader can
- * highlight the same sentence server-side.
+ * Locates the evidence sentences an answer relied on, so the Library reader can
+ * highlight them server-side.
  */
 
 export function normalizeForEvidenceMatch(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-export function findEvidenceSentenceMatch(text: string, focusText: string | null) {
-  const normalizedFocus = normalizeForEvidenceMatch(focusText ?? "");
-  if (!normalizedFocus) {
-    return null;
-  }
-
-  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text];
-  const value = sentences.find((sentence) =>
-    normalizeForEvidenceMatch(sentence).includes(normalizedFocus),
-  );
-  if (!value) {
-    return null;
-  }
-
-  const start = text.indexOf(value);
-  return {
-    before: text.slice(0, start),
-    value,
-    after: text.slice(start + value.length),
-  };
 }
 
 export type SentenceRange = { start: number; end: number };
