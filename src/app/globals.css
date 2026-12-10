@@ -134,7 +134,7 @@
   --elevation-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --elevation-float: 0 0.5px 1px rgb(0 0 0 / 0.3), 0 3px 16px rgb(0 0 0 / 0.36);
   --elevation-window: 0 0 0 1px var(--app-edge), var(--elevation-float), 0 24px 64px -24px rgb(0 0 0 / 0.35);
-  --focus-halo: 0 0 0 3px rgb(23 23 23 / 0.08);
+  --focus-halo: 0 0 0 3px rgb(255 255 255 / 0.09);
 
   --app-primary-hover: #ffffff;
   --app-edge: rgb(255 255 255 / 0.07);

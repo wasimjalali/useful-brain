@@ -15,14 +15,17 @@ afterEach(() => {
 });
 
 describe("patched production-tree overrides", () => {
-  it("pins postcss, nanoid and adm-zip to patched versions", () => {
+  it("pins postcss, nanoid, adm-zip, undici, ws and zod to patched versions", () => {
     const pkg = JSON.parse(readFileSync(path.join(workspace, "package.json"), "utf8")) as {
       overrides: Record<string, string>;
     };
     expect(pkg.overrides).toEqual({
       postcss: "8.5.26",
       nanoid: "3.3.18",
-      "adm-zip": "0.6.0",
+      "adm-zip": "0.6.1",
+      undici: "7.30.2",
+      ws: "8.23.1",
+      zod: "4.6.7",
     });
     expect(JSON.parse(readFileSync(path.join(workspace, "node_modules/postcss/package.json"), "utf8")).version).toBe(
       "8.5.26",
@@ -30,9 +33,11 @@ describe("patched production-tree overrides", () => {
     expect(JSON.parse(readFileSync(path.join(workspace, "node_modules/nanoid/package.json"), "utf8")).version).toBe(
       "3.3.18",
     );
-    expect(JSON.parse(readFileSync(path.join(workspace, "node_modules/adm-zip/package.json"), "utf8")).version).toBe(
-      "0.6.0",
-    );
+    for (const [name, version] of Object.entries({ "adm-zip": "0.6.1", undici: "7.30.2", ws: "8.23.1", zod: "4.6.7" })) {
+      expect(JSON.parse(readFileSync(path.join(workspace, `node_modules/${name}/package.json`), "utf8")).version).toBe(
+        version,
+      );
+    }
   });
 
   it("keeps rclone.js extractEntryTo working on adm-zip 0.6", async () => {
