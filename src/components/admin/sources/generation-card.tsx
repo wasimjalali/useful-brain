@@ -1,14 +1,14 @@
 import { CircleCheckIcon, CircleXIcon, ClockIcon, LoaderCircleIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import { shortGenerationId } from "@/lib/labels";
-import { StatusDot } from "@/components/ui/status";
+import { StatusDot } from "@/ui/status";
 import type { ActiveGenerationView, DraftGenerationView } from "@/lib/contracts/admin-manage-view";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-ink-faint-text">{label}</span>
-      <span className="text-sm font-medium">{children}</span>
+      <span className="text-xs leading-4 font-medium text-muted-foreground">{label}</span>
+      <span className="text-base leading-5 font-medium">{children}</span>
     </div>
   );
 }
@@ -21,12 +21,12 @@ function Progress({ percent }: { percent: number }) {
         aria-valuemax={100}
         aria-valuemin={0}
         aria-valuenow={percent}
-        className="h-1 w-40 shrink-0 overflow-hidden rounded-full bg-sunken"
+        className="h-1 w-40 shrink-0 overflow-hidden rounded-full bg-fill"
         role="progressbar"
       >
-        <span className="block h-full rounded-full bg-ink" style={{ width: `${percent}%` }} />
+        <span className="block h-full rounded-full bg-foreground" style={{ width: `${percent}%` }} />
       </span>
-      <span className="w-9 text-right text-xs text-ink-faint-text">{percent}%</span>
+      <span className="w-9 text-right text-xs leading-4 text-muted-foreground">{percent}%</span>
     </>
   );
 }
@@ -42,7 +42,7 @@ function DraftRow({
   onPromote: () => void;
   onDiscard: () => void;
 }) {
-  const id = <span className="font-mono text-xs text-ink-muted" title={draft.id}>
+  const id = <span className="font-mono text-xs leading-4 text-foreground-3" title={draft.id}>
       {shortGenerationId(draft.id)}
     </span>;
   const canPromote = draft.state === "checks_passed" && !busy;
@@ -73,7 +73,7 @@ function DraftRow({
         : 0;
     lead = (
       <>
-        <LoaderCircleIcon className="ub-spin size-4 text-ink-muted" />
+        <LoaderCircleIcon className="ub-spin size-4 text-foreground-3" />
         <span className="text-[13px] font-medium">Draft</span>
       </>
     );
@@ -90,8 +90,8 @@ function DraftRow({
       draft.state === "checks_passed"
         ? [<CircleCheckIcon className="size-4 text-success" key="i" />, "Checks passed"]
         : draft.state === "checks_failed"
-          ? [<CircleXIcon className="size-4 text-danger" key="i" />, "Checks failed"]
-          : [<ClockIcon className="size-4 text-warning" key="i" />, "Checks paused"];
+          ? [<CircleXIcon className="size-4 text-destructive" key="i" />, "Checks failed"]
+          : [<ClockIcon className="size-4 text-warning-text" key="i" />, "Checks paused"];
     lead = (
       <>
         {icon}
@@ -111,7 +111,7 @@ function DraftRow({
     <div className="flex items-center gap-3 border-t border-border py-3 pr-4 pl-5">
       {lead}
       {id}
-      <span className="min-w-0 truncate text-[13px] text-ink-muted" title={detail}>
+      <span className="min-w-0 truncate text-[13px] text-foreground-3" title={detail}>
         {detail}
       </span>
       <span className="flex-1" />
@@ -137,13 +137,13 @@ export function GenerationCard({
   return (
     <section
       aria-label="Generations"
-      className="rounded-2xl bg-bubble"
-      style={{ boxShadow: "0 0 0 1px var(--edge), var(--lift)" }}
+      className="rounded-2xl bg-fill-picked"
+      style={{ boxShadow: "0 0 0 1px var(--app-edge), var(--elevation-float)" }}
     >
       <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))] items-center px-5 py-4">
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-ink-faint-text">Active generation</span>
-          <span className="inline-flex items-center gap-2 font-mono text-sm font-medium" title={active.id}>
+          <span className="text-xs leading-4 font-medium text-muted-foreground">Active generation</span>
+          <span className="inline-flex items-center gap-2 font-mono text-base leading-5 font-medium" title={active.id}>
             <StatusDot tone="success" />
             {shortGenerationId(active.id)}
           </span>

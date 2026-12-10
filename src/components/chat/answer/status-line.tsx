@@ -58,10 +58,10 @@ export function StatusLine({ progress }: { progress: ChatProgressView }) {
   return (
     <div
       aria-live="polite"
-      className="flex items-center gap-2.5 py-1 text-[15px] leading-6 text-ink-muted"
+      className="flex items-center gap-2.5 py-1 text-[15px] leading-6 text-foreground-3"
       role="status"
     >
-      <span aria-hidden="true" className="pulse-dot size-1.5 shrink-0 rounded-full bg-ink" />
+      <span aria-hidden="true" className="pulse-dot size-1.5 shrink-0 rounded-full bg-foreground" />
       <span className="status-rise" key={label}>
         {label}
       </span>

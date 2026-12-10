@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 
 import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, XIcon } from "@/components/icons";
-import { IconButton } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
-import { PassageSkeleton } from "@/components/ui/skeleton";
+import { IconButton } from "@/ui/button";
+import { Segmented } from "@/ui/segmented";
+import { PassageSkeleton } from "@/ui/skeleton";
 import type {
   CitedPassageView,
   EvidenceTab,
   HighlightRange,
   RetrievedPassageView,
 } from "@/lib/contracts/chat-view";
-import { Highlight } from "@/components/ui/highlight";
-import { CitationChip } from "@/components/ui/citation-chip";
+import { Highlight } from "@/ui/highlight";
+import { CitationChip } from "@/ui/citation-chip";
 
 import { shortGenerationId } from "@/lib/labels";
 import { useCitationBinding } from "./citation-link";
@@ -49,7 +49,7 @@ function PassageText({ text, highlights, active }: { text: string; highlights?: 
     nodes.push(text.slice(cursor));
   }
   return (
-    <p className="m-0 ml-[26px] text-[13px] leading-[21px] text-ink-muted [text-wrap:pretty]">{nodes}</p>
+    <p className="m-0 ml-[26px] text-[13px] leading-[21px] text-foreground-3 [text-wrap:pretty]">{nodes}</p>
   );
 }
 
@@ -82,7 +82,7 @@ function CopyChunkButton({ value }: { value: string }) {
   return (
     <button
       aria-label="Copy chunk ID"
-      className="ub-ring relative inline-flex items-center gap-1 rounded p-0.5 text-ink-faint-text transition-colors duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-ink"
+      className="ub-ring relative inline-flex items-center gap-1 rounded-xs p-0.5 text-muted-foreground transition-colors duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
       onClick={copy}
       type="button"
     >
@@ -117,10 +117,10 @@ function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
     ["Rerank", passage.rerankScore],
   ] as const;
   return (
-    <div className="ml-[26px] rounded-[10px] bg-sunken">
+    <div className="ml-[26px] rounded-lg bg-fill">
       <button
         aria-expanded={open}
-        className="ub-ring flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-xs text-ink-muted"
+        className="ub-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs leading-4 text-foreground-3"
         onClick={toggle}
         type="button"
       >
@@ -132,24 +132,24 @@ function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
       </button>
       {open ? (
         <div className="flex flex-col gap-2 px-2.5 pb-2.5">
-          <div className="grid grid-cols-3 rounded-lg bg-surface shadow-[0_0_0_1px_var(--edge)]">
+          <div className="grid grid-cols-3 rounded-md bg-card shadow-[0_0_0_1px_var(--app-edge)]">
             {scores.map(([label, value]) => (
               <div className="flex flex-col gap-px border-l border-border px-[9px] py-[7px] first:border-l-0" key={label}>
-                <span className="text-[10.5px] text-ink-faint-text">{label}</span>
-                <span className="font-mono text-[13px] tabular-nums text-ink">{score(value)}</span>
+                <span className="text-[10.5px] text-muted-foreground">{label}</span>
+                <span className="font-mono text-[13px] tabular-nums text-foreground">{score(value)}</span>
               </div>
             ))}
           </div>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-faint-text">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
             <dt>Chunk</dt>
-            <dd className="m-0 truncate font-mono text-ink-muted" title={passage.chunkId}>
+            <dd className="m-0 truncate font-mono text-foreground-3" title={passage.chunkId}>
               {passage.chunkId}
             </dd>
             <CopyChunkButton value={passage.chunkId} />
             {passage.generation ? (
               <>
                 <dt>Generation</dt>
-                <dd className="m-0 truncate font-mono text-ink-muted" title={passage.generation}>
+                <dd className="m-0 truncate font-mono text-foreground-3" title={passage.generation}>
                   {shortGenerationId(passage.generation)}
                 </dd>
                 <span />
@@ -182,12 +182,12 @@ function CitedRow({
     >
       <div className="flex items-center gap-2">
         <CitationChip active={active} n={passage.display ?? passage.n} onClick={onClick} onHover={onHover} />
-        <span className="truncate text-[13px] font-medium text-ink">{passage.document}</span>
-        <span className="truncate text-xs text-ink-faint-text">{passage.section}</span>
+        <span className="truncate text-[13px] font-medium text-foreground">{passage.document}</span>
+        <span className="truncate text-xs leading-4 text-muted-foreground">{passage.section}</span>
       </div>
       <PassageText active={active} highlights={passage.highlights} text={passage.text} />
       <button
-        className="ub-ring ml-[26px] inline-flex w-max items-center gap-1 rounded-md text-xs font-medium text-ink-muted transition-colors duration-[120ms] hover:text-ink"
+        className="ub-ring ml-[26px] inline-flex w-max items-center gap-1 rounded-sm text-xs leading-4 font-medium text-foreground-3 transition-colors duration-[120ms] hover:text-foreground"
         onClick={() => onOpenDocument(passage.n)}
         type="button"
       >
@@ -201,15 +201,15 @@ function CitedRow({
 
 function RetrievedRow({ row, isAdmin }: { row: RetrievedPassageView; isAdmin: boolean }) {
   return (
-    <div className="grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 px-5 py-2.5 transition-colors duration-[120ms] hover:bg-sunken">
-      <span className="font-mono text-[11px] leading-[18px] text-ink-faint-text">{row.rank}</span>
+    <div className="grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 px-5 py-2.5 transition-colors duration-[120ms] hover:bg-fill">
+      <span className="font-mono text-[11px] leading-[18px] text-muted-foreground">{row.rank}</span>
       <div className="flex min-w-0 flex-col gap-px">
-        <span className="truncate text-[13px] font-medium leading-[18px] text-ink">{row.document}</span>
-        <span className="truncate text-xs leading-4 text-ink-faint-text">{row.section}</span>
+        <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">{row.document}</span>
+        <span className="truncate text-xs leading-4 text-muted-foreground">{row.section}</span>
       </div>
       <div className="flex h-[18px] items-center gap-2">
-        {row.cited ? <span className="text-xs text-ink-muted">Cited</span> : null}
-        {isAdmin ? <span className="font-mono text-[11px] text-ink-muted">{score(row.rerankScore)}</span> : null}
+        {row.cited ? <span className="text-xs leading-4 text-foreground-3">Cited</span> : null}
+        {isAdmin ? <span className="font-mono text-[11px] text-foreground-3">{score(row.rerankScore)}</span> : null}
       </div>
     </div>
   );
@@ -242,10 +242,10 @@ export function EvidencePanel({
   return (
     <aside
       aria-label="Evidence"
-      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface"
+      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-card"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between pl-5 pr-3">
-        <h2 className="m-0 text-sm font-semibold text-ink">Evidence</h2>
+        <h2 className="m-0 text-base leading-5 font-semibold text-foreground">Evidence</h2>
         <IconButton aria-label="Close evidence" onClick={onClose}>
           <XIcon className="size-4" />
         </IconButton>
@@ -288,7 +288,7 @@ export function EvidencePanel({
               <RetrievedRow isAdmin={isAdmin} key={row.chunkId} row={row} />
             ))}
             {isAdmin && generation ? (
-              <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-ink-faint-text">
+              <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-muted-foreground">
                 Rerank score · floor {rerankFloor ?? "n/a"} · <span title={generation}>{shortGenerationId(generation)}</span>
               </div>
             ) : null}

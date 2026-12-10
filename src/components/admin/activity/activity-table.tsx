@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import { ChevronRightIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { Button } from "@/ui/button";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type {
   ActivityOutcome,
   ActivityRowView,
@@ -59,7 +59,7 @@ export function ActivityTable({
     <div aria-label="Activity" className="overflow-x-auto" role="table">
       <div className="px-0" role="rowgroup">
         <div
-          className={`grid ${COLS} h-8 items-center border-b border-border px-3 text-xs font-medium text-ink-faint-text`}
+          className={`grid ${COLS} h-8 items-center border-b border-border px-3 text-xs leading-4 font-medium text-muted-foreground`}
           role="row"
         >
           <span role="columnheader">
@@ -85,8 +85,8 @@ export function ActivityTable({
           return (
             <div key={r.id}>
               <div
-                className={`grid ${COLS} h-12 w-full cursor-pointer items-center rounded-[10px] px-3 text-left text-ink transition-colors duration-[120ms] hover:bg-sunken ${
-                  isOpen ? "bg-sunken" : "bg-transparent"
+                className={`grid ${COLS} h-12 w-full cursor-pointer items-center rounded-lg px-3 text-left text-foreground transition-colors duration-[120ms] hover:bg-fill ${
+                  isOpen ? "bg-fill" : "bg-transparent"
                 }`}
                 onClick={() => toggle(r.id)}
                 role="row"
@@ -96,7 +96,7 @@ export function ActivityTable({
                     aria-controls={`trace-${r.id}`}
                     aria-expanded={isOpen}
                     aria-label={`Details for ${r.question}`}
-                    className="ub-ring inline-flex rounded text-ink-muted"
+                    className="ub-ring inline-flex rounded-xs text-foreground-3"
                     type="button"
                   >
                     <span
@@ -108,7 +108,7 @@ export function ActivityTable({
                     </span>
                   </button>
                 </span>
-                <span className="font-mono text-xs text-ink-muted" role="cell">
+                <span className="font-mono text-xs leading-4 text-foreground-3" role="cell">
                   {r.time}
                 </span>
                 <span className="truncate text-[13px]" role="cell">
@@ -121,31 +121,31 @@ export function ActivityTable({
                   <StatusDot tone={o.tone} />
                   {o.label}
                 </span>
-                <span className="text-right text-[13px] text-ink-muted" role="cell">
+                <span className="text-right text-[13px] text-foreground-3" role="cell">
                   {r.sources ?? "-"}
                 </span>
-                <span className="text-right font-mono text-xs text-ink-muted" role="cell">
+                <span className="text-right font-mono text-xs leading-4 text-foreground-3" role="cell">
                   {r.latency}
                 </span>
               </div>
               {isOpen ? (
                 <div
                   aria-label={`Trace for ${r.question}`}
-                  className="mb-3 ml-[46px] mr-3 mt-1 grid grid-cols-1 gap-y-3 rounded-[14px] bg-sunken px-4 py-3.5"
+                  className="mb-3 ml-[46px] mr-3 mt-1 grid grid-cols-1 gap-y-3 rounded-card bg-fill px-4 py-3.5"
                   id={`trace-${r.id}`}
                   role="group"
                 >
                   {traceFailed[r.id] ? (
-                    <span className="flex items-center gap-3 text-ink">
+                    <span className="flex items-center gap-3 text-foreground">
                       Could not load this trace
                       <Button onClick={() => loadTrace(r.id)} size={32} variant="secondary">
                         Retry trace
                       </Button>
                     </span>
                   ) : trace === undefined ? (
-                    <span className="text-ink-faint-text">Loading trace</span>
+                    <span className="text-muted-foreground">Loading trace</span>
                   ) : trace.length === 0 ? (
-                    <span className="text-ink-faint-text">No trace recorded</span>
+                    <span className="text-muted-foreground">No trace recorded</span>
                   ) : (
                     <TraceTimeline steps={trace} total={r.latency} />
                   )}
@@ -158,7 +158,7 @@ export function ActivityTable({
       {hasMore ? (
         <div className="flex flex-col items-center gap-2 pt-4">
           {loadMoreFailed ? (
-            <p className="text-[13px] text-danger" role="alert">
+            <p className="text-[13px] text-destructive" role="alert">
               Couldn&apos;t load more activity. Try again.
             </p>
           ) : null}

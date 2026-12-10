@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 
 const DOT_COLOR = {
-  success: "var(--success)",
-  warning: "var(--warning)",
-  danger: "var(--danger)",
-  ink: "var(--ink)",
-  muted: "var(--ink-muted)",
-  faint: "var(--ink-faint)",
+  success: "var(--app-success)",
+  warning: "var(--warning-text)",
+  danger: "var(--destructive)",
+  ink: "var(--foreground)",
+  muted: "var(--foreground-3)",
+  faint: "var(--faint)",
 } as const;
 
 export type StatusTone = keyof typeof DOT_COLOR;

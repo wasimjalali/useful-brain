@@ -17,7 +17,7 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
   return (
     <div
       aria-label="Key numbers"
-      className="grid grid-cols-2 rounded-2xl bg-bubble shadow-[0_0_0_1px_var(--edge),var(--lift)] lg:grid-cols-4"
+      className="grid grid-cols-2 rounded-2xl bg-fill-picked shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] lg:grid-cols-4"
       role="group"
     >
       {kpis.map((k, i) => (
@@ -26,12 +26,12 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
           key={k.id}
           style={{ boxShadow: i ? "inset 1px 0 0 var(--border)" : "none" }}
         >
-          <span className="text-xs font-medium text-ink-faint-text">{k.label}</span>
+          <span className="text-xs leading-4 font-medium text-muted-foreground">{k.label}</span>
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[28px] font-semibold leading-9 tracking-[-0.02em] text-ink">
+            <span className="text-[28px] font-semibold leading-9 tracking-[-0.02em] text-foreground">
               {k.value}
             </span>
-            <span className="text-xs text-ink-muted">{k.delta}</span>
+            <span className="text-xs leading-4 text-foreground-3">{k.delta}</span>
           </div>
           <svg
             aria-hidden="true"
@@ -42,14 +42,14 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
             <polyline
               fill="none"
               points={sparklinePoints(k.points)}
-              stroke="var(--ink)"
+              stroke="var(--foreground)"
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={1.5}
               vectorEffect="non-scaling-stroke"
             />
           </svg>
-          <div className="flex justify-between text-[11px] text-ink-faint-text">
+          <div className="flex justify-between text-[11px] text-muted-foreground">
             <span>{k.startLabel}</span>
             <span>{k.endLabel}</span>
           </div>

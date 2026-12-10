@@ -35,7 +35,7 @@ function setup(over: Partial<React.ComponentProps<typeof SettingsDialog>> = {}) 
 
 beforeEach(() => {
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  document.documentElement.classList.remove("dark");
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,
@@ -55,7 +55,7 @@ describe("SettingsDialog", () => {
   it("changes the theme and updates the note", () => {
     setup();
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(screen.getByText("Always dark, whatever your device uses.")).toBeInTheDocument();
   });
 

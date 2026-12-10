@@ -128,7 +128,7 @@ export function AssistantTurn({
 
 function ActionError({ message }: { message: string }) {
   return (
-    <p className="m-0 text-xs text-danger" role="alert">
+    <p className="m-0 text-xs leading-4 text-destructive" role="alert">
       {message}
     </p>
   );

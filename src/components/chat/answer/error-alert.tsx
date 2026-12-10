@@ -1,4 +1,4 @@
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 
 const STOPPED = "The answer stopped before it finished. Your question is saved.";
 const UNAVAILABLE = "The knowledge base is unavailable right now. Your question is saved.";
@@ -32,7 +32,7 @@ export function ErrorAlert({
       : undefined;
   return (
     <div className="flex flex-col gap-3">
-      {partialText ? <p className="m-0 text-[15px] leading-6 text-ink-muted">{partialText}</p> : null}
+      {partialText ? <p className="m-0 text-[15px] leading-6 text-foreground-3">{partialText}</p> : null}
       <InlineAlert action={action}>
         {signedOut ? SIGNED_OUT : retryable ? (unavailable ? UNAVAILABLE : STOPPED) : (message ?? STOPPED)}
       </InlineAlert>

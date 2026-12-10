@@ -1,11 +1,11 @@
-import { StatusPill } from "@/components/ui/status";
+import { StatusPill } from "@/ui/status";
 import {
   Table,
   TableCell,
   TableHead,
   TableHeaderRow,
   TableRow,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px";
@@ -24,14 +24,14 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 py-1.5" role="cell">
       <span
-        className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-ink-muted" : ""}`}
+        className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}
         title={isPrivate ? undefined : (title ?? undefined)}
       >
         {title}
       </span>
       {sub ? (
         <span
-          className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-danger" : "text-ink-faint-text"}`}
+          className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-destructive" : "text-muted-foreground"}`}
           title={sub}
         >
           {sub}

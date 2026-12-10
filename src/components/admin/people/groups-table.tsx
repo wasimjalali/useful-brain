@@ -4,7 +4,7 @@ import {
   TableHead,
   TableHeaderRow,
   TableRow,
-} from "@/components/ui/table";
+} from "@/ui/table";
 import type { GroupRowView } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 110px 90px 150px 260px";
@@ -31,7 +31,7 @@ export function GroupsTable({ groups }: { groups: GroupRowView[] }) {
             {group.people}
           </div>
           <TableCell>{group.addsDocuments}</TableCell>
-          <div className="truncate font-mono text-xs text-ink-muted" role="cell" title={group.rule}>
+          <div className="truncate font-mono text-xs leading-4 text-foreground-3" role="cell" title={group.rule}>
             {group.rule}
           </div>
         </TableRow>

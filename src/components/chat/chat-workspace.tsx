@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { LayersIcon, PanelRightIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import type { ChatProgressView, SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
@@ -86,14 +86,14 @@ export function ChatWorkspace({
       {/* The mobile shell header already carries menu, title and new chat. */}
       <header className="flex h-[52px] shrink-0 items-center gap-3 pl-6 pr-3 max-[767px]:hidden">
         {title ? (
-          <h1 className="m-0 min-w-0 flex-1 truncate text-sm font-medium text-ink max-[1199px]:hidden">{title}</h1>
+          <h1 className="m-0 min-w-0 flex-1 truncate text-base leading-5 font-medium text-foreground max-[1199px]:hidden">{title}</h1>
         ) : (
           <span className="min-w-0 flex-1 max-[1199px]:hidden" />
         )}
         <span className="min-[1200px]:hidden flex-1" />
         {panelToggle ? (
           <span
-            className={`rounded-[10px] ${panelToggle.open ? "bg-sunken" : ""}`}
+            className={`rounded-lg ${panelToggle.open ? "bg-fill" : ""}`}
           >
             <IconButton
               aria-label="Evidence"
@@ -128,7 +128,7 @@ export function ChatWorkspace({
                   <UserBubble>{pendingQuestion}</UserBubble>
                   {progress ? <StatusLine progress={progress} /> : null}
                   {stopError ? (
-                    <p className="m-0 text-xs text-danger" role="alert">
+                    <p className="m-0 text-xs leading-4 text-destructive" role="alert">
                       {stopError}
                     </p>
                   ) : null}
@@ -152,11 +152,11 @@ export function ChatWorkspace({
 function SetupNotice({ onOpenKnowledge }: { onOpenKnowledge: () => void }) {
   return (
     <div className="mx-auto flex w-full max-w-[768px] flex-1 flex-col items-start gap-3 px-6 pt-24">
-      <span className="grid size-10 place-items-center rounded-[10px] bg-sunken text-ink-muted">
+      <span className="grid size-10 place-items-center rounded-lg bg-fill text-foreground-3">
         <LayersIcon className="size-5" />
       </span>
-      <h2 className="m-0 text-base font-semibold text-ink">Set up sources</h2>
-      <p className="m-0 text-sm text-ink-muted">
+      <h2 className="m-0 text-lg leading-6 font-semibold text-foreground">Set up sources</h2>
+      <p className="m-0 text-base leading-5 text-foreground-3">
         Chat becomes available after a ready generation is promoted.
       </p>
       <Button onClick={onOpenKnowledge} variant="primary">
