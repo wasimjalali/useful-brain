@@ -10,7 +10,7 @@ People: list people and groups
 
 People: invite someone
   Selector: button "Create invite", label "Email", button "Copy"
-  Expected: a single-use link that expires in 7 days; an email with an account or an open invite is refused.
+  Expected: a single-use link that expires in 7 days; an email with an account or an open invite is refused. A refused invite shows why (the demo: "Changes are turned off in this demo.").
   Covered:  src/components/admin/people/people.test.tsx, workers/brain/test/invites.test.ts
 
 People: View as
