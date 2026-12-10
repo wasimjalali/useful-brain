@@ -9,6 +9,7 @@ const actions = vi.hoisted(() => ({
   editGithubAction: vi.fn(),
   replaceGithubTokenAction: vi.fn(),
   disconnectGithubAction: vi.fn(),
+  syncGithubAction: vi.fn(),
 }));
 vi.mock("@/app/settings-actions", () => actions);
 
@@ -99,5 +100,43 @@ describe("GithubConnector", () => {
     expect(screen.getByText("Disconnected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect again" })).toBeInTheDocument();
     expect(onStatus).toHaveBeenCalledWith("not_connected");
+  });
+
+  it("starts a sync, replays the same key after a failed answer and waits while one is queued", async () => {
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: CONNECTED } });
+    actions.syncGithubAction
+      .mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "Couldn't start the sync.", retryable: true } })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { outcome: "updated", connector: { ...CONNECTED, lastSync: { status: "queued", errorCode: null, finishedAt: null } } },
+      });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
+    await screen.findByText("Couldn't start the sync.");
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await screen.findByText("Sync started. Changed files show up in Sources as a draft to review.");
+    const [[first], [second]] = actions.syncGithubAction.mock.calls as [{ idempotencyKey: string }][];
+    expect(first.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toEqual(first);
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Syncing" })).toBeDisabled();
+  });
+
+  it("offers Sync now only to a connected repository and shows Brain's refusal", async () => {
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: { ...CONNECTED, status: "needs_token" } } });
+    const first = setup();
+    await screen.findByText("Needs a new token");
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    first.view.unmount();
+
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: CONNECTED } });
+    actions.syncGithubAction.mockResolvedValue({
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Promote or discard the current draft first.", retryable: false },
+    });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
+    await screen.findByText("Promote or discard the current draft first.");
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled();
   });
 });

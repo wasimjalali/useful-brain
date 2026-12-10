@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
+import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -23,10 +24,26 @@ let publicKey: string;
 let fetchSpy: ReturnType<typeof vi.spyOn>;
 let githubAnswers: Response[];
 let logs: string[];
+let sent: { jobId: string; idempotencyKey: string }[];
+let failQueue: boolean;
 const responses: string[] = [];
+const queue = {
+  async send(message: { jobId: string; idempotencyKey: string }) {
+    if (failQueue) throw new Error("queue down");
+    sent.push(message);
+  },
+};
 
 function sessionEnv(overrides: Record<string, unknown> = {}) {
-  return { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "", CONNECTOR_TOKEN_PUBLIC_KEY: publicKey, ...overrides };
+  return {
+    ...env,
+    IDENTITY_MODE: "session",
+    LOOPBACK_RUNTIME: "false",
+    LOOPBACK_SUBJECT: "",
+    CONNECTOR_TOKEN_PUBLIC_KEY: publicKey,
+    INGEST_QUEUE: queue,
+    ...overrides,
+  };
 }
 
 async function call(path: string, body?: unknown, cookie = cookies["member-jordan"], overrides = {}) {
@@ -83,6 +100,8 @@ beforeEach(async () => {
   ]);
   githubAnswers = [];
   logs = [];
+  sent = [];
+  failQueue = false;
   fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.origin !== "https://api.github.com") throw new Error("unexpected outbound host");
@@ -263,5 +282,110 @@ describe("edit, replace token and disconnect", () => {
     expect((await call(`${BASE}/edit`, { ...EDIT, revision: 1 })).status).toBe(404);
     expect((await call(`${BASE}/token`, { token: CANARY, revision: 1 })).status).toBe(404);
     expect((await call(`${BASE}/disconnect`, {})).status).toBe(404);
+  });
+});
+
+describe("sync now", () => {
+  const SYNC = `${BASE}/sync`;
+  const syncRows = () =>
+    env.CORPUS_DB.prepare("SELECT * FROM connector_syncs ORDER BY created_at, id").all<Record<string, any>>().then((rows) => rows.results);
+
+  it("queues one sync with the connector's snapshot, publishes its job once and locks edits", async () => {
+    const { revision } = await connected();
+    const before = Date.now();
+    const first = await call(SYNC, { idempotencyKey: "sync-key-1" });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ outcome: "updated", connector: { revision, lastSync: { status: "queued", errorCode: null, finishedAt: null } } });
+    const [row, ...others] = await syncRows();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({
+      id: expect.stringMatching(/^cs-[0-9a-f-]{36}$/),
+      connector_id: (await connectorRow())?.id,
+      idempotency_key: "sync-key-1",
+      status: "queued",
+      owner: "northwind-synthetic",
+      repo: "handbook",
+      branch: "main",
+      path_prefix: "docs",
+      access_scope: "department",
+      allowed_departments: JSON.stringify(["engineering"]),
+      generation_id: null,
+      requested_by: "member-jordan",
+    });
+    expect(row.deadline_at - row.created_at).toBe(2 * 60 * 60 * 1000);
+    expect(row.created_at).toBeGreaterThanOrEqual(before);
+    expect(row.job_enqueued_at).not.toBeNull();
+    expect(sent).toEqual([{ jobId: row.id, idempotencyKey: row.id }]);
+
+    // A replay is the same sync and publishes nothing again.
+    const replay = await call(SYNC, { idempotencyKey: "sync-key-1" });
+    expect(replay.status).toBe(200);
+    expect(await syncRows()).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+
+    const second = await call(SYNC, { idempotencyKey: "sync-key-2" });
+    expect([second.status, second.body.code, second.body.message]).toEqual([409, "CONFLICT", "Wait for the running sync to finish."]);
+    const edit = await call(`${BASE}/edit`, { repository: "northwind-synthetic/handbook", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
+    expect(edit.status).toBe(409);
+    expect(await syncRows()).toHaveLength(1);
+    // The sync never calls GitHub from Brain: only the connect check did.
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(logs.some((line) => line.includes('"operation":"github-sync"') && line.includes('"status":"ok"'))).toBe(true);
+  });
+
+  it("leaves a job the queue refused for a replay or maintenance to publish", async () => {
+    await connected();
+    failQueue = true;
+    const first = await call(SYNC, { idempotencyKey: "sync-key-lost" });
+    expect([first.status, first.body.connector.lastSync.status]).toEqual([200, "queued"]);
+    const [row] = await syncRows();
+    expect(row.job_enqueued_at).toBeNull();
+    expect(logs.some((line) => line.includes("connector-sync-enqueue") && line.includes("ENQUEUE_FAILED"))).toBe(true);
+    failQueue = false;
+    await call(SYNC, { idempotencyKey: "sync-key-lost" });
+    expect(sent).toEqual([{ jobId: row.id, idempotencyKey: row.id }]);
+    expect((await syncRows())[0].job_enqueued_at).not.toBeNull();
+  });
+
+  it("refuses while a draft is open, without a working token, or before any connect, and writes nothing", async () => {
+    expect((await call(SYNC, { idempotencyKey: "sync-key-none" })).status).toBe(404);
+    await connected();
+    expect((await call(SYNC, { idempotencyKey: "has spaces" })).body).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect((await call(SYNC, {})).status).toBe(400);
+
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    try {
+      const busy = await call(SYNC, { idempotencyKey: "sync-key-busy" });
+      expect([busy.status, busy.body.code, busy.body.message]).toEqual([409, "DRAFT_BUSY", "Promote or discard the current draft first."]);
+    } finally {
+      await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+    }
+
+    await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'needs_token'").run();
+    const rejected = await call(SYNC, { idempotencyKey: "sync-key-token" });
+    expect([rejected.status, rejected.body.code]).toEqual([409, "TOKEN_REJECTED"]);
+
+    await call(`${BASE}/disconnect`, {});
+    const revoked = await call(SYNC, { idempotencyKey: "sync-key-revoked" });
+    expect([revoked.status, revoked.body.code, revoked.body.message]).toEqual([409, "NOT_CONNECTED", "Connect GitHub to sync."]);
+
+    expect(await syncRows()).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("the Sources name", () => {
+  const displayName = () =>
+    env.CORPUS_DB.prepare("SELECT display_name FROM sources WHERE kind = 'github'").first<{ display_name: string }>().then((row) => row?.display_name);
+
+  it("follows the repository through an edit and a reconnect", async () => {
+    const { revision } = await connected();
+    expect(await displayName()).toBe("northwind-synthetic/handbook");
+    await call(`${BASE}/edit`, { repository: "northwind-synthetic/runbooks", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
+    expect(await displayName()).toBe("northwind-synthetic/runbooks");
+    const { body } = await call(`${BASE}/disconnect`, {});
+    githubAnswers.push(github(200, { full_name: "northwind-synthetic/wiki", default_branch: "main" }), BRANCH_OK());
+    await call(BASE, { ...CONNECT, repository: "northwind-synthetic/wiki", token: CANARY_2, revision: body.connector.revision });
+    expect(await displayName()).toBe("northwind-synthetic/wiki");
   });
 });

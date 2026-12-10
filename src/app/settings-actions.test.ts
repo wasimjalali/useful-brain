@@ -90,4 +90,26 @@ describe("GitHub connector actions", () => {
     const result = await editGithubAction({ ...FORM, branch: "main", revision: 1 });
     expect(result).toMatchObject({ ok: false, error: { message: "Wait for the running sync to finish.", retryable: false } });
   });
+
+  it("sends Sync now with only its key, passes on DRAFT_BUSY and hides anything else", async () => {
+    const { syncGithubAction } = await import("./settings-actions");
+    brainFetch.mockResolvedValueOnce(Response.json({ outcome: "updated", connector: STATUS }));
+    expect(await syncGithubAction({ idempotencyKey: "sync-key-1", extra: "dropped" } as never)).toMatchObject({ ok: true });
+    const [request] = brainFetch.mock.calls[0];
+    expect([request.method, new URL(request.url).pathname]).toEqual(["POST", "/admin/connectors/github/sync"]);
+    expect(await request.json()).toEqual({ idempotencyKey: "sync-key-1" });
+
+    brainFetch.mockResolvedValueOnce(
+      Response.json({ code: "DRAFT_BUSY", message: "Promote or discard the current draft first." }, { status: 409 }),
+    );
+    expect(await syncGithubAction({ idempotencyKey: "sync-key-2" })).toMatchObject({
+      ok: false,
+      error: { message: "Promote or discard the current draft first." },
+    });
+    brainFetch.mockResolvedValueOnce(new Response("<h1>upstream</h1>", { status: 502 }));
+    expect(await syncGithubAction({ idempotencyKey: "sync-key-3" })).toMatchObject({
+      ok: false,
+      error: { message: "Couldn't start the sync." },
+    });
+  });
 });

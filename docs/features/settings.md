@@ -13,7 +13,15 @@ Settings: open the dialog
 Settings: connect GitHub
   Path:     Settings, Connectors, GitHub, Connect (or Manage once connected)
   Selector: fields "Repository", "Branch", "Path prefix", "Fine-grained token"; buttons "Connect GitHub", "Edit", "Replace token", "Disconnect"
-  Expected: the admin enters owner/name, a branch (blank is the default branch), a path prefix (blank is the whole repository), the readers (Departments: Engineering preselected) and a fine-grained token with Contents: Read-only on that one repository. Brain checks the token can read the repository and branch before it stores anything, then stores it encrypted. A rejected token, a missing branch or a rate limit shows one plain message and stores nothing. The status shows the repository, branch, prefix, readers, whether a token is stored and the last sync, never the token. Edits wait while a sync is queued or running; Replace token and Disconnect always work. Disconnect asks first, removes the stored token and says the token keeps working until it's deleted on GitHub. Not in the demo. No Sync now yet.
+  Expected: the admin enters owner/name, a branch (blank is the default branch), a path prefix (blank is the whole repository), the readers (Departments: Engineering preselected) and a fine-grained token with Contents: Read-only on that one repository. Brain checks the token can read the repository and branch before it stores anything, then stores it encrypted. A rejected token, a missing branch or a rate limit shows one plain message and stores nothing. The status shows the repository, branch, prefix, readers, whether a token is stored and the last sync, never the token. Edits wait while a sync is queued or running; Replace token and Disconnect always work. Disconnect asks first, removes the stored token and says the token keeps working until it's deleted on GitHub. Not in the demo.
   Covered:  src/components/settings/github-connector.test.tsx, src/app/settings-actions.test.ts,
             src/lib/connectors/github-client.test.ts, workers/brain/test/admin-github.test.ts,
             workers/brain/test/admin-whoami.test.ts
+
+Settings: sync GitHub now
+  Path:     Settings, Connectors, GitHub
+  Selector: button "Sync now" (shows "Syncing" while one is queued or running)
+  Expected: only a connected repository offers it. Brain refuses while any draft is open ("Promote or discard the current draft first."), while another sync is queued or running, or without a working token, and writes nothing. Otherwise it copies the repository, branch, prefix and readers onto a queued sync with a two-hour deadline and queues its job. A retried click replays the same sync. The sync opens its own draft with the changed and removed files, which the admin reviews and promotes in Sources. Last sync shows queued, running, synced, no changes or failed. Not in the demo.
+  Covered:  src/components/settings/github-connector.test.tsx, src/app/settings-actions.test.ts,
+            workers/brain/test/admin-github.test.ts, workers/brain/test/admin-whoami.test.ts,
+            workers/ingestion/test/connector-sync.test.ts

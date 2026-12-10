@@ -10,6 +10,7 @@ import {
   parseToken,
   type GithubInputField,
 } from "../../../../src/lib/connectors/github-client";
+import { BoundedIdError, parseMutatingIdempotencyKey } from "../../../../src/lib/cf/bounded-id";
 import { sealToken, TokenEnvelopeError, validatePublicJwk } from "../../../../src/lib/connectors/token-envelope";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
@@ -20,6 +21,7 @@ import {
   type GithubConnectorStatus,
 } from "../../../../src/lib/contracts/github-connector";
 import { aclToReaders, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
+import { markSyncPublished, requestConnectorSync } from "../../../../src/lib/store/connector-syncs";
 import type { SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   createGithubConnector,
@@ -33,7 +35,9 @@ import {
   type GithubTarget,
 } from "../../../../src/lib/store/connectors";
 
-export type GithubEnv = { CORPUS_DB?: unknown; CONNECTOR_TOKEN_PUBLIC_KEY?: string };
+type QueueLike = { send(message: { jobId: string; idempotencyKey: string }): Promise<void> };
+
+export type GithubEnv = { CORPUS_DB?: unknown; CONNECTOR_TOKEN_PUBLIC_KEY?: string; INGEST_QUEUE?: QueueLike };
 
 const BASE = "/admin/connectors/github";
 const MAX_BODY_CHARS = 16 * 1024;
@@ -49,7 +53,7 @@ class GithubRouteError extends Error {
   }
 }
 
-function invalid(field: GithubInputField | "readers" | "revision"): GithubRouteError {
+function invalid(field: GithubInputField | "readers" | "revision" | "syncKey"): GithubRouteError {
   return new GithubRouteError(400, "VALIDATION_FAILED", GITHUB_COPY[field]);
 }
 
@@ -234,11 +238,60 @@ async function disconnect(db: SqlExecutor, by: string) {
   return { outcome: "updated" as const, connector: await statusOf(db, view) };
 }
 
+const SYNC_REFUSALS = {
+  draft_busy: ["DRAFT_BUSY", GITHUB_COPY.draftBusy],
+  sync_running: ["CONFLICT", GITHUB_COPY.syncRunning],
+  needs_token: ["TOKEN_REJECTED", GITHUB_COPY.syncNeedsToken],
+  not_connected: ["NOT_CONNECTED", GITHUB_COPY.notConnected],
+} as const;
+
+/**
+ * Sync now: a queued `connector_syncs` row with the connector's snapshot, then
+ * its job on the queue. A replay of the same key returns the same sync and
+ * publishes only a job that never reached the queue. A failed send leaves the
+ * row unpublished for scheduled maintenance to republish before its deadline.
+ */
+async function sync(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: string, onEnqueueFailed: () => void) {
+  let idempotencyKey: string;
+  try {
+    idempotencyKey = parseMutatingIdempotencyKey(body.idempotencyKey);
+  } catch (error) {
+    if (error instanceof BoundedIdError) {
+      throw invalid("syncKey");
+    }
+    throw error;
+  }
+  if (!env.INGEST_QUEUE) {
+    throw new Error("INGEST_QUEUE is not bound");
+  }
+  const existing = await requireGithub(db);
+  const result = await requestConnectorSync(db, { connectorId: existing.id, idempotencyKey, requestedBy: by });
+  if (result.outcome !== "accepted") {
+    const [code, message] = SYNC_REFUSALS[result.outcome];
+    throw new GithubRouteError(409, code, message);
+  }
+  if (result.publish) {
+    let sent = true;
+    try {
+      await env.INGEST_QUEUE.send({ jobId: result.syncId, idempotencyKey: result.syncId });
+    } catch {
+      // Maintenance republishes it; the admin sees the sync as queued.
+      sent = false;
+      onEnqueueFailed();
+    }
+    if (sent) {
+      await markSyncPublished(db, result.syncId);
+    }
+  }
+  return { outcome: "updated" as const, connector: await statusOf(db, await requireGithub(db)) };
+}
+
 const OPERATIONS: Record<string, string> = {
   [BASE]: "github-connect",
   [`${BASE}/edit`]: "github-edit",
   [`${BASE}/token`]: "github-replace-token",
   [`${BASE}/disconnect`]: "github-disconnect",
+  [`${BASE}/sync`]: "github-sync",
 };
 
 /**
@@ -291,7 +344,18 @@ export async function handleAdminGithubRoute(input: {
           ? await edit(db, body, principal.id)
           : path === `${BASE}/token`
             ? await replaceToken(db, env, body, principal.id)
-            : await disconnect(db, principal.id);
+            : path === `${BASE}/sync`
+              ? await sync(db, env, body, principal.id, () =>
+                  writeOperationalLog({
+                    requestId,
+                    principalKind: principal.kind,
+                    operation: "connector-sync-enqueue",
+                    status: "error",
+                    durationMs: Date.now() - started,
+                    errorCode: "ENQUEUE_FAILED",
+                  }),
+                )
+              : await disconnect(db, principal.id);
     log(result.outcome === "stale" ? "STALE" : undefined);
     return respond(result);
   } catch (caught) {

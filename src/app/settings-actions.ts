@@ -18,6 +18,7 @@ import {
   type GithubConnectorMutation,
   type GithubConnectorResponse,
   type GithubEditInput,
+  type GithubSyncInput,
   type GithubTokenInput,
 } from "@/lib/contracts/github-connector";
 
@@ -92,4 +93,14 @@ export async function replaceGithubTokenAction(input: GithubTokenInput): Promise
 
 export async function disconnectGithubAction(): Promise<ActionResult<GithubConnectorMutation>> {
   return githubWrite(`${GITHUB}/disconnect`, {});
+}
+
+export async function syncGithubAction(input: GithubSyncInput): Promise<ActionResult<GithubConnectorMutation>> {
+  try {
+    return actionSuccess(
+      await brainJson<GithubConnectorMutation>(`${GITHUB}/sync`, { method: "POST", json: { idempotencyKey: input.idempotencyKey } }),
+    );
+  } catch (error) {
+    return githubFailure(error, "Couldn't start the sync.");
+  }
 }

@@ -16,3 +16,10 @@ Sources: draft checks and promote
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             workers/ingestion/test/draft-pipeline.test.ts, src/lib/store/generations.test.ts,
             src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts
+
+Sources: a synced GitHub draft
+  Path:     /admin/sources, after Settings, GitHub, Sync now
+  Selector: the documents table's file line ("owner/repo · path")
+  Expected: a sync opens its own draft, only when no draft is open, and fails with nothing written if a promotion lands first. Changed files join it as one batch with the connector's readers, unchanged files are skipped and files gone from a complete listing are removed. Each synced document names its repository; uploads don't. Any failure after the sync opened its draft fails the draft, so a draft never mixes two commits; discard it and sync again. Finalize waits for a running sync, and discarding the draft ends the sync. A sync that dies is failed at its two-hour deadline by scheduled maintenance, which also republishes a sync job that never reached the queue.
+  Covered:  workers/ingestion/test/connector-sync.test.ts, workers/ingestion/test/draft-pipeline.test.ts,
+            workers/brain/test/admin-sources.test.ts, src/components/admin/sources/sources-mappers.test.ts
