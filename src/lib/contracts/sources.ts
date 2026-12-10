@@ -87,6 +87,8 @@ export type SourcesDocument = {
   updatedAt: number;
   status: "active" | "draft" | "failed";
   errorMessage?: string;
+  /** The repository a synced document came from. Absent for uploads. */
+  source?: string;
 };
 
 export type SourcesResponse = {

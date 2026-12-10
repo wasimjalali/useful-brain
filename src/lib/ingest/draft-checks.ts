@@ -634,7 +634,10 @@ export function decideChecks(input: {
   parityErrors: number;
   liveRecall: number | null;
   retrievalAvailable: boolean;
+  /** Null for a draft that isn't an upload draft: it has nothing to add. */
   documentsAdded: number | null;
+  /** Base documents a sync removed from the draft. Null whenever `documentsAdded` is. */
+  documentsRemoved: number | null;
 }): { status: "passed" | "failed"; errorCode: string | null } {
   if (!input.reconciled) {
     return { status: "failed", errorCode: "RECONCILIATION_FAILED" };
@@ -651,7 +654,8 @@ export function decideChecks(input: {
   if (input.liveRecall < DRAFT_LIVE_RECALL_FLOOR) {
     return { status: "failed", errorCode: "RECALL_BELOW_FLOOR" };
   }
-  if (input.documentsAdded === 0) {
+  if (input.documentsAdded === 0 && !input.documentsRemoved) {
+    // A sync that only removed stale documents still changed the draft.
     return { status: "failed", errorCode: "NOTHING_ADDED" };
   }
   return { status: "passed", errorCode: null };
