@@ -10,7 +10,8 @@ Chat: ask a question and get a cited answer
             src/components/chat/chat-workspace.test.tsx,
             src/components/chat/answer/answer.test.tsx, src/app/chat-actions.test.ts,
             src/app/api/turns/[requestId]/route.test.ts, workers/brain/test/chat-progress.test.ts,
-            workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts
+            workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)
@@ -24,7 +25,7 @@ Chat: honest refusal
   Selector: button "Request this document"
   Expected: the not-enough-evidence answer, no invented citations, and a document request when a restricted document likely holds the answer.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
-            src/lib/agent/host-grounding.test.ts
+            src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
@@ -52,13 +53,14 @@ Chat: evidence inspector
   Selector: button "Evidence", complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
   Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
-            src/lib/retrieve/trace-leak.test.ts
+            src/lib/retrieve/trace-leak.test.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: document reader
   Path:     evidence, Open document
   Selector: complementary "Document", buttons "Back to evidence", "Open in Library" and "Close"
   Expected: the full readable document with the cited spans highlighted; unreadable ids are not found.
-  Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts
+  Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Chat: View as banner
   Path:     an admin using View as from People
