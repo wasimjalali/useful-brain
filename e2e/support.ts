@@ -13,13 +13,30 @@ export const VISITOR = "playwright/.auth/visitor.json";
 /** Pages that always render light (src/lib/theme-key.ts LIGHT_ONLY_PATHS): shot once, in light. */
 export const LIGHT_ONLY = new Set(["/open", "/design-check"]);
 
+/** How a screen settles; see settle. */
+export type SettleOptions = {
+  /** Always renders light (LIGHT_ONLY). */
+  lightOnly?: boolean;
+  /**
+   * Wait for the network to go quiet. Off for chat: a finished turn keeps a request open, so the test waits on the
+   * answer's own controls instead.
+   */
+  networkIdle?: boolean;
+  /** Wait for loading placeholders to go. Off for /design-check, which shows the skeletons on purpose. */
+  noBusy?: boolean;
+};
+
 /**
  * Waits until the screen has stopped changing: no requests in flight, no loading placeholders, fonts in, and the
  * theme the browser asked for on the root.
  */
-export async function settle(page: Page, theme: Theme, lightOnly = false): Promise<void> {
-  await page.waitForLoadState("networkidle");
-  await expect(page.locator('[aria-busy="true"], .ub-skel')).toHaveCount(0);
+export async function settle(
+  page: Page,
+  theme: Theme,
+  { lightOnly = false, networkIdle = true, noBusy = true }: SettleOptions = {},
+): Promise<void> {
+  if (networkIdle) await page.waitForLoadState("networkidle");
+  if (noBusy) await expect(page.locator('[aria-busy="true"], .ub-skel')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   const root = page.locator("html");
   if (theme === "dark" && !lightOnly) {
@@ -77,9 +94,10 @@ export async function maskDynamicText(page: Page): Promise<number> {
 export async function shoot(page: Page, name: string): Promise<void> {
   await maskDynamicText(page);
   await expect.soft(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
+  // The file feeds the e2e-screenshots artifact; the body goes into the HTML report.
   const path = test.info().outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await test.info().attach(name, { path, contentType: "image/png" });
+  const body = await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
+  await test.info().attach(`${name}.png`, { body, contentType: "image/png" });
 }
 
 // An axe rule skipped on nodes inside `selector` (el.closest(selector)), only while the `when` element is on the page
