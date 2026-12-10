@@ -93,10 +93,10 @@ describe("GithubConnector", () => {
     });
     const { onStatus } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
-    const confirm = await screen.findByRole("dialog", { name: "Disconnect GitHub?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
     expect(confirm).toHaveTextContent("keeps working until you delete it on GitHub");
     fireEvent.click(within(confirm).getByRole("button", { name: "Disconnect" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Disconnect GitHub?" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Disconnect GitHub?" })).toBeNull());
     expect(screen.getByText("Disconnected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect again" })).toBeInTheDocument();
     expect(onStatus).toHaveBeenCalledWith("not_connected");

@@ -3,7 +3,7 @@
 import { RefreshCwIcon, UploadIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChips } from "@/ui/filter-chip";
 import type {
   ActiveGenerationView,
   DraftGenerationView,
@@ -83,18 +83,13 @@ export function SourcesView({
           value={query}
           width={300}
         />
-        <div className="flex gap-1.5">
-          {FILTERS.map((item) => (
-            <FilterChip
-              count={counts[item.value]}
-              key={item.value}
-              onClick={() => onFilterChange(item.value)}
-              pressed={filter === item.value}
-            >
-              {item.label}
-            </FilterChip>
-          ))}
-        </div>
+        <FilterChips
+          className="flex-nowrap"
+          label="Filter by status"
+          onChange={onFilterChange}
+          options={FILTERS.map((item) => ({ ...item, count: counts[item.value] }))}
+          value={filter}
+        />
       </div>
       <div className="px-9 pt-3.5 pb-6">
         <SourcesTable rows={rows} />

@@ -45,7 +45,7 @@ describe("PeopleView", () => {
   it("tabs show counts and switch", () => {
     const p = view();
     expect(screen.getByRole("tab", { name: /People\s*148/ })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(screen.getByRole("tab", { name: /Groups\s*9/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Groups\s*9/ }));
     expect(p.onTabChange).toHaveBeenCalledWith("groups");
   });
 
@@ -61,14 +61,15 @@ describe("PeopleView", () => {
     const { unmount } = render(<div />);
     unmount();
     view();
-    expect(screen.getAllByRole("meter")).toHaveLength(2);
-    expect(screen.getAllByRole("meter")[0]).toHaveAttribute("aria-valuenow", "31");
-    expect(screen.getAllByRole("meter")[0]).toHaveAttribute("aria-valuemax", "62");
+    const bars = screen.getAllByRole("progressbar", { name: "Documents readable" });
+    expect(bars).toHaveLength(2);
+    expect(bars[0]).toHaveAttribute("aria-valuenow", "50");
+    expect(bars[0]).toHaveAttribute("aria-valuetext", "31 of 62");
   });
 
   it("omits the bar without a denominator but keeps the count", () => {
     view({ readableTotal: undefined });
-    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.getByText("31")).toBeInTheDocument();
   });
 

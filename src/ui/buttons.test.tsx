@@ -3,15 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Button, IconButton } from "./button";
 import { CitationChip } from "./citation-chip";
-import { FilterChip } from "./filter-chip";
+import { FilterChip, FilterChips } from "./filter-chip";
 import { XIcon } from "@/components/icons";
 
 describe("Button", () => {
-  it("renders a named button with the chosen variant and size", () => {
-    render(<Button variant="primary" size={36}>Approve and run</Button>);
+  it.each([
+    ["primary", "default"],
+    ["secondary", "soft"],
+    ["ghost", "ghost"],
+  ] as const)("renders the %s variant on the base %s button", (variant, base) => {
+    render(<Button variant={variant} size={36}>Approve and run</Button>);
     const button = screen.getByRole("button", { name: "Approve and run" });
-    expect(button).toHaveAttribute("data-variant", "primary");
-    expect(button).toHaveAttribute("data-size", "36");
+    expect(button).toHaveAttribute("data-slot", "button");
+    expect(button).toHaveAttribute("data-variant", base);
+    expect(button).toHaveClass("h-9");
     expect(button).toHaveAttribute("type", "button");
   });
 
@@ -30,9 +35,11 @@ describe("Button", () => {
 });
 
 describe("IconButton", () => {
-  it("is named by its aria-label", () => {
-    render(<IconButton aria-label="Copy answer"><XIcon /></IconButton>);
-    expect(screen.getByRole("button", { name: "Copy answer" })).toBeInTheDocument();
+  it("is named by its aria-label and passes its pressed state through", () => {
+    render(<IconButton aria-label="Copy answer" aria-pressed><XIcon /></IconButton>);
+    const button = screen.getByRole("button", { name: "Copy answer" });
+    expect(button).toHaveAttribute("data-size", "icon");
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -45,6 +52,16 @@ describe("FilterChip", () => {
     expect(chip).toHaveTextContent("12");
     fireEvent.click(chip);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("is the base toggle, pressed only when the caller says so", () => {
+    const { rerender } = render(<FilterChip pressed>HR</FilterChip>);
+    const chip = screen.getByRole("button", { name: "HR" });
+    expect(chip).toHaveAttribute("data-slot", "toggle");
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute("data-state", "on");
+    rerender(<FilterChip pressed={false}>HR</FilterChip>);
+    expect(chip).toHaveAttribute("data-state", "off");
   });
 
   it("is not pressed by default", () => {
@@ -71,5 +88,25 @@ describe("CitationChip", () => {
     expect(onHover).toHaveBeenCalledWith(false);
     fireEvent.click(chip);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FilterChips", () => {
+  const options = [
+    { value: "all", label: "All", count: 3 },
+    { value: "hr", label: "HR", count: 2 },
+  ];
+
+  it("is one radio group whose picked chip stays picked when clicked again", () => {
+    const onChange = vi.fn();
+    render(<FilterChips label="Filter by department" onChange={onChange} options={options} value="all" />);
+    expect(screen.getByRole("radiogroup", { name: "Filter by department" })).toHaveAttribute("data-slot", "toggle-group");
+    const all = screen.getByRole("radio", { name: /All/ });
+    expect(all).toHaveAttribute("aria-checked", "true");
+    expect(all).toHaveTextContent("3");
+    fireEvent.click(all);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: /HR/ }));
+    expect(onChange).toHaveBeenCalledWith("hr");
   });
 });

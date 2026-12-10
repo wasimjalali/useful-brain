@@ -51,6 +51,8 @@ export type UploadFileView = {
   name: string;
   sizeLabel: string;
   stage: UploadStage;
+  /** True while the file's bytes are still on their way to the server. */
+  uploading?: boolean;
   error?: string;
   /** Who can read this file, fixed when its upload started. */
   readers?: string;

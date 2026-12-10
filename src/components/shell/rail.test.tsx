@@ -1,5 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import { SidebarProvider } from "@/components/ui/sidebar";
 
 import { Rail, type RailProps } from "./rail";
 import { admin, member } from "./test-support";
@@ -14,6 +17,15 @@ const chat = (id: string, title: string, updatedAt: number) => ({
   createdAt: updatedAt,
   updatedAt,
 });
+
+// The rail is a base Sidebar: it needs the provider AppShell mounts, with the same switches.
+function Provider({ children }: { children: ReactNode }) {
+  return (
+    <SidebarProvider cookieName={null} keyboardShortcut={null} mobileBreakpoint={null}>
+      {children}
+    </SidebarProvider>
+  );
+}
 
 function renderRail(props: Partial<RailProps> = {}) {
   const handlers = {
@@ -31,6 +43,7 @@ function renderRail(props: Partial<RailProps> = {}) {
       {...handlers}
       {...props}
     />,
+    { wrapper: Provider },
   );
   return handlers;
 }
@@ -124,6 +137,9 @@ describe("Rail", () => {
     const current = document.querySelectorAll('[aria-current="page"]');
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveTextContent("Refund window");
+    // The base menu button's active state follows the same row.
+    expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(1);
+    expect(current[0]).toHaveAttribute("data-active", "true");
   });
 
   it("marks New chat on /chat, Library on /library and Sources on /admin/sources", () => {
@@ -138,6 +154,7 @@ describe("Rail", () => {
         onSettings={vi.fn()}
         pathname="/chat"
       />,
+      { wrapper: Provider },
     );
     expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("aria-current", "page");
     unmount();
@@ -158,6 +175,7 @@ describe("Rail", () => {
         onSettings={vi.fn()}
         pathname="/chat"
       />,
+      { wrapper: Provider },
     );
     expect(screen.getByText("Maya Chen")).toBeInTheDocument();
     expect(screen.getByText("Support")).toBeInTheDocument();
@@ -180,16 +198,32 @@ describe("Rail", () => {
     expect(handlers.onDeleteConversation).toHaveBeenCalledWith("a");
   });
 
-  it("shows a close button only as a slide-over and names the dialog when modal", () => {
-    renderRail();
-    expect(screen.queryByRole("button", { name: "Close menu" })).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
+  it("puts every control in the Tab order in reading order, as native links and buttons", () => {
+    renderRail({ conversations: [chat("a", "Parental leave", at(8))], identity: admin });
+    const rail = screen.getByRole("complementary", { name: "Workspace" });
+    const controls = Array.from(rail.querySelectorAll<HTMLElement>("a[href], button"));
+    // Native elements: Enter and Space work without a script, and nothing is taken out of the Tab order.
+    expect(controls.every((element) => element.tabIndex === 0 && !element.hasAttribute("disabled"))).toBe(true);
+    expect(controls.map((element) => element.querySelector(".ub-row-label")?.textContent ?? element.getAttribute("aria-label"))).toEqual([
+      "New chat",
+      "Search",
+      "Library",
+      "Overview",
+      "Sources",
+      "People",
+      "Evals",
+      "Activity",
+      "Parental leave",
+      "Delete chat: Parental leave",
+      "Settings",
+    ]);
+    expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("aria-keyshortcuts", "Control+N");
+    expect(screen.getByRole("button", { name: /Search/ })).toHaveAttribute("aria-keyshortcuts", "Control+K");
   });
 
-  it("is a modal dialog while the slide-over is open", () => {
-    renderRail({ modal: true, overlay: true });
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(within(dialog).getByRole("button", { name: "Close menu" })).toBeInTheDocument();
+  it("is a docked rail, never a dialog", () => {
+    renderRail();
+    expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -37,7 +37,7 @@ describe("PeopleWorkspace", () => {
 
   it("shows counts and switches to groups", () => {
     mount();
-    fireEvent.click(screen.getByRole("tab", { name: /Groups\s*1/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Groups\s*1/ }));
     expect(screen.getByText("department = engineering")).toBeInTheDocument();
   });
 

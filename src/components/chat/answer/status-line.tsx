@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ChatProgressView } from "@/lib/contracts/chat-view";
 
 import { plural } from "./format";
@@ -55,16 +56,15 @@ export function StatusLine({ progress }: { progress: ChatProgressView }) {
       ? [progressLabel({ kind: "reading", passages: progress.passages }), progressLabel(progress)]
       : [progressLabel(progress)];
   const label = useHeldLabel(steps, MIN_DWELL_MS);
+  // A running trace line: its title shimmers while the turn works (not under reduced motion).
   return (
-    <div
-      aria-live="polite"
-      className="flex items-center gap-2.5 py-1 text-[15px] leading-6 text-foreground-3"
-      role="status"
-    >
-      <span aria-hidden="true" className="pulse-dot size-1.5 shrink-0 rounded-full bg-foreground" />
-      <span className="status-rise" key={label}>
-        {label}
-      </span>
-    </div>
+    <Trace aria-live="polite" className="py-1" role="status">
+      <TraceLine className="gap-2.5 text-[15px] leading-6" status="running">
+        <TraceIcon className="pulse-dot size-1.5 rounded-full bg-foreground" />
+        <TraceTitle className="status-rise" key={label}>
+          {label}
+        </TraceTitle>
+      </TraceLine>
+    </Trace>
   );
 }

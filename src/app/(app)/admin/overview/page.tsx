@@ -10,6 +10,7 @@ import type {
 
 import { mapEvalsSummary } from "../evals/mappers";
 import { mapHealth, mapKpis, mapUnanswered, rangeSubtitle } from "./mappers";
+import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function OverviewPage() {
     brainJson<EvalsAdminView>("/evaluations?view=campaign"),
   ]);
   return (
-    <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+    <ScrollPane className="flex-1">
       <PageHeader subtitle={rangeSubtitle(overview.daily)} title="Overview" />
       <div className="px-4 pt-6 pb-10 min-[768px]:px-12">
       <OverviewView
@@ -31,6 +32,6 @@ export default async function OverviewPage() {
         unanswered={mapUnanswered(unanswered.questions, overview.generatedAt)}
       />
       </div>
-    </div>
+    </ScrollPane>
   );
 }

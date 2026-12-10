@@ -1,4 +1,4 @@
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChips } from "@/ui/filter-chip";
 import type { ActivityFilterValue, ActivityFilterView } from "@/lib/contracts/admin-insights-view";
 
 export function ActivityFilters({
@@ -10,13 +10,5 @@ export function ActivityFilters({
   value: ActivityFilterValue;
   onChange: (value: ActivityFilterValue) => void;
 }) {
-  return (
-    <div aria-label="Filter by outcome" className="flex flex-wrap gap-1.5" role="group">
-      {filters.map((f) => (
-        <FilterChip count={f.count} key={f.value} onClick={() => onChange(f.value)} pressed={f.value === value}>
-          {f.label}
-        </FilterChip>
-      ))}
-    </div>
-  );
+  return <FilterChips label="Filter by outcome" onChange={onChange} options={filters} value={value} />;
 }

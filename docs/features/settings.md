@@ -8,7 +8,8 @@ Settings: open the dialog
   Expected: account, theme (light, dark, system), the active generation and readable count; admins also see models, retrieval profile and connectors, members never call the admin endpoints. Only a connector Brain wires gets a button (GitHub, outside the demo); the rest show their status.
   Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx,
             src/components/settings/settings-mapper.test.ts, src/components/shell/settings-host.test.tsx,
-            src/lib/theme.test.ts, workers/brain/test/admin-whoami.test.ts
+            src/lib/theme.test.ts, workers/brain/test/admin-whoami.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Settings: connect GitHub
   Path:     Settings, Connectors, GitHub, Connect (or Manage once connected)
