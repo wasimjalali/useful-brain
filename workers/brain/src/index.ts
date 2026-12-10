@@ -86,6 +86,7 @@ import { SELECTED_MODELS } from "../../../src/lib/models/selection";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
 import { handleLibraryRoute } from "./routes/documents";
@@ -1236,6 +1237,11 @@ const brainWorker = {
       });
       if (peopleResponse) {
         return peopleResponse;
+      }
+
+      const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });
+      if (connectorsResponse) {
+        return connectorsResponse;
       }
 
       const sourcesResponse = await handleAdminSourcesRoute({ request, path, env, principal, requestId, started });
