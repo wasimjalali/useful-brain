@@ -1,7 +1,7 @@
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d{1,5}))?$/i;
 
 /** True for Host values 127.0.0.1, localhost or [::1], each with an optional port. */
-export function isLoopbackHost(host: string | null | undefined): boolean {
+function isLoopbackHost(host: string | null | undefined): boolean {
   const match = host ? LOOPBACK_HOST.exec(host) : null;
   if (!match) {
     return false;

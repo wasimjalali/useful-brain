@@ -1,7 +1,7 @@
 import { sha256Hex } from "./digests";
 import { MAX_SOURCE_BYTES, SourceParseError, readBoundedBytes } from "./parsers";
 
-export type R2LikeObject = {
+type R2LikeObject = {
   key: string;
   size: number;
   body: ReadableStream<Uint8Array> | null;

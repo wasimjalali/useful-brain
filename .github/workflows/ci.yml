@@ -24,8 +24,8 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  # A new push cancels the branch's old run. Runs on main always finish, so each merge keeps a record.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A new push cancels the PR's old run (grouped by PR number, so fork PRs with the same branch name don't collide). Runs on main always finish, so each merge keeps a record.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -91,21 +91,26 @@ jobs:
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-staging" --config workers/brain/wrangler.jsonc --env staging
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-staging" --config workers/ingestion/wrangler.jsonc --env staging
       - name: Dependency audit
-        # The npm registry audit endpoint intermittently answers 503, which
-        # fails the job after ~7 minutes of internal retries with a red main.
-        # Real vulnerabilities must still fail the build; only an audit
-        # endpoint outage degrades to a warning.
+        # Fails on any high or critical advisory in production dependencies, decided from the JSON report (npm
+        # audit's exit code is the same for findings and for a registry outage). Only a missing report, when the
+        # registry's audit endpoint is down (it intermittently answers 503), degrades to a warning after 3 tries.
         run: |
+          report="$RUNNER_TEMP/audit.json"
           for attempt in 1 2 3; do
-            if npm audit --omit=dev --audit-level=high; then
-              break
+            npm audit --omit=dev --json > "$report" 2> /dev/null || true
+            if jq -e '.metadata.vulnerabilities' "$report" > /dev/null 2>&1; then
+              blocking=$(jq '.metadata.vulnerabilities.high + .metadata.vulnerabilities.critical' "$report")
+              if [ "$blocking" -gt 0 ]; then
+                npm audit --omit=dev --audit-level=high || true
+                echo "::error::$blocking high or critical advisories in production dependencies. Bump the package, or override a transitive one in package.json."
+                exit 1
+              fi
+              echo "No high or critical advisories in production dependencies."
+              exit 0
             fi
-            if [ "$attempt" = 3 ]; then
-              echo "::warning::npm audit could not reach the registry audit endpoint (503). Skipped this run; rerun or audit locally with: npm audit --omit=dev --audit-level=high"
-              break
-            fi
-            sleep 30
+            [ "$attempt" = 3 ] || sleep 30
           done
+          echo "::warning::npm audit returned no report 3 times (registry audit endpoint down). Rerun, or audit locally with: npm audit --omit=dev --audit-level=high"
 
   # The UI suite (playwright.config.ts, decision 0004): every screen in light and dark at 1440px against the committed
   # Linux baselines, with axe on each, on the model-free demo stack it builds and boots itself (scripts/e2e-stack.sh).

@@ -13,7 +13,7 @@ import { Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 92px 120px 150px 120px 108px";
 
-export function initialsOf(name: string) {
+function initialsOf(name: string) {
   return name
     .split(/\s+/)
     .filter(Boolean)

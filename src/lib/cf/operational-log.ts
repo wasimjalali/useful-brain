@@ -1,4 +1,4 @@
-export const OPERATIONAL_LOG_FIELDS = [
+const OPERATIONAL_LOG_FIELDS = [
   "requestId",
   "principalKind",
   "operation",
@@ -11,8 +11,6 @@ export const OPERATIONAL_LOG_FIELDS = [
   "corpusGeneration",
   "errorCode",
 ] as const;
-
-export type OperationalLogField = (typeof OPERATIONAL_LOG_FIELDS)[number];
 
 export type OperationalLog = {
   requestId: string;

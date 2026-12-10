@@ -13,7 +13,7 @@ import { loadTicketByKey } from "./tickets";
 const MAX_DISPLAY_ARGUMENTS_BYTES = 4096;
 
 /** Redacted, bounded copy of the arguments for the approval card. */
-export function displayArgumentsJson(args: unknown): string {
+function displayArgumentsJson(args: unknown): string {
   const json = JSON.stringify(redactJsonSecrets(args));
   if (new TextEncoder().encode(json).byteLength > MAX_DISPLAY_ARGUMENTS_BYTES) {
     throw new Error("approval display arguments are too large");

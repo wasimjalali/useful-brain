@@ -5,7 +5,7 @@ import { MAX_TOP_K } from "../retrieve/types";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import type { SearchCitation } from "../retrieve/types";
 
-export type QuestionResult = {
+type QuestionResult = {
   questionId: string;
   category: EvalQuestion["category"];
   recall: number;

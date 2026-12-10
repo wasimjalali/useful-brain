@@ -65,7 +65,7 @@ import {
   type StoredHistoryTurn,
 } from "../store/conversations";
 
-export type ConversationLockStub = {
+type ConversationLockStub = {
   acquire(runId: string): Promise<{ ok: boolean; status?: number; runId?: string }>;
   cancelled(): Promise<boolean>;
   release(runId: string): Promise<{ ok: boolean }>;

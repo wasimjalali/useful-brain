@@ -29,7 +29,7 @@ function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
-export function titleFor(fileName: string, text: string): string {
+function titleFor(fileName: string, text: string): string {
   const heading = text.slice(0, 4_000).match(/^#\s+(.+?)\s*$/m);
   if (heading?.[1]) {
     return heading[1].slice(0, 200);

@@ -16,12 +16,12 @@ type ApprovalWorkflowEnv = {
   APPROVAL_RESUME_QUEUE: Queue<ApprovalResumeMessage>;
 };
 
-export type ApprovalEvent = {
+type ApprovalEvent = {
   decision: "approve" | "reject";
   binding: ApprovalBinding;
 };
 
-export async function runApprovalWorkflow(
+async function runApprovalWorkflow(
   payload: ApprovalWorkflowParams,
   step: Pick<WorkflowStep, "waitForEvent" | "do">,
   env: ApprovalWorkflowEnv,

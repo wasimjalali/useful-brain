@@ -113,12 +113,12 @@ export function parseAssumePrincipalId(
   return raw.trim();
 }
 
-export type WorkerDirectoryLookup = (
+type WorkerDirectoryLookup = (
   subject: string,
   kind: AccessIdentity["kind"],
 ) => Promise<DirectoryRecord | null>;
 
-export type WorkerSessionLookup = (token: string) => Promise<DirectoryRecord | null>;
+type WorkerSessionLookup = (token: string) => Promise<DirectoryRecord | null>;
 
 export type AuthenticateWorkerRequestInput = {
   identityMode: IdentityMode;

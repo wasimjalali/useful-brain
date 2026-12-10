@@ -203,14 +203,6 @@ export function FilePlusIcon(props: IconProps) {
   );
 }
 
-export function ChevronDownIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m6 9 6 6 6-6" />
-    </Icon>
-  );
-}
-
 export function ChevronRightIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -237,15 +229,6 @@ export function UploadIcon(props: IconProps) {
   );
 }
 
-export function PlusIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M5 12h14" />
-      <path d="M12 5v14" />
-    </Icon>
-  );
-}
-
 export function CheckIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -260,16 +243,6 @@ export function CircleAlertIcon(props: IconProps) {
       <circle cx="12" cy="12" r="10" />
       <line x1="12" x2="12" y1="8" y2="12" />
       <line x1="12" x2="12.01" y1="16" y2="16" />
-    </Icon>
-  );
-}
-
-export function TriangleAlertIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-      <path d="M12 9v4" />
-      <path d="M12 17h.01" />
     </Icon>
   );
 }
@@ -414,32 +387,6 @@ export function CircleXIcon(props: IconProps) {
   );
 }
 
-export function CircleDashedIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M10.1 2.182a10 10 0 0 1 3.8 0" />
-      <path d="M13.9 21.818a10 10 0 0 1-3.8 0" />
-      <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" />
-      <path d="M2.182 13.9a10 10 0 0 1 0-3.8" />
-      <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" />
-      <path d="M21.818 10.1a10 10 0 0 1 0 3.8" />
-      <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" />
-      <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" />
-    </Icon>
-  );
-}
-
-export function ServerIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
-      <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
-      <line x1="6" x2="6.01" y1="6" y2="6" />
-      <line x1="6" x2="6.01" y1="18" y2="18" />
-    </Icon>
-  );
-}
-
 export function CpuIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -453,18 +400,6 @@ export function CpuIcon(props: IconProps) {
       <path d="M20 9h2" />
       <path d="M9 2v2" />
       <path d="M9 20v2" />
-    </Icon>
-  );
-}
-
-export function NetworkIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect x="16" y="16" width="6" height="6" rx="1" />
-      <rect x="2" y="16" width="6" height="6" rx="1" />
-      <rect x="9" y="2" width="6" height="6" rx="1" />
-      <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
-      <path d="M12 12V8" />
     </Icon>
   );
 }
@@ -491,30 +426,11 @@ export function UserPlusIcon(props: IconProps) {
   );
 }
 
-export function MailIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect width="20" height="16" x="2" y="4" rx="2" />
-      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-    </Icon>
-  );
-}
-
 export function PanelRightIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M15 3v18" />
-    </Icon>
-  );
-}
-
-export function PanelRightCloseIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M15 3v18" />
-      <path d="m8 9 3 3-3 3" />
     </Icon>
   );
 }
@@ -546,53 +462,6 @@ export function MessageSquareIcon(props: IconProps) {
   );
 }
 
-export function ArrowUpDownIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m21 16-4 4-4-4" />
-      <path d="M17 20V4" />
-      <path d="m3 8 4-4 4 4" />
-      <path d="M7 4v16" />
-    </Icon>
-  );
-}
-
-export function CloudIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
-    </Icon>
-  );
-}
-
-export function ShieldCheckIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-      <path d="m9 12 2 2 4-4" />
-    </Icon>
-  );
-}
-
-export function GitBranchIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <line x1="6" x2="6" y1="3" y2="15" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
-      <path d="M18 9a9 9 0 0 1-9 9" />
-    </Icon>
-  );
-}
-
-export function FolderIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-    </Icon>
-  );
-}
-
 export function ClockIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -613,30 +482,12 @@ export function EyeOffIcon(props: IconProps) {
   );
 }
 
-export function KeyRoundIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
-      <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
-    </Icon>
-  );
-}
-
 export function GlobeIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <circle cx="12" cy="12" r="10" />
       <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
       <path d="M2 12h20" />
-    </Icon>
-  );
-}
-
-export function LinkIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </Icon>
   );
 }
@@ -651,76 +502,11 @@ export function LayersIcon(props: IconProps) {
   );
 }
 
-export function TerminalIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" x2="20" y1="19" y2="19" />
-    </Icon>
-  );
-}
-
-export function ListChecksIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m3 17 2 2 4-4" />
-      <path d="m3 7 2 2 4-4" />
-      <path d="M13 6h8" />
-      <path d="M13 12h8" />
-      <path d="M13 18h8" />
-    </Icon>
-  );
-}
-
 export function UserRoundIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <circle cx="12" cy="8" r="5" />
       <path d="M20 21a8 8 0 0 0-16 0" />
-    </Icon>
-  );
-}
-
-export function GithubIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-      <path d="M9 18c-4.51 2-5-2-7-2" />
-    </Icon>
-  );
-}
-
-// Legacy names kept for existing importers.
-
-export const ChatIcon = MessageSquareIcon;
-
-export const KnowledgeIcon = LibraryIcon;
-
-export const EvaluationsIcon = ClipboardCheckIcon;
-
-export const UserIcon = UserRoundIcon;
-
-export const SendIcon = ArrowUpIcon;
-
-export const StopIcon = SquareIcon;
-
-export const SourceIcon = FileTextIcon;
-
-export const CloseIcon = XIcon;
-
-export const NewChatIcon = SquarePenIcon;
-
-export const RetryIcon = RotateCcwIcon;
-
-export const ThumbUpIcon = ThumbsUpIcon;
-
-export const ThumbDownIcon = ThumbsDownIcon;
-
-export function QuoteIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M9.5 6H6a2 2 0 0 0-2 2v3.5a2 2 0 0 0 2 2h1.5V16a2 2 0 0 1-2 2" />
-      <path d="M20 6h-3.5a2 2 0 0 0-2 2v3.5a2 2 0 0 0 2 2H18V16a2 2 0 0 1-2 2" />
     </Icon>
   );
 }

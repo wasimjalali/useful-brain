@@ -111,13 +111,3 @@ export async function loadShellData(): Promise<ShellData> {
     };
   }
 }
-
-/** Admin pages only: the full document inventory. */
-export async function loadKnowledgeInventory(): Promise<KnowledgeInventory> {
-  try {
-    return await brainJson<KnowledgeInventory>("/knowledge");
-  } catch (error) {
-    rethrowAuth(error);
-    throw error;
-  }
-}

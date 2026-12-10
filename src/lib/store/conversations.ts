@@ -8,8 +8,8 @@ import {
   structuredAnswerToText,
 } from "../answer/contract";
 
-export const MAX_HISTORY_TURNS = 6;
-export const MAX_HISTORY_CHARS = 6000;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_CHARS = 6000;
 
 /**
  * Row bound for the bounded history tail. Generous rather than exact:
@@ -17,7 +17,7 @@ export const MAX_HISTORY_CHARS = 6000;
  * turns, so no small constant can prove the trim target is reachable. When
  * the bound is not provably enough, the caller falls back to the full scan.
  */
-export const HISTORY_TAIL_ROWS = MAX_HISTORY_TURNS * 4 + 12;
+const HISTORY_TAIL_ROWS = MAX_HISTORY_TURNS * 4 + 12;
 
 export type StoredHistoryTurn = { question: string; answer: string };
 
@@ -72,7 +72,7 @@ export function pairCompletedHistoryTurns(rows: HistoryMessageRow[]): StoredHist
   return turns;
 }
 
-export type OperationsStatement = {
+type OperationsStatement = {
   bind(...values: unknown[]): OperationsStatement;
   run(): Promise<{ meta?: { changes?: number } }>;
   first<T>(): Promise<T | null>;

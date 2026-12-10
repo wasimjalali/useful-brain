@@ -42,7 +42,3 @@ export function resolvePrincipal(
     departments: [...record.departments],
   };
 }
-
-export function rolesFromDirectoryOnly(record: DirectoryRecord): string[] {
-  return [...record.roles];
-}

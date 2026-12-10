@@ -22,7 +22,7 @@ export const EVAL_CATEGORIES = [
 
 export type EvalCategory = (typeof EVAL_CATEGORIES)[number];
 export const ABSTENTION_CATEGORIES = new Set<EvalCategory>(["permission", "unanswerable"]);
-export const QUESTION_FIELDS = new Set([
+const QUESTION_FIELDS = new Set([
   "id",
   "category",
   "query",
@@ -78,7 +78,7 @@ function walkMarkdown(root: string): string[] {
   return files.sort();
 }
 
-export function parseFrontmatter(raw: string): { meta: Record<string, unknown>; body: string } {
+function parseFrontmatter(raw: string): { meta: Record<string, unknown>; body: string } {
   const header = raw.match(/^---\r?\n/);
   if (!header) {
     throw new EvalCorpusError("document is missing YAML frontmatter");

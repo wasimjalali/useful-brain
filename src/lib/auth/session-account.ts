@@ -9,7 +9,7 @@ import {
 } from "./session-errors";
 import { SESSION_TTL_SECONDS } from "./session-cookie";
 import { newBoundedId, type OperationsDatabase } from "../store/conversations";
-import { LOAD_PRINCIPAL_SQL, type PrincipalDirectoryRow } from "../store/principal-directory";
+import type { PrincipalDirectoryRow } from "../store/principal-directory";
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
@@ -18,7 +18,7 @@ const MAX_NAME_LENGTH = 80;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_LOGINS = 5;
 
-export type AuthUserView = {
+type AuthUserView = {
   id: string;
   email: string;
   name: string;
@@ -239,7 +239,7 @@ export async function authenticateAccount(
 export const DEMO_VISITOR_ID_PREFIX = "demo-visitor-";
 /** Not a password hash, so no password ever signs a demo visitor in. */
 const DEMO_VISITOR_PASSWORD_HASH = "disabled";
-export const DEMO_VISITOR_NAME = "Demo Admin";
+const DEMO_VISITOR_NAME = "Demo Admin";
 /** New demo visitors allowed per rolling hour across everyone; beyond it sign-in waits. */
 export const DEMO_VISITORS_PER_HOUR = 300;
 
@@ -342,21 +342,6 @@ export async function resolveSessionPrincipal(
        WHERE s.token_hash = ? AND s.expires_at > ?`,
     )
     .bind(hashedToken, now)
-    .first<PrincipalDirectoryRow>();
-  if (!row) {
-    return null;
-  }
-  return directoryFromRow(row);
-}
-
-export async function loadDirectoryBySubject(
-  db: OperationsDatabase,
-  subject: string,
-  kind: "user" | "service_token",
-): Promise<DirectoryRecord | null> {
-  const row = await db
-    .prepare(LOAD_PRINCIPAL_SQL)
-    .bind(subject, kind)
     .first<PrincipalDirectoryRow>();
   if (!row) {
     return null;

@@ -1,4 +1,4 @@
-export const MAX_CONVERSATION_EVENT_BYTES = 32_768;
+const MAX_CONVERSATION_EVENT_BYTES = 32_768;
 
 export type ConversationEvent =
   | { type: "token"; text: string }

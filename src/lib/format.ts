@@ -10,8 +10,3 @@ export function initials(label: string): string {
   }
   return (parts[0]?.slice(0, 2) ?? "?").toUpperCase();
 }
-
-/** "support" becomes "Support". Sentence case, never Title Case. */
-export function capitalize(value: string): string {
-  return value ? value[0].toUpperCase() + value.slice(1) : value;
-}

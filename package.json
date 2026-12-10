@@ -26,7 +26,6 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
     "lint": "eslint && npm run lint:tokens",
     "test": "vitest run --config vitest.config.ts && npm run test:workers",
     "test:workers": "npm run types:workers && vitest run --config workers/brain/vitest.config.mts && vitest run --config workers/ingestion/vitest.config.mts",
@@ -36,7 +35,6 @@
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots=all",
     "prepare": "git rev-parse --git-dir > /dev/null 2>&1 && git config core.hooksPath .githooks || true",
-    "build:cf": "opennextjs-cloudflare build",
     "seed:demo": "esbuild scripts/seed-demo.ts --bundle --platform=node --format=esm --log-level=error | node --input-type=module -",
     "build:demo-corpus": "node scripts/build-demo-corpus.mjs",
     "db:local": "CI=true wrangler d1 migrations apply useful-brain-corpus-development --local --persist-to .wrangler/state -c workers/brain/wrangler.jsonc && CI=true wrangler d1 migrations apply useful-brain-operations-development --local --persist-to .wrangler/state -c workers/brain/wrangler.jsonc",
@@ -47,14 +45,14 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.84.3",
     "@earendil-works/pi-ai": "0.84.3",
-    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@opennextjs/cloudflare": "1.20.3",
     "@shadcn/react": "0.3.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
     "lucide-react": "1.89.0",
-    "next": "16.3.3",
+    "next": "16.4.6",
     "radix-ui": "1.8.4",
     "rclone.js": "0.6.6",
     "react": "19.2.4",
@@ -67,7 +65,10 @@
   "overrides": {
     "postcss": "8.5.26",
     "nanoid": "3.3.18",
-    "adm-zip": "0.6.0"
+    "adm-zip": "0.6.1",
+    "undici": "7.30.2",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -80,13 +81,12 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.3",
-    "esbuild": "0.28.1",
     "eslint": "^9",
-    "eslint-config-next": "16.3.3",
+    "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.9",
-    "wrangler": "4.126.0"
+    "wrangler": "4.171.0"
   }
 }

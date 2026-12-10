@@ -82,7 +82,7 @@ export function createLedger(): TurnEvidenceLedger {
   };
 }
 
-export function isBrainProfile(agent: BrainAgent): boolean {
+function isBrainProfile(agent: BrainAgent): boolean {
   const profile = agent.profile?.trim().toLowerCase() ?? "brain";
   return profile === "brain";
 }
@@ -413,7 +413,7 @@ export function buildTurnLedger(messages: Iterable<TranscriptMessage>): TurnEvid
   return ledger;
 }
 
-export function rewriteAssistantTranscript(
+function rewriteAssistantTranscript(
   messages: TranscriptMessage[],
   grounded: string,
   previous: string | null,

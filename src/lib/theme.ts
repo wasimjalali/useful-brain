@@ -31,7 +31,7 @@ export function writeTheme(choice: ThemeChoice): void {
   applyTheme(choice);
 }
 
-export function systemPrefersDark(): boolean {
+function systemPrefersDark(): boolean {
   return typeof window !== "undefined" && window.matchMedia(DARK_QUERY).matches;
 }
 

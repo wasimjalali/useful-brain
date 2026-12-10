@@ -52,7 +52,7 @@ function nameAllowed(name: string): boolean {
  * `existing` holds the names already in the list, which count towards the duplicate
  * and 25-file limits.
  */
-export function validateUploadFiles(
+function validateUploadFiles(
   files: File[],
   existing: string[] = [],
 ): { accepted: File[]; rejections: string[] } {

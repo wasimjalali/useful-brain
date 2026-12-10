@@ -6,13 +6,13 @@ import type { UploadReaders, UploadRequest } from "../contracts/sources";
 import { sha256Hex } from "./digests";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-export const MAX_UPLOAD_FILES = 25;
-export const MAX_FILE_NAME_LENGTH = 200;
-export const UPLOAD_EXTENSIONS = ["pdf", "docx", "md", "markdown", "txt"] as const;
+const MAX_UPLOAD_FILES = 25;
+const MAX_FILE_NAME_LENGTH = 200;
+const UPLOAD_EXTENSIONS = ["pdf", "docx", "md", "markdown", "txt"] as const;
 export type UploadExtension = (typeof UPLOAD_EXTENSIONS)[number];
 
 /** Department ids the Northwind directory uses. */
-export const KNOWN_DEPARTMENTS = [
+const KNOWN_DEPARTMENTS = [
   "engineering",
   "executive",
   "finance",
@@ -24,7 +24,7 @@ export const KNOWN_DEPARTMENTS = [
 ] as const;
 
 /** Role ids a document can be limited to. `admin` is never a read grant. */
-export const KNOWN_READER_ROLES = [
+const KNOWN_READER_ROLES = [
   "director",
   "executive",
   "finance_manager",
@@ -94,7 +94,7 @@ export function fileExtension(name: string): UploadExtension | null {
     : null;
 }
 
-export function normalizedFileName(name: string): string {
+function normalizedFileName(name: string): string {
   return name.trim().toLowerCase();
 }
 

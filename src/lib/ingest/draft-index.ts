@@ -14,13 +14,13 @@ import { chunkDocument } from "./chunker";
 import { UploadFailure } from "./error-codes";
 import { contentDigest, generationNamespace, sha256Hex, vectorIdForChunk } from "./digests";
 
-export const UPLOADS_SOURCE_ID = "src-uploads";
+const UPLOADS_SOURCE_ID = "src-uploads";
 const WRITE_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
 const VECTOR_UPSERT_LIMIT = 20;
 const VECTOR_DELETE_LIMIT = 100;
 const EMBED_BATCH = 8;
-export const COPY_PAGE = 40;
+const COPY_PAGE = 40;
 export const EMBED_RANGE = 40;
 
 export type VectorRecord = {
@@ -97,7 +97,7 @@ async function recordMutation(
   return mutationId;
 }
 
-export async function deleteVectors(
+async function deleteVectors(
   ctx: IndexContext,
   generationId: string,
   vectorIds: string[],
