@@ -196,11 +196,11 @@ describe("SourcesWorkspace promote and discard", () => {
     const a = actions();
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
-    const dialog = screen.getByRole("dialog", { name: "Promote draft" });
+    const dialog = screen.getByRole("alertdialog", { name: "Promote draft" });
     expect(a.promoteDraft).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await tick(0);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(a.promoteDraft).not.toHaveBeenCalled();
   });
 
@@ -208,11 +208,11 @@ describe("SourcesWorkspace promote and discard", () => {
     const a = actions({ loadSources: vi.fn(async () => ok(sources())) });
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
     expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0");
     expect(a.loadSources).toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe("SourcesWorkspace promote and discard", () => {
     const a = actions({ promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")) });
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
     expect(screen.getByRole("alert")).toHaveTextContent("This draft hasn't passed its checks.");
     expect(screen.getByText("Checks passed")).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe("SourcesWorkspace promote and discard", () => {
     const a = actions();
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    const dialog = screen.getByRole("dialog", { name: "Discard draft" });
+    const dialog = screen.getByRole("alertdialog", { name: "Discard draft" });
     expect(a.discardDraft).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
     await tick(0);
@@ -246,7 +246,7 @@ describe("SourcesWorkspace promote and discard", () => {
     );
     mount(passed(), actions({ promoteDraft }));
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
-    const confirm = within(screen.getByRole("dialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" });
+    const confirm = within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await tick(0);

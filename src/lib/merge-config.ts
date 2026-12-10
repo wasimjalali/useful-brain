@@ -11,7 +11,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       color: ['success', 'success-tint', 'hover'],
       text: ['metric'],
       radius: ['card', 'stage'],
-      shadow: ['stage', 'picked', 'edge', 'edge-focus', 'picked-focus', 'field-focus', 'invalid', 'invalid-focus'],
+      shadow: ['stage', 'picked', 'edge', 'edge-focus', 'picked-focus', 'field-focus', 'field-raised', 'invalid', 'invalid-focus'],
     },
     classGroups: {},
   },

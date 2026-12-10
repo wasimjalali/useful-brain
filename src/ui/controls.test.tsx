@@ -3,7 +3,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CitationChip } from "./citation-chip";
-import { Field, SearchField } from "./field";
+import { Field, PasswordField, SearchField } from "./field";
 import { Segmented } from "./segmented";
 import {
   Table,
@@ -162,6 +162,23 @@ describe("Field", () => {
   it("disables the input", () => {
     render(<Field label="Email" disabled />);
     expect(screen.getByLabelText("Email")).toBeDisabled();
+  });
+});
+
+describe("PasswordField", () => {
+  it("reveals and hides the password, and the toggle's name says what a press does", () => {
+    render(<PasswordField label="Password" />);
+    const input = screen.getByLabelText("Password");
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    expect(input).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(input).toHaveAttribute("type", "text");
+    expect(toggle).toHaveAccessibleName("Hide password");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    expect(input).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAccessibleName("Show password");
   });
 });
 

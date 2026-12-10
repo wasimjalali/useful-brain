@@ -170,6 +170,8 @@
     0 0 0 4px var(--foreground);
   --shadow-field-focus: 0 0 0 1px var(--app-edge), 0 0 0 2px var(--app-ring-gap, var(--card)),
     0 0 0 4px var(--foreground);
+  /* A field raised off the page (sign-in and invite accept): the edge plus the float elevation. */
+  --shadow-field-raised: 0 0 0 1px var(--app-edge), var(--elevation-float);
   --shadow-invalid: 0 0 0 1px var(--destructive);
   --shadow-invalid-focus: 0 0 0 1px var(--destructive), 0 0 0 2px var(--app-ring-gap, var(--card)),
     0 0 0 4px var(--foreground);

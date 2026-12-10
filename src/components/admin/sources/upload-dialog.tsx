@@ -2,10 +2,20 @@
 
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
-import { CheckIcon, FileTextIcon, FileUpIcon, LayersIcon, XIcon } from "@/components/icons";
+import { FileTextIcon, FileUpIcon, LayersIcon, XIcon } from "@/components/icons";
+import {
+  Attachment,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+} from "@/components/ui/attachment";
+import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChipGroup } from "@/ui/filter-chip";
 import { Segmented } from "@/ui/segmented";
 import {
   UPLOAD_ACCEPTED_EXTENSIONS,
@@ -83,6 +93,15 @@ function validateUploadFiles(
   return { accepted, rejections };
 }
 
+type AttachmentState = "uploading" | "processing" | "error" | "done";
+
+/** The row's base Attachment state: its bytes on the way, then the pipeline's stages, then done or failed. */
+export function attachmentState(file: UploadFileView): AttachmentState {
+  if (file.stage === "failed") return "error";
+  if (file.stage === "ready") return "done";
+  return file.uploading ? "uploading" : "processing";
+}
+
 function segmentColor(stage: UploadStage, index: number) {
   if (stage === "failed") {
     return "var(--destructive)";
@@ -94,45 +113,58 @@ function segmentColor(stage: UploadStage, index: number) {
   return index === current ? "var(--faint)" : "var(--fill)";
 }
 
+/**
+ * One file on the base Attachment, laid out as the dialog's flat list row: the file glyph, name and size, the stage
+ * and a four-step bar. The state lives on `data-state`; the row keeps the app look (no card, no title shimmer).
+ */
 function FileRow({ file, onRemove }: { file: UploadFileView; onRemove?: (id: string) => void }) {
-  const stageText = file.stage === "failed" ? (file.error ?? "Failed") : (file.note ?? STAGE_LABEL[file.stage]);
-  const tone =
-    file.stage === "ready" ? "text-success" : file.stage === "failed" ? "text-destructive" : "text-foreground-3";
+  const state = attachmentState(file);
+  const stageText =
+    state === "error" ? (file.error ?? "Failed") : (file.note ?? (state === "uploading" ? "Uploading" : STAGE_LABEL[file.stage]));
+  const tone = state === "done" ? "text-success" : state === "error" ? "text-destructive" : "text-foreground-3";
+  const removable = state === "error" && onRemove;
   return (
-    <li
-      className={`grid h-11 items-center gap-x-2.5 border-b border-border ${
-        file.stage === "failed" && onRemove
-          ? "grid-cols-[16px_minmax(0,1fr)_auto_112px_28px]"
-          : "grid-cols-[16px_minmax(0,1fr)_auto_112px]"
-      }`}
-    >
-      <FileTextIcon className="size-4 text-foreground-3" />
-      <span className="flex min-w-0 items-baseline gap-2">
-        <Tip text={file.name}>
-          <span className="truncate text-[13px] font-medium">{file.name}</span>
+    <li>
+      <Attachment
+        className={`grid h-11 w-full min-w-0 items-center gap-x-2.5 rounded-none border-0 border-b border-border bg-transparent text-foreground has-data-[slot=attachment-content]:p-0 has-data-[slot=attachment-media]:p-0 data-[state=error]:border-border ${
+          removable ? "grid-cols-[16px_minmax(0,1fr)_auto_112px_28px]" : "grid-cols-[16px_minmax(0,1fr)_auto_112px]"
+        }`}
+        state={state}
+      >
+        <AttachmentMedia className="aspect-auto w-4 rounded-none bg-transparent text-foreground-3 group-data-[state=error]/attachment:bg-transparent group-data-[state=error]/attachment:text-foreground-3">
+          <FileTextIcon className="size-4" />
+        </AttachmentMedia>
+        <AttachmentContent className="flex items-baseline gap-2 leading-normal">
+          <AttachmentTitle className="w-auto shimmer-none text-[13px]">
+            <Tip text={file.name}>
+              <span>{file.name}</span>
+            </Tip>
+          </AttachmentTitle>
+          <AttachmentDescription className="mt-0 max-w-none shrink-0 overflow-visible leading-4 group-data-[state=error]/attachment:text-muted-foreground">
+            {file.sizeLabel}
+            {file.readers ? ` · ${file.readers}` : ""}
+          </AttachmentDescription>
+        </AttachmentContent>
+        <Tip text={stageText}>
+          <span className={`max-w-40 truncate text-xs leading-4 ${tone}`}>{stageText}</span>
         </Tip>
-        <span className="shrink-0 text-xs leading-4 text-muted-foreground">
-          {file.sizeLabel}
-          {file.readers ? ` · ${file.readers}` : ""}
+        <span aria-hidden="true" className="grid grid-cols-4 gap-[3px]">
+          {STAGES.map((_, index) => (
+            <span
+              className="h-1 rounded-full"
+              key={index}
+              style={{ background: segmentColor(file.stage, index) }}
+            />
+          ))}
         </span>
-      </span>
-      <Tip text={stageText}>
-        <span className={`max-w-40 truncate text-xs leading-4 ${tone}`}>{stageText}</span>
-      </Tip>
-      <span aria-hidden="true" className="grid grid-cols-4 gap-[3px]">
-        {STAGES.map((_, index) => (
-          <span
-            className="h-1 rounded-full"
-            key={index}
-            style={{ background: segmentColor(file.stage, index) }}
-          />
-        ))}
-      </span>
-      {file.stage === "failed" && onRemove ? (
-        <IconButton aria-label={`Remove ${file.name}`} onClick={() => onRemove(file.id)}>
-          <XIcon className="size-3.5" />
-        </IconButton>
-      ) : null}
+        {removable ? (
+          <AttachmentActions>
+            <IconButton aria-label={`Remove ${file.name}`} onClick={() => onRemove(file.id)}>
+              <XIcon className="size-3.5" />
+            </IconButton>
+          </AttachmentActions>
+        ) : null}
+      </Attachment>
     </li>
   );
 }
@@ -206,13 +238,15 @@ export function UploadDialog({
   }
 
   return (
-    <Dialog ariaLabel="Upload documents" onClose={onCancel} top={96} width={560}>
-      <div className="flex h-14 items-center pr-3 pl-6">
-        <h2 className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Upload documents</h2>
-        <IconButton aria-label="Close" onClick={onCancel}>
-          <XIcon className="size-4" />
-        </IconButton>
-      </div>
+    <Dialog onClose={onCancel} top={96} width={560}>
+      <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
+        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Upload documents</DialogTitle>
+        <DialogClose asChild>
+          <IconButton aria-label="Close">
+            <XIcon className="size-4" />
+          </IconButton>
+        </DialogClose>
+      </DialogHeader>
 
       <div className="flex flex-col gap-5 px-6">
         <div
@@ -268,8 +302,10 @@ export function UploadDialog({
           </ul>
         ) : null}
 
-        <div className="flex flex-col gap-2.5">
-          <span className="text-[13px] font-medium">Who can read these</span>
+        <FieldSet className="gap-2.5">
+          <FieldLegend className="mb-2.5 font-medium data-[variant=label]:text-[13px]" variant="label">
+            Who can read these
+          </FieldLegend>
           <div className="w-max">
             <Segmented
               label="Who can read these"
@@ -281,19 +317,15 @@ export function UploadDialog({
           {scope === "everyone" ? (
             <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at Northwind.</span>
           ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {groups.map((group) => {
-                const on = selectedGroups.includes(group);
-                return (
-                  <FilterChip disabled={locked} key={group} onClick={() => onToggleGroup(group)} pressed={on}>
-                    {on ? <CheckIcon className="size-[13px]" strokeWidth={2} /> : null}
-                    {group}
-                  </FilterChip>
-                );
-              })}
-            </div>
+            <FilterChipGroup
+              disabled={locked}
+              label={scope === "roles" ? "Roles" : "Departments"}
+              onToggle={onToggleGroup}
+              options={groups}
+              value={selectedGroups}
+            />
           )}
-        </div>
+        </FieldSet>
 
         {locked ? (
           <span className="-mt-3 text-xs leading-4 text-muted-foreground">Readers are fixed once a file starts uploading.</span>
@@ -305,17 +337,19 @@ export function UploadDialog({
         </div>
       </div>
 
-      <div className="mt-1 flex items-center gap-2 pt-5 pr-4 pb-4 pl-6">
+      <DialogFooter className="mt-1 items-center pt-5 pr-4 pb-4 pl-6">
         <span className="flex-1 text-xs leading-4 text-muted-foreground">
           {files.length > 0 ? `${readyCount} of ${files.length} ready` : ""}
         </span>
-        <Button onClick={onCancel} size={36} variant="secondary">
-          Cancel
-        </Button>
+        <DialogClose asChild>
+          <Button size={36} variant="secondary">
+            Cancel
+          </Button>
+        </DialogClose>
         <Button disabled={!allReady} onClick={onSubmit} size={36} variant={allReady ? "primary" : "secondary"}>
           Add to draft
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

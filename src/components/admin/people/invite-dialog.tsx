@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 
 import { XIcon } from "@/components/icons";
+import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field as BaseField, FieldLabel } from "@/components/ui/field";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Field } from "@/ui/field";
@@ -49,13 +51,15 @@ export function InviteDialog({
   }
 
   return (
-    <Dialog ariaLabel="Invite people" onClose={onClose} top={96} width={480}>
-      <div className="flex h-14 items-center pr-3 pl-6">
-        <h2 className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Invite people</h2>
-        <IconButton aria-label="Close" onClick={onClose}>
-          <XIcon className="size-4" />
-        </IconButton>
-      </div>
+    <Dialog onClose={onClose} top={96} width={480}>
+      <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
+        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Invite people</DialogTitle>
+        <DialogClose asChild>
+          <IconButton aria-label="Close">
+            <XIcon className="size-4" />
+          </IconButton>
+        </DialogClose>
+      </DialogHeader>
 
       {state.status === "done" ? (
         <div className="flex flex-col gap-4 px-6 pb-6">
@@ -74,11 +78,13 @@ export function InviteDialog({
           <p aria-live="polite" className={`text-xs leading-4 ${copy === "failed" ? "text-destructive" : "text-success"}`}>
             {copy === "copied" ? "Copied" : copy === "failed" ? "Couldn't copy. Select the link and copy it." : ""}
           </p>
-          <div className="flex justify-end">
-            <Button onClick={onClose} size={36} variant="secondary">
-              Done
-            </Button>
-          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button size={36} variant="secondary">
+                Done
+              </Button>
+            </DialogClose>
+          </DialogFooter>
         </div>
       ) : (
         <form className="flex flex-col gap-4 px-6 pb-5" noValidate onSubmit={submit}>
@@ -91,25 +97,27 @@ export function InviteDialog({
             type="email"
             value={email}
           />
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-department">
+          <BaseField className="gap-1.5">
+            <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-department">
               Department
-            </label>
+            </FieldLabel>
             <Select
               id="invite-department"
               onChange={setDepartment}
               options={departments.map((name) => ({ label: name, value: name }))}
               value={department}
             />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button onClick={onClose} size={36} variant="secondary">
-              Cancel
-            </Button>
+          </BaseField>
+          <DialogFooter className="pt-2">
+            <DialogClose asChild>
+              <Button size={36} variant="secondary">
+                Cancel
+              </Button>
+            </DialogClose>
             <Button disabled={state.status === "submitting"} size={36} type="submit" variant="primary">
               Create invite
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       )}
     </Dialog>
