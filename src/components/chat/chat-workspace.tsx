@@ -6,6 +6,7 @@ import { LayersIcon, PanelRightIcon } from "@/components/icons";
 import { Button, IconButton } from "@/ui/button";
 import type { ChatProgressView, SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
+import { ScrollPane } from "@/ui/scroll-pane";
 
 import { EmptyState, StatusLine, SuggestionList, UserBubble } from "./answer";
 import { ChatComposer } from "./chat-composer";
@@ -109,7 +110,7 @@ export function ChatWorkspace({
       {!ready ? (
         <SetupNotice onOpenKnowledge={onOpenKnowledge} />
       ) : !hasConversation ? (
-        <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+        <ScrollPane className="flex-1">
           <div className="mx-auto w-full max-w-[768px] px-4 min-[768px]:px-6">
             <EmptyState
               composer={composer}
@@ -117,10 +118,10 @@ export function ChatWorkspace({
               suggestions={suggestions}
             />
           </div>
-        </div>
+        </ScrollPane>
       ) : (
         <>
-          <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+          <ScrollPane className="flex-1">
             <div className="mx-auto flex w-full max-w-[768px] flex-col gap-8 px-4 pb-6 pt-4 min-[768px]:px-6">
               {children}
               {pendingQuestion ? (
@@ -139,7 +140,7 @@ export function ChatWorkspace({
               ) : null}
               <div aria-hidden="true" ref={bottomRef} />
             </div>
-          </div>
+          </ScrollPane>
           <div className="mx-auto w-full max-w-[768px] shrink-0 px-4 pb-6 min-[768px]:px-6">
             {composer}
           </div>

@@ -3,6 +3,7 @@ import { SourcesPageClient } from "@/components/admin/sources/sources-page-clien
 import { brainJson } from "@/lib/cf/brain-client";
 import type { PeopleResponse } from "@/lib/contracts/people";
 import type { SourcesResponse } from "@/lib/contracts/sources";
+import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function SourcesPage({
     loaded = null;
   }
   return (
-    <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+    <ScrollPane className="flex-1">
       {loaded ? (
         <SourcesPageClient
           initial={loaded.sources}
@@ -33,6 +34,6 @@ export default async function SourcesPage({
       ) : (
         <SourcesLoadError />
       )}
-    </div>
+    </ScrollPane>
   );
 }

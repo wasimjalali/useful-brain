@@ -7,6 +7,7 @@ import type { WorkspaceIdentity } from "@/app/actions";
 import { SettingsIcon, TrashIcon, XIcon } from "@/components/icons";
 import { UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
+import { ScrollPane } from "@/ui/scroll-pane";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
@@ -183,7 +184,7 @@ export function Rail({
         </nav>
       ) : null}
 
-      <div aria-label="Chats" className="ub-rail-chats uv-scroll" role="region">
+      <ScrollPane aria-label="Chats" className="ub-rail-chats" role="region">
         {groups.length === 0 ? (
           <p className="ub-rail-empty">Questions you ask show up here.</p>
         ) : (
@@ -223,7 +224,7 @@ export function Rail({
             {conversationError}
           </p>
         ) : null}
-      </div>
+      </ScrollPane>
 
       <div className="ub-rail-profile">
         <span aria-hidden="true" className="ub-avatar">

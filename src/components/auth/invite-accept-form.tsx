@@ -53,7 +53,7 @@ export function InviteAcceptForm({ token }: { token: string }) {
             Create your account
           </h1>
           <form
-            className="flex flex-col gap-3 [&_.ub-field:not(:focus-within):not([data-invalid=true])]:bg-fill-picked [&_.ub-field:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
+            className="flex flex-col gap-3 [&_[data-slot=input-group]:not(:focus-within):not([data-invalid=true])]:bg-fill-picked [&_[data-slot=input-group]:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
             noValidate
             onSubmit={onSubmit}
           >

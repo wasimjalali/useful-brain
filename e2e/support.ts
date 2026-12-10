@@ -36,7 +36,7 @@ export async function settle(
   { lightOnly = false, networkIdle = true, noBusy = true }: SettleOptions = {},
 ): Promise<void> {
   if (networkIdle) await page.waitForLoadState("networkidle");
-  if (noBusy) await expect(page.locator('[aria-busy="true"], .ub-skel')).toHaveCount(0);
+  if (noBusy) await expect(page.locator('[aria-busy="true"], [data-slot="skeleton"]')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   const root = page.locator("html");
   if (theme === "dark" && !lightOnly) {

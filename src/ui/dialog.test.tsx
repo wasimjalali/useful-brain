@@ -44,7 +44,7 @@ describe("Dialog", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Inside" }));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    fireEvent.click(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

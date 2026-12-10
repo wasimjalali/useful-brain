@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
 
-import { ScrollChrome } from "@/ui/scroll-chrome";
 import { ThemeSync } from "@/ui/theme-sync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init";
 
@@ -34,7 +33,6 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">
-        <ScrollChrome />
         <ThemeSync />
         {children}
       </body>

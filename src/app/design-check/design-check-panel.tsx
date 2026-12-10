@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CopyIcon, FileTextIcon, RotateCcwIcon } from "@/components/icons";
 import { Button, IconButton } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
-import { Dialog } from "@/ui/dialog";
+import { Dialog, DIALOG_PANEL } from "@/ui/dialog";
 import { Field, SearchField } from "@/ui/field";
 import { FilterChip } from "@/ui/filter-chip";
 import { Highlight } from "@/ui/highlight";
@@ -34,16 +34,16 @@ import { Tip } from "@/ui/tip";
    every state at once. */
 const FORCE_CSS = `
 .dc-force [data-force="focus"] { outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force .ub-btn[data-force="focus"][data-variant="secondary"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force .ub-btn[data-force="hover"][data-variant="primary"] { opacity: .86; }
-.dc-force .ub-btn[data-force="hover"][data-variant="secondary"] { background: var(--border-strong); }
-.dc-force .ub-btn[data-force="hover"][data-variant="ghost"] { background: var(--fill); }
-.dc-force .ub-btn[data-force="active"][data-variant="primary"] { opacity: .76; transform: scale(.98); }
-.dc-force .ub-btn[data-force="active"][data-variant="secondary"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force .ub-btn[data-force="active"][data-variant="ghost"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force .ub-iconbtn[data-force="hover"] { background: var(--fill); color: var(--foreground); }
-.dc-force .ub-iconbtn[data-force="active"] { background: var(--border-strong); color: var(--foreground); }
-.dc-force .ub-chip[data-force="hover"] { background: var(--border-strong); }
+.dc-force [data-force="focus"][data-variant="soft"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+.dc-force [data-force="hover"][data-variant="default"] { opacity: .86; }
+.dc-force [data-force="hover"][data-variant="soft"] { background: var(--border-strong); }
+.dc-force [data-force="hover"][data-variant="ghost"][data-size="default"] { background: var(--fill); }
+.dc-force [data-force="active"][data-variant="default"] { opacity: .76; transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="soft"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="ghost"][data-size="default"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-size="icon"][data-force="hover"] { background: var(--fill); color: var(--foreground); }
+.dc-force [data-size="icon"][data-force="active"] { background: var(--border-strong); color: var(--foreground); }
+.dc-force [data-slot="toggle"][data-force="hover"] { background: var(--border-strong); }
 .dc-force .ub-cite[data-force="hover"] { background: var(--primary); color: var(--primary-foreground); }
 .dc-force .ub-tr[data-force="hover"] { background: var(--fill); }
 .dc-force .ub-tr[data-force="hover"] .ub-tr-actions { opacity: 1; }
@@ -241,7 +241,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
         </Group>
 
         <Group title="Dialog">
-          <div className="dialog-panel" style={{ width: 360, maxWidth: "100%", animation: "none" }}>
+          <div className={`w-full ${DIALOG_PANEL}`} style={{ width: 360, maxWidth: "100%" }}>
             <div className="flex flex-col gap-3 p-5">
               <h3 className="text-lg leading-6 font-semibold">Upload documents</h3>
               <div className="flex justify-end gap-2">
