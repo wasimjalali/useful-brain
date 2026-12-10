@@ -98,11 +98,12 @@ describe("FailuresList unavailable tag", () => {
 });
 
 describe("footer and chip", () => {
-  it("shows the read-only note and command", () => {
+  it("shows the read-only note and command", async () => {
     render(<><ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" /><EvalsFooter /></>);
     expect(screen.getByText("DeepSeek V4.1 Flash")).toBeInTheDocument();
     expect(screen.queryByText("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBeNull();
-    expect(screen.getByTitle("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBeInTheDocument();
+    fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
     expect(screen.getByText("Read-only here. Run the suite from the repo:")).toBeInTheDocument();
     expect(screen.getByText("npm run eval:northwind")).toHaveClass("font-mono");
   });

@@ -1,4 +1,5 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { Tip } from "./tip";
 
 /** `columns` is a CSS grid-template-columns value shared by the header and every row. */
 export function Table({
@@ -50,13 +51,11 @@ export function TableRow({
 
 export function TableCell({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <div
-      className="min-w-0 truncate text-[13px] leading-5"
-      role="cell"
-      title={title ?? (typeof children === "string" ? children : undefined)}
-    >
-      {children}
-    </div>
+    <Tip text={title ?? (typeof children === "string" ? children : undefined)}>
+      <div className="min-w-0 truncate text-[13px] leading-5" role="cell">
+        {children}
+      </div>
+    </Tip>
   );
 }
 

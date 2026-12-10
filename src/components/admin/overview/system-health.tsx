@@ -2,6 +2,7 @@ import { StatusDot } from "@/ui/status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 
 import { SectionHeader } from "./section-header";
+import { Tip } from "@/ui/tip";
 
 const DOT = { ok: "success", warning: "warning", error: "danger" } as const;
 const TEXT = { ok: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
@@ -34,15 +35,18 @@ function Detail({ row }: { row: SystemRowView }) {
   if (synced) {
     return (
       <>
-        Synced · <span className="font-mono" title={row.title}>{synced[1]}</span>
+        Synced ·{" "}
+        <Tip text={row.title}>
+          <span className="font-mono">{synced[1]}</span>
+        </Tip>
       </>
     );
   }
   const text = row.detail ?? (row.status === "ok" ? "Healthy" : "");
   return row.mono || row.title ? (
-    <span className={row.mono ? "font-mono" : ""} title={row.title}>
-      {text}
-    </span>
+    <Tip text={row.title}>
+      <span className={row.mono ? "font-mono" : ""}>{text}</span>
+    </Tip>
   ) : (
     text
   );

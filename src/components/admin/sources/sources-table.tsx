@@ -7,6 +7,7 @@ import {
   TableRow,
 } from "@/ui/table";
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px";
 
@@ -23,19 +24,19 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   const sub = isPrivate ? null : row.errorMessage ?? row.fileName;
   return (
     <div className="flex min-w-0 flex-col gap-0.5 py-1.5" role="cell">
-      <span
-        className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}
-        title={isPrivate ? undefined : (title ?? undefined)}
-      >
-        {title}
-      </span>
-      {sub ? (
-        <span
-          className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-destructive" : "text-muted-foreground"}`}
-          title={sub}
-        >
-          {sub}
+      <Tip text={isPrivate ? undefined : title}>
+        <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
+          {title}
         </span>
+      </Tip>
+      {sub ? (
+        <Tip text={sub}>
+          <span
+            className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-destructive" : "text-muted-foreground"}`}
+          >
+            {sub}
+          </span>
+        </Tip>
       ) : null}
     </div>
   );

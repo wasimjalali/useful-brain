@@ -9,6 +9,7 @@ import {
   TableRowActions,
 } from "@/ui/table";
 import type { PersonRowView } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 92px 120px 150px 120px 108px";
 
@@ -52,12 +53,12 @@ export function PeopleTable({
               {initialsOf(person.name)}
             </span>
             <span className="flex min-w-0 flex-col gap-px">
-              <span className="truncate text-[13px] leading-[18px] font-medium" title={person.name}>
-                {person.name}
-              </span>
-              <span className="truncate text-xs leading-4 text-muted-foreground" title={person.email}>
-                {person.email}
-              </span>
+              <Tip text={person.name}>
+                <span className="truncate text-[13px] leading-[18px] font-medium">{person.name}</span>
+              </Tip>
+              <Tip text={person.email}>
+                <span className="truncate text-xs leading-4 text-muted-foreground">{person.email}</span>
+              </Tip>
             </span>
           </div>
           <TableCell>{person.role}</TableCell>
