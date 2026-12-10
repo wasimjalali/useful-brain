@@ -1,0 +1,29 @@
+# Sign-in, signup and invites
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
+
+Auth: sign in
+  Path:     /login (session identity mode)
+  Selector: labels "Email" and "Password", button "Sign in", role "alert"
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error.
+  Covered:  src/components/auth/auth-form.test.tsx, workers/brain/test/session-auth.test.ts,
+            src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts
+
+Auth: sign up with a code
+  Path:     /signup
+  Selector: label "Signup code", button "Create account"
+  Expected: signup needs the configured code and is closed when none is set.
+  Covered:  src/components/auth/auth-form.test.tsx, src/lib/auth/signup-gate.test.ts,
+            src/lib/cf/worker-errors.signup-gate.test.ts
+
+Auth: accept an invite
+  Path:     /invite/<token>
+  Selector: labels "Name" and "Password", button "Create account"
+  Expected: a single-use, expiring invite creates the account with the invited department; a used or expired token is refused.
+  Covered:  src/components/auth/invite-accept-form.test.tsx, workers/brain/test/invites.test.ts
+
+Auth: sign out
+  Path:     the settings dialog
+  Selector: button "Sign out"
+  Expected: the session ends and the person returns to sign-in.
+  Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx, src/components/shell/settings-host.test.tsx

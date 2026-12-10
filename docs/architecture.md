@@ -1,0 +1,58 @@
+# Architecture
+
+The short version. The full contract (data model, generation state machine, retrieval, answer and tool policy, budgets, release gates) is [useful-brain-master-plan.md](useful-brain-master-plan.md). Where this page and the master plan disagree, the master plan wins; fix this page.
+
+## Shape
+
+One application and one Cloudflare resource set for this operator. Three Workers:
+
+- **Web** (`wrangler.jsonc`, `src/`): Next.js 16 App Router on OpenNext. UI, server actions, the auth proxy (`src/proxy.ts`) and thin API routes. Talks to Brain over a Service Binding.
+- **Brain** (`workers/brain/`): identity, conversations (Durable Object run lock), retrieval, grounding, the Pi agent loop, tool policy and approvals, admin routes (`workers/brain/src/routes/`). Most logic lives in shared `src/lib/` modules that Brain imports: `acl`, `auth`, `agent`, `answer`, `retrieve`, `store`, `connectors`, `models`, `demo`.
+- **Ingestion** (`workers/ingestion/`): upload finalization, queue consumer and the workflow that builds a draft generation and runs its checks.
+
+Storage and services:
+
+- **Corpus D1**: documents, chunks, ACL metadata, FTS5 keyword index, generations. Authoritative.
+- **Operations D1**: principals, sessions, invites, conversations with evidence snapshots, agent runs, approvals, tickets, evals, audit.
+- **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
+- **R2**: uploaded source files. **Queues and Workflows**: ingestion and approval resume.
+- **Workers AI**: chat (DeepSeek V4.1 Flash), embeddings (BGE-M3) and reranking (BGE reranker base). Choices and evidence: [model-selection-report.md](model-selection-report.md) and `evals/`.
+- **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
+
+Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one history per database.
+
+## Identity modes
+
+- **Loopback** (`IDENTITY_MODE=loopback`, `LOOPBACK_RUNTIME=true`): the local operator on 127.0.0.1. Never on a public URL.
+- **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it. Signup is gated by a code; invites are admin-issued and single use.
+- **Access JWT**: optional ported code, not a launch requirement.
+- **Demo** (`--env demo`, `DEMO_MODE=true`): each visitor gets their own demo admin, the shared data is read-only, and no model or vector index is bound. Runbook: [runbooks/demo.md](runbooks/demo.md).
+
+## Request path for a question
+
+1. Web resolves the session and calls Brain `/turns` over the Service Binding.
+2. Brain resolves the principal and its grants from operations D1 (never from the browser), takes the conversation's run lock and rehydrates history from D1.
+3. The Pi loop calls `search_knowledge`. Retrieval filters by ACL in the store (D1 FTS5 and Vectorize), then fuses, rescores, reranks and applies the relevance floor over allowed chunks only.
+4. The host grounding finalizer validates every paragraph against current-turn evidence. Unsupported answers become `insufficient_evidence`.
+5. The answer and its exact evidence snapshot are stored before the lock is released.
+
+Mutating tools stop at `pending_approval`. An approval binds the normalized arguments and an idempotency key; a Workflow waits for the event, rechecks the binding and resumes once.
+
+## Corpus generations
+
+Uploads stream to R2 and land in one open draft generation. The draft passes reconciliation (D1 against the Vectorize inventory) and the retrieval and ACL guard (0 leaks) before an admin can promote it. Promotion and rollback move a pointer; a failed draft never changes the active generation. Runbooks: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md).
+
+## Approved packages
+
+Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIEW.md`).
+
+- Root production: `@earendil-works/pi-agent-core@0.84.3`, `@earendil-works/pi-ai@0.84.3` (minimum provider imports only) and `typebox@1.3.7`.
+- Root development: `@cloudflare/vitest-plugin@1.1.0`. Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
+- Connectors: `@modelcontextprotocol/sdk@1.30.0`.
+- Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.
+
+Not allowed: Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare Agents SDK or any other agent framework, broad Pi provider bundles, Pi coding-agent packages, and OAuth or SQLite Pi session backends.
+
+## Phase history
+
+Phases 0 to 7A are done (records in [history/](history/README.md)). Phase 7B (production with real company data and a production resource set) needs Wasim's explicit approval and is tracked in issue #86.

@@ -1,0 +1,50 @@
+# DESIGN.md - Useful Brain
+
+## 1. The design bar
+
+Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty, error) with realistic Northwind content, full keyboard navigation, visible focus rings, reduced-motion support, and no clipped text or sideways scroll from phone to desktop widths.
+
+Trust is the product: the evidence behind an answer is always one step away, refusals are honest and plain, and an action shows exactly what will happen before anyone approves it.
+
+## 2. The Useful Brain look
+
+Keep it. It's applied as app overrides on top of `ui-base`, never by editing base files.
+
+- Layout: a left rail and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet on phones), with graphite highlights on cited spans.
+- Palette: neutral graphite. Ink is near-black, the accent is ink (no brand hue), and color is kept for status (success, warning, danger) and health dots.
+- Type: the system UI stack (SF Pro on the Mac) for text, Geist Mono for ids, scores and code. The document-and-quote mark and Nunito wordmark live in `src/components/useful-brain-logo.tsx`.
+- Never add decorative gradients, neon glow, glassmorphism or emoji icons.
+
+## 3. Tokens and ownership (`Useful-Build/ui-base`)
+
+**Base-owned (never edit; the update command overwrites them):** `src/app/ui-base.css`, `src/components/ui/*.tsx` except `icon.tsx`, `src/components/ui/icon-names.ts`, `src/lib/utils.ts`, `scripts/check-tokens.mjs` and `DESIGN_SYSTEM.md`.
+
+**App-owned:**
+
+- `src/app/globals.css`: brand overrides in `:root` and `.dark`, and app tokens named `--app-*`.
+- `src/components/ui/icon.tsx`: the icon set the app uses.
+- `src/lib/merge-config.ts`: custom classes registered for class merging.
+- `scripts/check-tokens.allow.json`: token-check exceptions, each with a reason.
+- `src/ui/`: app components and wrappers around base components.
+
+Update the base: `npx shadcn@4.23.0 add Useful-Build/ui-base/update-next -y --overwrite`, then review the diff. Token check: `npm run lint:tokens`. Decision: [0002](docs/decisions/0002-adopt-ui-base.md).
+
+## 4. Hard UI rules
+
+- Tokens only: no hex, `rgb()`, named colors or raw Tailwind palette classes outside token files.
+- No arbitrary Tailwind values or static inline styles in `.tsx` (only data-computed styles pass).
+- Use Radix primitives (through `ui-base`) for dialogs, menus, popovers, sheets, selects, tooltips and accordions. Never use native `title` tooltips.
+- Product terms (member, admin, sources, generation) come from `src/lib/useful-brain-config.ts` and `src/lib/labels.ts`, never typed inline.
+
+## 5. Dark mode
+
+Dark is decided per token, never inverted. Every `:root` override has an explicit `.dark` counterpart with clear surface elevation and at least 4.5:1 text contrast. The theme setting (light, dark or system) is applied before first paint.
+
+## 6. UI copy and house voice
+
+- Short, plain, declarative sentences with contractions (`it's`, `don't`, `you're`).
+- Sentence case for headings, buttons, labels, nav items and dialog titles.
+- Buttons are verb plus object ("Promote draft", never "Submit" or "Click here").
+- No em or en dashes, no exclamation marks, no emoji, no Oxford comma ("X, Y and Z"), and no AI hype words (`seamless`, `supercharge`, `unleash`, `effortless`, `elevate`).
+- Never add helper text that restates a heading or label.
+- A refusal says what's missing and what the person can do next. Never blame the person.

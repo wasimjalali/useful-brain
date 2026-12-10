@@ -17,7 +17,7 @@ const eslintConfig = defineConfig([
     "workers/**",
     ".open-next/**",
     // Design handoff bundles are reference HTML and a vendored prototype runtime.
-    "docs/design/handoff-*/**",
+    "docs/history/design/handoff-*/**",
     ".wrangler/**",
   ]),
 ]);
