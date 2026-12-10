@@ -53,6 +53,42 @@ Behavior to know:
 
 Verify after setting the secrets: upload one file on staging, let the draft finish, and confirm its `draft_checks` row has `inventory_checked = 1`. The live API's all-namespace listing and `totalCount` semantics are unverified until this runs once. If it fails closed with a "list is incomplete" or "more ids than totalCount" error, the count semantics differ from the docs and the check needs adjusting.
 
+## Connector token key pair (Ingestion and Brain)
+
+The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.
+
+1. Apply corpus migration `0007_connectors.sql` (additive):
+
+   ```bash
+   CI=true npx wrangler d1 migrations apply useful-brain-corpus-staging --remote --env staging -c workers/brain/wrangler.jsonc
+   ```
+
+2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the Ingestion secret. It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
+
+   ```bash
+   node --input-type=module -e '
+   import { writeFileSync } from "node:fs";
+   const { publicKey, privateKey } = await crypto.subtle.generateKey(
+     { name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+     true, ["wrapKey", "unwrapKey"]);
+   const pub = await crypto.subtle.exportKey("jwk", publicKey);
+   writeFileSync("connector-public-key.json", JSON.stringify({ kty: pub.kty, n: pub.n, e: pub.e }));
+   process.stdout.write(JSON.stringify(await crypto.subtle.exportKey("jwk", privateKey)));
+   ' | npx wrangler secret put CONNECTOR_TOKEN_PRIVATE_KEY -c workers/ingestion/wrangler.jsonc --env staging
+   ```
+
+3. Put the contents of `connector-public-key.json` (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in that environment's `vars` in `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits. Then delete the file.
+4. Deploy Ingestion, then Brain.
+
+Behavior to know:
+
+- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first Ingestion deploy after this change. Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
+- While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
+- The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
+- **Rotation:** generate a new pair and repeat steps 2 to 4. Tokens sealed under the old key fail closed (`KEY_UNAVAILABLE`), and Settings asks for the token again.
+- **Disconnect** NULLs the stored token, but D1 Time Travel can restore the old row for 30 days (7 on Free) and the private key still exists. A token is only dead once it's deleted on GitHub.
+
 ## Moving an environment to a new embedding model or index
 
 Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25.
