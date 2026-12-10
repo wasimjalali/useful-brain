@@ -91,7 +91,7 @@
       ]
     },
     "preview": {
-      "workers_dev": true,
+      "workers_dev": false,
       "preview_urls": false,
       "vars": {
         "RUNTIME_ENV": "staging",

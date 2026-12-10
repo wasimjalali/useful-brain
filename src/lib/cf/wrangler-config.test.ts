@@ -170,7 +170,8 @@ describe("protected Worker configuration", () => {
     // Staging sits behind Cloudflare Access on its custom domain; a workers.dev URL would bypass Access.
     expect(environments.staging.workers_dev).toBe(false);
     expect(environments.staging.routes).toEqual([{ pattern: "brain-app.usefulbuild.com", custom_domain: true }]);
-    expect(environments.preview.workers_dev).toBe(true);
+    // The preview runs real models behind session sign-in; it gets no public URL either.
+    expect(environments.preview.workers_dev).toBe(false);
     expect(environments.preview.routes).toBeUndefined();
     for (const name of ["staging", "preview"]) {
       const target = environments[name];
