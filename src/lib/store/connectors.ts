@@ -278,3 +278,23 @@ export async function readSealedToken(
       : null;
   return { status: row.status, sealed };
 }
+
+/** The one GitHub connector of this deployment, or `null` before the first connect. */
+export async function getGithubConnector(db: SqlExecutor): Promise<ConnectorView | null> {
+  const row = await db.prepare(`SELECT id FROM connectors WHERE kind = 'github'`).first<{ id: string }>();
+  return row ? getConnector(db, row.id) : null;
+}
+
+export type ConnectorSyncSummary = { status: string; errorCode: string | null; finishedAt: number | null };
+
+/** The connector's most recent sync request, for the Settings status. */
+export async function latestConnectorSync(db: SqlExecutor, connectorId: string): Promise<ConnectorSyncSummary | null> {
+  const row = await db
+    .prepare(
+      `SELECT status, error_code, finished_at FROM connector_syncs WHERE connector_id = ?
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(connectorId)
+    .first<{ status: string; error_code: string | null; finished_at: number | null }>();
+  return row ? { status: row.status, errorCode: row.error_code, finishedAt: row.finished_at } : null;
+}

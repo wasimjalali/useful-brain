@@ -35,7 +35,7 @@ export class TokenEnvelopeError extends Error {
 
 export const MIN_MODULUS_BITS = 3072;
 
-const RSA_OAEP: RsaHashedImportParams = { name: "RSA-OAEP", hash: "SHA-256" };
+const RSA_OAEP = { name: "RSA-OAEP", hash: "SHA-256" };
 const PRIVATE_MEMBERS = ["d", "p", "q", "dp", "dq", "qi"] as const;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const IV_BYTES = 12;
@@ -151,7 +151,7 @@ export async function jwkThumbprint(jwk: { kty: string; n: string; e: string }):
 }
 
 function additionalData(connectorId: string, keyId: string): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(JSON.stringify(["connector-token-v1", connectorId, keyId]));
+  return new Uint8Array(new TextEncoder().encode(JSON.stringify(["connector-token-v1", connectorId, keyId])));
 }
 
 /** Imports only `kty`, `n` and `e`, for `wrapKey` alone. */
@@ -181,7 +181,7 @@ export async function sealToken(token: string, connectorId: string, publicKey: u
   const keyId = await jwkThumbprint(members);
   const wrappingKey = await importPublicKey(members);
   // Extractable only so wrapKey can export it, and only inside this call.
-  const dataKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+  const dataKey = (await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"])) as CryptoKey;
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: additionalData(connectorId, keyId) },
@@ -228,7 +228,7 @@ export async function openToken(sealed: SealedToken, connectorId: string, privat
       dataKey,
       base64UrlDecode(sealed.ciphertext),
     );
-    return new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(plaintext);
   } catch {
     throw new TokenEnvelopeError("TOKEN_UNREADABLE");
   }
