@@ -8,7 +8,7 @@ The one list of open work that isn't a roadmap theme: deferred review findings, 
 
 ## Open
 
-- Connector tokens aren't envelope-encrypted yet; normalized tool arguments are stored in clear for exact replay (`tool_calls.normalized_arguments_json`). Later security milestone in the master plan. From the Phase 7A adversarial review (`docs/history/independent-review-p2-backlog.md`).
+- Normalized tool arguments are stored in clear for exact replay (`tool_calls.normalized_arguments_json`). Later security milestone in the master plan. From the Phase 7A adversarial review (`docs/history/independent-review-p2-backlog.md`).
 - Loopback `assumePrincipal` tuples are shape-validated but not checked against the principal directory (`src/lib/auth/worker-identity.ts`). Recorded 2026-08 in the execution tracker; recheck before fixing.
 - `completeProseCitations` and `markersValidForLedger` still accept section-heading matches; the salvage pass is body-text only (`src/lib/agent/host-grounding.ts`). Same source.
 - Post-answer repair and coverage model calls use agent-turn budget slots and their tokens aren't metered (`src/lib/agent/run.ts`). Same source.
