@@ -64,6 +64,9 @@ export function PeopleWorkspace({
         link: absoluteInviteLink(window.location.origin, result.data.url),
         expiresLabel: expiresLabel(result.data.expiresAt),
       });
+    } else if (result.error.code === "FORBIDDEN") {
+      // A refusal says why (the demo: "Changes are turned off in this demo."); validation text stays generic.
+      setInvite({ status: "form", error: result.error.message });
     } else {
       setInvite(inviteFailure(result.error.reason));
     }

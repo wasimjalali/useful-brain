@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Demo: visit the public demo
   Path:     the demo host (`--env demo`, runbook `docs/runbooks/demo.md`)
   Expected: a page visit signs the visitor in as their own demo admin; six starter questions answer with verbatim cited sentences, others get the not-enough-evidence answer; every shared write returns 403; no model or vector index is bound.
-  Covered:  src/lib/demo/demo.test.ts, workers/brain/test/demo-mode.test.ts, src/lib/cf/wrangler-config.test.ts
+  Covered:  src/lib/demo/demo.test.ts, workers/brain/test/demo-mode.test.ts, src/lib/cf/wrangler-config.test.ts, e2e/admin.spec.ts
 
 Demo: landing page
   Path:     /open
