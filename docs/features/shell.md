@@ -18,13 +18,13 @@ Shell: shortcuts and layers
   Expected: Cmd+K opens search and Cmd+N starts a chat (Ctrl off the Mac), also from the composer but not from other
             text fields. Neither fires while a dialog or sheet is open. Escape closes the top layer first (search, then
             the side panel), and closing search gives focus back to what opened it.
-  Covered:  src/components/shell/app-shell.test.tsx
+  Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-member-flows.spec.ts
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu
   Selector: button "Delete chat: <title>"
   Expected: the chat leaves the rail and its page; a failed delete keeps the chat and shows the error.
-  Covered:  src/components/shell/app-shell.test.tsx
+  Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-member-flows.spec.ts
 
 Shell: legacy URLs
   Path:     /knowledge, /knowledge/new, /evaluations, /settings
