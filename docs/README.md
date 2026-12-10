@@ -6,5 +6,6 @@ Where the current truth lives. Start with the root guides; come here for everyth
 - How it's built: [architecture.md](architecture.md) (summary and approved packages) and the full [master plan](useful-brain-master-plan.md). Model choices: [model-selection-report.md](model-selection-report.md). CI: [ci.md](ci.md).
 - How it's run: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md), [runbooks/demo.md](runbooks/demo.md) and [runbooks/preview.md](runbooks/preview.md).
 - Evals: [../evals/README.md](../evals/README.md) (write-ups and frozen results).
+- [images/readme/](images/readme/): the README's screenshots, copied from the e2e suite's Linux baselines.
 - [decisions/](decisions/README.md): one record per decision.
 - Plans: active in [plans/](plans/README.md), finished in [history/](history/README.md) (read those for why, not for what's current).
