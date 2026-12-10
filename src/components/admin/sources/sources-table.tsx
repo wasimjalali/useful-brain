@@ -1,6 +1,8 @@
 import { StatusPill } from "@/ui/status";
 import {
+  PlainTableCell,
   Table,
+  TableBody,
   TableCell,
   TableHead,
   TableHeaderRow,
@@ -23,7 +25,7 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   // A private document's file name would reveal its title, so it is never shown.
   const sub = isPrivate ? null : row.errorMessage ?? row.fileName;
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 py-1.5" role="cell">
+    <PlainTableCell className="flex min-w-0 flex-col gap-0.5 py-1.5">
       <Tip text={isPrivate ? undefined : title}>
         <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
           {title}
@@ -38,7 +40,7 @@ function DocumentCell({ row }: { row: SourceRowView }) {
           </span>
         </Tip>
       ) : null}
-    </div>
+    </PlainTableCell>
   );
 }
 
@@ -55,20 +57,20 @@ export function SourcesTable({ rows }: { rows: SourceRowView[] }) {
         <TableHead>Updated</TableHead>
         <TableHead>Status</TableHead>
       </TableHeaderRow>
-      {rows.map((row) => (
-        <TableRow key={row.id} tall>
-          <DocumentCell row={row} />
-          <TableCell>{row.department}</TableCell>
-          <TableCell>{row.readers}</TableCell>
-          <div className="text-right text-[13px]" role="cell">
-            {row.chunks ?? 0}
-          </div>
-          <TableCell>{row.updatedLabel}</TableCell>
-          <div role="cell">
-            <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>
-          </div>
-        </TableRow>
-      ))}
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.id} tall>
+            <DocumentCell row={row} />
+            <TableCell>{row.department}</TableCell>
+            <TableCell>{row.readers}</TableCell>
+            <PlainTableCell className="text-right text-[13px]">{row.chunks ?? 0}</PlainTableCell>
+            <TableCell>{row.updatedLabel}</TableCell>
+            <PlainTableCell>
+              <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>
+            </PlainTableCell>
+          </TableRow>
+        ))}
+      </TableBody>
     </Table>
   );
 }

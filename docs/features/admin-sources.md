@@ -11,7 +11,7 @@ Sources: upload into a draft
             src/lib/ingest/upload-validation.test.ts, workers/ingestion/test/workflow.test.ts
 
 Sources: draft checks and promote
-  Selector: buttons "Promote draft" and "Discard"
+  Selector: buttons "Promote draft" and "Discard", progressbar "Embedding progress", radio group "Filter by status"
   Expected: the draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing.
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
