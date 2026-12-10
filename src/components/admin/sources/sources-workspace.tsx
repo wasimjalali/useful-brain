@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 import type { SourceFilter } from "@/lib/contracts/admin-manage-view";
 import type { DraftActionResponse, ReindexResponse, SourcesResponse } from "@/lib/contracts/sources";
 import type { ActionResult } from "@/lib/rag/app-errors";

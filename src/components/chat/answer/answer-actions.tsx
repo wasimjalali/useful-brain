@@ -1,5 +1,5 @@
 import { CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
-import { IconButton } from "@/components/ui/button";
+import { IconButton } from "@/ui/button";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
 
 import { formatSeconds, plural } from "./format";
@@ -53,7 +53,7 @@ export function AnswerActions({
           </IconButton>
         </>
       ) : null}
-      {meta ? <span className="ml-2 font-mono text-[11px] text-ink-faint-text">{meta}</span> : null}
+      {meta ? <span className="ml-2 font-mono text-[11px] text-muted-foreground">{meta}</span> : null}
     </div>
   );
 }

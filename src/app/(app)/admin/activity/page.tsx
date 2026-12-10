@@ -1,6 +1,6 @@
 import { loadActivityAction } from "@/app/admin-insights-actions";
 import { ActivityView } from "@/components/admin/activity/activity-view";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 
 export const dynamic = "force-dynamic";
 

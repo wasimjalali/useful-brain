@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import { CitationLinkProvider } from "@/components/chat/evidence";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";
 import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
@@ -340,7 +340,7 @@ const DEPARTMENTS = ["Engineering", "Executive", "Finance", "HR", "Legal", "Oper
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-5">
-      <h2 className="text-xs font-medium text-ink-faint-text">{title}</h2>
+      <h2 className="text-xs leading-4 font-medium text-muted-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -349,7 +349,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 function Sample({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs font-medium text-ink-faint-text">{name}</span>
+      <span className="text-xs leading-4 font-medium text-muted-foreground">{name}</span>
       <div className="flex flex-col gap-3">{children}</div>
     </div>
   );
@@ -363,7 +363,7 @@ function AnswerAndEvidence() {
     <CitationLinkProvider>
       <div className="grid gap-5 [grid-template-columns:minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <p className="m-0 text-xs text-ink-faint-text">Hover a citation to link it to its passage.</p>
+          <p className="m-0 text-xs leading-4 text-muted-foreground">Hover a citation to link it to its passage.</p>
           <UserBubble>How much parental leave do I get, and when am I eligible?</UserBubble>
           <AnswerText
             paragraphs={[
@@ -481,9 +481,9 @@ export function DesignCheckGallery() {
   return (
     <div className="flex flex-col gap-5">
       <Group title="Chat empty state">
-        <div className="rounded-2xl bg-canvas p-4">
+        <div className="rounded-2xl bg-background p-4">
           <EmptyState
-            composer={<div className="h-11 rounded-full bg-bubble px-4 text-[15px] leading-[44px] text-ink-faint-text shadow-[0_0_0_1px_var(--edge),var(--lift)]">Ask a question</div>}
+            composer={<div className="h-11 rounded-full bg-fill-picked px-4 text-[15px] leading-[44px] text-muted-foreground shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]">Ask a question</div>}
             onPick={noop}
             suggestions={SUGGESTIONS}
           />
@@ -712,7 +712,7 @@ export function DesignCheckGallery() {
 
       <Group title="Dialogs and overlays">
         <ShellDialogs />
-        <div className="rounded-2xl bg-canvas p-2">
+        <div className="rounded-2xl bg-background p-2">
           <ProofStage />
         </div>
       </Group>

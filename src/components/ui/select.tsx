@@ -1,194 +1,190 @@
-"use client";
+"use client"
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import * as React from "react"
+import { cn } from "@/lib/utils"
+import { Select as SelectPrimitive } from "radix-ui"
+import { Icon } from "@/components/ui/icon"
 
-import { ChevronDownIcon } from "@/components/icons";
+function Select({
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  return <SelectPrimitive.Root data-slot="select" {...props} />
+}
 
-export type SelectOption = {
-  label: string;
-  value: string;
-};
+function SelectGroup({
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Group>) {
+  return <SelectPrimitive.Group data-slot="select-group" {...props} />
+}
 
-export function Select({
-  disabled = false,
-  id,
-  onChange,
-  options,
-  value,
-}: {
-  disabled?: boolean;
-  id?: string;
-  onChange: (value: string) => void;
-  options: SelectOption[];
-  value: string;
+function SelectValue({
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Value>) {
+  return <SelectPrimitive.Value data-slot="select-value" {...props} />
+}
+
+function SelectTrigger({
+  className,
+  size = "default",
+  children,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
+  size?: "sm" | "default"
 }) {
-  const generatedId = useId();
-  const fieldId = id ?? generatedId;
-  const listId = `${fieldId}-listbox`;
-  const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-  const [activeIndex, setActiveIndex] = useState(selectedIndex);
-  const selected = options[selectedIndex] ?? options[0];
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    function onKey(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        setOpen(false);
-        buttonRef.current?.focus();
-        return;
-      }
-      if (!rootRef.current?.contains(event.target as Node)) {
-        return;
-      }
-
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActiveIndex((current) => Math.min(options.length - 1, current + 1));
-        return;
-      }
-
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActiveIndex((current) => Math.max(0, current - 1));
-        return;
-      }
-
-      if (event.key === "Home") {
-        event.preventDefault();
-        setActiveIndex(0);
-        return;
-      }
-
-      if (event.key === "End") {
-        event.preventDefault();
-        setActiveIndex(options.length - 1);
-        return;
-      }
-
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        const option = options[activeIndex];
-        if (option) {
-          onChange(option.value);
-          setOpen(false);
-          buttonRef.current?.focus();
-        }
-      }
-    }
-
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [activeIndex, onChange, open, options]);
-
-  function openMenu() {
-    if (disabled) {
-      return;
-    }
-    setActiveIndex(selectedIndex);
-    setOpen(true);
-  }
-
-  function handleButtonKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (disabled || open) {
-      return;
-    }
-    if (
-      event.key === "ArrowDown" ||
-      event.key === "ArrowUp" ||
-      event.key === "Enter" ||
-      event.key === " "
-    ) {
-      event.preventDefault();
-      openMenu();
-    }
-  }
-
-  const active = options[activeIndex] ?? selected;
-  const activeId = active ? `${listId}-${active.value}` : undefined;
-
   return (
-    <div className="relative" ref={rootRef}>
-      <button
-        aria-activedescendant={open ? activeId : undefined}
-        aria-controls={listId}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className="field-input flex min-h-10 w-full items-center justify-between gap-2 px-3 text-left text-sm text-ink"
-        disabled={disabled}
-        id={fieldId}
-        onClick={() => {
-          if (open) {
-            setOpen(false);
-          } else {
-            openMenu();
-          }
-        }}
-        onKeyDown={handleButtonKeyDown}
-        ref={buttonRef}
-        role="combobox"
-        type="button"
+    <SelectPrimitive.Trigger
+      data-slot="select-trigger"
+      data-size={size}
+      className={cn(
+        // Hover and open borders win over a border class passed in by the caller (hence the !).
+        "inline-flex w-fit items-center justify-between gap-2.5 rounded-lg border border-input bg-card pr-2.5 pl-[13px] text-base whitespace-nowrap transition-[border-color,box-shadow] enabled:hover:border-border-strong! disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-[placeholder]:text-muted-foreground data-[size=default]:h-9.5 data-[size=sm]:h-8 data-[state=open]:border-foreground/45! data-[state=open]:shadow-halo *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:ellipsis",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon className="flex text-muted-foreground">
+        <Icon name="unfold_more" size={17} />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  )
+}
+
+// No enter motion: the list appears in place, so it can be measured at once.
+function SelectContent({
+  className,
+  children,
+  position = "popper",
+  align = "center",
+  sideOffset = 6,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  return (
+    <SelectPrimitive.Portal>
+      <SelectPrimitive.Content
+        data-slot="select-content"
+        className={cn(
+          "relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover text-popover-foreground shadow-menu",
+          position === "popper" &&
+            "w-max min-w-(--radix-select-trigger-width)",
+          className
+        )}
+        position={position}
+        align={align}
+        sideOffset={position === "popper" ? sideOffset : undefined}
+        {...props}
       >
-        <span className="min-w-0 truncate">{selected?.label}</span>
-        <ChevronDownIcon className="size-4 shrink-0 text-ink-faint" />
-      </button>
-      {open ? (
-        <ul
-          className="uv-scroll absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-border bg-surface py-1 shadow-raise"
-          id={listId}
-          role="listbox"
+        <SelectScrollUpButton />
+        <SelectPrimitive.Viewport
+          className={cn(
+            "p-1.5",
+            position === "popper" &&
+              "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1.5"
+          )}
         >
-          {options.map((option, index) => {
-            const isSelected = option.value === value;
-            const isActive = index === activeIndex;
-            return (
-              <li key={option.value}>
-                <button
-                  aria-selected={isSelected}
-                  className={[
-                    "flex w-full px-3 py-2 text-left text-sm",
-                    isActive ? "bg-sunken text-ink" : "text-ink hover:bg-sunken",
-                    isSelected ? "font-medium" : "",
-                  ].join(" ")}
-                  id={`${listId}-${option.value}`}
-                  onClick={() => {
-                    onChange(option.value);
-                    setOpen(false);
-                    buttonRef.current?.focus();
-                  }}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  role="option"
-                  tabIndex={-1}
-                  type="button"
-                >
-                  {option.label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </div>
-  );
+          {children}
+        </SelectPrimitive.Viewport>
+        <SelectScrollDownButton />
+      </SelectPrimitive.Content>
+    </SelectPrimitive.Portal>
+  )
+}
+
+function SelectLabel({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      data-slot="select-label"
+      className={cn("px-2.5 py-1.5 text-xs font-medium text-muted-foreground", className)}
+      {...props}
+    />
+  )
+}
+
+function SelectItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+  return (
+    <SelectPrimitive.Item
+      data-slot="select-item"
+      className={cn(
+        "relative flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-base outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+        className
+      )}
+      {...props}
+    >
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      </span>
+      <SelectPrimitive.ItemIndicator data-slot="select-item-indicator" className="flex">
+        <Icon name="check" size={17} />
+      </SelectPrimitive.ItemIndicator>
+    </SelectPrimitive.Item>
+  )
+}
+
+function SelectSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Separator>) {
+  return (
+    <SelectPrimitive.Separator
+      data-slot="select-separator"
+      className={cn("pointer-events-none -mx-1.5 my-1.5 h-px bg-divider", className)}
+      {...props}
+    />
+  )
+}
+
+function SelectScrollUpButton({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
+  return (
+    <SelectPrimitive.ScrollUpButton
+      data-slot="select-scroll-up-button"
+      className={cn(
+        "flex cursor-default items-center justify-center py-1 text-muted-foreground",
+        className
+      )}
+      {...props}
+    >
+      <Icon name="expand_less" size={17} />
+    </SelectPrimitive.ScrollUpButton>
+  )
+}
+
+function SelectScrollDownButton({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
+  return (
+    <SelectPrimitive.ScrollDownButton
+      data-slot="select-scroll-down-button"
+      className={cn(
+        "flex cursor-default items-center justify-center py-1 text-muted-foreground",
+        className
+      )}
+      {...props}
+    >
+      <Icon name="expand_more" size={17} />
+    </SelectPrimitive.ScrollDownButton>
+  )
+}
+
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectScrollDownButton,
+  SelectScrollUpButton,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
 }

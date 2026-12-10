@@ -1,6 +1,6 @@
 import { ModelChip } from "@/components/admin/evals/evals-footer";
 import { EvalsView } from "@/components/admin/evals/evals-view";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { EvalsAdminView } from "@/lib/contracts/admin-metrics";
 

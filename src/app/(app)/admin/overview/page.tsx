@@ -1,5 +1,5 @@
 import { OverviewView } from "@/components/admin/overview/overview-view";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type {
   EvalsAdminView,

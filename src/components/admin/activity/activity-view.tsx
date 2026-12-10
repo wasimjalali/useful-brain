@@ -75,7 +75,7 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
         value={filter}
       />
       {page.rows.length === 0 && filter === "all" ? (
-        <p className="py-10 text-sm font-medium text-ink">No activity this week</p>
+        <p className="py-10 text-base leading-5 font-medium text-foreground">No activity this week</p>
       ) : page.rows.length === 0 ? (
         <ActivityEmpty
           message={emptyMessage(filter as ActivityOutcome)}

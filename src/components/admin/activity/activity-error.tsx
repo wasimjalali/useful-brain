@@ -1,4 +1,4 @@
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { InlineAlert } from "@/ui/inline-alert";
 
 export function ActivityError({ onRetry }: { onRetry: () => void }) {
   return (

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
+import { Tip } from "@/ui/tip";
 
 const STEP_NAME: Record<string, string> = {
   rewrite: "Rewrite question",
@@ -48,12 +49,13 @@ function millis(duration: string): number | null {
 
 function Chip({ children, mono, title }: { children: ReactNode; mono?: boolean; title?: string }) {
   return (
-    <span
-      className={`inline-flex items-center rounded-full bg-surface px-2.5 py-0.5 text-xs text-ink ${mono ? "font-mono" : ""}`}
-      title={title}
-    >
-      {children}
-    </span>
+    <Tip text={title}>
+      <span
+        className={`inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs leading-4 text-foreground ${mono ? "font-mono" : ""}`}
+      >
+        {children}
+      </span>
+    </Tip>
   );
 }
 
@@ -96,7 +98,7 @@ function Chips({ step, detail }: { step: string; detail: string }) {
         if (step === "result" && k === "answerType") {
           const o = RESULT[v] ?? { label: humanize(v), tone: "faint" as StatusTone };
           return (
-            <span className="inline-flex items-center gap-[7px] text-[13px] text-ink" key={k}>
+            <span className="inline-flex items-center gap-[7px] text-[13px] text-foreground" key={k}>
               <StatusDot tone={o.tone} />
               {o.label}
             </span>
@@ -143,23 +145,23 @@ export function TraceTimeline({ steps, total }: { steps: TraceStepView[]; total?
             className="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 font-sans text-[13px] sm:grid-cols-[132px_minmax(0,1fr)_132px]"
             key={`${s.step}-${i}`}
           >
-            <span className="inline-flex items-center gap-2 text-ink">
-              <span aria-hidden className="size-1.5 rounded-full bg-ink-faint" />
+            <span className="inline-flex items-center gap-2 text-foreground">
+              <span aria-hidden className="size-1.5 rounded-full bg-faint" />
               {STEP_NAME[s.step] ?? humanize(s.step)}
             </span>
             <span className="flex flex-wrap items-center gap-1.5">
               <Chips detail={s.detail} step={s.step} />
             </span>
-            <span className="flex items-center gap-2 text-xs text-ink-muted sm:justify-end">
+            <span className="flex items-center gap-2 text-xs leading-4 text-foreground-3 sm:justify-end">
               {s.step === "result" ? (
                 total && total !== "-" ? <span>{`${total} total`}</span> : null
               ) : ms === null ? null : ms === 0 ? (
-                <span className="text-ink-faint-text">instant</span>
+                <span className="text-muted-foreground">instant</span>
               ) : (
                 <>
                   <span aria-hidden className="h-1 w-12 overflow-hidden rounded-full bg-border">
                     <span
-                      className="block h-full rounded-full bg-ink-muted"
+                      className="block h-full rounded-full bg-foreground-3"
                       data-testid={`bar-${s.step}`}
                       style={{ width: `${Math.round((ms / longest) * 100)}%` }}
                     />

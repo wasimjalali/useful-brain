@@ -3,10 +3,10 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { CheckIcon, FileTextIcon, FileUpIcon, LayersIcon, XIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { FilterChip } from "@/components/ui/filter-chip";
-import { Segmented } from "@/components/ui/segmented";
+import { Button, IconButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { FilterChip } from "@/ui/filter-chip";
+import { Segmented } from "@/ui/segmented";
 import {
   UPLOAD_ACCEPTED_EXTENSIONS,
   UPLOAD_DEPARTMENTS,
@@ -16,6 +16,7 @@ import {
   type UploadScope,
   type UploadStage,
 } from "@/lib/contracts/admin-manage-view";
+import { Tip } from "@/ui/tip";
 
 const STAGES: UploadStage[] = ["parsing", "chunking", "embedding", "ready"];
 const STAGE_LABEL: Record<UploadStage, string> = {
@@ -84,19 +85,19 @@ export function validateUploadFiles(
 
 function segmentColor(stage: UploadStage, index: number) {
   if (stage === "failed") {
-    return "var(--danger)";
+    return "var(--destructive)";
   }
   const current = STAGES.indexOf(stage);
   if (stage === "ready" || index < current) {
-    return "var(--ink)";
+    return "var(--foreground)";
   }
-  return index === current ? "var(--ink-faint)" : "var(--sunken)";
+  return index === current ? "var(--faint)" : "var(--fill)";
 }
 
 function FileRow({ file, onRemove }: { file: UploadFileView; onRemove?: (id: string) => void }) {
   const stageText = file.stage === "failed" ? (file.error ?? "Failed") : (file.note ?? STAGE_LABEL[file.stage]);
   const tone =
-    file.stage === "ready" ? "text-success" : file.stage === "failed" ? "text-danger" : "text-ink-muted";
+    file.stage === "ready" ? "text-success" : file.stage === "failed" ? "text-destructive" : "text-foreground-3";
   return (
     <li
       className={`grid h-11 items-center gap-x-2.5 border-b border-border ${
@@ -105,19 +106,19 @@ function FileRow({ file, onRemove }: { file: UploadFileView; onRemove?: (id: str
           : "grid-cols-[16px_minmax(0,1fr)_auto_112px]"
       }`}
     >
-      <FileTextIcon className="size-4 text-ink-muted" />
+      <FileTextIcon className="size-4 text-foreground-3" />
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[13px] font-medium" title={file.name}>
-          {file.name}
-        </span>
-        <span className="shrink-0 text-xs text-ink-faint-text">
+        <Tip text={file.name}>
+          <span className="truncate text-[13px] font-medium">{file.name}</span>
+        </Tip>
+        <span className="shrink-0 text-xs leading-4 text-muted-foreground">
           {file.sizeLabel}
           {file.readers ? ` · ${file.readers}` : ""}
         </span>
       </span>
-      <span className={`max-w-40 truncate text-xs ${tone}`} title={stageText}>
-        {stageText}
-      </span>
+      <Tip text={stageText}>
+        <span className={`max-w-40 truncate text-xs leading-4 ${tone}`}>{stageText}</span>
+      </Tip>
       <span aria-hidden="true" className="grid grid-cols-4 gap-[3px]">
         {STAGES.map((_, index) => (
           <span
@@ -207,7 +208,7 @@ export function UploadDialog({
   return (
     <Dialog ariaLabel="Upload documents" onClose={onCancel} top={96} width={560}>
       <div className="flex h-14 items-center pr-3 pl-6">
-        <h2 className="flex-1 text-base font-semibold tracking-[-0.01em]">Upload documents</h2>
+        <h2 className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Upload documents</h2>
         <IconButton aria-label="Close" onClick={onCancel}>
           <XIcon className="size-4" />
         </IconButton>
@@ -215,7 +216,7 @@ export function UploadDialog({
 
       <div className="flex flex-col gap-5 px-6">
         <div
-          className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] text-center"
+          className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card text-center"
           data-testid="dropzone"
           onClick={() => inputRef.current?.click()}
           onDragLeave={() => setDragging(false)}
@@ -227,16 +228,16 @@ export function UploadDialog({
           onKeyDown={onZoneKey}
           role="button"
           style={{
-            background: dragging ? "var(--border)" : "var(--sunken)",
-            boxShadow: "inset 0 0 0 1px var(--edge)",
+            background: dragging ? "var(--border)" : "var(--fill)",
+            boxShadow: "inset 0 0 0 1px var(--app-edge)",
           }}
           tabIndex={0}
         >
-          <FileUpIcon className="size-5 text-ink-muted" />
+          <FileUpIcon className="size-5 text-foreground-3" />
           <span className="text-[13px]">
             Drop files here, or <span className="font-medium underline underline-offset-2">browse</span>
           </span>
-          <span className="text-xs text-ink-faint-text">PDF, DOCX or Markdown, up to 25 MB each</span>
+          <span className="text-xs leading-4 text-muted-foreground">PDF, DOCX or Markdown, up to 25 MB each</span>
         </div>
         <input
           accept={UPLOAD_ACCEPTED_EXTENSIONS.join(",")}
@@ -252,7 +253,7 @@ export function UploadDialog({
         />
 
         {rejections.length > 0 ? (
-          <ul className="flex flex-col gap-1 text-xs text-danger" role="alert">
+          <ul className="flex flex-col gap-1 text-xs leading-4 text-destructive" role="alert">
             {rejections.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -278,7 +279,7 @@ export function UploadDialog({
             />
           </div>
           {scope === "everyone" ? (
-            <span className="text-xs text-ink-faint-text">All {peopleCount} people at Northwind.</span>
+            <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at Northwind.</span>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {groups.map((group) => {
@@ -295,17 +296,17 @@ export function UploadDialog({
         </div>
 
         {locked ? (
-          <span className="-mt-3 text-xs text-ink-faint-text">Readers are fixed once a file starts uploading.</span>
+          <span className="-mt-3 text-xs leading-4 text-muted-foreground">Readers are fixed once a file starts uploading.</span>
         ) : null}
 
-        <div className="flex items-start gap-2 text-[13px] leading-5 text-ink-muted">
+        <div className="flex items-start gap-2 text-[13px] leading-5 text-foreground-3">
           <LayersIcon className="mt-0.5 size-[15px] shrink-0" />
           <span>Files go into a draft. Nothing changes for readers until you promote it.</span>
         </div>
       </div>
 
       <div className="mt-1 flex items-center gap-2 pt-5 pr-4 pb-4 pl-6">
-        <span className="flex-1 text-xs text-ink-faint-text">
+        <span className="flex-1 text-xs leading-4 text-muted-foreground">
           {files.length > 0 ? `${readyCount} of ${files.length} ready` : ""}
         </span>
         <Button onClick={onCancel} size={36} variant="secondary">

@@ -8,8 +8,8 @@ import {
   MessageSquareIcon,
   SearchIcon,
 } from "@/components/icons";
-import { Dialog } from "@/components/ui/dialog";
-import { Kbd } from "@/components/ui/kbd";
+import { Dialog } from "@/ui/dialog";
+import { Kbd } from "@/ui/kbd";
 import type { MatchRange } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 
@@ -92,10 +92,10 @@ export function SearchDialog({
   }
 
   const rowClass =
-    "flex w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] data-[selected=true]:bg-sunken";
+    "flex w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] data-[selected=true]:bg-fill";
   const ret = (index: number) =>
     index === active ? (
-      <CornerDownLeftIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+      <CornerDownLeftIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
     ) : null;
 
   const listbox = (
@@ -107,7 +107,7 @@ export function SearchDialog({
     >
       {chats.length > 0 ? (
         <div aria-label="Chats" role="group">
-          <p className="px-3 pb-1 pt-2 text-xs font-medium text-ink-faint-text">Chats</p>
+          <p className="px-3 pb-1 pt-2 text-xs leading-4 font-medium text-muted-foreground">Chats</p>
           {chats.map((row, i) => (
             <div
               aria-selected={i === active}
@@ -119,15 +119,15 @@ export function SearchDialog({
               onMouseMove={() => setSelected(i)}
               role="option"
             >
-              <MessageSquareIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+              <MessageSquareIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
               <span className="min-w-0 flex-1 truncate">
                 <Matched ranges={row.titleMatches} text={row.title} />
                 {row.count && row.count > 1 ? (
-                  <span className="ml-2 text-xs text-ink-faint-text">{`${row.count} chats`}</span>
+                  <span className="ml-2 text-xs leading-4 text-muted-foreground">{`${row.count} chats`}</span>
                 ) : null}
               </span>
               {i === active ? ret(i) : (
-                <span className="text-xs text-ink-faint-text tabular-nums">{row.dateLabel}</span>
+                <span className="text-xs leading-4 text-muted-foreground tabular-nums">{row.dateLabel}</span>
               )}
             </div>
           ))}
@@ -135,7 +135,7 @@ export function SearchDialog({
       ) : null}
       {documents.length > 0 ? (
         <div aria-label="Documents" role="group">
-          <p className="px-3 pb-1 pt-2 text-xs font-medium text-ink-faint-text">Documents</p>
+          <p className="px-3 pb-1 pt-2 text-xs leading-4 font-medium text-muted-foreground">Documents</p>
           {documents.map((row, j) => {
             const i = chats.length + j;
             return (
@@ -149,16 +149,16 @@ export function SearchDialog({
                 onMouseMove={() => setSelected(i)}
                 role="option"
               >
-                <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
                     <Matched ranges={row.titleMatches} text={row.title} />
                   </span>
                   {row.snippet ? (
-                    <span className="block truncate text-xs text-ink-faint-text">{row.snippet}</span>
+                    <span className="block truncate text-xs leading-4 text-muted-foreground">{row.snippet}</span>
                   ) : null}
                 </span>
-                <span className="text-xs text-ink-faint-text">{row.department}</span>
+                <span className="text-xs leading-4 text-muted-foreground">{row.department}</span>
                 {ret(i)}
               </div>
             );
@@ -171,14 +171,14 @@ export function SearchDialog({
   return (
     <Dialog ariaLabel="Search" onClose={onClose} top={112} width={640}>
       <div className="flex h-14 items-center gap-3 border-b border-border px-4">
-        <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+        <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
         <input
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           aria-controls={`${baseId}-list`}
           aria-expanded={items.length > 0}
           aria-label="Search chats and documents"
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-faint-text"
+          className="min-w-0 flex-1 bg-transparent text-lg leading-6 outline-none placeholder:text-muted-foreground"
           onChange={(event) => {
             setSelected(0);
             onQueryChange(event.target.value);
@@ -191,21 +191,21 @@ export function SearchDialog({
         <Kbd>esc</Kbd>
       </div>
       {loading ? (
-        <p className="px-5 py-8 text-[13px] text-ink-muted" role="status">
+        <p className="px-5 py-8 text-[13px] text-foreground-3" role="status">
           Searching
         </p>
       ) : error ? (
-        <p className="px-5 py-8 text-[13px] text-danger" role="alert">
+        <p className="px-5 py-8 text-[13px] text-destructive" role="alert">
           {error}
         </p>
       ) : items.length === 0 ? (
-        <p className="px-5 py-8 text-[13px] text-ink-muted" role="status">
+        <p className="px-5 py-8 text-[13px] text-foreground-3" role="status">
           {query.trim() ? `No results for “${query}”` : "Type to search your chats and documents"}
         </p>
       ) : (
         listbox
       )}
-      <div className="flex h-10 items-center gap-4 border-t border-border px-4 text-xs text-ink-faint-text">
+      <div className="flex h-10 items-center gap-4 border-t border-border px-4 text-xs leading-4 text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Kbd>↑↓</Kbd> Move
         </span>

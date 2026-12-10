@@ -78,7 +78,7 @@ describe("SystemHealth", () => {
     render(<SystemHealth rows={[{ id: "x", name: "Brain", status: "error", detail: "Down" }, ...rows]} />);
     expect(screen.getByText("2 warnings")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toHaveClass("font-mono");
-    expect(within(screen.getAllByRole("listitem")[0]).getByText("Down")).toHaveClass("text-danger");
+    expect(within(screen.getAllByRole("listitem")[0]).getByText("Down")).toHaveClass("text-destructive");
   });
 });
 
@@ -93,7 +93,7 @@ describe("EvalsSummary", () => {
   });
   it("never shows a leak count above zero as success", () => {
     render(<EvalsSummary onOpenEvals={() => {}} summary={{ passed: 1, total: 2, aclLeaks: 2, latestRunLabel: "x" }} />);
-    expect(screen.getByText("2")).toHaveClass("text-danger");
+    expect(screen.getByText("2")).toHaveClass("text-destructive");
   });
 });
 

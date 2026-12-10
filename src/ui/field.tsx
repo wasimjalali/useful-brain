@@ -26,7 +26,7 @@ export function Field({
   const errorId = `${inputId}-error`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-medium text-ink-faint-text" htmlFor={inputId}>
+      <label className="text-xs leading-4 font-medium text-muted-foreground" htmlFor={inputId}>
         {label}
       </label>
       <div
@@ -48,7 +48,7 @@ export function Field({
         {trailing}
       </div>
       {error ? (
-        <p className="text-xs text-danger" id={errorId}>
+        <p className="text-xs leading-4 text-destructive" id={errorId}>
           {error}
         </p>
       ) : null}
@@ -75,7 +75,7 @@ export function SearchField({
       data-size="36"
       style={width ? { width, maxWidth: "100%" } : undefined}
     >
-      <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+      <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
       <input
         aria-label={label}
         className="ub-field-input"

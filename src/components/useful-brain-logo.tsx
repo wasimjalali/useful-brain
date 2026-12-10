@@ -14,8 +14,9 @@ const QUOTE_TRANSFORM = "translate(110 121) scale(2) translate(-181.5 -153)";
 
 function markColors(tone: MarkTone) {
   // One ink for document and quote: the document interior is transparent, so
-  // the quote always sits on the surface showing through the outline.
-  const ink = tone === "dark" ? "#fafafa" : "#171717";
+  // the quote always sits on the surface showing through the outline. Light is
+  // ink on the page; dark is the text color of the brand tile it sits on.
+  const ink = tone === "dark" ? "var(--primary-foreground)" : "var(--foreground)";
   return { ink, quote: ink };
 }
 
@@ -57,7 +58,7 @@ export function UsefulBrainMark({
 export function UsefulBrainAvatar({ className }: { className?: string }) {
   return (
     <span
-      className={["grid size-8 shrink-0 place-items-center rounded-xl bg-brand", className]
+      className={["grid size-8 shrink-0 place-items-center rounded-xl bg-primary", className]
         .filter(Boolean)
         .join(" ")}
     >
@@ -72,7 +73,7 @@ export function UsefulBrainLogo({ compact = false }: { compact?: boolean }) {
     <div className="flex items-center gap-2" aria-label="Useful Brain">
       <UsefulBrainMark tone="light" className="h-7 w-auto shrink-0" />
       {compact ? null : (
-        <span className="translate-y-px text-[14px] font-bold leading-none tracking-[-0.03em] text-ink">
+        <span className="translate-y-px text-[14px] font-bold leading-none tracking-[-0.03em] text-foreground">
           Useful Brain
         </span>
       )}

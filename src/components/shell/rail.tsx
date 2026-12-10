@@ -6,7 +6,7 @@ import type { RefObject } from "react";
 import type { WorkspaceIdentity } from "@/app/actions";
 import { SettingsIcon, TrashIcon, XIcon } from "@/components/icons";
 import { UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
-import { IconButton } from "@/components/ui/button";
+import { IconButton } from "@/ui/button";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
