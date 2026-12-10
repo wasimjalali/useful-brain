@@ -67,7 +67,9 @@ export function Field({
           id={inputId}
         />
         {trailing ? (
-          <InputGroupAddon align="inline-end" className="cursor-auto py-0 pr-0 has-[>button]:mr-0 group-data-[disabled=true]/input-group:opacity-100"
+          <InputGroupAddon
+            align="inline-end"
+            className="cursor-auto py-0 pr-0 has-[>button]:mr-0 group-data-[disabled=true]/input-group:opacity-100"
           >
             {trailing}
           </InputGroupAddon>

@@ -22,5 +22,6 @@ Shell: legacy URLs
 
 Shell: design check
   Path:     /design-check (internal)
-  Expected: a gallery of the UI primitives in every state, for visual checks.
-  Covered:  none
+  Expected: a gallery of the UI primitives in every state, for visual checks. The src/ui primitives are thin
+            wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge, Alert, Dialog, ScrollArea).
+  Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx

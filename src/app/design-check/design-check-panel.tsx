@@ -34,15 +34,15 @@ import { Tip } from "@/ui/tip";
    every state at once. */
 const FORCE_CSS = `
 .dc-force [data-force="focus"] { outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force [data-slot="button"][data-force="focus"][data-variant="soft"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force [data-slot="button"][data-force="hover"][data-variant="default"] { opacity: .86; }
-.dc-force [data-slot="button"][data-force="hover"][data-variant="soft"] { background: var(--border-strong); }
-.dc-force [data-slot="button"][data-force="hover"][data-variant="ghost"][data-size="default"] { background: var(--fill); }
-.dc-force [data-slot="button"][data-force="active"][data-variant="default"] { opacity: .76; transform: scale(.98); }
-.dc-force [data-slot="button"][data-force="active"][data-variant="soft"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force [data-slot="button"][data-force="active"][data-variant="ghost"][data-size="default"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force [data-slot="button"][data-size="icon"][data-force="hover"] { background: var(--fill); color: var(--foreground); }
-.dc-force [data-slot="button"][data-size="icon"][data-force="active"] { background: var(--border-strong); color: var(--foreground); }
+.dc-force [data-force="focus"][data-variant="soft"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+.dc-force [data-force="hover"][data-variant="default"] { opacity: .86; }
+.dc-force [data-force="hover"][data-variant="soft"] { background: var(--border-strong); }
+.dc-force [data-force="hover"][data-variant="ghost"][data-size="default"] { background: var(--fill); }
+.dc-force [data-force="active"][data-variant="default"] { opacity: .76; transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="soft"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="ghost"][data-size="default"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-size="icon"][data-force="hover"] { background: var(--fill); color: var(--foreground); }
+.dc-force [data-size="icon"][data-force="active"] { background: var(--border-strong); color: var(--foreground); }
 .dc-force [data-slot="toggle"][data-force="hover"] { background: var(--border-strong); }
 .dc-force .ub-cite[data-force="hover"] { background: var(--primary); color: var(--primary-foreground); }
 .dc-force .ub-tr[data-force="hover"] { background: var(--fill); }

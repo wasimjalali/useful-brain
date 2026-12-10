@@ -28,7 +28,7 @@ export function AnswerActions({
     .join(" · ");
 
   return (
-    <div className="flex items-center gap-1 max-[767px]:[&_[data-slot=button]]:size-11">
+    <div className="flex items-center gap-1 max-[767px]:[&_[data-size=icon]]:size-11">
       <IconButton aria-label="Copy" onClick={onCopy}>
         <CopyIcon className="size-4" />
       </IconButton>

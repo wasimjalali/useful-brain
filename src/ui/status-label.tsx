@@ -15,7 +15,7 @@ const TONE = {
 export function StatusLabel({ children, tone }: { children: ReactNode; tone: StatusTone }) {
   return (
     <Badge
-      className={`h-auto w-auto justify-start overflow-visible px-2.5 py-0.5 text-xs leading-4 font-medium ${TONE[tone].className}`}
+      className={`h-auto w-auto justify-start gap-0 overflow-visible px-2.5 py-0.5 text-xs leading-4 font-medium ${TONE[tone].className}`}
       variant={TONE[tone].variant}
     >
       {children}

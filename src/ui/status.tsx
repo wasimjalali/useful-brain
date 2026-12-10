@@ -41,7 +41,7 @@ export function StatusPill({
 }) {
   return (
     <Badge
-      className={`h-5.5 w-auto justify-start overflow-visible rounded-sm border-0 px-2 text-xs font-medium ${PILL_TONE[tone].className}`}
+      className={`h-5.5 w-auto justify-start gap-0 overflow-visible rounded-sm border-0 px-2 text-xs font-medium ${PILL_TONE[tone].className}`}
       data-tone={tone}
       variant={PILL_TONE[tone].variant}
     >
