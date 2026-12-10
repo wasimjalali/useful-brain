@@ -25,12 +25,12 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 ## 4. Commands
 
-**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs and the dependency audit run in CI on the PR (`docs/ci.md`); read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack when Wasim asks to see it, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
+**Where checks run:** on Wasim's laptop (a 16 GB Mac), only the light checks, through `~/.agents/tools/light-lock.sh`. Builds, Wrangler dry runs and the dependency audit run in CI on the PR, deploys only in CI (`docs/ci.md`); read results with `gh pr checks <n>` and `gh run view <id> --log-failed`. The one laptop exception: the local stack when Wasim asks, through `~/.agents/tools/heavy-lock.sh`. CI and cloud runners run everything and skip the locks.
 
 - Light (laptop): `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test`
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`
 - Local stack (only when Wasim asks): `npm run preview:cf` on 127.0.0.1:8787
-- CI only: `npm run build`, the four `wrangler deploy --dry-run` runs, `npm audit --omit=dev --audit-level=high`
+- CI only: `npm run build`, the `wrangler deploy --dry-run` runs, `npm audit --omit=dev --audit-level=high`
 - Paid: `npm run eval:northwind` (Workers AI). Needs Wasim's OK on the cap.
 
 ## 5. How work lands here
@@ -71,4 +71,4 @@ When a mistake repeats, enforce it higher with the global `correct` skill; a new
 | Secrets: none in the repo or logs; never read `.env*` or `.dev.vars*`; never run bare `env`, `printenv` or `set`. | `src/lib/cf/operational-log.test.ts` (logs); the global bash guard | An ID or host in a commit: review. |
 | Clean before review (§5.3). | `pr-gates` refuses scratch, backup and log files and anything under `verify/` | Debug code inside kept files: review. |
 | The feature map stays true. | `scripts/check-feature-map.mjs` in `ci` | That `Expected:` matches the app: review. |
-| CI: no GitHub Actions cache. Deploys run by hand from `docs/runbooks/` (no `deploy` script). | None | Review (`.github/` and `package.json` scripts are Lane 4). |
+| CI: no GitHub Actions cache. Deploys run only from CI (decision 0005), never from a laptop. | None | Review (`.github/` and `package.json` scripts are Lane 4). |
