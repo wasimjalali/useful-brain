@@ -39,3 +39,8 @@ eval-output/
 
 /verify/
 /.claude/worktrees/
+
+# The UI suite (playwright.config.ts): results, the HTML report and the signed-in demo visitor.
+/test-results/
+/playwright-report/
+/playwright/.auth/

@@ -4,8 +4,11 @@
  *   DEMO_PASSWORD=... npm run seed:demo
  *   DEMO_PASSWORD=... npm run seed:demo -- --remote --env staging
  *   DEMO_PASSWORD=... npm run seed:demo -- --remote --env demo
+ *   DEMO_PASSWORD=... npm run seed:demo -- --env demo --persist-to <dir>   (the UI suite's stack, scripts/e2e-stack.sh)
  * --remote needs an explicit --env <name> (development, staging or demo). It is passed
  * to wrangler, so the environment's own database is used. production is refused.
+ * A local run takes the same --env to pick that environment's local database, and
+ * --persist-to for its state folder (default .wrangler/state).
  * DEMO_PASSWORD must meet the signup rules (8 to 128 characters).
  * DEMO_PASSWORD is read from the environment, never printed, never written to disk.
  * Only Maya Chen, Priya Shah and Jordan Ellis can sign in; the rest get an unusable hash.
@@ -144,10 +147,13 @@ function countsOf(people: Person[]): string {
   ].join("\n");
 }
 
-function parseArgs(argv: string[]): { dryRun: boolean; remote: boolean; env: string | null } {
+type SeedArgs = { dryRun: boolean; remote: boolean; env: string | null; persistTo: string | null };
+
+function parseArgs(argv: string[]): SeedArgs {
   let dryRun = false;
   let remote = false;
   let env: string | null = null;
+  let persistTo: string | null = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
@@ -157,24 +163,26 @@ function parseArgs(argv: string[]): { dryRun: boolean; remote: boolean; env: str
     } else if (arg === "--env") {
       env = argv[i + 1] ?? "";
       i += 1;
+    } else if (arg === "--persist-to") {
+      persistTo = argv[i + 1] ?? "";
+      i += 1;
     } else {
       throw new Error(`unknown argument ${arg}`);
     }
   }
-  if (remote) {
-    if (!env || !REMOTE_ENVIRONMENTS.has(env)) {
-      throw new Error(`--remote needs --env <${[...REMOTE_ENVIRONMENTS].join("|")}>. production is refused.`);
-    }
-  } else if (env !== null) {
-    throw new Error("--env only applies with --remote");
+  if ((remote || env !== null) && (!env || !REMOTE_ENVIRONMENTS.has(env))) {
+    throw new Error(`--env needs <${[...REMOTE_ENVIRONMENTS].join("|")}>, and --remote needs --env. production is refused.`);
   }
-  return { dryRun, remote, env };
+  if (persistTo !== null && (remote || !persistTo)) {
+    throw new Error("--persist-to needs a folder and only applies to a local run");
+  }
+  return { dryRun, remote, env, persistTo };
 }
 
 async function main(): Promise<void> {
-  const { dryRun, remote, env } = parseArgs(process.argv.slice(2));
+  const { dryRun, remote, env, persistTo } = parseArgs(process.argv.slice(2));
   const people = buildPeople();
-  const targetName = remote ? `remote (${env})` : "local";
+  const targetName = `${remote ? "remote" : "local"}${env ? ` (${env})` : ""}`;
   if (dryRun) {
     console.log(`${countsOf(people)}\ntarget: ${targetName} (dry run, nothing written)`);
     return;
@@ -189,7 +197,9 @@ async function main(): Promise<void> {
   try {
     const file = path.join(dir, "seed.sql");
     writeFileSync(file, sql, { mode: 0o600 });
-    const target = remote ? ["--remote", "--env", env as string] : ["--local", "--persist-to", ".wrangler/state"];
+    const target = remote
+      ? ["--remote", "--env", env as string]
+      : ["--local", ...(env ? ["--env", env] : []), "--persist-to", persistTo ?? ".wrangler/state"];
     const childEnv: NodeJS.ProcessEnv = { ...process.env, CI: "true" };
     delete childEnv.DEMO_PASSWORD;
     execFileSync(

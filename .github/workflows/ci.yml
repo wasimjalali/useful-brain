@@ -1,11 +1,12 @@
-# CI for Useful Brain: the must-haves only (mechanics in docs/ci.md). Two jobs and a roll-up: `check` (types,
-# lint, tests and the docs checks) and `build` (Next build, Wrangler dry runs, dependency audit). `ci` is the one
-# check the ruleset requires, with `pr-gates` (.github/workflows/pr-gates.yml).
-# No Actions cache anywhere, every action pinned to a commit SHA (checkout v7.0.1, setup-node v7.1.0, the template's
-# pins), no persisted git credentials. Bump a pin by its SHA, with the tag in the comment.
-# Runs on pull requests into main and fleet/** and on pushes to main.
-# No e2e job yet: the repo has no Playwright specs (theme issue #82). When they land, add an e2e job to `ci`'s needs
-# and drop --no-e2e from the feature map check.
+# CI for Useful Brain: the must-haves only (mechanics in docs/ci.md). Three jobs and a roll-up: `check` (types,
+# lint, tests and the docs checks), `build` (Next build, Wrangler dry runs, dependency audit) and `e2e` (the UI
+# suite's screenshots and axe checks on the local demo stack). `ci` is the one check the ruleset requires, with
+# `pr-gates` (.github/workflows/pr-gates.yml).
+# No Actions cache anywhere, every action pinned to a commit SHA (checkout v7.0.1, setup-node v7.1.0,
+# upload-artifact v7.0.2, the template's pins) and the Playwright image to its digest, no persisted git credentials.
+# Bump a pin by its SHA, with the tag in the comment.
+# Runs on pull requests into main and fleet/** and on pushes to main. A manual run with `update-baselines` rewrites
+# the e2e baselines on Linux and uploads them as the `e2e-baselines` artifact; nothing is committed from CI.
 # npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
 
 name: CI
@@ -16,6 +17,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      update-baselines:
+        description: Rewrite the e2e screenshot baselines and upload them as the e2e-baselines artifact
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -60,7 +66,7 @@ jobs:
           exit "$fail"
       - name: Feature map
         if: ${{ !cancelled() }}
-        run: node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e
+        run: node scripts/check-feature-map.mjs FEATURE_MAP.md
       - name: Feature map check tests
         if: ${{ !cancelled() }}
         run: node --test scripts/check-feature-map-test.mjs
@@ -101,10 +107,60 @@ jobs:
             sleep 30
           done
 
+  # The UI suite (playwright.config.ts, decision 0004): every screen in light and dark at 1440px against the committed
+  # Linux baselines, with axe on each, on the model-free demo stack it builds and boots itself (scripts/e2e-stack.sh).
+  # Runs in the Playwright image that matches the pinned @playwright/test, so fonts and browser match the baselines.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          RCLONE_EXECUTABLE: /usr/bin/true
+      # Manual runs only: write fresh baselines, then the normal run below checks them on a fresh stack.
+      - name: Rewrite baselines
+        if: ${{ inputs.update-baselines }}
+        run: npm run test:e2e:update
+      - name: Upload baselines
+        if: ${{ inputs.update-baselines && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-baselines
+          path: e2e/*-snapshots/
+          if-no-files-found: error
+      - run: npm run test:e2e
+        env:
+          # After a rewrite, the check reuses its build (scripts/e2e-stack.sh); the databases still start empty.
+          E2E_SKIP_BUILD: ${{ inputs.update-baselines && '1' || '0' }}
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: playwright-report/
+          if-no-files-found: ignore
+      # Every screen's shot from this run (plus the expected, actual and diff images of any that failed).
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: test-results/
+          if-no-files-found: ignore
+
   # The one check the ruleset requires for the code. always(): a failed, cancelled or skipped job
   # makes ci red, never skipped (a skipped required check counts as passing).
   ci:
-    needs: [check, build]
+    needs: [check, build, e2e]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
