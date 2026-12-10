@@ -12,7 +12,11 @@ export async function startIndexing(db: SqlExecutor, generationId: string, now =
 
 /**
  * indexing -> reconciling for exactly one owner (a workflow instance id), and
- * only when the base copy is done and no uploaded file is still open. The
+ * only when the base copy is done, no uploaded file is still open and no
+ * connector sync linked to the draft is still running. The sync links itself
+ * in one batch guarded on the draft still building, so exactly one of the two
+ * wins: the sync, and this waits for it to end, or this, and the sync writes
+ * nothing. The
  * owner is recorded in the same atomic batch as the move, so the claim is
  * idempotent per owner: if the step that won it is retried (the commit landed,
  * the answer was lost) the same owner gets true again and carries on, while any
@@ -37,6 +41,10 @@ export async function claimFinalize(
            AND NOT EXISTS (
              SELECT 1 FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
              WHERE b.generation_id = drafts.generation_id AND f.stage NOT IN ('ready', 'failed')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM connector_syncs s
+             WHERE s.generation_id = drafts.generation_id AND s.status = 'running'
            )`,
       )
       .bind(owner, generationId),

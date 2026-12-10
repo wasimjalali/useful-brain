@@ -27,6 +27,7 @@ const config: BrainConfig = {
   connectors: [
     { id: "source-upload", label: "upload", kind: "upload", approval: false, status: "active" },
     { id: "tool-create_ticket", label: "create_ticket", kind: "action", approval: true, status: "connected" },
+    { id: "connector-github", label: "github", kind: "github", approval: false, status: "needs_token", connectable: true },
   ],
 };
 
@@ -69,9 +70,16 @@ describe("mapAdminSettings", () => {
     expect(connectors.map((c) => [c.name, c.status, c.description])).toEqual([
       ["Uploads", "active", "Built in · 65 documents"],
       ["Support desk", "connected", "Creates tickets, each one needs your approval"],
-      ["GitHub", "not_connected", "Sync a repository folder into a draft"],
+      ["GitHub", "needs_token", "Sync a repository folder into a draft"],
     ]);
     expect(connectors[2].connectable).toBe(true);
+  });
+
+  it("makes GitHub connectable only when Brain wires it", () => {
+    const demo = config.connectors.map((c) => (c.kind === "github" ? { ...c, status: "not_connected" as const, connectable: false } : c));
+    expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors[2]).toMatchObject({ status: "not_connected", connectable: false });
+    const unwired = config.connectors.filter((c) => c.kind !== "github");
+    expect(mapAdminSettings({ ...config, connectors: unwired }, 1).connectors.map((c) => c.id)).toEqual(["uploads", "support-desk"]);
   });
 
   it("says document, not documents, for a single upload", () => {
