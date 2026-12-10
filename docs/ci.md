@@ -1,16 +1,16 @@
 # How CI runs
 
-CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`, and `ci.yml` also runs on pushes to `main`. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the branch's older run; runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`, and `ci.yml` also runs on pushes to `main`. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the PR's older run (runs are grouped by PR number); runs on `main` always finish.
 
 ## `ci.yml`
 
 | Job | Runs |
 |---|---|
 | `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
-| `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
+| `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development` and `staging`, then the dependency audit: it reads `npm audit --omit=dev --json` and fails on any high or critical advisory. Only a missing report (the registry's audit endpoint down) degrades to a warning, after 3 tries |
 | `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
 
-`npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
+`npm run lint` includes the ui-base token check (`lint:tokens`). There's no E2E job yet: when Playwright lands (theme issue #98), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
 
 ## `pr-gates.yml`
 
