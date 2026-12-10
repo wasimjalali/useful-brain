@@ -11,6 +11,13 @@ Chat: ask a question and get a cited answer
             src/app/api/turns/[requestId]/route.test.ts, workers/brain/test/chat-progress.test.ts,
             workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts
 
+Chat: composer
+  Path:     /chat, the question field (empty state, then the dock under the answers)
+  Selector: textbox "Question", button "Send" (turns into "Stop" while an answer runs)
+  Expected: Enter sends and Shift+Enter adds a line; an IME Enter (isComposing or key code 229) and empty or whitespace text never send; disabled until sources are ready; Send turns into Stop on the same button, which calls stop once and is disabled while stopping; focus stays in the field after sending, after Stop and when a picked suggestion fills it; pasted and sent control characters become spaces; the field caps at 2,000 characters, shows a count from 1,800 and says when a paste was cut; it grows to 192px, then scrolls, shrinks when cleared and is measured again when its column changes width.
+  Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
+            e2e/composer.spec.ts
+
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
   Selector: button "Request this document"
