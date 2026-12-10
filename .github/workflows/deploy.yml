@@ -19,7 +19,7 @@ on:
     branches: [main, 'fleet/**']
   workflow_dispatch:
 
-# One queue per target: deploys never overlap, a running one is never cancelled
+# One queue per target, shared with ops.yml: deploys never overlap, a running one is never cancelled
 # (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
 concurrency:
   group: deploy-${{ github.event_name == 'workflow_dispatch' && 'demo' || (github.ref == 'refs/heads/main' && 'staging' || 'preview') }}
