@@ -5,8 +5,8 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in", role "alert"
-  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error.
-  Covered:  src/components/auth/auth-form.test.tsx, workers/brain/test/session-auth.test.ts,
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
+  Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts
 
 Auth: sign up with a code
