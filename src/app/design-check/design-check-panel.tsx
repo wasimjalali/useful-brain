@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CopyIcon, FileTextIcon, RotateCcwIcon } from "@/components/icons";
 import { Button, IconButton } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
-import { Dialog } from "@/ui/dialog";
+import { Dialog, DIALOG_PANEL } from "@/ui/dialog";
 import { Field, SearchField } from "@/ui/field";
 import { FilterChip } from "@/ui/filter-chip";
 import { Highlight } from "@/ui/highlight";
@@ -18,8 +18,10 @@ import {
   TableRowsSkeleton,
 } from "@/ui/skeleton";
 import { StatusDot, StatusPill } from "@/ui/status";
+import { StatusLabel } from "@/ui/status-label";
 import {
   Table,
+  TableBody,
   TableCell,
   TableHead,
   TableHeaderRow,
@@ -34,20 +36,22 @@ import { Tip } from "@/ui/tip";
    every state at once. */
 const FORCE_CSS = `
 .dc-force [data-force="focus"] { outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force .ub-btn[data-force="focus"][data-variant="secondary"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.dc-force .ub-btn[data-force="hover"][data-variant="primary"] { opacity: .86; }
-.dc-force .ub-btn[data-force="hover"][data-variant="secondary"] { background: var(--border-strong); }
-.dc-force .ub-btn[data-force="hover"][data-variant="ghost"] { background: var(--fill); }
-.dc-force .ub-btn[data-force="active"][data-variant="primary"] { opacity: .76; transform: scale(.98); }
-.dc-force .ub-btn[data-force="active"][data-variant="secondary"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force .ub-btn[data-force="active"][data-variant="ghost"] { background: var(--border-strong); transform: scale(.98); }
-.dc-force .ub-iconbtn[data-force="hover"] { background: var(--fill); color: var(--foreground); }
-.dc-force .ub-iconbtn[data-force="active"] { background: var(--border-strong); color: var(--foreground); }
-.dc-force .ub-chip[data-force="hover"] { background: var(--border-strong); }
+.dc-force [data-force="focus"][data-variant="soft"] { box-shadow: inset 0 0 0 1px var(--app-edge), 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+.dc-force [data-force="hover"][data-variant="default"] { opacity: .86; }
+.dc-force [data-force="hover"][data-variant="soft"] { background: var(--border-strong); }
+.dc-force [data-force="hover"][data-variant="ghost"][data-size="default"] { background: var(--fill); }
+.dc-force [data-force="active"][data-variant="default"] { opacity: .76; transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="soft"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-force="active"][data-variant="ghost"][data-size="default"] { background: var(--border-strong); transform: scale(.98); }
+.dc-force [data-size="icon"][data-force="hover"] { background: var(--fill); color: var(--foreground); }
+.dc-force [data-size="icon"][data-force="active"] { background: var(--border-strong); color: var(--foreground); }
+.dc-force [data-slot="toggle"][data-force="hover"] { background: var(--border-strong); }
 .dc-force .ub-cite[data-force="hover"] { background: var(--primary); color: var(--primary-foreground); }
-.dc-force .ub-tr[data-force="hover"] { background: var(--fill); }
-.dc-force .ub-tr[data-force="hover"] .ub-tr-actions { opacity: 1; }
+.dc-force [data-slot="table-row"][data-force="hover"] { background: var(--fill); }
+.dc-force [data-slot="table-row"][data-force="hover"] [data-row-actions] { opacity: 1; }
 `;
+
+const noop = () => {};
 
 const STATES = ["default", "hover", "focus", "active", "disabled"] as const;
 
@@ -157,6 +161,12 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
             <Kbd>esc</Kbd>
             <Kbd>⌘K</Kbd>
           </Row>
+          <Row name="label">
+            <StatusLabel tone="neutral">Member</StatusLabel>
+            <StatusLabel tone="success">Admin</StatusLabel>
+            <StatusLabel tone="warning">Paused</StatusLabel>
+            <StatusLabel tone="danger">Failed</StatusLabel>
+          </Row>
         </Group>
 
         <Group title="Segmented">
@@ -184,6 +194,18 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
               value={view}
             />
           </Row>
+          <Row name="disabled">
+            <Segmented
+              label="Who can read, with one option off"
+              onChange={noop}
+              options={[
+                { value: "everyone", label: "Everyone" },
+                { value: "departments", label: "Departments" },
+                { value: "people", label: "People", disabled: true },
+              ]}
+              value="everyone"
+            />
+          </Row>
         </Group>
 
         <Group title="Fields">
@@ -204,21 +226,23 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
               <TableHead>Who can read</TableHead>
               <TableHead>{" "}</TableHead>
             </TableHeaderRow>
-            {["Parental Leave Policy", "P1 Incident Response"].map((title, index) => (
-              <TableRow key={title} {...(index === 0 ? { "data-force": "hover" } : {})}>
-                <TableCell>
-                  <span className="inline-flex items-center gap-2 text-base leading-5 font-medium">
-                    <FileTextIcon className="size-4 text-foreground-3" />
-                    {title}
-                  </span>
-                </TableCell>
-                <TableCell>{index === 0 ? "HR" : "Support"}</TableCell>
-                <TableCell>Everyone</TableCell>
-                <TableRowActions>
-                  <Button size={32} variant="secondary">Ask about this</Button>
-                </TableRowActions>
-              </TableRow>
-            ))}
+            <TableBody>
+              {["Parental Leave Policy", "P1 Incident Response"].map((title, index) => (
+                <TableRow key={title} {...(index === 0 ? { "data-force": "hover" } : {})}>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-2 text-base leading-5 font-medium">
+                      <FileTextIcon className="size-4 text-foreground-3" />
+                      {title}
+                    </span>
+                  </TableCell>
+                  <TableCell>{index === 0 ? "HR" : "Support"}</TableCell>
+                  <TableCell>Everyone</TableCell>
+                  <TableRowActions>
+                    <Button size={32} variant="secondary">Ask about this</Button>
+                  </TableRowActions>
+                </TableRow>
+              ))}
+            </TableBody>
           </Table>
         </Group>
 
@@ -230,6 +254,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
           <InlineAlert action={{ label: "Retry", onClick: () => {} }}>
             The answer stopped before it finished. Your question is saved.
           </InlineAlert>
+          <InlineAlert>Couldn&apos;t load activity. The operations database didn&apos;t respond.</InlineAlert>
         </Group>
 
         <Group title="Loading">
@@ -241,7 +266,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
         </Group>
 
         <Group title="Dialog">
-          <div className="dialog-panel" style={{ width: 360, maxWidth: "100%", animation: "none" }}>
+          <div className={`w-full ${DIALOG_PANEL}`} style={{ width: 360, maxWidth: "100%" }}>
             <div className="flex flex-col gap-3 p-5">
               <h3 className="text-lg leading-6 font-semibold">Upload documents</h3>
               <div className="flex justify-end gap-2">

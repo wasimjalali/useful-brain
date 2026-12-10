@@ -17,6 +17,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**", ".open-next/**", "workers/**"],
+    // e2e/ holds the Playwright UI suite (playwright.config.ts), which Vitest must not pick up.
+    exclude: ["**/node_modules/**", "**/dist/**", ".open-next/**", "workers/**", "e2e/**"],
   },
 });

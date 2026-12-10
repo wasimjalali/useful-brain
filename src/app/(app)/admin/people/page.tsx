@@ -4,6 +4,7 @@ import { PeopleWorkspace } from "@/components/admin/people/people-workspace";
 import { PageBody } from "@/components/shell/page-body";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { GroupsResponse, PeopleResponse } from "@/lib/contracts/people";
+import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +27,8 @@ export default async function PeoplePage() {
     );
   }
   return (
-    <div className="uv-scroll min-h-0 flex-1 overflow-y-auto">
+    <ScrollPane className="flex-1">
       <PeopleWorkspace createInvite={createInviteAction} groups={data.groups} people={data.people} />
-    </div>
+    </ScrollPane>
   );
 }

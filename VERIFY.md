@@ -2,12 +2,12 @@
 
 ## 1. Verification principle
 
-Never call a change done from reading code alone. Prove it with automated checks and, for user-facing work, the running app, and report the exact commands and results. Say which check you skipped and why. When a bug escapes, add a test so it can't return. Where each check runs (light on the laptop, the rest in CI): `AGENTS.md` §4. CI is two jobs, `check` and `build`, rolled up into the required `ci` check, plus `pr-gates` for the `Verified:` trailer and scratch files (`docs/ci.md`).
+Never call a change done from reading code alone. Prove it with automated checks and, for user-facing work, the running app, and report the exact commands and results. Say which check you skipped and why. When a bug escapes, add a test so it can't return. Where each check runs (light on the laptop, the rest in CI): `AGENTS.md` §4. CI is three jobs, `check`, `build` and `e2e`, rolled up into the required `ci` check, plus `pr-gates` for the `Verified:` trailer and scratch files (`docs/ci.md`).
 
 ## 2. What tests to write
 
 - Vitest is the only runner today: component and logic tests in jsdom (`*.test.ts(x)` next to the code) and workerd tests for Brain and Ingestion (`workers/*/test/`), which run real D1 migrations in-process.
-- No Playwright yet. E2E on real user flows is a roadmap theme (#82); until it lands, cover a flow at the lowest layer that can (a workerd route test for Brain behaviour, a jsdom test for the screen).
+- Playwright runs only the visual suite (`e2e/`): each screen's look and axe. E2E flows are #83; until then, cover a flow at the lowest layer that can (a workerd route test for Brain behaviour, a jsdom test for the screen).
 - Property tests for parsers, chunking, ACL predicates and state logic. Differential tests when swapping a system (an embedder, a store, a model path).
 
 Test rules (every test is code someone reads, runs and fixes):
@@ -24,7 +24,7 @@ Test rules (every test is code someone reads, runs and fixes):
 | Group | What | Where |
 |---|---|---|
 | A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
-| B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit | CI's `build` job |
+| B. Build | `npm run build`, the four Wrangler dry runs, the dependency audit, `npm run test:e2e` (screenshots and axe) | CI's `build` and `e2e` jobs |
 | C. Real world | Staging and the public demo after a deploy, the Northwind eval | Cloud, on request |
 
 ## 3. Booting and driving
@@ -50,4 +50,4 @@ Test rules (every test is code someone reads, runs and fixes):
 ## 5. Live QA and visual proof
 
 - Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against a deployed URL, never a local build, in a fresh context that isn't the builder. Until PR previews exist, that's staging or the demo after the deploy; before merge, the proof is the jsdom and workerd tests. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
-- Visual proof (UI changes): check light and dark at phone and desktop widths for clipping, overflow, contrast and wrapping. Keep screenshots in gitignored `verify/<branch>/`.
+- Visual proof (UI changes): the `e2e` job's screenshots, light and dark at 1440px (desktop only; `/open` also on a phone). A look change regenerates the baselines on purpose (`docs/ci.md`). Keep other screenshots in gitignored `verify/<branch>/`.

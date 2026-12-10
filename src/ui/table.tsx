@@ -1,69 +1,121 @@
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
+
+import {
+  Table as BaseTable,
+  TableBody as BaseTableBody,
+  TableCell as BaseTableCell,
+  TableHead as BaseTableHead,
+  TableHeader as BaseTableHeader,
+  TableRow as BaseTableRow,
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+
 import { Tip } from "./tip";
 
-/** `columns` is a CSS grid-template-columns value shared by the header and every row. */
+// The base table parts with the app look. Each row is a CSS grid on the table's shared `columns` template (the
+// --table-cols variable), so every column lines up the same as the grid rows did before, to the pixel. The table and
+// its row groups are plain blocks; the cells keep their native roles. Text keeps the size it inherits, not the base's.
+
+/**
+ * `columns` is a CSS grid-template-columns value shared by the header and every row. Rows wider than the table spill
+ * past it, as the grid rows always did; `scroll` keeps them inside the base's sideways scroller instead.
+ */
 export function Table({
   columns,
   label,
+  scroll = false,
+  className,
   children,
 }: {
   columns: string;
   label: string;
+  scroll?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <div
-      aria-label={label}
-      role="table"
-      style={{ "--ub-cols": columns } as CSSProperties}
-    >
-      {children}
+    <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
+      <BaseTable
+        aria-label={label}
+        className={cn("block text-[length:inherit]", className)}
+        style={{ "--table-cols": columns } as CSSProperties}
+      >
+        {children}
+      </BaseTable>
     </div>
   );
 }
 
-export function TableHeaderRow({ children }: { children: ReactNode }) {
+export function TableHeaderRow({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className="ub-th" role="row">
-      {children}
-    </div>
+    <BaseTableHeader className="block">
+      <BaseTableRow
+        className={cn(
+          "grid h-8 items-center gap-x-4 border-b border-border px-3 text-xs font-medium text-muted-foreground [grid-template-columns:var(--table-cols)] hover:bg-transparent",
+          className,
+        )}
+      >
+        {children}
+      </BaseTableRow>
+    </BaseTableHeader>
   );
 }
 
-export function TableHead({ children }: { children: ReactNode }) {
-  return <div role="columnheader">{children}</div>;
+export function TableHead({ children }: { children?: ReactNode }) {
+  return (
+    <BaseTableHead className="h-auto px-0 text-[length:inherit] font-medium whitespace-normal text-inherit">
+      {children}
+    </BaseTableHead>
+  );
 }
 
-export function TableRow({
+export function TableBody(props: ComponentProps<typeof BaseTableBody>) {
+  return <BaseTableBody {...props} className={cn("block", props.className)} />;
+}
+
+/** A hovered row, or one whose expand button is open, takes the soft fill. */
+export function TableRow({ tall = false, className, ...rest }: ComponentProps<"tr"> & { tall?: boolean }) {
+  return (
+    <BaseTableRow
+      className={cn(
+        "group/row grid min-h-11.5 items-center gap-x-4 rounded-lg border-0 px-3 duration-(--app-dur-tone) ease-out [grid-template-columns:var(--table-cols)]",
+        tall && "min-h-14",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
+
+/** A one-line cell that truncates. Plain text gets a hover hint with the full text; `title` sets one for anything. */
+export function TableCell({
   children,
-  tall = false,
+  title,
+  className,
   ...rest
-}: {
-  children: ReactNode;
-  tall?: boolean;
-} & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className="ub-tr" data-tall={tall ? "true" : undefined} role="row" {...rest}>
-      {children}
-    </div>
-  );
-}
-
-export function TableCell({ children, title }: { children: ReactNode; title?: string }) {
+}: ComponentProps<"td"> & { title?: string }) {
   return (
     <Tip text={title ?? (typeof children === "string" ? children : undefined)}>
-      <div className="min-w-0 truncate text-[13px] leading-5" role="cell">
+      <BaseTableCell className={cn("min-w-0 truncate p-0 text-[13px] leading-5", className)} {...rest}>
         {children}
-      </div>
+      </BaseTableCell>
     </Tip>
   );
+}
+
+/** A cell with its own layout and no hint. */
+export function PlainTableCell({ className, ...rest }: ComponentProps<"td">) {
+  return <BaseTableCell className={cn("p-0", className)} {...rest} />;
 }
 
 /** Hidden until the row is hovered or anything inside it has focus. */
 export function TableRowActions({ children }: { children: ReactNode }) {
   return (
-    <div className="ub-tr-actions" role="cell">
+    <BaseTableCell
+      className="flex items-center justify-end gap-1 p-0 opacity-0 transition-opacity duration-(--app-dur-tone) ease-out group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+      data-row-actions=""
+    >
       {children}
-    </div>
+    </BaseTableCell>
   );
 }

@@ -20,6 +20,16 @@ function isEditable(target: EventTarget | null): boolean {
   );
 }
 
+/**
+ * True while a Radix layer that owns the keyboard is open: a dialog, sheet, alert dialog or popover. Radix marks its
+ * open content with data-state="open" (it sets no aria-modal), and it handles Escape on that layer first.
+ */
+export function modalLayerOpen(): boolean {
+  return (
+    document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') !== null
+  );
+}
+
 /** ⌘N starts a new chat, ⌘K opens search. Ctrl replaces ⌘ off the Mac. */
 export function GlobalShortcuts({
   onNewChat,
@@ -52,8 +62,8 @@ export function GlobalShortcuts({
       if (isEditable(event.target)) {
         return;
       }
-      // A dialog or slide-over owns the keyboard while it is open.
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      // An open dialog or sheet owns the keyboard.
+      if (modalLayerOpen()) {
         return;
       }
       event.preventDefault();

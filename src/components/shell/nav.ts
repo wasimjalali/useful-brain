@@ -37,15 +37,6 @@ export const ADMIN_NAV: NavItem[] = [
   { id: "activity", label: "Activity", href: "/admin/activity", icon: ActivityIcon },
 ];
 
-const TITLES: Record<string, string> = {
-  "/library": "Library",
-  "/admin/overview": "Overview",
-  "/admin/sources": "Sources",
-  "/admin/people": "People",
-  "/admin/evals": "Evals",
-  "/admin/activity": "Activity",
-};
-
 /** Pages that share one mounted view. `/chat` and `/chat/[id]` are one chat. */
 export function routeFamily(pathname: string): string {
   return pathname === "/chat" || pathname.startsWith("/chat/") ? "/chat" : pathname;
@@ -54,21 +45,4 @@ export function routeFamily(pathname: string): string {
 export function conversationIdFromPath(pathname: string): string | null {
   const match = /^\/chat\/([^/]+)$/.exec(pathname);
   return match ? decodeURIComponent(match[1]) : null;
-}
-
-export function titleForPath(
-  pathname: string,
-  conversations: ReadonlyArray<{ id: string; title: string }>,
-): string {
-  const id = conversationIdFromPath(pathname);
-  if (id) {
-    return conversations.find((conversation) => conversation.id === id)?.title ?? "Chat";
-  }
-  if (pathname === "/chat") {
-    return "New chat";
-  }
-  if (pathname.startsWith("/tickets/")) {
-    return "Ticket";
-  }
-  return TITLES[pathname] ?? "Useful Brain";
 }

@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
-import { EyeIcon, EyeOffIcon } from "@/components/icons";
-import { Button, IconButton } from "@/ui/button";
-import { Field } from "@/ui/field";
+import { Button } from "@/ui/button";
+import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
@@ -16,7 +15,6 @@ export function InviteAcceptForm({ token }: { token: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -52,39 +50,27 @@ export function InviteAcceptForm({ token }: { token: string }) {
           <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-foreground">
             Create your account
           </h1>
-          <form
-            className="flex flex-col gap-3 [&_.ub-field:not(:focus-within):not([data-invalid=true])]:bg-fill-picked [&_.ub-field:not(:focus-within):not([data-invalid=true])]:shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
-            noValidate
-            onSubmit={onSubmit}
-          >
+          <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
             <Field
               autoComplete="name"
               label="Name"
               name="name"
               onChange={(event) => setName(event.target.value)}
+              raised
               required
               size={44}
               value={name}
             />
-            <Field
+            <PasswordField
               autoComplete="new-password"
               error={error ?? undefined}
               label="Password"
               minLength={8}
               name="password"
               onChange={(event) => setPassword(event.target.value)}
+              raised
               required
               size={44}
-              trailing={
-                <IconButton
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-                </IconButton>
-              }
-              type={showPassword ? "text" : "password"}
               value={password}
             />
             <Button disabled={pending} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">

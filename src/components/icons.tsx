@@ -1,4 +1,4 @@
-// Lucide icons (lucide-static 0.460.0, ISC), ported from docs/design/handoff-2026-10-08/ub-icon.js.
+// Lucide icons (lucide-static 0.460.0, ISC), ported from docs/history/design/handoff-2026-10-08/ub-icon.js.
 import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -358,16 +358,6 @@ export function ExternalLinkIcon(props: IconProps) {
   );
 }
 
-export function MenuIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <line x1="4" x2="20" y1="12" y2="12" />
-      <line x1="4" x2="20" y1="6" y2="6" />
-      <line x1="4" x2="20" y1="18" y2="18" />
-    </Icon>
-  );
-}
-
 export function CircleCheckIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -431,14 +421,6 @@ export function PanelRightIcon(props: IconProps) {
     <Icon {...props}>
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M15 3v18" />
-    </Icon>
-  );
-}
-
-export function LoaderCircleIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
     </Icon>
   );
 }

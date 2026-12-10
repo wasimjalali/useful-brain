@@ -1,3 +1,5 @@
+import { Card } from "@/components/ui/card";
+import { Item } from "@/components/ui/item";
 import type { KpiView } from "@/lib/contracts/admin-insights-view";
 
 const W = 120;
@@ -15,16 +17,15 @@ export function sparklinePoints(values: number[]): string {
 
 export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
   return (
-    <div
+    <Card
       aria-label="Key numbers"
-      className="grid grid-cols-2 rounded-2xl bg-fill-picked shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] lg:grid-cols-4"
+      className="grid grid-cols-4 gap-0 border-0 bg-fill-picked py-0 text-[length:inherit] shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)]"
       role="group"
     >
       {kpis.map((k, i) => (
-        <div
-          className="flex min-w-0 flex-col gap-1 px-5 pb-4 pt-[18px]"
+        <Item
+          className={`min-w-0 flex-col flex-nowrap items-stretch gap-1 rounded-none border-0 px-5 pb-4 pt-[18px] text-[length:inherit] ${i ? "shadow-[inset_1px_0_0_var(--border)]" : ""}`}
           key={k.id}
-          style={{ boxShadow: i ? "inset 1px 0 0 var(--border)" : "none" }}
         >
           <span className="text-xs leading-4 font-medium text-muted-foreground">{k.label}</span>
           <div className="flex flex-wrap items-baseline gap-x-2">
@@ -53,8 +54,8 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
             <span>{k.startLabel}</span>
             <span>{k.endLabel}</span>
           </div>
-        </div>
+        </Item>
       ))}
-    </div>
+    </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsDialog } from "@/components/settings/settings-dialog";
@@ -63,7 +63,7 @@ describe("SettingsDialog", () => {
     setup({ initialSection: "account" });
     expect(screen.getByText("Documents you can read")).toBeInTheDocument();
     expect(screen.getByText("34")).toBeInTheDocument();
-    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("shows a profile header with chips and an access meter", () => {
@@ -78,7 +78,10 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Role")).toBeInTheDocument();
     expect(screen.getByText("Department")).toBeInTheDocument();
     expect(screen.getByText("31 of 62")).toBeInTheDocument();
-    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "31");
+    expect(screen.getByRole("progressbar", { name: "Documents you can read" })).toHaveAttribute(
+      "aria-valuetext",
+      "31 of 62",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(props.onSignOut).toHaveBeenCalledOnce();
   });
@@ -129,7 +132,8 @@ describe("SettingsDialog", () => {
     expect(screen.queryByText(/create_ticket/)).toBeNull();
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    const rows = screen.getAllByRole("list").find((list) => list.getAttribute("data-slot") === "item-group");
+    expect(rows && within(rows).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("shows an unknown model id once, without a second line", () => {
@@ -157,7 +161,23 @@ describe("SettingsDialog", () => {
       isAdmin: true,
       account: { ...account, readableDocuments: 0, totalDocuments: 0 },
     });
-    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("lays out as a sidebar nav, a breadcrumb and setting rows", () => {
+    setup({ isAdmin: true, config });
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(crumbs).toHaveTextContent("SettingsAppearance");
+    // The theme is one row: its title and description on the left, the control on the right.
+    const row = screen.getByText("Theme").closest('[data-slot="item"]');
+    expect(row).toHaveAttribute("role", "listitem");
+    expect(within(row as HTMLElement).getByRole("radio", { name: "System" })).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole("button", { name: "Model and retrieval" }));
+    expect(within(nav).getByRole("button", { name: "Appearance" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("heading", { name: "Model and retrieval" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Rerank floor").closest('[data-slot="item"]')).toHaveTextContent("0.05");
   });
 
   it("closes from the close button and Escape", () => {

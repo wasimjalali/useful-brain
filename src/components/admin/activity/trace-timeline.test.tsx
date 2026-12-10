@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
@@ -22,21 +22,28 @@ const steps: TraceStepView[] = [
   { step: "result", detail: "answerType: insufficient_evidence", duration: "-" },
 ];
 
+function open(name: RegExp) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 describe("TraceTimeline", () => {
-  it("shows readable step names and plain-word chips", () => {
+  it("leads each step with its name and headline, and keeps the other details one click away", () => {
     render(<TraceTimeline steps={steps} />);
     for (const name of ["Rewrite question", "Search", "Rerank", "Write answer", "Result"]) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
+    for (const headline of ["6 tokens", "7 candidates", "Top score 0.064", "0 citations", "No evidence"]) {
+      expect(screen.getByText(headline)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Hybrid")).toBeNull();
+    open(/^Search/);
+    open(/^Rerank/);
+    open(/^Write answer/);
     for (const chip of [
-      "6 tokens",
       "Hybrid",
       "3 searches",
-      "7 candidates",
       "35 readable documents",
-      "Top score 0.064",
       "Floor 0.05",
-      "0 citations",
       "0 ticket proposals",
     ]) {
       expect(screen.getByText(chip)).toBeInTheDocument();
@@ -44,8 +51,20 @@ describe("TraceTimeline", () => {
     expect(screen.queryByText(/queryTokens|toolProposals|score1/)).toBeNull();
   });
 
+  it("opens a step from its line and says so", () => {
+    render(<TraceTimeline steps={steps} />);
+    const search = screen.getByRole("button", { name: /^Search/ });
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(search);
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    // A step with nothing more to show is a plain line, not a button.
+    expect(screen.queryByRole("button", { name: /^Rewrite question/ })).toBeNull();
+  });
+
   it("shortens the generation and the model, keeping the raw ids in tooltips", async () => {
     render(<TraceTimeline steps={steps} />);
+    open(/^Search/);
+    open(/^Write answer/);
     fireEvent.focus(screen.getByText("g-55d7d6cf"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(GEN);
     fireEvent.blur(screen.getByText("g-55d7d6cf"));
@@ -53,13 +72,11 @@ describe("TraceTimeline", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
   });
 
-  it("formats durations in seconds, scales the bars", () => {
+  it("formats durations in seconds on the step's line", () => {
     render(<TraceTimeline steps={steps} />);
-    expect(screen.getByText("14.0 s")).toBeInTheDocument();
-    expect(screen.getByText("43.2 s")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Search.*14\.0 s$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Write answer.*43\.2 s$/ })).toBeInTheDocument();
     expect(screen.queryByText("instant")).toBeNull();
-    expect(screen.getByTestId("bar-generate").style.width).toBe("100%");
-    expect(screen.getByTestId("bar-retrieve").style.width).toBe("32%");
   });
 
   it("says instant only for a measured 0 ms", () => {
@@ -67,16 +84,39 @@ describe("TraceTimeline", () => {
     expect(screen.getByText("instant")).toBeInTheDocument();
   });
 
-  it("is an ordered list of steps that stacks below sm", () => {
+  it("is a list of trace steps, one per step", () => {
     render(<TraceTimeline steps={steps} />);
-    expect(screen.getByRole("list").tagName).toBe("OL");
+    const list = screen.getByRole("list");
+    expect(list).toHaveAttribute("data-slot", "trace");
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getAllByRole("listitem")[0].className).toContain("grid-cols-1");
+    expect(screen.getAllByRole("listitem")[1]).toHaveAttribute("data-slot", "trace-collapsible");
   });
 
-  it("renders the result as an outcome pill and keeps unknown keys as humanized chips", () => {
+  it("nests a ticket and its approval under Write answer, open from the start", () => {
+    render(
+      <TraceTimeline
+        steps={[
+          ...steps.slice(0, 4),
+          { step: "tool call", detail: "tool: create_ticket", duration: "-" },
+          { step: "approval", detail: "state: pending", duration: "-" },
+          steps[4],
+        ]}
+      />,
+    );
+    const answer = screen.getByRole("button", { name: /^Write answer/ });
+    expect(answer).toHaveAttribute("aria-expanded", "true");
+    const top = screen.getAllByRole("list")[0];
+    expect(within(top).getAllByRole("listitem").filter((item) => item.parentElement === top)).toHaveLength(5);
+    const nested = screen.getAllByRole("list")[1];
+    expect(within(nested).getByText("Proposal")).toBeInTheDocument();
+    expect(within(nested).getByText("Create ticket")).toBeInTheDocument();
+    expect(within(nested).getByText("Pending")).toBeInTheDocument();
+  });
+
+  it("renders the result as an outcome and keeps unknown keys as humanized chips", () => {
     render(<TraceTimeline steps={steps} />);
     expect(screen.getByText("No evidence")).toBeInTheDocument();
+    open(/^Rerank/);
     expect(screen.getByText("Wobble 3")).toBeInTheDocument();
   });
 
@@ -88,7 +128,7 @@ describe("TraceTimeline", () => {
     expect(screen.queryByText(/total/)).toBeNull();
   });
 
-  it("lists several rerank scores in one chip, in rank order, without raw keys", () => {
+  it("lists several rerank scores in its headline, in rank order, without raw keys", () => {
     render(
       <TraceTimeline
         steps={[{ step: "rerank", detail: "floor: 0.05 · score1: 0.999 · score2: 0.98 · score3: 0.835", duration: "-" }]}

@@ -73,7 +73,8 @@ describe("FailuresList", () => {
     expect(screen.getByText("Factual", { selector: "span.rounded-sm" })).toBeInTheDocument();
     expect(screen.getByText("Looks for")).toBeInTheDocument();
     expect(screen.getByText("Exact token.")).toBeInTheDocument();
-    expect(screen.getByTestId("failure-chevron")).toHaveStyle({ transform: "rotate(90deg)" });
+    expect(screen.getByTestId("failure-chevron")).toHaveClass("group-data-[state=open]/failure:rotate-90");
+    expect(btn.closest("li")).toHaveAttribute("data-state", "open");
     fireEvent.click(btn);
     expect(screen.queryByText("Asked as")).toBeNull();
   });
