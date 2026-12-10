@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { PageBody } from "@/components/shell/page-body";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import { toPublicAppError } from "@/lib/rag/app-errors";
 

@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 
-import { CitationChip } from "@/components/ui/citation-chip";
+import { CitationChip } from "@/ui/citation-chip";
 import type { AnswerParagraphView } from "@/lib/contracts/chat-view";
 
 import { useCitationBinding } from "../evidence/citation-link";

@@ -8,8 +8,8 @@ import {
   MessageSquareIcon,
   SearchIcon,
 } from "@/components/icons";
-import { Dialog } from "@/components/ui/dialog";
-import { Kbd } from "@/components/ui/kbd";
+import { Dialog } from "@/ui/dialog";
+import { Kbd } from "@/ui/kbd";
 import type { MatchRange } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 

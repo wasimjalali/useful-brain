@@ -1,5 +1,5 @@
 import { CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
-import { IconButton } from "@/components/ui/button";
+import { IconButton } from "@/ui/button";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
 
 import { formatSeconds, plural } from "./format";

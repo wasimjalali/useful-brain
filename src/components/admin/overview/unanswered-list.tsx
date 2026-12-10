@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import { UploadIcon } from "@/components/icons";
 import type { UnansweredView } from "@/lib/contracts/admin-insights-view";
 

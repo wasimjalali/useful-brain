@@ -3,11 +3,11 @@
 import { useState, type FormEvent } from "react";
 
 import { XIcon } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/field";
-import { InlineAlert } from "@/components/ui/inline-alert";
-import { Select } from "@/components/ui/select";
+import { Button, IconButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { Field } from "@/ui/field";
+import { InlineAlert } from "@/ui/inline-alert";
+import { Select } from "@/ui/select";
 import type { InviteInput, InviteState } from "@/lib/contracts/admin-manage-view";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

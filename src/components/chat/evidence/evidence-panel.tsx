@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 
 import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, XIcon } from "@/components/icons";
-import { IconButton } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
-import { PassageSkeleton } from "@/components/ui/skeleton";
+import { IconButton } from "@/ui/button";
+import { Segmented } from "@/ui/segmented";
+import { PassageSkeleton } from "@/ui/skeleton";
 import type {
   CitedPassageView,
   EvidenceTab,
   HighlightRange,
   RetrievedPassageView,
 } from "@/lib/contracts/chat-view";
-import { Highlight } from "@/components/ui/highlight";
-import { CitationChip } from "@/components/ui/citation-chip";
+import { Highlight } from "@/ui/highlight";
+import { CitationChip } from "@/ui/citation-chip";
 
 import { shortGenerationId } from "@/lib/labels";
 import { useCitationBinding } from "./citation-link";

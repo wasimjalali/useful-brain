@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import { ChevronRightIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { Button } from "@/ui/button";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type {
   ActivityOutcome,
   ActivityRowView,

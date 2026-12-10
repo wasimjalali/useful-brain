@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowLeftIcon, ExternalLinkIcon, GlobeIcon, XIcon } from "@/components/icons";
-import { CitationChip } from "@/components/ui/citation-chip";
-import { Highlight } from "@/components/ui/highlight";
-import { IconButton } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { CitationChip } from "@/ui/citation-chip";
+import { Highlight } from "@/ui/highlight";
+import { IconButton } from "@/ui/button";
+import { Skeleton } from "@/ui/skeleton";
 import type { ReaderDocumentView, ReaderSegmentView } from "@/lib/contracts/chat-view";
 
 import { useCitationBinding } from "./citation-link";

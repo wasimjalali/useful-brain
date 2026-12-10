@@ -13,10 +13,10 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
-import { Button, IconButton } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Segmented } from "@/components/ui/segmented";
-import { StatusDot, type StatusTone } from "@/components/ui/status";
+import { Button, IconButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { Segmented } from "@/ui/segmented";
+import { StatusDot, type StatusTone } from "@/ui/status";
 import type {
   SettingsAccount,
   SettingsConnector,

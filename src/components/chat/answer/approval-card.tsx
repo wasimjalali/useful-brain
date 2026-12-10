@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CircleXIcon, LockIcon, TicketIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { StatusPill } from "@/components/ui/status";
+import { Button } from "@/ui/button";
+import { StatusPill } from "@/ui/status";
 import type { ApprovalView } from "@/lib/contracts/chat-view";
 
 export function ApprovalCard({

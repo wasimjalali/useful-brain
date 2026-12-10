@@ -1,7 +1,7 @@
 import { CircleCheckIcon, CircleXIcon, ClockIcon, LoaderCircleIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/ui/button";
 import { shortGenerationId } from "@/lib/labels";
-import { StatusDot } from "@/components/ui/status";
+import { StatusDot } from "@/ui/status";
 import type { ActiveGenerationView, DraftGenerationView } from "@/lib/contracts/admin-manage-view";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {

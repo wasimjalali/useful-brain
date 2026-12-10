@@ -1,5 +1,5 @@
-import { CitationChip } from "@/components/ui/citation-chip";
-import { Highlight } from "@/components/ui/highlight";
+import { CitationChip } from "@/ui/citation-chip";
+import { Highlight } from "@/ui/highlight";
 
 export function ProofStage() {
   return (
