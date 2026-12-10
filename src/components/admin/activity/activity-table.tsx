@@ -12,6 +12,7 @@ import type {
 } from "@/lib/contracts/admin-insights-view";
 
 import { TraceTimeline } from "./trace-timeline";
+import { Tip } from "@/ui/tip";
 
 const OUTCOME: Record<ActivityOutcome, { label: string; tone: StatusTone }> = {
   answered: { label: "Answered", tone: "success" },
@@ -114,9 +115,11 @@ export function ActivityTable({
                 <span className="truncate text-[13px]" role="cell">
                   {r.person}
                 </span>
-                <span className="truncate text-[13px]" role="cell" title={r.question}>
-                  {r.question}
-                </span>
+                <Tip text={r.question}>
+                  <span className="truncate text-[13px]" role="cell">
+                    {r.question}
+                  </span>
+                </Tip>
                 <span className="inline-flex items-center gap-[7px] text-[13px]" role="cell">
                   <StatusDot tone={o.tone} />
                   {o.label}

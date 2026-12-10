@@ -98,12 +98,13 @@ describe("SourcesTable", () => {
     expect(failed.textContent).not.toContain("\u2014");
   });
 
-  it("failed rows show the error line instead of the file name, with a full tooltip on long titles", () => {
+  it("failed rows show the error line instead of the file name, with a full tooltip on long titles", async () => {
     render(<SourcesTable rows={rows} />);
     expect(screen.getByText("Could not read page 14: scanned image with no text layer")).toBeInTheDocument();
     expect(screen.queryByText("x.pdf")).not.toBeInTheDocument();
     const long = "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
-    expect(screen.getByText(long)).toHaveAttribute("title", long);
+    fireEvent.focus(screen.getByText(long));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(long);
   });
 
   it("private documents show Private document and never leak the title or file name", () => {

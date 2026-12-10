@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "./dialog";
@@ -11,7 +11,7 @@ const options = [
 ];
 
 describe("Select", () => {
-  it("moves with arrows and commits with Enter", () => {
+  it("moves with arrows and commits with Enter", async () => {
     const onChange = vi.fn();
     render(
       <div>
@@ -27,8 +27,11 @@ describe("Select", () => {
 
     const combobox = screen.getByRole("combobox", { name: "Assume principal" });
     fireEvent.click(combobox);
-    fireEvent.keyDown(combobox, { key: "ArrowDown" });
-    fireEvent.keyDown(combobox, { key: "Enter" });
+    // Radix moves focus into the open list, onto the picked option; the arrows and Enter go to the focused option.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Operator" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Support" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
 
     expect(onChange).toHaveBeenCalledWith("support");
     expect(screen.queryByRole("listbox")).toBeNull();

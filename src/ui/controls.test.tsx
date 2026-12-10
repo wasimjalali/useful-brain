@@ -165,7 +165,7 @@ describe("SearchField", () => {
 });
 
 describe("TableCell", () => {
-  it("exposes the full text via title, with an explicit override", () => {
+  it("exposes the full text via a tooltip, with an explicit override", async () => {
     render(
       <Table columns="1fr" label="t">
         <TableRow>
@@ -175,8 +175,11 @@ describe("TableCell", () => {
       </Table>,
     );
     const cells = screen.getAllByRole("cell");
-    expect(cells[0]).toHaveAttribute("title", "Long text");
-    expect(cells[1]).toHaveAttribute("title", "Full");
+    fireEvent.focus(cells[0]);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Long text");
+    fireEvent.blur(cells[0]);
+    fireEvent.focus(cells[1]);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Full");
   });
 });
 
