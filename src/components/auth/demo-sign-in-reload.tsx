@@ -22,7 +22,7 @@ export function DemoSignInReload() {
     window.location.replace(url.toString());
   }, []);
   return (
-    <main className="mx-auto max-w-[32rem] px-4 pt-[20vh] text-[15px] leading-6 text-ink-muted">
+    <main className="mx-auto max-w-[32rem] px-4 pt-[20vh] text-[15px] leading-6 text-foreground-3">
       {stuck ? "The demo needs cookies turned on in a current browser." : "Opening the demo…"}
     </main>
   );

@@ -59,7 +59,7 @@ export function SourcesView({
       <header className="flex items-end gap-2 px-12 pt-9">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Sources</h1>
-          <p className="mt-1 text-[13px] leading-5 text-ink-muted">
+          <p className="mt-1 text-[13px] leading-5 text-foreground-3">
             {documentCount} {documentCount === 1 ? "document" : "documents"} · readers only see the active generation
           </p>
         </div>

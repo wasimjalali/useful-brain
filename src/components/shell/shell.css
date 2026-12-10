@@ -7,9 +7,9 @@
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-ui);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
 }
 
 /* Rail */
@@ -20,7 +20,7 @@
   width: 248px;
   min-height: 0;
   padding: 10px;
-  background: var(--canvas);
+  background: var(--background);
 }
 .ub-rail:focus-visible {
   outline: none;
@@ -36,7 +36,7 @@
   width: 20px;
   height: 22px;
   flex: none;
-  color: var(--ink);
+  color: var(--foreground);
 }
 .ub-rail-wordmark {
   flex: 1;
@@ -67,7 +67,7 @@ nav.ub-rail-group {
   padding: 0 10px 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-faint-text);
+  color: var(--muted-foreground);
 }
 .ub-rail-chats {
   flex: 1;
@@ -86,13 +86,13 @@ nav.ub-rail-group {
   padding: 0 10px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ink-faint-text);
+  color: var(--muted-foreground);
 }
 .ub-rail-error {
   margin: 0;
   padding: 0 10px;
   font-size: 12px;
-  color: var(--danger);
+  color: var(--destructive);
 }
 
 .ub-row {
@@ -103,27 +103,27 @@ nav.ub-rail-group {
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius); /* rounded-lg */
   background: transparent;
-  color: var(--ink);
+  color: var(--foreground);
   font: inherit;
   font-size: 13px;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--dur-tone) var(--ease-out), color var(--dur-tone) var(--ease-out);
+  transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out);
 }
 .ub-row:hover {
-  background: var(--hover);
+  background: var(--app-hover);
 }
 .ub-row[aria-current="page"] {
-  background: var(--bubble);
-  box-shadow: var(--sel);
+  background: var(--fill-picked);
+  box-shadow: var(--app-shadow-picked);
   font-weight: 500;
 }
 .ub-row-icon {
   display: inline-flex;
-  color: var(--ink-muted);
+  color: var(--foreground-3);
 }
 .ub-row-label {
   flex: 1;
@@ -135,18 +135,18 @@ nav.ub-rail-group {
 .ub-row-kbd {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--ink-faint-text);
+  color: var(--muted-foreground);
 }
 .ub-chat-wrap {
   position: relative;
 }
 .ub-chat-row {
   height: 32px;
-  color: var(--ink-muted);
+  color: var(--foreground-3);
 }
 .ub-chat-row:hover,
 .ub-chat-row[aria-current="page"] {
-  color: var(--ink);
+  color: var(--foreground);
 }
 .ub-chat-delete {
   position: absolute;
@@ -180,7 +180,7 @@ nav.ub-rail-group {
   height: 30px;
   border-radius: 999px;
   background: var(--border-strong);
-  color: var(--ink);
+  color: var(--foreground);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -203,7 +203,7 @@ nav.ub-rail-group {
 .ub-profile-role {
   font-size: 12px;
   line-height: 15px;
-  color: var(--ink-faint-text);
+  color: var(--muted-foreground);
 }
 
 /* Stage and panel */
@@ -218,9 +218,9 @@ nav.ub-rail-group {
 .ub-panel {
   min-width: 0;
   min-height: 0;
-  border-radius: 24px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--edge), var(--stage-shadow);
+  border-radius: var(--app-radius-stage);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-stage);
   overflow: hidden;
 }
 .ub-stage {
@@ -245,7 +245,7 @@ nav.ub-rail-group {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: ub-page-in var(--dur-rise) var(--ease-out) both;
+  animation: ub-page-in var(--app-dur-rise) var(--ease-out) both;
   transition: opacity 120ms var(--ease-out);
 }
 .ub-page[data-leaving="true"] {
@@ -279,7 +279,7 @@ nav.ub-rail-group {
 .ub-header .ub-iconbtn {
   width: 44px;
   height: 44px;
-  color: var(--ink);
+  color: var(--foreground);
   text-decoration: none;
 }
 .ub-rail-close .ub-iconbtn {
@@ -312,8 +312,8 @@ nav.ub-rail-group {
   z-index: 50;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--edge), var(--stage-shadow);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-stage);
   overflow: hidden;
 }
 .ub-sheet-right:focus-visible,
@@ -326,7 +326,7 @@ nav.ub-rail-group {
   bottom: 10px;
   width: 380px;
   max-width: calc(100vw - 20px);
-  border-radius: 24px;
+  border-radius: var(--app-radius-stage);
   animation: ub-slide-left 260ms var(--ease-out) both;
 }
 .ub-sheet-bottom {
@@ -334,7 +334,7 @@ nav.ub-rail-group {
   right: 0;
   bottom: 0;
   height: min(612px, 92dvh);
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--app-radius-stage) var(--app-radius-stage) 0 0;
   animation: ub-slide-up 260ms var(--ease-out) both;
 }
 .ub-grabber {
@@ -378,7 +378,7 @@ nav.ub-rail-group {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 18px;
-  color: var(--ink-muted);
+  color: var(--foreground-3);
 }
 .ub-page-header-actions {
   display: flex;
@@ -395,8 +395,8 @@ nav.ub-rail-group {
     width: 308px;
     max-width: calc(100vw - 48px);
     padding: 10px 12px;
-    border-radius: 0 24px 24px 0;
-    box-shadow: var(--stage-shadow), 0 0 0 1px var(--edge);
+    border-radius: 0 var(--app-radius-stage) var(--app-radius-stage) 0;
+    box-shadow: var(--app-shadow-stage), 0 0 0 1px var(--app-edge);
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform 260ms var(--ease-out), visibility 0s linear 260ms;

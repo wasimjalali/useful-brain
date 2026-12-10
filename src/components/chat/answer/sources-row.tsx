@@ -9,7 +9,7 @@ function SourceButton({ source }: { source: SourceRefView }) {
   return (
     <button
       aria-label={`Source ${source.display ?? source.n}: ${source.document}, ${source.section}`}
-      className="ub-ring inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-[10px] bg-sunken px-2.5 shadow-[inset_0_0_0_1px_var(--edge)]"
+      className="ub-ring inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-lg bg-fill px-2.5 shadow-[inset_0_0_0_1px_var(--app-edge)]"
       data-active={active ? "true" : undefined}
       data-opens-evidence="true"
       onBlur={() => onHover(false)}
@@ -21,14 +21,14 @@ function SourceButton({ source }: { source: SourceRefView }) {
     >
       <span
         aria-hidden="true"
-        className={`inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-md px-[5px] font-mono text-[11px] font-medium leading-none transition-colors duration-[160ms] ${
-          active ? "bg-accent text-accent-ink" : "bg-bubble text-ink-muted"
+        className={`inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-sm px-[5px] font-mono text-[11px] font-medium leading-none transition-colors duration-[160ms] ${
+          active ? "bg-primary text-primary-foreground" : "bg-fill-picked text-foreground-3"
         }`}
       >
         {source.display ?? source.n}
       </span>
-      <span className="truncate text-[13px] font-medium text-ink">{source.document}</span>
-      <span className="truncate text-xs text-ink-faint-text">{source.section}</span>
+      <span className="truncate text-[13px] font-medium text-foreground">{source.document}</span>
+      <span className="truncate text-xs leading-4 text-muted-foreground">{source.section}</span>
     </button>
   );
 }

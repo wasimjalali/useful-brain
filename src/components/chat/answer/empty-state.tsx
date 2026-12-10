@@ -14,8 +14,8 @@ export function EmptyState({
 }) {
   return (
     <div className="pt-12 min-[768px]:pt-44">
-      <h1 className="m-0 text-2xl font-semibold leading-8 text-ink">Ask about {DEFAULT_USEFUL_BRAIN_CONFIG.companyName}</h1>
-      <p className="m-0 mt-1.5 text-[15px] leading-6 text-ink-muted">
+      <h1 className="m-0 text-2xl font-semibold leading-8 text-foreground">Ask about {DEFAULT_USEFUL_BRAIN_CONFIG.companyName}</h1>
+      <p className="m-0 mt-1.5 text-[15px] leading-6 text-foreground-3">
         Every answer cites the documents you can read.
       </p>
       <div className="mt-7">{composer}</div>
@@ -39,14 +39,14 @@ export function SuggestionList({
       {suggestions.map((suggestion) => (
         <li key={suggestion.question}>
           <button
-            className="ub-ring group flex h-11 w-full items-center gap-4 rounded-[10px] px-3 text-left transition-colors duration-[120ms] hover:bg-sunken"
+            className="ub-ring group flex h-11 w-full items-center gap-4 rounded-lg px-3 text-left transition-colors duration-[120ms] hover:bg-fill"
             onClick={() => onPick(suggestion.question)}
             type="button"
           >
-            <span className="flex-1 truncate text-sm text-ink-muted group-hover:text-ink">
+            <span className="flex-1 truncate text-base leading-5 text-foreground-3 group-hover:text-foreground">
               {suggestion.question}
             </span>
-            <span className="shrink-0 text-xs text-ink-faint-text">{suggestion.department}</span>
+            <span className="shrink-0 text-xs leading-4 text-muted-foreground">{suggestion.department}</span>
           </button>
         </li>
       ))}

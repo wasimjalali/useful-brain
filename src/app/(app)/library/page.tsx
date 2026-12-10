@@ -23,7 +23,7 @@ export default async function LibraryPage() {
       {documents ? (
         <LibraryClient documents={documents} />
       ) : (
-        <p className="px-12 py-8 text-[13px] text-ink-muted" role="alert">
+        <p className="px-12 py-8 text-[13px] text-foreground-3" role="alert">
           {error}
         </p>
       )}

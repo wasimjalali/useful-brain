@@ -47,7 +47,7 @@ describe("RunsChart", () => {
 describe("CategoryBars", () => {
   it("shows passed/total and a zero-total category as empty", () => {
     render(<CategoryBars categories={[{ id: "a", name: "Factual", passed: 69, total: 70 }, { id: "b", name: "Empty", passed: 0, total: 0 }]} />);
-    expect(screen.getByText("69/70")).toHaveClass("text-ink");
+    expect(screen.getByText("69/70")).toHaveClass("text-foreground");
     expect(screen.getByText("0/0")).toBeInTheDocument();
   });
 });
@@ -70,7 +70,7 @@ describe("FailuresList", () => {
     expect(btn).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Support agent")).toBeInTheDocument();
     expect(screen.queryByText("support_agent")).toBeNull();
-    expect(screen.getByText("Factual", { selector: "span.rounded-md" })).toBeInTheDocument();
+    expect(screen.getByText("Factual", { selector: "span.rounded-sm" })).toBeInTheDocument();
     expect(screen.getByText("Looks for")).toBeInTheDocument();
     expect(screen.getByText("Exact token.")).toBeInTheDocument();
     expect(screen.getByTestId("failure-chevron")).toHaveStyle({ transform: "rotate(90deg)" });

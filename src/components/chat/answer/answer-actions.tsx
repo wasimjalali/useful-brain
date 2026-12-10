@@ -53,7 +53,7 @@ export function AnswerActions({
           </IconButton>
         </>
       ) : null}
-      {meta ? <span className="ml-2 font-mono text-[11px] text-ink-faint-text">{meta}</span> : null}
+      {meta ? <span className="ml-2 font-mono text-[11px] text-muted-foreground">{meta}</span> : null}
     </div>
   );
 }

@@ -29,9 +29,13 @@ function mockMatchMedia(initial: boolean) {
   };
 }
 
+const isDark = () => document.documentElement.classList.contains("dark");
+
 beforeEach(() => {
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  document.documentElement.classList.remove("dark");
+  window.history.replaceState(null, "", "/");
+  mockMatchMedia(false);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -54,14 +58,31 @@ describe("theme storage", () => {
       throw new Error("blocked");
     });
     writeTheme("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(isDark()).toBe(true);
   });
 
-  it("applyTheme sets light and dark, removes the attribute for system", () => {
+  it("applyTheme sets .dark for dark, clears it for light, and follows the OS for system", () => {
+    applyTheme("dark");
+    expect(isDark()).toBe(true);
     applyTheme("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(isDark()).toBe(false);
     applyTheme("system");
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(isDark()).toBe(false);
+    mockMatchMedia(true);
+    applyTheme("system");
+    expect(isDark()).toBe(true);
+  });
+
+  it("applyTheme keeps light-only pages light", () => {
+    window.history.replaceState(null, "", "/open");
+    applyTheme("dark");
+    expect(isDark()).toBe(false);
+    window.history.replaceState(null, "", "/design-check");
+    applyTheme("dark");
+    expect(isDark()).toBe(false);
+    window.history.replaceState(null, "", "/opener");
+    applyTheme("dark");
+    expect(isDark()).toBe(true);
   });
 });
 
@@ -75,14 +96,34 @@ describe("resolveTheme", () => {
 });
 
 describe("pre-paint script", () => {
-  it("sets data-theme for stored light or dark and nothing for system", () => {
+  it("sets .dark for stored dark, and for system only when the OS prefers dark", () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
     new Function(THEME_INIT_SCRIPT)();
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    delete document.documentElement.dataset.theme;
+    expect(isDark()).toBe(true);
+    document.documentElement.classList.remove("dark");
     window.localStorage.setItem(THEME_STORAGE_KEY, "system");
     new Function(THEME_INIT_SCRIPT)();
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(isDark()).toBe(false);
+    mockMatchMedia(true);
+    new Function(THEME_INIT_SCRIPT)();
+    expect(isDark()).toBe(true);
+    document.documentElement.classList.remove("dark");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "light");
+    new Function(THEME_INIT_SCRIPT)();
+    expect(isDark()).toBe(false);
+  });
+
+  it("follows the OS when storage is blocked and keeps light-only pages light", () => {
+    mockMatchMedia(true);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    new Function(THEME_INIT_SCRIPT)();
+    expect(isDark()).toBe(true);
+    document.documentElement.classList.remove("dark");
+    window.history.replaceState(null, "", "/open/anything");
+    new Function(THEME_INIT_SCRIPT)();
+    expect(isDark()).toBe(false);
   });
 });
 
@@ -91,8 +132,10 @@ describe("useTheme", () => {
     const setSystem = mockMatchMedia(false);
     const { result } = renderHook(() => useTheme());
     expect(result.current.resolved).toBe("light");
+    expect(isDark()).toBe(false);
     act(() => setSystem(true));
     expect(result.current.resolved).toBe("dark");
+    expect(isDark()).toBe(true);
   });
 
   it("setChoice persists, applies and overrides the OS", () => {
@@ -102,7 +145,7 @@ describe("useTheme", () => {
     expect(result.current.choice).toBe("light");
     expect(result.current.resolved).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(isDark()).toBe(false);
   });
 
   it("follows storage events from another tab", () => {
@@ -113,7 +156,7 @@ describe("useTheme", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: THEME_STORAGE_KEY }));
     });
     expect(result.current.choice).toBe("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(isDark()).toBe(true);
   });
 });
 

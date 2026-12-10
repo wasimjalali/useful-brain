@@ -31,7 +31,7 @@ export function GroupsTable({ groups }: { groups: GroupRowView[] }) {
             {group.people}
           </div>
           <TableCell>{group.addsDocuments}</TableCell>
-          <div className="truncate font-mono text-xs text-ink-muted" role="cell" title={group.rule}>
+          <div className="truncate font-mono text-xs leading-4 text-foreground-3" role="cell" title={group.rule}>
             {group.rule}
           </div>
         </TableRow>

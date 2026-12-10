@@ -86,7 +86,7 @@ export function Segmented({
             {option.icon}
             {option.label}
             {option.count === undefined ? null : (
-              <span className="text-ink-faint-text">{option.count}</span>
+              <span className="text-muted-foreground">{option.count}</span>
             )}
           </button>
         );
