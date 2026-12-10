@@ -129,7 +129,10 @@ function detailText(step: string, key: string, value: string): string {
 }
 
 /** A step's details: its headline for the line, and chips for everything else. */
-function splitDetail(step: string, detail: string): { headline: ReactNode; chips: ReactNode[] } {
+function splitDetail(
+  step: string,
+  detail: string,
+): { headline: ReactNode; chips: ReactNode[]; icon?: ReactNode } {
   const parsed = parseDetail(detail);
   // Rerank reports its leading scores as score1, score2, ...: the headline lists them in rank order.
   if (step === "rerank") {
@@ -142,16 +145,14 @@ function splitDetail(step: string, detail: string): { headline: ReactNode; chips
   }
   const lead = parsed.find(([k]) => k === HEADLINE[step]);
   let headline: ReactNode = lead ? detailText(step, lead[0], lead[1]) : null;
+  let icon: ReactNode;
   if (step === "result" && lead) {
+    // The outcome's dot stands in for the step icon.
     const o = RESULT[lead[1]] ?? { label: humanize(lead[1]), tone: "faint" as StatusTone };
-    headline = (
-      <span className="inline-flex items-center gap-[7px] text-foreground">
-        <StatusDot tone={o.tone} />
-        {o.label}
-      </span>
-    );
+    headline = <span className="text-foreground">{o.label}</span>;
+    icon = <StatusDot tone={o.tone} />;
   }
-  return { headline, chips: parsed.filter((entry) => entry !== lead).map(([k, v]) => chip(step, k, v)) };
+  return { headline, icon, chips: parsed.filter((entry) => entry !== lead).map(([k, v]) => chip(step, k, v)) };
 }
 
 function chip(step: string, k: string, v: string): ReactNode {
@@ -203,12 +204,12 @@ function nest(steps: TraceStepView[]): Node[] {
 }
 
 function Line({ step, total }: { step: TraceStepView; total?: string }) {
-  const { headline } = splitDetail(step.step, step.detail);
+  const { headline, icon } = splitDetail(step.step, step.detail);
   const time = timing(step, total);
   return (
     <TraceLine className="gap-2 text-[13px] leading-5">
       <TraceIcon className="text-foreground-3 [&_svg]:size-3.5">
-        {STEP_ICON[step.step] ?? <span className="size-1.5 rounded-full bg-faint" />}
+        {icon ?? STEP_ICON[step.step] ?? <span className="size-1.5 rounded-full bg-faint" />}
       </TraceIcon>
       <TraceTitle className="font-medium text-foreground">{STEP_NAME[step.step] ?? humanize(step.step)}</TraceTitle>
       {headline ? <span className="min-w-0 truncate text-foreground-3">{headline}</span> : null}

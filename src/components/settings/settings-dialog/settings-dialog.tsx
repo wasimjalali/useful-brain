@@ -114,13 +114,13 @@ export function SettingsRow({
   );
 }
 
-function ModelValue({ id }: { id: string }) {
+/** A model's display name on the right, and its raw id as the description when the two differ. */
+function ModelRow({ title, id }: { title: string; id: string }) {
   const name = modelDisplayName(id);
   return (
-    <span className="flex min-w-0 max-w-60 flex-col items-end">
-      <span>{name}</span>
-      {name !== id ? <span className="max-w-full truncate font-mono text-[11px] text-muted-foreground">{id}</span> : null}
-    </span>
+    <SettingsRow description={name === id ? undefined : <span className="font-mono text-[11px]">{id}</span>} title={title}>
+      {name}
+    </SettingsRow>
   );
 }
 
@@ -232,18 +232,12 @@ function SettingsBody({
     return (
       <>
         <SettingsGroup label="Models">
-          <SettingsRow description="Writes each answer from the passages it cites." title="Answer">
-            <ModelValue id={config.answerModel} />
-          </SettingsRow>
-          <SettingsRow description="Turns passages and questions into vectors." title="Embeddings">
-            <ModelValue id={config.embeddingModel} />
-          </SettingsRow>
-          <SettingsRow description="Orders the passages search finds." title="Reranker">
-            <ModelValue id={config.rerankerModel} />
-          </SettingsRow>
+          <ModelRow id={config.answerModel} title="Answer" />
+          <ModelRow id={config.embeddingModel} title="Embeddings" />
+          <ModelRow id={config.rerankerModel} title="Reranker" />
         </SettingsGroup>
         <SettingsGroup label="Retrieval">
-          <SettingsRow description="How search finds passages." title="Search">
+          <SettingsRow title="Search">
             {config.retrieval}
           </SettingsRow>
           <SettingsRow description="The most passages the model reads for one answer." title="Passages per answer">
@@ -324,7 +318,7 @@ export function SettingsPanel(props: SettingsProps) {
       keyboardShortcut={null}
       mobileBreakpoint={null}
     >
-      <Sidebar aria-label="Settings sections" className="w-52 shrink-0 bg-sidebar py-3" collapsible="none" role="navigation">
+      <Sidebar aria-label="Settings sections" className="h-auto w-52 shrink-0 self-stretch bg-sidebar py-3" collapsible="none" role="navigation">
         <SidebarContent>
           <SidebarGroup className="px-2.5 py-1">
             <SidebarGroupContent>
@@ -341,7 +335,7 @@ export function SettingsPanel(props: SettingsProps) {
           ) : null}
         </SidebarContent>
       </Sidebar>
-      <div className="flex min-h-72 min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 pl-6 pr-3">
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
