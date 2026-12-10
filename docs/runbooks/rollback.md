@@ -15,7 +15,10 @@ Proof: `src/lib/store/generations.test.ts` and `workers/ingestion/test/generatio
 
 - Convex remains the live UI through shadow and canary.
 - To leave staging-primary, set release mode back to `shadow` or `canary`.
-- Worker rollback: redeploy the previous Brain/Ingestion/Web Worker version. Do not delete staging D1/R2.
+- A code bug: prefer a revert PR, which redeploys through the normal CI path.
+- Worker rollback: CI runs it, never a laptop. From the Actions tab, run **Ops** with job `rollback`, the target (from `main` for staging and the demo, from the fleet branch for the preview), the Worker and a reason; Wasim approves it in the target's Environment. Leave `version` empty to go back to the version live before the current deployment, or pass a version ID (each deploy's `--tag` is its commit). The job rolls back, confirms the version is live and checks `/api/health`. To roll back several Workers, run web, then Ingestion, then Brain. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true` (`docs/ci.md`).
+- Rollback limits ([Cloudflare docs](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)): only the 100 most recent versions, versions older than 30 days may be gone, no Durable Object class change between the two versions (Brain has one), and bound resources aren't changed. D1 migrations never roll back: a rolled-back Worker runs on the newer, additive schema.
+- Do not delete staging D1/R2.
 
 ## Data
 

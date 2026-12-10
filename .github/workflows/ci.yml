@@ -5,8 +5,9 @@
 # No Actions cache anywhere, every action pinned to a commit SHA (checkout v7.0.1, setup-node v7.1.0,
 # upload-artifact v7.0.2, the template's pins) and the Playwright image to its digest, no persisted git credentials.
 # Bump a pin by its SHA, with the tag in the comment.
-# Runs on pull requests into main and fleet/** and on pushes to main. A manual run with `update-baselines` rewrites
-# the e2e baselines on Linux and uploads them as the `e2e-baselines` artifact; nothing is committed from CI.
+# Runs on pull requests into main and fleet/**. Pushes to main run it through deploy.yml (workflow_call), so CI
+# runs once per merge whether or not deploys are on. A manual run with `update-baselines` rewrites the e2e
+# baselines on Linux and uploads them as the `e2e-baselines` artifact; nothing is committed from CI.
 # npm ci sets RCLONE_EXECUTABLE so rclone.js's postinstall doesn't download a binary.
 
 name: CI
@@ -14,8 +15,7 @@ name: CI
 on:
   pull_request:
     branches: [main, 'fleet/**']
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
     inputs:
       update-baselines:
@@ -24,8 +24,10 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # A new push cancels the PR's old run (grouped by PR number, so fork PRs with the same branch name don't collide). Runs on main always finish, so each merge keeps a record.
+  # A new push cancels the PR's old run (grouped by PR number, so fork PRs with the same branch name don't collide).
+  # Runs on main always finish, so each merge keeps a record; each gets its own group, so a staging and a demo deploy
+  # calling CI at once never cancel each other's pending run.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -70,6 +72,9 @@ jobs:
       - name: Feature map check tests
         if: ${{ !cancelled() }}
         run: node --test scripts/check-feature-map-test.mjs
+      - name: Deploy preflight tests
+        if: ${{ !cancelled() }}
+        run: node --test scripts/deploy-preflight-test.mjs
 
   build:
     runs-on: ubuntu-latest
@@ -90,6 +95,9 @@ jobs:
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion" --config workers/ingestion/wrangler.jsonc --env development
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-staging" --config workers/brain/wrangler.jsonc --env staging
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-staging" --config workers/ingestion/wrangler.jsonc --env staging
+      # Preview binds D1 by name with no database_id; a dry run accepts that, a real deploy looks the name up.
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-preview" --config workers/brain/wrangler.jsonc --env preview
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-preview" --config workers/ingestion/wrangler.jsonc --env preview
       - name: Dependency audit
         # Fails on any high or critical advisory in production dependencies, decided from the JSON report (npm
         # audit's exit code is the same for findings and for a registry outage). Only a missing report, when the

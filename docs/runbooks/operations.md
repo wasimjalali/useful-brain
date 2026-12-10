@@ -2,18 +2,21 @@
 
 Local portfolio agent. Synthetic data only. No billing or production cutover.
 
+CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 migrations, then deploys Brain, Ingestion and web from one commit. Nobody runs `wrangler deploy` from a laptop. Where a step below says a change ships, it means merging it and letting that deploy run.
+
 ## Operator identity
 
 - Local: `IDENTITY_MODE=loopback` on `127.0.0.1` with `LOOPBACK_RUNTIME=true`. A signed-in session cookie, if present, wins over the loopback operator.
-- Staging `workers.dev`: `IDENTITY_MODE=session`. Never enable loopback on a public URL.
+- Staging: `IDENTITY_MODE=session` behind Cloudflare Access (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
-- Signup is gated by `SIGNUP_CODE` (Wrangler secret on Brain). Requests must carry the matching `signupCode`; when the secret is unset, signup is closed entirely. The code lives in the password manager, not in the repo.
-- Reserved debug account: `uismoke1@example.com` in staging operations D1. Its password is in Wasim's password manager (entry: "Useful Brain staging debug"). Used for verifying auth changes; never delete this row when cleaning test accounts.
+- Signup is gated by `SIGNUP_CODE` (a Brain secret the deploy sets from the Environment's `SIGNUP_CODE`). Requests must carry the matching `signupCode`; when the secret is unset, signup is closed entirely. The code lives in the password manager, not in the repo.
+- Admin on staging: sign up with the signup code, then grant the role once with `wrangler d1 execute useful-brain-operations-staging --remote --env staging -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`. After that, admins invite everyone else from People.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## Staging surfaces
 
-- Web: the `useful-brain-staging` Worker's `workers.dev` URL. Find it in the Cloudflare dashboard under Workers & Pages, the Worker, Settings, Domains & Routes.
+- Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
+- Cloudflare Access: the self-hosted application `useful-brain-staging` on that host allows only the emails in its policy (one-time PIN login). A second application, `useful-brain-staging-health`, bypasses Access for `/api/health` alone, so the deploy's health check reaches it. Access is the outer gate; the app's own session sign-in still runs behind it.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
 - Corpus D1: `useful-brain-corpus-staging`
@@ -31,16 +34,13 @@ Local portfolio agent. Synthetic data only. No billing or production cutover.
 
 ## Vectorize inventory secrets (Ingestion worker)
 
-Draft reconciliation lists the whole Vectorize index through the REST API when these two secrets are set, so it can find orphan vectors. Without them it stays binding-only (`getByIds` on the ledger) and records `inventory_checked = 0`. Create an API token with the Account > Vectorize > Read permission only. Values live in the password manager, never in the repo.
+Draft reconciliation lists the whole Vectorize index through the REST API when these two secrets are set, so it can find orphan vectors. Without them it stays binding-only (`getByIds` on the ledger) and records `inventory_checked = 0`. Create an API token with the Account > Vectorize > Read permission only. Values live in the password manager and the GitHub Environment, never in the repo.
 
-Staging:
+Staging and the preview: add the token as the `VECTORIZE_API_TOKEN` secret in the target's GitHub Environment, next to its `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads both to Ingestion together, or neither (`docs/ci.md`).
 
-```bash
-npx wrangler secret put VECTORIZE_API_TOKEN -c workers/ingestion/wrangler.jsonc --env staging
-npx wrangler secret put CLOUDFLARE_ACCOUNT_ID -c workers/ingestion/wrangler.jsonc --env staging
-```
+What the config already gives staging: `VECTORIZE_INDEX_NAME` is `useful-brain-staging-bge-m3`, the same index Ingestion's staging block binds, and corpus migration `0006_draft_inventory.sql` is in `migrations/corpus/`, which CI applies before every deploy. So the check is on for staging from the first CI deploy that runs with `VECTORIZE_API_TOKEN` in the `staging` Environment. Until then it records `inventory_checked = 0`. Confirm it once with the verify step below.
 
-Local dev: put `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `workers/ingestion/.dev.vars` (gitignored). The index name is the plain var `VECTORIZE_INDEX_NAME` in `workers/ingestion/wrangler.jsonc`, kept equal to each environment's Vectorize `index_name` by a test. Apply corpus migration `0006_draft_inventory.sql` before deploying.
+Local dev: put `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `workers/ingestion/.dev.vars` (gitignored). The index name is the plain var `VECTORIZE_INDEX_NAME` in `workers/ingestion/wrangler.jsonc`, kept equal to each environment's Vectorize `index_name` by a test. Run `npm run db:local` so the local corpus database has migration 0006.
 
 Behavior to know:
 
@@ -57,12 +57,7 @@ Verify after setting the secrets: upload one file on staging, let the draft fini
 
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.
 
-1. Apply corpus migration `0007_connectors.sql` (additive):
-
-   ```bash
-   CI=true npx wrangler d1 migrations apply useful-brain-corpus-staging --remote --env staging -c workers/brain/wrangler.jsonc
-   ```
-
+1. CI applies corpus migration `0007_connectors.sql` (additive) before the deploy, so there's nothing to run.
 2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the Ingestion secret. It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
 
    ```bash
@@ -78,11 +73,11 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
    ```
 
 3. Put the contents of `connector-public-key.json` (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in that environment's `vars` in `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits. Then delete the file.
-4. Deploy Ingestion, then Brain.
+4. Merge the PR. CI deploys Brain and Ingestion from that commit; the private key is already on Ingestion, so the order doesn't matter.
 
 Behavior to know:
 
-- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first Ingestion deploy after this change. Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (`docs/backlog.md`). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
@@ -93,7 +88,7 @@ Behavior to know:
 
 Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25.
 
-Preconditions: discard any open draft first (reopening a draft from before the switch fails), and deploy Brain and Ingestion together so both name the same index.
+Preconditions: discard any open draft first (reopening a draft from before the switch fails), and change Brain and Ingestion in one PR so the CI deploy gives both the same index.
 
 1. Create the index with the `acl_group` metadata index (name per `workers/brain/wrangler.jsonc`):
 
@@ -102,7 +97,7 @@ Preconditions: discard any open draft first (reopening a draft from before the s
    npx wrangler vectorize create-metadata-index <name> --propertyName=acl_group --type=string
    ```
 
-2. Deploy Brain and Ingestion with the new `index_name` and matching `VECTORIZE_INDEX_NAME`.
+2. Merge a PR that sets the new `index_name` and the matching `VECTORIZE_INDEX_NAME`; CI deploys Brain and Ingestion from it.
 3. Reindex, then promote, as the operator: Brain `/knowledge/reindex` and `/knowledge/promote`. Between the deploy and the promote, retrieval is keyword-only: the old active generation is Qwen-labelled, so the vector channel is skipped and traces show it as degraded.
 4. Delete the old index only after a promoted generation passes the retrieval and ACL checks.
 
@@ -124,7 +119,7 @@ Production has no index yet.
 
 ## Revoking an action connector
 
-The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-northwind`) have a live state row in operations D1 (migration `0016_connector_states.sql`, applied per environment before deploying). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). There's no Settings button. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. Restoring it only affects later approvals.
+The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-northwind`) have a live state row in operations D1 (migration `0016_connector_states.sql`, which CI applies before each deploy). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). There's no Settings button. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. Restoring it only affects later approvals.
 
 ## Release modes (synthetic)
 

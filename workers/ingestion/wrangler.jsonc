@@ -136,7 +136,7 @@
         {
           "binding": "CORPUS_DB",
           "database_name": "useful-brain-corpus-staging",
-          "database_id": "d9c08e55-e2fa-4489-a9ee-50fdf818d62c",
+          "database_id": "f1bcda59-228b-46df-a3af-9b89bb2cb7bb",
           "migrations_dir": "../../migrations/corpus"
         }
       ],
@@ -161,6 +161,57 @@
       "workflows": [
         {
           "name": "useful-brain-ingestion-staging",
+          "binding": "INGESTION_WORKFLOW",
+          "class_name": "IngestionWorkflow"
+        }
+      ]
+    },
+    "preview": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      },
+      "vars": {
+        "RUNTIME_ENV": "staging",
+        "IDENTITY_MODE": "disabled",
+        "RESOURCES_PROVISIONED": "true",
+        "WRANGLER_ACCESS_DEV": "false",
+        "LOOPBACK_RUNTIME": "false",
+        "VECTORIZE_INDEX_NAME": "useful-brain-preview-bge-m3"
+      },
+      "secrets": {
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY"]
+      },
+      "d1_databases": [
+        {
+          "binding": "CORPUS_DB",
+          "database_name": "useful-brain-corpus-preview",
+          "migrations_dir": "../../migrations/corpus"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "SOURCES",
+          "bucket_name": "useful-brain-sources-preview",
+          "jurisdiction": "eu"
+        }
+      ],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
+      "ai": { "binding": "AI" },
+      "queues": {
+        "consumers": [
+          {
+            "queue": "useful-brain-ingest-preview",
+            "max_retries": 5,
+            "dead_letter_queue": "useful-brain-ingest-dlq-preview"
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "useful-brain-ingestion-preview",
           "binding": "INGESTION_WORKFLOW",
           "class_name": "IngestionWorkflow"
         }

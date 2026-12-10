@@ -2,6 +2,8 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
+No Playwright spec yet. The CI stack signs everyone in through the demo, so these flows need session identity on a deployed stack: the write-flow specs on the preview will cover sign-in and invites (#83, PR 6).
+
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in", role "alert"

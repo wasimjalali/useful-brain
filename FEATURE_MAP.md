@@ -2,7 +2,7 @@
 
 Every screen, flow, expected behaviour and the tests that cover it: this index, the open gaps, and one file per area in `docs/features/`. Read the area's file before changing a screen or flow, and update its `Expected:`, `Covered:` or gaps in the same PR for any user-facing change. Name every path in full (no `{a,b}` shorthand).
 
-CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no brace shorthand, no line over 1,000 characters, and every area file is linked here. `Covered:` names Vitest (jsdom) and workerd test files. The visual suite, `e2e/visual.spec.ts`, screenshots every screen in light and dark at 1440px with an axe check on each (decision 0004): it proves the look, not the flows.
+CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no brace shorthand, no line over 1,000 characters, and every area file is linked here. `Covered:` names Vitest (jsdom), workerd and Playwright test files. The visual suite, `e2e/visual.spec.ts`, screenshots every screen in light and dark at 1440px with an axe check on each (decision 0004): it proves the look, not the flows. The flow specs drive the flows on the same model-free demo stack: `e2e/workspace-member-flows.spec.ts` for the member's, `e2e/admin.spec.ts` for the admin's and `e2e/composer.spec.ts` for the composer's sizing. Each area file names its specs in `Covered:`, and the check fails on a spec no area names.
 
 ## Areas
 
@@ -21,6 +21,6 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 
 ## Gaps
 
-- No E2E flows: the visual suite only drives what its screens need, so no member or admin flow is proven end to end in a browser against the real Workers (#83).
-- No PR previews: live QA runs on staging or the demo only after a deploy (`VERIFY.md` §5).
+- No write flows in a browser yet: sign-in, upload and promote, approving an action and invites run on the preview after each fleet deploy (#83, PR 6, not built). The demo stack refuses those writes, so `e2e/admin.spec.ts` proves only the refusal.
+- The preview isn't live yet: fleet deploys wait on `DEPLOY_ENABLED` and Wasim's live steps (`docs/ci.md`), so live QA has no deployed fleet to run on until then (`VERIFY.md` §5).
 - Settings shows a disabled Connect button for connectable connectors that nothing wires up yet (`docs/backlog.md`).

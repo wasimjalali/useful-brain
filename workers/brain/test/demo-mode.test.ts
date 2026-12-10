@@ -74,8 +74,12 @@ beforeAll(async () => {
 });
 
 describe("demo sign-in", () => {
-  it("is refused outside the demo", async () => {
-    const sessionEnv = { ...demoEnv, DEMO_MODE: "false" } as typeof env;
+  // Staging and preview leave DEMO_MODE unset (src/lib/cf/wrangler-config.test.ts holds that).
+  it.each([
+    ["DEMO_MODE=false", "false"],
+    ["DEMO_MODE unset, as on staging and preview", undefined],
+  ])("is refused outside the demo (%s)", async (_label, demoMode) => {
+    const sessionEnv = { ...demoEnv, RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true", DEMO_MODE: demoMode } as typeof env;
     const response = await call("/auth/demo", undefined, { method: "POST", json: {}, workerEnv: sessionEnv });
     expect(response.status).toBe(403);
   });

@@ -45,6 +45,26 @@ function expectInternalWorker(target: Record<string, unknown>): void {
   expect(target.routes).toBeUndefined();
 }
 
+/** Every named Cloudflare resource a Wrangler target binds, prefixed with its kind. */
+function resourceNames(target: Record<string, unknown>): string[] {
+  const queues = (target.queues ?? {}) as {
+    producers?: Array<{ queue: string }>;
+    consumers?: Array<{ queue: string; dead_letter_queue?: string }>;
+  };
+  return [
+    ...((target.d1_databases ?? []) as Array<{ database_name: string }>).map((db) => `d1:${db.database_name}`),
+    ...((target.r2_buckets ?? []) as Array<{ bucket_name: string }>).map((bucket) => `r2:${bucket.bucket_name}`),
+    ...((target.vectorize ?? []) as Array<{ index_name: string }>).map((index) => `vectorize:${index.index_name}`),
+    ...(queues.producers ?? []).map((producer) => `queue:${producer.queue}`),
+    ...(queues.consumers ?? []).flatMap((consumer) => [
+      `queue:${consumer.queue}`,
+      ...(consumer.dead_letter_queue ? [`queue:${consumer.dead_letter_queue}`] : []),
+    ]),
+    ...((target.workflows ?? []) as Array<{ name: string }>).map((workflow) => `workflow:${workflow.name}`),
+    ...((target.services ?? []) as Array<{ service: string }>).map((service) => `service:${service.service}`),
+  ];
+}
+
 describe("protected Worker configuration", () => {
   it("keeps Brain off workers.dev in every environment, including loopback", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
@@ -54,7 +74,7 @@ describe("protected Worker configuration", () => {
     );
     expectInternalWorker(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
-    for (const name of ["development", "staging", "production"]) {
+    for (const name of ["development", "staging", "preview", "production"]) {
       const env = environments[name];
       expectInternalWorker(env);
       const vars = env.vars as Record<string, string>;
@@ -77,6 +97,15 @@ describe("protected Worker configuration", () => {
         for (const db of databases) {
           expect(db.database_id).not.toMatch(/^00000000-/);
         }
+      }
+      if (name === "preview") {
+        expect(vars.IDENTITY_MODE).toBe("session");
+        expect(vars.RESOURCES_PROVISIONED).toBe("true");
+        const databases = env.d1_databases as Array<{ database_name: string }>;
+        expect(databases.map((db) => db.database_name).sort()).toEqual([
+          "useful-brain-corpus-preview",
+          "useful-brain-operations-preview",
+        ]);
       }
       if (name === "production") {
         expect(vars.IDENTITY_MODE).toBe("session");
@@ -108,12 +137,12 @@ describe("protected Worker configuration", () => {
     };
     inspect(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
-    for (const name of ["development", "staging", "production"]) {
+    for (const name of ["development", "staging", "preview", "production"]) {
       inspect(environments[name]);
     }
   });
 
-  it("schedules bounded approval-resume reconciliation on loopback and staging only", () => {
+  it("schedules bounded approval-resume reconciliation on loopback, staging and preview only", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
     const source = readFileSync(path.join(process.cwd(), "workers/brain/src/index.ts"), "utf8");
     expect(source).toMatch(/async scheduled\(/);
@@ -126,26 +155,38 @@ describe("protected Worker configuration", () => {
     const environments = config.env as Record<string, Record<string, unknown>>;
     inspect(environments.development, ["*/5 * * * *"]);
     inspect(environments.staging, ["*/5 * * * *"]);
+    inspect(environments.preview, ["*/5 * * * *"]);
     inspect(environments.demo, ["17 * * * *"]);
     inspect(environments.production, []);
   });
 
-  it("exposes only staging Web on workers.dev and keeps loopback off that URL", () => {
+  it("serves staging Web only on its Access-gated host, preview Web on workers.dev, and keeps loopback off both", () => {
     const config = readJsonc("wrangler.jsonc");
     expectInternalWorker(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
     expectInternalWorker(environments.development);
     expectInternalWorker(environments.production);
     expect(environments.demo.workers_dev).toBe(false);
-    expect(environments.staging.workers_dev).toBe(true);
-    expect(environments.staging.preview_urls).toBe(false);
-    expect(environments.staging.route).toBeUndefined();
-    expect(environments.staging.routes).toBeUndefined();
-    const stagingVars = environments.staging.vars as Record<string, string>;
-    expect(stagingVars.IDENTITY_MODE).toBe("session");
-    expect(stagingVars.LOOPBACK_RUNTIME).toBe("false");
-    expect(stagingVars.WRANGLER_ACCESS_DEV).toBe("false");
-    expect(stagingVars.RESOURCES_PROVISIONED).toBe("true");
+    // Staging sits behind Cloudflare Access on its custom domain; a workers.dev URL would bypass Access.
+    expect(environments.staging.workers_dev).toBe(false);
+    expect(environments.staging.routes).toEqual([{ pattern: "brain-app.usefulbuild.com", custom_domain: true }]);
+    // The preview runs real models behind session sign-in; it gets no public URL either.
+    expect(environments.preview.workers_dev).toBe(false);
+    expect(environments.preview.routes).toBeUndefined();
+    for (const name of ["staging", "preview"]) {
+      const target = environments[name];
+      expect(target.preview_urls, name).toBe(false);
+      expect(target.route, name).toBeUndefined();
+      const vars = target.vars as Record<string, string>;
+      expect(vars.IDENTITY_MODE, name).toBe("session");
+      expect(vars.LOOPBACK_RUNTIME, name).toBe("false");
+      expect(vars.WRANGLER_ACCESS_DEV, name).toBe("false");
+      expect(vars.RESOURCES_PROVISIONED, name).toBe("true");
+      expect(target.services, name).toEqual([
+        { binding: "WORKER_SELF_REFERENCE", service: `useful-brain-${name}` },
+        { binding: "BRAIN", service: `useful-brain-brain-${name}` },
+      ]);
+    }
     expect((environments.production.vars as Record<string, string>).IDENTITY_MODE).toBe("session");
   });
 
@@ -184,6 +225,10 @@ describe("protected Worker configuration", () => {
     expect(environments.staging.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-staging-bge-m3" },
     ]);
+    expect(environments.preview.ai).toEqual({ binding: "AI" });
+    expect(environments.preview.vectorize).toEqual([
+      { binding: "VECTORIZE", index_name: "useful-brain-preview-bge-m3" },
+    ]);
     expect(environments.production.ai).toEqual({ binding: "AI" });
     expect(environments.production.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-production" },
@@ -205,7 +250,7 @@ describe("protected Worker configuration", () => {
     );
     expectInternalWorker(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
-    for (const name of ["development", "staging", "production"]) {
+    for (const name of ["development", "staging", "preview", "production"]) {
       const env = environments[name];
       expect(env.workers_dev).toBe(false);
       expect(env.preview_urls).toBe(false);
@@ -219,6 +264,11 @@ describe("protected Worker configuration", () => {
         expect(vars.RESOURCES_PROVISIONED).toBe("true");
         const databases = env.d1_databases as Array<{ database_id: string }>;
         expect(databases[0]?.database_id).not.toMatch(/^00000000-/);
+      }
+      if (name === "preview") {
+        expect(vars.IDENTITY_MODE).toBe("disabled");
+        expect(vars.LOOPBACK_RUNTIME).toBe("false");
+        expect(vars.RESOURCES_PROVISIONED).toBe("true");
       }
       if (name === "production") {
         expect(vars.IDENTITY_MODE).toBe("access");
@@ -234,7 +284,13 @@ describe("protected Worker configuration", () => {
       ["top level", config],
       ...Object.entries(environments),
     ];
-    expect(targets.map(([name]) => name)).toEqual(["top level", "development", "staging", "production"]);
+    expect(targets.map(([name]) => name)).toEqual([
+      "top level",
+      "development",
+      "staging",
+      "preview",
+      "production",
+    ]);
     for (const [name, target] of targets) {
       const bindings = target.vectorize as Array<{ binding: string; index_name: string }>;
       expect(bindings, name).toHaveLength(1);
@@ -248,7 +304,7 @@ describe("protected Worker configuration", () => {
 
   it("makes every Ingestion block require the connector private key, plus Access where it's used", () => {
     const blocks = configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"));
-    expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "production"]);
+    expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "preview", "production"]);
     for (const [name, block] of blocks) {
       const vars = block.vars as Record<string, string>;
       const required = (block.secrets as { required?: string[] } | undefined)?.required;
@@ -342,6 +398,76 @@ describe("protected Worker configuration", () => {
     expect(web.ratelimits).toEqual([
       { name: "DEMO_SIGN_IN_LIMIT", namespace_id: "4101", simple: { limit: 10, period: 60 } },
     ]);
+  });
+
+  it("gives preview its own resources in every Worker, shared with no other environment", () => {
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      const config = readJsonc(file);
+      const environments = config.env as Record<string, Record<string, unknown>>;
+      const preview = resourceNames(environments.preview);
+      expect(preview.length, file).toBeGreaterThan(0);
+      for (const name of preview) {
+        expect(name, file).toMatch(/-preview(-bge-m3)?$/);
+      }
+      const others: Array<[string, Record<string, unknown>]> = [
+        ["top level", config],
+        ...Object.entries(environments).filter(([name]) => name !== "preview"),
+      ];
+      for (const [name, target] of others) {
+        const shared = resourceNames(target).filter((resource) => preview.includes(resource));
+        expect(shared, `${file} preview and ${name}`).toEqual([]);
+      }
+    }
+  });
+
+  it("wires Brain and Ingestion to the same store and queue in staging and preview", () => {
+    const brainEnvs = readJsonc("workers/brain/wrangler.jsonc").env as Record<string, Record<string, unknown>>;
+    const ingestionEnvs = readJsonc("workers/ingestion/wrangler.jsonc").env as Record<
+      string,
+      Record<string, unknown>
+    >;
+    for (const name of ["staging", "preview"]) {
+      const brain = resourceNames(brainEnvs[name]);
+      const ingestion = ingestionEnvs[name];
+      const corpus = (ingestion.d1_databases as Array<{ database_name: string }>)[0].database_name;
+      expect(brain, name).toContain(`d1:${corpus}`);
+      expect(brain, name).toContain(`r2:${(ingestion.r2_buckets as Array<{ bucket_name: string }>)[0].bucket_name}`);
+      expect(brain, name).toContain(`vectorize:${(ingestion.vectorize as Array<{ index_name: string }>)[0].index_name}`);
+      const ingestQueue = (brainEnvs[name].queues as { producers: Array<{ binding: string; queue: string }> }).producers.find(
+        (producer) => producer.binding === "INGEST_QUEUE",
+      )?.queue;
+      const consumed = (ingestion.queues as { consumers: Array<{ queue: string }> }).consumers.map((consumer) => consumer.queue);
+      expect(consumed, name).toContain(ingestQueue);
+    }
+  });
+
+  it("never deploys a placeholder D1 id where resources are provisioned, and commits no preview id", () => {
+    for (const file of ["workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      const config = readJsonc(file);
+      const targets: Array<[string, Record<string, unknown>]> = [
+        ["top level", config],
+        ...Object.entries(config.env as Record<string, Record<string, unknown>>),
+      ];
+      for (const [name, target] of targets) {
+        const databases = (target.d1_databases ?? []) as Array<{ database_name?: string; database_id?: string }>;
+        const label = `${file} ${name}`;
+        // Without an id, Wrangler binds the database with this name at deploy (automatic provisioning).
+        for (const db of databases) {
+          expect(db.database_name, label).toMatch(/^useful-brain-/);
+        }
+        if ((target.vars as Record<string, string>).RESOURCES_PROVISIONED === "true") {
+          for (const db of databases) {
+            expect(db.database_id ?? "", label).not.toMatch(/^00000000-/);
+          }
+        }
+        if (name === "preview") {
+          expect(databases.length, label).toBeGreaterThan(0);
+          for (const db of databases) {
+            expect(db, label).not.toHaveProperty("database_id");
+          }
+        }
+      }
+    }
   });
 
   it("keeps no marketing landing page in this repo", () => {
