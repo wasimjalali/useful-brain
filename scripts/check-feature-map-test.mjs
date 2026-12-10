@@ -134,13 +134,13 @@ test('a spec folder that exists but holds no specs fails', () => {
 })
 
 test('--no-e2e passes with no spec folder, says so, and still checks Covered paths and links', () => {
-  const noSpecs = { ...GOOD, 'e2e/home.spec.ts': undefined, 'docs/features/home.md': AREA('src/home.test.ts,\n            macos/Tests/AppTests.swift'), 'macos/Tests/AppTests.swift': '' }
+  const noSpecs = { ...GOOD, 'e2e/home.spec.ts': undefined, 'docs/features/home.md': AREA('src/home.test.ts,\n            workers/brain/test/app.test.ts'), 'workers/brain/test/app.test.ts': '' }
   const ok = run(repo(noSpecs), ['--no-e2e'])
   assert.equal(ok.code, 0)
   assert.match(ok.out, /no E2E specs checked \(--no-e2e\)/)
   assert.match(run(repo(noSpecs)).out, /no spec folder e2e/)
-  const broken = run(repo({ ...noSpecs, 'macos/Tests/AppTests.swift': undefined, 'docs/features/orphan.md': '# Orphan\n' }), ['--no-e2e'])
+  const broken = run(repo({ ...noSpecs, 'workers/brain/test/app.test.ts': undefined, 'docs/features/orphan.md': '# Orphan\n' }), ['--no-e2e'])
   assert.equal(broken.code, 1)
-  assert.match(broken.out, /Covered names macos\/Tests\/AppTests\.swift, which doesn't exist/)
+  assert.match(broken.out, /Covered names workers\/brain\/test\/app\.test\.ts, which doesn't exist/)
   assert.match(broken.out, /orphan\.md: not linked/)
 })
