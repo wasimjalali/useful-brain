@@ -135,6 +135,7 @@ describe("ChatComposer paste and length", () => {
   it("caps the field at 2,000 characters and says when a paste was cut", () => {
     render(<Composer initial="Start " />);
     expect(field()).toHaveAttribute("maxLength", "2000");
+    (field() as HTMLTextAreaElement).setSelectionRange(6, 6);
     paste("x".repeat(2500));
     expect(field()).toHaveValue(`Start ${"x".repeat(1994)}`);
     expect(screen.getByRole("status")).toHaveTextContent("Your paste was cut to fit 2,000 characters.");
