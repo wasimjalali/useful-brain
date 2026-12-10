@@ -18,7 +18,8 @@
     "RESOURCES_PROVISIONED": "false",
     "WRANGLER_ACCESS_DEV": "false",
     "LOOPBACK_RUNTIME": "true",
-    "LOOPBACK_SUBJECT": "dev@localhost"
+    "LOOPBACK_SUBJECT": "dev@localhost",
+    "CONNECTOR_TOKEN_PUBLIC_KEY": ""
   },
   "d1_databases": [
     {
@@ -113,7 +114,8 @@
         "RESOURCES_PROVISIONED": "false",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "true",
-        "LOOPBACK_SUBJECT": "dev@localhost"
+        "LOOPBACK_SUBJECT": "dev@localhost",
+        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
       },
       "d1_databases": [
         {
@@ -195,7 +197,8 @@
         "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "LOOPBACK_SUBJECT": ""
+        "LOOPBACK_SUBJECT": "",
+        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
       },
       "d1_databases": [
         {
@@ -346,6 +349,7 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "LOOPBACK_SUBJECT": "",
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "",
         "DEMO_MODE": "true"
       },
       "d1_databases": [
@@ -383,7 +387,8 @@
         "RESOURCES_PROVISIONED": "false",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "LOOPBACK_SUBJECT": ""
+        "LOOPBACK_SUBJECT": "",
+        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
       },
       "d1_databases": [
         {
