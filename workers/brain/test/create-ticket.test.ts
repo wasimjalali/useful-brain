@@ -47,6 +47,7 @@ describe("create_ticket policy", () => {
       name: "create_ticket",
       risk: "external_write",
       executionMode: "sequential",
+      connector: "support-desk",
     });
     expect(nonReadToolPolicies().every((policy) => policy.executionMode === "sequential")).toBe(true);
   });

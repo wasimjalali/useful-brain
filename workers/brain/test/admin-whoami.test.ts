@@ -67,6 +67,14 @@ describe("admin gate", () => {
     });
   }
 
+  for (const path of ["/admin/connectors/state"]) {
+    it(`POST ${path}: no cookie is 401, a member is 403`, async () => {
+      expect((await call(path, undefined, sessionEnv, "POST")).status).toBe(401);
+      expect((await call(path, cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
+      expect((await call(path, cookies["member-priya"], sessionEnv, "POST")).status).toBe(403);
+    });
+  }
+
   it("admin passes the gate: /config is 200, an unrouted /admin path reaches the router 404", async () => {
     expect((await call("/config", cookies["member-jordan"])).status).toBe(200);
     expect((await call("/admin/anything", cookies["member-jordan"])).status).toBe(404);

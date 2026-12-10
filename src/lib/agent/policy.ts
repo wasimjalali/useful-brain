@@ -1,10 +1,17 @@
 type RiskClass = "read" | "reversible_write" | "external_write" | "high_risk";
 
+/** A non-read tool whose effect stays inside Useful Brain and needs no connector state. */
+export const INTERNAL_CONNECTOR = "internal";
+
 export type ToolPolicy = {
   name: string;
-  risk: RiskClass;
   executionMode: "sequential" | "parallel";
-};
+} & (
+  | { risk: "read"; connector?: undefined }
+  // Every non-read tool names the connector it writes through (a
+  // `connector_states` row in operations D1), or INTERNAL_CONNECTOR.
+  | { risk: Exclude<RiskClass, "read">; connector: string }
+);
 
 export type PolicyPrincipal = {
   id: string;
@@ -35,13 +42,30 @@ const REGISTRY: Record<string, ToolPolicy> = {
   search_knowledge: { name: "search_knowledge", risk: "read", executionMode: "parallel" },
   fetch_allowlisted_http: { name: "fetch_allowlisted_http", risk: "read", executionMode: "parallel" },
   mcp_lookup: { name: "mcp_lookup", risk: "read", executionMode: "parallel" },
-  mcp_create_ticket: { name: "mcp_create_ticket", risk: "external_write", executionMode: "sequential" },
-  create_ticket: { name: "create_ticket", risk: "external_write", executionMode: "sequential" },
-  action_sink_write: { name: "action_sink_write", risk: "external_write", executionMode: "sequential" },
+  mcp_create_ticket: {
+    name: "mcp_create_ticket",
+    risk: "external_write",
+    executionMode: "sequential",
+    connector: "mcp-northwind",
+  },
+  create_ticket: { name: "create_ticket", risk: "external_write", executionMode: "sequential", connector: "support-desk" },
+  action_sink_write: {
+    name: "action_sink_write",
+    risk: "external_write",
+    executionMode: "sequential",
+    connector: "action-sink",
+  },
   plugin_echo: { name: "plugin_echo", risk: "read", executionMode: "parallel" },
-  create_draft: { name: "create_draft", risk: "reversible_write", executionMode: "sequential" },
-  send_email: { name: "send_email", risk: "external_write", executionMode: "sequential" },
-  delete_records: { name: "delete_records", risk: "high_risk", executionMode: "sequential" },
+  create_draft: {
+    name: "create_draft",
+    risk: "reversible_write",
+    executionMode: "sequential",
+    connector: INTERNAL_CONNECTOR,
+  },
+  // Neither tool has a durable resume dispatcher or a seeded state row, so a
+  // resume of either would fail closed.
+  send_email: { name: "send_email", risk: "external_write", executionMode: "sequential", connector: "email" },
+  delete_records: { name: "delete_records", risk: "high_risk", executionMode: "sequential", connector: "records" },
 };
 
 export function toolPolicy(name: string): ToolPolicy {
@@ -50,6 +74,18 @@ export function toolPolicy(name: string): ToolPolicy {
     throw new PolicyError(`unknown tool ${name}`);
   }
   return policy;
+}
+
+/**
+ * The connector whose live state gates this tool's approval and resume, or
+ * null when the tool is a read or internal and nothing needs checking.
+ */
+export function gatedConnector(name: string): string | null {
+  const policy = toolPolicy(name);
+  if (policy.risk === "read" || policy.connector === INTERNAL_CONNECTOR) {
+    return null;
+  }
+  return policy.connector;
 }
 
 export function nonReadToolPolicies(): ToolPolicy[] {

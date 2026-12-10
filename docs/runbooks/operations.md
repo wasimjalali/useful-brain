@@ -122,6 +122,10 @@ Production has no index yet.
 - Revoked connector: deny.
 - Invalid citation: refuse grounded answer.
 
+## Revoking an action connector
+
+The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-northwind`) have a live state row in operations D1 (migration `0016_connector_states.sql`, applied per environment before deploying). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). There's no Settings button. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. Restoring it only affects later approvals.
+
 ## Release modes (synthetic)
 
 - `shadow`: Convex remains the live UI. Cloudflare scores in the background.
