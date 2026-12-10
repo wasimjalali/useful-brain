@@ -1,16 +1,40 @@
 # How CI runs
 
-CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`, and `ci.yml` also runs on pushes to `main`. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the branch's older run; runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`; on a push to `main`, `deploy.yml` calls `ci.yml`, so CI runs once per merge whether deploys are on or not. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the branch's older run; runs on `main` always finish.
 
 ## `ci.yml`
 
 | Job | Runs |
 |---|---|
-| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs` |
+| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md --no-e2e`; `node --test scripts/check-feature-map-test.mjs`; `node --test scripts/deploy-preflight-test.mjs` |
 | `build` | `npm run build`, `wrangler deploy --dry-run` for Brain and Ingestion in `development`, `staging` and `preview`, then `npm audit --omit=dev --audit-level=high` (retried 3 times; only a registry outage degrades to a warning) |
 | `ci` | the roll-up: green only when `check` and `build` both passed. A failed, skipped or cancelled job makes it red |
 
 `npm run lint` will include the ui-base token check (`lint:tokens`) once that lands. There's no E2E job yet: when Playwright lands (theme issue #82), add an `e2e` job to `ci`'s `needs` and drop `--no-e2e` from the feature map check.
+
+## `deploy.yml`
+
+Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2026-12-10-e2e-and-ship.md` §2.
+
+| Trigger | Target | GitHub Environment |
+|---|---|---|
+| Push to `fleet/**` | `preview` | `preview` (deployment branches `fleet/*`) |
+| Push to `main` | `staging` | `staging` (deployment branches `main`) |
+| Manual run from `main` | `demo` | `demo` (deployment branches `main`, required reviewer) |
+
+**Off until the repository variable `DEPLOY_ENABLED` is `true`.** Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
+
+1. `gate` runs first and names no Environment. It maps the event to a target and sets its `target` output only when `DEPLOY_ENABLED` is `true`; otherwise it leaves a notice and succeeds.
+2. `ci` calls `ci.yml` when deploys are on, and on every push to `main` either way.
+3. `deploy` is the only job that names an Environment, and that name is `needs.gate.outputs.target`. It runs only when the target is set and CI passed. While the gate is off it's skipped and has no Environment name to resolve, so no Environment is created and no secret is read.
+
+`deploy` steps, each failing the job on error: check the Environment has `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the `APP_URL` variable; `npm ci`; build once (`opennextjs-cloudflare build`); preflight (`scripts/deploy-preflight.mjs`: every D1, R2, queue and Vectorize resource in the target's configs exists, Vectorize has its `acl_group` index, and no database records a migration this commit lacks); forward-only (no file under `migrations/` that existed at the Environment's last successful deploy was changed, renamed or deleted); D1 migrations, corpus then operations; deploy Brain, then Ingestion (not on the demo), then web, each with `--tag <short sha>` and the run URL as `--message`; `GET $APP_URL/api/health` answers 200 within about a minute.
+
+Worker secrets come only from Environment secrets, through `wrangler deploy --secrets-file` (written to `$RUNNER_TEMP`, removed after). It's additive: a secret the Environment doesn't hold stays as it is on the Worker. Brain gets `SIGNUP_CODE`; Ingestion gets `VECTORIZE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` when the token is set. Cloudflare credentials are set per step, never for `npm ci`.
+
+**Concurrency:** one group per target (`deploy-preview`, `deploy-staging`, `deploy-demo`), with `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
+
+**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above, the demo reviewer and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the web Worker's URL: `useful-brain-preview` on the account's `workers.dev` subdomain for the preview); then set `DEPLOY_ENABLED` to `true` and re-run the latest fleet push's Deploy run.
 
 ## `pr-gates.yml`
 
