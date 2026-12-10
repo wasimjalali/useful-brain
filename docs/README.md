@@ -4,7 +4,7 @@ Where the current truth lives. Start with the root guides; come here for everyth
 
 - Root guides: [AGENTS.md](../AGENTS.md), [REVIEW.md](../REVIEW.md), [VERIFY.md](../VERIFY.md), [DESIGN.md](../DESIGN.md), [FEATURE_MAP.md](../FEATURE_MAP.md) (areas in [features/](features/)) and [backlog.md](backlog.md). The roadmap is the pinned Roadmap issue on GitHub, which orders the `theme` issues.
 - How it's built: [architecture.md](architecture.md) (summary and approved packages) and the full [master plan](useful-brain-master-plan.md). Model choices: [model-selection-report.md](model-selection-report.md). CI: [ci.md](ci.md).
-- How it's run: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md) and [runbooks/demo.md](runbooks/demo.md).
+- How it's run: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md), [runbooks/demo.md](runbooks/demo.md) and [runbooks/preview.md](runbooks/preview.md).
 - Evals: [../evals/README.md](../evals/README.md) (write-ups and frozen results).
 - [decisions/](decisions/README.md): one record per decision.
 - Plans: active in [plans/](plans/README.md), finished in [history/](history/README.md) (read those for why, not for what's current).
