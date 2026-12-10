@@ -3,6 +3,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { LayersIcon, PanelRightIcon } from "@/components/icons";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from "@/components/ui/message-scroller";
 import { Button, IconButton } from "@/ui/button";
 import type { ChatProgressView, SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
@@ -53,16 +62,13 @@ export function ChatWorkspace({
   stopping = false,
 }: ChatWorkspaceProps) {
   const [question, setQuestion] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  // Bumped on each send: the thread then scrolls to its newest turn, even for a reader who had scrolled up.
+  const [sends, setSends] = useState(0);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Bumped to put focus in the field after a render: the first question moves the composer from the empty state to
   // the dock, which mounts a new field, and a picked suggestion should be ready to send with Enter.
   const [focusRequest, setFocusRequest] = useState(0);
   const hasConversation = hasTurns || pendingQuestion !== null;
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
-  }, [hasTurns, pendingQuestion, progress]);
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -80,6 +86,7 @@ export function ChatWorkspace({
     }
     onSubmit(next);
     setQuestion("");
+    setSends((n) => n + 1);
     setFocusRequest((n) => n + 1);
   }
 
@@ -132,7 +139,7 @@ export function ChatWorkspace({
         <SetupNotice onOpenKnowledge={onOpenKnowledge} />
       ) : !hasConversation ? (
         <ScrollPane className="flex-1">
-          <div className="mx-auto w-full max-w-[768px] px-4 min-[768px]:px-6">
+          <div className="mx-auto w-full max-w-[768px] px-6">
             <EmptyState
               composer={composer}
               onPick={pick}
@@ -141,34 +148,49 @@ export function ChatWorkspace({
           </div>
         </ScrollPane>
       ) : (
-        <>
-          <ScrollPane className="flex-1">
-            <div className="mx-auto flex w-full max-w-[768px] flex-col gap-8 px-4 pb-6 pt-4 min-[768px]:px-6">
-              {children}
-              {pendingQuestion ? (
-                <div className="flex flex-col gap-4">
-                  <UserBubble>{pendingQuestion}</UserBubble>
-                  {progress ? <StatusLine progress={progress} /> : null}
-                  {stopError ? (
-                    <p className="m-0 text-xs leading-4 text-destructive" role="alert">
-                      {stopError}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              {suggestionsAfterAnswers && !pendingQuestion && suggestions.length > 0 ? (
-                <SuggestionList onPick={pick} suggestions={suggestions} />
-              ) : null}
-              <div aria-hidden="true" ref={bottomRef} />
-            </div>
-          </ScrollPane>
-          <div className="mx-auto w-full max-w-[768px] shrink-0 px-4 pb-6 min-[768px]:px-6">
-            {composer}
-          </div>
-        </>
+        <MessageScrollerProvider autoScroll>
+          <MessageScroller className="app-thread flex-1">
+            <MessageScrollerViewport>
+              <MessageScrollerContent className="mx-auto w-full max-w-[768px] gap-8 px-6 pt-4 pb-14">
+                {children}
+                {pendingQuestion ? (
+                  <MessageScrollerItem className="flex flex-col gap-4">
+                    <UserBubble>{pendingQuestion}</UserBubble>
+                    {progress ? <StatusLine progress={progress} /> : null}
+                    {stopError ? (
+                      <p className="m-0 text-xs leading-4 text-destructive" role="alert">
+                        {stopError}
+                      </p>
+                    ) : null}
+                  </MessageScrollerItem>
+                ) : null}
+                {suggestionsAfterAnswers && !pendingQuestion && suggestions.length > 0 ? (
+                  <MessageScrollerItem>
+                    <SuggestionList onPick={pick} suggestions={suggestions} />
+                  </MessageScrollerItem>
+                ) : null}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+            <ScrollOnSend sends={sends} />
+          </MessageScroller>
+          <div className="mx-auto w-full max-w-[768px] shrink-0 px-6 pb-6">{composer}</div>
+        </MessageScrollerProvider>
       )}
     </div>
   );
+}
+
+/** Brings the thread to its newest turn after a send. Otherwise it follows new content only while at the bottom. */
+function ScrollOnSend({ sends }: { sends: number }) {
+  const { scrollToEnd } = useMessageScroller();
+  const handled = useRef(sends);
+  useEffect(() => {
+    if (sends === handled.current) return;
+    handled.current = sends;
+    scrollToEnd();
+  }, [sends, scrollToEnd]);
+  return null;
 }
 
 function SetupNotice({ onOpenKnowledge }: { onOpenKnowledge: () => void }) {

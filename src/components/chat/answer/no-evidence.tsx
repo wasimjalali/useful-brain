@@ -1,4 +1,5 @@
 import { CheckIcon, FilePlusIcon } from "@/components/icons";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/ui/button";
 
 import { formatSeconds, plural } from "./format";
@@ -15,8 +16,9 @@ export function NoEvidence({
   /** Omitted for an answer Brain did not store: there is nothing to request against. */
   onRequest?: () => void;
 }) {
+  // An Alert for the structure, styled as the answer's own text: it isn't announced as an alert.
   return (
-    <div className="flex flex-col gap-3">
+    <Alert className="flex flex-col gap-3 rounded-none border-0 bg-transparent p-0" role={undefined}>
       <p className="m-0 text-[15px] leading-6 text-foreground">
         I couldn&apos;t find this in the documents you can read, so I won&apos;t guess.
       </p>
@@ -39,6 +41,6 @@ export function NoEvidence({
       {requested ? (
         <p className="m-0 text-xs leading-4 text-muted-foreground">Admins see it under Unanswered questions.</p>
       ) : null}
-    </div>
+    </Alert>
   );
 }

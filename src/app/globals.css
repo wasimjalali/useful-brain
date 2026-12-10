@@ -506,23 +506,6 @@
   }
 }
 
-.source-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--border);
-  border-radius: --theme(--radius-lg);
-  background: var(--card);
-  color: var(--foreground-3);
-  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out),
-    color 150ms var(--ease-out);
-}
-.source-trigger:hover {
-  border-color: var(--primary);
-  background: var(--accent);
-  color: var(--foreground);
-}
-
 /* Dense operational tables keep the scanning surface quiet while preserving
    a clear hover target for detail inspection. Mobile uses stacked rows. */
 .operational-table tbody tr {
@@ -530,55 +513,6 @@
 }
 .operational-table tbody tr:hover {
   background-color: var(--fill);
-}
-
-.answer-hover-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .answer-hover-actions {
-    opacity: 0;
-    transition: opacity 150ms var(--ease-out);
-  }
-  .group:hover .answer-hover-actions,
-  .group:focus-within .answer-hover-actions {
-    opacity: 1;
-  }
-}
-
-.answer-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: --theme(--radius-lg);
-  color: var(--foreground-3);
-  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
-}
-.answer-action:hover,
-.answer-action[data-active="true"] {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.suggestion-button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: --theme(--radius-xl);
-  background: var(--card);
-  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out),
-    box-shadow 150ms var(--ease-out);
-}
-.suggestion-button:hover {
-  border-color: var(--border-strong);
-  background: var(--fill);
-  box-shadow: var(--app-shadow-stage);
 }
 
 .first-run-panel {
@@ -706,16 +640,6 @@
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-
-.msg-in {
-  animation: msg-in 260ms var(--ease-out) both;
-}
-@keyframes msg-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
   }
 }
 
@@ -859,6 +783,21 @@
   background: var(--app-scroll-knob-active);
 }
 
+/* The chat thread on the base MessageScroller (src/components/chat/chat-workspace.tsx). It scrolls natively, so its
+   bar takes the knob's colors, and no gutter is kept for it: the column stays centered as before. No edge fade: the
+   thread's edges stay as they were. Turns always paint in full: skipping off-screen ones (content-visibility) also
+   clips a turn's focus rings and card shadows at its edges. */
+.app-thread > [data-slot="message-scroller-viewport"] {
+  scrollbar-gutter: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-scroll-knob) transparent;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.app-thread [data-slot="message-scroller-item"] {
+  content-visibility: visible;
+}
+
 /* Legacy focusables keep an outline ring: their component-layer shadows would
    otherwise cover the box-shadow ring. Remove as each class migrates. */
 @layer components {
@@ -868,7 +807,6 @@
 .icon-btn:focus-visible,
 .field-input:focus-visible,
 .chip:focus-visible,
-.suggestion-button:focus-visible,
 .cite:focus-visible,
 .nav-item:focus-visible {
   outline: 2px solid var(--foreground);
