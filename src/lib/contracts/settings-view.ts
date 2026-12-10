@@ -25,7 +25,7 @@ export type SettingsConnector = {
   id: string;
   name: string;
   description: string;
-  status: "active" | "connected" | "not_connected";
-  /** Optional connect action. Omitted rows show a disabled Connect button when not connected. */
+  status: "active" | "connected" | "needs_token" | "not_connected";
+  /** True only when Brain wires a connect flow for it. Other rows show their status and no button. */
   connectable?: boolean;
 };

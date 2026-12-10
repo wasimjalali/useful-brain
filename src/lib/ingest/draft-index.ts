@@ -14,7 +14,8 @@ import { chunkDocument } from "./chunker";
 import { UploadFailure } from "./error-codes";
 import { contentDigest, generationNamespace, sha256Hex, vectorIdForChunk } from "./digests";
 
-const UPLOADS_SOURCE_ID = "src-uploads";
+/** The source every admin upload belongs to. A connector has its own source row. */
+export const UPLOADS_SOURCE_ID = "src-uploads";
 const WRITE_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
 const VECTOR_UPSERT_LIMIT = 20;
@@ -62,6 +63,8 @@ export type DocumentToIndex = {
   /** Catalog fields and anything else kept with the chunks (owner_user_id for private). */
   metadata: Record<string, unknown>;
   r2Key: string;
+  /** The catalog's file name. Defaults to the last segment of `sourcePath`; a synced file names its repository path. */
+  fileName?: string;
 };
 
 function ownerOfMetadata(metadata: Record<string, unknown>): string {
@@ -114,7 +117,9 @@ async function deleteVectors(
 /**
  * Replaces everything the draft holds for one document: old vectors, chunks,
  * version, catalog and body rows go first, then the new version and chunks are
- * written. Safe to run again after a partial failure.
+ * written. Safe to run again after a partial failure. With a `documentSourceId`
+ * the `documents` row is written under that source (the uploads source row is
+ * created on first use; a connector's exists from connect); `null` leaves it.
  */
 export async function writeDocumentChunks(
   ctx: IndexContext,
@@ -122,14 +127,14 @@ export async function writeDocumentChunks(
     generationId: string;
     doc: DocumentToIndex;
     body: string;
-    ensureDocumentRow: boolean;
+    documentSourceId: string | null;
     now?: number;
   },
 ): Promise<{ chunkCount: number; headings: string[] }> {
   const now = input.now ?? Date.now();
   const { db } = ctx;
   const { generationId, doc } = input;
-  if (input.ensureDocumentRow) {
+  if (input.documentSourceId === UPLOADS_SOURCE_ID) {
     await db
       .prepare(
         `INSERT INTO sources (id, kind, display_name, config_json, created_at)
@@ -138,13 +143,15 @@ export async function writeDocumentChunks(
       )
       .bind(UPLOADS_SOURCE_ID, now)
       .run();
+  }
+  if (input.documentSourceId !== null) {
     await db
       .prepare(
         `INSERT INTO documents (id, source_id, path, access_scope, created_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET path = excluded.path, access_scope = excluded.access_scope`,
       )
-      .bind(doc.documentId, UPLOADS_SOURCE_ID, doc.sourcePath, doc.accessScope, now)
+      .bind(doc.documentId, input.documentSourceId, doc.sourcePath, doc.accessScope, now)
       .run();
   }
   const old = await db
@@ -410,7 +417,7 @@ export async function finalizeDocument(
         source_name: input.doc.sourceName,
       }),
       chunks.results.length,
-      fileNameOf(input.doc.sourcePath),
+      input.doc.fileName ?? fileNameOf(input.doc.sourcePath),
       now,
     ),
   ];

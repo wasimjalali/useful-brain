@@ -68,7 +68,8 @@ function mapRow(document: SourcesDocument): SourceRowView {
   return {
     id: document.id,
     title: isPrivate ? null : document.title,
-    fileName: isPrivate ? null : document.fileName || null,
+    // A synced file names its repository, so "docs/setup.md" isn't mistaken for an upload.
+    fileName: isPrivate ? null : [document.source, document.fileName].filter(Boolean).join(" · ") || null,
     errorMessage: document.errorMessage ?? null,
     department: document.department ? departmentLabel(document.department) : "None",
     readers: readersLabel(document.readers),
