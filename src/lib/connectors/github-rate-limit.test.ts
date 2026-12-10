@@ -72,7 +72,12 @@ describe("GitHub response classification", () => {
       "tree",
       { kind: "rate_limited", retryAtMs: NOW + 60_000 },
     ],
-    ["429 with none of them", response(429), "blob", { kind: "unexpected", status: 429 }],
+    [
+      "429 with none of them waits a minute",
+      response(429),
+      "blob",
+      { kind: "rate_limited", retryAtMs: NOW + 60_000 },
+    ],
     ["401", response(401), "blob", { kind: "rejected", code: "TOKEN_REJECTED" }],
     ["404 on the repository", response(404), "repository", { kind: "rejected", code: "TOKEN_REJECTED" }],
     ["404 on the branch", response(404), "branch", { kind: "rejected", code: "BRANCH_NOT_FOUND" }],

@@ -58,7 +58,8 @@ function retryAt(headers: HeaderReader, nowMs: number): number {
 }
 
 /**
- * A 403 or 429 is a rate limit only with `retry-after`, `x-ratelimit-remaining: 0` or a
+ * A 429 is always a rate limit; with no `retry-after` or reset it waits a minute, as GitHub's
+ * docs say. A 403 is a rate limit only with `retry-after`, `x-ratelimit-remaining: 0` or a
  * rate-limit message in the first 4 KiB of its body. Any other 403, a 401 and a 404 on
  * the repository mean the token can't read it. A 404 on the branch is `BRANCH_NOT_FOUND`.
  * The body is only matched, never returned.
@@ -74,6 +75,7 @@ export function classifyGithubResponse(
   }
   if (status === 403 || status === 429) {
     const limited =
+      status === 429 ||
       header(headers, "retry-after") !== null ||
       header(headers, "x-ratelimit-remaining") === "0" ||
       RATE_LIMIT_MESSAGE.test(response.body.slice(0, RATE_LIMIT_BODY_BYTES));
