@@ -791,22 +791,8 @@
   }
 }
 
-/* Dialog: scrim, 16px radius, edge + lift shadow; ease-out, no spring. */
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: var(--scrim);
-  animation: overlay-fade 160ms var(--ease-out) both;
-}
-.dialog-overlay[data-top="true"] {
-  align-items: flex-start;
-  overflow-y: auto;
-}
+/* Dialog panel (src/ui/dialog.tsx): 16px radius, edge + lift shadow; ease-out, no spring. The scrim is the
+   base's DialogOverlay. */
 .dialog-panel:focus-visible {
   box-shadow: var(--elevation-window);
 }
@@ -817,11 +803,6 @@
   border-radius: --theme(--radius-2xl);
   box-shadow: var(--elevation-window);
   animation: dialog-in 260ms var(--ease-out) both;
-}
-@keyframes overlay-fade {
-  from {
-    opacity: 0;
-  }
 }
 @keyframes dialog-in {
   from {
