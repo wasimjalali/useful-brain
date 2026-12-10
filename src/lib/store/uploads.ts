@@ -25,6 +25,8 @@ export type UploadFileRow = {
   error_code: string | null;
   chunks_total: number | null;
   chunks_embedded: number;
+  /** The repository path of a synced file; null for an upload. */
+  source_path: string | null;
 };
 
 export type UploadBatchRow = {
@@ -35,6 +37,8 @@ export type UploadBatchRow = {
   allowed_roles: string;
   allowed_departments: string;
   created_at: number;
+  /** The connector source of a sync's batch; null for an upload batch. */
+  source_id: string | null;
 };
 
 /** A declared file must arrive within this long of its batch being created. */
@@ -212,7 +216,7 @@ export async function getUploadFile(db: SqlExecutor, fileId: string): Promise<Up
   return db
     .prepare(
       `SELECT id, batch_id, file_name, byte_size, document_id, r2_key, stage, error_code,
-              chunks_total, chunks_embedded
+              chunks_total, chunks_embedded, source_path
        FROM upload_files WHERE id = ?`,
     )
     .bind(fileId)
@@ -222,7 +226,7 @@ export async function getUploadFile(db: SqlExecutor, fileId: string): Promise<Up
 export async function getUploadBatch(db: SqlExecutor, batchId: string): Promise<UploadBatchRow | null> {
   return db
     .prepare(
-      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments, created_at
+      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments, created_at, source_id
        FROM upload_batches WHERE id = ?`,
     )
     .bind(batchId)

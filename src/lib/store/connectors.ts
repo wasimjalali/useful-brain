@@ -298,3 +298,23 @@ export async function latestConnectorSync(db: SqlExecutor, connectorId: string):
     .first<{ status: string; error_code: string | null; finished_at: number | null }>();
   return row ? { status: row.status, errorCode: row.error_code, finishedAt: row.finished_at } : null;
 }
+
+/**
+ * GitHub refused the token mid-sync (401, a repository 404 or a 403 that isn't
+ * a rate limit). Settings then asks for a new token. Conditional on the row
+ * still holding the envelope the sync opened, so a token replaced meanwhile
+ * isn't flagged by a step that ran with the old one.
+ */
+export async function markConnectorNeedsToken(
+  db: SqlExecutor,
+  input: { id: string; ciphertext: string; now?: number },
+): Promise<void> {
+  const now = input.now ?? Date.now();
+  await db
+    .prepare(
+      `UPDATE connectors SET status = 'needs_token', revision = revision + 1, updated_at = ?
+       WHERE id = ? AND status = 'connected' AND token_ciphertext = ?`,
+    )
+    .bind(now, input.id, input.ciphertext)
+    .run();
+}
