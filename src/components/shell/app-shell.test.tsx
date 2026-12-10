@@ -142,101 +142,30 @@ describe("global shortcuts", () => {
   });
 });
 
-describe("shell title heading", () => {
-  it("is a span on /library at 1000px so the page header owns the only h1", () => {
-    setViewport(1000);
-    nav.pathname = "/library";
-    renderShell({ children: <h1>Library</h1> });
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(document.querySelector(".ub-header-title")?.tagName).toBe("SPAN");
-  });
-
-  it("is the h1 on a conversation at 1000px", () => {
-    setViewport(1000);
-    nav.pathname = "/chat/c1";
-    renderShell();
-    const h1s = screen.getAllByRole("heading", { level: 1 });
-    expect(h1s).toHaveLength(1);
-    expect(h1s[0]).toHaveTextContent("Parental leave");
+describe("rail", () => {
+  it("stays docked beside the page at every desktop width, with no menu button", () => {
+    for (const width of [1024, 1440]) {
+      setViewport(width);
+      const { unmount } = renderShell();
+      expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      unmount();
+    }
   });
 });
 
-describe("slide-over rail", () => {
-  it("is a plain complementary rail at 1200px and wider", () => {
-    setViewport(1440);
+describe("layers", () => {
+  it("gives focus back to the rail's Search button when search closes", () => {
     renderShell();
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Close menu" })).toBeNull();
-  });
-
-  it("opens as a modal dialog below 1200px and closes on Escape with focus restored", () => {
-    setViewport(900);
-    renderShell();
-    const trigger = screen.getByRole("button", { name: "Open navigation" });
+    const trigger = screen.getByRole("button", { name: /Search/ });
     trigger.focus();
     fireEvent.click(trigger);
-
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(dialog).toContainElement(document.activeElement as HTMLElement);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
+    const search = screen.getByRole("dialog", { name: "Search" });
+    expect(search).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
     expect(trigger).toHaveFocus();
-  });
-
-  it("closes when the scrim is clicked", () => {
-    setViewport(390);
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close navigation" }));
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
-  });
-
-  it("closes from the in-rail close button", () => {
-    setViewport(390);
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
-  });
-
-  it("traps Tab inside the open rail", () => {
-    setViewport(390);
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    const focusable = Array.from(
-      dialog.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"),
-    );
-    const last = focusable[focusable.length - 1];
-    last.focus();
-    const event = press("Tab", {}, last);
-    expect(event.defaultPrevented).toBe(true);
-    expect(focusable[0]).toHaveFocus();
-
-    focusable[0].focus();
-    const back = press("Tab", { shiftKey: true }, focusable[0]);
-    expect(back.defaultPrevented).toBe(true);
-    expect(last).toHaveFocus();
-  });
-
-  it("closes after choosing a saved chat", () => {
-    setViewport(390);
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    const dialog = screen.getByRole("dialog", { name: "Navigation" });
-    fireEvent.click(within(dialog).getByRole("link", { name: "Parental leave" }));
-    expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull();
-  });
-
-  it("gives the header 44px-target buttons and the page title", () => {
-    setViewport(390);
-    renderShell();
-    expect(screen.getByRole("button", { name: "Open navigation" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "New chat" }).length).toBeGreaterThan(0);
-    expect(document.querySelector(".ub-header-title")).toHaveTextContent("New chat");
   });
 });
 
@@ -267,24 +196,38 @@ describe("evidence slot", () => {
     expect(onClosePanel).toHaveBeenCalledOnce();
   });
 
-  it("is a right sheet between 768px and 1199px, closed by its scrim", () => {
+  it("closes the side panel only after the search above it, one Escape each", () => {
+    setViewport(1440);
+    renderShell({ children: <PanelPage /> });
+    press("k", { ctrlKey: true });
+    const input = within(screen.getByRole("dialog", { name: "Search" })).getByRole("combobox");
+    expect(input).toHaveFocus();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
+    expect(onClosePanel).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClosePanel).toHaveBeenCalledOnce();
+  });
+
+  it("is a right sheet below 1200px that takes focus and closes on Escape", () => {
     setViewport(1000);
     renderShell({ children: <PanelPage /> });
     const sheet = screen.getByRole("dialog", { name: "Evidence" });
     expect(sheet).toHaveClass("ub-sheet-right");
-    expect(within(sheet).getByRole("button", { name: "Panel action" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close sheet" }));
+    const action = within(sheet).getByRole("button", { name: "Panel action" });
+    expect(action).toHaveFocus();
+    fireEvent.keyDown(action, { key: "Escape" });
     expect(onClosePanel).toHaveBeenCalledOnce();
   });
 
-  it("is a bottom sheet with a grabber below 768px and closes on Escape", () => {
-    setViewport(390);
+  it("keeps Cmd+K closed while the sheet is open", () => {
+    setViewport(1000);
     renderShell({ children: <PanelPage /> });
-    const sheet = screen.getByRole("dialog", { name: "Evidence" });
-    expect(sheet).toHaveClass("ub-sheet-bottom");
-    expect(sheet.querySelector(".ub-grabber")).not.toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(onClosePanel).toHaveBeenCalledOnce();
+    const event = press("k", { ctrlKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   });
 
   it("mounts only one evidence view and nothing when closed", () => {
@@ -294,7 +237,7 @@ describe("evidence slot", () => {
     unmount();
     renderShell({ children: <PanelPage open={false} /> });
     expect(screen.queryByRole("button", { name: "Panel action" })).toBeNull();
-    expect(document.querySelector(".ub-panel, .ub-sheet-right, .ub-sheet-bottom")).toBeNull();
+    expect(document.querySelector(".ub-panel, .ub-sheet-right")).toBeNull();
   });
 });
 

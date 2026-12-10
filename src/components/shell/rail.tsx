@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { RefObject } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { SettingsIcon, TrashIcon, XIcon } from "@/components/icons";
+import { SettingsIcon, TrashIcon } from "@/components/icons";
+import {
+  Sidebar,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
 import { UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
@@ -21,16 +27,9 @@ export type RailProps = {
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
-  /** Below 1200px the rail is a slide-over and gets a close button. */
-  overlay?: boolean;
-  /** True while the slide-over is open: it becomes a modal dialog. */
-  modal?: boolean;
   now: number;
   pathname: string;
-  railRef?: RefObject<HTMLElement | null>;
-  onClose?: () => void;
   onDeleteConversation: (id: string) => void;
-  onNavigate?: () => void;
   onNewChat: () => void;
   onSearch: () => void;
   onSettings: () => void;
@@ -49,17 +48,12 @@ export function Rail({
   conversationError = null,
   conversations,
   identity,
-  modal = false,
   now,
-  onClose,
   onDeleteConversation,
-  onNavigate,
   onNewChat,
   onSearch,
   onSettings,
-  overlay = false,
   pathname,
-  railRef,
 }: RailProps) {
   const isMac = useIsMac();
   const groups = groupConversations(conversations, now);
@@ -70,16 +64,10 @@ export function Rail({
       ? departmentLabel(identity.department)
       : null;
 
+  // The base Sidebar, docked at every width (AppShell turns off its phone sheet, cookie and Cmd+B). shell.css keeps
+  // the rail's look over the base parts: .ub-row over SidebarMenuButton, .ub-rail-group over SidebarMenu.
   return (
-    <aside
-      aria-label={modal ? "Navigation" : "Workspace"}
-      aria-modal={modal ? "true" : undefined}
-      className="ub-rail"
-      id="app-rail"
-      ref={railRef}
-      role={modal ? "dialog" : undefined}
-      tabIndex={modal ? -1 : undefined}
-    >
+    <Sidebar aria-label="Workspace" className="ub-rail" id="app-rail" role="complementary" variant="inset">
       <div className="ub-rail-logo">
         <svg
           aria-hidden="true"
@@ -92,95 +80,81 @@ export function Rail({
         <span className="ub-rail-wordmark">
           {DEFAULT_USEFUL_BRAIN_CONFIG.productName}
         </span>
-        {overlay ? (
-          <span className="ub-rail-close">
-            <IconButton aria-label="Close menu" onClick={onClose}>
-              <XIcon className="size-[18px]" />
-            </IconButton>
-          </span>
-        ) : null}
       </div>
 
-      <nav aria-label="Primary" className="ub-rail-group">
-        {PRIMARY_NAV.map((item) => {
-          const Icon = item.icon;
-          const hint = item.shortcut ? shortcutLabel(isMac, item.shortcut) : null;
-          const content = (
-            <>
-              <span className="ub-row-icon">
-                <Icon className="size-4" />
-              </span>
-              <span className="ub-row-label">{item.label}</span>
-              {hint ? (
-                <span aria-hidden="true" className="ub-row-kbd">
-                  {hint}
+      <nav aria-label="Primary" className="ub-rail-nav">
+        <SidebarMenu className="ub-rail-group">
+          {PRIMARY_NAV.map((item) => {
+            const Icon = item.icon;
+            const hint = item.shortcut ? shortcutLabel(isMac, item.shortcut) : null;
+            const content = (
+              <>
+                <span className="ub-row-icon">
+                  <Icon className="size-4" />
                 </span>
-              ) : null}
-            </>
-          );
-          const shortcutKey = item.shortcut
-            ? `${isMac ? "Meta" : "Control"}+${item.shortcut}`
-            : undefined;
-          if (item.id === "search") {
-            return (
-              <button
-                aria-keyshortcuts={shortcutKey}
-                className="ub-row ub-ring"
-                key={item.id}
-                onClick={() => {
-                  onNavigate?.();
-                  onSearch();
-                }}
-                type="button"
-              >
-                {content}
-              </button>
+                <span className="ub-row-label">{item.label}</span>
+                {hint ? (
+                  <span aria-hidden="true" className="ub-row-kbd">
+                    {hint}
+                  </span>
+                ) : null}
+              </>
             );
-          }
-          return (
-            <Link
-              aria-current={isActive(item, pathname) ? "page" : undefined}
-              aria-keyshortcuts={shortcutKey}
-              className="ub-row ub-ring"
-              data-nav="true"
-              href={item.href}
-              key={item.id}
-              onClick={() => {
-                if (item.id === "new") {
-                  onNewChat();
-                }
-                onNavigate?.();
-              }}
-            >
-              {content}
-            </Link>
-          );
-        })}
+            const shortcutKey = item.shortcut
+              ? `${isMac ? "Meta" : "Control"}+${item.shortcut}`
+              : undefined;
+            const active = isActive(item, pathname);
+            return (
+              <SidebarMenuItem key={item.id}>
+                {item.id === "search" ? (
+                  <SidebarMenuButton
+                    aria-keyshortcuts={shortcutKey}
+                    className="ub-row ub-ring"
+                    onClick={onSearch}
+                    type="button"
+                  >
+                    {content}
+                  </SidebarMenuButton>
+                ) : (
+                  <SidebarMenuButton asChild className="ub-row ub-ring" isActive={active}>
+                    <Link
+                      aria-current={active ? "page" : undefined}
+                      aria-keyshortcuts={shortcutKey}
+                      data-nav="true"
+                      href={item.href}
+                      onClick={item.id === "new" ? () => onNewChat() : undefined}
+                    >
+                      {content}
+                    </Link>
+                  </SidebarMenuButton>
+                )}
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
       </nav>
 
       {identity?.isAdmin ? (
         <nav aria-label="Admin" className="ub-rail-section">
           <p className="ub-rail-label">Admin</p>
-          <div className="ub-rail-group">
+          <SidebarMenu className="ub-rail-group">
             {ADMIN_NAV.map((item) => {
               const Icon = item.icon;
+              const active = isActive(item, pathname);
               return (
-                <Link
-                  aria-current={isActive(item, pathname) ? "page" : undefined}
-                  className="ub-row ub-ring"
-                  data-nav="true"
-                  href={item.href}
-                  key={item.id}
-                  onClick={onNavigate}
-                >
-                  <span className="ub-row-icon">
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="ub-row-label">{item.label}</span>
-                </Link>
+                <SidebarMenuItem key={item.id}>
+                  <SidebarMenuButton asChild className="ub-row ub-ring" isActive={active}>
+                    <Link aria-current={active ? "page" : undefined} data-nav="true" href={item.href}>
+                      <span className="ub-row-icon">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="ub-row-label">{item.label}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               );
             })}
-          </div>
+          </SidebarMenu>
         </nav>
       ) : null}
 
@@ -191,31 +165,32 @@ export function Rail({
           groups.map((group) => (
             <section aria-label={group.label} className="ub-rail-section" key={group.label}>
               <p className="ub-rail-label">{group.label}</p>
-              <ul className="ub-rail-group">
-                {group.items.map((conversation) => (
-                  <li className="ub-chat-wrap" key={conversation.id}>
-                    <Link
-                      aria-current={
-                        pathname === `/chat/${conversation.id}` ? "page" : undefined
-                      }
-                      className="ub-row ub-chat-row ub-ring"
-                      data-nav="true"
-                      href={`/chat/${conversation.id}`}
-                      onClick={onNavigate}
-                    >
-                      <span className="ub-row-label">{conversation.title}</span>
-                    </Link>
-                    <span className="ub-chat-delete">
-                      <IconButton
+              <SidebarMenu className="ub-rail-group">
+                {group.items.map((conversation) => {
+                  const active = pathname === `/chat/${conversation.id}`;
+                  return (
+                    <SidebarMenuItem className="ub-chat-wrap" key={conversation.id}>
+                      <SidebarMenuButton asChild className="ub-row ub-chat-row ub-ring" isActive={active}>
+                        <Link
+                          aria-current={active ? "page" : undefined}
+                          data-nav="true"
+                          href={`/chat/${conversation.id}`}
+                        >
+                          <span className="ub-row-label">{conversation.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                      <SidebarMenuAction
                         aria-label={`Delete chat: ${conversation.title}`}
+                        className="ub-chat-delete"
                         onClick={() => onDeleteConversation(conversation.id)}
+                        type="button"
                       >
                         <TrashIcon className="size-3.5" />
-                      </IconButton>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                      </SidebarMenuAction>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
             </section>
           ))
         )}
@@ -238,6 +213,6 @@ export function Rail({
           <SettingsIcon className="size-4" />
         </IconButton>
       </div>
-    </aside>
+    </Sidebar>
   );
 }
