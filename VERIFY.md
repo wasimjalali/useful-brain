@@ -6,8 +6,8 @@ Never call a change done from reading code alone. Prove it with automated checks
 
 ## 2. What tests to write
 
-- Vitest is the only runner today: component and logic tests in jsdom (`*.test.ts(x)` next to the code) and workerd tests for Brain and Ingestion (`workers/*/test/`), which run real D1 migrations in-process.
-- Playwright runs only the visual suite (`e2e/`): each screen's look and axe. E2E flows are #83; until then, cover a flow at the lowest layer that can (a workerd route test for Brain behaviour, a jsdom test for the screen).
+- Vitest: component and logic tests in jsdom (`*.test.ts(x)` next to the code) and workerd tests for Brain and Ingestion (`workers/*/test/`), which run real D1 migrations in-process.
+- Playwright (`e2e/`) on the model-free demo stack: `visual.spec.ts` for each screen's look and axe, and the member and admin flow specs. Writes the demo refuses (sign-in, upload, approve, invite) stay at a lower layer until the preview specs land (#83).
 - Property tests for parsers, chunking, ACL predicates and state logic. Differential tests when swapping a system (an embedder, a store, a model path).
 
 Test rules (every test is code someone reads, runs and fixes):
@@ -18,21 +18,22 @@ Test rules (every test is code someone reads, runs and fixes):
 - No wall-clock assertions or fixed sleeps; use a fake clock or an operation count.
 - A bug fix shows its regression test failing on the old code (say how in the PR body or the `Verified:` trailer), then passing with the fix.
 - Test data is synthetic Northwind only.
+- Playwright: desktop only, 1440px. Linux baselines change only through CI's `update-baselines` job (`docs/ci.md`), never from a Mac. `KNOWN_AXE` only shrinks. Specs run by file name on one worker: one that adds chats or activity sorts after `visual.spec.ts` or signs in its own visitor.
 
 **The test map.** Catch each bug at the lowest group that can.
 
 | Group | What | Where |
 |---|---|---|
 | A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
-| B. Build | `npm run build`, the Wrangler dry runs, the dependency audit, `npm run test:e2e` (screenshots and axe) | CI's `build` and `e2e` jobs |
-| C. Real world | Staging and the public demo after a deploy, the Northwind eval | Cloud, on request |
+| B. Build | `npm run build`, the Wrangler dry runs, the dependency audit, `npm run test:e2e` (screens, axe and flows) | CI's `build` and `e2e` jobs |
+| C. Real world | The preview, staging and the demo after a deploy, the Northwind eval | Cloud, on request |
 
 ## 3. Booting and driving
 
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
 - Corpus: upload `content/northwind/` in Sources as an admin and promote the draft once its checks pass.
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
-- PR previews: none yet (#83). Staging and the demo are deployed by hand from `docs/runbooks/`.
+- Deployed: only CI deploys (`docs/ci.md`): a `fleet/**` push to the shared `preview` environment (synthetic data, `docs/runbooks/preview.md`), `main` to staging, the demo by a manual job.
 
 ## 4. Checks by change type, and re-runs
 
@@ -49,5 +50,5 @@ Test rules (every test is code someone reads, runs and fixes):
 
 ## 5. Live QA and visual proof
 
-- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against a deployed URL, never a local build, in a fresh context that isn't the builder. Until PR previews exist, that's staging or the demo after the deploy; before merge, the proof is the jsdom and workerd tests. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
-- Visual proof (UI changes): the `e2e` job's screenshots, light and dark at 1440px (desktop only; `/open` also on a phone). A look change regenerates the baselines on purpose (`docs/ci.md`). Keep other screenshots in gitignored `verify/<branch>/`.
+- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against the preview once the fleet branch's deploy passes, never a local build, in a fresh context that isn't the builder. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
+- Visual proof (UI changes): the `e2e` job's screenshots (§2); `/open` must also read on a phone. Keep other screenshots in gitignored `verify/<branch>/`.
