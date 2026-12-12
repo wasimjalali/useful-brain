@@ -1,13 +1,21 @@
 import { departmentLabel, shortGenerationId } from "@/lib/labels";
-import type { KpiView, SystemRowView, UnansweredView } from "@/lib/contracts/admin-insights-view";
 import type {
+  EvalsSummaryView,
+  KpiView,
+  SystemRowView,
+  UnansweredView,
+} from "@/lib/contracts/admin-insights-view";
+import type {
+  EvalRunListItem,
   HealthDetailCode,
-  HealthRow,
+  HealthResponse,
   HealthService,
   OverviewDay,
   OverviewResponse,
+  OverviewTotals,
   UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
+import { STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -25,10 +33,38 @@ export function rangeSubtitle(daily: OverviewDay[]): string {
   const first = parseDay(daily[0].day);
   const last = parseDay(daily[daily.length - 1].day);
   const from = `${first.getUTCDate()}${first.getUTCMonth() === last.getUTCMonth() ? "" : ` ${MONTHS[first.getUTCMonth()]}`}`;
-  return `This week${DOT}${from} to ${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]} ${last.getUTCFullYear()}`;
+  return `Last 7 days${DOT}${from} to ${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]} ${last.getUTCFullYear()}`;
 }
 
 const signed = (n: number, text: string) => `${n < 0 ? MINUS : "+"}${text}`;
+
+/** Share of `part` in `whole` as a percent with one decimal, or null when there's nothing to share. */
+function rate(part: number, whole: number): number | null {
+  return whole === 0 ? null : Math.round((part / whole) * 1000) / 10;
+}
+
+const PREVIOUS = "the 7 days before";
+
+/** A rate's change in points on the 7 days before, or why there's none. */
+function pointsDelta(current: number | null, previous: number | null): string {
+  if (current === null || previous === null) return `No data ${PREVIOUS}`;
+  const diff = Math.round((current - previous) * 10) / 10;
+  return diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} pts`;
+}
+
+function secondsDelta(current: number | null, previous: number | null): string {
+  if (current === null || previous === null) return `No data ${PREVIOUS}`;
+  const diff = Math.round((current - previous) / 100) / 10;
+  return diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} s`;
+}
+
+const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)} s`);
+const percent = (value: number | null) => (value === null ? "-" : `${value.toFixed(1)}%`);
+
+/** "3 of 250 questions", or `none` when nothing was counted. */
+function ofTotal(part: number, whole: number, noun: string, none: string): string {
+  return whole === 0 ? none : `${part} of ${whole} ${noun}`;
+}
 
 export function mapKpis(o: OverviewResponse): KpiView[] {
   const { current: c, previous: p, daily } = o;
@@ -37,28 +73,19 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
   const ends = { startLabel, endLabel };
   const series = (pick: (d: OverviewDay) => number | null) =>
     daily.map(pick).filter((v): v is number => v !== null);
+  const errorRate = (t: OverviewTotals) => rate(t.errors, t.questions);
+  const downRate = (t: OverviewTotals) => rate(t.thumbsDown, t.rated);
+  const keywordRate = (t: OverviewTotals) => rate(t.keywordOnly, t.retrievals);
 
   const questionsDelta =
     p.questions === 0
-      ? "No questions last week"
-      : `${signed(c.questions - p.questions, `${Math.abs(Math.round(((c.questions - p.questions) / p.questions) * 100))}%`)} on last week`;
-
-  let groundedDelta = "No data last week";
-  if (c.groundedPercent !== null && p.groundedPercent !== null) {
-    const diff = Math.round((c.groundedPercent - p.groundedPercent) * 10) / 10;
-    groundedDelta = diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} pts`;
-  }
-
-  let medianDelta = "No data last week";
-  if (c.medianLatencyMs !== null && p.medianLatencyMs !== null) {
-    const diff = Math.round((c.medianLatencyMs - p.medianLatencyMs) / 100) / 10;
-    medianDelta = diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} s`;
-  }
+      ? `No questions ${PREVIOUS}`
+      : `${signed(c.questions - p.questions, `${Math.abs(Math.round(((c.questions - p.questions) / p.questions) * 100))}%`)} on ${PREVIOUS}`;
 
   return [
     {
       id: "questions",
-      label: "Questions this week",
+      label: "Questions",
       value: String(c.questions),
       delta: questionsDelta,
       points: series((d) => d.questions),
@@ -67,8 +94,8 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
     {
       id: "grounded",
       label: "Answered with citations",
-      value: c.groundedPercent === null ? "-" : `${c.groundedPercent.toFixed(1)}%`,
-      delta: groundedDelta,
+      value: percent(c.groundedPercent),
+      delta: pointsDelta(c.groundedPercent, p.groundedPercent),
       points: series((d) => d.groundedPercent),
       ...ends,
     },
@@ -83,9 +110,41 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
     {
       id: "median",
       label: "Median answer",
-      value: c.medianLatencyMs === null ? "-" : `${(c.medianLatencyMs / 1000).toFixed(1)} s`,
-      delta: medianDelta,
+      value: seconds(c.medianLatencyMs),
+      delta: secondsDelta(c.medianLatencyMs, p.medianLatencyMs),
       points: series((d) => d.medianLatencyMs),
+      ...ends,
+    },
+    {
+      id: "p95",
+      label: "p95 answer",
+      value: seconds(c.p95LatencyMs),
+      delta: secondsDelta(c.p95LatencyMs, p.p95LatencyMs),
+      points: series((d) => d.p95LatencyMs),
+      ...ends,
+    },
+    {
+      id: "errors",
+      label: "Errors",
+      value: percent(errorRate(c)),
+      delta: ofTotal(c.errors, c.questions, "questions", "No questions yet"),
+      points: series(errorRate),
+      ...ends,
+    },
+    {
+      id: "thumbs-down",
+      label: "Thumbs down",
+      value: percent(downRate(c)),
+      delta: ofTotal(c.thumbsDown, c.rated, "rated", "No ratings yet"),
+      points: series(downRate),
+      ...ends,
+    },
+    {
+      id: "keyword-only",
+      label: "Keyword-only search",
+      value: percent(keywordRate(c)),
+      delta: ofTotal(c.keywordOnly, c.retrievals, "searches", "No searches yet"),
+      points: series(keywordRate),
       ...ends,
     },
   ];
@@ -98,8 +157,11 @@ function lastAsked(at: number, now: number): string {
   return `${days} days ago`;
 }
 
-export function uploadHref(): string {
-  return "/admin/sources?upload=1";
+/** Sources with the upload dialog open, carrying the question the document should answer. */
+export function uploadHref(question?: string): string {
+  const query = new URLSearchParams({ upload: "1" });
+  if (question) query.set("question", question);
+  return `/admin/sources?${query.toString()}`;
 }
 
 export function mapUnanswered(items: UnansweredQuestion[], now: number): UnansweredView[] {
@@ -112,11 +174,11 @@ export function mapUnanswered(items: UnansweredQuestion[], now: number): Unanswe
 }
 
 const SERVICE_NAME: Record<HealthService, string> = {
-  brain: "Brain worker",
   corpus_db: "Corpus database",
   vector_index: "Vector index",
+  index: "Index",
+  connector_sync: "Connector sync",
   workers_ai: "Workers AI",
-  ai_gateway: "AI Gateway",
 };
 
 const DETAIL_COPY: Record<HealthDetailCode, string> = {
@@ -128,19 +190,38 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   audit_partial: "Audit incomplete",
   audit_unsupported: "Audit unavailable",
   drift: "Out of sync",
-  stale_audit: "Audit is out of date",
+  stale_audit: `Last audit over ${Math.round(STALE_AUDIT_MS / DAY_MS)} days ago`,
   no_calls_yet: "No calls yet",
   last_call_ok: "Healthy",
   last_call_failed: "Last call failed",
   timeout: "Last call timed out",
   rate_limited: "Rate limited",
-  not_in_call_path: "Not in the call path",
+  active: "Updated",
+  draft_failed: "A newer draft failed",
+  draft_in_progress: "Building a draft",
+  sync_ok: "Synced",
+  sync_running: "Syncing",
+  sync_failed: "Last sync failed",
 };
 
-export function mapHealth(rows: HealthRow[]): SystemRowView[] {
-  return rows.map((r) => {
+/** Codes whose copy ends with how long ago the row's evidence happened. */
+const AGED = new Set<HealthDetailCode>(["active", "sync_ok", "draft_failed", "sync_failed"]);
+
+export function timeAgo(at: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+export function mapHealth(health: HealthResponse): SystemRowView[] {
+  return health.services.map((r) => {
     const synced = r.detail === "synced";
-    const detail = synced && r.generationId ? `Synced to ${shortGenerationId(r.generationId)}` : DETAIL_COPY[r.detail];
+    let detail = synced && r.generationId ? `Synced to ${shortGenerationId(r.generationId)}` : DETAIL_COPY[r.detail];
+    if (AGED.has(r.detail) && r.at !== undefined) detail = `${detail} ${timeAgo(r.at, health.checkedAt)}`;
     return {
       id: `${r.service}-${r.detail}`,
       name: SERVICE_NAME[r.service],
@@ -150,4 +231,21 @@ export function mapHealth(rows: HealthRow[]): SystemRowView[] {
       ...(synced && r.generationId ? { title: r.generationId } : {}),
     };
   });
+}
+
+/** The Evals card: the newest completed run, and whether one is running now. */
+export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
+  const latest = runs.find((run) => run.status === "completed");
+  return {
+    running: runs.some((run) => run.status === "running"),
+    latest: latest
+      ? {
+          passed: latest.passed,
+          total: latest.total,
+          expectedCited: latest.expectedCited,
+          expectedSources: latest.expectedSources,
+          finishedAt: latest.finishedAt ?? latest.startedAt,
+        }
+      : null,
+  };
 }

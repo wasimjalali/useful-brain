@@ -31,11 +31,14 @@ export function SourcesWorkspace({
   peopleTotal,
   actions,
   initialUploadOpen = false,
+  uploadQuestion,
 }: {
   initial: SourcesResponse;
   peopleTotal: number;
   actions: SourcesActions;
   initialUploadOpen?: boolean;
+  /** The unanswered question the first upload is for, from Overview. */
+  uploadQuestion?: string;
 }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
@@ -205,6 +208,7 @@ export function SourcesWorkspace({
           onBatchSent={() => void reload()}
           onClose={(started) => void uploadClosed(started)}
           peopleCount={peopleTotal}
+          question={uploadQuestion}
         />
       ) : null}
     </>

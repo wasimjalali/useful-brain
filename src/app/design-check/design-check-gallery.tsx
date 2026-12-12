@@ -21,7 +21,7 @@ import {
   ViewAsBanner,
 } from "@/components/chat/answer";
 import { CategoryBars } from "@/components/admin/evals/category-bars";
-import { EvalsFooter, ModelChip } from "@/components/admin/evals/evals-footer";
+import { ModelChip } from "@/components/admin/evals/model-chip";
 import { FailuresList } from "@/components/admin/evals/failures-list";
 import { RetrievalMetrics } from "@/components/admin/evals/retrieval-metrics";
 import { RunsChart } from "@/components/admin/evals/runs-chart";
@@ -204,7 +204,7 @@ const CONNECTORS: SettingsConnector[] = [
 ];
 
 const KPIS: KpiView[] = [
-  { id: "q", label: "Questions this week", value: "412", delta: "+18%", points: [40, 52, 47, 61, 58, 66, 72], startLabel: "Mon", endLabel: "Sun" },
+  { id: "q", label: "Questions", value: "412", delta: "+18%", points: [40, 52, 47, 61, 58, 66, 72], startLabel: "Mon", endLabel: "Sun" },
   { id: "a", label: "Answered with evidence", value: "96%", delta: "+2 pts", points: [92, 94, 93, 95, 96, 95, 96], startLabel: "Mon", endLabel: "Sun" },
   { id: "n", label: "No evidence", value: "14", delta: "-3", points: [4, 3, 2, 3, 2, 1, 2], startLabel: "Mon", endLabel: "Sun" },
   { id: "p", label: "Pending approvals", value: "2", delta: "0", points: [1, 2, 2, 1, 2, 2, 2], startLabel: "Mon", endLabel: "Sun" },
@@ -222,7 +222,10 @@ const UNANSWERED: UnansweredView[] = [
   { id: "u2", question: "What is the per diem for Lagos travel?", meta: "Last asked yesterday", asks: 3 },
 ];
 
-const EVALS_SUMMARY: EvalsSummaryView = { passed: 118, total: 120, aclLeaks: 0, latestRunLabel: "8 Oct, 09:10" };
+const EVALS_SUMMARY: EvalsSummaryView = {
+  running: false,
+  latest: { passed: 9, total: 10, expectedCited: 7, expectedSources: 7, finishedAt: Date.UTC(2026, 9, 8, 9, 10) },
+};
 
 const RETRIEVAL_METRICS: RetrievalMetricView[] = [
   { id: "r", label: "Recall at 8", value: "0.934", tone: "success" },
@@ -271,9 +274,9 @@ const ACTIVITY_FILTERS: ActivityFilterView[] = [
 ];
 
 const ACTIVITY_ROWS: ActivityRowView[] = [
-  { id: "a1", time: "09:14", person: "Maya Chen", question: "How much parental leave do I get?", outcome: "answered", sources: 2, latency: "1.8 s" },
-  { id: "a2", time: "09:02", person: "Priya Shah", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: null, latency: "0.6 s" },
-  { id: "a3", time: "08:47", person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latency: "2.4 s" },
+  { id: "a1", createdAt: Date.UTC(2026, 9, 8, 9, 14), person: "Maya Chen", question: "How much parental leave do I get?", outcome: "answered", sources: 2, latency: "1.8 s", feedback: "up" },
+  { id: "a2", createdAt: Date.UTC(2026, 9, 8, 9, 2), person: "Priya Shah", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: null, latency: "0.6 s", feedback: "down" },
+  { id: "a3", createdAt: Date.UTC(2026, 9, 8, 8, 47), person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latency: "2.4 s", feedback: null },
 ];
 
 // A ticket turn: the proposal and its approval nest under Write answer, which opens because it has them.
@@ -658,11 +661,21 @@ export function DesignCheckGallery() {
         <Sample name="model">
           <ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />
         </Sample>
-        <EvalsFooter />
       </Group>
 
       <Group title="Admin activity">
-        <ActivityFilters filters={ACTIVITY_FILTERS} onChange={noop} value="all" />
+        <ActivityFilters
+          feedback="any"
+          feedbackFilters={[
+            { value: "any", label: "Any feedback" },
+            { value: "up", label: "Thumbs up", count: 4 },
+            { value: "down", label: "Thumbs down", count: 1 },
+          ]}
+          filters={ACTIVITY_FILTERS}
+          onChange={noop}
+          onFeedbackChange={noop}
+          value="all"
+        />
         <ActivityTable
           hasMore
           loadTrace={noop}
@@ -675,7 +688,7 @@ export function DesignCheckGallery() {
             <TraceTimeline steps={TRACE_STEPS} total="2.4 s" />
           </div>
         </Sample>
-        <ActivityEmpty message="No denied actions this week" onShowAll={noop} />
+        <ActivityEmpty message="No denied actions in the last 7 days" onShowAll={noop} />
         <ActivityError onRetry={noop} />
       </Group>
 
