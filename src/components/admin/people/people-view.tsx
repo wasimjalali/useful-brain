@@ -46,7 +46,7 @@ export function PeopleView({
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">People</h1>
           <p className="mt-1 text-[13px] leading-5 text-foreground-3">
-            Access follows department and role. Use View as to check what someone can read.
+            Access follows department and role; admin doesn&apos;t grant read access. Use View as to check what someone can read.
           </p>
         </div>
         <Button

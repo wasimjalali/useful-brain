@@ -43,3 +43,33 @@ export function SettingsRow({
     </Item>
   );
 }
+
+const SKELETON_WIDTHS = ["w-28", "w-36", "w-24", "w-32"];
+
+/** Still placeholder rows the size of real ones (a title and a description line), for a section still loading. */
+export function SettingsRowsSkeleton({ rows, label = false }: { rows: number; label?: boolean }) {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-2" data-settings-skeleton="">
+      {label ? (
+        <span className="flex h-4 items-center">
+          <span className="h-2 w-20 rounded-sm bg-fill" />
+        </span>
+      ) : null}
+      <div className="flex flex-col overflow-hidden rounded-lg shadow-edge">
+        {Array.from({ length: rows }, (_, index) => (
+          <div className="flex items-center gap-4 px-4 py-3 [&+&]:border-t [&+&]:border-border" key={index}>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex h-5 items-center">
+                <span className={`h-2.5 rounded-sm bg-fill ${SKELETON_WIDTHS[index % SKELETON_WIDTHS.length]}`} />
+              </span>
+              <span className="flex h-4 items-center">
+                <span className="h-2 w-48 rounded-sm bg-fill" />
+              </span>
+            </div>
+            <span className="h-2.5 w-16 rounded-sm bg-fill" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

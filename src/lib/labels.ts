@@ -31,6 +31,7 @@ export function shortGenerationId(id: string): string {
 
 const MODEL_NAMES: Record<string, string> = {
   "@cf/deepseek-ai/deepseek-v4.1-flash-1017": "DeepSeek V4.1 Flash",
+  "google/gemini-3.8-flash": "Gemini 3.8 Flash",
   "@cf/zai-org/glm-5.3-flash": "GLM 5.3 Flash",
   "@cf/zai-org/glm-5.3": "GLM 5.3",
   "@cf/baai/bge-m3": "BGE-M3",
@@ -38,7 +39,7 @@ const MODEL_NAMES: Record<string, string> = {
   "@cf/baai/bge-reranker-base": "BGE Reranker Base",
 };
 
-/** A Workers AI model id as people read it. Unknown ids are returned unchanged. */
+/** A model id as people read it. Unknown ids are returned unchanged. */
 export function modelDisplayName(id: string): string {
   return MODEL_NAMES[id] ?? id;
 }

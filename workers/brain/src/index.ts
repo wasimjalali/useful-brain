@@ -84,7 +84,12 @@ import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-emb
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
-import { SELECTED_MODELS } from "../../../src/lib/models/selection";
+import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
+import {
+  ChatBackendConfigError,
+  resolveChatBackend,
+  type ChatBackendEnv,
+} from "../../../src/lib/models/chat-backend";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
@@ -92,6 +97,7 @@ import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
+import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
@@ -106,7 +112,7 @@ import {
 
 export { ConversationRunLock, ApprovalWorkflow };
 
-export type BrainEnv = {
+export type BrainEnv = ChatBackendEnv & {
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -231,6 +237,7 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     corpus: env.CORPUS_DB as CorpusSql | undefined,
     vectorize: env.VECTORIZE,
     ai: env.AI,
+    chatBackend: resolveChatBackend(env),
     // The demo has no model binding: the scripted runtime answers instead.
     runtime: isDemoMode(env) ? createDemoRuntime() : undefined,
     lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
@@ -270,6 +277,8 @@ const brainWorker = {
     try {
       const { identityMode } = assertWorkerStartup(env);
       assertDemoConfiguration(env);
+      // A chat backend that can't run fails every request, health included.
+      const chatBackend = resolveChatBackend(env);
       const demo = isDemoMode(env);
       const path = new URL(request.url).pathname;
       const publicHealth = request.method === "GET" && path === "/health";
@@ -282,6 +291,11 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return new Response("ok", { headers: withRequestId(new Headers(), requestId) });
+      }
+
+      const workspaceResponse = await handleWorkspaceRoute({ request, path, env, requestId, started });
+      if (workspaceResponse) {
+        return workspaceResponse;
       }
 
       if (path === "/auth/demo" && request.method === "POST") {
@@ -504,7 +518,7 @@ const brainWorker = {
             models: demo
               ? { answer: DEMO_MODEL_ID, embedding: "none", reranker: "none" }
               : {
-                  answer: SELECTED_MODELS.chat.id,
+                  answer: chatModelFor(chatBackend.backend).id,
                   embedding: SELECTED_MODELS.embedding.id,
                   reranker: SELECTED_MODELS.rerank.id,
                 },
@@ -1248,6 +1262,11 @@ const brainWorker = {
         return connectorsResponse;
       }
 
+      const workspaceAdminResponse = await handleAdminWorkspaceRoute({ request, path, env, principal, requestId, started });
+      if (workspaceAdminResponse) {
+        return workspaceAdminResponse;
+      }
+
       const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
       if (githubResponse) {
         return githubResponse;
@@ -1273,6 +1292,10 @@ const brainWorker = {
           ? new WorkerForbiddenError()
           : error;
       const publicError = toPublicWorkerError(mapped, requestId);
+      if (error instanceof ChatBackendConfigError) {
+        // Names the missing or invalid settings, never their values.
+        console.error(JSON.stringify({ event: "chat_backend_misconfigured", requestId, detail: error.message }));
+      }
       writeOperationalLog({
         requestId,
         operation,
@@ -1303,6 +1326,8 @@ const brainWorker = {
               corpus: env.CORPUS_DB as CorpusSql | undefined,
               vectorize: env.VECTORIZE,
               ai: env.AI,
+              // Eval steps answer on the same backend as live turns.
+              chatBackend: resolveChatBackend(env),
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
             },
           });

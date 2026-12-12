@@ -11,6 +11,7 @@ import {
 } from "@/lib/rag/storage-records";
 import { isRetrievalReady } from "@/lib/rag/workspace-status";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
+import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
 export type ShellData = {
   identity: WorkspaceIdentity | null;
@@ -18,6 +19,7 @@ export type ShellData = {
   embeddingStorageStatus: EmbeddingStorageStatus;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
+  workspace: WorkspaceBranding;
   error: string | null;
 };
 
@@ -39,6 +41,11 @@ export const loadIdentity = cache(async (): Promise<WorkspaceIdentity | null> =>
     return null;
   }
 });
+
+/** The company and product name. Brain serves them before sign-in, so the sign-in and invite pages can show them. */
+export function loadWorkspaceBranding(): Promise<WorkspaceBranding> {
+  return brainJson<WorkspaceBranding>("/workspace");
+}
 
 /** Where `/` sends a signed-in person. */
 export function homeDestination(input: {
@@ -83,9 +90,10 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
 /** Everything the shell layout needs, loaded once per full page load. */
 export async function loadShellData(): Promise<ShellData> {
   try {
-    const [identity, conversations] = await Promise.all([
+    const [identity, conversations, workspace] = await Promise.all([
       brainJson<WorkspaceIdentity>("/whoami"),
       brainJson<ShellData["conversations"]>("/conversations"),
+      loadWorkspaceBranding(),
     ]);
     let corpus: Awaited<ReturnType<typeof loadCorpusStatus>> | null = null;
     if (identity.isAdmin) {
@@ -97,6 +105,7 @@ export async function loadShellData(): Promise<ShellData> {
       embeddingStorageStatus: corpus?.embeddingStorageStatus ?? emptyEmbeddingStorageStatus,
       retrievalMode: corpus?.retrievalMode ?? "keyword",
       retrievalReady: corpus ? isRetrievalReady(corpus.embeddingStorageStatus) : true,
+      workspace,
       error: null,
     };
   } catch (error) {
@@ -107,6 +116,8 @@ export async function loadShellData(): Promise<ShellData> {
       embeddingStorageStatus: emptyEmbeddingStorageStatus,
       retrievalMode: "keyword",
       retrievalReady: true,
+      // The shell around the load error keeps the product's own name.
+      workspace: DEFAULT_WORKSPACE_BRANDING,
       error: "Useful Brain could not load the workspace.",
     };
   }

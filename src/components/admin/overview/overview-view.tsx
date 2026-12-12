@@ -9,6 +9,7 @@ import type {
   EvalsSummaryView,
   KpiView,
   SystemRowView,
+  TokenUsageView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
 
@@ -17,6 +18,7 @@ import { EvalsSummary } from "./evals-summary";
 import { KpiStrip } from "./kpi-strip";
 import { SectionHeader } from "./section-header";
 import { SystemHealth } from "./system-health";
+import { TokenUsage } from "./token-usage";
 import { UnansweredList } from "./unanswered-list";
 
 /** Each card renders its own data or its own error with Retry; one failure never blanks the page. */
@@ -25,11 +27,13 @@ export function OverviewView({
   unanswered,
   system,
   evals,
+  tokens = null,
 }: {
   kpis: CardState<KpiView[]>;
   unanswered: CardState<UnansweredView[]>;
   system: CardState<SystemRowView[]>;
   evals: CardState<EvalsSummaryView>;
+  tokens?: TokenUsageView | null;
 }) {
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
@@ -67,6 +71,7 @@ export function OverviewView({
               {failed("the latest eval run")}
             </section>
           )}
+          {tokens ? <TokenUsage usage={tokens} /> : null}
         </div>
       </div>
     </div>

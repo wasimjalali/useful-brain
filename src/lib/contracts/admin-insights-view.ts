@@ -102,5 +102,12 @@ export type ActivityRowView = {
   feedback: "up" | "down" | null;
 };
 
+/** The Overview's token row: one line per answer model this week, then today. */
+export type TokenUsageView = {
+  rows: Array<{ id: string; name: string; detail: string }>;
+  /** Set when some answers this week recorded no usage. */
+  note?: string;
+};
+
 /** One Overview card's data, or its failure: each card loads and fails on its own. */
 export type CardState<T> = { ok: true; data: T } | { ok: false };

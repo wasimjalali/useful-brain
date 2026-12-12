@@ -1,0 +1,72 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { mapTokenUsage } from "@/app/(app)/admin/overview/token-usage-mapper";
+import type { OverviewTokenUsage } from "@/lib/contracts/admin-metrics";
+
+import { TokenUsage } from "./token-usage";
+
+const zero = { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0 };
+const days = ["06", "07", "08", "09", "10", "11", "12"].map((d) => ({ day: `2026-12-${d}`, ...zero }));
+
+const usage = (overrides: Partial<OverviewTokenUsage>): OverviewTokenUsage => ({
+  daily: days,
+  byModel: [],
+  unreported: 0,
+  ...overrides,
+});
+
+describe("mapTokenUsage", () => {
+  it("shows no row until an answer this week recorded usage, as on the scripted demo", () => {
+    expect(mapTokenUsage(undefined)).toBeNull();
+    expect(mapTokenUsage(usage({ unreported: 12 }))).toBeNull();
+  });
+
+  it("names each model, then today, in compact counts", () => {
+    const view = mapTokenUsage(
+      usage({
+        daily: [...days.slice(0, 6), { day: "2026-12-12", ...zero, answers: 3, inputTokens: 18_400, outputTokens: 950 }],
+        byModel: [
+          { model: "google/gemini-3.8-flash", ...zero, answers: 40, inputTokens: 1_234_000, outputTokens: 41_200 },
+          { model: "@cf/acme/other", ...zero, answers: 1, inputTokens: 900, outputTokens: 12 },
+        ],
+        unreported: 1,
+      }),
+    );
+    expect(view).toEqual({
+      rows: [
+        { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", detail: "1.2M in · 41.2K out" },
+        { id: "@cf/acme/other", name: "@cf/acme/other", detail: "900 in · 12 out" },
+        { id: "today", name: "Today", detail: "18.4K in · 950 out" },
+      ],
+      note: "1 answer has no recorded usage.",
+    });
+    expect(mapTokenUsage(usage({ byModel: [{ model: "m", ...zero, answers: 1 }], unreported: 2 }))?.note).toBe(
+      "2 answers have no recorded usage.",
+    );
+  });
+});
+
+describe("TokenUsage", () => {
+  it("lists each row with its counts and the note", () => {
+    render(
+      <TokenUsage
+        usage={{
+          rows: [
+            { id: "g", name: "Gemini 3.8 Flash", detail: "1.2M in · 41.2K out" },
+            { id: "today", name: "Today", detail: "18.4K in · 950 out" },
+          ],
+          note: "1 answer has no recorded usage.",
+        }}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Tokens" });
+    const rows = within(section).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Gemini 3.8 Flash1.2M in · 41.2K out",
+      "Today18.4K in · 950 out",
+    ]);
+    expect(within(section).getByText("This week")).toBeInTheDocument();
+    expect(within(section).getByText("1 answer has no recorded usage.")).toBeInTheDocument();
+  });
+});

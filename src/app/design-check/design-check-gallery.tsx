@@ -45,7 +45,7 @@ import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
 import type { PaletteTab } from "@/components/search/palette-view";
 import { SearchDialog } from "@/components/search/search-dialog";
-import { SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
+import { SETTINGS_WINDOW, SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import type { LibraryChipView, LibraryRowView, SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 import type { SettingsAccount, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
@@ -775,7 +775,7 @@ export function DesignCheckGallery() {
 
       <Group title="Settings">
         <Sample name="admin, model and retrieval">
-          <div className={DIALOG_PANEL}>
+          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
             <SettingsPanel
               account={ADMIN_ACCOUNT}
               config={MODEL_CONFIG}
@@ -788,7 +788,7 @@ export function DesignCheckGallery() {
           </div>
         </Sample>
         <Sample name="member, account">
-          <div className={DIALOG_PANEL}>
+          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
             <SettingsPanel account={ACCOUNT} initialSection="account" isAdmin={false} onClose={noop} onSignOut={noop} />
           </div>
         </Sample>

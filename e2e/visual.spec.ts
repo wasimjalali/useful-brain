@@ -19,12 +19,8 @@ import {
 
 // The axe issues the app has today, per screen and theme: rule id -> flagged nodes. The suite fails on anything new
 // and on anything fixed, so this list only shrinks, by deliberate edits. Never add to it to make a check pass.
-// Recorded from the first CI run (2026-12-10). Where each comes from:
-// - color-contrast: a hovered filter chip's count, 4.03:1 light and 4.16:1 dark. /design-check forces the hover fill
-//   but not the count's step up (src/ui/filter-chip.tsx).
-const KNOWN_AXE: Record<string, AxeCounts> = {
-  "design-check-light": { "color-contrast": 2 },
-};
+// Recorded from the first CI run (2026-12-10). None left: the hovered filter chip's count now keeps 5:1.
+const KNOWN_AXE: Record<string, AxeCounts> = {};
 
 type Screen = {
   name: string;

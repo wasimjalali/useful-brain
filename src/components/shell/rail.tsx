@@ -18,13 +18,13 @@ import { ScrollPane } from "@/ui/scroll-pane";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
-import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
 import { useAnsweringChats } from "../chat/answering-store";
 
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { shortcutLabel, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
+import { useWorkspaceBranding } from "./workspace-branding";
 
 export type RailProps = {
   conversations: ConversationSummary[];
@@ -59,6 +59,7 @@ export function Rail({
   pathname,
 }: RailProps) {
   const isMac = useIsMac();
+  const { productName } = useWorkspaceBranding();
   const groups = groupConversations(conversations, now);
   const answering = useAnsweringChats();
   const name = identity?.name ?? identity?.subject ?? identity?.id ?? "Operator";
@@ -82,7 +83,7 @@ export function Rail({
           <UsefulBrainMarkPaths ink="currentColor" quote="currentColor" />
         </svg>
         <span className="ub-rail-wordmark">
-          {DEFAULT_USEFUL_BRAIN_CONFIG.productName}
+          {productName}
         </span>
       </div>
 

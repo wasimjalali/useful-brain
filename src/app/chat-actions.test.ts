@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppError } from "@/lib/rag/app-errors";
+import { AppError, CHAT_UNAVAILABLE_MESSAGE } from "@/lib/rag/app-errors";
 
 const brainJson = vi.fn();
 vi.mock("@/lib/cf/brain-client", () => ({
@@ -27,6 +27,17 @@ describe("chat actions fail closed", () => {
     const result = await loadDocumentAction({ documentId: "nw_x" });
     expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   });
+
+  it.each(["FORBIDDEN", "NOT_FOUND"] as const)(
+    "says a %s chat was deleted or is someone else's, without telling which",
+    async (code) => {
+      brainJson.mockRejectedValue(new AppError(code, "You cannot access that resource.", false));
+      expect(await loadConversationViewAction("c_gone")).toEqual({
+        ok: false,
+        error: { code, message: CHAT_UNAVAILABLE_MESSAGE, retryable: false },
+      });
+    },
+  );
 
   it("refuses an empty id before calling Brain", async () => {
     expect(await setFeedbackAction("", "up")).toMatchObject({ ok: false });

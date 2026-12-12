@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { expect, test as base, type Page } from "@playwright/test";
 
 import { DEMO_QUESTIONS, type DemoQuestion } from "../src/lib/demo/demo-script";
+import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
 
 const MEMBER = "playwright/.auth/member.json";
 const NOT_ENOUGH_EVIDENCE = "I couldn't find this in the documents you can read, so I won't guess.";
@@ -298,6 +299,33 @@ test("Cmd+K finds a chat by its question, and Enter opens it", async ({ page }) 
   await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });
 
+test("Settings keeps one size for every section, and only its body scrolls on a short window", async ({ page }) => {
+  await page.goto("/chat?settings=1");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const nav = settings.getByRole("navigation", { name: "Settings sections" });
+  await expect(settings).toBeVisible();
+  // The demo visitor is an admin, so every section is there.
+  const sections = ["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"];
+  const boxes = [];
+  for (const name of sections) {
+    await nav.getByRole("button", { name }).click();
+    await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
+    boxes.push(await settings.boundingBox());
+  }
+  for (const box of boxes) expect(box).toEqual(boxes[0]);
+
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await nav.getByRole("button", { name: "Model and retrieval" }).click();
+  await expect(settings.getByText("Rerank floor")).toBeVisible();
+  const close = settings.getByRole("button", { name: "Close settings" });
+  const before = { close: await close.boundingBox(), nav: await nav.boundingBox() };
+  const body = settings.locator("[data-settings-body]");
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect({ close: await close.boundingBox(), nav: await nav.boundingBox() }).toEqual(before);
+});
+
 test("the theme switch picks light, dark or the device's theme, and the choice survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/chat?settings=1");
@@ -330,7 +358,14 @@ test("the theme switch picks light, dark or the device's theme, and the choice s
   await expect(theme.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("deleting a chat removes it from the rail and leaves its page", async ({ page }) => {
+test("the chat's title stays its heading at 1100px wide, below the evidence stage breakpoint", async ({ page }) => {
+  const question = "Who restocks the kitchen in the Lisbon office?";
+  await askOffScript(page, question);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(page.getByRole("heading", { level: 1, name: question, exact: true })).toBeVisible();
+});
+
+test("deleting a chat removes it from the rail at once, Undo brings it back, and the delete lands when the toast ends", async ({ page }) => {
   const question = "Who waters the plants in the Lisbon office?";
   await askOffScript(page, question);
   const chatPath = new URL(page.url()).pathname;
@@ -344,9 +379,22 @@ test("deleting a chat removes it from the rail and leaves its page", async ({ pa
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.getByRole("heading", { name: "Ask about Northwind", exact: true })).toBeVisible();
 
+  // Undo puts it back; deleting again and dismissing the toast deletes it on the server.
+  const toasts = page.getByRole("status").filter({ hasText: "Chat deleted." });
+  await toasts.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toHaveCount(1);
+  await row.hover();
+  await rail.getByRole("button", { name: `Delete chat: ${question}` }).click();
+  await expect(row).toHaveCount(0);
+  const deleted = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined,
+  );
+  await toasts.getByRole("button", { name: "Dismiss" }).click();
+  expect((await deleted).ok()).toBe(true);
+
   // Gone for good: the old address can't load it, and a fresh load doesn't bring it back to the rail.
   await page.goto(chatPath);
-  await expect(page.getByRole("main").getByText("You cannot access that resource.")).toBeVisible();
+  await expect(page.getByRole("main").getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeVisible();
   await expect(page.getByRole("log")).toHaveCount(0);
   await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
 });
