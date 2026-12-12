@@ -1,6 +1,7 @@
 import {
   createAssistantMessageEventStream,
   type AssistantMessage,
+  type Usage,
   type Context,
   type Message,
   type Model,
@@ -46,7 +47,37 @@ type OpenAiChatMessage = {
     id: string;
     type: "function";
     function: { name: string; arguments: string };
+    /** Gemini 3's thought signature, which must come back with its call. */
+    extra_content?: { google: { thought_signature: string } };
   }>;
+};
+
+/**
+ * How a backend's chat responses read: the provider name on each message and
+ * the token usage it reports. Workers AI reports 0 on purpose: the agent's
+ * token budgets were never measured against DeepSeek's real figures, and
+ * turning them on is a separate, measured change. Usage is recorded per
+ * answer from the raw responses either way (`token-usage.ts`).
+ */
+export type ChatResponseReading = {
+  provider: string;
+  usage(response: unknown, model: Model<"openai-completions">): Usage;
+};
+
+export function zeroUsage(): Usage {
+  return {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+}
+
+const WORKERS_AI_READING: ChatResponseReading = {
+  provider: CHAT_MODEL_PROVIDER,
+  usage: () => zeroUsage(),
 };
 
 export function contextToWorkersAiMessages(context: Context): OpenAiChatMessage[] {
@@ -92,38 +123,27 @@ export function parseWorkersAiChatMessage(payload: unknown, modelId: string): As
     api: "openai-completions",
     provider: CHAT_MODEL_PROVIDER,
     model: modelId,
-    usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
+    usage: zeroUsage(),
     stopReason: finish === "tool_calls" || finish === "function_call" ? "toolUse" : "stop",
     timestamp: Date.now(),
   };
 }
 
-export function createWorkersAiChatStream(ai: WorkersAiChatRunner): StreamFunction<"openai-completions"> {
+export function createWorkersAiChatStream(
+  ai: WorkersAiChatRunner,
+  reading: ChatResponseReading = WORKERS_AI_READING,
+): StreamFunction<"openai-completions"> {
   return (model: Model<"openai-completions">, context: Context, options?: SimpleStreamOptions) => {
     const stream = createAssistantMessageEventStream();
-    void runChat(ai, model, context, options, stream).catch((error) => {
+    void runChat(ai, reading, model, context, options, stream).catch((error) => {
       const reason = options?.signal?.aborted ? ("aborted" as const) : ("error" as const);
       const failed: AssistantMessage = {
         role: "assistant",
         content: [],
         api: "openai-completions",
-        provider: CHAT_MODEL_PROVIDER,
+        provider: reading.provider,
         model: model.id,
-        usage: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 0,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
+        usage: zeroUsage(),
         stopReason: reason,
         errorMessage: error instanceof Error ? error.message : "chat model failed",
         timestamp: Date.now(),
@@ -137,6 +157,7 @@ export function createWorkersAiChatStream(ai: WorkersAiChatRunner): StreamFuncti
 
 async function runChat(
   ai: WorkersAiChatRunner,
+  reading: ChatResponseReading,
   model: Model<"openai-completions">,
   context: Context,
   options: SimpleStreamOptions | undefined,
@@ -157,7 +178,11 @@ async function runChat(
   }
   const response = await runUntilAborted(ai.run(model.id, payload, { signal: options?.signal }), options?.signal);
   options?.signal?.throwIfAborted();
-  const message = parseWorkersAiChatMessage(response, model.id);
+  const message: AssistantMessage = {
+    ...parseWorkersAiChatMessage(response, model.id),
+    provider: reading.provider,
+    usage: reading.usage(response, model),
+  };
   const doneReason = message.stopReason === "toolUse" ? ("toolUse" as const) : ("stop" as const);
   stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
   stream.push({ type: "done", reason: doneReason, message });
@@ -190,6 +215,9 @@ function toOpenAiMessage(message: Message): OpenAiChatMessage {
       id: call.id,
       type: "function",
       function: { name: call.name, arguments: JSON.stringify(call.arguments ?? {}) },
+      ...(call.thoughtSignature
+        ? { extra_content: { google: { thought_signature: call.thoughtSignature } } }
+        : {}),
     }));
   }
   return mapped;
@@ -229,6 +257,7 @@ function parseToolCall(raw: unknown): ToolCall {
   const call = raw as {
     id?: unknown;
     function?: { name?: unknown; arguments?: unknown };
+    extra_content?: { google?: { thought_signature?: unknown } };
   };
   const id = typeof call.id === "string" && call.id ? call.id : "tool-1";
   const name = typeof call.function?.name === "string" ? call.function.name : "";
@@ -245,5 +274,12 @@ function parseToolCall(raw: unknown): ToolCall {
   } else if (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
     args = rawArgs as Record<string, unknown>;
   }
-  return { type: "toolCall", id, name, arguments: args };
+  const signature = call.extra_content?.google?.thought_signature;
+  return {
+    type: "toolCall",
+    id,
+    name,
+    arguments: args,
+    ...(typeof signature === "string" && signature ? { thoughtSignature: signature } : {}),
+  };
 }

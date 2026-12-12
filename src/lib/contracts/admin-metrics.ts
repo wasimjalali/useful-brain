@@ -36,6 +36,31 @@ export type OverviewResponse = {
   previous: OverviewTotals;
   /** Seven points, oldest first, the last one is today (UTC). */
   daily: OverviewDay[];
+  /** Tokens answers spent this week. Absent from a Brain older than migration 0020. */
+  tokenUsage?: OverviewTokenUsage;
+};
+
+/**
+ * Tokens from completed answers that recorded them, retries included (each
+ * attempt spent its own). A cached or reasoning sum covers only the answers
+ * that reported that figure.
+ */
+export type TokenTotals = {
+  /** Answers that reported their input and output tokens. */
+  answers: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+};
+
+export type OverviewTokenUsage = {
+  /** Seven points, oldest first, the same days as `daily`. */
+  daily: Array<TokenTotals & { day: string }>;
+  /** One row per answer model, most input tokens first. */
+  byModel: Array<TokenTotals & { model: string }>;
+  /** Completed answers this week with no usage recorded (older turns, the scripted demo, a provider that didn't report it). */
+  unreported: number;
 };
 
 export type UnansweredQuestion = {

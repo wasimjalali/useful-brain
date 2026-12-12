@@ -85,6 +85,23 @@ describe("GET /admin/overview", () => {
     expect(body.daily.reduce((sum, day) => sum + day.noEvidence, 0)).toBe(body.current.noEvidence);
   });
 
+  it("adds this week's tokens per day and per model, counting answers without usage apart", async () => {
+    await env.OPERATIONS_DB.prepare(
+      `UPDATE messages SET answer_model = 'google/gemini-3.8-flash', input_tokens = 1200, output_tokens = 90,
+         cached_tokens = 300, reasoning_tokens = NULL
+       WHERE id IN ('ov-1', 'ov-retry-ok')`,
+    ).run();
+    const body = (await (await call("/admin/overview?range=7d", cookies["member-jordan"])).json()) as OverviewResponse;
+    const usage = body.tokenUsage!;
+    expect(usage.daily.map((day) => day.day)).toEqual(body.daily.map((day) => day.day));
+    expect(usage.byModel).toEqual([
+      { model: "google/gemini-3.8-flash", answers: 2, inputTokens: 2400, outputTokens: 180, cachedTokens: 600, reasoningTokens: 0 },
+    ]);
+    expect(usage.daily.reduce((sum, day) => sum + day.inputTokens, 0)).toBe(2400);
+    // ov-2, ov-3 and ov-5 completed this week without usage; failed and pending turns are not answers.
+    expect(usage.unreported).toBe(3);
+  });
+
   it("reconciles with the activity log over the same window", async () => {
     const overview = (await (
       await call("/admin/overview?range=7d", cookies["member-jordan"])
