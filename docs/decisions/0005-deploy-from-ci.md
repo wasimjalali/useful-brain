@@ -27,3 +27,12 @@ The plan, with the workflow, rollback and the live steps, is [plans/2026-12-10-e
 - The preview is a test environment like staging, not a second operator deployment: it holds synthetic data only and is recreated from the runbook when a dropped fleet leaves its databases ahead of `main`. The master plan's one-resource-set rule (§5) is about operator deployments and is unchanged.
 - Each live step (the token, the preview resources, the first deploy of each environment) is still a Lane 4 item for Wasim.
 - Phase 7B production deploys are out of scope; they need their own approval (issue #86).
+
+## Amendment, 2026-12-12: one Cloudflare account, no preview deploys
+
+Decided by Wasim (#159). There is one Cloudflare account, and a second account just for the preview isn't wanted. A Cloudflare API token can't be limited to single Workers, D1 databases, queues or Vectorize indexes, so a preview token on the same account could also change or delete staging. Fleet branches run their own workflow code, so the safe answer is that they never get a token at all (#147 item 1).
+
+- **Preview deploys stay off.** `PREVIEW_DEPLOY_ENABLED` stays unset and no `preview` Environment exists, so a `fleet/**` push deploys nothing and reads no secret. The preview workflow path stays in `deploy.yml`, off.
+- **One token, reachable only from `main`.** The Cloudflare deploy token lives only in the `staging` Environment, whose deployment branch is `main`. `main` requires a pull request with green `ci` and `pr-gates` and refuses force pushes. There are no repository-level secrets. The `demo` Environment deploys from `main` only, needs Wasim's review and has admin bypass off.
+- **Live QA moves to staging.** A fleet is QA'd on staging right after its PR to `main` merges and the staging deploy passes, with `ops.yml` rollback ready. Staging holds synthetic data only. The write-flow browser specs (#150) target staging through an Access service token.
+- **Accepted risk:** a fleet's code reaches staging only through a reviewed merge to `main`, so there's no pre-merge deployed check. Agents act with Wasim's GitHub identity, so the merge gate is the reviews and CI, not a second human.

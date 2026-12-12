@@ -8,7 +8,7 @@ function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
-  // The composer is the one text field that still lets the shortcuts through.
+  // The composer is the one text field that still lets ⌘N through.
   if (target.dataset.composer === "true") {
     return false;
   }
@@ -30,7 +30,23 @@ export function modalLayerOpen(): boolean {
   );
 }
 
-/** ⌘N starts a new chat, ⌘K opens search. Ctrl replaces ⌘ off the Mac. */
+/** Whether the event is this letter: by the key, else by its place on the keyboard when the key isn't a Latin letter (a non-Latin layout). */
+function isLetter(event: KeyboardEvent, letter: string): boolean {
+  const key = event.key.toLowerCase();
+  return key === letter || (!/^[a-z]$/.test(key) && event.code === `Key${letter.toUpperCase()}`);
+}
+
+/** ⌘ + letter on a Mac, Ctrl + letter elsewhere, with no other modifier. */
+export function isShortcut(event: KeyboardEvent, letter: "k" | "n"): boolean {
+  const modifier = detectMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && !event.altKey && !event.shiftKey && isLetter(event, letter);
+}
+
+/**
+ * ⌘K opens search from anywhere, a text field included (it means nothing in one); the open search closes itself on
+ * ⌘K. ⌘N starts a new chat, from the composer but not from other text fields. Ctrl replaces ⌘ off the Mac. A held key
+ * acts once.
+ */
 export function GlobalShortcuts({
   onNewChat,
   onSearch,
@@ -45,21 +61,14 @@ export function GlobalShortcuts({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.altKey || event.shiftKey) {
+      if (event.defaultPrevented) {
         return;
       }
-      const mac = detectMac();
-      const modifier = mac
-        ? event.metaKey && !event.ctrlKey
-        : event.ctrlKey && !event.metaKey;
-      if (!modifier) {
+      const search = isShortcut(event, "k");
+      if (!search && !isShortcut(event, "n")) {
         return;
       }
-      const key = event.key.toLowerCase();
-      if (key !== "n" && key !== "k") {
-        return;
-      }
-      if (isEditable(event.target)) {
+      if (!search && isEditable(event.target)) {
         return;
       }
       // An open dialog or sheet owns the keyboard.
@@ -67,10 +76,13 @@ export function GlobalShortcuts({
         return;
       }
       event.preventDefault();
-      if (key === "n") {
-        handlers.current.onNewChat();
-      } else {
+      if (event.repeat) {
+        return;
+      }
+      if (search) {
         handlers.current.onSearch();
+      } else {
+        handlers.current.onNewChat();
       }
     }
     window.addEventListener("keydown", onKey);

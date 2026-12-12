@@ -5,6 +5,7 @@
 import type { CitedRetrievalResult } from "../answer/contract";
 import type { ApprovalView } from "./approvals";
 import type { ConversationAnswerType } from "../store/conversations";
+import type { TurnStepName } from "./admin-metrics";
 import type { Conversation, ChatTurn } from "../rag/chat-history";
 
 export type { TurnFailureCode, TurnProgress } from "../cf/turn-progress";
@@ -57,7 +58,26 @@ export type ChatTurnExtras = {
   documentRequested: boolean;
   /** The proposed action of this message, owner-only. */
   approval?: ApprovalView;
+  /** What the run did, from its stored trace: names and durations only. Absent when no trace was stored. */
+  steps?: ChatStepsView;
+};
+
+/** A finished turn's steps for "Searched N times, M steps": no ids, scores or text. */
+export type ChatStepsView = {
+  searches: number;
+  steps: Array<{ step: TurnStepName; durationMs: number | null }>;
+};
+
+/** The conversation's newest turn while it is still running: what a reloaded page reattaches to. */
+export type RunningTurnView = {
+  requestId: string;
+  question: string;
+  /** When the turn was stored (ms). */
+  startedAt: number;
 };
 
 export type ChatTurnView = ChatTurn & ChatTurnExtras;
-export type ConversationView = Omit<Conversation, "turns"> & { turns: ChatTurnView[] };
+export type ConversationView = Omit<Conversation, "turns"> & {
+  turns: ChatTurnView[];
+  running?: RunningTurnView | null;
+};

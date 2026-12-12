@@ -5,25 +5,33 @@ import { useEffect, useState } from "react";
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
 import { loadAdminSettingsAction, type AdminSettingsData } from "@/app/settings-actions";
 import { mapAccount } from "@/components/settings/settings-mapper";
-import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
+import type { WorkspaceBranding } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 
 type AdminState =
   | { status: "loading" }
   | { status: "ready"; data: AdminSettingsData }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retryable: boolean };
 
-/** The settings dialog, opened by `?settings=1` on any page. */
+/**
+ * The settings dialog, opened by `?settings=1` on any page. It opens at once at its full size; an admin's sections
+ * fill in place when their data arrives, or show the error with Retry.
+ */
 export function SettingsHost({
   identity,
   onClose,
+  onSaveWorkspace,
 }: {
   identity: WorkspaceIdentity | null;
   onClose: () => void;
+  onSaveWorkspace: (branding: WorkspaceBranding) => Promise<string | null>;
 }) {
   const isAdmin = identity?.isAdmin === true;
   const [admin, setAdmin] = useState<AdminState>({ status: "loading" });
+  // Bumped by Retry to read the admin data again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -37,33 +45,24 @@ export function SettingsHost({
       setAdmin(
         result.ok
           ? { status: "ready", data: result.data }
-          : { status: "error", message: result.error.message },
+          : { status: "error", message: result.error.message, retryable: result.error.retryable },
       );
     });
     return () => {
       cancelled = true;
     };
-  }, [isAdmin]);
+  }, [isAdmin, attempt]);
 
-  if (!identity || (isAdmin && admin.status === "loading")) {
-    const message = !identity ? "Couldn't load your account." : null;
+  if (!identity) {
     return (
-      <Dialog ariaLabel="Settings" onClose={onClose} top={96} width={760}>
-        <div className="flex h-72 flex-col items-center justify-center gap-3 rounded-2xl px-8 text-center">
-          {message ? (
-            <>
-              <p className="text-base leading-5 text-foreground" role="alert">
-                {message}
-              </p>
-              <Button onClick={onClose} variant="secondary">
-                Close
-              </Button>
-            </>
-          ) : (
-            <p className="text-base leading-5 text-foreground-3" role="status">
-              Loading settings
-            </p>
-          )}
+      <Dialog ariaLabel="Settings" height={SETTINGS_WINDOW.height} onClose={onClose} top={SETTINGS_WINDOW.top} width={SETTINGS_WINDOW.width}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+          <p className="text-base leading-5 text-foreground" role="alert">
+            Couldn&apos;t load your account.
+          </p>
+          <Button onClick={onClose} variant="secondary">
+            Close
+          </Button>
         </div>
       </Dialog>
     );
@@ -74,10 +73,20 @@ export function SettingsHost({
     <SettingsDialog
       account={mapAccount(identity, data?.totalDocuments)}
       adminError={admin.status === "error" ? admin.message : undefined}
+      adminLoading={isAdmin && admin.status === "loading"}
       config={data?.config}
       connectors={data?.connectors}
       isAdmin={isAdmin}
       onClose={onClose}
+      onRetryAdmin={
+        admin.status === "error" && admin.retryable
+          ? () => {
+              setAdmin({ status: "loading" });
+              setAttempt((value) => value + 1);
+            }
+          : undefined
+      }
+      onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSignOut={() => void signOutAction()}
     />
   );

@@ -22,6 +22,7 @@ import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { ChatSession, type ChatActions } from "./chat-view";
 import type { ChatTurnState } from "./turn-model";
@@ -154,6 +155,7 @@ function renderChat(options: RenderOptions = {}) {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady={options.retrievalReady ?? true}
+      workspace={DEFAULT_WORKSPACE_BRANDING}
     >
       <ChatSession
         actions={actions}
@@ -245,9 +247,9 @@ describe("answer", () => {
     renderChat();
     askQuestion("How much parental leave do I get?");
     await screen.findByText(/You get sixteen weeks/);
-
+    // A fresh answer shows word by word; its chips come with their words.
+    expect(await screen.findByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Citation 1" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Citation 3" })).toBeNull();
     expect(screen.getByRole("button", { name: "Source 1: Parental Leave Policy, Paid Leave Duration" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Source 3/ })).toBeNull();
@@ -324,7 +326,7 @@ describe("answer", () => {
 });
 
 describe("working state", () => {
-  it("starts at the asker's readable count and follows the reported progress", async () => {
+  it("says nothing until the run reports a step, then follows it (here through the poll fallback)", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ stage: "reading", passages: 8 }), {
         status: 200,
@@ -336,7 +338,8 @@ describe("working state", () => {
     askQuestion("How much parental leave do I get?");
     // The progress line in the thread (the composer has a status region of its own).
     const progress = () => within(screen.getByRole("log")).getByRole("status");
-    expect(progress()).toHaveTextContent("Searching 34 documents");
+    // No step is made up before the server reports one.
+    expect(progress()).toHaveTextContent("");
     await act(async () => {});
     await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });
@@ -602,15 +605,19 @@ describe("evidence panel", () => {
     expect(within(panel()).queryByRole("button", { name: "Back to evidence" })).toBeNull();
   });
 
-  it("always renders the chat head and hides it below 768px with CSS, so SSR and hydration match", () => {
-    setViewport(390);
+  it("shows the chat's title as its heading below 1200px too, with no width-hiding classes", () => {
+    setViewport(1100);
     renderChat({ initialTurns: [turn()] });
-    const toggle = screen.getByRole("button", { name: "Evidence" });
-    expect(toggle.closest("header")).toHaveClass("max-[767px]:hidden");
+    const header = screen.getByRole("button", { name: "Evidence" }).closest("header") as HTMLElement;
+    const heading = within(header).getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent(/\S/);
+    for (const element of [header, heading]) {
+      expect(element.className).not.toMatch(/(min|max)-\[\d+px\]:hidden/);
+    }
   });
 
-  it("uses the bottom sheet on a narrow screen", () => {
-    setViewport(390);
+  it("uses the right sheet below 1200px", () => {
+    setViewport(1100);
     renderChat({ initialTurns: [turn()] });
     fireEvent.click(screen.getByRole("button", { name: /^Source 1/ }));
     expect(screen.getByRole("dialog", { name: "Evidence" })).toHaveTextContent("Parental Leave Policy");

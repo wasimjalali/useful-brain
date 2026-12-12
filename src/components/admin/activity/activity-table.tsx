@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { ChevronRightIcon } from "@/components/icons";
+import { ChevronRightIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/ui/button";
 import { StatusDot, type StatusTone } from "@/ui/status";
@@ -14,20 +14,36 @@ import type {
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
 
+import { OUTCOME_LABEL } from "@/app/(app)/admin/activity/mappers";
+
+import { LocalTime } from "./local-time";
 import { TraceTimeline } from "./trace-timeline";
 
-const OUTCOME: Record<ActivityOutcome, { label: string; tone: StatusTone }> = {
-  answered: { label: "Answered", tone: "success" },
-  no_evidence: { label: "No evidence", tone: "faint" },
-  approved: { label: "Approved", tone: "success" },
-  denied: { label: "Denied", tone: "muted" },
-  error: { label: "Error", tone: "danger" },
+const TONE: Record<ActivityOutcome, StatusTone> = {
+  answered: "success",
+  no_evidence: "faint",
+  invalid_citation: "warning",
+  must_retrieve: "warning",
+  approved: "success",
+  denied: "muted",
+  expired: "muted",
+  error: "danger",
 };
 
-// The seven columns need about 720px: below that the rows scroll sideways inside the table, while
+// The eight columns need about 880px: below that the rows scroll sideways inside the table, while
 // the expanded trace and Load more keep the screen width.
-const COLUMNS = "20px 72px 132px minmax(0,1fr) 108px 64px 64px";
-const ROW = "min-w-[720px] gap-x-3.5 px-3";
+const COLUMNS = "20px 104px 132px minmax(0,1fr) 120px 64px 64px 64px";
+const ROW = "min-w-[880px] gap-x-3.5 px-3";
+
+function Feedback({ value }: { value: ActivityRowView["feedback"] }) {
+  if (value === null) return <span className="text-muted-foreground">-</span>;
+  const Icon = value === "up" ? ThumbsUpIcon : ThumbsDownIcon;
+  return (
+    <span aria-label={value === "up" ? "Thumbs up" : "Thumbs down"} className="inline-flex" role="img">
+      <Icon className={`size-3.5 ${value === "up" ? "text-foreground-3" : "text-destructive"}`} />
+    </span>
+  );
+}
 
 export function ActivityTable({
   rows,
@@ -66,10 +82,13 @@ export function ActivityTable({
           <TableHead>
             <span className="sr-only">Details</span>
           </TableHead>
-          <TableHead>Time (UTC)</TableHead>
+          <TableHead>Time</TableHead>
           <TableHead>Person</TableHead>
           <TableHead>Question</TableHead>
           <TableHead>Outcome</TableHead>
+          <TableHead>
+            <span className="block text-center">Feedback</span>
+          </TableHead>
           <TableHead>
             <span className="block text-right">Sources</span>
           </TableHead>
@@ -79,7 +98,7 @@ export function ActivityTable({
         </TableHeaderRow>
         {rows.map((r) => {
           const isOpen = openId === r.id;
-          const o = OUTCOME[r.outcome];
+          const tone = TONE[r.outcome];
           const trace = traces[r.id];
           return (
             <Collapsible asChild key={r.id} onOpenChange={(open) => setOpen(r.id, open)} open={isOpen}>
@@ -104,14 +123,19 @@ export function ActivityTable({
                       </span>
                     </CollapsibleTrigger>
                   </PlainTableCell>
-                  <PlainTableCell className="font-mono text-xs leading-4 text-foreground-3">{r.time}</PlainTableCell>
+                  <PlainTableCell className="font-mono text-xs leading-4 text-foreground-3">
+                    <LocalTime at={r.createdAt} />
+                  </PlainTableCell>
                   <PlainTableCell className="truncate text-[13px]">{r.person}</PlainTableCell>
                   <Tip text={r.question}>
                     <PlainTableCell className="truncate text-[13px]">{r.question}</PlainTableCell>
                   </Tip>
                   <PlainTableCell className="inline-flex items-center gap-[7px] text-[13px]">
-                    <StatusDot tone={o.tone} />
-                    {o.label}
+                    <StatusDot tone={tone} />
+                    {OUTCOME_LABEL[r.outcome]}
+                  </PlainTableCell>
+                  <PlainTableCell className="text-center text-[13px]">
+                    <Feedback value={r.feedback} />
                   </PlainTableCell>
                   <PlainTableCell className="text-right text-[13px] text-foreground-3">{r.sources ?? "-"}</PlainTableCell>
                   <PlainTableCell className="text-right font-mono text-xs leading-4 text-foreground-3">

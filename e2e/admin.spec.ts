@@ -41,37 +41,44 @@ async function ask(page: Page, question: string, settled: Locator): Promise<void
 test.describe("on the shared demo visitor", () => {
   test.use({ storageState: VISITOR });
 
-  test("Overview shows the week, a model-free system and the latest eval run, which Open evals details", async ({
+  test("Overview shows the last 7 days, a model-free system and no eval run yet, and Open evals goes to Evals", async ({
     page,
   }) => {
     await page.goto("/admin/overview");
     await heading(page, "Overview");
+    await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
 
     const kpis = page.getByRole("group", { name: "Key numbers" });
-    for (const label of ["Questions this week", "Answered with citations", "No evidence", "Median answer"]) {
+    for (const label of [
+      "Questions",
+      "Answered with citations",
+      "No evidence",
+      "Median answer",
+      "p95 answer",
+      "Errors",
+      "Thumbs down",
+      "Keyword-only search",
+    ]) {
       await expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
 
-    // The demo runs only Brain and the corpus database: no model, gateway or vector index to report.
-    const brain = page.getByRole("listitem").filter({ hasText: "Brain worker" });
-    await expect(brain).toContainText("Healthy");
+    // The demo runs only the corpus database and its index: no model or vector index to report, and no row that is
+    // always healthy.
     await expect(page.getByRole("listitem").filter({ hasText: "Corpus database" })).toContainText("Healthy");
-    for (const absent of ["Workers AI", "AI Gateway", "Vector index"]) {
+    await expect(
+      page.getByRole("listitem").filter({ has: page.getByText("Index", { exact: true }) }),
+    ).toContainText(/Updated (just now|.+ ago)/);
+    for (const absent of ["Workers AI", "AI Gateway", "Vector index", "Brain worker"]) {
       await expect(page.getByText(absent, { exact: true })).toHaveCount(0);
     }
 
-    const passedStat = page.getByRole("listitem").filter({ hasText: "Questions passed" });
-    const [, passed, total] = /(\d+)\/(\d+)/.exec((await passedStat.textContent()) ?? "") ?? [];
-    expect(Number(total)).toBe(EVAL_QUESTIONS);
-    await expect(page.getByRole("listitem").filter({ hasText: "ACL leaks" })).toContainText(/^0\s*ACL leaks$/);
+    // The demo can't run evals, so the card has no run to show.
+    await expect(page.getByText("No eval runs yet. Run the check from Evals.")).toBeVisible();
 
     await page.getByRole("button", { name: "Open evals" }).click();
     await expect(page).toHaveURL(/\/admin\/evals$/);
     await heading(page, "Evals");
-    const failures = EVAL_QUESTIONS - Number(passed);
-    await expect(
-      page.getByRole("heading", { name: `Remaining failures ${failures} of ${EVAL_QUESTIONS}`, exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 
   test("Sources shows the active generation, no open draft and a filterable document list", async ({ page }) => {
@@ -168,12 +175,13 @@ test.describe("on the shared demo visitor", () => {
     await expect(page.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask a question");
   });
 
-  test("Evals shows every run, the latest by category and each failure's detail, read-only", async ({ page }) => {
+  test("Evals keeps the frozen Northwind campaign as a labelled benchmark, with each failure's detail", async ({ page }) => {
     await page.goto("/admin/evals");
     await heading(page, "Evals");
+    await expect(page.getByRole("heading", { name: /^Historical benchmark \(Northwind, frozen \d+ \w+ \d{4}\)$/ })).toBeVisible();
     await expect(page.getByRole("img", { name: /^Pass rate across \d+ runs$/ })).toBeVisible();
 
-    const latest = page.getByRole("region", { name: "Latest run by category" });
+    const latest = page.getByRole("region", { name: "Last benchmark run by category" });
     for (const category of ["Factual", "Trap", "Permission", "Unanswerable", "Multi-hop"]) {
       await expect(latest.getByText(category, { exact: true })).toBeVisible();
     }
@@ -195,8 +203,7 @@ test.describe("on the shared demo visitor", () => {
       await expect(failure.getByText(term, { exact: true })).toBeVisible();
     }
 
-    await expect(page.getByText("Read-only here. Run the suite from the repo:", { exact: true })).toBeVisible();
-    await expect(page.getByText("npm run eval:northwind", { exact: true })).toBeVisible();
+    await expect(page.getByText(/npm run/)).toHaveCount(0);
   });
 
   test("the demo refuses uploads, re-indexing and invites with its read-only message and changes nothing", async ({
@@ -234,6 +241,16 @@ test.describe("on the shared demo visitor", () => {
     await invite.getByRole("button", { name: "Create invite" }).click();
     await expect(invite.getByRole("alert")).toHaveText(READ_ONLY);
     await expect(invite.getByLabel("Invite link")).toHaveCount(0);
+
+    // Run evals says what a run spends before it starts; the demo refuses it and no run appears.
+    await page.goto("/admin/evals");
+    await heading(page, "Evals");
+    await page.getByRole("button", { name: "Run evals" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Run evals" });
+    await expect(confirm).toContainText("questions on the live model");
+    await confirm.getByRole("button", { name: "Run evals" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
+    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 });
 
@@ -261,8 +278,11 @@ test.describe("on a visitor of its own", () => {
       ["All", 2],
       ["Answered", 1],
       ["No evidence", 1],
+      ["Invalid citation", 0],
+      ["Skipped search", 0],
       ["Approved", 0],
       ["Denied", 0],
+      ["Expired", 0],
       ["Error", 0],
     ] as const) {
       await expect(outcomes.getByRole("radio", { name: new RegExp(`^${label}\\s*${count}$`) })).toBeVisible();
@@ -289,7 +309,7 @@ test.describe("on a visitor of its own", () => {
     await page.goto("/admin/overview");
     await heading(page, "Overview");
     const kpis = page.getByRole("group", { name: "Key numbers" });
-    await expect(kpis).toContainText(/Questions this week\s*2(?!\d)/);
+    await expect(kpis).toContainText(/Questions\s*2(?!\d)/);
     await expect(kpis).toContainText(/Answered with citations\s*50\.0%/);
     await expect(kpis).toContainText(/No evidence\s*1\s*50\.0% of questions/);
   });

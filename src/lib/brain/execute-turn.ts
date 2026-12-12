@@ -15,6 +15,7 @@ import { withAiHealth } from "../models/ai-health-wrap";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
 import { resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
+import { loadCatalogTitles } from "../store/document-catalog";
 import { withMemberEvidenceView } from "./member-view";
 import { buildTurnSteps, type SearchRecord } from "./turn-trace";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
@@ -25,6 +26,7 @@ import {
   type AgentRuntime,
 } from "../agent/run";
 import type { TurnStage } from "../cf/turn-progress";
+import { createTurnEmitter, type TurnChannel, type TurnEmitter } from "./turn-emitter";
 import { countReadableDocuments } from "../acl/access";
 import {
   markFailedTurn,
@@ -45,6 +47,13 @@ import {
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { ChatBackendConfig } from "../models/chat-backend";
+import { meteredChatRunner, TokenMeter } from "../models/token-usage";
+import {
+  createVertexGatewayRunner,
+  gemini38FlashModel,
+  VERTEX_GATEWAY_READING,
+} from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
@@ -83,6 +92,11 @@ export type ExecuteTurnInput = {
   vectorize?: VectorizeIndex;
   ai?: WorkersAiRunner;
   lockFor(conversationId: string): ConversationLockStub;
+  /**
+   * The live-steps channel of this turn, named by its request id (the Brain
+   * route scopes it to the asker). Optional: evals and tests run without one.
+   */
+  eventsFor?(requestId: string): TurnChannel;
   principal: DirectoryRecord;
   /**
    * Loopback-only retrieval principal override for ACL demos and evals.
@@ -97,6 +111,8 @@ export type ExecuteTurnInput = {
    * selection.
    */
   evalModelOverride?: string;
+  /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
+  chatBackend?: ChatBackendConfig;
   /**
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
@@ -165,6 +181,13 @@ async function executeTurnFull(
   // is stored as passages_retrieved. Captured at the pipeline seam so no
   // agent internals are touched.
   let firstSearchPassages: number | undefined;
+  const corpusForTitles = input.corpus as unknown as SqlExecutor | undefined;
+  const events = createTurnEmitter(
+    input.eventsFor?.(input.requestId),
+    corpusForTitles && generationIdValue
+      ? (documentIds) => loadCatalogTitles(corpusForTitles, generationIdValue, documentIds)
+      : undefined,
+  );
   const basePipeline = knowledgePipelineFor(input, generationIdValue, ai);
   const searches: SearchRecord[] = [];
   const pipeline: Pick<KnowledgePipeline, "search"> = {
@@ -180,32 +203,59 @@ async function executeTurnFull(
         trace: result.trace,
       });
       firstSearchPassages ??= result.hits.length;
+      events.noteSearch(result.hits);
       return result;
     },
   };
-  const baseRuntime = input.runtime ?? liveRuntime(ai, input.evalModelOverride);
+  // Every chat call of the turn reports its tokens here; stored with the answer.
+  const tokenMeter = new TokenMeter();
+  const baseRuntime =
+    input.runtime ?? liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter);
 
   if (!persist) {
-    const result = await runKnowledgeAgent({
-      question: input.question,
-      pipeline,
-      principal: retrievalPrincipal,
-      policyPrincipal,
-      conversationId: input.conversationId ?? "eval-ephemeral",
-      runtime: baseRuntime,
-      captureMessages: false,
-    });
-    // No caller can cancel an ephemeral turn, so an aborted run is a model
-    // error or an exhausted wall-time budget. Like a failed search, it is
-    // unavailable, never an insufficient-evidence answer.
-    if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
-      throw new WorkerUnavailableError();
+    // View as streams its steps like a stored turn; an eval has no channel.
+    events.emit({ kind: "started" });
+    try {
+      if (input.eventsFor) {
+        const readableDocuments = await readableDocumentCount(input, generationIdValue, retrievalPrincipal);
+        if (readableDocuments !== null) {
+          events.emit({ kind: "searching", documents: readableDocuments });
+        }
+      }
+      let searched = false;
+      const result = await runKnowledgeAgent({
+        question: input.question,
+        pipeline,
+        principal: retrievalPrincipal,
+        policyPrincipal,
+        conversationId: input.conversationId ?? "eval-ephemeral",
+        runtime: baseRuntime && withWritingSignal(baseRuntime, () => searched, events),
+        captureMessages: false,
+        onFirstSearchComplete: () => {
+          events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+          searched = true;
+        },
+        onCheckingCitations: () => events.emit({ kind: "checking" }),
+      });
+      // No caller can cancel an ephemeral turn, so an aborted run is a model
+      // error or an exhausted wall-time budget. Like a failed search, it is
+      // unavailable, never an insufficient-evidence answer.
+      if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
+        throw new WorkerUnavailableError();
+      }
+      const response = withTurnDiagnostics(
+        responseFromAgent(input.question, result.finalResponse, result.evidence, result.model),
+        result,
+        input.assumedPrincipal,
+      );
+      events.emit({ kind: "done" });
+      return response;
+    } catch (error) {
+      events.emit({ kind: "failed" });
+      throw error;
+    } finally {
+      await events.flush();
     }
-    return withTurnDiagnostics(
-      responseFromAgent(input.question, result.finalResponse, result.evidence, result.model),
-      result,
-      input.assumedPrincipal,
-    );
   }
 
   let pending: { conversationId: string; assistantMessageId: string; duplicate: boolean };
@@ -298,20 +348,26 @@ async function executeTurnFull(
     }
   };
   let readingMarked = false;
-  const runtime: AgentRuntime | undefined = baseRuntime && {
-    ...baseRuntime,
-    stream: (...args: Parameters<AgentRuntime["stream"]>) => {
-      if (readingMarked) {
-        void markStage("writing");
-      }
-      return baseRuntime.stream(...args);
+  const runtime: AgentRuntime | undefined = baseRuntime && withWritingSignal(
+    {
+      ...baseRuntime,
+      stream: (...args: Parameters<AgentRuntime["stream"]>) => {
+        if (readingMarked) {
+          void markStage("writing");
+        }
+        return baseRuntime.stream(...args);
+      },
     },
-  };
+    () => readingMarked,
+    events,
+  );
+  events.emit({ kind: "started", conversationId: pending.conversationId });
 
   try {
     const generateStartedAt = Date.now();
     const readableDocuments = await readableDocumentCount(input, generationIdValue, retrievalPrincipal);
     if (readableDocuments !== null) {
+      events.emit({ kind: "searching", documents: readableDocuments });
       await markStage("searching", readableDocuments);
     }
     // A turn scoped to an assumed principal never receives prior answers in
@@ -348,9 +404,11 @@ async function executeTurnFull(
         }),
       ],
       onFirstSearchComplete: async () => {
+        events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
         await markStage("reading", firstSearchPassages ?? 0);
         readingMarked = true;
       },
+      onCheckingCitations: () => events.emit({ kind: "checking" }),
     });
     if (cancellationWatchError) {
       throw cancellationWatchError;
@@ -408,6 +466,7 @@ async function executeTurnFull(
           corpusGenerationId,
           latencyMs: Date.now() - turnStartedAt,
           passagesRetrieved: firstSearchPassages ?? 0,
+          tokenUsage: tokenMeter.totals(),
           now: Date.now(),
         }),
       release: () => lock.release(pending.assistantMessageId),
@@ -432,6 +491,10 @@ async function executeTurnFull(
           return null;
         })
       : null;
+    // Done only once the answer, its evidence and its steps are stored: a
+    // reader that reloads the conversation on Done finds all of them.
+    events.emit({ kind: "done" });
+    await events.flush();
     return {
       ...withTurnDiagnostics(replayToResponse(completed), result, input.assumedPrincipal),
       ...(approval ? { approval } : {}),
@@ -439,6 +502,7 @@ async function executeTurnFull(
   } catch (error) {
     const cancelled = await lock.cancelled().catch(() => false);
     const failure = cancelled ? new WorkerCancelledError() : error;
+    events.emit({ kind: failure instanceof WorkerCancelledError ? "cancelled" : "failed" });
     await failTurn(input.operations, {
       assistantMessageId: pending.assistantMessageId,
       ownerPrincipalId: input.principal.id,
@@ -451,11 +515,32 @@ async function executeTurnFull(
       now: Date.now(),
     }).catch(() => undefined);
     await lock.release(pending.assistantMessageId).catch(() => undefined);
+    await events.flush();
     throw storedTurnFailure(mapStoreError(failure));
   } finally {
     cancellationWatchStop.abort();
     await cancellationWatch;
   }
+}
+
+/**
+ * Wraps a runtime so the first model call after the first search says Writing
+ * on the turn's live channel (later calls repeat it, which the emitter drops).
+ */
+function withWritingSignal(
+  runtime: AgentRuntime,
+  searched: () => boolean,
+  events: TurnEmitter,
+): AgentRuntime {
+  return {
+    ...runtime,
+    stream: (...args: Parameters<AgentRuntime["stream"]>) => {
+      if (searched()) {
+        events.emit({ kind: "writing" });
+      }
+      return runtime.stream(...args);
+    },
+  };
 }
 
 async function watchCancellation(
@@ -556,21 +641,39 @@ function emptyPipeline(): ScopableSearch {
   };
 }
 
+/**
+ * The turn's chat runtime. The agent loop, citation repair and coverage share
+ * one model and one runner, so a turn never mixes models. An eval override
+ * always runs its Workers AI candidate.
+ */
 export function liveRuntime(
   ai: WorkersAiRunner | undefined,
   evalModelOverride?: string,
+  chatBackend: ChatBackendConfig = { backend: "workers-ai" },
+  meter: TokenMeter = new TokenMeter(),
 ): AgentRuntime | undefined {
   if (!ai) {
     return undefined;
   }
-  const model = evalModelOverride ? evalChatModel(evalModelOverride) : workersAiChatModel(CHAT_MODEL_ID);
-  const runner = {
-    run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
-      ai.run(id, payload, options),
-  };
+  const vertex =
+    chatBackend.backend === "vertex-gateway" && !evalModelOverride ? chatBackend.gateway : null;
+  const model = vertex
+    ? gemini38FlashModel(vertex)
+    : evalModelOverride
+      ? evalChatModel(evalModelOverride)
+      : workersAiChatModel(CHAT_MODEL_ID);
+  const runner = meteredChatRunner(
+    vertex
+      ? createVertexGatewayRunner(vertex)
+      : {
+          run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
+            ai.run(id, payload, options),
+        },
+    meter,
+  );
   return {
     model,
-    stream: createWorkersAiChatStream(runner),
+    stream: createWorkersAiChatStream(runner, vertex ? VERTEX_GATEWAY_READING : undefined),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,

@@ -17,10 +17,9 @@ export default async function ConversationPage({
   const { env } = await getCloudflareContext({ async: true });
   // The demo keeps its sample questions under the answers in saved chats too.
   const demo = isDemoMode(env as { DEMO_MODE?: string });
-  const [result, suggestions] = await Promise.all([
-    loadConversationViewAction(id),
-    demo ? loadChatSuggestions() : Promise.resolve([]),
-  ]);
+  // Starter questions never hold up the thread: they join when Brain answers.
+  const suggestions = demo ? loadChatSuggestions() : [];
+  const result = await loadConversationViewAction(id);
   return (
     <ChatSession
       {...chatPageProps}

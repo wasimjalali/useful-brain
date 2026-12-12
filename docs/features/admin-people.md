@@ -6,7 +6,7 @@ Every People change below is admin only (members get 403), refused in the demo, 
 
 People: list people and groups
   Path:     /admin/people
-  Expected: each person's role (admin or member), every department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights. Your own row is tagged "You". Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out.
+  Expected: each person's role (admin or member), every department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You". Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             workers/brain/test/admin-people.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 

@@ -3,7 +3,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { IdentityMode } from "../auth/identity-mode";
 import { GLM_5_3_FLASH_ID } from "./glm-5-3-flash";
 import { workersAiChatModel } from "./workers-ai-chat-model";
-import { CHAT_MODEL_ID } from "./selection";
+import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "./selection";
 
 export class EvalModelOverrideForbidden extends Error {
   constructor() {
@@ -41,16 +41,18 @@ export const MODELS_WITHOUT_THINKING_TOGGLE: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Models whose reasoning cannot be turned off on Workers AI. Their schema
- * documents `reasoning_effort` (low, high, max; default max) and states
+ * Models whose reasoning cannot be turned off. The GLM schemas on Workers AI
+ * document `reasoning_effort` (low, high, max; default max) and state
  * "Reasoning cannot be disabled", so `chat_template_kwargs.enable_thinking`
  * is ignored and the default max effort runs. Measured 2026-10-08: with a
  * 1,024-token completion cap the reasoning alone used the whole budget on
- * most extraction calls (finish_reason "length", empty content).
+ * most extraction calls (finish_reason "length", empty content). Gemini 3.8
+ * Flash on Vertex refuses MINIMAL thinking, and LOW alone may use 1,024 tokens.
  */
 export const MODELS_WITH_MANDATORY_REASONING: ReadonlySet<string> = new Set([
   GLM_5_3_FLASH_ID,
   "@cf/zai-org/glm-5.3",
+  VERTEX_CHAT_MODEL_ID,
 ]);
 
 /**

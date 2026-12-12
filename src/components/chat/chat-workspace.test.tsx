@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatProgressView } from "@/lib/contracts/chat-view";
 
 import { ChatWorkspace } from "./chat-workspace";
+import { EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
 
 const SUGGESTIONS = [
   { question: "How long are system logs kept?", department: "Engineering" },
@@ -18,7 +18,8 @@ function renderWorkspace(props: { suggestionsAfterAnswers?: boolean; pendingQues
       onSubmit={vi.fn()}
       pendingQuestion={props.pendingQuestion ?? null}
       placeholder="Ask"
-      progress={null}
+      live={null}
+      startedAt={null}
       ready
       suggestions={SUGGESTIONS}
       suggestionsAfterAnswers={props.suggestionsAfterAnswers}
@@ -57,7 +58,8 @@ function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onS
       }}
       pendingQuestion={pendingQuestion}
       placeholder="Ask"
-      progress={null}
+      live={null}
+      startedAt={null}
       ready
       suggestions={SUGGESTIONS}
       title="Chat"
@@ -220,14 +222,15 @@ const frames = () =>
       ),
   );
 
-function Thread({ pendingQuestion, progress }: { pendingQuestion: string | null; progress: ChatProgressView | null }) {
+function Thread({ pendingQuestion, progress }: { pendingQuestion: string | null; progress: LiveTurn | null }) {
   return (
     <ChatWorkspace
       hasTurns
       onSubmit={vi.fn()}
       pendingQuestion={pendingQuestion}
       placeholder="Ask"
-      progress={progress}
+      live={progress}
+      startedAt={null}
       ready
       suggestions={[]}
       title="Chat"
@@ -243,25 +246,25 @@ describe("ChatWorkspace thread scrolling", () => {
 
   it("follows the answer as it grows while the reader is at the bottom", async () => {
     layout = threadLayout(1200);
-    const { rerender } = render(<Thread pendingQuestion="Q" progress={{ kind: "searching", readableDocuments: 34 }} />);
+    const { rerender } = render(<Thread pendingQuestion="Q" progress={{ ...EMPTY_LIVE_TURN, seq: 2, step: "searching", documents: 34 }} />);
     await frames();
     expect(layout.top).toBe(800);
 
     layout.grow(1500);
-    rerender(<Thread pendingQuestion="Q" progress={{ kind: "reading", passages: 8 }} />);
+    rerender(<Thread pendingQuestion="Q" progress={{ ...EMPTY_LIVE_TURN, seq: 4, step: "reading", passages: 8 }} />);
     await frames();
     expect(layout.top).toBe(1100);
   });
 
   it("leaves a reader who scrolled up in place until they scroll back down", async () => {
     layout = threadLayout(1200);
-    const { rerender } = render(<Thread pendingQuestion="Q" progress={{ kind: "searching", readableDocuments: 34 }} />);
+    const { rerender } = render(<Thread pendingQuestion="Q" progress={{ ...EMPTY_LIVE_TURN, seq: 2, step: "searching", documents: 34 }} />);
     await frames();
     layout.scrollTo(300);
     await frames();
 
     layout.grow(1500);
-    rerender(<Thread pendingQuestion="Q" progress={{ kind: "reading", passages: 8 }} />);
+    rerender(<Thread pendingQuestion="Q" progress={{ ...EMPTY_LIVE_TURN, seq: 4, step: "reading", passages: 8 }} />);
     await frames();
     expect(layout.top).toBe(300);
 
@@ -275,7 +278,7 @@ describe("ChatWorkspace thread scrolling", () => {
     layout.scrollTo(1300);
     await frames();
     layout.grow(1900);
-    rerender(<Thread pendingQuestion="Q2" progress={{ kind: "searching", readableDocuments: 34 }} />);
+    rerender(<Thread pendingQuestion="Q2" progress={{ ...EMPTY_LIVE_TURN, seq: 2, step: "searching", documents: 34 }} />);
     await frames();
     expect(layout.top).toBe(1500);
   });

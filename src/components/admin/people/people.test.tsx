@@ -55,7 +55,7 @@ describe("PeopleView", () => {
   it("header, subtitle and Invite people", () => {
     const p = view();
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
-    expect(screen.getByText("Access follows department and role. Use View as to check what someone can read.")).toBeInTheDocument();
+    expect(screen.getByText("Access follows department and role; admin doesn't grant read access. Use View as to check what someone can read.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
     expect(p.onInvite).toHaveBeenCalledOnce();
   });
