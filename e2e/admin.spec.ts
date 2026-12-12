@@ -86,7 +86,8 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Sources");
     await expect(page.getByText(`${DOCUMENTS} documents · readers only see the active generation`)).toBeVisible();
 
-    const generations = page.getByRole("region", { name: "Generations" });
+    // Exact: "Past generations" is a region of its own.
+    const generations = page.getByRole("region", { name: "Generations", exact: true });
     await expect(generations.getByText("Active generation", { exact: true })).toBeVisible();
     await expect(generations).toContainText(new RegExp(`Documents\\s*${DOCUMENTS}(?!\\d)`));
     // The demo is keyword search only: it binds no vector index.
@@ -213,7 +214,11 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Sources");
     const draft = page.getByRole("radiogroup", { name: "Filter by status" }).getByRole("radio", { name: /^Draft\s*0$/ });
 
+    // Re-index asks first; once confirmed, the demo refuses it.
     await page.getByRole("button", { name: "Re-index" }).click();
+    const reindex = page.getByRole("alertdialog", { name: "Re-index all documents" });
+    await reindex.getByRole("button", { name: "Re-index" }).click();
+    await expect(reindex).toHaveCount(0);
     // Filtered by text: Next's route announcer is an alert too.
     await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
 
