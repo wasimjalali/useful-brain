@@ -5,19 +5,21 @@ export type ImagePdfOptions = {
   side?: number;
   /** 8-bit grey, or 1-bit as an office scanner's black-and-white mode writes. */
   bits?: 1 | 8;
-  /** A short line of real text drawn on every page, as a slide title. */
+  /** A short line of real text, as a slide title or a typed cover sheet. */
   caption?: string;
+  /** How many leading pages carry the caption; every page by default. */
+  captionPages?: number;
 };
 
 /** A PDF whose pages each paint one grey image, like a scanner makes. Grey pixels are 0x80; 1-bit pages are all black. */
-export function imagePdf(pageCount: number, { side = 220, bits = 8, caption }: ImagePdfOptions = {}): Uint8Array {
+export function imagePdf(pageCount: number, { side = 220, bits = 8, caption, captionPages = pageCount }: ImagePdfOptions = {}): Uint8Array {
   const objects: string[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
   const kids: string[] = [];
   const pixels = bits === 8 ? "\x80".repeat(side * side) : "\x00".repeat(Math.ceil(side / 8) * side);
   for (let page = 0; page < pageCount; page += 1) {
     const pageId = objects.length + 1;
     kids.push(`${pageId} 0 R`);
-    const text = caption ? ` BT /F1 10 Tf 4 4 Td (${caption}) Tj ET` : "";
+    const text = caption && page < captionPages ? ` BT /F1 10 Tf 4 4 Td (${caption}) Tj ET` : "";
     const content = `q ${side} 0 0 ${side} 0 0 cm /Im0 Do Q${text}`;
     objects.push(
       `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${side} ${side}]/Contents ${pageId + 1} 0 R/Resources<</Font<</F1 3 0 R>>/XObject<</Im0 ${pageId + 2} 0 R>>>>>>`,

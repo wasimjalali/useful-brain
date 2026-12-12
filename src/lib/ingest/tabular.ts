@@ -23,8 +23,9 @@ const utf8 = new TextEncoder();
 export class TextBudget {
   private used = 0;
   constructor(private readonly limit: number) {}
+  /** Charges one piece of text (plus a separator) and returns it; throws once the total passes the limit. */
   add(text: string): string {
-    this.used += utf8.encode(text).byteLength + 1;
+    this.used += utf8.encode(text).byteLength + 2;
     if (this.used > this.limit) {
       throw new UploadFailure("TEXT_TOO_LARGE");
     }
@@ -44,14 +45,17 @@ export function recordsText(rows: Row[], budget: TextBudget): string {
   const lines: string[] = [];
   for (const row of headerAt < 0 ? rows : rows.slice(0, headerAt)) {
     if (row.length > 0) {
-      lines.push(budget.add(row.map(([, text]) => text).join("; ")));
+      lines.push(row.map(([, text]) => budget.add(text)).join("; "));
     }
   }
   if (headerAt >= 0) {
     const header = new Map(rows[headerAt]!);
     for (const row of rows.slice(headerAt + 1)) {
       if (row.length > 0) {
-        lines.push(budget.add(row.map(([column, text]) => `${header.get(column) ?? `Column ${columnName(column)}`}: ${text}`).join("; ")));
+        // Each field is charged before the line is joined, so one very wide or long row can't outgrow the budget.
+        lines.push(
+          row.map(([column, text]) => budget.add(`${header.get(column) ?? `Column ${columnName(column)}`}: ${text}`)).join("; "),
+        );
       }
     }
   }
@@ -136,10 +140,29 @@ export function csvRecords(text: string, limit: number): string {
 // Writers differ in namespace prefixes (Excel none, the OpenXML SDK "x:", ElementTree "ns0:"), so every
 // tag matches with any prefix.
 const P = "(?:[\\w.-]+:)?";
-const tags = (name: string) => new RegExp(`<${P}${name}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${P}${name}>)`, "g");
-const ROW = tags("row");
-const CELL = tags("c");
-const SHARED_ITEM = tags("si");
+
+/**
+ * Every <name> element in order, with its attribute text and body, in one linear pass: the opening
+ * tag is found by a regex that stops at ">", the closing tag by indexOf. An element that is never
+ * closed makes the file damaged (a lazy regex would rescan the rest of the XML for each one).
+ */
+function* elements(xml: string, name: string): Generator<{ attributes: string; body: string }> {
+  const open = new RegExp(`<((?:[\\w.-]+:)?)${name}(?=[\\s/>])([^>]*)>`, "g");
+  for (let match = open.exec(xml); match; match = open.exec(xml)) {
+    const attributes = match[2]!;
+    if (attributes.endsWith("/")) {
+      yield { attributes: attributes.slice(0, -1), body: "" };
+      continue;
+    }
+    const closing = `</${match[1]}${name}>`;
+    const end = xml.indexOf(closing, open.lastIndex);
+    if (end < 0) {
+      return corrupt();
+    }
+    yield { attributes, body: xml.slice(open.lastIndex, end) };
+    open.lastIndex = end + closing.length;
+  }
+}
 const SHEET = new RegExp(`<${P}sheet\\b[^>]*>`, "g");
 const RELATIONSHIP = new RegExp(`<${P}Relationship\\b[^>]*>`, "g");
 const NUM_FMT = new RegExp(`<${P}numFmt\\b[^>]*>`, "g");
@@ -231,17 +254,17 @@ function columnIndex(reference: string | undefined, next: number): number {
 
 function sheetRows(xml: string, shared: string[], kinds: NumberKind[], date1904: boolean): Row[] {
   const rows: Row[] = [];
-  for (const rowMatch of xml.matchAll(ROW)) {
+  for (const row of elements(xml, "row")) {
     if (rows.length >= MAX_ROWS) {
       return corrupt();
     }
     const cells: Array<[number, string]> = [];
     let next = 0;
-    for (const cellMatch of (rowMatch[2] ?? "").matchAll(CELL)) {
-      const tag = `<c${cellMatch[1]}>`;
+    for (const cell of elements(row.body, "c")) {
+      const tag = `<c${cell.attributes}>`;
       const column = columnIndex(attribute(tag, "r"), next);
       next = column + 1;
-      const body = cellMatch[2] ?? "";
+      const body = cell.body;
       const raw = body.match(VALUE)?.[1];
       const type = attribute(tag, "t") ?? "n";
       let value = "";
@@ -300,7 +323,7 @@ export async function extractXlsxText(bytes: Uint8Array, limit: number): Promise
     }
   }
   const sharedXml = await read("xl/sharedStrings.xml");
-  const shared = sharedXml ? [...sharedXml.matchAll(SHARED_ITEM)].map((match) => runText(match[2] ?? "")) : [];
+  const shared = sharedXml ? Array.from(elements(sharedXml, "si"), (item) => runText(item.body)) : [];
   const kinds = numberKinds(await read("xl/styles.xml"));
   const date1904 = DATE_1904.test(workbook);
   const budget = new TextBudget(limit);

@@ -190,6 +190,10 @@ describe("spreadsheets become row records", () => {
     expect(parseCsv('"Name, full";"Age"\n"Ana, B";3')).toEqual([["Name, full", "Age"], ["Ana, B", "3"]]);
   });
 
+  it("refuses a binary file renamed .csv", async () => {
+    expect(await failureOf(() => extractUploadText("sheet.csv", corpusFile("sales/price-list-2027.xlsx"), null))).toBe("CORRUPT_FILE");
+  });
+
   it("reads Excel's Windows CSV export (Windows-1252) and UTF-16 with a BOM", async () => {
     const windows = Uint8Array.from([...enc("City,Price\nZ"), 0xfc, ...enc("rich,"), 0x80, ...enc("5")]);
     expect((await extractUploadText("w.csv", windows, null)).text).toBe("City: Zürich; Price: €5");
@@ -210,6 +214,19 @@ describe("spreadsheets become row records", () => {
     const started = Date.now();
     const { text } = await extractUploadText("wide.xlsx", xlsx([{ name: "S", xml: wide }]), null);
     expect(text.split("\n").at(-1)).toBe("0: 2999; 1: 1");
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("stops one enormous row at the budget, and refuses unclosed rows in linear time", async () => {
+    const label = "L".repeat(30_000);
+    const header = Array.from({ length: 16_384 }, () => '<c t="s"><v>0</v></c>').join("");
+    const wide = xlsx([{ name: "S", xml: `<row>${header}</row><row>${header}</row>` }], {
+      "xl/sharedStrings.xml": `<sst ${NS}><si><t>${label}</t></si></sst>`,
+    });
+    expect(await failureOf(() => extractUploadText("wide.xlsx", wide, null))).toBe("TEXT_TOO_LARGE");
+    const started = Date.now();
+    const unclosed = xlsx([{ name: "S", xml: '<row r="1"><c><v>1</v></c>'.repeat(160_000) }]);
+    expect(await failureOf(() => extractUploadText("open.xlsx", unclosed, null))).toBe("CORRUPT_FILE");
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
@@ -281,6 +298,10 @@ describe("images and scanned pages go through the vision model", () => {
     calls.length = 0;
     const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough" }), ai);
     expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
+    expect(calls).toEqual([]);
+    // A long scan behind one typed cover sheet is refused, not indexed as the cover alone.
+    const fax = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "Fax cover sheet for the lease file", captionPages: 1 });
+    expect(await failureOf(() => extractUploadText("fax.pdf", fax, ai))).toBe("TOO_MANY_PAGES");
     expect(calls).toEqual([]);
   });
 

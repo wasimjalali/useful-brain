@@ -107,10 +107,12 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     return pages.join("\n\n");
   }
   if (blank.length > MAX_SCANNED_PAGES) {
-    if (pages.some((text) => visible(text) >= MIN_PAGE_CHARS)) {
-      return pages.join("\n\n");
+    // Photo slides keep a title on each page; scanned pages carry no text at all. Too many of
+    // those (a long scan, even behind a typed cover sheet) is refused rather than half indexed.
+    if (pages.filter((text) => visible(text) === 0).length > MAX_SCANNED_PAGES) {
+      throw new UploadFailure("TOO_MANY_PAGES");
     }
-    throw new UploadFailure("TOO_MANY_PAGES");
+    return pages.join("\n\n");
   }
   const { OPS } = await getResolvedPDFJS();
   for (const index of blank) {
@@ -150,7 +152,12 @@ function decodeSpreadsheetText(bytes: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
   } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
+    const text = new TextDecoder("windows-1252").decode(bytes);
+    // Control characters mean a binary file under a .csv name, not a legacy text export.
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) {
+      throw new UploadFailure("CORRUPT_FILE");
+    }
+    return text;
   }
 }
 
