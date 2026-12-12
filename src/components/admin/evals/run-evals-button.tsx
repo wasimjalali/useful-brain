@@ -5,13 +5,24 @@ import { useRouter } from "next/navigation";
 
 import { runEvalsAction } from "@/app/eval-actions";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
+import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 
 /**
  * Starts an eval run after a confirm that says what it spends. Disabled while a
- * run is running; Brain refuses a second run anyway.
+ * run is running (Brain refuses a second run anyway) and when the runs list
+ * couldn't load, since then nobody knows whether one is running.
  */
-export function RunEvalsButton({ running, questions }: { running: boolean; questions: number }) {
+export function RunEvalsButton({
+  running,
+  unavailable = false,
+  questions,
+}: {
+  running: boolean;
+  /** The runs list failed to load: the page says so, and the button stays "Run evals", disabled. */
+  unavailable?: boolean;
+  questions: number;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,7 +30,7 @@ export function RunEvalsButton({ running, questions }: { running: boolean; quest
 
   async function start() {
     setBusy(true);
-    const result = await runEvalsAction();
+    const result = await runEvalsAction().catch((error: unknown) => rejectedAction("run_evals", error));
     setBusy(false);
     setConfirming(false);
     if (result.ok) {
@@ -37,7 +48,7 @@ export function RunEvalsButton({ running, questions }: { running: boolean; quest
           {error}
         </p>
       ) : null}
-      <Button disabled={running} onClick={() => setConfirming(true)} variant="primary">
+      <Button disabled={running || unavailable} onClick={() => setConfirming(true)} variant="primary">
         {running ? "Run in progress" : "Run evals"}
       </Button>
       {confirming ? (

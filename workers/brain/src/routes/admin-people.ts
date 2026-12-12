@@ -252,10 +252,10 @@ export async function handleAdminPeopleRoute(input: {
 
   const generationId = corpus ? await activeGenerationId(corpus) : null;
   if (path === "/admin/people") {
-    const { people, total } = await listPeople(operations, corpus, generationId, principal.id);
+    const { people, total, enabledTotal } = await listPeople(operations, corpus, generationId, principal.id);
     const activeDocuments = corpus && generationId ? await countActiveDocuments(corpus, generationId) : 0;
     done("admin-people");
-    return json({ people, total, activeDocuments } satisfies PeopleResponse, requestId);
+    return json({ people, total, enabledTotal, activeDocuments } satisfies PeopleResponse, requestId);
   }
   const groups = await listGroups(operations, corpus, generationId);
   done("admin-groups");

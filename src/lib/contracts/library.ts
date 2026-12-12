@@ -64,6 +64,9 @@ export type DocumentSearchHit = {
   snippet: SearchSnippet | null;
 };
 
+/** The longest search query /api/search accepts; the palette's field stops there too. */
+export const SEARCH_QUERY_MAX = 200;
+
 export type SearchResponse = {
   chats: ChatSearchHit[];
   documents: DocumentSearchHit[];

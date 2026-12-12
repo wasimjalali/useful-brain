@@ -15,24 +15,23 @@ export default async function SourcesPage({
   const { upload, question } = await searchParams;
   // Overview's Add document carries the unanswered question, shown in the upload dialog as context.
   const uploadQuestion = upload === "1" && typeof question === "string" ? question.trim().slice(0, 300) : "";
-  let loaded: { sources: SourcesResponse; people: PeopleResponse } | null = null;
-  try {
-    const [sources, people] = await Promise.all([
-      brainJson<SourcesResponse>("/admin/sources"),
-      brainJson<PeopleResponse>("/admin/people"),
-    ]);
-    loaded = { sources, people };
-  } catch {
-    loaded = null;
+  // Sources load on their own: if the people count fails, the page still renders and the
+  // readers dialogs just don't claim a number.
+  const [sources, people] = await Promise.allSettled([
+    brainJson<SourcesResponse>("/admin/sources"),
+    brainJson<PeopleResponse>("/admin/people"),
+  ]);
+  if (people.status === "rejected") {
+    console.error("sources_people_count_failed", people.reason instanceof Error ? people.reason.name : "unknown");
   }
   return (
     <ScrollPane className="flex-1">
-      {loaded ? (
+      {sources.status === "fulfilled" ? (
         <SourcesPageClient
-          initial={loaded.sources}
+          initial={sources.value}
           initialUploadOpen={upload === "1"}
           uploadQuestion={uploadQuestion || undefined}
-          peopleTotal={loaded.people.total}
+          peopleTotal={people.status === "fulfilled" ? people.value.enabledTotal : null}
         />
       ) : (
         <SourcesLoadError />

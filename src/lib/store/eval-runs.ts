@@ -77,6 +77,20 @@ export function toCaseOutcome(item: StoredEvalCase): EvalCaseOutcome {
   };
 }
 
+export const HIDDEN_CITED_SOURCES_DETAIL = "Some cited sources are hidden because you can't read them.";
+
+/**
+ * Pure: a case as one viewer may see it. Cited sources they can't read are dropped, and the
+ * failure detail (which can name them) becomes a generic line.
+ */
+export function redactCaseSources(item: EvalCaseOutcome, readable: ReadonlySet<string>): EvalCaseOutcome {
+  const citedSources = item.citedSources.filter((source) => readable.has(source));
+  if (citedSources.length === item.citedSources.length) {
+    return item;
+  }
+  return { ...item, citedSources, detail: HIDDEN_CITED_SOURCES_DETAIL };
+}
+
 /** Pure: the list row for a stored run. Retrieval metrics come only from what the cases recorded. */
 export function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[]): EvalRunListItem {
   const withExpected = cases.filter((item) => item.expectedSource);
@@ -242,7 +256,7 @@ export async function interruptEvalRun(db: OperationsDatabase, runId: string, no
     .run();
 }
 
-/** The principal a background run answers as, with their current roles. */
+/** The principal a background run answers as, with their current roles. A removed person resolves to null. */
 export async function loadEvalRunPrincipal(
   db: OperationsDatabase,
   principalId: string,
@@ -253,7 +267,9 @@ export async function loadEvalRunPrincipal(
               COALESCE((SELECT json_group_array(role) FROM roles WHERE principal_id = p.id), '[]') AS roles,
               COALESCE((SELECT json_group_array(department) FROM departments WHERE principal_id = p.id), '[]')
                 AS departments
-       FROM principals p WHERE p.id = ?`,
+       FROM principals p
+       WHERE p.id = ?
+         AND NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id = p.id AND u.disabled_at IS NOT NULL)`,
     )
     .bind(principalId)
     .first<{ id: string; subject: string; kind: "user" | "service_token"; roles: string; departments: string }>();

@@ -44,7 +44,7 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
   return (
     <ScrollPane className="flex-1">
       <PageHeader
-        actions={<RunEvalsButton questions={MANUAL_EVAL_SET.length} running={!runs.ok || running} />}
+        actions={<RunEvalsButton questions={MANUAL_EVAL_SET.length} running={running} unavailable={!runs.ok} />}
         subtitle={`${MANUAL_EVAL_SET.length} questions on the live model and the active generation, run when you ask`}
         title="Evals"
       />

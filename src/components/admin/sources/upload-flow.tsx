@@ -64,7 +64,8 @@ export function UploadFlow({
   question,
 }: {
   actions: UploadActions;
-  peopleCount: number;
+  /** People who can sign in, or null when unknown: the label then names no number. */
+  peopleCount: number | null;
   /** The unanswered question this upload is for, shown as context. */
   question?: string;
   /** Closed without adding; `started` is true when a batch already created a draft. */

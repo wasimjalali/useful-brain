@@ -270,4 +270,16 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the names. Try again.");
     expect(screen.getByRole("button", { name: "Save names" })).toBeEnabled();
   });
+
+  it("stops Saving and says so when the save call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onSaveWorkspace = vi.fn(() => Promise.reject(new Error("network down")));
+    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the names. Try again.");
+    expect(screen.getByRole("button", { name: "Save names" })).toBeEnabled();
+  });
 });

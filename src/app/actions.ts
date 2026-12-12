@@ -79,7 +79,7 @@ export async function askGroundedQuestion(input: {
     } catch (error) {
       return actionFailure(error, {
         code: "INTERNAL_ERROR",
-        message: "The answer could not be generated.",
+        message: "The answer couldn't be generated.",
         retryable: false,
       });
     }
@@ -118,7 +118,7 @@ export async function askGroundedQuestion(input: {
   } catch (error) {
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
-      message: "The answer could not be generated.",
+      message: "The answer couldn't be generated.",
       retryable: false,
     });
   }

@@ -170,6 +170,24 @@ describe("RunEvalsButton", () => {
     expect(screen.getByRole("button", { name: "Run in progress" })).toBeDisabled();
   });
 
+  it("is disabled, but doesn't claim a run is in progress, when the runs list couldn't load", () => {
+    render(<RunEvalsButton questions={10} running={false} unavailable />);
+    expect(screen.getByRole("button", { name: "Run evals" })).toBeDisabled();
+    expect(screen.queryByText("Run in progress")).toBeNull();
+  });
+
+  it("leaves busy and shows an error when the action call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    runEvals.mockRejectedValue(new Error("network down"));
+    render(<RunEvalsButton questions={10} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Run evals" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Run evals" })).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("shows Brain's refusal when another run started first", async () => {
     runEvals.mockResolvedValue({
       ok: false,

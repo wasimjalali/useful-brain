@@ -18,6 +18,7 @@ Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
   Selector: role "status" in the thread, list "Sources found"
   Expected: the line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. Up to 4 source titles show as found, the rest counted; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
+            The poll ends the turn as failed after 3 not-found or forbidden answers in a row (the turn is gone or isn't the asker's).
   Covered:  src/components/chat/live-turn.test.ts, src/components/chat/task-clock.test.tsx,
             src/components/chat/turn-feed.test.ts, src/components/chat/use-chat-turn.test.tsx,
             src/components/chat/answer/answer.test.tsx, src/components/chat/chat-view.test.tsx,

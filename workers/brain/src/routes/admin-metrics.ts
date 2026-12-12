@@ -12,6 +12,7 @@ import {
   diffRuns,
   listEvalRuns,
   loadEvalRunDetail,
+  redactCaseSources,
   toCaseOutcome,
 } from "../../../../src/lib/store/eval-runs";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
@@ -43,6 +44,7 @@ import {
   parseActivityCursor,
 } from "../../../../src/lib/store/admin-metrics";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import { readableSourcePaths } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
@@ -395,9 +397,22 @@ export async function handleAdminMetricsRoute(input: {
     if (!detail) {
       throw new WorkerNotFoundError();
     }
+    // Cited source names are shown only for documents this admin can read: the run may
+    // have answered as another admin with other grants. No corpus or generation: hide all.
+    const corpus = env.CORPUS_DB as SqlExecutor | undefined;
+    const generationId = corpus ? await activeGenerationId(corpus) : null;
+    const readable =
+      corpus && generationId
+        ? await readableSourcePaths(
+            corpus,
+            generationId,
+            { userId: principal.id, roles: principal.roles, departments: principal.departments },
+            detail.cases.flatMap((item) => item.citedSources),
+          )
+        : new Set<string>();
     const body: EvalRunDetailResponse = {
       run: detail.run,
-      cases: detail.cases.map(toCaseOutcome),
+      cases: detail.cases.map((item) => redactCaseSources(toCaseOutcome(item), readable)),
       previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
       ...diffRuns(detail.previous?.cases ?? [], detail.cases),
     };
