@@ -61,6 +61,17 @@ const HEADLINE: Record<string, string> = {
 const RESULT: Record<string, { label: string; tone: StatusTone }> = {
   grounded: { label: "Answered", tone: "success" },
   insufficient_evidence: { label: "No evidence", tone: "faint" },
+  invalid_citation: { label: "Invalid citation", tone: "warning" },
+  must_retrieve: { label: "Needed a search", tone: "warning" },
+  unavailable: { label: "Unavailable", tone: "danger" },
+};
+
+/** The approval's current status, read from the approvals record when the trace loads. */
+const APPROVAL: Record<string, string> = {
+  pending: "Waiting for approval",
+  approved: "Approved",
+  rejected: "Denied",
+  expired: "Expired",
 };
 
 function humanize(text: string): string {
@@ -103,8 +114,9 @@ function Chip({ children, mono, title }: { children: ReactNode; mono?: boolean; 
 
 function detailText(step: string, key: string, value: string): string {
   switch (`${step}.${key}`) {
+    // A word count of the rewritten search query, not model tokens.
     case "rewrite.queryTokens":
-      return plural(value, "token", "tokens");
+      return plural(value, "word in the search", "words in the search");
     case "retrieve.mode":
       return value === "hybrid" ? "Hybrid" : value === "keyword_only" ? "Keyword only" : humanize(value);
     case "retrieve.searches":
@@ -119,9 +131,10 @@ function detailText(step: string, key: string, value: string): string {
       return plural(value, "citation", "citations");
     case "generate.toolProposals":
       return plural(value, "ticket proposal", "ticket proposals");
+    case "approval.state":
+      return APPROVAL[value] ?? humanize(value);
     case "tool call.tool":
     case "tool_call.tool":
-    case "approval.state":
       return humanize(value);
     default:
       return `${humanize(key)} ${value}`.trim();

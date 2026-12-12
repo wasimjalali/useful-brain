@@ -96,4 +96,22 @@ describe("GET /admin/unanswered", () => {
     expect(second.requests).toBe(1);
     expect("likelyDepartment" in second).toBe(false);
   });
+
+  it("counts each ask once, by its newest attempt: a retry that answered drops it, a second refusal counts once", async () => {
+    const retry = (id: string, parent: string, answerType: string, at: number) =>
+      env.OPERATIONS_DB.prepare(
+        `INSERT INTO messages (id, conversation_id, role, content, status, answer_type, parent_user_message_id, created_at, updated_at)
+         VALUES (?, ?, 'assistant', 'answer', 'completed', ?, ?, ?, ?)`,
+      )
+        .bind(id, `conv-${parent}`, answerType, `${parent}-q`, at, at)
+        .run();
+    await seedTurn({ id: "un-answered-later", at: now - 2 * DAY, question: "Retried and answered", answerType: "insufficient_evidence" });
+    await retry("un-answered-later-2", "un-answered-later", "grounded", now - DAY);
+    await seedTurn({ id: "un-refused-twice", at: now - 2 * DAY, question: "Refused twice", answerType: "insufficient_evidence" });
+    await retry("un-refused-twice-2", "un-refused-twice", "insufficient_evidence", now - DAY);
+    const body = (await (await call("/admin/unanswered?range=7d", cookies["member-jordan"])).json()) as UnansweredResponse;
+    const questions = body.questions.map((item) => item.question);
+    expect(questions).not.toContain("Retried and answered");
+    expect(body.questions.find((item) => item.question === "Refused twice")).toMatchObject({ asks: 1, lastAskedAt: now - DAY });
+  });
 });

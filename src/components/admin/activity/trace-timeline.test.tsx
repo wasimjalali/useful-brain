@@ -32,7 +32,7 @@ describe("TraceTimeline", () => {
     for (const name of ["Rewrite question", "Search", "Rerank", "Write answer", "Result"]) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
-    for (const headline of ["6 tokens", "7 candidates", "Top score 0.064", "0 citations", "No evidence"]) {
+    for (const headline of ["6 words in the search", "7 candidates", "Top score 0.064", "0 citations", "No evidence"]) {
       expect(screen.getByText(headline)).toBeInTheDocument();
     }
     expect(screen.queryByText("Hybrid")).toBeNull();
@@ -110,7 +110,20 @@ describe("TraceTimeline", () => {
     const nested = screen.getAllByRole("list")[1];
     expect(within(nested).getByText("Proposal")).toBeInTheDocument();
     expect(within(nested).getByText("Create ticket")).toBeInTheDocument();
-    expect(within(nested).getByText("Pending")).toBeInTheDocument();
+    expect(within(nested).getByText("Waiting for approval")).toBeInTheDocument();
+  });
+
+  it("names each approval status and each refusal result in words", () => {
+    for (const [state, label] of [["approved", "Approved"], ["rejected", "Denied"], ["expired", "Expired"]]) {
+      const { unmount } = render(<TraceTimeline steps={[{ step: "approval", detail: `state: ${state}`, duration: "-" }]} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+      unmount();
+    }
+    for (const [type, label] of [["invalid_citation", "Invalid citation"], ["must_retrieve", "Needed a search"]]) {
+      const { unmount } = render(<TraceTimeline steps={[{ step: "result", detail: `answerType: ${type}`, duration: "-" }]} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("renders the result as an outcome and keeps unknown keys as humanized chips", () => {

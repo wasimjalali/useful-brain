@@ -2,9 +2,11 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { canAccessChunk, type Principal } from "../../../src/lib/acl/access";
 import type { SearchResponse } from "../../../src/lib/contracts/library";
+import { seededRandom } from "../../../src/test/seeded-random";
 import worker from "../src";
-import { seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
@@ -21,7 +23,11 @@ async function call(path: string, cookie?: string): Promise<Response> {
 }
 
 async function search(persona: PersonaId, q: string): Promise<SearchResponse> {
-  const response = await call(`/search?q=${encodeURIComponent(q)}`, cookies[persona]);
+  return searchAs(cookies[persona], q);
+}
+
+async function searchAs(cookie: string, q: string): Promise<SearchResponse> {
+  const response = await call(`/search?q=${encodeURIComponent(q)}`, cookie);
   expect(response.status, q).toBe(200);
   return (await response.json()) as SearchResponse;
 }
@@ -49,7 +55,7 @@ beforeAll(async () => {
   await seedChat("c-priya-1", "member-priya", "Quarterly roadmap", "roadmap secrets of priya", 11);
   await seedChat("c-maya-pct", "member-maya", "Discounts", "We offered 100% off today", 12);
   await seedChat("c-maya-x", "member-maya", "Other", "We offered 100x speed", 13);
-  for (let i = 0; i < 7; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     await seedChat(`c-maya-alpha-${i}`, "member-maya", `Alpha ${i}`, "alpha", 20 + i);
   }
 });
@@ -74,14 +80,29 @@ describe("document search", () => {
     expect(hit.title).toBe("Incident Runbook");
     expect(hit.department).toBe("engineering");
     expect(hit.titleMatches).toEqual([[9, 16]]);
-    expect(hit.snippet).toMatch(/ · /);
+    expect(hit.snippet!.text).toContain("Runbook");
   });
 
-  it("finds a document by section heading with a Section · text snippet from the body", async () => {
-    const result = await search("member-maya", "postmortem");
-    const hit = result.documents.find((d) => d.id === "doc-eng-runbook")!;
-    expect(hit.snippet!.startsWith("Postmortem · ")).toBe(true);
-    expect(hit.snippet).toContain("Incident Runbook Postmortem note 2-0");
+  it("finds a document by a word that is only in its body, with the section and the marked word", async () => {
+    const hit = (await search("member-maya", "manager")).documents.find((d) => d.id === "doc-public-security")!;
+    expect(hit.titleMatches).toEqual([]);
+    expect(hit.section).toBe("Passwords");
+    expect(hit.snippet!.text).toBe("Use a password manager for every account.");
+    expect(hit.snippet!.matches).toEqual([[15, 22]]);
+  });
+
+  it("matches a half-typed word as a prefix and keeps results when another word matches nothing", async () => {
+    expect((await search("member-maya", "passw")).documents.map((d) => d.id)).toContain("doc-public-security");
+    expect((await search("member-maya", "password qqqzzz")).documents.map((d) => d.id)).toContain("doc-public-security");
+  });
+
+  it("snips the best passage from the section a heading names", async () => {
+    const hit = (await search("member-maya", "postmortem")).documents.find((d) => d.id === "doc-eng-runbook")!;
+    expect(hit.section).toBe("Postmortem");
+    expect(hit.snippet!.text).toContain("Incident Runbook Postmortem note 2-");
+    const marked = hit.snippet!.matches.map(([start, end]) => hit.snippet!.text.slice(start, end).toLowerCase());
+    expect(marked.length).toBeGreaterThan(0);
+    expect(new Set(marked)).toEqual(new Set(["postmortem"]));
   });
 
   it("never returns another department's, a role-gated or a private document", async () => {
@@ -90,17 +111,21 @@ describe("document search", () => {
     expect((await search("member-maya", "vendor")).documents).toEqual([]);
     expect((await search("member-maya", "compensation")).documents).toEqual([]);
     expect((await search("member-jordan", "budget")).documents).toEqual([]);
-    expect((await search("member-priya", "private notes")).documents).toEqual([]);
-    expect((await search("member-jordan", "notes")).documents).toEqual([]);
-    expect((await search("member-maya", "private notes")).documents.map((d) => d.id)).toEqual(["doc-private-maya"]);
+    // "notes" also matches the readable handbook's body ("note"), never the private notes.
+    expect((await search("member-priya", "private notes")).documents.map((d) => d.id)).not.toContain("doc-private-maya");
+    expect((await search("member-jordan", "notes")).documents.map((d) => d.id)).not.toContain("doc-private-maya");
+    expect((await search("member-maya", "private notes")).documents[0].id).toBe("doc-private-maya");
     expect((await search("member-jordan", "vendor")).documents.map((d) => d.id)).toEqual(["doc-ops-vendors"]);
   });
 
   it("never returns a snippet that carries text from an unreadable document", async () => {
-    for (const q of ["runbook", "rollback", "paging", "synthetic"]) {
-      const text = JSON.stringify(await search("member-priya", q));
-      expect(text).not.toContain("Incident Runbook");
-      expect(text).not.toContain("Rollback");
+    for (const q of ["runbook", "rollback", "paging", "synthetic", "escalate", "planning", "limit"]) {
+      const text = JSON.stringify(await search("member-jordan", q));
+      expect(text, q).not.toContain("Incident Runbook");
+      expect(text, q).not.toContain("Rollback");
+      expect(text, q).not.toContain("P0 tickets");
+      expect(text, q).not.toContain("planning notes");
+      expect(text, q).not.toContain("finance approval");
     }
   });
 
@@ -149,21 +174,37 @@ describe("chat search", () => {
     expect((await search("member-jordan", "roadmap")).chats).toEqual([]);
   });
 
-  it("matches message text and gives a snippet and title ranges", async () => {
+  it("matches message text and gives a snippet with marked words and title ranges", async () => {
     const maya = await search("member-maya", "roadmap");
     expect(maya.chats[0].titleMatches).toEqual([[10, 17]]);
-    expect(maya.chats[0].snippet).toContain("roadmap");
+    expect(maya.chats[0].snippet).toEqual({ text: "What is in the roadmap?", matches: [[15, 22]] });
   });
 
-  it("escapes LIKE wildcards", async () => {
-    expect((await search("member-maya", "100%")).chats.map((c) => c.id)).toEqual(["c-maya-pct"]);
+  it("needs every word, in any order, across the title and the messages", async () => {
+    expect((await search("member-maya", "what quarterly")).chats.map((c) => c.id)).toEqual(["c-maya-1"]);
+    expect((await search("member-maya", "today 100")).chats.map((c) => c.id)).toEqual(["c-maya-pct"]);
+    expect((await search("member-maya", "100 speed")).chats.map((c) => c.id)).toEqual(["c-maya-x"]);
+    expect((await search("member-maya", "roadmap secrets")).chats).toEqual([]);
+    expect((await search("member-priya", "roadmap secrets")).chats.map((c) => c.id)).toEqual(["c-priya-1"]);
+  });
+
+  it("ranks a chat with the words in its title above a newer one with them only in a message", async () => {
+    await seedChat("c-maya-rank-title", "member-maya", "Holiday zrank plan", "nothing here", 30);
+    await seedChat("c-maya-rank-body", "member-maya", "Untitled", "the zrank holiday", 40);
+    expect((await search("member-maya", "zrank holiday")).chats.map((c) => c.id)).toEqual([
+      "c-maya-rank-title",
+      "c-maya-rank-body",
+    ]);
+  });
+
+  it("treats LIKE wildcards as plain text", async () => {
     expect((await search("member-maya", "%%")).chats).toEqual([]);
     expect((await search("member-maya", "__")).chats).toEqual([]);
   });
 
-  it("caps chats and documents at five each", async () => {
+  it("caps chats at eight", async () => {
     const result = await search("member-maya", "alpha");
-    expect(result.chats).toHaveLength(5);
+    expect(result.chats).toHaveLength(8);
   });
 });
 
@@ -172,6 +213,7 @@ async function insertCatalogDoc(
   title: string,
   access: { scope: string; roles?: string[] },
   readable: boolean,
+  content = "text",
 ) {
   const statements = [
     env.CORPUS_DB.prepare(
@@ -184,8 +226,8 @@ async function insertCatalogDoc(
       env.CORPUS_DB.prepare(
         `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content,
            start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, allowed_roles, allowed_departments, metadata, created_at)
-         VALUES (?, ?, 'v', ?, 'H', 0, 'text', 0, 4, 'd', ?, ?, ?, ?, '[]', '{}', 1)`,
-      ).bind(`chunk-${id}`, id, generationId, `vec-${id}`, "a".repeat(32), access.scope, JSON.stringify(access.roles ?? [])),
+         VALUES (?, ?, 'v', ?, 'H', 0, ?, 0, 4, 'd', ?, ?, ?, ?, '[]', '{}', 1)`,
+      ).bind(`chunk-${id}`, id, generationId, content, `vec-${id}`, "a".repeat(32), access.scope, JSON.stringify(access.roles ?? [])),
       env.CORPUS_DB.prepare(
         `INSERT INTO document_bodies (document_id, generation_id, body, reconstructed) VALUES (?, ?, ?, 0)`,
       ).bind(id, generationId, `# ${title}\n\n## Section\n\nBody text.`),
@@ -227,5 +269,156 @@ describe("document ranking does not depend on documents the caller cannot read",
     await insertCatalogDoc("doc-nobody-body", "qgamma notes", { scope: "public" }, true);
     await env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE document_id = 'doc-nobody-body'`).run();
     expect((await search("member-maya", "qgamma")).documents).toEqual([]);
+  });
+});
+
+describe("document ranking by body text", () => {
+  it("ranks a title hit above a document that has the word only in its body, however often", async () => {
+    await insertCatalogDoc("doc-tb-body", "Unrelated guide", { scope: "public" }, true, "qzeta qzeta qzeta qzeta qzeta");
+    await insertCatalogDoc("doc-tb-title", "Qzeta checklist", { scope: "public" }, true);
+    expect((await search("member-maya", "qzeta")).documents.map((d) => d.id)).toEqual(["doc-tb-title", "doc-tb-body"]);
+  });
+
+  it("snips the opening passage of a document found only by its title", async () => {
+    await insertCatalogDoc("doc-title-only", "Qomega guide", { scope: "public" }, true, "First passage of the guide.");
+    const hit = (await search("member-maya", "qomega")).documents[0];
+    expect(hit).toMatchObject({ id: "doc-title-only", titleMatches: [[0, 6]], section: "H" });
+    expect(hit.snippet).toEqual({ text: "First passage of the guide.", matches: [] });
+  });
+
+  it("ranks a passage with more of the words above one that repeats a single word", async () => {
+    await insertCatalogDoc("doc-mw-one", "First guide", { scope: "public" }, true, "qkappa qkappa qkappa qkappa");
+    await insertCatalogDoc("doc-mw-both", "Second guide", { scope: "public" }, true, "qkappa then qlambda");
+    expect((await search("member-maya", "qkappa qlambda")).documents.map((d) => d.id)).toEqual([
+      "doc-mw-both",
+      "doc-mw-one",
+    ]);
+  });
+
+  it("keeps the body ranking when unreadable documents with the same words change the term statistics", async () => {
+    await insertCatalogDoc("doc-bm-1", "Bm one", { scope: "public" }, true, "qmu qmu qnu filler words here");
+    await insertCatalogDoc("doc-bm-2", "Bm two", { scope: "public" }, true, "qmu qnu qnu filler words here");
+    const order = async () => (await search("member-maya", "qmu qnu")).documents.map((d) => d.id);
+    const baseline = await order();
+    expect(baseline).toHaveLength(2);
+    for (let i = 0; i < 12; i += 1) {
+      await insertCatalogDoc(`doc-bm-hidden-${i}`, "Hidden", { scope: "role", roles: ["nobody"] }, true, "qmu qmu qmu qmu");
+    }
+    expect(await order()).toEqual(baseline);
+    const text = JSON.stringify(await search("member-maya", "qmu qnu"));
+    expect(text).not.toContain("doc-bm-hidden");
+    expect(text).not.toContain("Hidden");
+  });
+});
+
+describe("document search ACL property", () => {
+  const DEPARTMENTS = ["engineering", "support", "finance", "operations"] as const;
+  const ROLES = ["standard", "manager", "finance_manager", "admin"] as const;
+  type Acl = { scope: string; roles: string[]; departments: string[]; owner: string };
+
+  function randomAcl(random: ReturnType<typeof seededRandom>, owners: string[]): Acl {
+    const scope = random.pick(["public", "department", "role", "private"] as const);
+    const some = <T,>(pool: readonly T[]) => pool.filter(() => random.chance(0.35));
+    return {
+      scope,
+      roles: scope === "role" ? some(ROLES) : [],
+      departments: scope === "department" ? some(DEPARTMENTS) : [],
+      owner: scope === "private" && random.chance(0.8) ? random.pick(owners) : "",
+    };
+  }
+
+  const allows = (principal: Principal, acl: Acl) =>
+    canAccessChunk(principal, {
+      accessScope: acl.scope,
+      allowedRoles: acl.roles,
+      allowedDepartments: acl.departments,
+      metadata: acl.owner ? { owner_user_id: acl.owner } : {},
+    }).allowed;
+
+  it("returns exactly the readable documents, and text from no other, for random grants and principals", async () => {
+    for (const seed of [11, 29]) {
+      const random = seededRandom(seed);
+      const word = `qprop${seed}`;
+      const principals: Principal[] = Array.from({ length: 5 }, (_, i) => ({
+        userId: `prop-${seed}-${i}`,
+        roles: ["standard", ...ROLES.filter((role) => role !== "standard" && random.chance(0.4))],
+        departments: DEPARTMENTS.filter(() => random.chance(0.4)),
+      }));
+      const owners = principals.map((principal) => principal.userId);
+      const sessions = await Promise.all(
+        principals.map((principal) =>
+          seedSessionUser({
+            id: principal.userId,
+            email: `${principal.userId}@northwind.example`,
+            name: principal.userId,
+            roles: principal.roles,
+            departments: principal.departments,
+          }),
+        ),
+      );
+      const docs = Array.from({ length: 10 }, (_, i) => {
+        const catalog = randomAcl(random, owners);
+        // Some documents carry a second chunk with other grants: a mixed document is readable only when both pass.
+        const second = random.chance(0.3) ? randomAcl(random, owners) : catalog;
+        return { id: `doc-prop-${seed}-${i}`, marker: `qmark${seed}x${i}`, catalog, chunks: [catalog, second] };
+      });
+      const statements = docs.flatMap((doc) => [
+        env.CORPUS_DB.prepare(
+          `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, allowed_roles, allowed_departments,
+             metadata, chunk_count, file_name, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 2, 'p.md', 1)`,
+        ).bind(
+          doc.id,
+          generationId,
+          `Property ${doc.id}`,
+          doc.catalog.scope,
+          JSON.stringify(doc.catalog.roles),
+          JSON.stringify(doc.catalog.departments),
+          JSON.stringify(doc.catalog.owner ? { owner_user_id: doc.catalog.owner } : {}),
+        ),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO document_bodies (document_id, generation_id, body, reconstructed) VALUES (?, ?, ?, 0)`,
+        ).bind(doc.id, generationId, `${word} ${doc.marker} one\n\n${word} ${doc.marker} two`),
+        ...doc.chunks.map((acl, index) =>
+          env.CORPUS_DB.prepare(
+            `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content,
+               start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, allowed_roles,
+               allowed_departments, metadata, created_at)
+             VALUES (?, ?, 'v', ?, 'Body', ?, ?, 0, 1, 'd', ?, ?, ?, ?, ?, ?, 1)`,
+          ).bind(
+            `${doc.id}-c${index}`,
+            doc.id,
+            generationId,
+            index,
+            `${word} ${doc.marker} ${index === 0 ? "one" : "two"}`,
+            `vec-${doc.id}-c${index}`,
+            "b".repeat(32),
+            acl.scope,
+            JSON.stringify(acl.roles),
+            JSON.stringify(acl.departments),
+            JSON.stringify(acl.owner ? { owner_user_id: acl.owner } : {}),
+          ),
+        ),
+      ]);
+      await env.CORPUS_DB.batch(statements);
+
+      for (const [p, principal] of principals.entries()) {
+        const readable = docs.filter((doc) => doc.chunks.every((acl) => allows(principal, acl)));
+        const result = await searchAs(sessions[p], word);
+        const ids = result.documents.map((d) => d.id);
+        const label = `seed ${seed}, ${principal.userId}`;
+        expect(ids.length, label).toBe(Math.min(8, readable.length));
+        for (const hit of result.documents) {
+          const doc = docs.find((candidate) => candidate.id === hit.id);
+          expect(doc && readable.includes(doc), `${label}: ${hit.id}`).toBe(true);
+          expect(hit.snippet!.text, `${label}: ${hit.id}`).toContain(doc!.marker);
+        }
+        for (const doc of docs) {
+          const found = await searchAs(sessions[p], doc.marker);
+          const text = JSON.stringify(found);
+          expect(text.includes(doc.marker), `${label}: ${doc.id}`).toBe(readable.includes(doc));
+        }
+      }
+    }
   });
 });
