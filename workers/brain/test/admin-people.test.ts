@@ -360,6 +360,20 @@ describe("PUT /admin/people/:id/access", () => {
     await send("PUT", `/admin/people/${pat.id}/role`, cookies["member-jordan"], { role: "member" });
   });
 
+  it("keeps roles that aren't read roles, like operator, through an access edit", async () => {
+    const pat = await newMember(["operator", "standard"], ["sales"]);
+    expect((await person(pat.id))?.roles).toEqual(["standard"]);
+    const response = await send("PUT", `/admin/people/${pat.id}/access`, cookies["member-jordan"], {
+      roles: ["director"],
+      departments: ["finance"],
+    });
+    expect(response.status).toBe(200);
+    const stored = await env.OPERATIONS_DB.prepare("SELECT role FROM roles WHERE principal_id = ? ORDER BY role")
+      .bind(pat.id)
+      .all<{ role: string }>();
+    expect(stored.results.map((row) => row.role)).toEqual(["director", "operator"]);
+  });
+
   it("refuses admin, unknown names and a removed person, writing nothing", async () => {
     const pat = await newMember();
     const before = await auditCount();
