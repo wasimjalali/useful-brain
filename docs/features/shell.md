@@ -41,7 +41,8 @@ Shell: delete a chat from the rail
   Selector: button "Delete chat: <title>", role "status" (the toasts), buttons "Undo" and "Dismiss"
   Expected: the chat leaves the rail and its page at once and a "Chat deleted." toast offers Undo. Brain deletes it
             only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
-            is dismissed); Undo puts it back where it was and reopens it if it was open. A failed delete puts the chat
+            is dismissed, or the page goes away: a reload or closing the tab ends it at once); Undo puts it back where it
+            was and reopens it if it was open. A failed delete puts the chat
             back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
             someone else." with New chat, the same words for someone else's chat.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/workspace-load-error.test.tsx,
@@ -49,10 +50,11 @@ Shell: delete a chat from the rail
 
 Shell: toasts
   Path:     anywhere in the workspace
-  Selector: role "status" (a polite live region, always on the page)
+  Selector: role "status" (a polite live region, always on the page); an error toast is its own role "alert"
   Expected: at most four, newest at the bottom, above every window and sheet. A toast with the same key replaces the
             old one in place; over four, the oldest without Undo leaves first. A pointer over a toast or focus in one
-            pauses every countdown, and leaving resumes each with the time it had left.
+            pauses every countdown, and leaving resumes each with the time it had left. Error toasts (a crashed overlay)
+            sit below the others, outside the polite region, and are read at once.
   Covered:  src/components/shell/toast-stack.test.ts, src/components/shell/app-shell.test.tsx
 
 Shell: legacy URLs

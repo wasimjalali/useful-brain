@@ -21,7 +21,7 @@ This is a private document. It is visible only to the executive department. Its 
 
 ## Terms That Apply to Every Executive
 
-Every severance agreement needs two things before it takes effect. The first is a signed release from the executive. The second is approval by the compensation committee of the board. No one can approve their own severance, and this includes the CEO.
+Every severance agreement for the CEO or a C-suite officer needs two things before it takes effect. The first is a signed release from the executive. The second is approval by the compensation committee of the board. VP severance follows its own approval path, set out below. No one can approve their own severance, and this includes the CEO.
 
 Severance is not paid to an executive terminated for cause. An executive who resigns without good reason receives no severance.
 

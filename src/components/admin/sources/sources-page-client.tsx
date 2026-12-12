@@ -25,7 +25,8 @@ export function SourcesPageClient({
   uploadQuestion,
 }: {
   initial: SourcesResponse;
-  peopleTotal: number;
+  /** People who can sign in, or null when the count couldn't be loaded. */
+  peopleTotal: number | null;
   initialUploadOpen: boolean;
   uploadQuestion?: string;
 }) {

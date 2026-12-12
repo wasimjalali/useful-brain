@@ -74,6 +74,36 @@ export async function listLibrary(
   }));
 }
 
+/**
+ * Of the given cited sources, the ones the principal can read in this generation. Answers
+ * cite a document's file name (the last segment of its path), so a name matches every
+ * document in the generation whose path is it or ends in "/<name>", and it's kept only when
+ * all of those are readable. A name that matches nothing is left out: unknown fails closed.
+ */
+export async function readableSourcePaths(
+  db: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  names: string[],
+): Promise<Set<string>> {
+  const unique = [...new Set(names)];
+  if (unique.length === 0) {
+    return new Set();
+  }
+  const readable = readableDocumentPredicate(generationId, principal);
+  const rows = await db
+    .prepare(
+      `SELECT n.value AS name, COUNT(*) AS matched, SUM(CASE WHEN ${readable.sql} THEN 1 ELSE 0 END) AS readable
+       FROM json_each(?) n
+       JOIN documents d ON d.path = n.value OR substr(d.path, -length(n.value) - 1) = '/' || n.value
+       JOIN document_catalog c ON c.document_id = d.id AND c.generation_id = ?
+       GROUP BY n.value`,
+    )
+    .bind(...readable.params, JSON.stringify(unique), generationId)
+    .all<{ name: string; matched: number; readable: number }>();
+  return new Set(rows.results.filter((row) => row.matched > 0 && row.readable === row.matched).map((row) => row.name));
+}
+
 /** Throws the uniform NOT_FOUND unless the principal can read the document in this generation. */
 export async function resolveScopedDocument(
   db: SqlExecutor,

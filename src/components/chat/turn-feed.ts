@@ -26,6 +26,8 @@ export const FEED_SILENCE_MS = 35_000;
 /** Drops in a row (no message between them) before the feed gives up and falls back. */
 export const FEED_MAX_FAILURES = 3;
 export const POLL_INTERVAL_MS = 2000;
+/** 403 or 404 answers in a row before the poll ends the turn as failed. */
+export const POLL_NOT_FOUND_LIMIT = 3;
 
 const defaultAfter = (fn: () => void, ms: number) => setTimeout(fn, ms);
 const defaultCancel = (timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>);
@@ -135,7 +137,9 @@ export type PollTurnOptions = Timers & {
 /**
  * The fallback: polls GET /api/turns/:id every POLL_INTERVAL_MS until
  * `onBody` says the turn ended. A failed poll leaves the last step shown and
- * tries again. Returns stop.
+ * tries again. POLL_NOT_FOUND_LIMIT 403 or 404 answers in a row mean the turn
+ * isn't the asker's or is gone, so it hands `onBody` a failed stage and stops.
+ * Returns stop.
  */
 export function pollTurn(requestId: string, options: PollTurnOptions): () => void {
   const after = options.after ?? defaultAfter;
@@ -143,6 +147,7 @@ export function pollTurn(requestId: string, options: PollTurnOptions): () => voi
   const fetcher = options.fetcher ?? ((url: string) => fetch(url, { cache: "no-store" }));
   let stopped = false;
   let timer: unknown = null;
+  let notFound = 0;
   async function poll() {
     timer = null;
     if (stopped) return;
@@ -151,7 +156,16 @@ export function pollTurn(requestId: string, options: PollTurnOptions): () => voi
       const response = await fetcher(`/api/turns/${encodeURIComponent(requestId)}`);
       if (response.ok && !stopped) {
         ended = options.onBody(await response.json());
+      } else if (response.status === 403 || response.status === 404) {
+        // Not the asker's turn, or it's gone. The first polls can race the turn's own creation (the poll may start
+        // as the send goes out), so only POLL_NOT_FOUND_LIMIT in a row end it as failed: no later poll would.
+        notFound += 1;
+        if (notFound >= POLL_NOT_FOUND_LIMIT && !stopped) {
+          options.onBody({ stage: "failed" });
+          ended = true;
+        }
       }
+      if (response.ok) notFound = 0;
     } catch {
       // Best-effort: the next tick tries again.
     }

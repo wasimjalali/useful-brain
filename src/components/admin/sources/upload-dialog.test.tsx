@@ -118,6 +118,12 @@ describe("UploadDialog", () => {
     expect(screen.queryByRole("button", { name: "Engineering" })).not.toBeInTheDocument();
   });
 
+  it("Everyone names no number when the head count couldn't be loaded", () => {
+    setup({ scope: "everyone", selectedGroups: [], peopleCount: null });
+    expect(screen.getByText("Everyone at Northwind.")).toBeInTheDocument();
+    expect(screen.queryByText(/All \d+ people/)).not.toBeInTheDocument();
+  });
+
   it("scope change and group toggles report through callbacks", () => {
     const p = setup();
     fireEvent.click(screen.getByRole("radio", { name: "Roles" }));

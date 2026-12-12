@@ -1,3 +1,4 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -7,6 +8,7 @@ import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { MAX_TURN_EVENTS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
 import { loadConversationForUi, RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/store/conversation-queries";
 import { createPendingTurn } from "../../../src/lib/store/conversations";
+import { TURN_EVENTS_RETENTION_MS } from "../src/conversation-lock";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -69,6 +71,37 @@ describe("turn channel", () => {
     ]);
     expect(events.every((event) => Number.isInteger(event.at))).toBe(true);
     expect((await stub.turnEvents(2)).map((event) => event.kind)).toEqual(["done"]);
+  });
+
+  it("sets a cleanup alarm on the first step, so a turn that never ends is still cleared", async () => {
+    const stub = channel("member-maya", "chan-abandoned");
+    const before = Date.now();
+    expect(await stub.publish({ kind: "started" })).toEqual({ ok: true, seq: 1 });
+    const firstAlarm = await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
+    expect(firstAlarm).not.toBeNull();
+    expect(firstAlarm!).toBeGreaterThanOrEqual(before + RUNNING_TURN_MAX_AGE_MS + TURN_EVENTS_RETENTION_MS);
+    expect(firstAlarm!).toBeLessThanOrEqual(Date.now() + RUNNING_TURN_MAX_AGE_MS + TURN_EVENTS_RETENTION_MS);
+
+    // A later step keeps it; the terminal step brings it forward to the retention window.
+    await stub.publish({ kind: "searching", documents: 2 });
+    expect(await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm())).toBe(firstAlarm);
+    await stub.publish({ kind: "done" });
+    const finalAlarm = await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
+    expect(finalAlarm!).toBeLessThan(firstAlarm!);
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await stub.turnEvents()).toEqual([]);
+  });
+
+  it("reads an empty channel without creating storage", async () => {
+    const stub = channel("member-maya", "chan-never-published");
+    expect(await stub.turnEvents()).toEqual([]);
+    const tables = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'turn_events'")
+        .toArray(),
+    );
+    expect(tables).toEqual([]);
   });
 
   it("holds at most MAX_TURN_EVENTS steps", async () => {

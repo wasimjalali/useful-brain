@@ -18,6 +18,7 @@ import {
   turnStageCount,
   type TurnStage,
 } from "../../../src/lib/cf/turn-progress";
+import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/store/conversation-queries";
 
 export type ConversationLockResult =
   | { ok: true; runId: string }
@@ -257,8 +258,8 @@ export class ConversationRunLock extends DurableObject {
    * Publish one step of a live turn on this turn channel. The step must be a
    * closed TurnEventStep (400 otherwise); the channel assigns its seq and
    * time, stores it for a reload and sends it to every open stream. Nothing is
-   * accepted after a terminal step or past MAX_TURN_EVENTS (409). A terminal
-   * step sets the alarm that clears the channel.
+   * accepted after a terminal step or past MAX_TURN_EVENTS (409). The first
+   * step sets a late cleanup alarm and a terminal step brings it forward.
    */
   async publish(step: unknown): Promise<TurnEventPublishResult> {
     const parsed = parseTurnEventStep(step);
@@ -290,6 +291,14 @@ export class ConversationRunLock extends DurableObject {
     }
     if (isTerminalTurnEvent(event)) {
       await this.ctx.storage.setAlarm(Date.now() + TURN_EVENTS_RETENTION_MS);
+    } else if (event.seq === 1) {
+      // A turn that dies before its terminal step would keep its steps forever: the
+      // first step sets a cleanup alarm past the longest a turn may run.
+      const cleanupAt = Date.now() + RUNNING_TURN_MAX_AGE_MS + TURN_EVENTS_RETENTION_MS;
+      const existing = await this.ctx.storage.getAlarm();
+      if (existing === null || existing > cleanupAt) {
+        await this.ctx.storage.setAlarm(cleanupAt);
+      }
     }
     return { ok: true, seq: event.seq };
   }
@@ -300,9 +309,15 @@ export class ConversationRunLock extends DurableObject {
   }
 
   private readTurnEvents(after: number): TurnEvent[] {
-    // Created on first use: conversation instances never hold this table, and
-    // a channel the alarm cleared starts empty again.
-    this.ctx.storage.sql.exec(TURN_EVENTS_SCHEMA);
+    // Only publish creates the table: a read of a channel that never published (or
+    // that the alarm cleared) stores nothing, so it leaves nothing behind to clean.
+    const exists =
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'turn_events'")
+        .toArray().length > 0;
+    if (!exists) {
+      return [];
+    }
     return this.ctx.storage.sql
       .exec<{ body: string }>("SELECT body FROM turn_events WHERE seq > ? ORDER BY seq ASC", after)
       .toArray()
@@ -330,7 +345,7 @@ export class ConversationRunLock extends DurableObject {
       }
       return;
     }
-    // Drops every table; the turn channel's own reads create theirs again.
+    // Drops every table; a later publish creates turn_events again.
     await this.ctx.storage.deleteAll();
   }
 

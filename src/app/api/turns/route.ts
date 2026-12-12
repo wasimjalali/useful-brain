@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   const input = parseAskInput(body);
   if (!input) {
     return Response.json(
-      actionFailure(new AppError("VALIDATION_FAILED", "The question could not be read.", false)),
+      actionFailure(new AppError("VALIDATION_FAILED", "The question couldn't be read.", false)),
       { status: 400, headers: { "cache-control": "no-store" } },
     );
   }

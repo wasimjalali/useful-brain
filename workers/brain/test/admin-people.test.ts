@@ -401,6 +401,11 @@ describe("remove and re-enable", () => {
     const account = await invitedAccount(email);
     await send("PUT", `/admin/people/${account.id}/access`, cookies["member-jordan"], { roles: ["standard", "director"], departments: ["sales", "hr"] });
     expect((await whoami(account.cookie)).status).toBe(200);
+    const counts = async () => {
+      const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
+      return { total: body.total, enabledTotal: body.enabledTotal };
+    };
+    const before = await counts();
 
     const removed = await send("POST", `/admin/people/${account.id}/remove`, cookies["member-jordan"], {});
     expect(removed.status).toBe(200);
@@ -418,6 +423,8 @@ describe("remove and re-enable", () => {
 
     const listed = await person(account.id);
     expect(listed.removedAt).toEqual(expect.any(Number));
+    // The list (and its total) keeps a removed person; the enabled count, which "All N people" uses, drops them.
+    expect(await counts()).toEqual({ total: before.total, enabledTotal: before.enabledTotal - 1 });
     expect(listed).toMatchObject({ roles: ["director", "standard"], departments: ["hr", "sales"] });
     expect((await send("POST", `/admin/people/${account.id}/remove`, cookies["member-jordan"], {})).status).toBe(200);
 

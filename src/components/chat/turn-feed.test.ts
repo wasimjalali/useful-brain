@@ -7,6 +7,7 @@ import {
   FEED_SILENCE_MS,
   FEED_WAIT_MIN_MS,
   POLL_INTERVAL_MS,
+  POLL_NOT_FOUND_LIMIT,
   followTurn,
   pollTurn,
   type EventSourceLike,
@@ -169,5 +170,60 @@ describe("pollTurn", () => {
     }
     expect(seen).toEqual([{ stage: "searching", readableDocuments: 3 }, { stage: "done" }]);
     expect(bodies).toEqual([]);
+  });
+
+  it.each([403, 404])("ends the turn as failed after %i answers in a row, and stops", async (status) => {
+    const h = harness();
+    let polls = 0;
+    const fetcher = async () => {
+      polls += 1;
+      return new Response(JSON.stringify({ code: "NOT_FOUND" }), { status });
+    };
+    const seen: unknown[] = [];
+    pollTurn("req-8", {
+      ...h,
+      fetcher,
+      // Like the chat's onBody: only a done or failed stage ends the turn.
+      onBody: (body) => {
+        seen.push(body);
+        const stage = (body as { stage?: string }).stage;
+        return stage === "done" || stage === "failed";
+      },
+    });
+    for (let i = 0; i < POLL_NOT_FOUND_LIMIT + 3; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      h.advance(POLL_INTERVAL_MS);
+    }
+    expect(seen).toEqual([{ stage: "failed" }]);
+    expect(polls).toBe(POLL_NOT_FOUND_LIMIT);
+  });
+
+  it("rides out a 404 that races the turn's creation", async () => {
+    const h = harness();
+    const answers: Array<[number, unknown]> = [
+      [404, { code: "NOT_FOUND" }],
+      [404, { code: "NOT_FOUND" }],
+      [200, { stage: "searching", readableDocuments: 3 }],
+      [404, { code: "NOT_FOUND" }],
+      [200, { stage: "done" }],
+    ];
+    const seen: unknown[] = [];
+    pollTurn("req-9", {
+      ...h,
+      fetcher: async () => {
+        const [status, body] = answers.shift()!;
+        return new Response(JSON.stringify(body), { status });
+      },
+      onBody: (body) => {
+        seen.push(body);
+        return (body as { stage: string }).stage === "done";
+      },
+    });
+    for (let i = 0; i < 6; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      h.advance(POLL_INTERVAL_MS);
+    }
+    expect(seen).toEqual([{ stage: "searching", readableDocuments: 3 }, { stage: "done" }]);
+    expect(answers).toEqual([]);
   });
 });

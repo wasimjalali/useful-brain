@@ -38,16 +38,25 @@ export function SettingsHost({
       return;
     }
     let cancelled = false;
-    void loadAdminSettingsAction().then((result) => {
-      if (cancelled) {
-        return;
-      }
-      setAdmin(
-        result.ok
-          ? { status: "ready", data: result.data }
-          : { status: "error", message: result.error.message, retryable: result.error.retryable },
-      );
-    });
+    void loadAdminSettingsAction().then(
+      (result) => {
+        if (cancelled) {
+          return;
+        }
+        setAdmin(
+          result.ok
+            ? { status: "ready", data: result.data }
+            : { status: "error", message: result.error.message, retryable: result.error.retryable },
+        );
+      },
+      // The call itself failed (offline, a deploy): say so with Retry instead of loading forever.
+      (error: unknown) => {
+        console.error("admin_settings_load_rejected", error);
+        if (!cancelled) {
+          setAdmin({ status: "error", message: "Couldn't load the settings. Try again.", retryable: true });
+        }
+      },
+    );
     return () => {
       cancelled = true;
     };

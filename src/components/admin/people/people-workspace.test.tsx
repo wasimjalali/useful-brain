@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const people: PeopleResponse = {
   total: 3,
+  enabledTotal: 2,
   activeDocuments: 62,
   people: [
     { id: "p1", name: "Priya Shah", email: "priya@northwind.example", role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 31, lastActive: null, removedAt: null, self: false },
@@ -78,6 +79,55 @@ describe("PeopleWorkspace", () => {
     mount();
     expect(screen.getByRole("tab", { name: /People\s*4/ })).toBeInTheDocument();
     expect(screen.getByText("new.hire@northwind.example")).toBeInTheDocument();
+  });
+
+  it("says how many people the capped list leaves out", () => {
+    render(
+      <PeopleWorkspace actions={actionsWith()} groups={groups} invites={invites} people={{ ...people, total: 215 }} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("212 more people aren't shown. Search can't reach them yet.");
+  });
+
+  it("shows no cap notice when every person is listed", () => {
+    mount();
+    expect(screen.queryByText(/more people aren't shown/)).toBeNull();
+  });
+
+  it.each([
+    ["role change", async () => pickRole("Priya Shah", "Member", "Admin"), "setRole"],
+    ["re-enable", async () => fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" })), "reenablePerson"],
+  ] as const)("a %s whose action call rejects says so above the table and frees the row", async (_name, act_, key) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const actions = mountWith({ [key]: vi.fn().mockRejectedValue(new Error("network down")) });
+    await act_();
+    await waitFor(() => expect(actions[key]).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a rejected access save keeps the dialog open with the error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mountWith({ setAccess: vi.fn().mockRejectedValue(new Error("network down")) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(screen.getByRole("button", { name: "Save access" })).toBeEnabled();
+  });
+
+  it("a late failed save never reopens an access dialog that was cancelled", async () => {
+    let fail: (value: unknown) => void = () => {};
+    mountWith({ setAccess: vi.fn().mockReturnValue(new Promise((r) => { fail = r; })) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
+    await act(async () => {
+      fail({ ok: false, error: { code: "CONFLICT", message: "This person was removed. Re-enable them first.", reason: "removed" } });
+    });
+    expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
+    expect(screen.queryByText("This person was removed. Re-enable them first.")).toBeNull();
   });
 
   it("making someone an admin needs no confirmation and reloads the page data", async () => {
@@ -233,6 +283,17 @@ describe("PeopleWorkspace", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
+  });
+
+  it("an invite whose action call rejects goes to its failure state", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const create = vi.fn().mockRejectedValue(new Error("network down"));
+    mount(create);
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
+    expect(screen.getByRole("button", { name: "Create invite" })).toBeEnabled();
   });
 
   it("a refused invite says why, as the demo's read-only message does", async () => {

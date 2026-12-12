@@ -152,9 +152,14 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
     if (!parsed.ok || saving) return;
     setSaving(true);
     setError(null);
-    const message = await onSave(parsed.value);
-    setSaving(false);
-    setError(message);
+    try {
+      setError(await onSave(parsed.value));
+    } catch (rejected) {
+      console.error("workspace_names_save_rejected", rejected);
+      setError("Couldn't save the names. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (

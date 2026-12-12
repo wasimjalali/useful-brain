@@ -25,6 +25,7 @@ import {
   type SetAccessRequest,
 } from "@/lib/contracts/people";
 import { departmentLabel } from "@/lib/labels";
+import { rejectedAction } from "@/lib/rag/app-errors";
 import { InlineAlert } from "@/ui/inline-alert";
 
 import { AccessDialog } from "./access-dialog";
@@ -114,11 +115,14 @@ export function PeopleWorkspace({
   const groupRows = useMemo(() => mapGroups(groups.groups), [groups.groups]);
 
   /** Runs one change for a row: its controls wait, a refusal shows above the table, success reloads the page data. */
-  async function change<T extends { ok: boolean }>(id: string, run: () => Promise<T>): Promise<T> {
+  async function change<T extends PeopleChangeResult | RenewInviteResult>(
+    id: string,
+    run: () => Promise<T>,
+  ): Promise<T | ReturnType<typeof rejectedAction>> {
     setNotice(undefined);
     setPending((current) => new Set(current).add(id));
     try {
-      const result = await run();
+      const result = await run().catch((error: unknown) => rejectedAction("people_change", error));
       if (result.ok) {
         router.refresh();
       }
@@ -156,11 +160,11 @@ export function PeopleWorkspace({
     if (!access) return;
     const { person } = access;
     const result = await change(person.id, () => actions.setAccess(person.id, next));
-    if (result.ok) {
-      setAccess(null);
-    } else {
-      setAccess({ person, error: result.error.message });
-    }
+    // Only touch the dialog if it's still this person's: a late answer never reopens a cancelled one.
+    setAccess((current) => {
+      if (current?.person.id !== person.id) return current;
+      return result.ok ? null : { person, error: result.error.message };
+    });
   }
 
   async function renew(row: InvitedRowView) {
@@ -197,11 +201,9 @@ export function PeopleWorkspace({
   async function submit(input: InviteInput) {
     const request = ++inviteRequest.current;
     setInvite({ status: "submitting" });
-    const result = await actions.createInvite({
-      email: input.email,
-      role: input.role,
-      department: input.department,
-    });
+    const result = await actions
+      .createInvite({ email: input.email, role: input.role, department: input.department })
+      .catch((error: unknown): CreateInviteResult => rejectedAction("create_invite", error));
     if (request !== inviteRequest.current) {
       return;
     }
@@ -229,6 +231,14 @@ export function PeopleWorkspace({
   const confirmBusy =
     confirm !== null && pending.has(confirm.kind === "revoke" ? confirm.invite.id : confirm.person.id);
   const shownInvites = filterInvites(inviteRows, query);
+  // The list stops at PEOPLE_LIST_CAP rows; say so instead of letting the count and the rows disagree.
+  const unlisted = people.total - people.people.length;
+  const notices = [
+    notice ? <InlineAlert key="notice">{notice}</InlineAlert> : null,
+    tab === "people" && unlisted > 0 ? (
+      <InlineAlert key="unlisted">{`${unlisted} more people aren't shown. Search can't reach them yet.`}</InlineAlert>
+    ) : null,
+  ].filter(Boolean);
 
   return (
     <>
@@ -237,7 +247,7 @@ export function PeopleWorkspace({
         groupCount={groupRows.length}
         groups={filterGroups(groupRows, query)}
         invites={shownInvites}
-        notice={notice ? <InlineAlert>{notice}</InlineAlert> : undefined}
+        notice={notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : undefined}
         onInvite={() => setInviteOpen(true)}
         onQueryChange={setQuery}
         onTabChange={(next) => {

@@ -38,7 +38,7 @@ The audit committee meets two weeks before each board meeting. It reviews the fi
 
 ### Compensation Committee
 
-The compensation committee meets in February and August. It reviews executive compensation and the Executive Severance Policy, and it approves each severance agreement. An executive severance agreement is not final until the committee has approved it and the executive has signed a release.
+The compensation committee meets in February and August. It reviews executive compensation and the Executive Severance Policy, and it approves each severance agreement for the CEO and the C-suite. Such an agreement is not final until the committee has approved it and the executive has signed a release. VP severance is approved by the CEO, as the Executive Severance Policy sets out.
 
 ## Board Compensation
 

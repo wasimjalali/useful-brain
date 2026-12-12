@@ -19,7 +19,7 @@ import {
 import { Dialog } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd } from "@/ui/kbd";
-import type { MatchRange, SearchSnippet } from "@/lib/contracts/library";
+import { SEARCH_QUERY_MAX, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 import { cn } from "@/lib/utils";
 
@@ -242,6 +242,7 @@ export function SearchDialog({
         <div className="relative">
           <CommandInput
             className="h-6 min-w-0 flex-1 py-0 pr-10 text-lg leading-6"
+            maxLength={SEARCH_QUERY_MAX}
             onValueChange={onQueryChange}
             placeholder="Search chats, documents and pages"
             value={query}

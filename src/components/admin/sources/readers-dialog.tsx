@@ -47,7 +47,8 @@ export function ReadersDialog({
 }: {
   title: string;
   initial: UploadReaders;
-  peopleCount: number;
+  /** People who can sign in, or null when unknown: the label then names no number. */
+  peopleCount: number | null;
   busy: boolean;
   /** Why the last save was refused, shown here because the page behind is covered. */
   error: string | null;
@@ -97,7 +98,7 @@ export function ReadersDialog({
           </div>
           {scope === "everyone" ? (
             <span className="text-xs leading-4 text-muted-foreground">
-              All {peopleCount} people at <CompanyName />.
+              {peopleCount === null ? "Everyone" : `All ${peopleCount} people`} at <CompanyName />.
             </span>
           ) : (
             <FilterChipGroup
