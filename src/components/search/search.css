@@ -15,3 +15,9 @@
   padding: 8px 12px 4px;
   line-height: 16px;
 }
+/* Matched words in titles and snippets, on the same highlight as evidence. */
+.app-search mark {
+  background: var(--app-highlight);
+  color: inherit;
+  border-radius: 2px;
+}

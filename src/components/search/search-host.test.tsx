@@ -2,38 +2,63 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { SearchResponse } from "@/lib/contracts/library";
+
 const push = vi.fn();
-const searchAll = vi.fn();
 const newChat = vi.fn();
+const openSettings = vi.fn();
+const setChoice = vi.fn();
+const shell = vi.hoisted(() => ({ isAdmin: false }));
+const DAY = 86_400_000;
+const conversations = [
+  { id: "c1", title: "Leave", createdAt: 0, updatedAt: Date.now() - 2 * DAY },
+  { id: "c2", title: "Refund window", createdAt: 0, updatedAt: Date.now() - 1 * DAY },
+  { id: "c3", title: "Laptop order", createdAt: 0, updatedAt: Date.now() - 3 * DAY },
+  { id: "c4", title: "Leave carryover", createdAt: 0, updatedAt: Date.now() - 9 * DAY },
+];
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/app/library-actions", () => ({ searchAll: (q: string) => searchAll(q) }));
+vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "light", resolved: "light", setChoice }) }));
 vi.mock("@/components/shell/shell-context", () => ({
-  useShell: () => ({ newChat, conversations: [{ id: "c1", title: "Leave", createdAt: 0, updatedAt: Date.now() - 2 * 86_400_000 }] }),
+  useShell: () => ({ newChat, openSettings, conversations, identity: { isAdmin: shell.isAdmin } }),
 }));
 
-import { groupChatsByTitle, SearchHost } from "./search-host";
+import { chatHits, groupChatsByTitle, SearchHost } from "./search-host";
 
-const result = {
-  ok: true,
-  data: {
-    chats: [{ id: "c1", title: "Leave question", titleMatches: [[0, 5]], snippet: null }],
-    documents: [{ id: "d1", title: "Leave Policy", department: "hr", titleMatches: [[0, 5]], snippet: "Eligibility · text" }],
-  },
+const result: SearchResponse = {
+  chats: [{ id: "c9", title: "Leave question", titleMatches: [[0, 5]], snippet: { text: "When can I take leave?", matches: [[16, 21]] } }],
+  documents: [
+    {
+      id: "d1",
+      title: "Leave Policy",
+      department: "hr",
+      titleMatches: [[0, 5]],
+      section: "Eligibility",
+      snippet: { text: "Leave starts after six months.", matches: [[0, 5]] },
+    },
+  ],
 };
+
+let fetchMock: ReturnType<typeof vi.fn>;
+const answer = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  searchAll.mockResolvedValue(result);
+  shell.isAdmin = false;
+  fetchMock = vi.fn(() => answer(result));
+  vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   push.mockReset();
-  searchAll.mockReset();
   newChat.mockReset();
+  openSettings.mockReset();
+  setChoice.mockReset();
 });
 
-async function type(value: string) {
+function type(value: string) {
   const input = screen.getByRole("combobox");
   fireEvent.change(input, { target: { value } });
   return input;
@@ -43,133 +68,236 @@ async function settle(ms = 200) {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
+const queries = () => fetchMock.mock.calls.map(([url]) => new URL(String(url), "http://web.test").searchParams.get("q"));
+const options = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
 
-describe("SearchHost", () => {
-  it("does not search under 2 characters", async () => {
+describe("SearchHost before typing", () => {
+  it("lists the actions, the pages a member can open and the three newest chats", () => {
     render(<SearchHost onClose={vi.fn()} />);
-    await type("l");
-    await settle(500);
-    expect(searchAll).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Actions" })).toHaveTextContent(/New chat.*Settings.*Switch to dark theme/);
+    expect(screen.getByRole("group", { name: "Pages" }).textContent).toBe("Library");
+    const recent = screen.getByRole("group", { name: "Recent chats" });
+    expect([...recent.querySelectorAll('[role="option"]')].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Refund window"),
+      expect.stringContaining("Leave"),
+      expect.stringContaining("Laptop order"),
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("debounces by 200ms and sends only the last query", async () => {
+  it("adds the admin pages for an admin", () => {
+    shell.isAdmin = true;
     render(<SearchHost onClose={vi.fn()} />);
-    await type("le");
-    await settle(150);
-    await type("lea");
-    await settle(150);
-    expect(searchAll).not.toHaveBeenCalled();
-    await settle(60);
-    expect(searchAll).toHaveBeenCalledTimes(1);
-    expect(searchAll).toHaveBeenCalledWith("lea");
-    expect(screen.getAllByText("Leave", { exact: false }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("option", { name: /Leave Policy/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Leave Policy/ })).toHaveTextContent("HR");
+    expect(screen.getByRole("group", { name: "Pages" }).textContent).toBe(
+      "LibraryOverviewSourcesPeopleEvalsActivity",
+    );
   });
 
-  it("Enter opens a chat, then a document in the reader", async () => {
+  it("lists every chat on the Chats tab, newest first", () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Tab" });
+    expect(options().map((text) => text.split(/\d|Today/)[0])).toEqual([
+      "Refund window",
+      "Leave",
+      "Laptop order",
+      "Leave carryover",
+    ]);
+  });
+});
+
+describe("SearchHost actions and pages", () => {
+  it("finds a page by another word for it, and only an admin's pages for an admin", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("upload");
+    expect(screen.queryByRole("option", { name: "Sources" })).toBeNull();
+    cleanup();
+    shell.isAdmin = true;
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);
-    const input = await type("lea");
+    type("upload");
+    fireEvent.click(screen.getByRole("option", { name: "Sources" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/admin/sources");
+  });
+
+  it("runs New chat, Settings and the theme switch", () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("option", { name: /New chat/ }));
+    expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
+    expect(push).toHaveBeenCalledWith("/chat");
+    fireEvent.click(screen.getByRole("option", { name: "Settings" }));
+    expect(openSettings).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("option", { name: "Switch to dark theme" }));
+    expect(setChoice).toHaveBeenCalledWith("dark");
+  });
+});
+
+describe("SearchHost searching", () => {
+  it("filters chat titles on the first keystroke without calling the server under 2 characters", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("l");
+    await settle(500);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(options().some((text) => text.startsWith("Leave"))).toBe(true);
+    expect(options().some((text) => text.startsWith("Laptop order"))).toBe(true);
+    expect(options().some((text) => text.startsWith("Refund window"))).toBe(false);
+  });
+
+  it("debounces by 200ms, sends only the last query and aborts the one it replaces", async () => {
+    let firstSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => {
+      firstSignal = init.signal ?? undefined;
+      return new Promise(() => undefined);
+    });
+    render(<SearchHost onClose={vi.fn()} />);
+    type("le");
+    await settle(150);
+    type("lea");
+    await settle(150);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await settle(60);
+    expect(queries()).toEqual(["lea"]);
+    type("leav");
+    expect(firstSignal?.aborted).toBe(true);
+    await settle();
+    expect(queries()).toEqual(["lea", "leav"]);
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toHaveTextContent("HR");
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toHaveTextContent("Eligibility · Leave starts");
+  });
+
+  it("shows local title matches first, then merges the server's hits without repeating a chat", async () => {
+    fetchMock.mockImplementation(() =>
+      answer({ ...result, chats: [{ id: "c4", title: "Leave carryover", titleMatches: [[0, 5]], snippet: null }, ...result.chats] }),
+    );
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leave");
+    // Before the server answers: the shell's own chats whose titles match, and no Searching.
+    expect(options().map((text) => text.split(/\d|Today/)[0])).toEqual(["Leave", "Leave carryover"]);
+    expect(screen.queryByText("Searching")).toBeNull();
+    await settle();
+    expect(options().filter((text) => text.startsWith("Leave carryover"))).toHaveLength(1);
+    expect(options().map((text) => text.split(/\d|Today|When/)[0])).toEqual([
+      "Leave carryover",
+      "Leave question",
+      "Leave",
+      "Leave PolicyEligibility · Leave starts after six months.HR",
+    ]);
+  });
+
+  it("keeps the last results on screen while the next query loads, and says Searching only before any", async () => {
+    let release: (value: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("qz");
+    await settle();
+    expect(screen.getByText("Searching")).toBeTruthy();
+    await act(async () => release(new Response(JSON.stringify(result))));
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toBeTruthy();
+
+    fetchMock.mockImplementationOnce(() => new Promise(() => undefined));
+    type("qzx");
+    await settle();
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toBeTruthy();
+    expect(screen.queryByText("Searching")).toBeNull();
+  });
+
+  it("never shows an answer that came back after its query was replaced", async () => {
+    let release: (value: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)));
+    fetchMock.mockImplementationOnce(() => answer({ chats: [], documents: [] }));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("qa");
+    await settle();
+    type("qab");
+    await settle();
+    await act(async () => release(new Response(JSON.stringify(result))));
+    expect(screen.queryByText("Leave Policy", { exact: false })).toBeNull();
+    expect(screen.getByText("No results for “qab”")).toBeTruthy();
+  });
+
+  it("Enter opens a chat, then a document in the reader; Cmd+Enter asks about a document", async () => {
+    const onClose = vi.fn();
+    render(<SearchHost onClose={onClose} />);
+    const input = type("question");
     await settle();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(push).toHaveBeenLastCalledWith("/chat/c1");
+    expect(push).toHaveBeenLastCalledWith("/chat/c9");
     expect(onClose).toHaveBeenCalled();
+    expect(newChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(push).toHaveBeenLastCalledWith("/chat?doc=d1");
-  });
-
-  it("Cmd+Enter on a document starts a scoped chat and does nothing on a chat", async () => {
-    render(<SearchHost onClose={vi.fn()} />);
-    const input = await type("lea");
-    await settle();
-    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
-    expect(push).not.toHaveBeenCalled();
-    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(push).toHaveBeenLastCalledWith("/chat?scope=d1");
-    // A fresh chat, so the scope applies to the first turn and not to an old conversation.
-    expect(newChat).toHaveBeenCalledOnce();
-    // push follows, so newChat must not add its own /chat history entry.
+    // A fresh chat, so the scope applies to the first turn, and push follows, so no extra /chat history entry.
     expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
-    expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder[0]);
-  });
-
-  it("does not start a new chat when opening a chat or a document", async () => {
-    render(<SearchHost onClose={vi.fn()} />);
-    const input = await type("lea");
-    await settle();
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(newChat).not.toHaveBeenCalled();
+    expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder.at(-1)!);
   });
 
   it("shows a failed search as an alert, not as no results", async () => {
-    searchAll.mockResolvedValue({
-      ok: false,
-      error: { code: "INTERNAL_ERROR", message: "Search is unavailable.", retryable: true },
-    });
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
     render(<SearchHost onClose={vi.fn()} />);
-    await type("lea");
+    type("qzq");
     await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable right now.");
     expect(screen.queryByText(/No results/)).toBeNull();
   });
 
-  it("closes on Escape", async () => {
+  it("asks to sign in again when the session has ended", async () => {
+    fetchMock.mockImplementation(() => answer({ code: "AUTH_REQUIRED" }, 401));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("qzq");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in again to search.");
+  });
+
+  it("closes on Escape", () => {
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+});
 
-  it("ignores a stale response", async () => {
-    let first: (v: unknown) => void = () => undefined;
-    searchAll.mockReturnValueOnce(new Promise((r) => (first = r)));
-    render(<SearchHost onClose={vi.fn()} />);
-    await type("lea");
-    await settle();
-    searchAll.mockResolvedValueOnce({ ok: true, data: { chats: [], documents: [] } });
-    await type("leav");
-    await settle();
-    await act(async () => first(result));
-    expect(screen.queryByText("Leave Policy", { exact: false })).toBeNull();
+describe("chatHits", () => {
+  const list = [
+    { id: "a", title: "Parental leave", updatedAt: 1 },
+    { id: "b", title: "Leave carryover", updatedAt: 3 },
+    { id: "c", title: "Laptop", updatedAt: 2 },
+  ];
+
+  it("lists every chat newest first before typing", () => {
+    expect(chatHits(list, [], " ").map((hit) => hit.id)).toEqual(["b", "c", "a"]);
   });
 
-  it("groups chats that share a title and opens the most recent one", async () => {
-    searchAll.mockResolvedValue({
-      ok: true,
-      data: {
-        chats: [
-          { id: "a", title: "Refund window", titleMatches: [[0, 6]], snippet: null },
-          { id: "b", title: "  refund   WINDOW ", titleMatches: [[2, 8]], snippet: null },
-          { id: "c", title: "Leave", titleMatches: [], snippet: null },
-        ],
-        documents: [],
-      },
-    });
-    render(<SearchHost onClose={vi.fn()} />);
-    await type("re");
-    await settle();
-    expect(screen.getAllByRole("option").length).toBe(2);
-    expect(screen.getByText("2 chats")).toBeInTheDocument();
-    expect(screen.getByText("2 chats · 0 documents")).toBeInTheDocument();
+  it("puts the server's hits first, then titles holding every word in any order, once each", () => {
+    const server = [{ id: "a", title: "Parental leave", titleMatches: [], snippet: null }];
+    expect(chatHits(list, server, "LEAVE").map((hit) => hit.id)).toEqual(["a", "b"]);
+    expect(chatHits(list, [], "leave parental").map((hit) => hit.id)).toEqual(["a"]);
+    expect(chatHits(list, [], "carry lea")[0].titleMatches).toEqual([[0, 3], [6, 11]]);
   });
 });
 
 describe("groupChatsByTitle", () => {
   const hit = (id: string, title: string) => ({ id, title, titleMatches: [] as [number, number][], snippet: null });
-  const now = 10 * 86_400_000;
+  const now = 10 * DAY;
 
   it("merges normalized titles, targets the most recently updated chat and counts them", () => {
     const rows = groupChatsByTitle(
       [hit("a", "Refund?"), hit("b", " refund?  "), hit("c", "REFUND?"), hit("d", "Other")],
-      new Map([["a", 1], ["b", 9 * 86_400_000], ["c", 5], ["d", 2]]),
+      new Map([["a", 1], ["b", 9 * DAY], ["c", 5], ["d", 2]]),
       now,
     );
     expect(rows.map((r) => r.id)).toEqual(["b", "d"]);
     expect(rows[0].count).toBe(3);
     expect(rows[1].count).toBeUndefined();
+  });
+
+  it("keeps the snippet of the chat the row opens", () => {
+    const withSnippet = { ...hit("a", "Same"), snippet: { text: "old", matches: [] } };
+    const rows = groupChatsByTitle([withSnippet, hit("b", "same")], new Map([["a", 1], ["b", 2]]), now);
+    expect(rows[0]).toMatchObject({ id: "b", snippet: null });
+    expect(groupChatsByTitle([withSnippet], new Map(), now)[0].snippet).toEqual({ text: "old", matches: [] });
   });
 
   it("leaves distinct titles untouched and in order", () => {
@@ -178,17 +306,8 @@ describe("groupChatsByTitle", () => {
     expect(rows.every((r) => r.count === undefined)).toBe(true);
   });
 
-  it("keeps the first hit when no dates are known", () => {
-    const rows = groupChatsByTitle([hit("a", "Same"), hit("b", "same")], new Map(), now);
-    expect(rows.map((r) => r.id)).toEqual(["a"]);
-  });
-
   it("keeps the server's first hit when its timestamp is missing from a stale cache", () => {
-    const rows = groupChatsByTitle(
-      [hit("new", "Same"), hit("old", "same")],
-      new Map([["old", 1]]),
-      now,
-    );
+    const rows = groupChatsByTitle([hit("new", "Same"), hit("old", "same")], new Map([["old", 1]]), now);
     expect(rows.map((r) => r.id)).toEqual(["new"]);
     expect(rows[0].count).toBe(2);
   });

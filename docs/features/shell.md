@@ -15,10 +15,12 @@ Shell: open the workspace
 Shell: shortcuts and layers
   Path:     anywhere in the workspace
   Selector: dialog "Search", dialog "Evidence"
-  Expected: Cmd+K opens search and Cmd+N starts a chat (Ctrl off the Mac), also from the composer but not from other
-            text fields. Neither fires while a dialog or sheet is open. Escape closes the top layer first (search, then
-            the side panel), and closing search gives focus back to what opened it.
-  Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-member-flows.spec.ts
+  Expected: Cmd+K opens search from anywhere, a text field included, and closes it again. Cmd+N starts a chat from
+            the composer but not from other text fields. Ctrl replaces Cmd off the Mac; both work on a non-Latin
+            keyboard layout and act once for a held key. Neither opens while a dialog or sheet is open. Escape closes
+            the top layer first (search, then the side panel), and closing search gives focus back to what opened it.
+  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/shortcuts.test.tsx,
+            e2e/workspace-member-flows.spec.ts
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu
