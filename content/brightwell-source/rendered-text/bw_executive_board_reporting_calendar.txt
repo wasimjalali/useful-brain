@@ -17,7 +17,7 @@ The board has two standing committees. Committee materials follow the same seven
 Audit Committee
 The audit committee meets two weeks before each board meeting. It reviews the financial controls, the audit evidence for the SOC 2 Type II audit, and the security metrics presented by the CISO, Hannah Brandt. The audit committee is chaired by Harriet Lindqvist, who was appointed to that role in September 2026 in addition to her role as board chair.
 Compensation Committee
-The compensation committee meets in February and August. It reviews executive compensation and the Executive Severance Policy, and it approves each severance agreement. An executive severance agreement is not final until the committee has approved it and the executive has signed a release.
+The compensation committee meets in February and August. It reviews executive compensation and the Executive Severance Policy, and it approves each severance agreement for the CEO and the C-suite. Such an agreement is not final until the committee has approved it and the executive has signed a release. VP severance is approved by the CEO, as the Executive Severance Policy sets out.
 Board Compensation
 Non-employee directors receive an annual retainer of $45,000 and $3,000 for each board meeting attended. A committee chair receives an extra $12,000 a year. Directors who are Brightwell employees do not receive these fees. Director expenses are reimbursed under the Employee Expense Policy, using the same approval limits that apply to staff.
 Annual Meeting and Governance
