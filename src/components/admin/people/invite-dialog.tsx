@@ -11,22 +11,32 @@ import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Select } from "@/ui/select";
 import type { InviteInput, InviteState } from "@/lib/contracts/admin-manage-view";
+import type { SelectOption } from "@/ui/select";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Invite people: email, role and department, then the single-use link. Roles are read roles only: admin is granted
+ * after someone joins (D11). With `title` it shows a link made elsewhere (a new link for an open invite).
+ */
 export function InviteDialog({
   state,
   departments,
+  roles,
+  title = "Invite people",
   onSubmit,
   onClose,
 }: {
   state: InviteState;
-  departments: string[];
+  departments: SelectOption[];
+  roles: SelectOption[];
+  title?: string;
   onSubmit: (input: InviteInput) => void;
   onClose: () => void;
 }) {
   const [email, setEmail] = useState("");
-  const [department, setDepartment] = useState(departments[0] ?? "");
+  const [role, setRole] = useState(roles[0]?.value ?? "");
+  const [department, setDepartment] = useState(departments[0]?.value ?? "");
   const [localError, setLocalError] = useState<string | undefined>();
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -38,7 +48,7 @@ export function InviteDialog({
       return;
     }
     setLocalError(undefined);
-    onSubmit({ email: trimmed, department });
+    onSubmit({ email: trimmed, role, department });
   }
 
   async function copyLink(link: string) {
@@ -53,7 +63,7 @@ export function InviteDialog({
   return (
     <Dialog onClose={onClose} top={96} width={480}>
       <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
-        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Invite people</DialogTitle>
+        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">{title}</DialogTitle>
         <DialogClose asChild>
           <IconButton aria-label="Close">
             <XIcon className="size-4" />
@@ -74,7 +84,9 @@ export function InviteDialog({
             }
             value={state.link}
           />
-          <p className="text-xs leading-4 text-muted-foreground">{state.expiresLabel}</p>
+          <p className="text-xs leading-4 text-muted-foreground">
+            {state.replaced ? `${state.expiresLabel}. The old link no longer works.` : state.expiresLabel}
+          </p>
           <p aria-live="polite" className={`text-xs leading-4 ${copy === "failed" ? "text-destructive" : "text-success"}`}>
             {copy === "copied" ? "Copied" : copy === "failed" ? "Couldn't copy. Select the link and copy it." : ""}
           </p>
@@ -97,17 +109,21 @@ export function InviteDialog({
             type="email"
             value={email}
           />
-          <BaseField className="gap-1.5">
-            <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-department">
-              Department
-            </FieldLabel>
-            <Select
-              id="invite-department"
-              onChange={setDepartment}
-              options={departments.map((name) => ({ label: name, value: name }))}
-              value={department}
-            />
-          </BaseField>
+          <div className="grid grid-cols-2 gap-3">
+            <BaseField className="gap-1.5">
+              <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-role">
+                Role
+              </FieldLabel>
+              <Select id="invite-role" onChange={setRole} options={roles} value={role} />
+            </BaseField>
+            <BaseField className="gap-1.5">
+              <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor="invite-department">
+                Department
+              </FieldLabel>
+              <Select id="invite-department" onChange={setDepartment} options={departments} value={department} />
+            </BaseField>
+          </div>
+          <p className="-mt-1 text-xs leading-4 text-muted-foreground">You can make them an admin once they join.</p>
           <DialogFooter className="pt-2">
             <DialogClose asChild>
               <Button size={36} variant="secondary">
