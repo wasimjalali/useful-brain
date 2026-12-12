@@ -106,16 +106,18 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   if (!ai || blank.length === 0) {
     return pages.join("\n\n");
   }
+  let toRead = blank;
   if (blank.length > MAX_SCANNED_PAGES) {
-    // Photo slides keep a title on each page; scanned pages carry no text at all. Too many of
-    // those (a long scan, even behind a typed cover sheet) is refused rather than half indexed.
-    if (pages.filter((text) => visible(text) === 0).length > MAX_SCANNED_PAGES) {
+    // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
+    // pages with no text are read, and too many of those (a long scan, even behind a typed cover
+    // sheet) is refused rather than half indexed.
+    toRead = blank.filter((index) => visible(pages[index]!) === 0);
+    if (toRead.length > MAX_SCANNED_PAGES) {
       throw new UploadFailure("TOO_MANY_PAGES");
     }
-    return pages.join("\n\n");
   }
   const { OPS } = await getResolvedPDFJS();
-  for (const index of blank) {
+  for (const index of toRead) {
     let image: Pixels | null;
     try {
       image = await largestPageImage(pdf, index + 1, OPS.paintImageXObject);

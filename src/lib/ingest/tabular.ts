@@ -143,11 +143,11 @@ const P = "(?:[\\w.-]+:)?";
 
 /**
  * Every <name> element in order, with its attribute text and body, in one linear pass: the opening
- * tag is found by a regex that stops at ">", the closing tag by indexOf. An element that is never
+ * tag is found by a regex that can't run past the next "<" or ">", the closing tag by indexOf. An element that is never
  * closed makes the file damaged (a lazy regex would rescan the rest of the XML for each one).
  */
 function* elements(xml: string, name: string): Generator<{ attributes: string; body: string }> {
-  const open = new RegExp(`<((?:[\\w.-]+:)?)${name}(?=[\\s/>])([^>]*)>`, "g");
+  const open = new RegExp(`<((?:[\\w.-]+:)?)${name}(?=[\\s/>])([^<>]*)>`, "g");
   for (let match = open.exec(xml); match; match = open.exec(xml)) {
     const attributes = match[2]!;
     if (attributes.endsWith("/")) {
@@ -163,16 +163,16 @@ function* elements(xml: string, name: string): Generator<{ attributes: string; b
     open.lastIndex = end + closing.length;
   }
 }
-const SHEET = new RegExp(`<${P}sheet\\b[^>]*>`, "g");
-const RELATIONSHIP = new RegExp(`<${P}Relationship\\b[^>]*>`, "g");
-const NUM_FMT = new RegExp(`<${P}numFmt\\b[^>]*>`, "g");
-const XF = new RegExp(`<${P}xf\\b[^>]*>`, "g");
-const CELL_XFS = new RegExp(`<${P}cellXfs\\b[^>]*>([\\s\\S]*?)<\\/${P}cellXfs>`);
-const TEXT_RUN = new RegExp(`<${P}t(?:\\s[^>]*)?>([^<]*)<\\/${P}t>`, "g");
+const SHEET = new RegExp(`<${P}sheet\\b[^<>]*>`, "g");
+const RELATIONSHIP = new RegExp(`<${P}Relationship\\b[^<>]*>`, "g");
+const NUM_FMT = new RegExp(`<${P}numFmt\\b[^<>]*>`, "g");
+const XF = new RegExp(`<${P}xf\\b[^<>]*>`, "g");
+const CELL_XFS = new RegExp(`<${P}cellXfs\\b[^<>]*>([\\s\\S]*?)<\\/${P}cellXfs>`);
+const TEXT_RUN = new RegExp(`<${P}t(?:\\s[^<>]*)?>([^<]*)<\\/${P}t>`, "g");
 const PHONETIC = new RegExp(`<${P}rPh\\b[\\s\\S]*?<\\/${P}rPh>`, "g");
 const VALUE = new RegExp(`<${P}v>([^<]*)<\\/${P}v>`);
 const INLINE = new RegExp(`<${P}is>([\\s\\S]*?)<\\/${P}is>`);
-const DATE_1904 = new RegExp(`<${P}workbookPr\\b[^>]*\\sdate1904="(1|true)"`);
+const DATE_1904 = new RegExp(`<${P}workbookPr\\b[^<>]*\\sdate1904="(1|true)"`);
 
 /** An attribute's value; `name` may carry any namespace prefix when written as `*:id`. */
 function attribute(tag: string, name: string): string | undefined {

@@ -228,6 +228,11 @@ describe("spreadsheets become row records", () => {
     const unclosed = xlsx([{ name: "S", xml: '<row r="1"><c><v>1</v></c>'.repeat(160_000) }]);
     expect(await failureOf(() => extractUploadText("open.xlsx", unclosed, null))).toBe("CORRUPT_FILE");
     expect(Date.now() - started).toBeLessThan(2_000);
+    // Opening tags with no ">" left in the row can't make each scan run to the end either.
+    const open = Date.now();
+    const cells = xlsx([{ name: "S", xml: `<row>${"<c ".repeat(80_000)}</row>` }]);
+    expect(await failureOf(() => extractUploadText("cells.xlsx", cells, null))).toBe("NO_TEXT");
+    expect(Date.now() - open).toBeLessThan(2_000);
   });
 
   it("reads each sheet part once however often the workbook lists it", async () => {
@@ -299,6 +304,11 @@ describe("images and scanned pages go through the vision model", () => {
     const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough" }), ai);
     expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
     expect(calls).toEqual([]);
+    // Past the cap, pages with no text at all (scans among titled photo slides) are still read.
+    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "A slide title", captionPages: 10 });
+    expect((await extractUploadText("mixed.pdf", mixed, ai)).text.match(/TRANSCRIBED/g)).toHaveLength(15);
+    expect(calls).toHaveLength(15);
+    calls.length = 0;
     // A long scan behind one typed cover sheet is refused, not indexed as the cover alone.
     const fax = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "Fax cover sheet for the lease file", captionPages: 1 });
     expect(await failureOf(() => extractUploadText("fax.pdf", fax, ai))).toBe("TOO_MANY_PAGES");
