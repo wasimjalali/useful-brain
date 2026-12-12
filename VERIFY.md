@@ -33,7 +33,7 @@ Test rules (every test is code someone reads, runs and fixes):
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
 - Corpus: upload `content/northwind/` in Sources as an admin and promote the draft once its checks pass.
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
-- Deployed: only CI deploys (`docs/ci.md`): `main` to staging (synthetic data), the demo by a manual job. Fleet branches don't deploy: preview deploys are off (decision 0005, 2026-12-12 amendment).
+- Deployed: only CI deploys (`docs/ci.md`): `main` to staging (synthetic data), the demo by a manual job. Fleet branches don't deploy (decision 0005).
 
 ## 4. Checks by change type, and re-runs
 
@@ -50,5 +50,5 @@ Test rules (every test is code someone reads, runs and fixes):
 
 ## 5. Live QA and visual proof
 
-- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against staging once the fleet's merge to `main` has deployed (decision 0005 amendment; roll back with `ops.yml` if it fails), never a local build, in a fresh context that isn't the builder. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
+- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against staging once the fleet's merge to `main` has deployed, never a local build, in a fresh context that isn't the builder. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
 - Visual proof (UI changes): the `e2e` job's screenshots (§2); `/open` must also read on a phone. Keep other screenshots in gitignored `verify/<branch>/`.
