@@ -74,6 +74,31 @@ export async function listLibrary(
   }));
 }
 
+/**
+ * Of the given source paths (what an answer cites), the ones that name a document the
+ * principal can read in this generation. Anything else, including a path no longer in
+ * the generation, is left out: unknown fails closed.
+ */
+export async function readableSourcePaths(
+  db: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  paths: string[],
+): Promise<Set<string>> {
+  if (paths.length === 0) {
+    return new Set();
+  }
+  const readable = readableDocumentPredicate(generationId, principal);
+  const rows = await db
+    .prepare(
+      `SELECT DISTINCT d.path AS path FROM document_catalog c JOIN documents d ON d.id = c.document_id
+       WHERE d.path IN (SELECT value FROM json_each(?)) AND ${readable.sql}`,
+    )
+    .bind(JSON.stringify([...new Set(paths)]), ...readable.params)
+    .all<{ path: string }>();
+  return new Set(rows.results.map((row) => row.path));
+}
+
 /** Throws the uniform NOT_FOUND unless the principal can read the document in this generation. */
 export async function resolveScopedDocument(
   db: SqlExecutor,

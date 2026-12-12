@@ -12,8 +12,9 @@ import type {
 import { createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
 import { MANUAL_EVAL_SET } from "../../../src/lib/eval/manual-eval-set";
 import { EVAL_RUN_STALE_MS, appendEvalCase, loadEvalRunState } from "../../../src/lib/store/eval-runs";
+import { removePerson } from "../../../src/lib/store/people";
 import { personaCookies } from "./admin-helpers";
-import { seedCorpus } from "./seed";
+import { seedCorpus, seedSessionUser } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 let cookies: Awaited<ReturnType<typeof personaCookies>>;
@@ -186,6 +187,60 @@ describe("eval run routes", () => {
     expect(first.newlyFailing).toEqual([]);
   });
 
+  it("shows each admin only the cited source names they can read", async () => {
+    const engineeringAdmin = await seedSessionUser({
+      id: "admin-engineering",
+      email: "lee.park@northwind.example",
+      name: "Lee Park",
+      roles: ["admin"],
+      departments: ["engineering"],
+    });
+    const runbook = "northwind/engineering/incident-runbook.md";
+    const handbook = "northwind/company/employee-handbook.md";
+    const leakyDetail = `Expected a citation from refund-policy.md, but cited sources were: ${runbook}, ${handbook}.`;
+    const cases = [
+      {
+        id: "eval-01",
+        question: "q1",
+        category: "Grounding",
+        expectation: "e",
+        status: "fail",
+        answerType: "grounded",
+        citedSources: [runbook, handbook],
+        expectedSource: "refund-policy.md",
+        latencyMs: 1000,
+        detail: leakyDetail,
+      },
+      {
+        id: "eval-02",
+        question: "q2",
+        category: "Grounding",
+        expectation: "e",
+        status: "pass",
+        answerType: "grounded",
+        citedSources: [handbook],
+        expectedSource: handbook,
+        latencyMs: 1000,
+        detail: `Grounded answer cited ${handbook} as expected.`,
+      },
+    ];
+    await env.OPERATIONS_DB.prepare(
+      `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, heartbeat_at)
+       VALUES ('eval-acl', 'admin-engineering', 'completed', 2, 1, 1000, 2000, ?, 1000)`,
+    )
+      .bind(JSON.stringify(cases))
+      .run();
+
+    const asOperations = (await (await call("/admin/evals/runs/eval-acl", cookies["member-jordan"])).json()) as EvalRunDetailResponse;
+    expect(asOperations.cases[0].citedSources).toEqual([handbook]);
+    expect(asOperations.cases[0].detail).toBe("Some cited sources are hidden because you can't read them.");
+    expect(JSON.stringify(asOperations)).not.toContain(runbook);
+    expect(asOperations.cases[1]).toMatchObject({ citedSources: [handbook], detail: cases[1].detail });
+
+    const asEngineering = (await (await call("/admin/evals/runs/eval-acl", engineeringAdmin)).json()) as EvalRunDetailResponse;
+    expect(asEngineering.cases[0]).toMatchObject({ citedSources: [runbook, handbook], detail: leakyDetail });
+  });
+
   it("answers 404 for an unknown or malformed run id", async () => {
     expect((await call("/admin/evals/runs/eval-missing", cookies["member-jordan"])).status).toBe(404);
     expect((await call("/admin/evals/runs/%E0%A4%A", cookies["member-jordan"])).status).toBe(404);
@@ -254,6 +309,47 @@ describe("eval run steps", () => {
     const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-member");
     expect(state?.status).toBe("interrupted");
     expect(state?.cases).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("stops a run whose starter was removed, without calling the model", async () => {
+    const starter = await seedSessionUser({
+      id: "admin-removed-starter",
+      email: "sam.ortiz@northwind.example",
+      name: "Sam Ortiz",
+      roles: ["admin"],
+      departments: ["operations"],
+    });
+    const started = await call("/admin/evals/runs", starter, "POST");
+    expect(started.status).toBe(202);
+    const { run } = (await started.json()) as EvalRunStartResponse;
+    expect(
+      await removePerson(env.OPERATIONS_DB, "admin-removed-starter", { actorId: "member-jordan", requestId: "req-remove" }),
+    ).toEqual({ status: "changed" });
+
+    let modelCalls = 0;
+    const countingRuntime = {
+      ...createDemoRuntime(),
+      stream: () => {
+        modelCalls += 1;
+        throw new Error("model offline in this test");
+      },
+    };
+    sent = [];
+    await advanceEvalRun({
+      operations: env.OPERATIONS_DB,
+      runId: run.id,
+      queue,
+      turn: {
+        corpus: env.CORPUS_DB,
+        runtime: countingRuntime,
+        lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
+      },
+    });
+    const state = await loadEvalRunState(env.OPERATIONS_DB, run.id);
+    expect(state?.status).toBe("interrupted");
+    expect(state?.cases).toEqual([]);
+    expect(modelCalls).toBe(0);
     expect(sent).toEqual([]);
   });
 
