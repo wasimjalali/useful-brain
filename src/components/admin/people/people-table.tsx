@@ -17,7 +17,7 @@ import { Tip } from "@/ui/tip";
 
 import { RoleSelect } from "./role-select";
 
-const COLUMNS = "minmax(0,1fr) 120px 150px 150px 120px 196px";
+const COLUMNS = "minmax(0,1fr) 112px 140px 150px 110px 168px";
 
 export type PeopleRowActions = {
   onViewAs: (person: PersonRowView) => void;
@@ -45,7 +45,7 @@ function Identity({ initials, title, subtitle, tag }: { initials: string; title:
     <PlainTableCell className="flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
-        className="grid size-[30px] shrink-0 place-items-center rounded-full bg-border-strong text-[11px] font-semibold tracking-[-0.02em]"
+        className="grid size-[30px] shrink-0 place-items-center rounded-full bg-border-strong text-[11px] font-semibold tracking-[-0.02em] text-foreground"
       >
         {initials}
       </span>

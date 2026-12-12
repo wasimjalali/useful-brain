@@ -24,7 +24,7 @@ export function RoleSelect({
       }}
       value={value}
     >
-      <SelectTrigger aria-label={`Role for ${name}`} className="w-[104px] text-[13px]" size="sm">
+      <SelectTrigger aria-label={`Role for ${name}`} className="w-full text-[13px]" size="sm">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
