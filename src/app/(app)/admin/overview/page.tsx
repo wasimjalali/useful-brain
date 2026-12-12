@@ -24,7 +24,7 @@ export default async function OverviewPage() {
   return (
     <ScrollPane className="flex-1">
       <PageHeader subtitle={rangeSubtitle(overview.daily)} title="Overview" />
-      <div className="px-4 pt-6 pb-10 min-[768px]:px-12">
+      <div className="px-12 pt-6 pb-10">
       <OverviewView
         evals={mapEvalsSummary(evals)}
         kpis={mapKpis(overview)}

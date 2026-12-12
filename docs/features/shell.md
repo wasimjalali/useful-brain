@@ -5,12 +5,14 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Shell: open the workspace
   Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie, public hosts to /open)
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
-  Expected: the rail lists recent chats, Library and, for admins, the admin pages; members land in chat, an admin with no ready corpus lands in Sources.
+  Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name; members land in chat, an admin with no ready corpus lands in Sources.
             Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
             every rail control is a native link or button in reading order. From 1200px the evidence panel is a second
             stage beside the page; narrower, it's a right sheet (the base Sheet) that takes focus and closes on Escape.
+            A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
+            working. A crash anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
-            src/app/shell-data.test.ts, src/proxy.test.ts, e2e/visual.spec.ts
+            src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, e2e/visual.spec.ts
 
 Shell: shortcuts and layers
   Path:     anywhere in the workspace
@@ -22,9 +24,22 @@ Shell: shortcuts and layers
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu
-  Selector: button "Delete chat: <title>"
-  Expected: the chat leaves the rail and its page; a failed delete keeps the chat and shows the error.
-  Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-member-flows.spec.ts
+  Selector: button "Delete chat: <title>", role "status" (the toasts), buttons "Undo" and "Dismiss"
+  Expected: the chat leaves the rail and its page at once and a "Chat deleted." toast offers Undo. Brain deletes it
+            only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
+            is dismissed); Undo puts it back where it was and reopens it if it was open. A failed delete puts the chat
+            back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
+            someone else." with New chat, the same words for someone else's chat.
+  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/workspace-load-error.test.tsx,
+            src/app/chat-actions.test.ts, e2e/workspace-member-flows.spec.ts
+
+Shell: toasts
+  Path:     anywhere in the workspace
+  Selector: role "status" (a polite live region, always on the page)
+  Expected: at most four, newest at the bottom, above every window and sheet. A toast with the same key replaces the
+            old one in place; over four, the oldest without Undo leaves first. A pointer over a toast or focus in one
+            pauses every countdown, and leaving resumes each with the time it had left.
+  Covered:  src/components/shell/toast-stack.test.ts, src/components/shell/app-shell.test.tsx
 
 Shell: legacy URLs
   Path:     /knowledge, /knowledge/new, /evaluations, /settings
@@ -34,7 +49,9 @@ Shell: legacy URLs
 Shell: design check
   Path:     /design-check (internal)
   Expected: a gallery of the UI primitives in every state, for visual checks, including StatusLabel, a Segmented
-            with a disabled option, an alert without an action, a still Settings panel and an Activity trace. The
+            with a disabled option, an alert without an action, a still Settings panel at the dialog's fixed height
+            and an Activity trace. Segmented and FilterChips radio groups pick on arrow keys; every src/ui table part
+            states its table role (table, rowgroup, row, columnheader, cell) for Safari. The
             src/ui primitives are thin wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge,
             Alert, Dialog, ScrollArea, Empty). EmptyState (src/ui/empty-state.tsx) is the one empty-state look.
   Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx, e2e/visual.spec.ts

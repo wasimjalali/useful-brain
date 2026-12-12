@@ -14,7 +14,7 @@ export default async function EvalsPage() {
   return (
     <ScrollPane className="flex-1">
       <PageHeader actions={<div className="mb-[23px]"><ModelChip model={view.model} /></div>} subtitle={view.subtitle} title="Evals" />
-      <div className="px-4 pt-6 pb-10 min-[768px]:px-12">
+      <div className="px-12 pt-6 pb-10">
         <EvalsView view={view} />
       </div>
     </ScrollPane>

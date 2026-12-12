@@ -143,9 +143,9 @@ export function GithubConnector({
   }
 
   async function disconnect() {
-    if (await run(disconnectGithubAction)) {
-      setConfirming(false);
-    }
+    await run(disconnectGithubAction);
+    // Closed either way: a failure's message shows on the panel, which the confirm would cover.
+    setConfirming(false);
   }
 
   return (

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Button, IconButton } from "./button";
@@ -108,5 +109,31 @@ describe("FilterChips", () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("radio", { name: /HR/ }));
     expect(onChange).toHaveBeenCalledWith("hr");
+  });
+
+  it("arrow keys move to the next chip and pick it, as radios do", async () => {
+    function Chips({ onChange }: { onChange: (value: string) => void }) {
+      const [value, setValue] = useState("all");
+      return (
+        <FilterChips
+          label="Filter by department"
+          onChange={(next) => {
+            setValue(next);
+            onChange(next);
+          }}
+          options={options}
+          value={value}
+        />
+      );
+    }
+    const onChange = vi.fn();
+    render(<Chips onChange={onChange} />);
+    const all = screen.getByRole("radio", { name: /All/ });
+    all.focus();
+    fireEvent.keyDown(all, { key: "ArrowRight" });
+    const hr = screen.getByRole("radio", { name: /HR/ });
+    await waitFor(() => expect(hr).toHaveFocus());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("hr");
+    expect(hr).toHaveAttribute("aria-checked", "true");
   });
 });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
@@ -37,6 +38,7 @@ type ShellOptions = {
   identity?: typeof member;
   children?: React.ReactNode;
   deleteConversationAction?: () => Promise<ReturnType<typeof actionSuccess<null>>>;
+  workspace?: WorkspaceBranding;
 };
 
 function shellElement(options: ShellOptions = {}) {
@@ -48,6 +50,7 @@ function shellElement(options: ShellOptions = {}) {
       initialConversations={[conversation]}
       retrievalMode="keyword"
       retrievalReady
+      workspace={options.workspace ?? DEFAULT_WORKSPACE_BRANDING}
     >
       {options.children ?? <p>page content</p>}
     </AppShell>
@@ -264,16 +267,80 @@ describe("settings and chats", () => {
     pushState.mockRestore();
   });
 
-  it("deletes a chat, drops it from the rail and leaves the deleted chat's page", async () => {
+  it("deletes a chat with Undo: it leaves the rail and its page at once, and Brain deletes it when the toast is dismissed", async () => {
     nav.pathname = "/chat/c1";
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     renderShell({ deleteConversationAction });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
-    });
-    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
     expect(screen.queryByRole("link", { name: "Parental leave" })).toBeNull();
     expect(nav.push).toHaveBeenCalledWith("/chat");
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+    const toasts = screen.getByRole("status");
+    expect(toasts).toHaveAttribute("aria-live", "polite");
+    expect(toasts).toHaveTextContent("Chat deleted.");
+    await act(async () => {
+      fireEvent.click(within(toasts).getByRole("button", { name: "Dismiss" }));
+    });
+    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    expect(toasts).not.toHaveTextContent("Chat deleted.");
+  });
+
+  it("Undo puts the chat back and reopens it, and Brain never deletes it", async () => {
+    vi.useFakeTimers();
+    nav.pathname = "/chat/c1";
+    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversationAction });
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+    expect(nav.push).toHaveBeenLastCalledWith("/chat/c1");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("deletes when the toast runs out, and a pointer over the toast pauses the countdown", async () => {
+    vi.useFakeTimers();
+    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversationAction });
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    const toast = screen.getByText("Chat deleted.").closest("[data-toast]") as HTMLElement;
+    await act(async () => vi.advanceTimersByTime(3_000));
+    fireEvent.pointerEnter(toast);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(toast);
+    await act(async () => vi.advanceTimersByTime(3_900));
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    vi.useRealTimers();
+  });
+
+  it("closes a crashed panel with a toast and keeps the page", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onClose = vi.fn();
+    function Boom(): React.ReactNode {
+      throw new Error("render failed");
+    }
+    renderShell({
+      children: (
+        <>
+          <p>page content</p>
+          <ShellPanel label="Evidence" onClose={onClose} open>
+            <Boom />
+          </ShellPanel>
+        </>
+      ),
+    });
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't open the evidence panel. Reload and try again.");
+    expect(screen.getByText("page content")).toBeInTheDocument();
+  });
+
+  it("shows the workspace's saved product name in the rail", () => {
+    renderShell({ workspace: { companyName: "Acme Corp", productName: "Acme Brain" } });
+    expect(within(document.querySelector("#app-rail") as HTMLElement).getByText("Acme Brain")).toBeInTheDocument();
   });
 
   it("makes New chat the active row, and no conversation, once New chat is chosen", () => {
@@ -318,7 +385,7 @@ describe("settings and chats", () => {
     expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("keeps the chat and shows the error when delete fails", async () => {
+  it("puts the chat back and shows the error when the delete fails", async () => {
     const deleteConversationAction = vi.fn(async () => ({
       ok: false as const,
       error: { code: "INTERNAL_ERROR" as const, message: "Could not delete.", retryable: true },
@@ -326,8 +393,9 @@ describe("settings and chats", () => {
     renderShell({
       deleteConversationAction: deleteConversationAction as never,
     });
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+      fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Dismiss" }));
     });
     expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Could not delete.");
