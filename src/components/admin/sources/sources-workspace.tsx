@@ -13,7 +13,7 @@ import type {
   SourcesResponse,
   UploadReaders,
 } from "@/lib/contracts/sources";
-import type { ActionResult } from "@/lib/rag/app-errors";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { ReadersDialog } from "./readers-dialog";
@@ -50,7 +50,8 @@ export function SourcesWorkspace({
   uploadQuestion,
 }: {
   initial: SourcesResponse;
-  peopleTotal: number;
+  /** People who can sign in, or null when the count couldn't be loaded. */
+  peopleTotal: number | null;
   actions: SourcesActions;
   initialUploadOpen?: boolean;
   /** The unanswered question the first upload is for, from Overview. */
@@ -130,7 +131,7 @@ export function SourcesWorkspace({
     setBusy(true);
     setError(null);
     try {
-      const result = await work();
+      const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
         setError({ message: result.error.message, retry: false });
         return false;

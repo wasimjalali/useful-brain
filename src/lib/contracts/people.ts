@@ -76,7 +76,10 @@ export type PersonView = {
 
 export type PeopleResponse = {
   people: PersonView[];
+  /** Everyone the list could show, removed people included. */
   total: number;
+  /** People who can sign in: removed people left out. */
+  enabledTotal: number;
   activeDocuments: number;
 };
 

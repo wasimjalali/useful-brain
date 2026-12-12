@@ -189,7 +189,8 @@ export function UploadDialog({
   files: UploadFileView[];
   scope: UploadScope;
   selectedGroups: string[];
-  peopleCount: number;
+  /** People who can sign in, or null when unknown: the label then names no number. */
+  peopleCount: number | null;
   departments?: readonly string[];
   roles?: readonly string[];
   onScopeChange: (scope: UploadScope) => void;
@@ -325,7 +326,9 @@ export function UploadDialog({
             />
           </div>
           {scope === "everyone" ? (
-            <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at <CompanyName />.</span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              {peopleCount === null ? "Everyone" : `All ${peopleCount} people`} at <CompanyName />.
+            </span>
           ) : (
             <FilterChipGroup
               disabled={locked}

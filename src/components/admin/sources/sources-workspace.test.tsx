@@ -127,6 +127,18 @@ describe("SourcesWorkspace rendering", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("A draft is open. Promote or discard it before you re-index.");
   });
 
+  it("shows an error and frees the buttons when the action call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const a = actions({ reindex: vi.fn(async () => Promise.reject(new Error("network down"))) });
+    mount(sources(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Re-index" })).toBeEnabled();
+  });
+
   it("explains an open draft instead of starting a re-index", async () => {
     const a = actions();
     mount(passed(), a);

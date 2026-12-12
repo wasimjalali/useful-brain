@@ -35,7 +35,7 @@ export async function listPeople(
   corpus: CorpusCounter | undefined,
   generationId: string | null,
   viewerId: string,
-): Promise<{ people: PersonView[]; total: number }> {
+): Promise<{ people: PersonView[]; total: number; enabledTotal: number }> {
   const [rows, totalRow] = await Promise.all([
     operations
       .prepare(
@@ -57,8 +57,11 @@ export async function listPeople(
       .bind(PEOPLE_LIST_CAP)
       .all<PersonRow>(),
     operations
-      .prepare(`SELECT COUNT(*) AS n FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`)
-      .first<{ n: number }>(),
+      .prepare(
+        `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled
+         FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
+      )
+      .first<{ n: number; enabled: number }>(),
   ]);
   const people: PersonView[] = [];
   for (const row of rows.results) {
@@ -81,7 +84,10 @@ export async function listPeople(
       self: row.id === viewerId,
     });
   }
-  return { people, total: Number(totalRow?.n ?? 0) };
+  if (!totalRow) {
+    throw new Error("people count returned no row");
+  }
+  return { people, total: Number(totalRow.n), enabledTotal: Number(totalRow.enabled) };
 }
 
 export async function countActiveDocuments(
