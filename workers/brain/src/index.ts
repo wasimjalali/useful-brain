@@ -90,6 +90,7 @@ import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
+import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
@@ -277,6 +278,11 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return new Response("ok", { headers: withRequestId(new Headers(), requestId) });
+      }
+
+      const workspaceResponse = await handleWorkspaceRoute({ request, path, env, requestId, started });
+      if (workspaceResponse) {
+        return workspaceResponse;
       }
 
       if (path === "/auth/demo" && request.method === "POST") {
@@ -1259,6 +1265,11 @@ const brainWorker = {
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });
       if (connectorsResponse) {
         return connectorsResponse;
+      }
+
+      const workspaceAdminResponse = await handleAdminWorkspaceRoute({ request, path, env, principal, requestId, started });
+      if (workspaceAdminResponse) {
+        return workspaceAdminResponse;
       }
 
       const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
