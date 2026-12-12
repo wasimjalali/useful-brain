@@ -21,6 +21,6 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 
 ## Gaps
 
-- No write flows in a browser yet: sign-in, upload and promote, approving an action and invites run on the preview after each fleet deploy (#83, PR 6, not built). The demo stack refuses those writes, so `e2e/admin.spec.ts` proves only the refusal.
+- No write flows in a browser yet: sign-in, upload and promote, approving an action, invites and People changes (role, access, remove) run on the preview after each fleet deploy (#83, PR 6, not built). The demo stack refuses those writes, so `e2e/admin.spec.ts` proves only the refusal.
 - The preview isn't live yet: fleet deploys wait on `DEPLOY_ENABLED` and Wasim's live steps (`docs/ci.md`), so live QA has no deployed fleet to run on until then (`VERIFY.md` §5).
 - Settings shows a disabled Connect button for connectable connectors that nothing wires up yet (`docs/backlog.md`).

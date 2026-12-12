@@ -4,14 +4,17 @@ import { UserPlusIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
 import { Segmented } from "@/ui/segmented";
+import type { ReactNode } from "react";
+
 import type {
   GroupRowView,
+  InvitedRowView,
   PeopleTab,
   PersonRowView,
 } from "@/lib/contracts/admin-manage-view";
 
 import { GroupsTable } from "./groups-table";
-import { PeopleTable } from "./people-table";
+import { PeopleTable, type PeopleRowActions } from "./people-table";
 
 export function PeopleView({
   tab,
@@ -19,11 +22,13 @@ export function PeopleView({
   groupCount,
   query,
   people,
+  invites,
   groups,
   readableTotal,
+  notice,
+  actions,
   onTabChange,
   onQueryChange,
-  onViewAs,
   onInvite,
 }: {
   tab: PeopleTab;
@@ -32,12 +37,16 @@ export function PeopleView({
   query: string;
   /** Rows already filtered by the query. */
   people: PersonRowView[];
+  /** Open invites, already filtered by the query. */
+  invites: InvitedRowView[];
   groups: GroupRowView[];
   /** Active document count used as the bar denominator. Omit to hide the bars. */
   readableTotal?: number;
+  /** A refused or failed change, shown above the table. */
+  notice?: ReactNode;
+  actions: PeopleRowActions;
   onTabChange: (tab: PeopleTab) => void;
   onQueryChange: (query: string) => void;
-  onViewAs: (person: PersonRowView) => void;
   onInvite: () => void;
 }) {
   return (
@@ -77,9 +86,10 @@ export function PeopleView({
           width={300}
         />
       </div>
+      {notice ? <div className="px-12 pt-4">{notice}</div> : null}
       <div className="px-9 pt-4 pb-6">
         {tab === "people" ? (
-          <PeopleTable onViewAs={onViewAs} people={people} readableTotal={readableTotal} />
+          <PeopleTable actions={actions} invites={invites} people={people} readableTotal={readableTotal} />
         ) : (
           <GroupsTable groups={groups} />
         )}

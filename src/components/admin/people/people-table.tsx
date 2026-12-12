@@ -1,5 +1,6 @@
-import { EyeIcon } from "@/components/icons";
-import { Button } from "@/ui/button";
+import { EyeIcon, RotateCcwIcon, SquarePenIcon, TrashIcon } from "@/components/icons";
+import { cn } from "@/lib/utils";
+import { Button, IconButton } from "@/ui/button";
 import { Meter } from "@/ui/meter";
 import {
   PlainTableCell,
@@ -11,10 +12,24 @@ import {
   TableRow,
   TableRowActions,
 } from "@/ui/table";
-import type { PersonRowView } from "@/lib/contracts/admin-manage-view";
+import type { InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage-view";
 import { Tip } from "@/ui/tip";
 
-const COLUMNS = "minmax(0,1fr) 92px 120px 150px 120px 108px";
+import { RoleSelect } from "./role-select";
+
+const COLUMNS = "minmax(0,1fr) 120px 150px 150px 120px 196px";
+
+export type PeopleRowActions = {
+  onViewAs: (person: PersonRowView) => void;
+  onRoleChange: (person: PersonRowView, role: "Admin" | "Member") => void;
+  onEditAccess: (person: PersonRowView) => void;
+  onRemove: (person: PersonRowView) => void;
+  onReenable: (person: PersonRowView) => void;
+  onRevokeInvite: (invite: InvitedRowView) => void;
+  onRenewInvite: (invite: InvitedRowView) => void;
+  /** Row ids with a change in flight: their controls wait. */
+  pending: ReadonlySet<string>;
+};
 
 function initialsOf(name: string) {
   return name
@@ -25,14 +40,42 @@ function initialsOf(name: string) {
     .join("");
 }
 
+function Identity({ initials, title, subtitle, tag }: { initials: string; title: string; subtitle: string; tag?: string }) {
+  return (
+    <PlainTableCell className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="grid size-[30px] shrink-0 place-items-center rounded-full bg-border-strong text-[11px] font-semibold tracking-[-0.02em]"
+      >
+        {initials}
+      </span>
+      <span className="flex min-w-0 flex-col gap-px">
+        <span className="flex min-w-0 items-center gap-2">
+          <Tip text={title}>
+            <span className="truncate text-[13px] leading-[18px] font-medium">{title}</span>
+          </Tip>
+          {tag ? (
+            <span className="shrink-0 rounded-full bg-fill px-2 text-[11px] leading-[18px] font-medium text-foreground-2">{tag}</span>
+          ) : null}
+        </span>
+        <Tip text={subtitle}>
+          <span className="truncate text-xs leading-4 text-muted-foreground">{subtitle}</span>
+        </Tip>
+      </span>
+    </PlainTableCell>
+  );
+}
+
 export function PeopleTable({
   people,
+  invites,
   readableTotal,
-  onViewAs,
+  actions,
 }: {
   people: PersonRowView[];
+  invites: InvitedRowView[];
   readableTotal?: number;
-  onViewAs: (person: PersonRowView) => void;
+  actions: PeopleRowActions;
 }) {
   return (
     <Table columns={COLUMNS} label="People">
@@ -47,52 +90,121 @@ export function PeopleTable({
         </TableHead>
       </TableHeaderRow>
       <TableBody>
-        {people.map((person) => (
-          <TableRow key={person.id} tall>
-            <PlainTableCell className="flex min-w-0 items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="grid size-[30px] shrink-0 place-items-center rounded-full bg-border-strong text-[11px] font-semibold tracking-[-0.02em]"
-              >
-                {initialsOf(person.name)}
-              </span>
-              <span className="flex min-w-0 flex-col gap-px">
-                <Tip text={person.name}>
-                  <span className="truncate text-[13px] leading-[18px] font-medium">{person.name}</span>
-                </Tip>
-                <Tip text={person.email}>
-                  <span className="truncate text-xs leading-4 text-muted-foreground">{person.email}</span>
-                </Tip>
-              </span>
-            </PlainTableCell>
-            <TableCell>{person.role}</TableCell>
-            <TableCell>{person.department}</TableCell>
-            <PlainTableCell className="flex items-center gap-2.5">
-              <span className="min-w-[22px] text-[13px]">{person.readableCount}</span>
-              {readableTotal ? (
-                <Meter
-                  className="w-[72px]"
-                  label="Documents readable"
-                  percent={Math.round((person.readableCount / readableTotal) * 100)}
-                  tone="muted"
-                  valueText={`${person.readableCount} of ${readableTotal}`}
-                />
-              ) : null}
-            </PlainTableCell>
-            <TableCell>{person.lastActiveLabel}</TableCell>
-            <TableRowActions>
-              <Button
-                aria-label={`View as ${person.name}`}
-                icon={<EyeIcon className="size-3.5" />}
-                onClick={() => onViewAs(person)}
-                size={32}
-                variant="secondary"
-              >
-                View as
-              </Button>
-            </TableRowActions>
-          </TableRow>
-        ))}
+        {people.map((person) => {
+          const busy = actions.pending.has(person.id);
+          return (
+            <TableRow
+              // Removed people read dimmed: muted text, which still meets contrast.
+              className={cn(person.removed && "text-muted-foreground")}
+              data-removed={person.removed || undefined}
+              key={person.id}
+              tall
+            >
+              <Identity
+                initials={initialsOf(person.name)}
+                subtitle={person.email}
+                tag={person.removed ? "Removed" : person.self ? "You" : undefined}
+                title={person.name}
+              />
+              {person.removed || person.self ? (
+                <TableCell>{person.role}</TableCell>
+              ) : (
+                <PlainTableCell>
+                  <RoleSelect
+                    disabled={busy}
+                    name={person.name}
+                    onChange={(role) => actions.onRoleChange(person, role)}
+                    value={person.role}
+                  />
+                </PlainTableCell>
+              )}
+              <TableCell>{person.department}</TableCell>
+              <PlainTableCell className="flex items-center gap-2.5">
+                <span className="min-w-[22px] text-[13px]">{person.readableCount}</span>
+                {readableTotal ? (
+                  <Meter
+                    className="w-[72px]"
+                    label="Documents readable"
+                    percent={Math.round((person.readableCount / readableTotal) * 100)}
+                    tone="muted"
+                    valueText={`${person.readableCount} of ${readableTotal}`}
+                  />
+                ) : null}
+              </PlainTableCell>
+              <TableCell>{person.lastActiveLabel}</TableCell>
+              <TableRowActions>
+                {person.removed ? (
+                  <Button
+                    aria-label={`Re-enable ${person.name}`}
+                    disabled={busy}
+                    icon={<RotateCcwIcon className="size-3.5" />}
+                    onClick={() => actions.onReenable(person)}
+                    size={32}
+                    variant="secondary"
+                  >
+                    Re-enable
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      aria-label={`View as ${person.name}`}
+                      icon={<EyeIcon className="size-3.5" />}
+                      onClick={() => actions.onViewAs(person)}
+                      size={32}
+                      variant="secondary"
+                    >
+                      View as
+                    </Button>
+                    <Tip text="Edit access">
+                      <IconButton aria-label={`Edit access for ${person.name}`} disabled={busy} onClick={() => actions.onEditAccess(person)}>
+                        <SquarePenIcon className="size-4" />
+                      </IconButton>
+                    </Tip>
+                    {person.self ? null : (
+                      <Tip text="Remove">
+                        <IconButton aria-label={`Remove ${person.name}`} disabled={busy} onClick={() => actions.onRemove(person)}>
+                          <TrashIcon className="size-4" />
+                        </IconButton>
+                      </Tip>
+                    )}
+                  </>
+                )}
+              </TableRowActions>
+            </TableRow>
+          );
+        })}
+        {invites.map((invite) => {
+          const busy = actions.pending.has(invite.id);
+          return (
+            <TableRow key={invite.id} tall>
+              <Identity initials={initialsOf(invite.email.replace(/@.*/, "").replace(/[._-]+/g, " "))} subtitle={`Invited by ${invite.createdBy}`} tag="Invited" title={invite.email} />
+              <TableCell>{invite.role}</TableCell>
+              <TableCell>{invite.department}</TableCell>
+              <TableCell className="text-muted-foreground">Not joined yet</TableCell>
+              <TableCell>{invite.expiresLabel}</TableCell>
+              <TableRowActions>
+                <Button
+                  aria-label={`New link for ${invite.email}`}
+                  disabled={busy}
+                  onClick={() => actions.onRenewInvite(invite)}
+                  size={32}
+                  variant="secondary"
+                >
+                  New link
+                </Button>
+                <Button
+                  aria-label={`Revoke invite for ${invite.email}`}
+                  disabled={busy}
+                  onClick={() => actions.onRevokeInvite(invite)}
+                  size={32}
+                  variant="secondary"
+                >
+                  Revoke
+                </Button>
+              </TableRowActions>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

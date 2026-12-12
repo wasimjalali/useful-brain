@@ -36,6 +36,7 @@ import { SystemHealth } from "@/components/admin/overview/system-health";
 import { UnansweredList } from "@/components/admin/overview/unanswered-list";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
+import type { PeopleRowActions } from "@/components/admin/people/people-table";
 import { PeopleView } from "@/components/admin/people/people-view";
 import { GenerationCard } from "@/components/admin/sources/generation-card";
 import { SourcesView } from "@/components/admin/sources/sources-view";
@@ -51,6 +52,7 @@ import type {
   ActiveGenerationView,
   DraftGenerationView,
   GroupRowView,
+  InvitedRowView,
   InviteState,
   PersonRowView,
   SourceCounts,
@@ -338,10 +340,26 @@ const UPLOAD_FILES: UploadFileView[] = [
 ];
 
 const PEOPLE: PersonRowView[] = [
-  { id: "p1", name: "Maya Chen", email: "maya.chen@northwind.example", role: "Member", department: "Engineering", readableCount: 148, lastActiveLabel: "Today" },
-  { id: "p2", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support", readableCount: 112, lastActiveLabel: "Yesterday" },
-  { id: "p3", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 148, lastActiveLabel: "Today" },
+  { id: "p1", name: "Maya Chen", email: "maya.chen@northwind.example", role: "Member", department: "Engineering", readableCount: 148, lastActiveLabel: "Today", roles: ["standard"], departments: ["engineering"], removed: false, self: false },
+  { id: "p2", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support, Sales", readableCount: 112, lastActiveLabel: "Yesterday", roles: ["standard"], departments: ["sales", "support"], removed: false, self: false },
+  { id: "p3", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 148, lastActiveLabel: "Today", roles: [], departments: ["operations"], removed: false, self: true },
+  { id: "p4", name: "Sam Ortiz", email: "sam.ortiz@northwind.example", role: "Member", department: "Finance", readableCount: 96, lastActiveLabel: "2 Dec 2026", roles: ["finance_manager"], departments: ["finance"], removed: true, self: false },
 ];
+
+const INVITES: InvitedRowView[] = [
+  { id: "i1", email: "new.hire@northwind.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", createdBy: "Jordan Ellis" },
+];
+
+const PEOPLE_ACTIONS: PeopleRowActions = {
+  onViewAs: noop,
+  onRoleChange: noop,
+  onEditAccess: noop,
+  onRemove: noop,
+  onReenable: noop,
+  onRevokeInvite: noop,
+  onRenewInvite: noop,
+  pending: new Set(),
+};
 
 const GROUPS: GroupRowView[] = [
   { id: "g1", name: "Everyone", type: "Built in", people: 148, addsDocuments: "Admins", rule: "All signed-in people" },
@@ -350,6 +368,11 @@ const GROUPS: GroupRowView[] = [
 ];
 
 const DEPARTMENTS = ["Engineering", "Executive", "Finance", "HR", "Legal", "Operations", "Sales", "Support"];
+const INVITE_DEPARTMENTS = DEPARTMENTS.map((label) => ({ label, value: label.toLowerCase() }));
+const INVITE_ROLES = [
+  { label: "Standard", value: "standard" },
+  { label: "Manager", value: "manager" },
+];
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -470,7 +493,8 @@ function ShellDialogs() {
       ) : null}
       {invite ? (
         <InviteDialog
-          departments={DEPARTMENTS}
+          departments={INVITE_DEPARTMENTS}
+          roles={INVITE_ROLES}
           onClose={() => setInvite(null)}
           onSubmit={noop}
           state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.northwind.example/invite/7f3c", expiresLabel: "Expires in 7 days" }}
@@ -714,12 +738,13 @@ export function DesignCheckGallery() {
 
       <Group title="Admin people">
         <PeopleView
+          actions={PEOPLE_ACTIONS}
           groupCount={3}
           groups={GROUPS}
+          invites={INVITES}
           onInvite={noop}
           onQueryChange={noop}
           onTabChange={noop}
-          onViewAs={noop}
           peopleCount={148}
           people={PEOPLE}
           query=""

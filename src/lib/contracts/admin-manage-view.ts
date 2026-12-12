@@ -1,6 +1,8 @@
 // View-model types for the admin Sources and People screens.
 // Components are presentational; pages map Brain responses into these shapes.
 
+import { departmentLabel } from "../labels";
+import { NORTHWIND_DEPARTMENTS, type ReadRole } from "./people";
 import type { UploadReaders } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
@@ -62,16 +64,8 @@ export type UploadFileView = {
 
 export type UploadScope = "everyone" | "departments" | "roles";
 
-export const UPLOAD_DEPARTMENTS = [
-  "Engineering",
-  "Executive",
-  "Finance",
-  "HR",
-  "Legal",
-  "Operations",
-  "Sales",
-  "Support",
-] as const;
+/** Department chips, from the one access vocabulary (contracts/people). */
+export const UPLOAD_DEPARTMENTS: readonly string[] = NORTHWIND_DEPARTMENTS.map(departmentLabel);
 
 export const UPLOAD_ROLES = [
   "Managers",
@@ -82,8 +76,8 @@ export const UPLOAD_ROLES = [
   "Sales managers",
 ] as const;
 
-/** Wire names for the role chips (NORTHWIND_ROLES in contracts/people). */
-const ROLE_WIRE: Record<string, string> = {
+/** Wire names for the role chips, from the one access vocabulary (contracts/people). */
+const ROLE_WIRE: Record<string, ReadRole> = {
   Managers: "manager",
   Directors: "director",
   "HR managers": "hr_manager",
@@ -124,9 +118,28 @@ export type PersonRowView = {
   name: string;
   email: string;
   role: "Admin" | "Member";
+  /** Every department as people read them ("Engineering, Support"), or "None". */
   department: string;
   readableCount: number;
   lastActiveLabel: string;
+  /** Wire read roles and departments, for Edit access. */
+  roles: string[];
+  departments: string[];
+  /** Removed: can't sign in until re-enabled. */
+  removed: boolean;
+  /** The signed-in admin's own row: no role change and no Remove. */
+  self: boolean;
+};
+
+/** An open invite, shown as an Invited row. */
+export type InvitedRowView = {
+  id: string;
+  email: string;
+  /** The read role as people read it ("Standard", "Manager"). */
+  role: string;
+  department: string;
+  expiresLabel: string;
+  createdBy: string;
 };
 
 export type GroupRowView = {
@@ -142,10 +155,18 @@ export type PeopleTab = "people" | "groups";
 
 export type InviteInput = {
   email: string;
+  /** A read role from the access vocabulary. Never admin. */
+  role: string;
   department: string;
 };
 
 export type InviteState =
   | { status: "form"; error?: string; fieldErrors?: { email?: string } }
   | { status: "submitting" }
-  | { status: "done"; link: string; expiresLabel: string };
+  | {
+      status: "done";
+      link: string;
+      expiresLabel: string;
+      /** A new link that replaced an older one. */
+      replaced?: boolean;
+    };
