@@ -30,10 +30,15 @@ export type SystemRowView = {
 };
 
 export type EvalsSummaryView = {
-  passed: number;
-  total: number;
-  aclLeaks: number;
-  latestRunLabel: string;
+  /** The newest completed run, null before the first one finishes. */
+  latest: {
+    passed: number;
+    total: number;
+    expectedCited: number;
+    expectedSources: number;
+    finishedAt: number;
+  } | null;
+  running: boolean;
 };
 
 export type EvalRunView = {
@@ -64,9 +69,21 @@ export type EvalFailureView = {
   unavailable?: boolean;
 };
 
-export type ActivityOutcome = "answered" | "no_evidence" | "approved" | "denied" | "error";
+export type ActivityOutcome =
+  | "answered"
+  | "no_evidence"
+  | "invalid_citation"
+  | "must_retrieve"
+  | "approved"
+  | "denied"
+  | "expired"
+  | "error";
 
 export type ActivityFilterValue = "all" | ActivityOutcome;
+
+export type ActivityFeedbackFilterValue = "any" | "up" | "down";
+
+export type ActivityFeedbackFilterView = { value: ActivityFeedbackFilterValue; label: string; count?: number };
 
 export type ActivityFilterView = { value: ActivityFilterValue; label: string; count: number };
 
@@ -74,11 +91,23 @@ export type TraceStepView = { step: string; detail: string; duration: string };
 
 export type ActivityRowView = {
   id: string;
-  time: string;
+  /** Epoch ms; shown as date and time in the viewer's time zone. */
+  createdAt: number;
   person: string;
   question: string;
   outcome: ActivityOutcome;
   /** Null renders an em-free placeholder "-". */
   sources: number | null;
   latency: string;
+  feedback: "up" | "down" | null;
 };
+
+/** The Overview's token row: one line per answer model this week, then today. */
+export type TokenUsageView = {
+  rows: Array<{ id: string; name: string; detail: string }>;
+  /** Set when some answers this week recorded no usage. */
+  note?: string;
+};
+
+/** One Overview card's data, or its failure: each card loads and fails on its own. */
+export type CardState<T> = { ok: true; data: T } | { ok: false };

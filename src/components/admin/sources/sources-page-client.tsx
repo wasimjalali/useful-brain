@@ -18,10 +18,12 @@ export function SourcesPageClient({
   initial,
   peopleTotal,
   initialUploadOpen,
+  uploadQuestion,
 }: {
   initial: SourcesResponse;
   peopleTotal: number;
   initialUploadOpen: boolean;
+  uploadQuestion?: string;
 }) {
   return (
     <SourcesWorkspace
@@ -36,6 +38,7 @@ export function SourcesPageClient({
       }}
       initial={initial}
       initialUploadOpen={initialUploadOpen}
+      uploadQuestion={uploadQuestion}
       peopleTotal={peopleTotal}
     />
   );

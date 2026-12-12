@@ -269,7 +269,8 @@ test("Cmd+K finds a document and opens it in the reader, and Escape gives focus 
   const title = titleOf("nw_hr_parental_leave");
   await page.keyboard.press(SEARCH_SHORTCUT);
   await input.fill("parental leave");
-  const option = search.getByRole("option", { name: new RegExp(escape(title)) });
+  // Anchored: other rows' snippets can quote this title.
+  const option = search.getByRole("option", { name: new RegExp(`^${escape(title)}`) });
   await expect(option).toBeVisible();
   await option.click();
   await expect(search).toHaveCount(0);

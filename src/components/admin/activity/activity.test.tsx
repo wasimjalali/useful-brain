@@ -7,15 +7,22 @@ import { ActivityEmpty } from "./activity-empty";
 import { ActivityError } from "./activity-error";
 import { ActivityFilters } from "./activity-filters";
 import { ActivityTable } from "./activity-table";
+import { formatDateTime } from "./local-time";
 
-const row = (id: string, outcome: ActivityRowView["outcome"], sources: number | null = 1): ActivityRowView => ({
+const row = (
+  id: string,
+  outcome: ActivityRowView["outcome"],
+  sources: number | null = 1,
+  feedback: ActivityRowView["feedback"] = null,
+): ActivityRowView => ({
   id,
-  time: "09:42",
+  createdAt: Date.UTC(2026, 9, 8, 9, 42),
   person: "Maya Chen",
   question: `Question ${id}`,
   outcome,
   sources,
   latency: "3.4 s",
+  feedback,
 });
 
 describe("ActivityFilters", () => {
@@ -23,13 +30,33 @@ describe("ActivityFilters", () => {
     { value: "all" as const, label: "All", count: 214 },
     { value: "denied" as const, label: "Denied", count: 1 },
   ];
-  it("shows counts, marks the active chip and reports changes", () => {
+  const feedbackFilters = [
+    { value: "any" as const, label: "Any feedback" },
+    { value: "up" as const, label: "Thumbs up", count: 4 },
+    { value: "down" as const, label: "Thumbs down", count: 2 },
+  ];
+  it("shows counts, marks the active chip and reports changes on both filters", () => {
     const onChange = vi.fn();
-    render(<ActivityFilters filters={filters} onChange={onChange} value="all" />);
-    expect(screen.getByRole("radio", { name: /All/ })).toHaveAttribute("aria-checked", "true");
+    const onFeedbackChange = vi.fn();
+    render(
+      <ActivityFilters
+        feedback="any"
+        feedbackFilters={feedbackFilters}
+        filters={filters}
+        onChange={onChange}
+        onFeedbackChange={onFeedbackChange}
+        value="all"
+      />,
+    );
+    const outcome = screen.getByRole("radiogroup", { name: "Filter by outcome" });
+    expect(within(outcome).getByRole("radio", { name: /All/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("214")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: /Denied/ }));
+    fireEvent.click(within(outcome).getByRole("radio", { name: /Denied/ }));
     expect(onChange).toHaveBeenCalledWith("denied");
+    const feedback = screen.getByRole("radiogroup", { name: "Filter by feedback" });
+    expect(within(feedback).getByRole("radio", { name: "Any feedback" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(feedback).getByRole("radio", { name: /Thumbs down/ }));
+    expect(onFeedbackChange).toHaveBeenCalledWith("down");
   });
 });
 
@@ -38,19 +65,42 @@ describe("ActivityTable", () => {
     render(<ActivityTable hasMore loadTrace={() => {}} onLoadMore={() => {}} rows={[row("a", "error", null)]} traces={{}} />);
     const table = screen.getByRole("table", { name: "Activity" });
     expect(table.closest('[data-slot="table-container"]')?.className).toContain("overflow-x-auto");
-    expect(screen.getAllByRole("row")[0].className).toContain("min-w-[720px]");
+    expect(screen.getAllByRole("row")[0].className).toContain("min-w-[880px]");
     expect(screen.getByRole("button", { name: "Load more" }).closest("[class*='min-w-']")).toBeNull();
   });
 
   it("renders column headers and an outcome label per row, with a placeholder for missing sources", () => {
-    render(<ActivityTable loadTrace={() => {}} rows={[row("a", "error", null), row("b", "no_evidence", 0)]} traces={{}} />);
-    ["Time (UTC)", "Person", "Question", "Outcome", "Sources", "Latency"].forEach((h) =>
+    render(<ActivityTable loadTrace={() => {}} rows={[row("a", "error", null, "up"), row("b", "no_evidence", 0, "down")]} traces={{}} />);
+    ["Time", "Person", "Question", "Outcome", "Feedback", "Sources", "Latency"].forEach((h) =>
       expect(screen.getByRole("columnheader", { name: h })).toBeInTheDocument(),
     );
     expect(screen.getByText("Error")).toBeInTheDocument();
     expect(screen.getByText("No evidence")).toBeInTheDocument();
-    expect(screen.getByText("-")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Thumbs up" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Thumbs down" })).toBeInTheDocument();
     expect(screen.getByText("0")).toBeInTheDocument();
+  });
+
+  it("gives expired, invalid citation and skipped search their own outcome labels", () => {
+    render(
+      <ActivityTable
+        loadTrace={() => {}}
+        rows={[row("a", "expired"), row("b", "invalid_citation"), row("c", "must_retrieve")]}
+        traces={{}}
+      />,
+    );
+    for (const label of ["Expired", "Invalid citation", "Skipped search"]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Answered")).toBeNull();
+  });
+
+  it("shows the date and time in the viewer's time zone", () => {
+    render(<ActivityTable loadTrace={() => {}} rows={[row("a", "answered")]} traces={{}} />);
+    const time = screen.getByRole("table", { name: "Activity" }).querySelector("time")!;
+    expect(time).toHaveAttribute("dateTime", "2026-10-08T09:42:00.000Z");
+    expect(time).toHaveTextContent(formatDateTime(Date.UTC(2026, 9, 8, 9, 42)));
+    expect(time.textContent).toMatch(/^\d{1,2} Oct, \d{2}:\d{2}$/);
   });
 
   it("requests the trace on open, shows loading, then the trace grid, and closes", () => {
@@ -70,7 +120,7 @@ describe("ActivityTable", () => {
       />,
     );
     expect(screen.getByText("Rewrite question")).toBeInTheDocument();
-    expect(screen.getByText("6 tokens")).toBeInTheDocument();
+    expect(screen.getByText("6 words in the search")).toBeInTheDocument();
     expect(screen.getByText("0.0 s")).toBeInTheDocument();
     fireEvent.click(btn);
     expect(screen.queryByText("Rewrite question")).toBeNull();
@@ -79,7 +129,7 @@ describe("ActivityTable", () => {
   it("keeps every cell in a row with the toggle button inside the first cell", () => {
     render(<ActivityTable loadTrace={() => {}} rows={[row("a", "answered")]} traces={{}} />);
     const button = screen.getByRole("button", { name: /Question a/ });
-    expect(within(button.closest("tr")!).getAllByRole("cell")).toHaveLength(7);
+    expect(within(button.closest("tr")!).getAllByRole("cell")).toHaveLength(8);
     expect(button.closest("tr")?.firstElementChild?.contains(button)).toBe(true);
   });
 
@@ -117,14 +167,14 @@ describe("ActivityTable", () => {
 describe("empty and error states", () => {
   it("filtered empty offers Show all outcomes", () => {
     const onShowAll = vi.fn();
-    render(<ActivityEmpty message="No denied actions this week" onShowAll={onShowAll} />);
-    expect(screen.getByText("No denied actions this week")).toBeInTheDocument();
+    render(<ActivityEmpty message="No denied actions in the last 7 days" onShowAll={onShowAll} />);
+    expect(screen.getByText("No denied actions in the last 7 days")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     expect(onShowAll).toHaveBeenCalled();
   });
   it("an empty week has no filter to undo, so it offers no button", () => {
-    render(<ActivityEmpty message="No activity this week" />);
-    expect(screen.getByText("No activity this week").closest('[data-slot="empty"]')).toBeInTheDocument();
+    render(<ActivityEmpty message="No activity in the last 7 days" />);
+    expect(screen.getByText("No activity in the last 7 days").closest('[data-slot="empty"]')).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
   it("error is an alert with Retry", () => {

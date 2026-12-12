@@ -9,8 +9,8 @@ import {
 } from "@/app/admin-insights-actions";
 import { emptyMessage } from "@/app/(app)/admin/activity/mappers";
 import type {
+  ActivityFeedbackFilterValue,
   ActivityFilterValue,
-  ActivityOutcome,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
 
@@ -23,14 +23,15 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
   const [page, setPage] = useState<ActivityPage | null>(initial);
   const [failed, setFailed] = useState(initial === null);
   const [filter, setFilter] = useState<ActivityFilterValue>("all");
+  const [feedback, setFeedback] = useState<ActivityFeedbackFilterValue>("any");
   const [traces, setTraces] = useState<Record<string, TraceStepView[] | undefined>>({});
   const [traceFailed, setTraceFailed] = useState<Record<string, boolean | undefined>>({});
   const [moreFailed, setMoreFailed] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  function fetchPage(outcome: ActivityFilterValue, cursor: string | null) {
+  function fetchPage(outcome: ActivityFilterValue, rated: ActivityFeedbackFilterValue, cursor: string | null) {
     startTransition(async () => {
-      const result = await loadActivityAction({ outcome, cursor });
+      const result = await loadActivityAction({ outcome, feedback: rated, cursor });
       if (!result.ok) {
         // A failed Load more keeps the rows already on screen.
         if (cursor) {
@@ -43,6 +44,7 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
       setFailed(false);
       setMoreFailed(false);
       setFilter(outcome);
+      setFeedback(rated);
       setPage((prev) =>
         cursor && prev
           ? { ...result.data, rows: [...prev.rows, ...result.data.rows] }
@@ -64,30 +66,30 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
   }
 
   if (failed || !page) {
-    return <ActivityError onRetry={() => fetchPage(filter, null)} />;
+    return <ActivityError onRetry={() => fetchPage(filter, feedback, null)} />;
   }
 
   return (
     <div className="flex flex-col gap-5">
       <ActivityFilters
+        feedback={feedback}
+        feedbackFilters={page.feedbackFilters}
         filters={page.filters}
-        onChange={(value) => fetchPage(value, null)}
+        onChange={(value) => fetchPage(value, feedback, null)}
+        onFeedbackChange={(value) => fetchPage(filter, value, null)}
         value={filter}
       />
-      {page.rows.length === 0 && filter === "all" ? (
-        <ActivityEmpty message="No activity this week" />
+      {page.rows.length === 0 && filter === "all" && feedback === "any" ? (
+        <ActivityEmpty message={emptyMessage("all")} />
       ) : page.rows.length === 0 ? (
-        <ActivityEmpty
-          message={emptyMessage(filter as ActivityOutcome)}
-          onShowAll={() => fetchPage("all", null)}
-        />
+        <ActivityEmpty message={emptyMessage(filter, feedback)} onShowAll={() => fetchPage("all", "any", null)} />
       ) : (
         <ActivityTable
           hasMore={page.nextCursor !== null}
           loadMoreFailed={moreFailed}
           loadTrace={loadTrace}
           loadingMore={pending}
-          onLoadMore={() => fetchPage(filter, page.nextCursor)}
+          onLoadMore={() => fetchPage(filter, feedback, page.nextCursor)}
           rows={page.rows}
           traceFailed={traceFailed}
           traces={traces}

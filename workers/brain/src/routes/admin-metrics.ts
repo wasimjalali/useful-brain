@@ -2,7 +2,18 @@ import questionsFile from "../../../../content/northwind/questions.json";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
-import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import {
+  WorkerNotFoundError,
+  WorkerValidationError,
+} from "../../../../src/lib/cf/worker-errors";
+import { startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
+import {
+  diffRuns,
+  listEvalRuns,
+  loadEvalRunDetail,
+  toCaseOutcome,
+} from "../../../../src/lib/store/eval-runs";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
   ACTIVITY_OUTCOMES,
@@ -13,12 +24,18 @@ import {
   type HealthDetailCode,
   type HealthResponse,
   type HealthRow,
+  type HealthService,
+  STALE_AUDIT_MS,
+  ACTIVITY_FEEDBACK,
+  type ActivityFeedback,
+  type EvalRunDetailResponse,
 } from "../../../../src/lib/contracts/admin-metrics";
 import { NORTHWIND_CAMPAIGN } from "../../../../src/lib/eval/campaign-snapshot";
 import { CAMPAIGN_DOCUMENT_TITLES } from "../../../../src/lib/eval/campaign-titles";
 import {
   ACTIVITY_PAGE_DEFAULT,
   ACTIVITY_PAGE_MAX,
+  approvalStatusForMessage,
   assistantMessageExists,
   loadActivity,
   loadOverview,
@@ -29,13 +46,20 @@ import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
+import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
-type MetricsEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown; DEMO_MODE?: string };
+type MetricsEnv = {
+  CORPUS_DB?: unknown;
+  OPERATIONS_DB: unknown;
+  DEMO_MODE?: string;
+  /** Carries eval run steps beside approval resumes (src/lib/brain/eval-run.ts). */
+  APPROVAL_RESUME_QUEUE?: EvalRunQueue;
+};
 
-function json(body: unknown, requestId: string): Response {
-  const response = Response.json(body, { headers: withRequestId(new Headers(), requestId) });
+function json(body: unknown, requestId: string, status = 200): Response {
+  const response = Response.json(body, { status, headers: withRequestId(new Headers(), requestId) });
   response.headers.set("cache-control", "no-store");
   return response;
 }
@@ -49,39 +73,13 @@ function requireSevenDays(url: URL): void {
 
 type AuditRow = { status: string; missing_count: number; orphan_count: number; created_at: number };
 
-async function corpusHealth(corpus: SqlExecutor | undefined): Promise<HealthRow[]> {
-  if (!corpus) {
-    return [
-      { service: "corpus_db", status: "error", detail: "unreachable" },
-      { service: "vector_index", status: "error", detail: "unreachable" },
-    ];
-  }
-  let generationId: string | null;
-  try {
-    await corpus.prepare("SELECT 1").first();
-    generationId = await activeGenerationId(corpus);
-  } catch {
-    return [
-      { service: "corpus_db", status: "error", detail: "unreachable" },
-      { service: "vector_index", status: "error", detail: "unreachable" },
-    ];
-  }
-  const corpusRow: HealthRow = { service: "corpus_db", status: "ok", detail: "ok" };
-  if (!generationId) {
-    return [corpusRow, { service: "vector_index", status: "warning", detail: "no_active_generation" }];
-  }
-  let audit: AuditRow | null;
-  try {
-    audit = await corpus
-      .prepare(
-        `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
-         WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
-      )
-      .bind(generationId)
-      .first<AuditRow>();
-  } catch {
-    return [corpusRow, { service: "vector_index", status: "error", detail: "unreachable" }];
-  }
+const UNREACHABLE: HealthRow[] = [
+  { service: "corpus_db", status: "error", detail: "unreachable" },
+  { service: "vector_index", status: "error", detail: "unreachable" },
+];
+
+/** The latest audit of the active generation. A clean audit older than STALE_AUDIT_MS is stale. */
+function vectorRow(generationId: string, audit: AuditRow | null, now: number): HealthRow {
   const vector = (status: HealthRow["status"], detail: HealthDetailCode): HealthRow => ({
     service: "vector_index",
     status,
@@ -90,43 +88,129 @@ async function corpusHealth(corpus: SqlExecutor | undefined): Promise<HealthRow[
     ...(audit ? { at: audit.created_at } : {}),
   });
   if (!audit) {
-    return [corpusRow, vector("warning", "no_audit")];
+    return vector("warning", "no_audit");
   }
   if (audit.status === "partial") {
-    return [corpusRow, vector("warning", "audit_partial")];
+    return vector("warning", "audit_partial");
   }
   if (audit.status === "unsupported") {
-    return [corpusRow, vector("warning", "audit_unsupported")];
+    return vector("warning", "audit_unsupported");
   }
   if (audit.missing_count > 0 || audit.orphan_count > 0) {
-    return [corpusRow, vector("error", "drift")];
+    return vector("error", "drift");
   }
-  return [corpusRow, vector("ok", "synced")];
+  if (now - audit.created_at > STALE_AUDIT_MS) {
+    return vector("warning", "stale_audit");
+  }
+  return vector("ok", "synced");
 }
 
-async function loadHealth(env: MetricsEnv): Promise<HealthResponse> {
-  const operations = env.OPERATIONS_DB as OperationsDatabase;
-  if (isDemoMode(env)) {
-    // The demo has no model, gateway or vector index: it reports only what it runs.
-    const [corpusRow] = await corpusHealth(env.CORPUS_DB as SqlExecutor | undefined);
-    return { services: [{ service: "brain", status: "ok", detail: "ok" }, corpusRow] };
+type GenerationRow = { state: string; updated_at: number; error_code: string | null };
+
+/**
+ * Index freshness: a draft that failed after the active generation went live,
+ * else one still being built, else when the active generation went live. A
+ * discarded draft is an admin's choice, not a failure.
+ */
+async function indexRow(corpus: SqlExecutor, generationId: string): Promise<HealthRow> {
+  const active = await corpus
+    .prepare(`SELECT state, updated_at, error_code FROM corpus_generations WHERE id = ?`)
+    .bind(generationId)
+    .first<GenerationRow>();
+  if (!active) {
+    throw new Error("active generation is missing from corpus_generations");
   }
-  const [corpusRows, aiEvent] = await Promise.all([
-    corpusHealth(env.CORPUS_DB as SqlExecutor | undefined),
-    loadLatestServiceHealth(operations, WORKERS_AI_SERVICE),
+  const newer = await corpus
+    .prepare(
+      `SELECT state, updated_at, error_code FROM corpus_generations
+       WHERE id <> ? AND updated_at >= ?
+         AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')
+         AND NOT (state = 'failed' AND error_code = 'DISCARDED')
+       ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .bind(generationId, active.updated_at)
+    .first<GenerationRow>();
+  if (newer?.state === "failed") {
+    return { service: "index", status: "warning", detail: "draft_failed", at: newer.updated_at };
+  }
+  if (newer) {
+    return { service: "index", status: "ok", detail: "draft_in_progress", at: newer.updated_at };
+  }
+  return { service: "index", status: "ok", detail: "active", generationId, at: active.updated_at };
+}
+
+type SyncRow = { status: string; created_at: number; finished_at: number | null };
+
+/** The latest connector sync, when any connector has synced. A discarded sync is skipped. */
+async function connectorSyncRow(corpus: SqlExecutor): Promise<HealthRow | null> {
+  const sync = await corpus
+    .prepare(
+      `SELECT status, created_at, finished_at FROM connector_syncs
+       WHERE NOT (status = 'failed' AND error_code = 'DISCARDED')
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .first<SyncRow>();
+  if (!sync) {
+    return null;
+  }
+  if (sync.status === "failed") {
+    return { service: "connector_sync", status: "warning", detail: "sync_failed", at: sync.finished_at ?? sync.created_at };
+  }
+  if (sync.status === "queued" || sync.status === "running") {
+    return { service: "connector_sync", status: "ok", detail: "sync_running", at: sync.created_at };
+  }
+  return { service: "connector_sync", status: "ok", detail: "sync_ok", at: sync.finished_at ?? sync.created_at };
+}
+
+/**
+ * The corpus database, then (with an active generation) the vector index audit,
+ * index freshness and the latest connector sync. A failing read marks its own
+ * row unreachable and leaves the rest.
+ */
+async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promise<HealthRow[]> {
+  if (!corpus) {
+    return UNREACHABLE;
+  }
+  let generationId: string | null;
+  try {
+    await corpus.prepare("SELECT 1").first();
+    generationId = await activeGenerationId(corpus);
+  } catch {
+    return UNREACHABLE;
+  }
+  const corpusRow: HealthRow = { service: "corpus_db", status: "ok", detail: "ok" };
+  if (!generationId) {
+    return [corpusRow, { service: "vector_index", status: "warning", detail: "no_active_generation" }];
+  }
+  const activeId = generationId;
+  const unreachable = (service: HealthService): HealthRow => ({ service, status: "error", detail: "unreachable" });
+  const [vector, index, sync] = await Promise.all([
+    corpus
+      .prepare(
+        `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
+         WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(activeId)
+      .first<AuditRow>()
+      .then((audit) => vectorRow(activeId, audit, now), () => unreachable("vector_index")),
+    indexRow(corpus, activeId).catch(() => unreachable("index")),
+    connectorSyncRow(corpus).catch(() => unreachable("connector_sync")),
   ]);
+  return [corpusRow, vector, index, ...(sync ? [sync] : [])];
+}
+
+async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse> {
+  const operations = env.OPERATIONS_DB as OperationsDatabase;
+  const corpusRows = await corpusHealth(env.CORPUS_DB as SqlExecutor | undefined, now);
+  if (isDemoMode(env)) {
+    // The demo has no model or vector index: it reports only what it runs.
+    return { services: corpusRows.filter((row) => row.service !== "vector_index"), checkedAt: now };
+  }
+  const aiEvent = await loadLatestServiceHealth(operations, WORKERS_AI_SERVICE);
   const workersAi: HealthRow = aiEvent
     ? { service: "workers_ai", status: aiEvent.status, detail: aiEvent.code, at: aiEvent.at }
     : { service: "workers_ai", status: "warning", detail: "no_calls_yet" };
-  return {
-    services: [
-      { service: "brain", status: "ok", detail: "ok" },
-      ...corpusRows,
-      workersAi,
-      // Models call the AI binding directly, so the gateway is truthfully off the path (plan D6).
-      { service: "ai_gateway", status: "warning", detail: "not_in_call_path" },
-    ],
-  };
+  return { services: [...corpusRows, workersAi], checkedAt: now };
 }
 
 type QuestionRecord = {
@@ -225,8 +309,11 @@ export async function campaignView(env: MetricsEnv): Promise<EvalsAdminView> {
   return evalsView(env.CORPUS_DB as SqlExecutor | undefined);
 }
 
+const EVAL_RUN_BUSY = "An eval run is already running. Wait for it to finish.";
+
 /**
- * Admin metrics routes. The /admin/ gate in index.ts has already required admin.
+ * Admin metrics and eval runs. The /admin/ gate in index.ts has already
+ * required admin, and the demo gate has refused every write.
  * Returns null for paths it does not own.
  */
 export async function handleAdminMetricsRoute(input: {
@@ -238,17 +325,18 @@ export async function handleAdminMetricsRoute(input: {
   started: number;
 }): Promise<Response | null> {
   const { request, path, env, principal, requestId, started } = input;
-  if (request.method !== "GET") {
-    return null;
-  }
   const traceMatch = path.match(/^\/admin\/activity\/([^/]+)$/);
+  const runMatch = path.match(/^\/admin\/evals\/runs\/([^/]+)$/);
+  const startRun = path === "/admin/evals/runs" && request.method === "POST";
   const owned =
     path === "/admin/overview" ||
     path === "/admin/unanswered" ||
     path === "/admin/health" ||
     path === "/admin/activity" ||
-    traceMatch !== null;
-  if (!owned) {
+    path === "/admin/evals/runs" ||
+    traceMatch !== null ||
+    runMatch !== null;
+  if (!owned || (request.method !== "GET" && !startRun)) {
     return null;
   }
   const url = new URL(request.url);
@@ -265,9 +353,64 @@ export async function handleAdminMetricsRoute(input: {
       durationMs: Date.now() - started,
     });
 
+  if (startRun) {
+    if (!env.APPROVAL_RESUME_QUEUE) {
+      throw new Error("eval runs need the Brain queue binding");
+    }
+    const runId = await startEvalRun({
+      operations,
+      corpus: env.CORPUS_DB as SqlExecutor | undefined,
+      principal,
+      queue: env.APPROVAL_RESUME_QUEUE,
+      now,
+    });
+    if (!runId) {
+      return json({ code: "CONFLICT", message: EVAL_RUN_BUSY }, requestId, 409);
+    }
+    const detail = await loadEvalRunDetail(operations, runId);
+    if (!detail) {
+      throw new Error("a started eval run is missing");
+    }
+    done("admin-eval-run-start");
+    return json({ run: detail.run }, requestId, 202);
+  }
+
+  if (path === "/admin/evals/runs") {
+    const runs = await listEvalRuns(operations);
+    done("admin-eval-runs");
+    return json({ runs }, requestId);
+  }
+
+  if (runMatch) {
+    let runId: string;
+    try {
+      runId = parseBoundedId(decodeURIComponent(runMatch[1]), "eval run id");
+    } catch (error) {
+      if (error instanceof BoundedIdError || error instanceof URIError) {
+        throw new WorkerNotFoundError();
+      }
+      throw error;
+    }
+    const detail = await loadEvalRunDetail(operations, runId);
+    if (!detail) {
+      throw new WorkerNotFoundError();
+    }
+    const body: EvalRunDetailResponse = {
+      run: detail.run,
+      cases: detail.cases.map(toCaseOutcome),
+      previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
+      ...diffRuns(detail.previous?.cases ?? [], detail.cases),
+    };
+    done("admin-eval-run");
+    return json(body, requestId);
+  }
+
   if (path === "/admin/overview") {
     requireSevenDays(url);
-    const body = await loadOverview(operations, now, owner);
+    const body = {
+      ...(await loadOverview(operations, now, owner)),
+      tokenUsage: await loadTokenUsage(operations, now, owner),
+    };
     done("admin-overview");
     return json(body, requestId);
   }
@@ -276,11 +419,11 @@ export async function handleAdminMetricsRoute(input: {
     requireSevenDays(url);
     const questions = await loadUnanswered(operations, now, owner);
     done("admin-unanswered");
-    return json({ range: "7d", questions }, requestId);
+    return json({ range: "7d", generatedAt: now, questions }, requestId);
   }
 
   if (path === "/admin/health") {
-    const body = await loadHealth(env);
+    const body = await loadHealth(env, now);
     for (const row of body.services) {
       if (!(HEALTH_DETAIL_CODES as readonly string[]).includes(row.detail)) {
         throw new Error("health detail code is not in the closed set");
@@ -296,6 +439,10 @@ export async function handleAdminMetricsRoute(input: {
     if (outcomeParam !== null && outcomeParam !== "" && !ACTIVITY_OUTCOMES.includes(outcomeParam as ActivityOutcome)) {
       throw new WorkerValidationError();
     }
+    const feedbackParam = url.searchParams.get("feedback");
+    if (feedbackParam !== null && feedbackParam !== "" && !ACTIVITY_FEEDBACK.includes(feedbackParam as ActivityFeedback)) {
+      throw new WorkerValidationError();
+    }
     const cursorParam = url.searchParams.get("cursor");
     const cursor = cursorParam ? parseActivityCursor(cursorParam) : null;
     if (cursorParam && !cursor) {
@@ -309,6 +456,7 @@ export async function handleAdminMetricsRoute(input: {
     const body = await loadActivity(operations, {
       now,
       outcome: outcomeParam ? (outcomeParam as ActivityOutcome) : null,
+      feedback: feedbackParam ? (feedbackParam as ActivityFeedback) : null,
       cursor,
       limit,
       owner,
@@ -329,7 +477,10 @@ export async function handleAdminMetricsRoute(input: {
   if (!(await assistantMessageExists(operations, messageId, owner))) {
     throw new WorkerNotFoundError();
   }
-  const steps = await loadTurnSteps(operations, messageId);
+  const [steps, approval] = await Promise.all([
+    loadTurnSteps(operations, messageId),
+    approvalStatusForMessage(operations, messageId),
+  ]);
   done("admin-activity-trace");
-  return json({ messageId, steps }, requestId);
+  return json({ messageId, steps: withApprovalStatus(steps, approval) }, requestId);
 }

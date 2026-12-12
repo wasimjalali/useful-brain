@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+
+import { meteredChatRunner, TokenMeter, UNKNOWN_USAGE, usageFromChatResponse } from "./token-usage";
+
+describe("usageFromChatResponse", () => {
+  it.each([
+    [
+      "full OpenAI usage",
+      {
+        usage: {
+          prompt_tokens: 900,
+          completion_tokens: 120,
+          prompt_tokens_details: { cached_tokens: 300 },
+          completion_tokens_details: { reasoning_tokens: 80 },
+        },
+      },
+      { inputTokens: 900, outputTokens: 120, cachedTokens: 300, reasoningTokens: 80 },
+    ],
+    [
+      "the Workers AI result envelope without breakdowns",
+      { result: { usage: { prompt_tokens: 50, completion_tokens: 5, total_tokens: 55 } } },
+      { inputTokens: 50, outputTokens: 5, cachedTokens: null, reasoningTokens: null },
+    ],
+    ["no usage at all", { choices: [] }, UNKNOWN_USAGE],
+    ["a non-object", "text", UNKNOWN_USAGE],
+    [
+      "malformed counts",
+      { usage: { prompt_tokens: -1, completion_tokens: 1.5, prompt_tokens_details: { cached_tokens: "3" } } },
+      UNKNOWN_USAGE,
+    ],
+  ])("reads %s", (_name, response, expected) => {
+    expect(usageFromChatResponse(response)).toEqual(expected);
+  });
+});
+
+describe("TokenMeter", () => {
+  it("reports nothing for a turn with no model call", () => {
+    expect(new TokenMeter().totals()).toEqual(UNKNOWN_USAGE);
+  });
+
+  it("sums each figure and keeps it null once any call left it out", () => {
+    const meter = new TokenMeter();
+    meter.record({ inputTokens: 100, outputTokens: 10, cachedTokens: 40, reasoningTokens: null });
+    meter.record({ inputTokens: 200, outputTokens: 20, cachedTokens: 0, reasoningTokens: 5 });
+    expect(meter.totals()).toEqual({ inputTokens: 300, outputTokens: 30, cachedTokens: 40, reasoningTokens: null });
+  });
+
+  it("records what a metered runner returns, and nothing for a call that threw", async () => {
+    const meter = new TokenMeter();
+    const responses: unknown[] = [{ usage: { prompt_tokens: 7, completion_tokens: 3 } }];
+    const runner = meteredChatRunner(
+      {
+        run: async () => {
+          const next = responses.shift();
+          if (!next) {
+            throw new Error("provider down");
+          }
+          return next;
+        },
+      },
+      meter,
+    );
+    await expect(runner.run("m", {})).resolves.toEqual({ usage: { prompt_tokens: 7, completion_tokens: 3 } });
+    await expect(runner.run("m", {})).rejects.toThrow("provider down");
+    expect(meter.totals()).toEqual({ inputTokens: 7, outputTokens: 3, cachedTokens: null, reasoningTokens: null });
+  });
+});

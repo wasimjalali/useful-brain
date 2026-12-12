@@ -2,9 +2,13 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
-Evals: read the latest run
-  Path:     /admin/evals
-  Selector: failure rows (button with the question id)
-  Expected: score by category, retrieval metrics, runs over time and the failures; read-only, with the command to run the suite from the repo.
+Evals: run the check and read its runs
+  Path:     /admin/evals, /admin/evals?run=<id>
+  Selector: button "Run evals", alertdialog "Run evals", table "Eval runs" (each run's Started link opens it), region "Run detail", list "Cases", region "Historical benchmark"
+  Expected: Run evals asks first and says it runs 10 questions on the live model and the active generation (it spends Workers AI). A run is background work on the Brain queue, one question per step, never in one request; one run at a time (Brain answers 409 while one runs, and the button is disabled); a run whose worker goes quiet for 15 minutes is interrupted by the scheduled tick or the next start.
+            The runs list shows every admin's runs with status (progress while running), passed, expected source cited, median latency, model and generation, and reloads every 5 seconds while a run is running. A run's detail lists each case with pass or fail, answer type, whether it cited its expected source and why it failed, and what newly fails or newly passes against the completed run before it. The frozen Northwind campaign stays below as "Historical benchmark (Northwind, frozen <date>)" with its categories, retrieval metrics and failures, none open by default and no repo command. Members get 403; the demo refuses Run evals with its read-only message.
   Covered:  src/components/admin/evals/evals.test.tsx, src/app/(app)/admin/evals/mappers.test.ts,
-            workers/brain/test/admin-evals.test.ts, src/app/eval-actions.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+            workers/brain/test/admin-evals.test.ts, workers/brain/test/admin-eval-runs.test.ts, workers/brain/test/demo-mode.test.ts,
+            src/app/eval-actions.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+
+Gaps: a real run on the preview hasn't been driven yet (it spends Workers AI; live QA on the fleet). The 10 questions run as the admin who started them, with that admin's read rights.

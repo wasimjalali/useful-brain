@@ -39,14 +39,18 @@ export type DocumentResponse = {
   spans?: DocumentSpan[];
 };
 
-/** [start, end) character ranges over the returned title. */
+/** [start, end) character ranges over the text they come with. */
 export type MatchRange = [number, number];
+
+/** A one-line excerpt with the matched words' ranges, so the client marks them without parsing markup. */
+export type SearchSnippet = { text: string; matches: MatchRange[] };
 
 export type ChatSearchHit = {
   id: string;
   title: string;
   titleMatches: MatchRange[];
-  snippet: string | null;
+  /** From the chat's message that matches the most words; null when only the title matched. */
+  snippet: SearchSnippet | null;
 };
 
 export type DocumentSearchHit = {
@@ -54,8 +58,10 @@ export type DocumentSearchHit = {
   title: string;
   department: string | null;
   titleMatches: MatchRange[];
-  /** "Section · text…" taken from the document body. */
-  snippet: string | null;
+  /** The heading of the section the snippet comes from; null for text before the first heading. */
+  section: string | null;
+  /** From the best matching passage of the body. */
+  snippet: SearchSnippet | null;
 };
 
 export type SearchResponse = {

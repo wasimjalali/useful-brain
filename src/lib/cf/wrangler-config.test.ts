@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { validatePublicJwk } from "../connectors/token-envelope";
+import { VERTEX_LOCATIONS } from "../models/chat-backend";
 
 const ACCESS_NAMES = /ACCESS_TEAM_DOMAIN|ACCESS_AUD/;
 
@@ -336,6 +337,37 @@ describe("protected Worker configuration", () => {
     for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc"]) {
       expect(readFileSync(path.join(process.cwd(), file), "utf8"), file).not.toMatch(/CONNECTOR_TOKEN_PRIVATE_KEY/);
     }
+  });
+
+  it("runs the answer model on Workers AI in every Brain env until the Gemini flip, and keeps gateway ids out", () => {
+    for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
+      const vars = block.vars as Record<string, string>;
+      if (name === "demo") {
+        expect(vars, name).not.toHaveProperty("CHAT_BACKEND");
+        expect(vars, name).not.toHaveProperty("VERTEX_LOCATION");
+      } else {
+        expect(vars.CHAT_BACKEND, name).toBe("workers-ai");
+        expect(VERTEX_LOCATIONS, name).toContain(vars.VERTEX_LOCATION);
+      }
+      // Account, gateway and project ids and the gateway token reach Brain
+      // only as secrets from the GitHub Environment (deploy.yml).
+      for (const secret of ["AI_GATEWAY_TOKEN", "AI_GATEWAY_ID", "VERTEX_PROJECT_ID", "CLOUDFLARE_ACCOUNT_ID"]) {
+        expect(vars, `${name} ${secret}`).not.toHaveProperty(secret);
+      }
+    }
+    expect(readFileSync(path.join(process.cwd(), "workers/brain/wrangler.jsonc"), "utf8")).not.toMatch(
+      /gateway\.ai\.cloudflare\.com/,
+    );
+  });
+
+  it("uploads the gateway secrets to Brain only outside the demo and only as a complete set", () => {
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    const step = deploy.slice(deploy.indexOf("- name: Worker secrets from the Environment"), deploy.indexOf("- name: Deploy Brain"));
+    for (const secret of ["AI_GATEWAY_TOKEN", "AI_GATEWAY_ID", "VERTEX_PROJECT_ID"]) {
+      expect(step, secret).toContain(`${secret}: \${{ secrets.${secret} }}`);
+    }
+    expect(step).toMatch(/TARGET" != demo/);
+    expect(step).toMatch(/::error::/);
   });
 
   it("applies local D1 migrations before the Cloudflare preview", () => {

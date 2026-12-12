@@ -19,7 +19,8 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
-vi.mock("@/app/library-actions", () => ({ searchAll: vi.fn() }));
+// Search reads the theme for its theme action; jsdom has no matchMedia for the system theme.
+vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { ChatComposer } from "@/components/chat/chat-composer";
 
@@ -108,11 +109,21 @@ describe("global shortcuts", () => {
     expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
   });
 
-  it("does not hijack the keys inside a text field", () => {
+  it("opens search from any text field but leaves Ctrl+N to it", () => {
     renderShell({ children: <input aria-label="Other field" /> });
     const input = screen.getByLabelText("Other field");
+    expect(press("n", { ctrlKey: true }, input).defaultPrevented).toBe(false);
+    expect(nav.push).not.toHaveBeenCalled();
     const event = press("k", { ctrlKey: true }, input);
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+  });
+
+  it("closes search with Ctrl+K pressed again", () => {
+    renderShell();
+    press("k", { ctrlKey: true });
+    const input = within(screen.getByRole("dialog", { name: "Search" })).getByRole("combobox");
+    expect(press("k", { ctrlKey: true }, input).defaultPrevented).toBe(true);
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   });
 
