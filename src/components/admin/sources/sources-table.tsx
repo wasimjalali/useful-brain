@@ -1,3 +1,5 @@
+import { SquarePenIcon, TrashIcon } from "@/components/icons";
+import { IconButton } from "@/ui/button";
 import { StatusPill } from "@/ui/status";
 import {
   PlainTableCell,
@@ -7,11 +9,12 @@ import {
   TableHead,
   TableHeaderRow,
   TableRow,
+  TableRowActions,
 } from "@/ui/table";
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
 import { Tip } from "@/ui/tip";
 
-const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px";
+const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px 76px";
 
 const STATUS_LABEL: Record<SourceStatus, string> = {
   active: "Active",
@@ -23,7 +26,12 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   const isPrivate = row.title === null;
   const title = isPrivate ? "Private document" : row.title;
   // A private document's file name would reveal its title, so it is never shown.
-  const sub = isPrivate ? null : row.errorMessage ?? row.fileName;
+  const sub = isPrivate ? null : (row.errorMessage ?? row.pendingLabel ?? row.fileName);
+  const tone = row.errorMessage
+    ? "font-mono text-destructive"
+    : row.pendingLabel
+      ? "font-medium text-warning-text"
+      : "font-mono text-muted-foreground";
   return (
     <PlainTableCell className="flex min-w-0 flex-col gap-0.5 py-1.5">
       <Tip text={isPrivate ? undefined : title}>
@@ -33,9 +41,7 @@ function DocumentCell({ row }: { row: SourceRowView }) {
       </Tip>
       {sub ? (
         <Tip text={sub}>
-          <span
-            className={`truncate font-mono text-[11px] leading-4 ${row.errorMessage ? "text-destructive" : "text-muted-foreground"}`}
-          >
+          <span className={`truncate text-[11px] leading-4 ${tone}`}>
             {sub}
           </span>
         </Tip>
@@ -44,7 +50,13 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   );
 }
 
-export function SourcesTable({ rows }: { rows: SourceRowView[] }) {
+export type SourceRowActions = {
+  busy: boolean;
+  onChangeReaders: (row: SourceRowView) => void;
+  onRemove: (row: SourceRowView) => void;
+};
+
+export function SourcesTable({ rows, actions }: { rows: SourceRowView[]; actions: SourceRowActions }) {
   return (
     <Table columns={COLUMNS} label="Documents">
       <TableHeaderRow>
@@ -56,6 +68,9 @@ export function SourcesTable({ rows }: { rows: SourceRowView[] }) {
         </TableHead>
         <TableHead>Updated</TableHead>
         <TableHead>Status</TableHead>
+        <TableHead>
+          <span className="sr-only">Actions</span>
+        </TableHead>
       </TableHeaderRow>
       <TableBody>
         {rows.map((row) => (
@@ -68,6 +83,30 @@ export function SourcesTable({ rows }: { rows: SourceRowView[] }) {
             <PlainTableCell>
               <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>
             </PlainTableCell>
+            {row.changeableReaders ? (
+              <TableRowActions>
+                <Tip text="Change readers">
+                  <IconButton
+                    aria-label={`Change readers of ${row.title}`}
+                    disabled={actions.busy}
+                    onClick={() => actions.onChangeReaders(row)}
+                  >
+                    <SquarePenIcon className="size-4" />
+                  </IconButton>
+                </Tip>
+                <Tip text="Delete">
+                  <IconButton
+                    aria-label={`Delete ${row.title}`}
+                    disabled={actions.busy}
+                    onClick={() => actions.onRemove(row)}
+                  >
+                    <TrashIcon className="size-4" />
+                  </IconButton>
+                </Tip>
+              </TableRowActions>
+            ) : (
+              <PlainTableCell />
+            )}
           </TableRow>
         ))}
       </TableBody>

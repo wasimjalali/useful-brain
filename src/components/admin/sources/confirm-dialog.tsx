@@ -17,6 +17,7 @@ import { useFocusReturn, windowProps } from "@/ui/dialog";
 /**
  * Asks before a step that changes what readers see, on the base AlertDialog: focus starts on Cancel, Escape cancels
  * and a click outside does nothing. Confirm keeps the window open while `busy`; the caller closes it when the step ends.
+ * Without `confirmLabel` it only explains why the step can't run now, with one Close button.
  */
 export function ConfirmDialog({
   title,
@@ -28,9 +29,9 @@ export function ConfirmDialog({
 }: {
   title: string;
   body: string;
-  confirmLabel: string;
+  confirmLabel?: string;
   busy: boolean;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onCancel: () => void;
 }) {
   useFocusReturn();
@@ -56,19 +57,21 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="items-center justify-end gap-2 pt-5 pr-4 pb-4 pl-6">
           <AlertDialogCancel className={appButton({ variant: "secondary", size: 36, icon: false })} variant="soft">
-            Cancel
+            {confirmLabel ? "Cancel" : "Close"}
           </AlertDialogCancel>
-          <AlertDialogAction
-            className={appButton({ variant: "primary", size: 36, icon: false })}
-            disabled={busy}
-            onClick={(event) => {
-              // The action closes the window by default; it stays open until the step ends.
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {confirmLabel}
-          </AlertDialogAction>
+          {confirmLabel ? (
+            <AlertDialogAction
+              className={appButton({ variant: "primary", size: 36, icon: false })}
+              disabled={busy}
+              onClick={(event) => {
+                // The action closes the window by default; it stays open until the step ends.
+                event.preventDefault();
+                onConfirm?.();
+              }}
+            >
+              {confirmLabel}
+            </AlertDialogAction>
+          ) : null}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

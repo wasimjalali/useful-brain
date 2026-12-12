@@ -20,12 +20,14 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
       { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active" },
       { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active" },
     ],
+    pastGenerations: [],
+    history: { drafts: [], syncs: [] },
     ...over,
   };
 }
 
 const building = (embeddedChunks = 10) =>
-  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, failedFiles: 0 } });
+  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, failedFiles: 0, canRerunChecks: false } });
 const passed = () =>
   sources({
     draft: {
@@ -37,6 +39,7 @@ const passed = () =>
       documents: 2,
       failedFiles: 0,
       checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, errorCode: null },
+      canRerunChecks: false,
     },
   });
 
@@ -52,6 +55,10 @@ function actions(over: Partial<SourcesActions> = {}): SourcesActions {
     reindex: vi.fn(async () => ok({ ok: true as const, generationId: "g-new" })),
     promoteDraft: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
     discardDraft: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
+    rerunChecks: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
+    removeDocument: vi.fn(async () => ok({ ok: true as const, generationId: "g-open", actionId: "da-1" })),
+    setDocumentReaders: vi.fn(async () => ok({ ok: true as const, generationId: "g-open", actionId: "da-2" })),
+    rollback: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
     createUpload: vi.fn(async (request: UploadRequest) =>
       ok({ batchId: "b1", files: request.files.map((file, index) => ({ id: `f${index}`, name: file.name })) }),
     ),
@@ -98,19 +105,45 @@ describe("SourcesWorkspace rendering", () => {
     expect(screen.queryByText("Expenses")).not.toBeInTheDocument();
   });
 
-  it("starts a re-index and shows the failure from Brain when one is already open", async () => {
-    const a = actions({ reindex: vi.fn(async () => fail("A draft is already open. Promote or discard it first.")) });
+  it("asks before a re-index, and Cancel starts nothing", async () => {
+    const a = actions();
     mount(sources(), a);
     fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Re-index all documents" });
+    expect(dialog).toHaveTextContent("Readers keep the current generation until you promote it.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await tick(0);
+    expect(a.reindex).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("starts a re-index once confirmed and shows a refusal from Brain", async () => {
+    const a = actions({ reindex: vi.fn(async () => fail("A draft is open. Promote or discard it before you re-index.")) });
+    mount(sources(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
     await tick(0);
     expect(a.reindex).toHaveBeenCalledOnce();
-    expect(screen.getByRole("alert")).toHaveTextContent("A draft is already open. Promote or discard it first.");
+    expect(screen.getByRole("alert")).toHaveTextContent("A draft is open. Promote or discard it before you re-index.");
+  });
+
+  it("explains an open draft instead of starting a re-index", async () => {
+    const a = actions();
+    mount(passed(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    const dialog = screen.getByRole("alertdialog", { name: "A draft is open" });
+    expect(dialog).toHaveTextContent("Promote or discard the open draft first.");
+    expect(within(dialog).queryByRole("button", { name: "Re-index" })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await tick(0);
+    expect(a.reindex).not.toHaveBeenCalled();
   });
 
   it("refreshes the page data after a re-index starts", async () => {
     const a = actions({ loadSources: vi.fn(async () => ok(building(0))) });
     mount(sources(), a);
     fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
     await tick(0);
     expect(a.loadSources).toHaveBeenCalledOnce();
     expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
@@ -532,5 +565,171 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.getByText("Still processing, check Sources")).toBeInTheDocument();
     await tick(10_000);
     expect(uploadStatus.mock.calls.length).toBe(calls);
+  });
+});
+
+const changeable = (over: Partial<SourcesResponse> = {}) =>
+  sources({
+    documents: [
+      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active", changeable: true },
+      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active", changeable: true },
+      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, status: "active", source: "northwind/handbook" },
+      { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, status: "active", changeable: true, pendingChange: "readers" },
+    ],
+    ...over,
+  });
+
+const checksLagged = () =>
+  sources({
+    draft: {
+      id: "g-7d19a4e0",
+      kind: "upload",
+      state: "checks_failed",
+      embeddedChunks: 58,
+      totalChunks: 58,
+      documents: 2,
+      failedFiles: 0,
+      checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
+      canRerunChecks: true,
+    },
+  });
+
+function rowOf(title: string): HTMLElement {
+  return screen.getByText(title).closest("tr") as HTMLElement;
+}
+
+describe("SourcesWorkspace admin changes", () => {
+  it("offers Re-run checks only when the checks failed on index lag, and runs them without a rebuild", async () => {
+    const a = actions({ loadSources: vi.fn(async () => ok(checksLagged())) });
+    mount(checksLagged(), a);
+    expect(screen.getByText("The search index hadn't caught up with the draft. Run the checks again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Re-run checks" }));
+    await tick(0);
+    expect(a.rerunChecks).toHaveBeenCalledWith("g-7d19a4e0");
+    expect(a.reindex).not.toHaveBeenCalled();
+    cleanup();
+    mount(passed(), actions());
+    expect(screen.queryByRole("button", { name: "Re-run checks" })).not.toBeInTheDocument();
+  });
+
+  it("offers row actions only on documents an admin can change, and labels a pending change", () => {
+    mount(changeable(), actions());
+    expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Delete Leave Policy" })).toBeInTheDocument();
+    expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Change readers of Leave Policy" })).toBeInTheDocument();
+    // Synced from GitHub: changed there, not here.
+    expect(within(rowOf("Runbook")).queryByRole("button")).not.toBeInTheDocument();
+    // Already changed in the open draft.
+    expect(within(rowOf("Bonus Plan")).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(rowOf("Bonus Plan")).getByText("New readers in the draft")).toBeInTheDocument();
+  });
+
+  it("asks before deleting a document and sends only the confirmed one", async () => {
+    const a = actions();
+    mount(changeable(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Leave Policy" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete document" });
+    expect(dialog).toHaveTextContent("Leave Policy is removed in a draft. Readers keep it until you promote the draft.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await tick(0);
+    expect(a.removeDocument).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Expenses" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await tick(0);
+    expect(a.removeDocument).toHaveBeenCalledExactlyOnceWith("d2");
+    expect(a.loadSources).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("changes readers through the dialog, starting from the current ones", async () => {
+    const a = actions();
+    mount(changeable(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Change readers of Expenses" }));
+    const dialog = screen.getByRole("dialog", { name: "Change readers of Expenses" });
+    expect(within(dialog).getByRole("radio", { name: "Departments" })).toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Finance" })).toHaveAttribute("aria-pressed", "true");
+    // Same readers: nothing to save.
+    expect(within(dialog).getByRole("button", { name: "Save readers" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "HR" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save readers" }));
+    await tick(0);
+    expect(a.setDocumentReaders).toHaveBeenCalledExactlyOnceWith("d2", { kind: "departments", names: ["finance", "hr"] });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the readers dialog open with Brain's refusal", async () => {
+    const a = actions({ setDocumentReaders: vi.fn(async () => fail("The open draft is past adding changes. Promote or discard it first.")) });
+    mount(changeable(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Change readers of Leave Policy" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Roles" }));
+    expect(within(dialog).getByRole("button", { name: "Save readers" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Managers" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save readers" }));
+    await tick(0);
+    expect(a.setDocumentReaders).toHaveBeenCalledWith("d1", { kind: "roles", names: ["manager"] });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The open draft is past adding changes.");
+  });
+
+  const past = {
+    id: "g-old",
+    promotedAt: Date.UTC(2026, 8, 1),
+    replacedAt: Date.UTC(2026, 8, 6),
+    documents: 60,
+    chunks: 750,
+    promotedBy: "Jordan Ellis",
+  };
+
+  it("lists past generations without ids and rolls back once confirmed", async () => {
+    const a = actions();
+    mount(sources({ pastGenerations: [past] }), a);
+    const list = screen.getByRole("region", { name: "Past generations" });
+    expect(list).toHaveTextContent("Live 1 Sep 2026 to 6 Sep 2026");
+    expect(list).toHaveTextContent("60 documents · 750 chunks · promoted by Jordan Ellis");
+    expect(list).not.toHaveTextContent("g-old");
+    fireEvent.click(within(list).getByRole("button", { name: "Roll back" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Roll back" });
+    expect(dialog).toHaveTextContent("Readers switch back to the generation that was live 1 Sep 2026 to 6 Sep 2026.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Roll back" }));
+    await tick(0);
+    expect(a.rollback).toHaveBeenCalledExactlyOnceWith("g-old");
+  });
+
+  it("explains an open draft instead of rolling back", async () => {
+    const a = actions();
+    mount({ ...passed(), pastGenerations: [past] }, a);
+    fireEvent.click(within(screen.getByRole("region", { name: "Past generations" })).getByRole("button", { name: "Roll back" }));
+    const dialog = screen.getByRole("alertdialog", { name: "A draft is open" });
+    expect(within(dialog).queryByRole("button", { name: "Roll back" })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await tick(0);
+    expect(a.rollback).not.toHaveBeenCalled();
+  });
+
+  it("shows past drafts and syncs with their outcome and error code", () => {
+    mount(
+      sources({
+        history: {
+          drafts: [
+            { id: "g-a", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "discarded", errorCode: "DISCARDED", checksErrorCode: "ACL_LEAK" },
+            { id: "g-b", kind: "reindex", createdAt: NOW, closedAt: NOW, outcome: "promoted", errorCode: null, checksErrorCode: null },
+          ],
+          syncs: [
+            { id: "s-1", repository: "northwind/handbook", status: "failed", errorCode: "TOKEN_REJECTED", createdAt: NOW, finishedAt: NOW },
+          ],
+        },
+      }),
+      actions(),
+    );
+    const drafts = screen.getByRole("region", { name: "Past drafts" });
+    expect(within(drafts).getByText("Discarded")).toBeInTheDocument();
+    expect(within(drafts).getByText("ACL_LEAK")).toBeInTheDocument();
+    expect(within(drafts).getByText("Re-index")).toBeInTheDocument();
+    expect(within(drafts).getByText("Promoted")).toBeInTheDocument();
+    const syncs = screen.getByRole("region", { name: "Past syncs" });
+    expect(syncs).toHaveTextContent("northwind/handbook");
+    expect(syncs).toHaveTextContent("GitHub rejected the token.");
+    expect(within(syncs).getByText("TOKEN_REJECTED")).toBeInTheDocument();
   });
 });

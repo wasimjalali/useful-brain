@@ -6,6 +6,10 @@ import {
   loadSourcesAction,
   promoteDraftAction,
   reindexAction,
+  removeDocumentAction,
+  rerunChecksAction,
+  rollbackAction,
+  setDocumentReadersAction,
   uploadStatusAction,
 } from "@/app/admin-sources-actions";
 import type { SourcesResponse } from "@/lib/contracts/sources";
@@ -32,6 +36,10 @@ export function SourcesPageClient({
         reindex: reindexAction,
         promoteDraft: promoteDraftAction,
         discardDraft: discardDraftAction,
+        rerunChecks: rerunChecksAction,
+        removeDocument: removeDocumentAction,
+        setDocumentReaders: setDocumentReadersAction,
+        rollback: rollbackAction,
         createUpload: createUploadAction,
         uploadStatus: uploadStatusAction,
         putFile: putFileToRoute,
