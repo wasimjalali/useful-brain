@@ -195,8 +195,9 @@ describe("eval run routes", () => {
       roles: ["admin"],
       departments: ["engineering"],
     });
-    const runbook = "northwind/engineering/incident-runbook.md";
-    const handbook = "northwind/company/employee-handbook.md";
+    // Real runs store the bare file name an answer cites (fileName in search-knowledge.ts).
+    const runbook = "incident-runbook.md";
+    const handbook = "employee-handbook.md";
     const leakyDetail = `Expected a citation from refund-policy.md, but cited sources were: ${runbook}, ${handbook}.`;
     const cases = [
       {
