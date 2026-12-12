@@ -84,6 +84,26 @@ Behavior to know:
 - **Rotation:** generate a new pair and repeat steps 2 to 4. Tokens sealed under the old key fail closed (`KEY_UNAVAILABLE`), and Settings asks for the token again.
 - **Disconnect** NULLs the stored token, but D1 Time Travel can restore the old row for 30 days (7 on Free) and the private key still exists. A token is only dead once it's deleted on GitHub.
 
+## Turning on Gemini (answer model through AI Gateway)
+
+Brain's `CHAT_BACKEND` var picks the answer model: `workers-ai` (DeepSeek V4.1 Flash, the setting in every environment today) or `vertex-gateway` (Gemini 3.8 Flash on Vertex AI, billed to the Vertex project, [decision 0008](../decisions/0008-gemini-on-vertex-through-ai-gateway.md)). Embeddings and the reranker stay on Workers AI. The demo stays model-free and refuses any gateway setting. Do this per environment, preview or staging first.
+
+Wasim's steps (no values go in the repo or a chat):
+
+1. **Google Cloud.** Pick or create the project that holds the Vertex credits. Enable the Vertex AI API (`aiplatform.googleapis.com`). Create a service account with only the Vertex AI User role (`roles/aiplatform.user`) and create a JSON key for it. Keep the key in the password manager.
+2. **AI Gateway.** In the Cloudflare dashboard, AI > AI Gateway, create a gateway for the environment (new gateways require authentication). In its Settings, turn on **Authenticated Gateway** if it's off and **Require provider credentials**, so nothing falls back to Cloudflare-billed credits. Leave log payload collection off.
+3. **Provider key.** In the gateway's Provider Keys, Add API Key: provider Google Vertex AI, paste the service account JSON, alias `default`, and pick the region `global` (Gemini 3.8 Flash serves only `global`, `us` and `eu`).
+4. **Gateway token.** Create an authentication token with AI Gateway Run permission (it works for every gateway in the account, so keep it to Brain).
+5. **GitHub Environment.** In the target's Environment, add the secrets `AI_GATEWAY_TOKEN` (the Run token), `AI_GATEWAY_ID` (the gateway's name) and `VERTEX_PROJECT_ID`, next to the existing `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads all four to Brain together; a token without the other three fails the deploy step. Brain keeps answering on Workers AI until step 7.
+6. **Smoke test** on that environment with `CHAT_BACKEND=vertex-gateway`: ask one question that makes the agent search (one tool call, then the answer). Pass when the answer is cited, its `messages` row has `answer_model = 'google/gemini-3.8-flash'` and `input_tokens` and `output_tokens` set (check `cached_tokens` and `reasoning_tokens` too: NULL means Vertex didn't report them), and the gateway's log shows the request as Google Vertex AI with the stored key and no Unified Billing charge. If the gateway refuses the OpenAI-compatible `endpoints/openapi` path, switch the runner to Vertex's native `:generateContent` (decision 0008, fallback). A second request in the same turn failing with HTTP 400 INVALID_ARGUMENT points at a lost thought signature.
+7. **Flip.** A config PR sets `CHAT_BACKEND` to `vertex-gateway` in that environment's block of `workers/brain/wrangler.jsonc` (and `VERTEX_LOCATION` if not `global`), with the smoke test noted. It's a model change, so it also carries a Northwind eval run on Gemini under a cap Wasim approves (`REVIEW.md`, `VERIFY.md` §4): `npm run eval:northwind` pins DeepSeek's model id today, so that PR teaches it the selected backend's model first. The eval also shows whether the agent's token budgets (`src/lib/agent/budgets.ts`) need raising: Gemini reports real usage and Workers AI reported 0.
+
+Behavior to know:
+
+- With `CHAT_BACKEND=vertex-gateway` and any of the four secrets missing or malformed, or `VERTEX_LOCATION` not `global`, `us` or `eu`, every Brain request fails with `INTERNAL_ERROR` (health included) and the log names the missing settings. It never falls back to DeepSeek. Switching back is setting `CHAT_BACKEND` to `workers-ai`.
+- Every gateway request sends `cf-aig-authorization`, `cf-aig-no-wholesale: true` and `cf-aig-collect-log-payload: false`, and never an `Authorization` header.
+- Token usage per answer is in `messages` (`input_tokens` includes `cached_tokens`; `output_tokens` includes `reasoning_tokens`), summed on Overview. Failed turns record none.
+
 ## Moving an environment to a new embedding model or index
 
 Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25.

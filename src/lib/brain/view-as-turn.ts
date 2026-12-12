@@ -13,7 +13,16 @@ import {
 
 export type ViewAsTurnInput = Pick<
   ExecuteTurnInput,
-  "operations" | "corpus" | "vectorize" | "ai" | "lockFor" | "question" | "requestId" | "scopeDocumentId" | "runtime"
+  | "operations"
+  | "corpus"
+  | "vectorize"
+  | "ai"
+  | "chatBackend"
+  | "lockFor"
+  | "question"
+  | "requestId"
+  | "scopeDocumentId"
+  | "runtime"
 > & {
   /** The admin who asked. Retrieval runs as the assumed person; tool policy stays with the admin. */
   admin: DirectoryRecord;
@@ -52,6 +61,7 @@ export async function runViewAsTurn(
       corpus: input.corpus,
       vectorize: input.vectorize,
       ai: input.ai,
+      chatBackend: input.chatBackend,
       lockFor: input.lockFor,
       runtime: input.runtime,
       scopeDocumentId: input.scopeDocumentId,

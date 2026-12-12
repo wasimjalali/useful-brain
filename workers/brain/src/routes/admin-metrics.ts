@@ -29,6 +29,7 @@ import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
+import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
@@ -267,7 +268,10 @@ export async function handleAdminMetricsRoute(input: {
 
   if (path === "/admin/overview") {
     requireSevenDays(url);
-    const body = await loadOverview(operations, now, owner);
+    const body = {
+      ...(await loadOverview(operations, now, owner)),
+      tokenUsage: await loadTokenUsage(operations, now, owner),
+    };
     done("admin-overview");
     return json(body, requestId);
   }

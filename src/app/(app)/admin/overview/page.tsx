@@ -10,6 +10,7 @@ import type {
 
 import { mapEvalsSummary } from "../evals/mappers";
 import { mapHealth, mapKpis, mapUnanswered, rangeSubtitle } from "./mappers";
+import { mapTokenUsage } from "./token-usage-mapper";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function OverviewPage() {
         evals={mapEvalsSummary(evals)}
         kpis={mapKpis(overview)}
         system={mapHealth(health.services)}
+        tokens={mapTokenUsage(overview.tokenUsage)}
         unanswered={mapUnanswered(unanswered.questions, overview.generatedAt)}
       />
       </div>

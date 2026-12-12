@@ -45,6 +45,13 @@ import {
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { ChatBackendConfig } from "../models/chat-backend";
+import { meteredChatRunner, TokenMeter } from "../models/token-usage";
+import {
+  createVertexGatewayRunner,
+  gemini38FlashModel,
+  VERTEX_GATEWAY_READING,
+} from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
@@ -97,6 +104,8 @@ export type ExecuteTurnInput = {
    * selection.
    */
   evalModelOverride?: string;
+  /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
+  chatBackend?: ChatBackendConfig;
   /**
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
@@ -183,7 +192,10 @@ async function executeTurnFull(
       return result;
     },
   };
-  const baseRuntime = input.runtime ?? liveRuntime(ai, input.evalModelOverride);
+  // Every chat call of the turn reports its tokens here; stored with the answer.
+  const tokenMeter = new TokenMeter();
+  const baseRuntime =
+    input.runtime ?? liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter);
 
   if (!persist) {
     const result = await runKnowledgeAgent({
@@ -408,6 +420,7 @@ async function executeTurnFull(
           corpusGenerationId,
           latencyMs: Date.now() - turnStartedAt,
           passagesRetrieved: firstSearchPassages ?? 0,
+          tokenUsage: tokenMeter.totals(),
           now: Date.now(),
         }),
       release: () => lock.release(pending.assistantMessageId),
@@ -556,21 +569,39 @@ function emptyPipeline(): ScopableSearch {
   };
 }
 
+/**
+ * The turn's chat runtime. The agent loop, citation repair and coverage share
+ * one model and one runner, so a turn never mixes models. An eval override
+ * always runs its Workers AI candidate.
+ */
 export function liveRuntime(
   ai: WorkersAiRunner | undefined,
   evalModelOverride?: string,
+  chatBackend: ChatBackendConfig = { backend: "workers-ai" },
+  meter: TokenMeter = new TokenMeter(),
 ): AgentRuntime | undefined {
   if (!ai) {
     return undefined;
   }
-  const model = evalModelOverride ? evalChatModel(evalModelOverride) : workersAiChatModel(CHAT_MODEL_ID);
-  const runner = {
-    run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
-      ai.run(id, payload, options),
-  };
+  const vertex =
+    chatBackend.backend === "vertex-gateway" && !evalModelOverride ? chatBackend.gateway : null;
+  const model = vertex
+    ? gemini38FlashModel(vertex)
+    : evalModelOverride
+      ? evalChatModel(evalModelOverride)
+      : workersAiChatModel(CHAT_MODEL_ID);
+  const runner = meteredChatRunner(
+    vertex
+      ? createVertexGatewayRunner(vertex)
+      : {
+          run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
+            ai.run(id, payload, options),
+        },
+    meter,
+  );
   return {
     model,
-    stream: createWorkersAiChatStream(runner),
+    stream: createWorkersAiChatStream(runner, vertex ? VERTEX_GATEWAY_READING : undefined),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,

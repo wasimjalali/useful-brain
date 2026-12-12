@@ -82,3 +82,10 @@ export type ActivityRowView = {
   sources: number | null;
   latency: string;
 };
+
+/** The Overview's token row: one line per answer model this week, then today. */
+export type TokenUsageView = {
+  rows: Array<{ id: string; name: string; detail: string }>;
+  /** Set when some answers this week recorded no usage. */
+  note?: string;
+};
