@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { reconcileWithFinalRecord } from "../src/workflow";
+import { RECONCILE_MAX_WAIT_MS, RECONCILE_WAITS_S, reconcileWithFinalRecord } from "../src/workflow";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -1350,27 +1350,42 @@ describe("retrieval and ACL guard on a draft", () => {
 });
 
 describe("reconcileWithFinalRecord", () => {
-  // Fake step: retries the callback like RECONCILE_CONFIG would, up to `limit` attempts.
-  function fakeStep(limit: number) {
+  // Fake step: runs each step once, as a durable step that succeeded would, and
+  // records every wait instead of sleeping. No wall clock anywhere.
+  function fakeStep() {
     const names: string[] = [];
+    const waitedMs: number[] = [];
     return {
       names,
+      waitedMs,
       step: {
         do: async (name: string, _config: unknown, fn: () => Promise<unknown>) => {
           names.push(name);
-          let last: unknown;
-          for (let attempt = 0; attempt < limit; attempt += 1) {
-            try {
-              return await fn();
-            } catch (error) {
-              last = error;
-            }
+          return fn();
+        },
+        sleep: async (name: string, duration: string) => {
+          names.push(name);
+          const seconds = /^(\d+) seconds$/.exec(duration);
+          if (!seconds) {
+            throw new Error(`unexpected duration ${duration}`);
           }
-          throw last;
+          waitedMs.push(Number(seconds[1]) * 1000);
         },
       } as never,
     };
   }
+
+  const attempts = (count: number) => Array.from({ length: count }, (_, index) => `reconcile-${index}`);
+
+  it("waits with backoff inside a stated bound", () => {
+    const total = RECONCILE_WAITS_S.reduce((sum, seconds) => sum + seconds * 1000, 0);
+    expect(total).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
+    // Long enough for the lag seen in #148 (12 tries at 15 s gave up after 3 minutes).
+    expect(total).toBeGreaterThan(15 * 60 * 1000);
+    for (let index = 1; index < RECONCILE_WAITS_S.length; index += 1) {
+      expect(RECONCILE_WAITS_S[index]).toBeGreaterThanOrEqual(RECONCILE_WAITS_S[index - 1]);
+    }
+  });
 
   it("absorbs lag: vectors that appear after N attempts reconcile with no failure recorded", async () => {
     const vectors = fakeVectors();
@@ -1383,21 +1398,22 @@ describe("reconcileWithFinalRecord", () => {
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     const stored = vectors.store.get(row!.vector_id)!;
     vectors.drop(row!.vector_id);
-    let attempts = 0;
-    const { step, names } = fakeStep(12);
+    let runs = 0;
+    const { step, names, waitedMs } = fakeStep();
     const outcome = await reconcileWithFinalRecord(step, (pending) => {
-      attempts += 1;
-      if (attempts === 4) {
+      runs += 1;
+      if (runs === 4) {
         vectors.store.set(row!.vector_id, stored);
       }
       return reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId, missingIsPending: pending });
-    });
-    expect(attempts).toBe(4);
-    expect(names).toEqual(["reconcile"]);
+    }, "ledger_getbyids");
+    expect(runs).toBe(4);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual(attempts(4));
+    expect(waitedMs).toEqual([15_000, 30_000, 60_000]);
     expect(outcome).toMatchObject({ reconciled: true, status: "complete" });
   });
 
-  it("vectors that never appear end in a recorded failed audit via reconcile-final", async () => {
+  it("vectors that never appear end in a recorded failed audit via reconcile-final, after the whole bounded wait", async () => {
     const vectors = fakeVectors();
     const ai = fakeAi();
     const draft = await newDraft();
@@ -1407,19 +1423,20 @@ describe("reconcileWithFinalRecord", () => {
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     vectors.drop(row!.vector_id);
-    const { step, names } = fakeStep(3);
+    const { step, names, waitedMs } = fakeStep();
     const outcome = await reconcileWithFinalRecord(step, (pending) =>
       reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId, missingIsPending: pending }),
     "ledger_getbyids");
-    expect(names).toEqual(["reconcile", "reconcile-final"]);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual([...attempts(RECONCILE_WAITS_S.length + 1), "reconcile-final"]);
+    expect(waitedMs.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
     expect(outcome).toMatchObject({ reconciled: false, missing: 1 });
     const audit = await env.CORPUS_DB.prepare("SELECT missing_count FROM reconciliation_audits WHERE id = ?").bind(draft.generationId).first<{ missing_count: number }>();
     expect(audit?.missing_count).toBe(1);
     expect(decideChecks({ reconciled: outcome.reconciled, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true, documentsAdded: 1, documentsRemoved: 0 }).errorCode).toBe("RECONCILIATION_FAILED");
   });
 
-  it("an unexpected error in both steps still yields a failed outcome, never a thrown workflow", async () => {
-    const { step, names } = fakeStep(2);
+  it("an unexpected error in every attempt still yields a failed outcome, never a thrown workflow", async () => {
+    const { step, names } = fakeStep();
     const outcome = await reconcileWithFinalRecord(
       step,
       async () => {
@@ -1427,7 +1444,7 @@ describe("reconcileWithFinalRecord", () => {
       },
       "keyword_only",
     );
-    expect(names).toEqual(["reconcile", "reconcile-final"]);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual([...attempts(RECONCILE_WAITS_S.length + 1), "reconcile-final"]);
     expect(outcome).toMatchObject({
       reconciled: false,
       mode: "keyword_only",

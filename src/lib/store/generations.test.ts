@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  GENERATION_STATES,
   PROMOTE_SQL,
   UPSERT_CHUNK_SQL,
   canMarkReady,
@@ -12,10 +13,27 @@ import {
 describe("corpus generations", () => {
   it("promotes and rolls back by pointer without Time Travel", () => {
     const ready = { id: "gen-2", state: "ready" as const };
-    const previous = { id: "gen-1", state: "active" as const };
+    const previous = { id: "gen-1", state: "archived" as const };
     expect(promote("gen-1", ready)).toEqual({ previousId: "gen-1", nextId: "gen-2" });
-    expect(rollback("gen-2", previous)).toBe("gen-1");
+    expect(rollback("gen-2", previous, false)).toBe("gen-1");
     expect(() => promote("gen-1", { id: "gen-3", state: "indexing" })).toThrow(/ready/);
+  });
+
+  it("rolls back only to a retained previous generation, never to the live one or while a draft is open", () => {
+    // The whole input space: every state, live or not, with or without an open draft.
+    for (const state of GENERATION_STATES) {
+      for (const isActive of [false, true]) {
+        for (const draftOpen of [false, true]) {
+          const target = { id: "gen-target", state };
+          const activeId = isActive ? "gen-target" : "gen-live";
+          if (state === "archived" && !isActive && !draftOpen) {
+            expect(rollback(activeId, target, draftOpen)).toBe("gen-target");
+          } else {
+            expect(() => rollback(activeId, target, draftOpen)).toThrow();
+          }
+        }
+      }
+    }
   });
 
   it("does not change the active pointer when a draft fails", () => {

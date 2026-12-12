@@ -212,5 +212,6 @@ export async function resetPipeline(): Promise<void> {
     env.CORPUS_DB.prepare("DELETE FROM upload_batches"),
     env.CORPUS_DB.prepare("DELETE FROM draft_checks"),
     env.CORPUS_DB.prepare("DELETE FROM drafts"),
+    env.CORPUS_DB.prepare("DELETE FROM draft_actions"),
   ]);
 }

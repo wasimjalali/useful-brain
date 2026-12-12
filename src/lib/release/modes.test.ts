@@ -28,7 +28,7 @@ describe("synthetic Cloudflare release plans", () => {
   });
 
   it("rolls back by generation pointer, not Time Travel", () => {
-    expect(rollback("gen-2", { id: "gen-1", state: "active" })).toBe("gen-1");
+    expect(rollback("gen-2", { id: "gen-1", state: "archived" }, false)).toBe("gen-1");
   });
 
   it("records fail-closed incidents and the gross usage ceilings", () => {

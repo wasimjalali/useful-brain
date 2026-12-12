@@ -5,13 +5,18 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import worker from "../src";
 import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import type {
+  DocumentChangeResponse,
   DraftActionResponse,
+  ReindexResponse,
+  RollbackResponse,
   SourcesResponse,
   UploadCreated,
   UploadStatus,
 } from "../../../src/lib/contracts/sources";
+import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
+import { generationNamespace } from "../../../src/lib/ingest/digests";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
-import { activeGenerationId, promoteGeneration } from "../../../src/lib/store/corpus-d1";
+import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { claimDiscard, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch } from "../../../src/lib/store/uploads";
@@ -81,10 +86,16 @@ function racingDb() {
   };
 }
 
+/** Vectors the fake index holds, by id. Empty unless a test puts some in. */
+let indexVectors = new Map<string, { id: string; namespace: string; values: number[] }>();
+
 const fakeVectorize = {
   async deleteByIds(ids: string[]) {
     deletedVectors.push(...ids);
     return { mutationId: `del-${deletedVectors.length}` };
+  },
+  async getByIds(ids: string[]) {
+    return ids.flatMap((id) => (indexVectors.has(id) ? [indexVectors.get(id)!] : []));
   },
 };
 
@@ -135,6 +146,7 @@ async function resetPipeline() {
     env.CORPUS_DB.prepare("DELETE FROM upload_batches"),
     env.CORPUS_DB.prepare("DELETE FROM draft_checks"),
     env.CORPUS_DB.prepare("DELETE FROM drafts"),
+    env.CORPUS_DB.prepare("DELETE FROM draft_actions"),
     // A test that promotes a draft must not leak the new pointer into the next one.
     env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1").bind(activeId),
     env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'active' WHERE id = ?").bind(activeId),
@@ -143,6 +155,7 @@ async function resetPipeline() {
   sent = [];
   rowsAtSend = [];
   deletedVectors = [];
+  indexVectors = new Map();
   failQueue = false;
   failJob = null;
   beforeStatement = null;
@@ -183,6 +196,10 @@ describe("admin gate", () => {
     ["POST", "/admin/drafts/g-x/promote", {}],
     ["POST", "/admin/drafts/g-x/discard", {}],
     ["POST", "/admin/reindex", {}],
+    ["POST", "/admin/drafts/g-x/recheck", {}],
+    ["POST", "/admin/documents/doc-public-handbook/remove", {}],
+    ["POST", "/admin/documents/doc-public-handbook/readers", { json: { readers: { kind: "everyone" } } }],
+    ["POST", "/admin/generations/g-x/rollback", {}],
   ];
 
   it.each(routes)("%s %s answers 401 with no session and 403 for a member", async (method, path, init) => {
@@ -194,9 +211,15 @@ describe("admin gate", () => {
 
   it("creates nothing for a member who tries", async () => {
     await call("/admin/uploads", member(), { json: baseBody() });
+    await call("/admin/documents/doc-public-handbook/remove", member(), { method: "POST" });
+    await call("/admin/documents/doc-public-handbook/readers", member(), { json: { readers: { kind: "everyone" } } });
+    await call(`/admin/generations/${activeId}/rollback`, member(), { method: "POST" });
     const drafts = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM drafts").first<{ n: number }>();
     expect(drafts?.n).toBe(0);
+    const actions = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM draft_actions").first<{ n: number }>();
+    expect(actions?.n).toBe(0);
     expect(sent).toEqual([]);
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
   });
 });
 
@@ -942,7 +965,9 @@ describe("POST /admin/reindex", () => {
     expect(sent).toEqual([{ jobId: generationId, idempotencyKey: generationId }]);
     const draft = await env.CORPUS_DB.prepare("SELECT kind, base_generation_id FROM drafts WHERE generation_id = ?").bind(generationId).first();
     expect(draft).toEqual({ kind: "reindex", base_generation_id: activeId });
-    expect((await call("/admin/reindex", admin(), { method: "POST", json: {} })).status).toBe(400);
+    const again = await call("/admin/reindex", admin(), { method: "POST", json: {} });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { message: string }).message).toBe("A draft is open. Promote or discard it before you re-index.");
     expect(sent).toHaveLength(1);
     // Uploads cannot join a reindex draft.
     expect((await call("/admin/uploads", admin(), { json: baseBody() })).status).toBe(400);
@@ -1130,6 +1155,364 @@ describe("sources maintenance (scheduled)", () => {
     for (const table of ["chunks", "document_catalog", "document_bodies", "document_versions"]) {
       const row = await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE generation_id = ?`).bind(id).first<{ n: number }>();
       expect(row?.n, table).toBe(0);
+    }
+  });
+});
+
+/** The audit rows one request wrote, in the corpus database next to the change they record. */
+async function auditRows(requestId: string) {
+  return (
+    await env.CORPUS_DB.prepare(
+      "SELECT action, target_type, target_id, admin_principal_id, before_json, after_json FROM admin_audit WHERE request_id = ?",
+    )
+      .bind(requestId)
+      .all<{ action: string; target_type: string; target_id: string; admin_principal_id: string; before_json: string | null; after_json: string | null }>()
+  ).results;
+}
+
+async function totalAudits(): Promise<number> {
+  return (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM admin_audit").first<{ n: number }>())?.n ?? 0;
+}
+
+async function count(sql: string, ...values: Array<string | number>): Promise<number> {
+  return (await env.CORPUS_DB.prepare(sql).bind(...values).first<{ n: number }>())?.n ?? 0;
+}
+
+/** The deployment's one GitHub connector (the same rows the maintenance tests use). Returns its source id. */
+async function githubConnector(): Promise<{ connectorId: string; sourceId: string }> {
+  await env.CORPUS_DB.batch([
+    env.CORPUS_DB.prepare(
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+    ),
+    env.CORPUS_DB.prepare(
+      `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
+         token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
+       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
+         'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1) ON CONFLICT(id) DO NOTHING`,
+    ),
+  ]);
+  return { connectorId: "conn-gh-maint", sourceId: "src-gh-maint" };
+}
+
+describe("changing a document through the draft", () => {
+  const remove = (id: string) => call(`/admin/documents/${id}/remove`, admin(), { method: "POST" });
+  const setReaders = (id: string, readers: unknown) => call(`/admin/documents/${id}/readers`, admin(), { json: { readers } });
+
+  it("a removal opens the one draft, queues the change after the draft job and leaves the active generation alone", async () => {
+    const activeChunks = await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", activeId);
+    const response = await remove("doc-ops-vendors");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as DocumentChangeResponse;
+    const draft = await env.CORPUS_DB.prepare("SELECT generation_id, kind FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string; kind: string }>();
+    expect(body).toEqual({ ok: true, generationId: draft!.generation_id, actionId: expect.stringMatching(/^da-/) });
+    expect(draft!.kind).toBe("upload");
+    // The draft job first, then the change: its row existed before anything was queued.
+    expect(sent.map((message) => message.jobId)).toEqual([draft!.generation_id, body.actionId]);
+    const action = await env.CORPUS_DB.prepare("SELECT kind, document_id, status, job_enqueued_at FROM draft_actions WHERE id = ?")
+      .bind(body.actionId)
+      .first<{ kind: string; document_id: string; status: string; job_enqueued_at: number | null }>();
+    expect(action).toMatchObject({ kind: "remove", document_id: "doc-ops-vendors", status: "pending" });
+    expect(action!.job_enqueued_at).not.toBeNull();
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+    expect(await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", activeId)).toBe(activeChunks);
+    expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = 'doc-ops-vendors'", activeId)).toBe(1);
+    const audits = await auditRows(response.headers.get("x-request-id")!);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ action: "document.remove", target_type: "document", target_id: "doc-ops-vendors", admin_principal_id: "member-jordan" });
+    expect(JSON.parse(audits[0].before_json!)).toEqual({ accessScope: "department", allowedRoles: [], allowedDepartments: ["operations"] });
+  });
+
+  it("a retry is answered with the first change and writes no second row or audit", async () => {
+    const first = (await (await remove("doc-ops-vendors")).json()) as DocumentChangeResponse;
+    const before = await totalAudits();
+    const again = await remove("doc-ops-vendors");
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as DocumentChangeResponse).actionId).toBe(first.actionId);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(1);
+    expect(await totalAudits()).toBe(before);
+  });
+
+  it("a reader change records the new readers and audits the old and new ones", async () => {
+    const response = await setReaders("doc-finance-policy", { kind: "departments", names: ["finance", "executive"] });
+    expect(response.status).toBe(200);
+    const { actionId } = (await response.json()) as DocumentChangeResponse;
+    const action = await env.CORPUS_DB.prepare("SELECT kind, access_scope, allowed_roles, allowed_departments FROM draft_actions WHERE id = ?")
+      .bind(actionId)
+      .first<{ kind: string; access_scope: string; allowed_roles: string; allowed_departments: string }>();
+    expect(action).toEqual({ kind: "readers", access_scope: "department", allowed_roles: "[]", allowed_departments: '["executive","finance"]' });
+    const [audit] = await auditRows(response.headers.get("x-request-id")!);
+    expect(audit.action).toBe("document.readers");
+    expect(JSON.parse(audit.before_json!)).toEqual({ accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [] });
+    expect(JSON.parse(audit.after_json!)).toMatchObject({ readers: { accessScope: "department", allowedDepartments: ["executive", "finance"] } });
+    // The live generation still gives the document its old readers.
+    const live = await env.CORPUS_DB.prepare("SELECT access_scope FROM chunks WHERE generation_id = ? AND document_id = 'doc-finance-policy'")
+      .bind(activeId)
+      .all<{ access_scope: string }>();
+    expect(new Set(live.results.map((row) => row.access_scope))).toEqual(new Set(["role"]));
+  });
+
+  it("refuses what it can't change, and writes nothing when it refuses", async () => {
+    const before = await totalAudits();
+    expect((await setReaders("doc-finance-policy", { kind: "roles", names: ["finance_manager"] })).status).toBe(409); // same readers
+    expect((await setReaders("doc-finance-policy", { kind: "roles", names: ["admin"] })).status).toBe(400); // admin is never a reader
+    expect((await setReaders("doc-finance-policy", { kind: "nobody" })).status).toBe(400);
+    expect((await remove("doc-private-maya")).status).toBe(409);
+    expect((await remove("doc-no-such-document")).status).toBe(404);
+    expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(0);
+    expect(await totalAudits()).toBe(before);
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses a synced document: its readers come from the connector", async () => {
+    const { sourceId } = await githubConnector();
+    const original = await env.CORPUS_DB.prepare("SELECT source_id FROM documents WHERE id = 'doc-eng-runbook'").first<{ source_id: string }>();
+    await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = 'doc-eng-runbook'").bind(sourceId).run();
+    try {
+      const response = await remove("doc-eng-runbook");
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as { message: string }).message).toMatch(/GitHub/);
+      const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      expect(view.documents.find((document) => document.id === "doc-eng-runbook")?.changeable).toBe(false);
+      expect(view.documents.find((document) => document.id === "doc-ops-vendors")?.changeable).toBe(true);
+      expect(view.documents.find((document) => document.id === "doc-private-maya")?.changeable).toBe(false);
+    } finally {
+      await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = 'doc-eng-runbook'").bind(original!.source_id).run();
+    }
+  });
+
+  it("joins an upload draft still building, refuses one that started its checks, and a second change to one document", async () => {
+    await createBatch();
+    expect((await remove("doc-ops-vendors")).status).toBe(200);
+    // A different change to the same document in the same draft is refused.
+    const conflict = await setReaders("doc-ops-vendors", { kind: "everyone" });
+    expect(conflict.status).toBe(409);
+    expect(((await conflict.json()) as { message: string }).message).toMatch(/already changes this document/);
+    const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id = ?").bind(draft).run();
+    const before = await totalAudits();
+    expect((await remove("doc-support-playbook")).status).toBe(409);
+    expect(await totalAudits()).toBe(before);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(1);
+  });
+
+  it("shows the change on the active document it changes", async () => {
+    await remove("doc-ops-vendors");
+    await setReaders("doc-support-playbook", { kind: "everyone" });
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(view.documents.find((document) => document.id === "doc-ops-vendors")).toMatchObject({ status: "active", pendingChange: "remove" });
+    expect(view.documents.find((document) => document.id === "doc-support-playbook")).toMatchObject({ status: "active", pendingChange: "readers" });
+    expect(view.documents.find((document) => document.id === "doc-public-handbook")?.pendingChange).toBeUndefined();
+  });
+
+  it("discarding the draft ends a change that was still waiting", async () => {
+    const { actionId, generationId } = (await (await remove("doc-ops-vendors")).json()) as DocumentChangeResponse;
+    expect((await call(`/admin/drafts/${generationId}/discard`, admin(), { method: "POST" })).status).toBe(200);
+    const action = await env.CORPUS_DB.prepare("SELECT status, error_code FROM draft_actions WHERE id = ?").bind(actionId).first();
+    expect(action).toEqual({ status: "failed", error_code: "DISCARDED" });
+  });
+});
+
+describe("re-running a draft's checks", () => {
+  /** An open upload draft whose checks failed on the search index lagging. */
+  async function laggedDraft(errorCode = "RECONCILIATION_FAILED"): Promise<string> {
+    await createBatch();
+    const id = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id = ?").bind(id),
+      env.CORPUS_DB.prepare(
+        "INSERT INTO draft_checks (generation_id, status, reconciled, error_code, started_at, finished_at) VALUES (?, 'failed', 0, ?, 1, 2)",
+      ).bind(id, errorCode),
+    ]);
+    sent = [];
+    return id;
+  }
+  const recheck = (id: string) => call(`/admin/drafts/${id}/recheck`, admin(), { method: "POST" });
+
+  it("sets the checks running again, queues only the re-run and audits it once", async () => {
+    const id = await laggedDraft();
+    const before = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(before.draft).toMatchObject({ state: "checks_failed", canRerunChecks: true });
+    const chunks = await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", id);
+    const response = await recheck(id);
+    expect(response.status).toBe(200);
+    const checks = await env.CORPUS_DB.prepare("SELECT status, error_code, finished_at FROM draft_checks WHERE generation_id = ?").bind(id).first();
+    expect(checks).toEqual({ status: "running", error_code: null, finished_at: null });
+    const action = await env.CORPUS_DB.prepare("SELECT id, kind, status FROM draft_actions WHERE generation_id = ?").bind(id).first<{ id: string; kind: string; status: string }>();
+    expect(action).toMatchObject({ kind: "recheck", status: "pending" });
+    expect(sent.map((message) => message.jobId)).toEqual([action!.id]);
+    expect(await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", id)).toBe(chunks);
+    expect(await auditRows(response.headers.get("x-request-id")!)).toEqual([
+      expect.objectContaining({ action: "draft.recheck", target_type: "draft", target_id: id }),
+    ]);
+    const after = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(after.draft?.canRerunChecks).toBe(false);
+    // A second click while it runs answers with the same re-run.
+    const audits = await totalAudits();
+    expect((await recheck(id)).status).toBe(200);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", id)).toBe(1);
+    expect(await totalAudits()).toBe(audits);
+  });
+
+  it("refuses checks that failed for another reason, and when today's checks are used up", async () => {
+    const leak = await laggedDraft("ACL_LEAK");
+    const before = await totalAudits();
+    expect((await recheck(leak)).status).toBe(409);
+    expect(await totalAudits()).toBe(before);
+    await resetPipeline();
+    const id = await laggedDraft();
+    const today = Date.now();
+    for (let index = 0; index < DRAFT_CHECKS_PER_DAY; index += 1) {
+      await ensureDraftGeneration(env.CORPUS_DB as never, `g-budget-${index}-${crypto.randomUUID().slice(0, 6)}`).then(({ generationId }) =>
+        env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, started_at) VALUES (?, 'failed', ?)").bind(generationId, today).run(),
+      );
+    }
+    const response = await recheck(id);
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { message: string }).message).toMatch(/used up/);
+    expect((await env.CORPUS_DB.prepare("SELECT status FROM draft_checks WHERE generation_id = ?").bind(id).first<{ status: string }>())?.status).toBe("failed");
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("rolling back to a past generation", () => {
+  /** Promotes a fresh generation over the seeded one, so the seeded one is a retained past generation. */
+  async function promoteNewer(): Promise<string> {
+    const { generationId } = await ensureDraftGeneration(env.CORPUS_DB as never, `g-newer-${crypto.randomUUID().slice(0, 8)}`);
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId).run();
+    await promoteGeneration(env.CORPUS_DB as never, generationId);
+    return generationId;
+  }
+  const rollback = (id: string) => call(`/admin/generations/${id}/rollback`, admin(), { method: "POST" });
+
+  it("points readers back at the retained generation, archives the newer one and audits it once", async () => {
+    const newer = await promoteNewer();
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    const past = view.pastGenerations.find((generation) => generation.id === activeId);
+    expect(past).toMatchObject({ documents: CORPUS_DOCUMENT_IDS.length });
+    expect(past!.chunks).toBeGreaterThan(0);
+    const response = await rollback(activeId);
+    expect(response.status).toBe(200);
+    expect((await response.json()) as RollbackResponse).toEqual({ ok: true, generationId: activeId });
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+    const states = await env.CORPUS_DB.prepare("SELECT id, state, promoted_by FROM corpus_generations WHERE id IN (?, ?)").bind(activeId, newer).all<{ id: string; state: string; promoted_by: string | null }>();
+    expect(Object.fromEntries(states.results.map((row) => [row.id, row.state]))).toEqual({ [activeId]: "active", [newer]: "archived" });
+    expect(states.results.find((row) => row.id === activeId)?.promoted_by).toBe("member-jordan");
+    const audits = await auditRows(response.headers.get("x-request-id")!);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ action: "generation.rollback", target_id: activeId });
+    expect(JSON.parse(audits[0].before_json!)).toEqual({ generationId: newer });
+    // The newer one is now the past generation, with who promoted it by name once an admin did.
+    const after = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(after.pastGenerations[0]).toMatchObject({ id: newer, promotedBy: null });
+    expect((await rollback(newer)).status).toBe(200);
+    const named = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(named.pastGenerations[0]).toMatchObject({ id: activeId, promotedBy: "Jordan Ellis" });
+  });
+
+  it("refuses the live generation, a generation that was never live, an unknown one and any while a draft is open", async () => {
+    const newer = await promoteNewer();
+    const before = await totalAudits();
+    expect((await rollback(newer)).status).toBe(409); // already live
+    const { generationId: neverLive } = await ensureDraftGeneration(env.CORPUS_DB as never, `g-never-${crypto.randomUUID().slice(0, 8)}`);
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(neverLive).run();
+    expect((await rollback(neverLive)).status).toBe(409); // a ready draft is not a past generation
+    expect((await rollback("g-unknown")).status).toBe(404);
+    await createBatch();
+    const open = await rollback(activeId);
+    expect(open.status).toBe(409);
+    expect(((await open.json()) as { message: string }).message).toMatch(/draft is open/);
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(newer);
+    expect(await totalAudits()).toBe(before);
+  });
+
+  it("refuses a generation whose vectors are gone from the index, and allows it once they are there", async () => {
+    await promoteNewer();
+    const sample = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ? ORDER BY id LIMIT 20").bind(activeId).all<{ vector_id: string }>();
+    await env.CORPUS_DB.prepare("INSERT INTO vector_mutations (generation_id, mutation_id, recorded_at) VALUES (?, 'm-rollback-test', 1) ON CONFLICT DO NOTHING").bind(activeId).run();
+    try {
+      const purged = await rollback(activeId);
+      expect(purged.status).toBe(409);
+      expect(((await purged.json()) as { message: string }).message).toMatch(/search index is gone/);
+      const namespace = await generationNamespace(activeId);
+      for (const row of sample.results) {
+        indexVectors.set(row.vector_id, { id: row.vector_id, namespace, values: [] });
+      }
+      expect((await rollback(activeId)).status).toBe(200);
+    } finally {
+      await env.CORPUS_DB.prepare("DELETE FROM vector_mutations WHERE mutation_id = 'm-rollback-test'").run();
+    }
+  });
+});
+
+describe("audit rows for draft changes", () => {
+  it("promote, discard and re-index each write one row in the batch that makes the change", async () => {
+    await createBatch();
+    const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(draft).run();
+    await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)").bind(draft).run();
+    const promoted = await call(`/admin/drafts/${draft}/promote`, admin(), { method: "POST" });
+    expect(promoted.status).toBe(200);
+    expect(await auditRows(promoted.headers.get("x-request-id")!)).toEqual([
+      expect.objectContaining({ action: "generation.promote", target_id: draft, admin_principal_id: "member-jordan" }),
+    ]);
+
+    const reindexed = await call("/admin/reindex", admin(), { method: "POST" });
+    expect(reindexed.status).toBe(200);
+    const reindexDraft = ((await reindexed.json()) as ReindexResponse).generationId;
+    expect(await auditRows(reindexed.headers.get("x-request-id")!)).toEqual([
+      expect.objectContaining({ action: "draft.reindex", target_id: reindexDraft }),
+    ]);
+    // A refused re-index (a draft is open) writes nothing.
+    const refused = await call("/admin/reindex", admin(), { method: "POST" });
+    expect(refused.status).toBe(409);
+    expect(await auditRows(refused.headers.get("x-request-id")!)).toEqual([]);
+
+    const discarded = await call(`/admin/drafts/${reindexDraft}/discard`, admin(), { method: "POST" });
+    expect(discarded.status).toBe(200);
+    expect(await auditRows(discarded.headers.get("x-request-id")!)).toEqual([
+      expect.objectContaining({ action: "draft.discard", target_id: reindexDraft }),
+    ]);
+    // A promote the checks refuse writes no row.
+    await createBatch();
+    const building = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
+    const refusedPromote = await call(`/admin/drafts/${building}/promote`, admin(), { method: "POST" });
+    expect(refusedPromote.status).toBe(400);
+    expect(await auditRows(refusedPromote.headers.get("x-request-id")!)).toEqual([]);
+    // Restore the seeded generation for the following tests.
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'archived' WHERE id = ?").bind(draft).run();
+  });
+});
+
+describe("Sources history", () => {
+  it("keeps closed drafts with how they ended and their check codes, and connector syncs with their errors", async () => {
+    await createBatch();
+    const discarded = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;
+    await env.CORPUS_DB.prepare(
+      "INSERT INTO draft_checks (generation_id, status, reconciled, error_code, started_at, finished_at) VALUES (?, 'failed', 0, 'RECONCILIATION_FAILED', 1, 2)",
+    ).bind(discarded).run();
+    await call(`/admin/drafts/${discarded}/discard`, admin(), { method: "POST" });
+    const { connectorId } = await githubConnector();
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
+         error_code, requested_by, deadline_at, created_at, updated_at, finished_at)
+       VALUES ('cs-history', ?, 'k-history', 'failed', 'northwind', 'handbook', 'main', '', 'public',
+         'TOKEN_REJECTED', 'member-jordan', 9, 5, 6, 6)`,
+    ).bind(connectorId).run();
+    try {
+      const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      expect(view.history.drafts[0]).toMatchObject({
+        id: discarded,
+        kind: "upload",
+        outcome: "discarded",
+        errorCode: "DISCARDED",
+        checksErrorCode: "RECONCILIATION_FAILED",
+      });
+      expect(view.history.syncs).toContainEqual(
+        expect.objectContaining({ id: "cs-history", repository: "northwind/handbook", status: "failed", errorCode: "TOKEN_REJECTED" }),
+      );
+    } finally {
+      await env.CORPUS_DB.prepare("DELETE FROM connector_syncs WHERE id = 'cs-history'").run();
     }
   });
 });

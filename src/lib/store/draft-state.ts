@@ -12,8 +12,9 @@ export async function startIndexing(db: SqlExecutor, generationId: string, now =
 
 /**
  * indexing -> reconciling for exactly one owner (a workflow instance id), and
- * only when the base copy is done, no uploaded file is still open and no
- * connector sync linked to the draft is still running. The sync links itself
+ * only when the base copy is done, no uploaded file is still open, no
+ * connector sync linked to the draft is still running and no admin removal or
+ * reader change (draft_actions) is still waiting to be applied. The sync links itself
  * in one batch guarded on the draft still building, so exactly one of the two
  * wins: the sync, and this waits for it to end, or this, and the sync writes
  * nothing. The
@@ -45,6 +46,10 @@ export async function claimFinalize(
            AND NOT EXISTS (
              SELECT 1 FROM connector_syncs s
              WHERE s.generation_id = drafts.generation_id AND s.status = 'running'
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM draft_actions a
+             WHERE a.generation_id = drafts.generation_id AND a.kind <> 'recheck' AND a.status = 'pending'
            )`,
       )
       .bind(owner, generationId),

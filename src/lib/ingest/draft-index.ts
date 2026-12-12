@@ -499,6 +499,77 @@ export async function removeDocumentFromDraft(
 }
 
 /**
+ * Gives one document new readers in the draft, as the pipeline would have
+ * written them: every chunk's scope, role and department lists and
+ * `acl_group`, the catalog row, and the `acl_group` metadata of each of its
+ * vectors (same values, re-upserted, recorded as index mutations so
+ * reconciliation waits for them). No text is embedded again. Idempotent. A
+ * vector the index no longer has is left for reconciliation to report. Throws
+ * when the draft doesn't hold the document.
+ */
+export async function setDocumentReadersInDraft(
+  ctx: IndexContext,
+  input: {
+    generationId: string;
+    documentId: string;
+    acl: { accessScope: Exclude<AccessScope, "private">; allowedRoles: string[]; allowedDepartments: string[] };
+    now?: number;
+  },
+): Promise<{ chunks: number }> {
+  const now = input.now ?? Date.now();
+  const { db } = ctx;
+  const { generationId, documentId, acl } = input;
+  const held = await db
+    .prepare(`SELECT 1 AS held FROM document_catalog WHERE generation_id = ? AND document_id = ?`)
+    .bind(generationId, documentId)
+    .first<{ held: number }>();
+  if (!held) {
+    throw new UploadFailure("INTERNAL");
+  }
+  const aclGroup = await aclGroupKey({ ...acl, ownerUserId: "" });
+  const roles = JSON.stringify(acl.allowedRoles);
+  const departments = JSON.stringify(acl.allowedDepartments);
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE chunks SET access_scope = ?, allowed_roles = ?, allowed_departments = ?, acl_group = ?
+         WHERE generation_id = ? AND document_id = ?`,
+      )
+      .bind(acl.accessScope, roles, departments, aclGroup, generationId, documentId),
+    db
+      .prepare(
+        `UPDATE document_catalog SET access_scope = ?, allowed_roles = ?, allowed_departments = ?, updated_at = ?
+         WHERE generation_id = ? AND document_id = ?`,
+      )
+      .bind(acl.accessScope, roles, departments, now, generationId, documentId),
+  ]);
+  const rows = (
+    await db
+      .prepare(`SELECT vector_id FROM chunks WHERE generation_id = ? AND document_id = ? ORDER BY chunk_index`)
+      .bind(generationId, documentId)
+      .all<{ vector_id: string }>()
+  ).results;
+  if (ctx.vectors) {
+    const namespace = await generationNamespace(generationId);
+    for (const ids of chunksOf(rows.map((row) => row.vector_id), VECTOR_GET_LIMIT)) {
+      const records: VectorRecord[] = [];
+      for (const vector of await ctx.vectors.getByIds(ids)) {
+        if (vector.values && vector.values.length === EMBEDDING_DIMENSIONS) {
+          records.push({ id: vector.id, values: Array.from(vector.values), namespace, metadata: { acl_group: aclGroup } });
+        }
+      }
+      if (records.length === 0) {
+        continue;
+      }
+      if (!(await recordMutation(db, generationId, await ctx.vectors.upsert(records), now))) {
+        throw new Error("Vectorize returned no mutation identifier for an upsert");
+      }
+    }
+  }
+  return { chunks: rows.length };
+}
+
+/**
  * How long after a draft closed a workflow step that started before the close
  * may still be running. Ingestion steps time out after 10 minutes; this is
  * three times that. Until it has passed, a discarded draft's vector ids are
