@@ -1,9 +1,12 @@
 import type {
+  DraftHistoryEntry,
   DraftState,
+  PastGeneration,
   SourcesActive,
   SourcesDocument,
   SourcesDraft,
   SourcesResponse,
+  SyncHistoryEntry,
 } from "../contracts/sources";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
@@ -22,6 +25,7 @@ type CatalogRow = {
   chunk_count: number;
   updated_at: number;
   source_name: string | null;
+  synced: number;
 };
 
 type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string };
@@ -41,7 +45,10 @@ function sourceName(sourceIdSql: string): string {
 
 const CATALOG_SELECT = `SELECT c.document_id, c.title, c.file_name, c.department, c.access_scope,
   c.allowed_roles, c.allowed_departments, c.chunk_count, c.updated_at,
-  ${sourceName("(SELECT d.source_id FROM documents d WHERE d.id = c.document_id)")} AS source_name
+  ${sourceName("(SELECT d.source_id FROM documents d WHERE d.id = c.document_id)")} AS source_name,
+  EXISTS (
+    SELECT 1 FROM documents d JOIN connectors k ON k.source_id = d.source_id WHERE d.id = c.document_id
+  ) AS synced
   FROM document_catalog c WHERE c.generation_id = ?`;
 
 /**
@@ -60,6 +67,7 @@ function toDocument(row: CatalogRow, status: SourcesDocument["status"]): Sources
     updatedAt: row.updated_at,
     status,
     ...(row.source_name ? { source: row.source_name } : {}),
+    ...(status === "active" ? { changeable: !isPrivate && row.synced !== 1 } : {}),
   };
 }
 
@@ -84,9 +92,9 @@ function draftState(generationState: string, check: CheckRow | null): DraftState
 
 async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesActive | null> {
   const generation = await db
-    .prepare(`SELECT updated_at FROM corpus_generations WHERE id = ?`)
+    .prepare(`SELECT COALESCE(promoted_at, updated_at) AS promoted_at FROM corpus_generations WHERE id = ?`)
     .bind(activeId)
-    .first<{ updated_at: number }>();
+    .first<{ promoted_at: number }>();
   if (!generation) {
     return null;
   }
@@ -101,7 +109,7 @@ async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesAct
     .first<{ documents: number; chunks: number; mutations: number }>();
   return {
     id: activeId,
-    promotedAt: generation.updated_at,
+    promotedAt: generation.promoted_at,
     documents: counts?.documents ?? 0,
     chunks: counts?.chunks ?? 0,
     retrieval: (counts?.mutations ?? 0) > 0 ? "hybrid" : "keyword",
@@ -155,6 +163,10 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     documents = counts?.documents ?? 0;
   }
   const finished = check && (check.status === "passed" || check.status === "failed");
+  const pendingRecheck = await db
+    .prepare(`SELECT 1 AS n FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
+    .bind(draft.generation_id)
+    .first<{ n: number }>();
   return {
     id: draft.generation_id,
     kind: draft.kind,
@@ -163,6 +175,11 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     totalChunks: total,
     documents,
     failedFiles: files?.failed ?? 0,
+    canRerunChecks:
+      draft.state === "reconciling" &&
+      check?.status === "failed" &&
+      check.error_code === "RECONCILIATION_FAILED" &&
+      !pendingRecheck,
     ...(finished
       ? {
           checks: {
@@ -251,11 +268,114 @@ async function loadDocuments(
       );
     }
   }
+  if (draft && draft.state !== "failed") {
+    // An admin's removal or reader change shows on the active document it changes.
+    const actions = await db
+      .prepare(
+        `SELECT document_id, kind FROM draft_actions
+         WHERE generation_id = ? AND document_id IS NOT NULL AND status <> 'failed'`,
+      )
+      .bind(draft.generation_id)
+      .all<{ document_id: string; kind: "remove" | "readers" }>();
+    for (const action of actions.results) {
+      const document = byId.get(action.document_id);
+      if (document?.status === "active") {
+        byId.set(action.document_id, { ...document, pendingChange: action.kind });
+      }
+    }
+  }
   return [...byId.values(), ...failed].sort(
     (left, right) =>
       left.title.localeCompare(right.title, undefined, { sensitivity: "base" }) ||
       left.id.localeCompare(right.id),
   );
+}
+
+const HISTORY_LIMIT = 20;
+
+/** Archived generations: each was live once and keeps its rows and vectors, so it can be live again. */
+async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
+  const rows = await db
+    .prepare(
+      `SELECT g.id, g.promoted_at, g.promoted_by, g.updated_at,
+              (SELECT COUNT(*) FROM document_catalog WHERE generation_id = g.id) AS documents,
+              (SELECT COUNT(*) FROM chunks WHERE generation_id = g.id) AS chunks
+       FROM corpus_generations g WHERE g.state = 'archived'
+       ORDER BY g.updated_at DESC, g.rowid DESC LIMIT ?`,
+    )
+    .bind(HISTORY_LIMIT)
+    .all<{ id: string; promoted_at: number | null; promoted_by: string | null; updated_at: number; documents: number; chunks: number }>();
+  return rows.results.map((row) => ({
+    id: row.id,
+    promotedAt: row.promoted_at,
+    replacedAt: row.updated_at,
+    documents: row.documents,
+    chunks: row.chunks,
+    promotedBy: row.promoted_by,
+  }));
+}
+
+/** Closed drafts with how they ended, and the code their checks failed with, so a discard keeps the reason. */
+async function loadDraftHistory(db: SqlExecutor): Promise<DraftHistoryEntry[]> {
+  const rows = await db
+    .prepare(
+      `SELECT d.generation_id, d.kind, d.created_at, d.closed_at, g.state, g.error_code,
+              c.error_code AS checks_error_code
+       FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
+       LEFT JOIN draft_checks c ON c.generation_id = d.generation_id
+       WHERE d.closed_at IS NOT NULL
+       ORDER BY d.closed_at DESC, d.rowid DESC LIMIT ?`,
+    )
+    .bind(HISTORY_LIMIT)
+    .all<{
+      generation_id: string;
+      kind: "upload" | "reindex";
+      created_at: number;
+      closed_at: number;
+      state: string;
+      error_code: string | null;
+      checks_error_code: string | null;
+    }>();
+  return rows.results.map((row) => ({
+    id: row.generation_id,
+    kind: row.kind,
+    createdAt: row.created_at,
+    closedAt: row.closed_at,
+    outcome:
+      row.state === "active" || row.state === "archived"
+        ? "promoted"
+        : row.error_code === "DISCARDED"
+          ? "discarded"
+          : "failed",
+    errorCode: row.state === "failed" ? row.error_code : null,
+    checksErrorCode: row.checks_error_code,
+  }));
+}
+
+async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
+  const rows = await db
+    .prepare(
+      `SELECT id, owner, repo, status, error_code, created_at, finished_at FROM connector_syncs
+       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+    )
+    .bind(HISTORY_LIMIT)
+    .all<{
+      id: string;
+      owner: string;
+      repo: string;
+      status: SyncHistoryEntry["status"];
+      error_code: string | null;
+      created_at: number;
+      finished_at: number | null;
+    }>();
+  return rows.results.map((row) => ({
+    id: row.id,
+    repository: `${row.owner}/${row.repo}`,
+    status: row.status,
+    errorCode: row.error_code,
+    createdAt: row.created_at,
+    finishedAt: row.finished_at,
+  }));
 }
 
 export async function buildSourcesView(db: SqlExecutor): Promise<SourcesResponse> {
@@ -265,5 +385,7 @@ export async function buildSourcesView(db: SqlExecutor): Promise<SourcesResponse
     active: activeId ? await loadActive(db, activeId) : null,
     draft: draftRow ? await loadDraftSummary(db, draftRow) : null,
     documents: await loadDocuments(db, activeId, draftRow),
+    pastGenerations: await loadPastGenerations(db),
+    history: { drafts: await loadDraftHistory(db), syncs: await loadSyncHistory(db) },
   };
 }
