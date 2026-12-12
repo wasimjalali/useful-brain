@@ -9,13 +9,11 @@ import type {
   DocumentSection,
   DocumentSpan,
   LibraryDocument,
-  MatchRange,
 } from "../contracts/library";
+import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
 import type { SqlExecutor } from "./corpus-d1";
 import type { OperationsDatabase } from "./conversations";
 
-const SEARCH_RESULT_LIMIT = 5;
-const SNIPPET_LENGTH = 110;
 
 type CatalogRow = {
   document_id: string;
@@ -31,8 +29,6 @@ type CatalogRow = {
 
 const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date,
   c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments`;
-
-;
 
 function parseList(value: string): string[] {
   try {
@@ -282,173 +278,258 @@ export async function loadReliedOnSpans(
 
 /* ----------------------------- search ----------------------------- */
 
-export function searchTokens(query: string): string[] {
-  return [...new Set((query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []))];
+const SEARCH_RESULT_LIMIT = 8;
+
+/**
+ * Upper bound on readable matches scored locally, per channel. The SQL orders them by how many words each one
+ * contains, computed over readable rows only, so documents the caller can't read never decide which rows make the cap.
+ */
+const SEARCH_CANDIDATE_CAP = 300;
+
+/** A readable document a search matched, with the passages of its body that matched (none for a title-only hit). */
+type SearchCandidate = {
+  documentId: string;
+  title: string;
+  department: string | null;
+  headings: string[];
+  passages: SearchPassage[];
+};
+
+type SearchPassage = { heading: string; content: string };
+
+type CatalogMatchRow = { document_id: string; title: string; department: string | null; headings_json: string };
+type ChunkMatchRow = CatalogMatchRow & { heading: string; content: string };
+
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+
+const wordCount = (text: string) => (text.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
+
+/** BM25 over the given passages alone, each term matched as a word prefix (what FTS5 matched). */
+function passageScores(passages: SearchPassage[], terms: string[]): Array<{ covered: number; score: number }> {
+  const counts = passages.map((passage) => termCounts(passage.content, terms, "prefix"));
+  const lengths = passages.map((passage) => wordCount(passage.content));
+  const average = lengths.reduce((sum, length) => sum + length, 0) / Math.max(1, lengths.length) || 1;
+  const frequency = terms.map((_, t) => counts.filter((count) => count[t] > 0).length);
+  return counts.map((count, index) => {
+    let score = 0;
+    count.forEach((tf, t) => {
+      if (tf === 0) return;
+      const idf = Math.log(1 + (passages.length - frequency[t] + 0.5) / (frequency[t] + 0.5));
+      score += (idf * tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + (BM25_B * lengths[index]) / average));
+    });
+    return { covered: count.filter((tf) => tf > 0).length, score };
+  });
 }
 
-/** Quoted prefix terms joined by AND: syntax in the user's text can never reach FTS5. */
-function ftsPrefixQuery(tokens: string[]): string | null {
-  if (tokens.length === 0) {
-    return null;
-  }
-  return tokens.map((token) => `"${token.replaceAll('"', '""')}"*`).join(" ");
+type RankedDocument = { candidate: SearchCandidate; passage: SearchPassage | null };
+
+/**
+ * Orders readable matches, best first. More of the searched words found in the document (title, headings or its best
+ * passage) ranks higher; then words in the title, then in headings, then the best passage's BM25, then title and id.
+ * Every statistic comes from the candidates alone, so the order never depends on documents the caller can't read.
+ */
+function rankDocuments(candidates: SearchCandidate[], terms: string[]): RankedDocument[] {
+  const allPassages = candidates.flatMap((candidate) => candidate.passages);
+  const scores = new Map(passageScores(allPassages, terms).map((score, index) => [allPassages[index], score]));
+  return candidates
+    .map((candidate) => {
+      let passage: SearchPassage | null = null;
+      for (const next of candidate.passages) {
+        const a = passage ? scores.get(passage)! : null;
+        const b = scores.get(next)!;
+        if (!a || b.covered > a.covered || (b.covered === a.covered && b.score > a.score)) {
+          passage = next;
+        }
+      }
+      const inTitle = matchedTerms(candidate.title, terms, "prefix");
+      const inHeadings = matchedTerms(candidate.headings.join("\n"), terms, "prefix");
+      const inPassage = passage ? matchedTerms(`${passage.heading}\n${passage.content}`, terms, "prefix") : new Set<string>();
+      return {
+        ranked: { candidate, passage },
+        covered: new Set([...inTitle, ...inHeadings, ...inPassage]).size,
+        title: inTitle.size,
+        headings: inHeadings.size,
+        score: passage ? scores.get(passage)!.score : 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.covered - a.covered ||
+        b.title - a.title ||
+        b.headings - a.headings ||
+        b.score - a.score ||
+        a.ranked.candidate.title.toLowerCase().localeCompare(b.ranked.candidate.title.toLowerCase()) ||
+        (a.ranked.candidate.documentId < b.ranked.candidate.documentId ? -1 : 1),
+    )
+    .map((entry) => entry.ranked);
 }
 
-function matchRanges(text: string, tokens: string[]): MatchRange[] {
-  const lower = text.toLowerCase();
-  const ranges: MatchRange[] = [];
-  for (const token of tokens) {
-    for (let at = lower.indexOf(token); at >= 0; at = lower.indexOf(token, at + token.length)) {
-      ranges.push([at, at + token.length]);
+/** The chunker names text before the first heading "Body", and a top heading repeats the title: neither is a section. */
+function sectionOf(heading: string, title: string): string | null {
+  const trimmed = heading.trim();
+  return trimmed === "" || trimmed === "Body" || trimmed.toLowerCase() === title.trim().toLowerCase() ? null : trimmed;
+}
+
+/**
+ * Documents by their body text (chunks_fts), title and headings (document_catalog_fts), any word matching as a word
+ * prefix. One row per document with its best passage as the snippet. The ACL predicate is in every SQL statement:
+ * a chunk or catalog row of a document the caller can't read never leaves the database, so neither does its text.
+ * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls.
+ */
+export async function searchDocuments(
+  db: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  terms: string[],
+): Promise<DocumentSearchHit[]> {
+  const match = ftsAnyPrefixQuery(terms);
+  if (!match) {
+    return [];
+  }
+  const readable = readableDocumentPredicate(generationId, principal);
+  const coverage = (column: string) => terms.map(() => `(instr(lower(${column}), ?) > 0)`).join(" + ");
+  const [catalog, chunks] = await Promise.all([
+    db
+      .prepare(
+        `SELECT c.document_id, c.title, c.department, c.headings_json
+         FROM document_catalog_fts f
+         JOIN document_catalog c ON c.id = f.rowid
+         WHERE document_catalog_fts MATCH ? AND ${readable.sql}
+         ORDER BY (${coverage("c.title")}) DESC, (${coverage("c.headings_json")}) DESC, c.document_id
+         LIMIT ?`,
+      )
+      .bind(match, ...readable.params, ...terms, ...terms, SEARCH_CANDIDATE_CAP)
+      .all<CatalogMatchRow>(),
+    db
+      .prepare(
+        `WITH readable AS MATERIALIZED (
+           SELECT c.document_id, c.title, c.department, c.headings_json FROM document_catalog c WHERE ${readable.sql}
+         )
+         SELECT r.document_id, r.title, r.department, r.headings_json, kc.heading, kc.content
+         FROM chunks_fts f
+         JOIN chunks kc ON kc.id = f.rowid
+         JOIN readable r ON r.document_id = kc.document_id
+         WHERE chunks_fts MATCH ? AND kc.generation_id = ?
+         ORDER BY (${coverage("kc.content")}) DESC, kc.id
+         LIMIT ?`,
+      )
+      .bind(...readable.params, match, generationId, ...terms, SEARCH_CANDIDATE_CAP)
+      .all<ChunkMatchRow>(),
+  ]);
+
+  const candidates = new Map<string, SearchCandidate>();
+  const candidateOf = (row: CatalogMatchRow) => {
+    let candidate = candidates.get(row.document_id);
+    if (!candidate) {
+      candidate = {
+        documentId: row.document_id,
+        title: row.title,
+        department: row.department,
+        headings: parseList(row.headings_json),
+        passages: [],
+      };
+      candidates.set(row.document_id, candidate);
+    }
+    return candidate;
+  };
+  catalog.results.forEach(candidateOf);
+  for (const row of chunks.results) {
+    candidateOf(row).passages.push({ heading: row.heading, content: row.content });
+  }
+  const top = rankDocuments([...candidates.values()], terms).slice(0, SEARCH_RESULT_LIMIT);
+
+  // A title or heading hit with no matching passage shows the section its heading names, else the first one.
+  const titleOnly = top.filter((entry) => entry.passage === null).map((entry) => entry.candidate.documentId);
+  const opening = new Map<string, SearchPassage[]>();
+  if (titleOnly.length > 0) {
+    // The predicate again, so no statement here reads a chunk without it.
+    const rows = await db
+      .prepare(
+        `SELECT k1.document_id, k1.heading, k1.content FROM chunks k1
+         JOIN document_catalog c ON c.document_id = k1.document_id AND c.generation_id = k1.generation_id
+         WHERE k1.document_id IN (${titleOnly.map(() => "?").join(",")}) AND ${readable.sql}
+           AND ((${coverage("k1.heading")}) > 0
+                OR k1.chunk_index = (SELECT MIN(k2.chunk_index) FROM chunks k2
+                                     WHERE k2.generation_id = k1.generation_id AND k2.document_id = k1.document_id))
+         ORDER BY k1.document_id, k1.chunk_index`,
+      )
+      .bind(...titleOnly, ...readable.params, ...terms)
+      .all<{ document_id: string; heading: string; content: string }>();
+    for (const row of rows.results) {
+      const list = opening.get(row.document_id) ?? [];
+      list.push({ heading: row.heading, content: row.content });
+      opening.set(row.document_id, list);
     }
   }
-  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const merged: MatchRange[] = [];
-  for (const range of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && range[0] <= last[1]) {
-      last[1] = Math.max(last[1], range[1]);
-    } else {
-      merged.push([range[0], range[1]]);
-    }
-  }
-  return merged;
+
+  return top.map(({ candidate, passage }) => {
+    const shown =
+      passage ??
+      (() => {
+        const list = opening.get(candidate.documentId) ?? [];
+        return list.find((item) => matchedTerms(item.heading, terms, "prefix").size > 0) ?? list[0] ?? null;
+      })();
+    return {
+      id: candidate.documentId,
+      title: candidate.title,
+      department: candidate.department,
+      titleMatches: findMatches(candidate.title, terms, "prefix"),
+      section: shown ? sectionOf(shown.heading, candidate.title) : null,
+      snippet: shown ? snippetAround(shown.content, terms, "prefix") : null,
+    };
+  });
 }
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-function excerpt(text: string, tokens: string[]): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const lower = flat.toLowerCase();
-  let at = -1;
-  for (const token of tokens) {
-    const found = lower.indexOf(token);
-    if (found >= 0 && (at < 0 || found < at)) {
-      at = found;
-    }
-  }
-  const from = Math.max(0, at - 30);
-  const piece = flat.slice(from, from + SNIPPET_LENGTH);
-  return `${from > 0 ? "…" : ""}${piece}${from + SNIPPET_LENGTH < flat.length ? "…" : ""}`;
-}
-
-function documentSnippet(body: string, title: string, tokens: string[]): string | null {
-  const sections = splitSections(body, title);
-  const section =
-    sections.find((s) => tokens.some((t) => s.heading.toLowerCase().includes(t))) ??
-    sections.find((s) => tokens.some((t) => s.text.toLowerCase().includes(t))) ??
-    sections[0];
-  return section ? `${section.heading} · ${excerpt(section.text, tokens)}` : null;
-}
-
-/** Upper bound on readable matches ranked locally; ordered by the readable-only rank, so independent of hidden rows. */
-const SEARCH_CANDIDATE_CAP = 500;
-
-function coverage(text: string, tokens: string[]): number {
-  const lower = text.toLowerCase();
-  return tokens.filter((token) => lower.includes(token)).length;
-}
-
-type SearchCandidate = { document_id: string; title: string; department: string | null; headings_json: string };
-
 /**
- * FTS decides membership only. Its bm25 score uses corpus-wide statistics that
- * include documents the caller cannot read, so ranking is computed here from
- * the readable rows alone: title coverage, heading coverage, then title and id.
+ * The caller's own chats that contain every word, in any order, across the title and the messages. Owner is part of
+ * the WHERE, never a post-filter. More words in the title rank first, then the most recently updated.
  */
-export async function searchDocuments(
-  db: SqlExecutor,
-  generationId: string,
-  principal: Principal,
-  tokens: string[],
-): Promise<DocumentSearchHit[]> {
-  const match = ftsPrefixQuery(tokens);
-  if (!match) {
-    return [];
-  }
-  const readable = readableDocumentPredicate(generationId, principal);
-  // Same coverage terms as the local ranker, so the cap keeps the best readable matches.
-  const titleRank = tokens.map(() => "(instr(lower(c.title), ?) > 0)").join(" + ");
-  const headingRank = tokens.map(() => "(instr(lower(c.headings_json), ?) > 0)").join(" + ");
-  const found = await db
-    .prepare(
-      `SELECT c.document_id, c.title, c.department, c.headings_json
-       FROM document_catalog_fts f
-       JOIN document_catalog c ON c.id = f.rowid
-       WHERE document_catalog_fts MATCH ? AND ${readable.sql}
-       ORDER BY (${titleRank}) DESC, (${headingRank}) DESC, c.title COLLATE NOCASE, c.document_id
-       LIMIT ?`,
-    )
-    .bind(match, ...readable.params, ...tokens, ...tokens, SEARCH_CANDIDATE_CAP)
-    .all<SearchCandidate>();
-  const ranked = found.results
-    .map((row) => ({
-      row,
-      titleScore: coverage(row.title, tokens),
-      headingScore: coverage(parseList(row.headings_json).join(" "), tokens),
-    }))
-    .sort(
-      (a, b) =>
-        b.titleScore - a.titleScore ||
-        b.headingScore - a.headingScore ||
-        a.row.title.toLowerCase().localeCompare(b.row.title.toLowerCase()) ||
-        (a.row.document_id < b.row.document_id ? -1 : a.row.document_id > b.row.document_id ? 1 : 0),
-    )
-    .slice(0, SEARCH_RESULT_LIMIT)
-    .map((entry) => entry.row);
-  if (ranked.length === 0) {
-    return [];
-  }
-  // Bodies only for the hits that survived ranking; these ids already passed the predicate.
-  const bodies = await db
-    .prepare(
-      `SELECT document_id, body FROM document_bodies
-       WHERE generation_id = ? AND document_id IN (${ranked.map(() => "?").join(",")})`,
-    )
-    .bind(generationId, ...ranked.map((row) => row.document_id))
-    .all<{ document_id: string; body: string }>();
-  const bodyOf = new Map(bodies.results.map((row) => [row.document_id, row.body]));
-  return ranked.map((row) => {
-    const body = bodyOf.get(row.document_id);
-    return {
-      id: row.document_id,
-      title: row.title,
-      department: row.department,
-      titleMatches: matchRanges(row.title, tokens),
-      snippet: body ? documentSnippet(body, row.title, tokens) : null,
-    };
-  });
-}
-
-/** The caller's own conversations only: owner is part of the WHERE, never a post-filter. */
 export async function searchChats(
   operations: OperationsDatabase,
   principalId: string,
-  query: string,
+  terms: string[],
 ): Promise<ChatSearchHit[]> {
-  const like = `%${escapeLike(query.toLowerCase())}%`;
+  if (terms.length === 0) {
+    return [];
+  }
+  const likes = terms.map((term) => `%${escapeLike(term)}%`);
+  const like = (column: string) => `${column} LIKE ? ESCAPE '\\'`;
+  const sum = (column: string) => terms.map(() => `(${like(column)})`).join(" + ");
   const rows = await operations
     .prepare(
       `SELECT cv.id AS id, cv.title AS title,
          (SELECT m.content FROM messages m
-          WHERE m.conversation_id = cv.id AND m.content LIKE ? ESCAPE '\\'
-          ORDER BY m.created_at, m.id LIMIT 1) AS message
+          WHERE m.conversation_id = cv.id AND (${terms.map(() => like("m.content")).join(" OR ")})
+          ORDER BY (${sum("m.content")}) DESC, m.created_at, m.id LIMIT 1) AS message
        FROM conversations cv
        WHERE cv.owner_principal_id = ?
-         AND (cv.title LIKE ? ESCAPE '\\'
-              OR EXISTS (SELECT 1 FROM messages m2 WHERE m2.conversation_id = cv.id AND m2.content LIKE ? ESCAPE '\\'))
-       ORDER BY cv.updated_at DESC, cv.id DESC
+         AND ${terms
+           .map(
+             () =>
+               `(${like("cv.title")} OR EXISTS (SELECT 1 FROM messages m2 WHERE m2.conversation_id = cv.id AND ${like("m2.content")}))`,
+           )
+           .join(" AND ")}
+       ORDER BY (${sum("cv.title")}) DESC, cv.updated_at DESC, cv.id DESC
        LIMIT ?`,
     )
-    .bind(like, principalId, like, like, SEARCH_RESULT_LIMIT)
+    .bind(
+      ...likes,
+      ...likes,
+      principalId,
+      ...likes.flatMap((pattern) => [pattern, pattern]),
+      ...likes,
+      SEARCH_RESULT_LIMIT,
+    )
     .all<{ id: string; title: string; message: string | null }>();
-  const lowered = query.toLowerCase();
   return rows.results.map((row) => ({
     id: row.id,
     title: row.title,
-    titleMatches: matchRanges(row.title, [lowered]),
-    snippet: row.message ? excerpt(row.message, [lowered]) : null,
+    titleMatches: findMatches(row.title, terms, "substring"),
+    snippet: row.message ? snippetAround(row.message, terms, "substring") : null,
   }));
 }

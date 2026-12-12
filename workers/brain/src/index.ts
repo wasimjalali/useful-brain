@@ -54,7 +54,7 @@ import {
 import { cleanupDemoVisitors } from "../../../src/lib/demo/demo-cleanup";
 import { createDemoRuntime, DEMO_MODEL_ID } from "../../../src/lib/demo/demo-runtime";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
-import { runManualEvaluations } from "../../../src/lib/brain/eval-run";
+import { advanceEvalRun, parseEvalRunMessage, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
 import {
   ensureLoopbackPrincipal,
   LOOPBACK_DEPARTMENTS,
@@ -76,7 +76,7 @@ import {
   seedNorthwindCorpus,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
-import { listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
+import { interruptStaleEvalRuns, listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
@@ -149,7 +149,8 @@ export type BrainEnv = ChatBackendEnv & {
       sendEvent(event: { type: string; payload: unknown }): Promise<void>;
     }>;
   };
-  APPROVAL_RESUME_QUEUE?: Queue<{ runId: string; idempotencyKey: string }>;
+  /** Approval resumes, and eval run steps (POST /admin/evals/runs). */
+  APPROVAL_RESUME_QUEUE?: Queue<{ runId: string; idempotencyKey: string } | EvalRunMessage>;
   CORPUS_DB?: OperationsDatabase;
   VECTORIZE?: VectorizeIndex;
   AI?: WorkersAiRunner;
@@ -1229,30 +1230,6 @@ const brainWorker = {
         return json(runs, requestId);
       }
 
-      if (path === "/evaluations/run" && request.method === "POST") {
-        operation = "evaluations-run";
-        requireAdmin(principal);
-        const result = await runManualEvaluations({
-          operations: env.OPERATIONS_DB as OperationsDatabase,
-          principal,
-          turn: {
-            corpus: env.CORPUS_DB as CorpusSql | undefined,
-            vectorize: env.VECTORIZE,
-            ai: env.AI,
-            chatBackend,
-            lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
-          },
-        });
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json(result, requestId);
-      }
-
       const peopleResponse = await handleAdminPeopleRoute({
         request,
         path,
@@ -1316,6 +1293,27 @@ const brainWorker = {
     assertWorkerStartup(env);
     for (const message of batch.messages) {
       try {
+        const evalStep = parseEvalRunMessage(message.body);
+        if (evalStep) {
+          if (!env.APPROVAL_RESUME_QUEUE) {
+            throw new Error("eval runs need the Brain queue binding");
+          }
+          await advanceEvalRun({
+            operations: env.OPERATIONS_DB as OperationsDatabase,
+            runId: evalStep.runId,
+            queue: env.APPROVAL_RESUME_QUEUE,
+            turn: {
+              corpus: env.CORPUS_DB as CorpusSql | undefined,
+              vectorize: env.VECTORIZE,
+              ai: env.AI,
+              // Eval steps answer on the same backend as live turns.
+              chatBackend: resolveChatBackend(env),
+              lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
+            },
+          });
+          message.ack();
+          continue;
+        }
         const payload = parseApprovalResumeMessage(message.body);
         await resumeApprovedAgentRun(
           env.OPERATIONS_DB as OperationsDatabase,
@@ -1336,6 +1334,11 @@ const brainWorker = {
         .run();
     } catch {
       console.error("service_health_prune_failed");
+    }
+    try {
+      await interruptStaleEvalRuns(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+    } catch {
+      console.error("eval_run_stale_check_failed");
     }
     if (isDemoMode(env)) {
       try {

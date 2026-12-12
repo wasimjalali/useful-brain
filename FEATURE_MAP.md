@@ -25,3 +25,4 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 - The preview isn't live yet: fleet deploys wait on `DEPLOY_ENABLED` and Wasim's live steps (`docs/ci.md`), so live QA has no deployed fleet to run on until then (`VERIFY.md` §5).
 - Gemini 3.8 Flash isn't live: every environment still answers on DeepSeek V4.1 Flash until Wasim's setup, a smoke test and the flip PR with its eval run (`docs/runbooks/operations.md`, decision 0008).
 - Settings shows a disabled Connect button for connectable connectors that nothing wires up yet (`docs/backlog.md`).
+- Search opens a document at its top, not at the matched section: the reader takes no section anchor yet, though Brain returns the section (`docs/backlog.md`).

@@ -111,8 +111,8 @@ describe("admin gate", () => {
     expect(whoami.readableDocumentCount).toBeLessThan(CORPUS_DOCUMENT_IDS.length);
   });
 
-  it("POST /evaluations/run refuses a member and a non-admin operator before running anything", async () => {
-    expect((await call("/evaluations/run", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
+  it("POST /admin/evals/runs refuses a member and a non-admin operator before running anything", async () => {
+    expect((await call("/admin/evals/runs", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
     const operator = await seedSessionUser({
       id: "member-operator-only",
       email: "operator.only@northwind.example",
@@ -120,7 +120,7 @@ describe("admin gate", () => {
       roles: ["operator"],
       departments: ["operations"],
     });
-    expect((await call("/evaluations/run", operator, sessionEnv, "POST")).status).toBe(403);
+    expect((await call("/admin/evals/runs", operator, sessionEnv, "POST")).status).toBe(403);
   });
 
   it("keeps /knowledge/* operator-gated for members", async () => {

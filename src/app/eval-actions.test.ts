@@ -13,18 +13,13 @@ describe("runEvalsAction", () => {
     brainJson.mockReset();
   });
 
-  it("forwards a completed evaluation run from Brain", async () => {
-    const payload = {
-      ranAt: "2026-08-28T12:00:00.000Z",
-      total: 10,
-      passed: 8,
-      results: [],
-    };
+  it("starts a background run on Brain and forwards the started run", async () => {
+    const payload = { run: { id: "eval-1", status: "running", total: 10, done: 0 } };
     brainJson.mockResolvedValue(payload);
     const { runEvalsAction } = await import("./eval-actions");
 
     await expect(runEvalsAction()).resolves.toEqual({ ok: true, data: payload });
-    expect(brainJson).toHaveBeenCalledWith("/evaluations/run", { method: "POST", json: {} });
+    expect(brainJson).toHaveBeenCalledWith("/admin/evals/runs", { method: "POST", json: {} });
   });
 
   it("serializes a Brain failure as a stable action error", async () => {

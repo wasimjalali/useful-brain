@@ -2,12 +2,12 @@ import { ActivityIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 
-/** No activity this week, or none for the picked outcome, which offers the way back to all outcomes. */
+/** No activity in the last 7 days, or none for the picked filters, which offers the way back to everything. */
 export function ActivityEmpty({
   message,
   onShowAll,
 }: {
-  /** For example "No denied actions this week". */
+  /** For example "No denied actions in the last 7 days". */
   message: string;
   /** Omit when no filter is picked. */
   onShowAll?: () => void;

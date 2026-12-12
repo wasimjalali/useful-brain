@@ -57,8 +57,8 @@ function round(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-/** Approximate token count of a query. A count only, never the text. */
-function queryTokenCount(query: string): number {
+/** Word count of a query (stored as queryTokens; the trace shows it as words). A count only, never the text. */
+function queryWordCount(query: string): number {
   return query.split(/\s+/u).filter(Boolean).length;
 }
 
@@ -68,7 +68,7 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
   const searchMs = input.searches.reduce((sum, search) => sum + search.durationMs, 0);
 
   if (first && first.query.trim() !== input.question.trim()) {
-    steps.push({ step: "rewrite", detail: safeStepDetail({ queryTokens: queryTokenCount(first.query) }) });
+    steps.push({ step: "rewrite", detail: safeStepDetail({ queryTokens: queryWordCount(first.query) }) });
   }
 
   if (first) {
@@ -113,4 +113,19 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
   }
   steps.push({ step: "result", detail: safeStepDetail({ answerType: input.answerType }) });
   return steps;
+}
+
+/**
+ * The trace with its approval step showing the approval's current status. The
+ * step is written as pending when the answer proposes an action; the decision
+ * (approved, rejected or expired) lands later on the approvals row, which wins.
+ */
+export function withApprovalStatus<T extends { step: string; detail: Record<string, unknown> }>(
+  steps: T[],
+  status: "pending" | "approved" | "rejected" | "expired" | null,
+): T[] {
+  if (!status) {
+    return steps;
+  }
+  return steps.map((item) => (item.step === "approval" ? { ...item, detail: { ...item.detail, state: status } } : item));
 }
