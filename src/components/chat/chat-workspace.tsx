@@ -13,12 +13,13 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { Button, IconButton } from "@/ui/button";
-import type { ChatProgressView, SuggestionView } from "@/lib/contracts/chat-view";
+import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 import { EmptyState, StatusLine, SuggestionList, UserBubble } from "./answer";
 import { ChatComposer } from "./chat-composer";
+import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
 type ChatWorkspaceProps = {
@@ -38,7 +39,10 @@ type ChatWorkspaceProps = {
   onSubmit: (value: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
-  progress: ChatProgressView | null;
+  /** The running turn's live steps, or null before the server takes the send. */
+  live: LiveTurn | null;
+  /** When the running turn's clock started. */
+  startedAt: number | null;
   stopError?: string | null;
   stopping?: boolean;
 };
@@ -57,7 +61,8 @@ export function ChatWorkspace({
   onSubmit,
   onStop,
   pendingQuestion,
-  progress,
+  live,
+  startedAt,
   stopError = null,
   stopping = false,
 }: ChatWorkspaceProps) {
@@ -154,7 +159,7 @@ export function ChatWorkspace({
                 {pendingQuestion ? (
                   <MessageScrollerItem className="flex flex-col gap-4">
                     <UserBubble>{pendingQuestion}</UserBubble>
-                    {progress ? <StatusLine progress={progress} /> : null}
+                    <StatusLine live={live} startedAt={startedAt} />
                     {stopError ? (
                       <p className="m-0 text-xs leading-4 text-destructive" role="alert">
                         {stopError}

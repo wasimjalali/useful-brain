@@ -317,3 +317,29 @@ export async function backfillDocumentCatalog(
   }
   return added;
 }
+
+/**
+ * Catalog titles of documents in one generation, by id. Callers pass ids the
+ * asker may already read (search hits); this adds no access of its own.
+ */
+export async function loadCatalogTitles(
+  corpus: SqlExecutor,
+  generationId: string,
+  documentIds: readonly string[],
+): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  for (let start = 0; start < documentIds.length; start += 90) {
+    const batch = documentIds.slice(start, start + 90);
+    const rows = await corpus
+      .prepare(
+        `SELECT document_id, title FROM document_catalog
+         WHERE generation_id = ? AND document_id IN (${batch.map(() => "?").join(",")})`,
+      )
+      .bind(generationId, ...batch)
+      .all<{ document_id: string; title: string }>();
+    for (const row of rows.results) {
+      titles.set(row.document_id, row.title);
+    }
+  }
+  return titles;
+}

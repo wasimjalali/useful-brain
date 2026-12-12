@@ -21,11 +21,6 @@ export type SuggestionView = {
   department: string;
 };
 
-export type ChatProgressView =
-  | { kind: "searching"; readableDocuments: number }
-  | { kind: "reading"; passages: number }
-  | { kind: "writing"; passages?: number };
-
 export type FeedbackValue = "up" | "down";
 
 /** Character range inside a passage that the answer relied on. */

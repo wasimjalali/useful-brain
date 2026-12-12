@@ -247,9 +247,9 @@ describe("answer", () => {
     renderChat();
     askQuestion("How much parental leave do I get?");
     await screen.findByText(/You get sixteen weeks/);
-
+    // A fresh answer shows word by word; its chips come with their words.
+    expect(await screen.findByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Citation 1" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Citation 3" })).toBeNull();
     expect(screen.getByRole("button", { name: "Source 1: Parental Leave Policy, Paid Leave Duration" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Source 3/ })).toBeNull();
@@ -326,7 +326,7 @@ describe("answer", () => {
 });
 
 describe("working state", () => {
-  it("starts at the asker's readable count and follows the reported progress", async () => {
+  it("says nothing until the run reports a step, then follows it (here through the poll fallback)", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ stage: "reading", passages: 8 }), {
         status: 200,
@@ -338,7 +338,8 @@ describe("working state", () => {
     askQuestion("How much parental leave do I get?");
     // The progress line in the thread (the composer has a status region of its own).
     const progress = () => within(screen.getByRole("log")).getByRole("status");
-    expect(progress()).toHaveTextContent("Searching 34 documents");
+    // No step is made up before the server reports one.
+    expect(progress()).toHaveTextContent("");
     await act(async () => {});
     await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });

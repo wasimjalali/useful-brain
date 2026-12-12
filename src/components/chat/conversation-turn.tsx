@@ -8,6 +8,7 @@ import {
   NoEvidence,
   RestrictedNote,
   SourcesRow,
+  StepsLine,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
 import { paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
@@ -25,6 +26,8 @@ export type AssistantTurnProps = {
   actionError: string | null;
   /** False for turns Brain never stored (view as): no feedback or request. */
   stored: boolean;
+  /** The answer just arrived while the person watched: show it word by word. */
+  reveal?: boolean;
   onRetry: () => void;
   onCopy: () => void;
   onFeedback: (value: FeedbackValue | null) => void;
@@ -56,6 +59,7 @@ function AssistantBody({
   approvalBusy,
   actionError,
   stored,
+  reveal = false,
   onRetry,
   onCopy,
   onFeedback,
@@ -101,7 +105,7 @@ function AssistantBody({
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
-      <AnswerText paragraphs={paragraphDisplayViews(answer)} />
+      <AnswerText paragraphs={paragraphDisplayViews(answer)} reveal={reveal} />
       {card ? (
         <ApprovalCard
           approval={card}
@@ -120,6 +124,7 @@ function AssistantBody({
         onRetry={onRetry}
         passages={turn.passagesRetrieved ?? undefined}
       />
+      {turn.steps ? <StepsLine steps={turn.steps} /> : null}
       {actionError ? <ActionError message={actionError} /> : null}
     </>
   );

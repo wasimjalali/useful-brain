@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { CitationLinkProvider } from "@/components/chat/evidence";
+import { EMPTY_LIVE_TURN } from "@/components/chat/live-turn";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";
 import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
 import {
@@ -531,13 +532,25 @@ export function DesignCheckGallery() {
 
       <Group title="Status line">
         <Sample name="searching">
-          <StatusLine progress={{ kind: "searching", readableDocuments: 148 }} />
+          <StatusLine live={{ ...EMPTY_LIVE_TURN, seq: 2, step: "searching", documents: 148 }} startedAt={null} />
+        </Sample>
+        <Sample name="sources">
+          <StatusLine
+            live={{
+              ...EMPTY_LIVE_TURN,
+              seq: 3,
+              step: "sources",
+              documents: 148,
+              sources: { count: 6, titles: ["Leave Policy", "Payroll Calendar", "Benefits Guide", "Travel Policy"] },
+            }}
+            startedAt={null}
+          />
         </Sample>
         <Sample name="reading">
-          <StatusLine progress={{ kind: "reading", passages: 8 }} />
+          <StatusLine live={{ ...EMPTY_LIVE_TURN, seq: 4, step: "reading", passages: 8 }} startedAt={null} />
         </Sample>
         <Sample name="writing">
-          <StatusLine progress={{ kind: "writing" }} />
+          <StatusLine live={{ ...EMPTY_LIVE_TURN, seq: 5, step: "writing" }} startedAt={null} />
         </Sample>
       </Group>
 

@@ -7,5 +7,6 @@ export { NoEvidence } from "./no-evidence";
 export { RestrictedNote } from "./restricted-note";
 export { SourcesRow } from "./sources-row";
 export { StatusLine } from "./status-line";
+export { StepsLine } from "./steps-line";
 export { UserBubble } from "./user-bubble";
 export { ViewAsBanner } from "./view-as-banner";

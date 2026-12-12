@@ -14,6 +14,18 @@ Shell: open the workspace
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
             src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, e2e/visual.spec.ts
 
+Shell: fast first paint and chat switching
+  Path:     open any workspace page cold, or switch chats in the rail
+  Selector: the busy skeletons ([aria-busy="true"]) that the real page replaces
+  Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Any other page shows a quiet skeleton, never a blank screen. A saved chat shows a thread skeleton (question, answer lines, composer dock) at once, and its conversation loads without waiting on the starter questions, which join when Brain answers.
+  Covered:  src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts
+
+Shell: chats still answering
+  Path:     rail, while a chat's answer runs (here or after leaving it)
+  Selector: the chat's link, named "<title>, answering"
+  Expected: a quiet pulsing dot on each chat whose answer is running in this tab, from the run's first step (a new chat joins the rail then) until that same turn ends, even after the person leaves the chat. Only the turn that set the dot clears it.
+  Covered:  src/components/shell/rail.test.tsx, src/components/chat/use-chat-turn.test.tsx
+
 Shell: shortcuts and layers
   Path:     anywhere in the workspace
   Selector: dialog "Search", dialog "Evidence"

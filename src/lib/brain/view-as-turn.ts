@@ -19,6 +19,7 @@ export type ViewAsTurnInput = Pick<
   | "ai"
   | "chatBackend"
   | "lockFor"
+  | "eventsFor"
   | "question"
   | "requestId"
   | "scopeDocumentId"
@@ -63,6 +64,7 @@ export async function runViewAsTurn(
       ai: input.ai,
       chatBackend: input.chatBackend,
       lockFor: input.lockFor,
+      eventsFor: input.eventsFor,
       runtime: input.runtime,
       scopeDocumentId: input.scopeDocumentId,
       principal: input.admin,
