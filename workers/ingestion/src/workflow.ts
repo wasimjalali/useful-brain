@@ -17,6 +17,7 @@ import {
   reconcileDraft,
   sanitizedErrorName,
   type ReconcileOutcome,
+  MutationPendingError,
   reserveCheckRun,
   RETRIEVAL_BATCH,
   runRetrievalBatch,
@@ -31,6 +32,7 @@ import {
   EMBED_RANGE,
   finalizeDocument,
   removeDocumentFromDraft,
+  repairDraftVectorReaders,
   setDocumentReadersInDraft,
   UPLOADS_SOURCE_ID,
   writeDocumentChunks,
@@ -86,6 +88,38 @@ export const RECONCILE_WAITS_S = [15, 30, 60, 120, 240, 240, 240, 240] as const;
 export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
 
 type ReconcileRunner = (missingIsPending: boolean) => Promise<ReconcileOutcome>;
+
+/**
+ * Applies an admin's change, waiting with the reconcile backoff while the index
+ * hasn't shown the vectors it needs (MutationPendingError). Each attempt and
+ * wait is its own durable step; the change itself is idempotent. Any other
+ * error, or the wait running out (INDEX_UNAVAILABLE), is thrown to the caller.
+ */
+export async function applyChangeWithWait(
+  step: Pick<WorkflowStep, "do" | "sleep">,
+  apply: () => Promise<void>,
+): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    const result = await step.do(`apply-change-${attempt}`, STEP_CONFIG, async () => {
+      try {
+        await apply();
+        return { applied: true };
+      } catch (error) {
+        if (error instanceof MutationPendingError) {
+          return { applied: false };
+        }
+        throw error;
+      }
+    });
+    if (result.applied) {
+      return;
+    }
+    if (attempt >= RECONCILE_WAITS_S.length) {
+      throw new UploadFailure("INDEX_UNAVAILABLE");
+    }
+    await step.sleep(`apply-change-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+  }
+}
 type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
 
 /**
@@ -348,7 +382,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async runChangeJob(step: WorkflowStep, job: ChangeJob, owner: string): Promise<void> {
     try {
       await this.waitForBase(step, job.generationId);
-      await step.do("apply-change", STEP_CONFIG, async () => {
+      await applyChangeWithWait(step, async () => {
         await this.assertOpen(job.generationId);
         const input = { generationId: job.generationId, documentId: job.documentId };
         if (job.readers) {
@@ -357,7 +391,6 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           await removeDocumentFromDraft(this.context(), input);
         }
         await finishDraftAction(this.db(), job.actionId, null);
-        return { applied: true };
       });
     } catch (error) {
       const code = this.failureCode(error);
@@ -374,15 +407,31 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /**
-   * Runs the draft's checks again without building anything: no file is read,
-   * no text embedded, no vector written. Brain already set the check row back
-   * to running within today's budget, so this goes straight to the checks.
+   * Runs the draft's checks again without building anything: no file is read
+   * and no text embedded. The one write: a document an admin gave new readers
+   * whose vectors don't carry them yet (the index hadn't shown them when the
+   * change ran) gets them re-upserted, so reconciliation can pass. Brain
+   * already set the check row back to running within today's budget.
    */
   private async runRecheckJob(step: WorkflowStep, job: RecheckJob): Promise<void> {
     const open = await step.do("recheck-open", STEP_CONFIG, async () => ({
       open: await draftAcceptsWrites(this.db(), job.generationId),
     }));
     if (open.open) {
+      await step.do("recheck-repair-readers", STEP_CONFIG, async () => {
+        let upserted = 0;
+        for (const { documentId } of await changedReaders(this.db(), job.generationId)) {
+          try {
+            upserted += (await repairDraftVectorReaders(this.context(), { generationId: job.generationId, documentId }))
+              .upserted;
+          } catch (error) {
+            // Nothing visible to take values from yet: the checks still run, and
+            // reconciliation waits or records the gap. The check row never stays running.
+            if (!(error instanceof MutationPendingError)) throw error;
+          }
+        }
+        return { upserted };
+      });
       await this.runChecks(step, job.generationId);
     }
     await step.do("recheck-finish", STEP_CONFIG, async () => {

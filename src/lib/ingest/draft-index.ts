@@ -11,6 +11,7 @@ import {
 } from "../store/document-catalog";
 import { UPSERT_CHUNK_SQL } from "../store/generations";
 import { chunkDocument } from "./chunker";
+import { MutationPendingError } from "./draft-checks";
 import { UploadFailure } from "./error-codes";
 import { contentDigest, generationNamespace, sha256Hex, vectorIdForChunk } from "./digests";
 
@@ -271,7 +272,7 @@ async function embeddingsReusableFrom(db: SqlExecutor, generationId: string): Pr
 async function reusableVectors(
   ctx: IndexContext,
   reuseFromGenerationId: string | null,
-  rows: StoredChunk[],
+  rows: Array<Pick<StoredChunk, "content_digest">>,
 ): Promise<Map<string, number[]>> {
   const reusable = new Map<string, number[]>();
   if (!ctx.vectors || !reuseFromGenerationId || rows.length === 0) {
@@ -502,10 +503,9 @@ export async function removeDocumentFromDraft(
  * Gives one document new readers in the draft, as the pipeline would have
  * written them: every chunk's scope, role and department lists and
  * `acl_group`, the catalog row, and the `acl_group` metadata of each of its
- * vectors (same values, re-upserted, recorded as index mutations so
- * reconciliation waits for them). No text is embedded again. Idempotent. A
- * vector the index no longer has is left for reconciliation to report. Throws
- * when the draft doesn't hold the document.
+ * vectors (see repairDraftVectorReaders). No text is embedded again.
+ * Idempotent. Throws when the draft doesn't hold the document, and
+ * MutationPendingError while no vector values are visible to re-upsert.
  */
 export async function setDocumentReadersInDraft(
   ctx: IndexContext,
@@ -543,30 +543,83 @@ export async function setDocumentReadersInDraft(
       )
       .bind(acl.accessScope, roles, departments, now, generationId, documentId),
   ]);
+  await repairDraftVectorReaders(ctx, { generationId, documentId, now });
+  const chunks = await db
+    .prepare(`SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ? AND document_id = ?`)
+    .bind(generationId, documentId)
+    .first<{ n: number }>();
+  return { chunks: chunks?.n ?? 0 };
+}
+
+/**
+ * Re-upserts every vector of one draft document whose index copy doesn't carry
+ * the `acl_group` its chunk row has in D1 (or isn't visible yet), so the index
+ * matches D1 for reconciliation. The values come from the visible draft vector
+ * or, while the base copy's own upserts are still being applied, from the base
+ * generation's vector with the same content: the same text in the same
+ * embedding space, so nothing is embedded. Vectorize applies mutations in
+ * order, so this write lands after the copy's. Writes nothing when every
+ * vector already matches. Throws MutationPendingError when a stale vector has
+ * no values visible anywhere yet; the caller waits and calls again.
+ */
+export async function repairDraftVectorReaders(
+  ctx: IndexContext,
+  input: { generationId: string; documentId: string; now?: number },
+): Promise<{ upserted: number }> {
+  if (!ctx.vectors) {
+    return { upserted: 0 };
+  }
+  const now = input.now ?? Date.now();
+  const { db } = ctx;
+  const { generationId, documentId } = input;
   const rows = (
     await db
-      .prepare(`SELECT vector_id FROM chunks WHERE generation_id = ? AND document_id = ? ORDER BY chunk_index`)
+      .prepare(
+        `SELECT vector_id, content_digest, acl_group FROM chunks
+         WHERE generation_id = ? AND document_id = ? ORDER BY chunk_index`,
+      )
       .bind(generationId, documentId)
-      .all<{ vector_id: string }>()
+      .all<{ vector_id: string; content_digest: string; acl_group: string }>()
   ).results;
-  if (ctx.vectors) {
-    const namespace = await generationNamespace(generationId);
-    for (const ids of chunksOf(rows.map((row) => row.vector_id), VECTOR_GET_LIMIT)) {
-      const records: VectorRecord[] = [];
-      for (const vector of await ctx.vectors.getByIds(ids)) {
-        if (vector.values && vector.values.length === EMBEDDING_DIMENSIONS) {
-          records.push({ id: vector.id, values: Array.from(vector.values), namespace, metadata: { acl_group: aclGroup } });
-        }
-      }
-      if (records.length === 0) {
-        continue;
-      }
-      if (!(await recordMutation(db, generationId, await ctx.vectors.upsert(records), now))) {
-        throw new Error("Vectorize returned no mutation identifier for an upsert");
+  const namespace = await generationNamespace(generationId);
+  const aclByVector = new Map(rows.map((row) => [row.vector_id, row.acl_group]));
+  const visible = new Map<string, { values: number[]; current: boolean }>();
+  for (const ids of chunksOf(rows.map((row) => row.vector_id), VECTOR_GET_LIMIT)) {
+    for (const vector of await ctx.vectors.getByIds(ids)) {
+      if (vector.values && vector.values.length === EMBEDDING_DIMENSIONS) {
+        visible.set(vector.id, {
+          values: Array.from(vector.values),
+          current: vector.namespace === namespace && vector.metadata?.acl_group === aclByVector.get(vector.id),
+        });
       }
     }
   }
-  return { chunks: rows.length };
+  const stale = rows.filter((row) => !visible.get(row.vector_id)?.current);
+  if (stale.length === 0) {
+    return { upserted: 0 };
+  }
+  const unseen = stale.filter((row) => !visible.has(row.vector_id));
+  const base = unseen.length
+    ? await db
+        .prepare(`SELECT base_generation_id FROM drafts WHERE generation_id = ?`)
+        .bind(generationId)
+        .first<{ base_generation_id: string | null }>()
+    : null;
+  const fromBase = await reusableVectors(ctx, base?.base_generation_id ?? null, unseen);
+  const records: VectorRecord[] = stale.map((row) => {
+    const values = visible.get(row.vector_id)?.values ?? fromBase.get(row.content_digest);
+    if (!values) {
+      throw new MutationPendingError();
+    }
+    return { id: row.vector_id, values, namespace, metadata: { acl_group: row.acl_group } };
+  });
+  for (let index = 0; index < records.length; index += VECTOR_UPSERT_LIMIT) {
+    const result = await ctx.vectors.upsert(records.slice(index, index + VECTOR_UPSERT_LIMIT));
+    if (!(await recordMutation(db, generationId, result, now))) {
+      throw new Error("Vectorize returned no mutation identifier for an upsert");
+    }
+  }
+  return { upserted: records.length };
 }
 
 /**

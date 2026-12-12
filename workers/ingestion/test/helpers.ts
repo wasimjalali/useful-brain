@@ -112,19 +112,29 @@ export function vectorFor(text: string): number[] {
   return Array.from({ length: FAKE_DIMENSIONS }, (_, index) => ((seed + index) % 17) / 17);
 }
 
-/** In-memory Vectorize stand-in. `lag` holds describe() behind the newest mutation. */
+/**
+ * In-memory Vectorize stand-in. `lag` holds describe() behind the newest
+ * mutation. `hold()` goes further, as the real index does while it applies
+ * mutations asynchronously: later writes stay invisible to getByIds until
+ * `catchUp()` applies them in order.
+ */
 export function fakeVectors(options: { lag?: boolean } = {}) {
   const store = new Map<string, VectorRecord>();
   const deleted: string[] = [];
+  const held: Array<() => void> = [];
+  let holding = false;
   let counter = 0;
   let processed = "";
   let lag = options.lag ?? false;
+  const apply = (mutation: () => void) => (holding ? held.push(mutation) : mutation());
   const port: VectorPort = {
     async upsert(vectors) {
       counter += 1;
-      for (const vector of vectors) {
-        store.set(vector.id, vector);
-      }
+      apply(() => {
+        for (const vector of vectors) {
+          store.set(vector.id, vector);
+        }
+      });
       const mutationId = `m-${counter}`;
       if (!lag) {
         processed = mutationId;
@@ -139,10 +149,12 @@ export function fakeVectors(options: { lag?: boolean } = {}) {
     },
     async deleteByIds(ids) {
       counter += 1;
-      for (const id of ids) {
-        store.delete(id);
-        deleted.push(id);
-      }
+      apply(() => {
+        for (const id of ids) {
+          store.delete(id);
+          deleted.push(id);
+        }
+      });
       const mutationId = `m-${counter}`;
       if (!lag) {
         processed = mutationId;
@@ -157,8 +169,15 @@ export function fakeVectors(options: { lag?: boolean } = {}) {
     port,
     store,
     deleted,
+    hold: () => {
+      holding = true;
+    },
     catchUp: () => {
       lag = false;
+      holding = false;
+      for (const mutation of held.splice(0)) {
+        mutation();
+      }
       processed = `m-${counter}`;
     },
     /** Simulates a vector the index lost. */

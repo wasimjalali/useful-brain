@@ -175,10 +175,12 @@ export async function requestRecheck(
 ): Promise<RecheckOutcome> {
   const now = input.now ?? Date.now();
   const { generationId } = input;
-  const pending = await db
-    .prepare(`SELECT id FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
-    .bind(generationId)
-    .first<{ id: string }>();
+  const pendingRecheck = () =>
+    db
+      .prepare(`SELECT id FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
+      .bind(generationId)
+      .first<{ id: string }>();
+  const pending = await pendingRecheck();
   if (pending) {
     return { status: "already_requested", actionId: pending.id };
   }
@@ -226,6 +228,12 @@ export async function requestRecheck(
   ]);
   if (audited(results)) {
     return { status: "requested", actionId };
+  }
+  // A click that raced another: the other one's batch set the checks running
+  // first, so this guard failed. Answer with that re-run, not a refusal.
+  const raced = await pendingRecheck();
+  if (raced) {
+    return { status: "already_requested", actionId: raced.id };
   }
   const eligible = await db.prepare(`SELECT 1 AS ok WHERE ${recheckable}`).bind(generationId).first<{ ok: number }>();
   return { status: "refused", reason: eligible ? "budget" : "not_recheckable" };

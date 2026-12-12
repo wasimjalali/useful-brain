@@ -14,6 +14,8 @@ import type {
   UploadStatus,
 } from "../../../src/lib/contracts/sources";
 import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
+import { requestRecheck } from "../../../src/lib/store/draft-actions";
+import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { generationNamespace } from "../../../src/lib/ingest/digests";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
@@ -1352,6 +1354,27 @@ describe("re-running a draft's checks", () => {
     expect((await recheck(id)).status).toBe(200);
     expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", id)).toBe(1);
     expect(await totalAudits()).toBe(audits);
+  });
+
+  it("two clicks that race both answer with the one re-run, with one action and one audit row", async () => {
+    const id = await laggedDraft();
+    const budget = { since: 0, limit: DRAFT_CHECKS_PER_DAY };
+    const first = { adminPrincipalId: "admin-a", requestId: "req-race-1" };
+    const second = { adminPrincipalId: "admin-a", requestId: "req-race-2" };
+    let other: Awaited<ReturnType<typeof requestRecheck>> | null = null;
+    // The first click has read "no re-run pending"; the second lands in full before its batch runs.
+    const racing = {
+      prepare: (sql: string) => env.CORPUS_DB.prepare(sql),
+      batch: async (statements: Parameters<D1Database["batch"]>[0]) => {
+        other = await requestRecheck(env.CORPUS_DB as unknown as SqlExecutor, { generationId: id, by: second, budget });
+        return env.CORPUS_DB.batch(statements);
+      },
+    } as unknown as SqlExecutor;
+    const mine = await requestRecheck(racing, { generationId: id, by: first, budget });
+    expect(other).toMatchObject({ status: "requested" });
+    expect(mine).toEqual({ status: "already_requested", actionId: (other as unknown as { actionId: string }).actionId });
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", id)).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(1);
   });
 
   it("refuses checks that failed for another reason, and when today's checks are used up", async () => {
