@@ -4,12 +4,12 @@ Do not use D1 Time Travel. Roll back by corpus generation pointer.
 
 ## Corpus
 
-1. Keep the previous ready/active generation retained.
-2. Call `rollbackGeneration` / `rollback` with that generation id.
-3. Confirm `corpus_state.active_generation_id` moved to the retained generation.
+1. In Sources, under Past generations, pick the generation and press Roll back (`POST /admin/generations/:id/rollback`). Only an archived generation that was live before qualifies, and only with no draft open.
+2. Brain checks a sample of that generation's vectors is still in Vectorize; if they're gone it refuses, and the fix is a re-index.
+3. Confirm `corpus_state.active_generation_id` moved to the retained generation, and the `generation.rollback` row in the corpus `admin_audit` table.
 4. A failed draft must leave the active pointer unchanged.
 
-Proof: `src/lib/store/generations.test.ts` and `workers/ingestion/test/generations.test.ts`.
+Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.test.ts` and `workers/brain/test/admin-sources.test.ts`.
 
 ## Application
 

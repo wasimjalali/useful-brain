@@ -102,6 +102,21 @@ describe("GithubConnector", () => {
     expect(onStatus).toHaveBeenCalledWith("not_connected");
   });
 
+  it("closes the confirm when Disconnect fails, so its error shows", async () => {
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: CONNECTED } });
+    actions.disconnectGithubAction.mockResolvedValue({
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Couldn't save the GitHub connector.", retryable: true },
+    });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Disconnect GitHub?" })).toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the GitHub connector.");
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+  });
+
   it("starts a sync, replays the same key after a failed answer and waits while one is queued", async () => {
     actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: CONNECTED } });
     actions.syncGithubAction

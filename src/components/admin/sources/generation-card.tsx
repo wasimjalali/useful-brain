@@ -30,11 +30,13 @@ function DraftRow({
   busy,
   onPromote,
   onDiscard,
+  onRerunChecks,
 }: {
   draft: DraftGenerationView;
   busy: boolean;
   onPromote: () => void;
   onDiscard: () => void;
+  onRerunChecks: () => void;
 }) {
   const id = (
     <Tip text={draft.id}>
@@ -97,6 +99,11 @@ function DraftRow({
     detail = draft.summary;
     tail = (
       <>
+        {draft.state === "checks_failed" && draft.canRerun ? (
+          <Button disabled={busy} onClick={onRerunChecks} size={32} variant="secondary">
+            Re-run checks
+          </Button>
+        ) : null}
         {discard}
         {promote}
       </>
@@ -122,13 +129,15 @@ export function GenerationCard({
   busy = false,
   onPromote,
   onDiscard,
+  onRerunChecks,
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
-  /** True while a promote or discard request is in flight. */
+  /** True while a request on Sources is in flight. */
   busy?: boolean;
   onPromote: () => void;
   onDiscard: () => void;
+  onRerunChecks: () => void;
 }) {
   return (
     <section
@@ -152,7 +161,13 @@ export function GenerationCard({
         <Fact label="Retrieval">{active.retrieval}</Fact>
       </div>
       {draft ? (
-        <DraftRow busy={busy} draft={draft} onDiscard={onDiscard} onPromote={onPromote} />
+        <DraftRow
+          busy={busy}
+          draft={draft}
+          onDiscard={onDiscard}
+          onPromote={onPromote}
+          onRerunChecks={onRerunChecks}
+        />
       ) : null}
     </section>
   );

@@ -548,7 +548,7 @@ export function aggregateRecall(batches: RetrievalBatchResult[]): {
   };
 }
 
-function startOfUtcDay(now: number): number {
+export function startOfUtcDay(now: number): number {
   const date = new Date(now);
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }

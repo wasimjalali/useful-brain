@@ -75,6 +75,8 @@ export type SourcesDraft = {
   documents: number;
   failedFiles: number;
   checks?: { reconciled: boolean; aclLeaks: number; liveRecall: number | null; errorCode: string | null };
+  /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
+  canRerunChecks: boolean;
 };
 
 export type SourcesDocument = {
@@ -89,13 +91,59 @@ export type SourcesDocument = {
   errorMessage?: string;
   /** The repository a synced document came from. Absent for uploads. */
   source?: string;
+  /** An active document an admin can remove or give new readers through the draft: not private, not synced. */
+  changeable?: boolean;
+  /** What the open draft does to this active document. */
+  pendingChange?: "remove" | "readers";
+};
+
+/** A generation that was live before and is kept, so readers can be pointed back at it. */
+export type PastGeneration = {
+  id: string;
+  /** When it last went live. Null when that predates the record. */
+  promotedAt: number | null;
+  /** When another generation replaced it. */
+  replacedAt: number;
+  documents: number;
+  chunks: number;
+  /** Who made it live, when recorded. */
+  promotedBy: string | null;
+};
+
+export type DraftHistoryEntry = {
+  id: string;
+  kind: "upload" | "reindex";
+  createdAt: number;
+  closedAt: number;
+  outcome: "promoted" | "discarded" | "failed";
+  /** Why the draft failed, when it did (an upload error code or DISCARDED). */
+  errorCode: string | null;
+  /** The code its checks failed with, kept after a discard. */
+  checksErrorCode: string | null;
+};
+
+export type SyncHistoryEntry = {
+  id: string;
+  /** owner/repo */
+  repository: string;
+  status: "queued" | "running" | "succeeded" | "no_changes" | "failed";
+  errorCode: string | null;
+  createdAt: number;
+  finishedAt: number | null;
 };
 
 export type SourcesResponse = {
   active: SourcesActive | null;
   draft: SourcesDraft | null;
   documents: SourcesDocument[];
+  /** Newest first. */
+  pastGenerations: PastGeneration[];
+  /** Closed drafts and connector syncs, newest first. */
+  history: { drafts: DraftHistoryEntry[]; syncs: SyncHistoryEntry[] };
 };
 
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };
+export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string };
+export type RollbackResponse = { ok: true; generationId: string };
+export type DocumentReadersRequest = { readers: UploadReaders };

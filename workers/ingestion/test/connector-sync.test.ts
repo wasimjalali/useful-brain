@@ -995,11 +995,11 @@ describe("ACL over synced documents", () => {
     const generationId = (await syncRow(id))!.generation_id!;
     expect(await count("SELECT COUNT(*) AS n FROM upload_files")).toBe(0);
     const changes = await draftChanges(db(), { generationId, baseGenerationId: active });
-    expect(changes).toEqual({ added: 0, removed: 1 });
+    expect(changes).toEqual({ added: 0, removed: 1, readersChanged: 0 });
     const passing = { reconciled: true, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true };
     expect(decideChecks({ ...passing, documentsAdded: changes.added, documentsRemoved: changes.removed })).toEqual({ status: "passed", errorCode: null });
 
-    // An upload draft that changed nothing still fails NOTHING_ADDED: only a sync's removals count.
+    // An upload draft that changed nothing still fails NOTHING_ADDED: a removal counts only when a sync or an admin made it.
     await claimDiscard(db(), generationId);
     const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
     await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active });
@@ -1007,7 +1007,7 @@ describe("ACL over synced documents", () => {
       .bind(draft.generationId, await syncDocumentId(SOURCE, "docs/retired.md"))
       .run();
     const none = await draftChanges(db(), { generationId: draft.generationId, baseGenerationId: active });
-    expect(none).toEqual({ added: 0, removed: 0 });
+    expect(none).toEqual({ added: 0, removed: 0, readersChanged: 0 });
     expect(decideChecks({ ...passing, documentsAdded: none.added, documentsRemoved: none.removed }).errorCode).toBe("NOTHING_ADDED");
   });
 });

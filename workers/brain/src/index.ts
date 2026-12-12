@@ -13,6 +13,7 @@ import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { turnFailureCode, type TurnProgress } from "../../../src/lib/cf/turn-progress";
+import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
 import { toPublicWorkerError, WorkerForbiddenError, WorkerValidationError, workerErrorResponse } from "../../../src/lib/cf/worker-errors";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
@@ -54,7 +55,7 @@ import {
 import { cleanupDemoVisitors } from "../../../src/lib/demo/demo-cleanup";
 import { createDemoRuntime, DEMO_MODEL_ID } from "../../../src/lib/demo/demo-runtime";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
-import { runManualEvaluations } from "../../../src/lib/brain/eval-run";
+import { advanceEvalRun, parseEvalRunMessage, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
 import {
   ensureLoopbackPrincipal,
   LOOPBACK_DEPARTMENTS,
@@ -76,20 +77,27 @@ import {
   seedNorthwindCorpus,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
-import { listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
+import { interruptStaleEvalRuns, listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
-import { SELECTED_MODELS } from "../../../src/lib/models/selection";
+import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
+import {
+  ChatBackendConfigError,
+  resolveChatBackend,
+  type ChatBackendEnv,
+} from "../../../src/lib/models/chat-backend";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
+import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
@@ -104,7 +112,7 @@ import {
 
 export { ConversationRunLock, ApprovalWorkflow };
 
-export type BrainEnv = {
+export type BrainEnv = ChatBackendEnv & {
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -144,7 +152,8 @@ export type BrainEnv = {
       sendEvent(event: { type: string; payload: unknown }): Promise<void>;
     }>;
   };
-  APPROVAL_RESUME_QUEUE?: Queue<{ runId: string; idempotencyKey: string }>;
+  /** Approval resumes, and eval run steps (POST /admin/evals/runs). */
+  APPROVAL_RESUME_QUEUE?: Queue<{ runId: string; idempotencyKey: string } | EvalRunMessage>;
   CORPUS_DB?: OperationsDatabase;
   VECTORIZE?: VectorizeIndex;
   AI?: WorkersAiRunner;
@@ -228,9 +237,12 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     corpus: env.CORPUS_DB as CorpusSql | undefined,
     vectorize: env.VECTORIZE,
     ai: env.AI,
+    chatBackend: resolveChatBackend(env),
     // The demo has no model binding: the scripted runtime answers instead.
     runtime: isDemoMode(env) ? createDemoRuntime() : undefined,
     lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
+    // One live channel per turn, named by the asker: no one else can open it.
+    eventsFor: (turnRequestId: string) => env.CONVERSATION.getByName(turnChannelName(principal.id, turnRequestId)),
     principal,
   };
 }
@@ -265,6 +277,8 @@ const brainWorker = {
     try {
       const { identityMode } = assertWorkerStartup(env);
       assertDemoConfiguration(env);
+      // A chat backend that can't run fails every request, health included.
+      const chatBackend = resolveChatBackend(env);
       const demo = isDemoMode(env);
       const path = new URL(request.url).pathname;
       const publicHealth = request.method === "GET" && path === "/health";
@@ -277,6 +291,11 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return new Response("ok", { headers: withRequestId(new Headers(), requestId) });
+      }
+
+      const workspaceResponse = await handleWorkspaceRoute({ request, path, env, requestId, started });
+      if (workspaceResponse) {
+        return workspaceResponse;
       }
 
       if (path === "/auth/demo" && request.method === "POST") {
@@ -499,7 +518,7 @@ const brainWorker = {
             models: demo
               ? { answer: DEMO_MODEL_ID, embedding: "none", reranker: "none" }
               : {
-                  answer: SELECTED_MODELS.chat.id,
+                  answer: chatModelFor(chatBackend.backend).id,
                   embedding: SELECTED_MODELS.embedding.id,
                   reranker: SELECTED_MODELS.rerank.id,
                 },
@@ -891,6 +910,11 @@ const brainWorker = {
         return json(answer, requestId);
       }
 
+      const turnEventsResponse = await handleTurnEventsRoute({ request, path, env, principal, requestId, started });
+      if (turnEventsResponse) {
+        return turnEventsResponse;
+      }
+
       const turnProgressMatch = path.match(/^\/turns\/([^/]+)\/progress$/);
       if (turnProgressMatch && request.method === "GET") {
         operation = "turn-progress";
@@ -1221,29 +1245,6 @@ const brainWorker = {
         return json(runs, requestId);
       }
 
-      if (path === "/evaluations/run" && request.method === "POST") {
-        operation = "evaluations-run";
-        requireAdmin(principal);
-        const result = await runManualEvaluations({
-          operations: env.OPERATIONS_DB as OperationsDatabase,
-          principal,
-          turn: {
-            corpus: env.CORPUS_DB as CorpusSql | undefined,
-            vectorize: env.VECTORIZE,
-            ai: env.AI,
-            lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
-          },
-        });
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json(result, requestId);
-      }
-
       const peopleResponse = await handleAdminPeopleRoute({
         request,
         path,
@@ -1259,6 +1260,11 @@ const brainWorker = {
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });
       if (connectorsResponse) {
         return connectorsResponse;
+      }
+
+      const workspaceAdminResponse = await handleAdminWorkspaceRoute({ request, path, env, principal, requestId, started });
+      if (workspaceAdminResponse) {
+        return workspaceAdminResponse;
       }
 
       const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
@@ -1286,6 +1292,10 @@ const brainWorker = {
           ? new WorkerForbiddenError()
           : error;
       const publicError = toPublicWorkerError(mapped, requestId);
+      if (error instanceof ChatBackendConfigError) {
+        // Names the missing or invalid settings, never their values.
+        console.error(JSON.stringify({ event: "chat_backend_misconfigured", requestId, detail: error.message }));
+      }
       writeOperationalLog({
         requestId,
         operation,
@@ -1303,6 +1313,27 @@ const brainWorker = {
     assertWorkerStartup(env);
     for (const message of batch.messages) {
       try {
+        const evalStep = parseEvalRunMessage(message.body);
+        if (evalStep) {
+          if (!env.APPROVAL_RESUME_QUEUE) {
+            throw new Error("eval runs need the Brain queue binding");
+          }
+          await advanceEvalRun({
+            operations: env.OPERATIONS_DB as OperationsDatabase,
+            runId: evalStep.runId,
+            queue: env.APPROVAL_RESUME_QUEUE,
+            turn: {
+              corpus: env.CORPUS_DB as CorpusSql | undefined,
+              vectorize: env.VECTORIZE,
+              ai: env.AI,
+              // Eval steps answer on the same backend as live turns.
+              chatBackend: resolveChatBackend(env),
+              lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
+            },
+          });
+          message.ack();
+          continue;
+        }
         const payload = parseApprovalResumeMessage(message.body);
         await resumeApprovedAgentRun(
           env.OPERATIONS_DB as OperationsDatabase,
@@ -1323,6 +1354,11 @@ const brainWorker = {
         .run();
     } catch {
       console.error("service_health_prune_failed");
+    }
+    try {
+      await interruptStaleEvalRuns(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+    } catch {
+      console.error("eval_run_stale_check_failed");
     }
     if (isDemoMode(env)) {
       try {

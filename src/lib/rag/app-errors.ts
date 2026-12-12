@@ -24,6 +24,12 @@ export type ActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: PublicAppError };
 
+/**
+ * Opening a chat that is gone or belongs to someone else. Brain refuses both the same way, and this says something
+ * true of each without telling which.
+ */
+export const CHAT_UNAVAILABLE_MESSAGE = "You can't open this chat. It was deleted or belongs to someone else.";
+
 export class AppError extends Error implements PublicAppError {
   readonly code: AppErrorCode;
   readonly retryable: boolean;

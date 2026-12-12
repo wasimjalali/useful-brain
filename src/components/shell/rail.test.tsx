@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
+
+import { clearAnswering, markAnswering, resetAnswering } from "../chat/answering-store";
 
 import { Rail, type RailProps } from "./rail";
 import { admin, member } from "./test-support";
@@ -126,6 +128,24 @@ describe("Rail", () => {
     renderRail();
     expect(screen.getByText("Questions you ask show up here.")).toBeInTheDocument();
     expect(screen.queryByText("Today")).toBeNull();
+  });
+
+  it("puts a dot on chats still answering, named for screen readers, and takes it off when the turn ends", () => {
+    renderRail({
+      conversations: [chat("a", "Parental leave", at(8)), chat("b", "Refund window", at(8, 8))],
+    });
+    const row = (title: string) => screen.getByRole("link", { name: new RegExp(`^${title}`) });
+    expect(document.querySelector("[data-answering]")).toBeNull();
+    act(() => markAnswering("b", "r-1"));
+    expect(row("Refund window")).toHaveAccessibleName("Refund window, answering");
+    expect(row("Refund window").querySelector("[data-answering]")).not.toBeNull();
+    expect(row("Parental leave").querySelector("[data-answering]")).toBeNull();
+    // Only the turn that set the dot clears it.
+    act(() => clearAnswering("b", "r-0"));
+    expect(row("Refund window").querySelector("[data-answering]")).not.toBeNull();
+    act(() => clearAnswering("b", "r-1"));
+    expect(document.querySelector("[data-answering]")).toBeNull();
+    resetAnswering();
   });
 
   it("marks only the active row with aria-current", () => {

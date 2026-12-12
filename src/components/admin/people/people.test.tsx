@@ -1,15 +1,32 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { GroupRowView, PersonRowView } from "@/lib/contracts/admin-manage-view";
+import type { GroupRowView, InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage-view";
 
 import { InviteDialog } from "./invite-dialog";
 import { PeopleView } from "./people-view";
 
+const base = { roles: ["standard"], departments: [], removed: false, self: false };
 const people: PersonRowView[] = [
-  { id: "p1", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support", readableCount: 31, lastActiveLabel: "Today, 09:31" },
-  { id: "p2", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 62, lastActiveLabel: "Now" },
+  { ...base, id: "p1", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support", readableCount: 31, lastActiveLabel: "Today, 09:31" },
+  { ...base, id: "p2", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 62, lastActiveLabel: "Now" },
 ];
+const invites: InvitedRowView[] = [
+  { id: "i1", email: "new.hire@northwind.example", role: "Manager", department: "Finance", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
+];
+
+function rowActions() {
+  return {
+    onViewAs: vi.fn(),
+    onRoleChange: vi.fn(),
+    onEditAccess: vi.fn(),
+    onRemove: vi.fn(),
+    onReenable: vi.fn(),
+    onRevokeInvite: vi.fn(),
+    onRenewInvite: vi.fn(),
+    pending: new Set<string>(),
+  };
+}
 const groups: GroupRowView[] = [
   { id: "g1", name: "Engineering", type: "Department", people: 31, addsDocuments: "+10 documents", rule: "department = engineering" },
 ];
@@ -21,11 +38,12 @@ function view(over: Partial<Parameters<typeof PeopleView>[0]> = {}) {
     groupCount: 9,
     query: "",
     people,
+    invites: [] as InvitedRowView[],
     groups,
     readableTotal: 62,
+    actions: rowActions(),
     onTabChange: vi.fn(),
     onQueryChange: vi.fn(),
-    onViewAs: vi.fn(),
     onInvite: vi.fn(),
     ...over,
   };
@@ -37,7 +55,7 @@ describe("PeopleView", () => {
   it("header, subtitle and Invite people", () => {
     const p = view();
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
-    expect(screen.getByText("Access follows department and role. Use View as to check what someone can read.")).toBeInTheDocument();
+    expect(screen.getByText("Access follows department and role; admin doesn't grant read access. Use View as to check what someone can read.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
     expect(p.onInvite).toHaveBeenCalledOnce();
   });
@@ -54,7 +72,57 @@ describe("PeopleView", () => {
     expect(screen.getByText("PS")).toBeInTheDocument();
     expect(screen.getByText("priya.shah@northwind.example")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View as Priya Shah" }));
-    expect(p.onViewAs).toHaveBeenCalledWith(people[0]);
+    expect(p.actions.onViewAs).toHaveBeenCalledWith(people[0]);
+  });
+
+  it("each row offers a role choice, Edit access and Remove", async () => {
+    const p = view();
+    fireEvent.click(screen.getByRole("combobox", { name: "Role for Priya Shah" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Member" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Admin" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+    expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[0], "Admin");
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    expect(p.actions.onEditAccess).toHaveBeenCalledWith(people[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    expect(p.actions.onRemove).toHaveBeenCalledWith(people[0]);
+  });
+
+  it("your own row has no role choice and no Remove", () => {
+    view({ people: [{ ...people[1]!, self: true }] });
+    expect(screen.getByText("You")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Role for Jordan Ellis" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Jordan Ellis" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit access for Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("a removed row is marked and offers only Re-enable", () => {
+    const p = view({ people: [{ ...people[0]!, removed: true }] });
+    expect(screen.getByText("Removed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View as Priya Shah" })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Re-enable Priya Shah" }));
+    expect(p.actions.onReenable).toHaveBeenCalledWith({ ...people[0], removed: true });
+  });
+
+  it("an Invited row shows its role, department and expiry with New link and Revoke", () => {
+    const p = view({ invites });
+    expect(screen.getByText("Invited")).toBeInTheDocument();
+    expect(screen.getByText("new.hire@northwind.example")).toBeInTheDocument();
+    expect(screen.getByText("Invited by Jordan Ellis")).toBeInTheDocument();
+    expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@northwind.example" }));
+    expect(p.actions.onRenewInvite).toHaveBeenCalledWith(invites[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@northwind.example" }));
+    expect(p.actions.onRevokeInvite).toHaveBeenCalledWith(invites[0]);
+  });
+
+  it("a row with a change in flight waits", () => {
+    const actions = { ...rowActions(), pending: new Set(["p1"]) };
+    view({ actions });
+    expect(screen.getByRole("combobox", { name: "Role for Priya Shah" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove Priya Shah" })).toBeDisabled();
   });
 
   it("shows the readable bar only when a denominator is given", () => {
@@ -90,7 +158,14 @@ describe("PeopleView", () => {
 function invite(state: Parameters<typeof InviteDialog>[0]["state"]) {
   const props = {
     state,
-    departments: ["Support", "Engineering"],
+    departments: [
+      { label: "Support", value: "support" },
+      { label: "Engineering", value: "engineering" },
+    ],
+    roles: [
+      { label: "Standard", value: "standard" },
+      { label: "Manager", value: "manager" },
+    ],
     onSubmit: vi.fn(),
     onClose: vi.fn(),
   };
@@ -109,17 +184,28 @@ describe("InviteDialog", () => {
     expect(p.onSubmit).not.toHaveBeenCalled();
   });
 
-  it("has no role choice, so an admin can't be invited", () => {
+  it("offers only the roles it's given, so an admin can't be invited", async () => {
     invite({ status: "form" });
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.queryByText("Admin")).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Role" }));
+    await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Standard", "Manager"]);
   });
 
-  it("submits trimmed email with department", () => {
+  it("submits trimmed email with role and department", async () => {
     const p = invite({ status: "form" });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "  new.hire@northwind.example " } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Role" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Standard" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Manager" })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
-    expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@northwind.example", department: "Support" });
+    expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@northwind.example", role: "manager", department: "support" });
+  });
+
+  it("a replaced link says the old one stopped working", () => {
+    invite({ status: "done", link: "https://x.example/invite/new", expiresLabel: "Expires 15 Oct 2026", replaced: true });
+    expect(screen.getByText("Expires 15 Oct 2026. The old link no longer works.")).toBeInTheDocument();
   });
 
   it("shows a server error and a field error", () => {

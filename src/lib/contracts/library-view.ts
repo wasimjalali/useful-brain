@@ -1,5 +1,5 @@
 /** View models for the Library page body and the search dialog. */
-import type { MatchRange } from "@/lib/contracts/library";
+import type { MatchRange, SearchSnippet } from "@/lib/contracts/library";
 
 export type LibraryRowView = {
   id: string;
@@ -17,6 +17,8 @@ export type SearchChatRowView = {
   titleMatches: MatchRange[];
   /** Already formatted relative date, e.g. "2d". */
   dateLabel: string;
+  /** The matching message, when the words were found in one. */
+  snippet: SearchSnippet | null;
 };
 
 export type SearchDocumentRowView = {
@@ -24,6 +26,7 @@ export type SearchDocumentRowView = {
   title: string;
   titleMatches: MatchRange[];
   department: string;
-  /** "Section · text…" or null. */
-  snippet: string | null;
+  /** The heading of the section the snippet comes from. */
+  section: string | null;
+  snippet: SearchSnippet | null;
 };

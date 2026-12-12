@@ -44,6 +44,20 @@ beforeAll(async () => {
   await seedTurn({ id: "ac-no", at: now - 13 * MIN, question: "ticket 2", approval: "rejected" });
   await seedTurn({ id: "ac-err", at: now - 14 * MIN, question: "boom", status: "failed", answerType: null });
   await seedTurn({ id: "ac-down", at: now - 15 * MIN, question: "down", answerType: "unavailable" });
+  await seedTurn({ id: "ac-exp", at: now - 16 * MIN, question: "ticket 3", approval: "expired" });
+  await seedTurn({ id: "ac-inv", at: now - 17 * MIN, question: "bad cite", answerType: "invalid_citation" });
+  await seedTurn({ id: "ac-must", at: now - 18 * MIN, question: "no search", answerType: "must_retrieve" });
+  await env.OPERATIONS_DB.batch([
+    env.OPERATIONS_DB
+      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ac-0', 'member-maya', 'up', ?)`)
+      .bind(now),
+    env.OPERATIONS_DB
+      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ac-1', 'member-priya', 'down', ?)`)
+      .bind(now),
+    env.OPERATIONS_DB
+      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ac-ne', 'member-maya', 'down', ?)`)
+      .bind(now),
+  ]);
 });
 
 describe("GET /admin/activity", () => {
@@ -55,8 +69,9 @@ describe("GET /admin/activity", () => {
     expect((await call("/admin/activity", cookies["member-maya"])).status).toBe(403);
   });
 
-  it("rejects an unknown outcome and a malformed cursor", async () => {
+  it("rejects an unknown outcome, feedback and a malformed cursor", async () => {
     expect((await call("/admin/activity?outcome=bogus", cookies["member-jordan"])).status).toBe(400);
+    expect((await call("/admin/activity?feedback=meh", cookies["member-jordan"])).status).toBe(400);
     expect((await call("/admin/activity?cursor=nope", cookies["member-jordan"])).status).toBe(400);
     expect((await call("/admin/activity?limit=0", cookies["member-jordan"])).status).toBe(400);
   });
@@ -71,6 +86,9 @@ describe("GET /admin/activity", () => {
     expect(byId.get("ac-err")!.outcome).toBe("error");
     expect(byId.get("ac-down")!.outcome).toBe("error");
     expect(byId.get("ac-1")!.outcome).toBe("answered");
+    expect(byId.get("ac-exp")!.outcome).toBe("expired");
+    expect(byId.get("ac-inv")!.outcome).toBe("invalid_citation");
+    expect(byId.get("ac-must")!.outcome).toBe("must_retrieve");
     expect(byId.get("ac-0")).toMatchObject({
       person: "Maya Chen",
       question: "question 0",
@@ -78,8 +96,31 @@ describe("GET /admin/activity", () => {
       latencyMs: 2000,
     });
     expect(byId.get("ac-1")!.person).toBe("Priya Shah");
-    expect(body.total).toBe(body.counts.answered + body.counts.no_evidence + body.counts.approved + body.counts.denied + body.counts.error);
-    expect(body.counts).toMatchObject({ approved: 1, denied: 1, no_evidence: 1, error: 2 });
+    expect(byId.get("ac-0")!.feedback).toBe("up");
+    expect(byId.get("ac-1")!.feedback).toBe("down");
+    expect(byId.get("ac-2")!.feedback).toBeNull();
+    expect(body.total).toBe(Object.values(body.counts).reduce((sum, n) => sum + n, 0));
+    expect(body.counts).toMatchObject({
+      approved: 1,
+      denied: 1,
+      expired: 1,
+      no_evidence: 1,
+      invalid_citation: 1,
+      must_retrieve: 1,
+      error: 2,
+    });
+    expect(body.feedbackCounts).toEqual({ up: 1, down: 2 });
+  });
+
+  it("filters by feedback, and each facet's counts follow the other facet's filter", async () => {
+    const down = await page("feedback=down");
+    expect(down.rows.map((row) => row.messageId).sort()).toEqual(["ac-1", "ac-ne"]);
+    expect(down.total).toBe(2);
+    expect(down.counts).toMatchObject({ answered: 1, no_evidence: 1, error: 0 });
+    const answered = await page("outcome=answered");
+    expect(answered.feedbackCounts).toEqual({ up: 1, down: 1 });
+    const both = await page("outcome=no_evidence&feedback=down");
+    expect(both.rows.map((row) => row.messageId)).toEqual(["ac-ne"]);
   });
 
   it("filters by outcome", async () => {
@@ -104,7 +145,7 @@ describe("GET /admin/activity", () => {
       }
     } while (cursor);
     expect(new Set(seen).size).toBe(seen.length);
-    expect(seen).toHaveLength(15);
+    expect(seen).toHaveLength(18);
     expect(seen).not.toContain("ac-late-1");
     const tieA = seen.indexOf("ac-tie-a");
     const tieB = seen.indexOf("ac-tie-b");
@@ -162,6 +203,27 @@ describe("recordTurnSteps and the trace", () => {
     const body = JSON.parse(text) as ActivityTraceResponse;
     expect(body.steps.map((step) => step.step)).toEqual(["retrieve", "generate"]);
     expect(body.steps[0]).toMatchObject({ seq: 1, durationMs: 120, detail: { candidates: 12, passages: 5 } });
+  });
+
+  it("shows the approval's current status on the trace's approval step", async () => {
+    const steps = [
+      { step: "generate" as const, detail: { citations: 1 } },
+      { step: "tool_call" as const, detail: { tool: "create_ticket" } },
+      { step: "approval" as const, detail: { state: "pending" } },
+      { step: "result" as const, detail: { answerType: "grounded" } },
+    ];
+    for (const id of ["ac-ok", "ac-no", "ac-exp", "ac-4"]) {
+      await recordTurnSteps(env.OPERATIONS_DB, id, steps);
+    }
+    const state = async (id: string) => {
+      const body = (await (await call(`/admin/activity/${id}`, cookies["member-jordan"])).json()) as ActivityTraceResponse;
+      return body.steps.find((item) => item.step === "approval")?.detail.state;
+    };
+    expect(await state("ac-ok")).toBe("approved");
+    expect(await state("ac-no")).toBe("rejected");
+    expect(await state("ac-exp")).toBe("expired");
+    // No approvals row: the recorded step stands.
+    expect(await state("ac-4")).toBe("pending");
   });
 
   it("returns an empty trace for a turn without steps and 404 for an unknown or user message", async () => {

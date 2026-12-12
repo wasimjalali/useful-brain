@@ -113,3 +113,25 @@ describe("GitHub connector actions", () => {
     });
   });
 });
+
+describe("workspace names action", () => {
+  it("sends only the two trimmed names to Brain's admin route", async () => {
+    brainFetch.mockResolvedValue(Response.json({ companyName: "Acme Corp", productName: "Acme Brain" }));
+    const { saveWorkspaceAction } = await import("./settings-actions");
+    const result = await saveWorkspaceAction({ companyName: " Acme Corp ", productName: "Acme Brain", extra: "dropped" } as never);
+    expect(result).toEqual({ ok: true, data: { companyName: "Acme Corp", productName: "Acme Brain" } });
+    const [request] = brainFetch.mock.calls[0];
+    expect([request.method, new URL(request.url).pathname]).toEqual(["PUT", "/admin/workspace"]);
+    expect(await request.json()).toEqual({ companyName: "Acme Corp", productName: "Acme Brain" });
+  });
+
+  it("refuses an invalid name without calling Brain", async () => {
+    const { saveWorkspaceAction } = await import("./settings-actions");
+    const result = await saveWorkspaceAction({ companyName: "", productName: "Acme Brain" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "VALIDATION_FAILED", message: "Company name is required.", retryable: false },
+    });
+    expect(brainFetch).not.toHaveBeenCalled();
+  });
+});

@@ -15,6 +15,14 @@ export function sparklinePoints(values: number[]): string {
     .join(" ");
 }
 
+/** Four to a row: a line left of every cell but the first in its row, and above every cell after the first row. */
+const EDGE = [
+  "",
+  "shadow-[inset_1px_0_0_var(--border)]",
+  "shadow-[inset_0_1px_0_var(--border)]",
+  "shadow-[inset_1px_0_0_var(--border),inset_0_1px_0_var(--border)]",
+];
+
 export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
   return (
     <Card
@@ -24,7 +32,7 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
     >
       {kpis.map((k, i) => (
         <Item
-          className={`min-w-0 flex-col flex-nowrap items-stretch gap-1 rounded-none border-0 px-5 pb-4 pt-[18px] text-[length:inherit] ${i ? "shadow-[inset_1px_0_0_var(--border)]" : ""}`}
+          className={`min-w-0 flex-col flex-nowrap items-stretch gap-1 rounded-none border-0 px-5 pb-4 pt-[18px] text-[length:inherit] ${EDGE[(i % 4 ? 1 : 0) + (i >= 4 ? 2 : 0)]}`}
           key={k.id}
         >
           <span className="text-xs leading-4 font-medium text-muted-foreground">{k.label}</span>

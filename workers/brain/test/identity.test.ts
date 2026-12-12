@@ -73,6 +73,25 @@ describe("Web-to-Brain identity", () => {
     });
   });
 
+  it("refuses an Access user whose account was removed", async () => {
+    const token = await signToken(signing.privateKey, signing.kid);
+    const db = env.OPERATIONS_DB;
+    await db
+      .prepare(
+        `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at, disabled_at)
+         VALUES ('principal-alice', 'alice@karkoai.com', 'Alice', 'not-a-real-hash', 1, 1, 2)`,
+      )
+      .run();
+    try {
+      const response = await exports.default.fetch(
+        createBrainBoundRequest(new IncomingRequest("https://web.example/whoami", { headers: { "cf-access-jwt-assertion": token } })),
+      );
+      expect(response.status).toBe(401);
+    } finally {
+      await db.prepare(`DELETE FROM auth_users WHERE id = 'principal-alice'`).run();
+    }
+  });
+
   it("rejects a spoofed principal when Brain is called directly", async () => {
     const token = await signToken(signing.privateKey, signing.kid);
     const response = await fetchWorker(

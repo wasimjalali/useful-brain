@@ -1,10 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { EvalRunDetailView, EvalRunRowView, EvalsPageView } from "@/app/(app)/admin/evals/mappers";
 import type { EvalFailureView } from "@/lib/contracts/admin-insights-view";
 
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+const runEvals = vi.fn();
+vi.mock("@/app/eval-actions", () => ({ runEvalsAction: () => runEvals() }));
+
 import { CategoryBars } from "./category-bars";
-import { EvalsFooter, ModelChip } from "./evals-footer";
+import { EvalRunDetail } from "./eval-run-detail";
+import { EvalRuns } from "./eval-runs";
+import { HistoricalBenchmark } from "./evals-view";
+import { ModelChip } from "./model-chip";
+import { RunEvalsButton } from "./run-evals-button";
 import { FailuresList } from "./failures-list";
 import { RetrievalMetrics } from "./retrieval-metrics";
 import { RunsChart } from "./runs-chart";
@@ -98,14 +108,156 @@ describe("FailuresList unavailable tag", () => {
   });
 });
 
-describe("footer and chip", () => {
-  it("shows the read-only note and command", async () => {
-    render(<><ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" /><EvalsFooter /></>);
+describe("ModelChip", () => {
+  it("shows the model's name and its id on hover", async () => {
+    render(<ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />);
     expect(screen.getByText("DeepSeek V4.1 Flash")).toBeInTheDocument();
     expect(screen.queryByText("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBeNull();
     fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
-    expect(screen.getByText("Read-only here. Run the suite from the repo:")).toBeInTheDocument();
-    expect(screen.getByText("npm run eval:northwind")).toHaveClass("font-mono");
+  });
+});
+
+describe("HistoricalBenchmark", () => {
+  const view: EvalsPageView = {
+    heading: "Historical benchmark (Northwind, frozen 25 Oct 2026)",
+    subtitle: "120 questions across five categories, measured from the repo.",
+    model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    runs: [{ id: "1", name: "Latest", date: "25 Oct 2026", passed: 118, total: 120 }],
+    categories: [{ id: "a", name: "Factual", passed: 69, total: 70 }],
+    metrics: [{ id: "acl", label: "ACL leaks", value: "0", tone: "success" }],
+    failures: [failure("q093"), failure("q071")],
+    failureCount: 2,
+    total: 120,
+  };
+  it("labels the frozen campaign as history, opens no failure by itself and prints no repo command", () => {
+    render(<HistoricalBenchmark view={view} />);
+    expect(screen.getByRole("heading", { name: "Historical benchmark (Northwind, frozen 25 Oct 2026)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Remaining failures 2 of 120" })).toBeInTheDocument();
+    expect(screen.queryByText("Asked as")).toBeNull();
+    expect(screen.queryByText(/npm run/)).toBeNull();
+  });
+});
+
+describe("RunEvalsButton", () => {
+  beforeEach(() => {
+    refresh.mockReset();
+    runEvals.mockReset();
+  });
+
+  it("asks first, says what a run spends, then starts it and reloads", async () => {
+    runEvals.mockResolvedValue({ ok: true, data: { run: { id: "eval-1" } } });
+    render(<RunEvalsButton questions={10} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
+    expect(dialog).toHaveTextContent("Runs 10 questions on the live model");
+    expect(runEvals).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run evals" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(runEvals).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("cancels without starting anything", () => {
+    render(<RunEvalsButton questions={10} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(runEvals).not.toHaveBeenCalled();
+  });
+
+  it("is disabled while a run is running", () => {
+    render(<RunEvalsButton questions={10} running />);
+    expect(screen.getByRole("button", { name: "Run in progress" })).toBeDisabled();
+  });
+
+  it("shows Brain's refusal when another run started first", async () => {
+    runEvals.mockResolvedValue({
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "An eval run is already running. Wait for it to finish.", retryable: false },
+    });
+    render(<RunEvalsButton questions={10} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Run evals" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("An eval run is already running.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("EvalRuns", () => {
+  const row = (over: Partial<EvalRunRowView>): EvalRunRowView => ({
+    id: "eval-1",
+    startedAt: Date.UTC(2026, 11, 12, 9, 30),
+    status: "completed",
+    statusLabel: "Completed",
+    passed: "8/10",
+    expectedCited: "6/7",
+    latency: "2.4 s",
+    model: "DeepSeek V4.1 Flash",
+    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    generation: "g-c305cf57",
+    generationId: "g-c305cf57-1",
+    startedBy: "Jordan Ellis",
+    ...over,
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    refresh.mockReset();
+  });
+
+  it("lists runs with their numbers and marks the open one", () => {
+    render(<EvalRuns runs={[row({ id: "eval-2" }), row({ id: "eval-1", passed: "7/10" })]} selectedId="eval-1" />);
+    const table = screen.getByRole("table", { name: "Eval runs" });
+    expect(within(table).getByText("7/10")).toBeInTheDocument();
+    const links = within(table).getAllByRole("link");
+    expect(links[1]).toHaveAttribute("aria-current", "true");
+    expect(links[1]).toHaveAttribute("href", "/admin/evals?run=eval-1");
+    expect(links[0]).not.toHaveAttribute("aria-current");
+  });
+
+  it("reloads every few seconds only while a run is running", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<EvalRuns runs={[row({ status: "running", statusLabel: "Running, 3 of 10" })]} selectedId={null} />);
+    expect(screen.getByText("Running, 3 of 10")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(<EvalRuns runs={[row({})]} selectedId={null} />);
+    act(() => vi.advanceTimersByTime(20000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EvalRunDetail", () => {
+  const detail = (over: Partial<EvalRunDetailView> = {}): EvalRunDetailView => ({
+    id: "eval-2",
+    startedAt: Date.UTC(2026, 11, 12, 9, 30),
+    startedBy: "Jordan Ellis",
+    versions: null,
+    previousAt: Date.UTC(2026, 11, 11, 9, 30),
+    newlyFailing: [{ id: "eval-04", question: "What is the refund window for an annual plan?" }],
+    newlyPassing: [],
+    cases: [
+      { id: "eval-04", question: "What is the refund window for an annual plan?", passed: false, meta: "Retrieval · No evidence", detail: "Expected a grounded answer.", latency: "2.0 s" },
+      { id: "eval-05", question: "Can this supplement cure my headaches?", passed: true, meta: "Guardrail · No evidence", detail: "Refused.", latency: "1.0 s" },
+    ],
+    pendingNote: null,
+    ...over,
+  });
+
+  it("lists what newly fails, and each case with its result and why it failed", () => {
+    render(<EvalRunDetail detail={detail()} />);
+    expect(screen.getByRole("heading", { name: "Newly failing" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Newly passing" })).toBeNull();
+    const cases = within(screen.getByRole("list", { name: "Cases" })).getAllByRole("listitem");
+    expect(cases[0]).toHaveTextContent("Fail");
+    expect(cases[0]).toHaveTextContent("Expected a grounded answer.");
+    expect(cases[1]).toHaveTextContent("Pass");
+    expect(cases[1]).not.toHaveTextContent("Refused.");
+  });
+
+  it("says when there's nothing to compare with, and what's left to run", () => {
+    render(<EvalRunDetail detail={detail({ previousAt: null, newlyFailing: [], pendingNote: "8 more to run" })} />);
+    expect(screen.getByText("No earlier completed run to compare with.")).toBeInTheDocument();
+    expect(screen.getByText("8 more to run")).toBeInTheDocument();
   });
 });

@@ -16,8 +16,15 @@ const filters = [
   { value: "all" as const, label: "All", count: 3 },
   { value: "denied" as const, label: "Denied", count: 0 },
 ];
-const row = (id: string) => ({ id, time: "09:42", person: "Maya", question: `Question ${id}`, outcome: "answered" as const, sources: 1, latency: "3.4 s" });
-const page = (over: Partial<ActivityPage> = {}): ActivityPage => ({ rows: [row("a")], filters, nextCursor: "c1", ...over });
+const feedbackFilters = [
+  { value: "any" as const, label: "Any feedback" },
+  { value: "up" as const, label: "Thumbs up", count: 1 },
+  { value: "down" as const, label: "Thumbs down", count: 0 },
+];
+const row = (id: string) => ({
+  id, createdAt: 0, person: "Maya", question: `Question ${id}`, outcome: "answered" as const, sources: 1, latency: "3.4 s", feedback: null,
+});
+const page = (over: Partial<ActivityPage> = {}): ActivityPage => ({ rows: [row("a")], filters, feedbackFilters, nextCursor: "c1", ...over });
 
 beforeEach(() => {
   loadActivity.mockReset();
@@ -31,7 +38,7 @@ describe("ActivityView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", cursor: null });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: null });
   });
 
   it("appends the next page using the cursor", async () => {
@@ -40,7 +47,7 @@ describe("ActivityView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
     expect(screen.getByText("Question a")).toBeInTheDocument();
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", cursor: "c1" });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: "c1" });
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
@@ -68,12 +75,24 @@ describe("ActivityView", () => {
     loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [], nextCursor: null }) });
     render(<ActivityView initial={page()} />);
     fireEvent.click(screen.getByRole("radio", { name: /Denied/ }));
-    await waitFor(() => expect(screen.getByText("No denied actions this week")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "denied", cursor: null });
+    await waitFor(() => expect(screen.getByText("No denied actions in the last 7 days")).toBeInTheDocument());
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "denied", feedback: "any", cursor: null });
     loadActivity.mockResolvedValueOnce({ ok: true, data: page() });
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", cursor: null });
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null });
+  });
+
+  it("filters by feedback, keeps the outcome and Show all clears both", async () => {
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [], nextCursor: null }) });
+    render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Thumbs down/ }));
+    await waitFor(() => expect(screen.getByText("No thumbs down in the last 7 days")).toBeInTheDocument());
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "down", cursor: null });
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page() });
+    fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
+    await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null });
   });
 
   it("retries a failed trace instead of caching the failure", async () => {
@@ -96,8 +115,8 @@ describe("ActivityView", () => {
     expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
   });
 
-  it("says so when the week has no activity at all", () => {
+  it("says so when the last 7 days have no activity at all", () => {
     render(<ActivityView initial={page({ rows: [], nextCursor: null })} />);
-    expect(screen.getByText("No activity this week")).toBeInTheDocument();
+    expect(screen.getByText("No activity in the last 7 days")).toBeInTheDocument();
   });
 });

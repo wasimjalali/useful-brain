@@ -1,27 +1,54 @@
 import { describe, expect, it } from "vitest";
 
+import type { PersonView } from "@/lib/contracts/people";
+
 import {
   absoluteInviteLink,
   expiresLabel,
+  filterInvites,
   filterPeople,
+  firstName,
   mapGroups,
+  mapInvites,
   mapPeople,
   inviteFailure,
 } from "./people-mappers";
 
 const NOW = Date.UTC(2026, 9, 8, 12, 0);
 
+function wire(over: Partial<PersonView> & Pick<PersonView, "id" | "name" | "email">): PersonView {
+  return { role: "member", roles: ["standard"], departments: [], readableDocuments: 0, lastActive: null, removedAt: null, self: false, ...over };
+}
+
 describe("people mappers", () => {
-  it("maps wire people to rows", () => {
+  it("maps wire people to rows, with every department, the viewer's own row and removed people", () => {
     const rows = mapPeople(
       [
-        { id: "u1", name: "Priya Shah", email: "p@x.example", role: "member", department: "support", readableDocuments: 31, lastActive: null },
-        { id: "u2", name: "Jo", email: "j@x.example", role: "admin", department: null, readableDocuments: 62, lastActive: NOW - 60_000 },
+        wire({ id: "u1", name: "Priya Shah", email: "p@x.example", departments: ["hr", "support"], readableDocuments: 31 }),
+        wire({ id: "u2", name: "Jo", email: "j@x.example", role: "admin", roles: [], readableDocuments: 62, lastActive: NOW - 60_000, self: true }),
+        wire({ id: "u3", name: "Sam", email: "s@x.example", roles: ["director"], departments: ["finance"], removedAt: NOW }),
       ],
       NOW,
     );
-    expect(rows[0]).toMatchObject({ role: "Member", department: "Support", readableCount: 31, lastActiveLabel: "Never" });
-    expect(rows[1]).toMatchObject({ role: "Admin", department: "None", lastActiveLabel: "Just now" });
+    expect(rows[0]).toMatchObject({ role: "Member", department: "HR, Support", departments: ["hr", "support"], readableCount: 31, lastActiveLabel: "Never", self: false, removed: false });
+    expect(rows[1]).toMatchObject({ role: "Admin", department: "None", lastActiveLabel: "Just now", self: true });
+    expect(rows[2]).toMatchObject({ roles: ["director"], removed: true });
+  });
+
+  it("maps open invites to Invited rows and filters them by email", () => {
+    const rows = mapInvites([
+      { id: "i1", email: "new.hire@x.example", role: "hr_manager", department: "hr", expiresAt: Date.UTC(2026, 9, 15), createdAt: NOW, createdBy: "Jordan Ellis" },
+    ]);
+    expect(rows).toEqual([
+      { id: "i1", email: "new.hire@x.example", role: "HR manager", department: "HR", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
+    ]);
+    expect(filterInvites(rows, "HIRE")).toHaveLength(1);
+    expect(filterInvites(rows, "jordan")).toHaveLength(0);
+  });
+
+  it("takes a first name for confirmations", () => {
+    expect(firstName("  Priya Shah ")).toBe("Priya");
+    expect(firstName("Jo")).toBe("Jo");
   });
 
   it("maps groups", () => {
@@ -33,9 +60,9 @@ describe("people mappers", () => {
   it("filters by name or email, case-insensitive", () => {
     const rows = mapPeople(
       [
-        { id: "1", name: "Priya Shah", email: "a@x.example", role: "member", department: null, readableDocuments: 0, lastActive: null },
-        { id: "2", name: "Jo", email: "priya2@x.example", role: "member", department: null, readableDocuments: 0, lastActive: null },
-        { id: "3", name: "Kim", email: "k@x.example", role: "member", department: null, readableDocuments: 0, lastActive: null },
+        wire({ id: "1", name: "Priya Shah", email: "a@x.example" }),
+        wire({ id: "2", name: "Jo", email: "priya2@x.example" }),
+        wire({ id: "3", name: "Kim", email: "k@x.example" }),
       ],
       NOW,
     );

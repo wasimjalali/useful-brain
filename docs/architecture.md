@@ -12,7 +12,7 @@ One application and one Cloudflare resource set for this operator. Three Workers
 
 Storage and services:
 
-- **Corpus D1**: documents, chunks, ACL metadata, FTS5 keyword index, generations. Authoritative.
+- **Corpus D1**: documents, chunks, ACL metadata, FTS5 keyword index, generations, admin changes queued on the draft and the audit of Sources changes (kept here so each audit row commits in the same batch as its change). Authoritative.
 - **Operations D1**: principals, sessions, invites, conversations with evidence snapshots, agent runs, approvals, tickets, evals, audit.
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files. **Queues and Workflows**: ingestion and approval resume.

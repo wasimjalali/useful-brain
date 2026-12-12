@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
+import type { TurnEvent, TurnEventStep } from "@/lib/cf/turn-events";
+
+import { answeringChats, resetAnswering } from "./answering-store";
+import { EMPTY_LIVE_TURN } from "./live-turn";
+import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
 import { useChatTurn, type AskAction } from "./use-chat-turn";
 
 const answer: GroundedAnswerResponse = {
@@ -25,13 +30,6 @@ const answer: GroundedAnswerResponse = {
 };
 
 const never = () => new Promise<ActionResult<GroundedAnswerResponse>>(() => undefined);
-
-function progressResponse(stage: string, extra: Record<string, unknown> = {}) {
-  return new Response(JSON.stringify({ stage, ...extra }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -216,104 +214,231 @@ describe("useChatTurn failures first", () => {
   });
 });
 
-describe("useChatTurn progress polling", () => {
-  it("polls on a 2s loop while an answer is pending", async () => {
-    const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => progressResponse("drafting"));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useChatTurn({ askAction: vi.fn(never) }));
-    act(() => {
-      void result.current.submit("question");
-    });
-    await act(async () => {});
+const answeringNow = () => [...answeringChats()];
 
-    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/^\/api\/turns\//);
-    expect(result.current.progress).toEqual({ kind: "writing" });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+/** Stand-ins for the event feed and the polled fallback: the test plays the server's side. */
+function liveSeams() {
+  const feeds: Array<{ requestId: string; options: FollowTurnOptions; stop: ReturnType<typeof vi.fn> }> = [];
+  const polls: Array<{ requestId: string; options: PollTurnOptions; stop: ReturnType<typeof vi.fn> }> = [];
+  const follow = vi.fn((requestId: string, options: FollowTurnOptions) => {
+    const stop = vi.fn();
+    feeds.push({ requestId, options, stop });
+    return stop;
   });
+  const poll = vi.fn((requestId: string, options: PollTurnOptions) => {
+    const stop = vi.fn();
+    polls.push({ requestId, options, stop });
+    return stop;
+  });
+  let seq = 0;
+  const emit = (step: TurnEventStep) =>
+    act(() => {
+      seq += 1;
+      feeds[feeds.length - 1].options.onEvent({ ...step, seq, at: Date.now() } as TurnEvent);
+    });
+  return { follow, poll, feeds, polls, emit };
+}
 
-  it("stops polling when the hook unmounts mid-turn", async () => {
-    const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => progressResponse("searching"));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result, unmount } = renderHook(() =>
-      useChatTurn({ askAction: vi.fn(never) }),
+describe("useChatTurn live steps", () => {
+  afterEach(() => resetAnswering());
+
+  it("follows the turn's events by its request id and shows the newest step", async () => {
+    const seams = liveSeams();
+    const askAction = vi.fn<AskAction>(never);
+    const onConversationStarted = vi.fn();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction, follow: seams.follow, poll: seams.poll, onConversationStarted }),
     );
     act(() => {
-      void result.current.submit("question");
+      void result.current.submit("How does leave work?");
     });
-    await act(async () => {});
-    const before = fetchMock.mock.calls.length;
-    expect(before).toBeGreaterThan(0);
-    unmount();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8000);
+    expect(result.current.live).toEqual(EMPTY_LIVE_TURN);
+    expect(result.current.startedAt).not.toBeNull();
+    const requestId = askAction.mock.calls[0][0].requestId;
+    expect(seams.feeds.map((feed) => feed.requestId)).toEqual([requestId]);
+
+    seams.emit({ kind: "started", conversationId: "c-new" });
+    expect(onConversationStarted).toHaveBeenCalledWith("c-new", "How does leave work?");
+    seams.emit({ kind: "searching", documents: 42 });
+    seams.emit({ kind: "sources", count: 2, titles: ["Leave Policy", "Payroll Calendar"] });
+    expect(result.current.live).toMatchObject({
+      step: "sources",
+      documents: 42,
+      sources: { count: 2, titles: ["Leave Policy", "Payroll Calendar"] },
     });
-    expect(fetchMock.mock.calls.length).toBe(before);
   });
 
-  it("keeps at most one progress request in flight when responses are slow", async () => {
-    let resolvePoll: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolvePoll = resolve;
-        }),
+  it("opens one feed per turn and never polls while the stream is healthy", () => {
+    const seams = liveSeams();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction: vi.fn(never), follow: seams.follow, poll: seams.poll }),
     );
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useChatTurn({ askAction: vi.fn(never) }));
     act(() => {
-      void result.current.submit("question");
+      void result.current.submit("q");
     });
-    await act(async () => {});
-    expect(fetchMock.mock.calls.length).toBe(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-    expect(fetchMock.mock.calls.length).toBe(1);
-    resolvePoll?.(progressResponse("drafting"));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(fetchMock.mock.calls.length).toBe(2);
+    seams.emit({ kind: "started" });
+    seams.emit({ kind: "searching", documents: 3 });
+    seams.emit({ kind: "reading", passages: 4 });
+    seams.emit({ kind: "writing" });
+    expect(seams.follow).toHaveBeenCalledTimes(1);
+    expect(seams.poll).not.toHaveBeenCalled();
   });
 
-  it("never lets a terminal progress snapshot complete the answer", async () => {
-    const fetchMock = vi.fn(async () => progressResponse("done"));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useChatTurn({ askAction: vi.fn(never) }));
+  it("falls back to the poll when the stream can't be read, and the poll only moves forward", () => {
+    const seams = liveSeams();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction: vi.fn(never), follow: seams.follow, poll: seams.poll }),
+    );
     act(() => {
-      void result.current.submit("question");
+      void result.current.submit("q");
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
+    seams.emit({ kind: "reading", passages: 8 });
+    act(() => seams.feeds[0].options.onFallback());
+    expect(seams.polls).toHaveLength(1);
+    act(() => void seams.polls[0].options.onBody({ stage: "searching", readableDocuments: 30 }));
+    expect(result.current.live?.step).toBe("reading");
+    let ended = false;
+    act(() => {
+      ended = seams.polls[0].options.onBody({ stage: "writing" });
     });
-    expect(fetchMock).toHaveBeenCalled();
-    expect(result.current.pendingQuestion).toBe("question");
+    expect(ended).toBe(false);
+    expect(result.current.live?.step).toBe("writing");
+  });
+
+  it("never lets a terminal step complete the answer: only the ask's own result does", () => {
+    const seams = liveSeams();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction: vi.fn(never), follow: seams.follow, poll: seams.poll }),
+    );
+    act(() => {
+      void result.current.submit("q");
+    });
+    seams.emit({ kind: "done" });
+    expect(result.current.pendingQuestion).toBe("q");
     expect(result.current.turns).toEqual([]);
-    expect(result.current.progress).toEqual({ kind: "searching", readableDocuments: 0 });
   });
 
-  it("survives a failing poll and keeps the loop going", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValue(progressResponse("reading", { passages: 8 }));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useChatTurn({ askAction: vi.fn(never) }));
+  it("gives View as live steps but never polls, and sends the person's id", async () => {
+    const seams = liveSeams();
+    const askAction = vi.fn<AskAction>(never);
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction, assumePrincipalId: "priya", follow: seams.follow, poll: seams.poll }),
+    );
     act(() => {
       void result.current.submit("question");
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
+    seams.emit({ kind: "searching", documents: 12 });
+    expect(result.current.live?.step).toBe("searching");
+    act(() => seams.feeds[0].options.onFallback());
+    expect(seams.poll).not.toHaveBeenCalled();
+    expect(askAction).toHaveBeenCalledWith(expect.objectContaining({ assumePrincipalId: "priya" }));
+  });
+
+  it("stops following when the answer lands or the hook unmounts", async () => {
+    const seams = liveSeams();
+    let land: (value: ActionResult<GroundedAnswerResponse>) => void = () => {};
+    const askAction = vi.fn<AskAction>(() => new Promise((resolve) => (land = resolve)));
+    const { result, unmount } = renderHook(() =>
+      useChatTurn({ askAction, follow: seams.follow, poll: seams.poll }),
+    );
+    act(() => {
+      void result.current.submit("q");
     });
-    expect(result.current.progress).toEqual({ kind: "reading", passages: 8 });
+    expect(seams.feeds).toHaveLength(1);
+    await act(async () => land(actionSuccess(answer)));
+    expect(seams.feeds[0].stop).toHaveBeenCalled();
+    expect(result.current.live).toBeNull();
+    expect(result.current.freshTurnId).toBe(result.current.turns[0].id);
+
+    act(() => {
+      void result.current.submit("again");
+    });
+    unmount();
+    expect(seams.feeds.length).toBeGreaterThanOrEqual(2);
+    expect(seams.feeds[seams.feeds.length - 1].stop).toHaveBeenCalled();
+  });
+
+  it("reattaches to a turn still running after a reload and shows the stored answer when it ends", async () => {
+    const seams = liveSeams();
+    const stored = [
+      { id: "m-2", question: "Q", answer, error: null, answerType: "grounded", latencyMs: 900 },
+    ];
+    const loadConversation = vi.fn(async () =>
+      actionSuccess({ id: "c-1", title: "Q", turns: stored } as never),
+    );
+    const onConversationStarted = vi.fn();
+    const startedAt = Date.now() - 5000;
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: vi.fn(never),
+        initialConversationId: "c-1",
+        initialRunning: { requestId: "r-1", question: "Q", startedAt },
+        loadConversation,
+        onConversationStarted,
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    expect(result.current.pendingQuestion).toBe("Q");
+    expect(result.current.startedAt).toBe(startedAt);
+    expect(seams.feeds.map((feed) => feed.requestId)).toEqual(["r-1"]);
+    expect(answeringNow()).toContain("c-1");
+
+    seams.emit({ kind: "started", conversationId: "c-1" });
+    expect(onConversationStarted).not.toHaveBeenCalled();
+    await act(async () => {
+      seams.emit({ kind: "done" });
+    });
+    expect(loadConversation).toHaveBeenCalledWith("c-1");
+    expect(result.current.pendingQuestion).toBeNull();
+    expect(result.current.turns.map((turn) => turn.id)).toEqual(["m-2"]);
+    expect(result.current.freshTurnId).toBe("m-2");
+    expect(answeringNow()).not.toContain("c-1");
+  });
+
+  it("says so when a reattached turn ends but its answer can't be loaded", async () => {
+    const seams = liveSeams();
+    const loadConversation = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: vi.fn(never),
+        initialConversationId: "c-1",
+        initialRunning: { requestId: "r-1", question: "Q", startedAt: Date.now() },
+        loadConversation,
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    await act(async () => {
+      seams.emit({ kind: "done" });
+    });
+    expect(result.current.turns[0]).toMatchObject({
+      question: "Q",
+      answer: null,
+      error: "The answer finished, but it couldn't be loaded. Reload the page to see it.",
+    });
+  });
+
+  it("marks the chat answering while its turn runs and keeps the mark when the chat is left", async () => {
+    vi.stubGlobal("fetch", vi.fn(never));
+    const seams = liveSeams();
+    const { result, unmount } = renderHook(() =>
+      useChatTurn({
+        askAction: vi.fn(never),
+        initialConversationId: "c-1",
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    act(() => {
+      void result.current.submit("follow-up");
+    });
+    expect(answeringNow()).toContain("c-1");
+    unmount();
+    // The chat was left mid-answer: the rail keeps its dot until the turn ends.
+    expect(answeringNow()).toContain("c-1");
   });
 });
 
@@ -473,69 +598,6 @@ describe("useChatTurn document scope", () => {
     });
     expect(askAction.mock.calls[1][0]).toMatchObject({ conversationId: "conversation-1" });
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
-  });
-});
-
-describe("useChatTurn progress union", () => {
-  it("starts at searching with the asker's readable count", () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 404 })));
-    const { result } = renderHook(() =>
-      useChatTurn({ askAction: vi.fn(never), readableDocuments: 34 }),
-    );
-    act(() => {
-      void result.current.submit("question");
-    });
-    expect(result.current.progress).toEqual({ kind: "searching", readableDocuments: 34 });
-  });
-
-  it("follows searching, reading and writing with their counts", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(progressResponse("searching", { readableDocuments: 30 }))
-      .mockResolvedValueOnce(progressResponse("reading", { passages: 8 }))
-      .mockResolvedValue(progressResponse("writing"));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useChatTurn({ askAction: vi.fn(never) }));
-    act(() => {
-      void result.current.submit("question");
-    });
-    await act(async () => {});
-    expect(result.current.progress).toEqual({ kind: "searching", readableDocuments: 30 });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(result.current.progress).toEqual({ kind: "reading", passages: 8 });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(result.current.progress).toEqual({ kind: "writing" });
-  });
-
-  it("ignores a counted stage that arrives without a valid count", async () => {
-    const fetchMock = vi.fn(async () => progressResponse("reading", { passages: -3 }));
-    vi.stubGlobal("fetch", fetchMock);
-    vi.useFakeTimers();
-    const { result } = renderHook(() =>
-      useChatTurn({ askAction: vi.fn(never), readableDocuments: 5 }),
-    );
-    act(() => {
-      void result.current.submit("question");
-    });
-    await act(async () => {});
-    expect(result.current.progress).toEqual({ kind: "searching", readableDocuments: 5 });
-  });
-
-  it("does not poll a view-as turn and sends the person's id", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const askAction = vi.fn<AskAction>(async () => actionSuccess(answer));
-    const { result } = renderHook(() => useChatTurn({ askAction, assumePrincipalId: "priya" }));
-    await act(async () => {
-      await result.current.submit("question");
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(askAction).toHaveBeenCalledWith(expect.objectContaining({ assumePrincipalId: "priya" }));
   });
 });
 

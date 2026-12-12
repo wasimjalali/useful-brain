@@ -10,9 +10,11 @@ export const dynamic = "force-dynamic";
 export default async function SourcesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ upload?: string }>;
+  searchParams: Promise<{ upload?: string; question?: string }>;
 }) {
-  const { upload } = await searchParams;
+  const { upload, question } = await searchParams;
+  // Overview's Add document carries the unanswered question, shown in the upload dialog as context.
+  const uploadQuestion = upload === "1" && typeof question === "string" ? question.trim().slice(0, 300) : "";
   let loaded: { sources: SourcesResponse; people: PeopleResponse } | null = null;
   try {
     const [sources, people] = await Promise.all([
@@ -29,6 +31,7 @@ export default async function SourcesPage({
         <SourcesPageClient
           initial={loaded.sources}
           initialUploadOpen={upload === "1"}
+          uploadQuestion={uploadQuestion || undefined}
           peopleTotal={loaded.people.total}
         />
       ) : (

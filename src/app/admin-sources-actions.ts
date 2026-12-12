@@ -2,8 +2,11 @@
 
 import { brainJson } from "@/lib/cf/brain-client";
 import type {
+  DocumentChangeResponse,
+  DocumentReadersRequest,
   DraftActionResponse,
   ReindexResponse,
+  RollbackResponse,
   SourcesResponse,
   UploadCreated,
   UploadRequest,
@@ -47,6 +50,36 @@ export async function promoteDraftAction(generationId: string): Promise<ActionRe
 export async function discardDraftAction(generationId: string): Promise<ActionResult<DraftActionResponse>> {
   return run("Couldn't discard the draft.", () =>
     brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/discard`, { method: "POST" }),
+  );
+}
+
+export async function rerunChecksAction(generationId: string): Promise<ActionResult<DraftActionResponse>> {
+  return run("Couldn't run the checks again.", () =>
+    brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/recheck`, { method: "POST" }),
+  );
+}
+
+export async function removeDocumentAction(documentId: string): Promise<ActionResult<DocumentChangeResponse>> {
+  return run("Couldn't delete the document.", () =>
+    brainJson<DocumentChangeResponse>(`/admin/documents/${pathId(documentId)}/remove`, { method: "POST" }),
+  );
+}
+
+export async function setDocumentReadersAction(
+  documentId: string,
+  readers: DocumentReadersRequest["readers"],
+): Promise<ActionResult<DocumentChangeResponse>> {
+  return run("Couldn't change the readers.", () =>
+    brainJson<DocumentChangeResponse>(`/admin/documents/${pathId(documentId)}/readers`, {
+      method: "POST",
+      json: { readers } satisfies DocumentReadersRequest,
+    }),
+  );
+}
+
+export async function rollbackAction(generationId: string): Promise<ActionResult<RollbackResponse>> {
+  return run("Couldn't roll back.", () =>
+    brainJson<RollbackResponse>(`/admin/generations/${pathId(generationId)}/rollback`, { method: "POST" }),
   );
 }
 

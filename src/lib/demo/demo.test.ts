@@ -72,6 +72,12 @@ describe("demo mode guard", () => {
     expect(() =>
       assertDemoConfiguration({ DEMO_MODE: "true", IDENTITY_MODE: "session", RUNTIME_ENV: "production" }),
     ).toThrow(/production/);
+    expect(() =>
+      assertDemoConfiguration({ DEMO_MODE: "true", IDENTITY_MODE: "session", CHAT_BACKEND: "vertex-gateway" }),
+    ).toThrow(/AI Gateway/);
+    expect(() =>
+      assertDemoConfiguration({ DEMO_MODE: "true", IDENTITY_MODE: "session", AI_GATEWAY_TOKEN: "t" }),
+    ).toThrow(/AI Gateway/);
     expect(() => assertDemoConfiguration({ DEMO_MODE: "true", IDENTITY_MODE: "session" })).not.toThrow();
     expect(() => assertDemoConfiguration({ IDENTITY_MODE: "loopback", AI: {} })).not.toThrow();
   });

@@ -112,4 +112,36 @@ describe("email/password sessions", () => {
     const body = (await login.json()) as { sessionToken: string };
     expect(body.sessionToken).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("refuses a removed account like an unknown one, and a session that outlived the removal gets 401", async () => {
+    const post = (path: string, body: unknown) =>
+      fetchWorker(
+        new IncomingRequest(`https://brain.internal${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        sessionEnv,
+      );
+    const signup = await post("/auth/signup", { email: "removed@example.com", password: "correct-horse", signupCode: "test-signup-code" });
+    expect(signup.status).toBe(201);
+    const { user, sessionToken } = (await signup.json()) as { user: { id: string }; sessionToken: string };
+    // Removal deletes sessions; this one stays to stand in for one created mid-removal.
+    await env.OPERATIONS_DB.prepare(`UPDATE auth_users SET disabled_at = ? WHERE id = ?`).bind(Date.now(), user.id).run();
+
+    const whoami = await fetchWorker(
+      new IncomingRequest("https://brain.internal/whoami", { headers: { cookie: `usefulbrain.session=${sessionToken}` } }),
+      sessionEnv,
+    );
+    expect(whoami.status).toBe(401);
+
+    const removed = await post("/auth/login", { email: "removed@example.com", password: "correct-horse" });
+    const unknown = await post("/auth/login", { email: "nobody@example.com", password: "correct-horse" });
+    expect(removed.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    const strip = (body: Record<string, unknown>) => ({ ...body, requestId: undefined });
+    expect(strip(await removed.json())).toEqual(strip(await unknown.json()));
+    const sessions = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ?`).bind(user.id).first<{ n: number }>();
+    expect(sessions?.n).toBe(1);
+  });
 });
