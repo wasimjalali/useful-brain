@@ -183,6 +183,7 @@ export function UploadDialog({
   locked = false,
   onCancel,
   onSubmit,
+  question,
 }: {
   files: UploadFileView[];
   scope: UploadScope;
@@ -200,6 +201,8 @@ export function UploadDialog({
   locked?: boolean;
   onCancel: () => void;
   onSubmit: () => void;
+  /** The unanswered question the upload is for, from Overview's Add document. */
+  question?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [rejections, setRejections] = useState<string[]>([]);
@@ -249,6 +252,12 @@ export function UploadDialog({
       </DialogHeader>
 
       <div className="flex flex-col gap-5 px-6">
+        {question ? (
+          <p className="m-0 flex flex-col gap-0.5 rounded-card bg-fill px-3.5 py-2.5 text-[13px] leading-5">
+            <span className="text-xs leading-4 text-muted-foreground">Unanswered question</span>
+            <span className="text-foreground">{question}</span>
+          </p>
+        ) : null}
         <div
           className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card text-center"
           data-testid="dropzone"

@@ -2,10 +2,13 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
-Overview: see the week at a glance
+Overview: see the last 7 days at a glance
   Path:     /admin/overview (admins only)
-  Selector: button "Add document"
-  Expected: KPIs, unanswered questions, the latest eval run and system health with colored dots; members get 403 from Brain.
+  Selector: group "Key numbers", button "Add document" (per unanswered row), button "Open evals", button "Retry" (a failed card)
+  Expected: a header for the last 7 days (rolling, UTC days). Eight key numbers with sparklines: questions, answered with citations, no evidence, median and p95 answer time, errors (failed or unavailable answers), thumbs down (of rated answers) and keyword-only search (of turns whose search ran). Each counts one ask once, by its newest attempt. Unanswered questions use the same newest-attempt rule, so a retry that answered drops the ask; Add document opens Sources' upload dialog with the question shown as context.
+            System lists only what Brain checks: the corpus database, the vector index audit (stale after 14 days), index freshness (when the active generation went live, or a newer draft building or failed; a discarded draft isn't a failure), the latest connector sync and Workers AI; the demo shows only the corpus database and index. The Evals card shows the newest completed eval run (passed and expected source cited) or an empty state. Each card loads on its own: a failed card shows its error with Retry and the rest render. Members get 403 from Brain.
   Covered:  src/components/admin/overview/overview.test.tsx, src/app/(app)/admin/overview/mappers.test.ts,
             src/app/(app)/admin/layout.test.tsx, workers/brain/test/admin-overview.test.ts,
             workers/brain/test/admin-health.test.ts, workers/brain/test/admin-unanswered.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+
+Gaps: the KPI deltas compare with the 7 days before only for questions, citations and latency; the newer rates show their counts instead. Retry reloads all cards' data (router refresh), not only the failed card.

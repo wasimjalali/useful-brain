@@ -34,11 +34,11 @@ export type SeedMessage = {
   owner?: PersonaId;
   question: string;
   at: number;
-  answerType?: "grounded" | "insufficient_evidence" | "unavailable" | null;
+  answerType?: "grounded" | "insufficient_evidence" | "unavailable" | "invalid_citation" | "must_retrieve" | null;
   status?: "completed" | "failed" | "pending";
   latencyMs?: number | null;
   bestCandidateDepartment?: string | null;
-  approval?: "approved" | "rejected" | "pending";
+  approval?: "approved" | "rejected" | "pending" | "expired";
   evidenceDocuments?: string[];
   /** Citation labels the answer's paragraphs cite, e.g. ["[1]"]. Omitted means no structured paragraphs. */
   citedLabels?: string[];

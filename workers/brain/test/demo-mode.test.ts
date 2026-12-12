@@ -125,7 +125,7 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/reindex"],
     ["DELETE", "/knowledge/documents/nw_hr_parental_leave"],
     ["POST", "/admin/invites"],
-    ["POST", "/evaluations/run"],
+    ["POST", "/admin/evals/runs"],
     ["POST", "/approvals/start"],
     ["POST", "/admin/uploads"],
     ["POST", "/admin/reindex"],
@@ -307,7 +307,7 @@ describe("demo admin pages without a model", () => {
     const health = (await (await call("/admin/health", visitor.cookie)).json()) as {
       services: Array<{ service: string; status: string }>;
     };
-    expect(health.services.map((row) => row.service)).toEqual(["brain", "corpus_db"]);
+    expect(health.services.map((row) => row.service)).toEqual(["corpus_db", "index"]);
     expect(health.services.every((row) => row.status === "ok")).toBe(true);
   });
 
