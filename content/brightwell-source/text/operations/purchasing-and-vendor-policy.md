@@ -47,7 +47,7 @@ Quotes are needed as follows:
 
 The quotes must be attached to the F-110 before approval. If the buyer cannot get the required number of quotes, or only one vendor can supply the item, the buyer must complete F-150 Vendor Exception Approval. The form must be signed by the CFO. If the purchase is over $25,000, the General Counsel must also sign it.
 
-A purchase that was made before approval, for example an emergency license renewal, is recorded on F-140 Retroactive Approval. F-140 is reviewed by the Controller, and repeated use of F-140 for the same vendor is reported to the CFO.
+A purchase that was made before approval, for example an emergency license renewal, is recorded on F-140 Retroactive Approval. The Controller reviews each F-140 before the CFO signs it, and repeated use of F-140 for the same vendor is reported to the CFO.
 
 ## Vendor Registration
 
