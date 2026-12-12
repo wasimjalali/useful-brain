@@ -400,9 +400,9 @@ describe("SourcesWorkspace upload", () => {
   it("rejects an unsupported file inline and never uploads it", async () => {
     const a = actions();
     mount(sources(), a, { initialUploadOpen: true });
-    addFiles([new File(["x"], "photo.png")]);
+    addFiles([new File(["x"], "archive.zip")]);
     await tick(0);
-    expect(screen.getByRole("alert")).toHaveTextContent("photo.png: unsupported file type");
+    expect(screen.getByRole("alert")).toHaveTextContent("archive.zip: unsupported file type");
     expect(a.createUpload).not.toHaveBeenCalled();
   });
 

@@ -138,7 +138,19 @@ export function groupsFor(readers: UploadReaders): { scope: UploadScope; groups:
   return { scope: readers.kind, groups: labels.filter((label) => readers.names.includes(wireName(readers.kind, label))) };
 }
 
-export const UPLOAD_ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".md", ".markdown", ".txt"] as const;
+export const UPLOAD_ACCEPTED_EXTENSIONS = [
+  ".pdf",
+  ".docx",
+  ".xlsx",
+  ".csv",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".md",
+  ".markdown",
+  ".txt",
+] as const;
 export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 
 export type PersonRowView = {

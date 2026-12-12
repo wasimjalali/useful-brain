@@ -281,7 +281,7 @@ export function UploadDialog({
           <span className="text-[13px]">
             Drop files here, or <span className="font-medium underline underline-offset-2">browse</span>
           </span>
-          <span className="text-xs leading-4 text-muted-foreground">PDF, DOCX or Markdown, up to 25 MB each</span>
+          <span className="text-xs leading-4 text-muted-foreground">PDF, Word, Excel, CSV, images or Markdown, up to 25 MB each</span>
         </div>
         <input
           accept={UPLOAD_ACCEPTED_EXTENSIONS.join(",")}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DOCX_MAX_ENTRIES, extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "../../../src/lib/ingest/docx";
 import { UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { buildZip, docxBytes } from "./helpers";
 
 const enc = (text: string) => new TextEncoder().encode(text);
@@ -56,26 +57,26 @@ describe("upload text extraction failures", () => {
 
   it("rejects text above one million UTF-8 bytes", async () => {
     const big = "word ".repeat(MAX_EXTRACTED_TEXT_BYTES / 4);
-    expect(await failureOf(() => extractUploadText("big.md", enc(big)))).toBe("TEXT_TOO_LARGE");
+    expect(await failureOf(() => extractUploadText("big.md", enc(big), null))).toBe("TEXT_TOO_LARGE");
     // Varied text so the archive stays under the 10x ratio cap and the size cap is what trips.
     const noise = (length: number) =>
       Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) =>
         String.fromCharCode(97 + (byte % 26)),
       ).join("");
     const paragraphs = Array.from({ length: 400 }, () => noise(3_000));
-    expect(await failureOf(async () => extractUploadText("big.docx", await docxBytes(paragraphs)))).toBe(
+    expect(await failureOf(async () => extractUploadText("big.docx", await docxBytes(paragraphs), null))).toBe(
       "TEXT_TOO_LARGE",
     );
   });
 
   it("maps empty, invalid UTF-8 and unsupported files to closed codes", async () => {
-    expect(await failureOf(() => extractUploadText("a.md", new Uint8Array()))).toBe("EMPTY_FILE");
-    expect(await failureOf(() => extractUploadText("a.md", enc("   \n\n  ")))).toBe("EMPTY_FILE");
-    expect(await failureOf(() => extractUploadText("a.txt", new Uint8Array([0xff, 0xfe, 0xfd])))).toBe(
+    expect(await failureOf(() => extractUploadText("a.md", new Uint8Array(), null))).toBe("EMPTY_FILE");
+    expect(await failureOf(() => extractUploadText("a.md", enc("   \n\n  "), null))).toBe("EMPTY_FILE");
+    expect(await failureOf(() => extractUploadText("a.txt", new Uint8Array([0xff, 0xfe, 0xfd]), null))).toBe(
       "CORRUPT_FILE",
     );
-    expect(await failureOf(() => extractUploadText("a.exe", enc("x")))).toBe("UNSUPPORTED_FORMAT");
-    expect(await failureOf(() => extractUploadText("a.pdf", enc("this is not a pdf")))).toBe("CORRUPT_FILE");
+    expect(await failureOf(() => extractUploadText("a.exe", enc("x"), null))).toBe("UNSUPPORTED_FORMAT");
+    expect(await failureOf(() => extractUploadText("a.pdf", enc("this is not a pdf"), null))).toBe("CORRUPT_FILE");
   });
 });
 
@@ -96,7 +97,7 @@ function tinyPdf(text: string): Uint8Array {
 
 describe("upload text extraction", () => {
   it("reads the text layer of a pdf", async () => {
-    const extracted = await extractUploadText("Policy.pdf", tinyPdf("Hello draft pipeline"));
+    const extracted = await extractUploadText("Policy.pdf", tinyPdf("Hello draft pipeline"), null);
     expect(extracted.text).toContain("Hello draft pipeline");
     expect(extracted.title).toBe("Policy");
   });
@@ -108,7 +109,7 @@ describe("upload text extraction", () => {
       { heading: 2, text: "How to apply" },
       "Email HR before the fifth.",
     ]);
-    const extracted = await extractUploadText("Parental Leave.docx", bytes);
+    const extracted = await extractUploadText("Parental Leave.docx", bytes, null);
     expect(extracted.title).toBe("Parental Leave");
     expect(extracted.text).toBe(
       "# Parental Leave\n\nEligible staff get 16 weeks & full pay.\n\n## How to apply\n\nEmail HR before the fifth.",
@@ -116,12 +117,31 @@ describe("upload text extraction", () => {
   });
 
   it("uses the first heading as the title for markdown, else the file name", async () => {
-    expect((await extractUploadText("x.md", enc("# Real Title\n\nbody"))).title).toBe("Real Title");
-    expect((await extractUploadText("Plain Notes.txt", enc("just words"))).title).toBe("Plain Notes");
+    expect((await extractUploadText("x.md", enc("# Real Title\n\nbody"), null)).title).toBe("Real Title");
+    expect((await extractUploadText("Plain Notes.txt", enc("just words"), null)).title).toBe("Plain Notes");
+  });
+
+  it("reads a scanned page through the vision model inside workerd", async () => {
+    const images: string[] = [];
+    const ai = {
+      async run(_model: string, input: Record<string, unknown>) {
+        const [message] = input.messages as Array<{ content: Array<{ image_url?: { url: string } }> }>;
+        images.push(message!.content[1]!.image_url!.url);
+        return { response: "Scanned words", usage: { completion_tokens: 2 } };
+      },
+    };
+    const extracted = await extractUploadText("Scan.pdf", imagePdf(1), ai);
+    expect(extracted).toEqual({ text: "Scanned words", title: "Scan" });
+    expect(images).toHaveLength(1);
+    // A real PNG: signature, then a 220 x 220 IHDR (pdf.js hands grey scans over as RGB).
+    const png = Uint8Array.from(atob(images[0]!.slice("data:image/png;base64,".length)), (char) => char.charCodeAt(0));
+    expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    const view = new DataView(png.buffer);
+    expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([220, 220, 2]);
   });
 
   it("strips a BOM and normalizes line endings", async () => {
-    const extracted = await extractUploadText("a.md", enc("﻿# T\r\n\r\nbody"));
+    const extracted = await extractUploadText("a.md", enc("﻿# T\r\n\r\nbody"), null);
     expect(extracted.text).toBe("# T\n\nbody");
   });
 });
