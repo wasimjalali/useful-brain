@@ -1,0 +1,19 @@
+Sheet: Department budgets
+Department | FY2026 forecast (USD thousands) | FY2027 budget (USD thousands) | Change
+Engineering | 33950 | 38400 | 13.1%
+Customer Support | 8900 | 9850 | 10.7%
+Sales | 14100 | 16200 | 14.9%
+Operations | 5800 | 6300 | 8.6%
+Finance | 2950 | 3150 | 6.8%
+People (HR) | 2450 | 2700 | 10.2%
+Legal | 2050 | 2250 | 9.8%
+Executive | 3700 | 3900 | 5.4%
+Total | 73900 | 82750 | 12.0%
+Sheet: Assumptions
+Assumption | Value
+FY2027 revenue plan (USD millions) | 118.0
+Revenue growth target | 24%
+Plan exchange rate EUR to USD | 1.09
+Plan exchange rate CAD to USD | 0.73
+Net new headcount in FY2027 | 41
+Approved by the board | 2026-12-10

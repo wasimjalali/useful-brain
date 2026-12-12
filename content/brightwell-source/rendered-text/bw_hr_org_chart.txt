@@ -1,0 +1,25 @@
+Brightwell Software - Organization Chart (December 2026)
+Maren Holt, Chief Executive Officer (Denver)
+Priya Natarajan, Chief Financial Officer (Denver), reports to Maren Holt
+Julia Kowalski, Controller (Denver), reports to Priya Natarajan
+Carlos Medina, Payroll Manager (Denver), reports to Priya Natarajan
+Daniel Okafor, Chief Technology Officer (Denver), reports to Maren Holt
+Ravi Menon, VP Engineering (Dublin), reports to Daniel Okafor
+Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon
+Saoirse Kavanagh, Engineering Manager, Relay (Dublin), reports to Ravi Menon
+Hannah Brandt, Chief Information Security Officer (Denver), reports to Daniel Okafor
+Noor Siddiqui, IT Director (Denver), reports to Daniel Okafor
+Bianca Rossi, Lantern Product Lead (Toronto), reports to Daniel Okafor
+Owen Castellano, Chief Operating Officer (Toronto), reports to Maren Holt
+Grace Abernathy, VP Customer Support (Toronto), reports to Owen Castellano
+Luis Ortega, Support Manager, Denver (Denver), reports to Grace Abernathy
+Fiona Gallagher, Support Manager, Dublin (Dublin), reports to Grace Abernathy
+Amara Nwosu, Support Lead, Toronto (Toronto), reports to Grace Abernathy
+Tomás Reilly, Head of Facilities (Dublin), reports to Owen Castellano
+Leila Haddad, Chief People Officer (Dublin), reports to Maren Holt
+Simone Achebe, Talent Acquisition Lead (Toronto), reports to Leila Haddad
+Ingrid Solberg, General Counsel (Dublin), reports to Maren Holt
+Aoife Brennan, Data Protection Officer (Dublin), reports to Ingrid Solberg
+Marcus Fennimore, VP Sales (Denver), reports to Maren Holt
+Elena Varga, Deal Desk Lead (Denver), reports to Marcus Fennimore
+Kenji Watanabe, Partner Program Manager (Toronto), reports to Marcus Fennimore

@@ -1,0 +1,20 @@
+Sheet: Price list
+SKU | Product | Unit | List price USD (annual billing) | EUR | CAD | Minimum
+HUB-ESS | Hub Essentials | per user per month | 29 | 26.97 | 39.44 | 10 users
+HUB-PRO | Hub Professional | per user per month | 54 | 50.22 | 73.44 | 25 users
+HUB-ENT | Hub Enterprise | per user per month | 89 | 82.77 | 121.04 | 100 users
+RLY-STD | Relay Standard | per connector per month | 150 | 139.5 | 204.0 | 1 connector
+RLY-PRM | Relay Premium (unlimited connectors) | per organization per month | 2400 | 2232.0 | 3264.0 | none
+LTN-BAS | Lantern Basic | per organization per month | 600 | 558.0 | 816.0 | none
+LTN-PLS | Lantern Plus | per organization per month | 1350 | 1255.5 | 1836.0 | none
+INS-ADD | Insight add-on | per user per month | 12 | 11.16 | 16.32 | same seats as Hub
+SVC-ONB | Onboarding package | one-time | 7500 | 6975.0 | 10200.0 | none
+Sheet: Notes
+Item | Value
+Price list | BW-PL-2027
+Effective | 2027-01-01
+Monthly billing uplift | 20% above the annual-billing price
+EUR price | USD price x 0.93
+CAD price | USD price x 1.36
+Premium Support (SVC-PRE) | 15% of the annual subscription
+Owner | Deal Desk
