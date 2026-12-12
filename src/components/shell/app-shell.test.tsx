@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
 
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
@@ -296,6 +297,30 @@ describe("settings and chats", () => {
     expect(toasts).not.toHaveTextContent("Chat deleted.");
   });
 
+  it("deletes a chat waiting on its toast when the page goes away (reload or tab close)", async () => {
+    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversationAction });
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(deleteConversationAction).toHaveBeenCalledOnce();
+    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Chat deleted.");
+  });
+
+  it("an unmount alone (StrictMode remounts in development) deletes nothing", async () => {
+    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
+    const { unmount } = render(<StrictMode>{shellElement({ deleteConversationAction })}</StrictMode>);
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    unmount();
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(deleteConversationAction).not.toHaveBeenCalled();
+  });
+
   it("Undo puts the chat back and reopens it, and Brain never deletes it", async () => {
     vi.useFakeTimers();
     nav.pathname = "/chat/c1";
@@ -345,7 +370,9 @@ describe("settings and chats", () => {
       ),
     });
     expect(onClose).toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("Couldn't open the evidence panel. Reload and try again.");
+    // An error toast is its own alert (assertive), outside the polite status region.
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't open the evidence panel. Reload and try again.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Couldn't open the evidence panel.");
     expect(screen.getByText("page content")).toBeInTheDocument();
   });
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { createPortal } from "react-dom";
 
 import { CircleAlertIcon, XIcon } from "@/components/icons";
+import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/ui/button";
 
 import { dropToast, pushToast, type StackChange, type Toast } from "./toast-stack";
@@ -48,6 +49,15 @@ export function useToastStack() {
 
   const dismiss = useCallback((idOrKey: number | string) => apply(dropToast(current.current, idOrKey)), [apply]);
 
+  // Leaving the page (reload, tab close, navigating away) ends every toast now: the page won't be here when one would
+  // have timed out, so what waits on it (a chat delete) runs at once. Only on pagehide, never on unmount: StrictMode
+  // unmounts and remounts in development, which must not end anything.
+  useEffect(() => {
+    const flush = () => apply({ toasts: [], removed: current.current });
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [apply]);
+
   const undo = useCallback(
     (id: number) => {
       const toast = current.current.find((item) => item.id === id);
@@ -90,6 +100,8 @@ function ToastItem({
     <div
       className="pointer-events-auto flex min-h-11 w-max max-w-[min(480px,calc(100vw-2rem))] items-center gap-3 rounded-xl bg-card py-1.5 pr-1.5 pl-3.5 text-sm leading-5 text-foreground shadow-window"
       data-toast={toast.id}
+      // An error toast is its own alert (assertive, read when it appears); the others sit in the polite status region.
+      role={toast.tone === "error" ? "alert" : undefined}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusIn(null);
       }}
@@ -118,8 +130,9 @@ function ToastItem({
 
 /**
  * The stack, newest at the bottom, over every window and sheet. A pointer over the stack or focus inside it pauses
- * every countdown; leaving resumes each with the time it had left. The live region is always mounted, straight under
- * body, so a modal opened later doesn't hide it from screen readers.
+ * every countdown; leaving resumes each with the time it had left. The polite live region for ordinary toasts is
+ * always mounted, straight under body, so a modal opened later doesn't hide it from screen readers. Error toasts sit
+ * below it, outside it, each its own role="alert" so it's read at once.
  */
 export function Toasts({
   toasts,
@@ -138,24 +151,30 @@ export function Toasts({
   // The stack portals to body, which exists only in the browser: the server renders nothing here.
   const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
   if (!inBrowser) return null;
+  const item = (toast: Toast) => (
+    <ToastItem
+      key={toast.id}
+      onDismiss={onDismiss}
+      onFocusIn={setFocusId}
+      onHover={setHoverId}
+      onUndo={onUndo}
+      paused={paused}
+      toast={toast}
+    />
+  );
+  const ordinary = toasts.filter((toast) => toast.tone !== "error");
+  const errors = toasts.filter((toast) => toast.tone === "error");
   return createPortal(
     <div
-      aria-live="polite"
-      className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2"
+      className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center"
       data-toast-stack=""
-      role="status"
     >
-      {toasts.map((toast) => (
-        <ToastItem
-          key={toast.id}
-          onDismiss={onDismiss}
-          onFocusIn={setFocusId}
-          onHover={setHoverId}
-          onUndo={onUndo}
-          paused={paused}
-          toast={toast}
-        />
-      ))}
+      <div aria-live="polite" className="flex flex-col items-center gap-2" role="status">
+        {ordinary.map(item)}
+      </div>
+      <div className={cn("flex flex-col items-center gap-2", ordinary.length > 0 && errors.length > 0 && "mt-2")}>
+        {errors.map(item)}
+      </div>
     </div>,
     document.body,
   );

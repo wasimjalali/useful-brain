@@ -1,10 +1,10 @@
 import { brainFetch } from "@/lib/cf/brain-client";
+import { SEARCH_QUERY_MAX } from "@/lib/contracts/library";
 import { AppError } from "@/lib/rag/app-errors";
 
 export const dynamic = "force-dynamic";
 
 const MIN_QUERY = 2;
-const MAX_QUERY = 200;
 
 function noStore(body: BodyInit | null, status: number, contentType: string | null): Response {
   const headers = new Headers({ "cache-control": "no-store" });
@@ -21,9 +21,9 @@ function noStore(body: BodyInit | null, status: number, contentType: string | nu
  */
 export async function GET(request: Request): Promise<Response> {
   const q = (new URL(request.url).searchParams.get("q") ?? "").trim();
-  if (q.length < MIN_QUERY || q.length > MAX_QUERY) {
+  if (q.length < MIN_QUERY || q.length > SEARCH_QUERY_MAX) {
     return noStore(
-      JSON.stringify({ code: "VALIDATION_FAILED", message: "Search needs 2 to 200 characters." }),
+      JSON.stringify({ code: "VALIDATION_FAILED", message: `Search needs ${MIN_QUERY} to ${SEARCH_QUERY_MAX} characters.` }),
       400,
       "application/json",
     );

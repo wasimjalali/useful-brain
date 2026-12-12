@@ -27,6 +27,8 @@ Search: find chats and documents
             ("Searching" only when nothing has loaded yet), and a newer keystroke cancels the older request. A
             failure shows as an alert. Only readable documents of the active generation are searched, with the ACL
             in SQL, so a denied document, its snippet and its count never reach the page; no model runs per keystroke.
+            The field stops at 200 characters, the most the search accepts.
   Covered:  workers/brain/test/search.test.ts, workers/brain/test/library.test.ts, src/lib/search/match.test.ts,
             src/app/api/search/route.test.ts, src/components/search/search-host.test.tsx,
+            src/components/search/search-dialog.test.tsx,
             e2e/workspace-member-flows.spec.ts

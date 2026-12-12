@@ -74,6 +74,22 @@ describe("SettingsHost", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load settings.");
   });
 
+  it("shows an error with Retry instead of loading forever when the load call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    loadAdminSettingsAction.mockRejectedValueOnce(new Error("network down"));
+    loadAdminSettingsAction.mockResolvedValueOnce({ ok: true, data: adminData });
+    await act(async () => {
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
+    expect(screen.queryByText("Loading settings")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the settings. Try again.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+  });
+
   it("opens at full size at once, with skeleton rows in the admin sections until their data arrives", async () => {
     let resolve: (value: unknown) => void = () => {};
     loadAdminSettingsAction.mockReturnValue(new Promise((done) => (resolve = done)));

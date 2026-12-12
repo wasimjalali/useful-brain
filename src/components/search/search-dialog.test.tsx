@@ -70,6 +70,11 @@ describe("SearchDialog", () => {
     expect(marked(screen.getAllByRole("option")[0])).toEqual(["Parental", "parental"]);
   });
 
+  it("stops the field at the longest query search accepts, so a long paste never gets a 400", () => {
+    setup();
+    expect(screen.getByRole("combobox")).toHaveAttribute("maxLength", "200");
+  });
+
   it("shows a document's section and its snippet with the words marked, never as markup", () => {
     setup({
       documents: [{ ...documents[0], snippet: { text: "<b>parental</b> leave", matches: [[3, 11]] } }],

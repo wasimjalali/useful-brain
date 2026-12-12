@@ -114,6 +114,7 @@ describe("OverviewView", () => {
         evals={ok({ latest: null, running: false })}
         kpis={ok([])}
         system={ok([])}
+        tokens={ok(null)}
         unanswered={ok([item])}
       />,
     );
@@ -127,6 +128,7 @@ describe("OverviewView", () => {
         evals={failed}
         kpis={ok([kpi("a", [1, 2])])}
         system={ok([{ id: "c", name: "Corpus database", status: "ok" as const }])}
+        tokens={ok(null)}
         unanswered={ok([item])}
       />,
     );
@@ -140,12 +142,14 @@ describe("OverviewView", () => {
   });
 
   it("names each failed card in its own alert", () => {
-    render(<OverviewView evals={failed} kpis={failed} system={failed} unanswered={failed} />);
+    render(<OverviewView evals={failed} kpis={failed} system={failed} tokens={failed} unanswered={failed} />);
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
       "Couldn't load the key numbers.Retry",
       "Couldn't load unanswered questions.Retry",
       "Couldn't load system health.Retry",
       "Couldn't load the latest eval run.Retry",
+      "Couldn't load token usage.Retry",
     ]);
+    expect(screen.getByText("Tokens")).toBeInTheDocument();
   });
 });

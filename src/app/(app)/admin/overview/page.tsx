@@ -64,7 +64,7 @@ export default async function OverviewPage() {
           evals={evals}
           kpis={kpis}
           system={system}
-          tokens={tokens.ok ? tokens.data : null}
+          tokens={tokens}
           unanswered={unanswered}
         />
       </div>

@@ -27,13 +27,14 @@ export function OverviewView({
   unanswered,
   system,
   evals,
-  tokens = null,
+  tokens,
 }: {
   kpis: CardState<KpiView[]>;
   unanswered: CardState<UnansweredView[]>;
   system: CardState<SystemRowView[]>;
   evals: CardState<EvalsSummaryView>;
-  tokens?: TokenUsageView | null;
+  /** Null data: no token usage this week, so the card stays out. */
+  tokens: CardState<TokenUsageView | null>;
 }) {
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
@@ -71,7 +72,14 @@ export function OverviewView({
               {failed("the latest eval run")}
             </section>
           )}
-          {tokens ? <TokenUsage usage={tokens} /> : null}
+          {!tokens.ok ? (
+            <section className="flex flex-col gap-3">
+              <SectionHeader title="Tokens" />
+              {failed("token usage")}
+            </section>
+          ) : tokens.data ? (
+            <TokenUsage usage={tokens.data} />
+          ) : null}
         </div>
       </div>
     </div>
