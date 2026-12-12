@@ -17,6 +17,7 @@ import {
   reconcileDraft,
   sanitizedErrorName,
   type ReconcileOutcome,
+  MutationPendingError,
   reserveCheckRun,
   RETRIEVAL_BATCH,
   runRetrievalBatch,
@@ -31,6 +32,8 @@ import {
   EMBED_RANGE,
   finalizeDocument,
   removeDocumentFromDraft,
+  repairDraftVectorReaders,
+  setDocumentReadersInDraft,
   UPLOADS_SOURCE_ID,
   writeDocumentChunks,
   type DocumentToIndex,
@@ -39,12 +42,13 @@ import {
 } from "../../../src/lib/ingest/draft-index";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
-import { MAX_UPLOAD_BYTES, uploadSourcePath } from "../../../src/lib/ingest/upload-validation";
+import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
 import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
+import { changedReaders, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import {
@@ -72,32 +76,85 @@ const STEP_CONFIG = {
   retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
   timeout: "10 minutes",
 } as const;
-const RECONCILE_CONFIG = {
-  retries: { limit: 12, delay: "15 seconds", backoff: "constant" },
-  timeout: "5 minutes",
-} as const;
+/**
+ * Seconds to wait before each further reconcile attempt while the index
+ * catches up with the draft's writes: backing off from 15 s to 4 min, 19 min
+ * 45 s in all. Each attempt and each wait is its own durable step, so a replay
+ * resumes where it was. After the last wait one more attempt runs, and then
+ * the final recorded attempt.
+ */
+export const RECONCILE_WAITS_S = [15, 30, 60, 120, 240, 240, 240, 240] as const;
+/** The stated bound on the wait: the sum of RECONCILE_WAITS_S stays under it. */
+export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
 
 type ReconcileRunner = (missingIsPending: boolean) => Promise<ReconcileOutcome>;
 
 /**
- * Reconcile with missing vectors treated as ingestion lag (retried). If the
- * retries run out, or anything else throws, a final step records the audit with
- * missing vectors counted as a real gap, and records a partial audit if the
- * index cannot be read. If even that throws (D1 down), the outcome is a
- * synthetic failure with an unknown ledger count, so the draft always ends with
- * a recorded RECONCILIATION_FAILED check and never stays in reconciling.
- * `mode` names the reconcile mode the run would have used.
+ * Applies an admin's change, waiting with the reconcile backoff while the index
+ * hasn't shown the vectors it needs (MutationPendingError). Each attempt and
+ * wait is its own durable step; the change itself is idempotent. Any other
+ * error, or the wait running out (INDEX_UNAVAILABLE), is thrown to the caller.
+ */
+export async function applyChangeWithWait(
+  step: Pick<WorkflowStep, "do" | "sleep">,
+  apply: () => Promise<void>,
+): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    const result = await step.do(`apply-change-${attempt}`, STEP_CONFIG, async () => {
+      try {
+        await apply();
+        return { applied: true };
+      } catch (error) {
+        if (error instanceof MutationPendingError) {
+          return { applied: false };
+        }
+        throw error;
+      }
+    });
+    if (result.applied) {
+      return;
+    }
+    if (attempt >= RECONCILE_WAITS_S.length) {
+      throw new UploadFailure("INDEX_UNAVAILABLE");
+    }
+    await step.sleep(`apply-change-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+  }
+}
+type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
+
+/**
+ * Reconcile with missing vectors treated as ingestion lag: an attempt that
+ * finds them pending (or can't read the index) waits and tries again, up to
+ * RECONCILE_MAX_WAIT_MS. Then a final step records the audit with missing
+ * vectors counted as a real gap, and records a partial audit if the index
+ * cannot be read. If even that throws (D1 down), the outcome is a synthetic
+ * failure with an unknown ledger count, so the draft always ends with a
+ * recorded RECONCILIATION_FAILED check and never stays in reconciling. An
+ * admin can then re-run the checks (draft_actions `recheck`) once the index
+ * caught up. `mode` names the reconcile mode the run would have used.
  */
 export async function reconcileWithFinalRecord(
-  step: Pick<WorkflowStep, "do">,
+  step: Pick<WorkflowStep, "do" | "sleep">,
   run: ReconcileRunner,
   mode: ReconcileOutcome["mode"],
 ): Promise<ReconcileOutcome> {
-  try {
-    return await step.do("reconcile", RECONCILE_CONFIG, async () => run(true));
-  } catch (error) {
-    // Fall through to the recorded final attempt.
-    console.error("reconcile retries ended", sanitizedErrorName(error));
+  for (let attempt = 0; ; attempt += 1) {
+    const result = await step.do(`reconcile-${attempt}`, STEP_CONFIG, async (): Promise<ReconcileAttempt> => {
+      try {
+        return { outcome: await run(true) };
+      } catch (error) {
+        // Lag, or an index read that failed for a moment: wait and look again.
+        return { pending: sanitizedErrorName(error) };
+      }
+    });
+    if ("outcome" in result) {
+      return result.outcome;
+    }
+    if (attempt >= RECONCILE_WAITS_S.length) {
+      console.error("reconcile wait ended", result.pending);
+      break;
+    }
+    await step.sleep(`reconcile-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
   }
   try {
     return await step.do("reconcile-final", STEP_CONFIG, async () => run(false));
@@ -140,7 +197,25 @@ type DraftJob = { kind: "draft"; generationId: string; draftKind: "upload" | "re
 type SweepJob = { kind: "sweep"; batchId: string; generationId: string; createdAt: number };
 /** One GitHub sync; the job id is the sync id. */
 type SyncJob = { kind: "sync"; syncId: string };
-type Job = FileJob | DraftJob | SweepJob | SyncJob | { kind: "unknown" } | { kind: "closed" };
+/** An admin's removal or reader change of one document in the draft; the job id is the action id. */
+type ChangeJob = {
+  kind: "change";
+  actionId: string;
+  generationId: string;
+  documentId: string;
+  readers: UploadAcl | null;
+};
+/** An admin's re-run of a draft's checks; the job id is the action id. */
+type RecheckJob = { kind: "recheck"; actionId: string; generationId: string };
+type Job =
+  | FileJob
+  | DraftJob
+  | SweepJob
+  | SyncJob
+  | ChangeJob
+  | RecheckJob
+  | { kind: "unknown" }
+  | { kind: "closed" };
 
 export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflowParams> {
   private db(): SqlExecutor {
@@ -188,6 +263,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await this.runDraftJob(step, job, event.instanceId);
     } else if (job.kind === "sweep") {
       await this.runSweepJob(step, job, event.instanceId);
+    } else if (job.kind === "change") {
+      await this.runChangeJob(step, job, event.instanceId);
+    } else if (job.kind === "recheck") {
+      await this.runRecheckJob(step, job);
     } else if (job.kind === "sync") {
       return { ...accepted, outcome: job.kind, sync: await runSyncJob(this.syncHost(), step, job.syncId, event.instanceId) };
     }
@@ -264,7 +343,101 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (draft) {
       return { kind: "closed" };
     }
+    const action = await getDraftAction(db, jobId);
+    if (action) {
+      const owner = await getDraft(db, action.generation_id);
+      if (!owner || owner.closedAt !== null || action.status !== "pending") {
+        return { kind: "closed" };
+      }
+      if (action.kind === "recheck") {
+        return { kind: "recheck", actionId: action.id, generationId: action.generation_id };
+      }
+      return {
+        kind: "change",
+        actionId: action.id,
+        generationId: action.generation_id,
+        documentId: action.document_id!,
+        readers:
+          action.kind === "readers"
+            ? {
+                accessScope: action.access_scope!,
+                allowedRoles: JSON.parse(action.allowed_roles!) as string[],
+                allowedDepartments: JSON.parse(action.allowed_departments!) as string[],
+              }
+            : null,
+      };
+    }
     return (await getConnectorSync(db, jobId)) ? { kind: "sync", syncId: jobId } : { kind: "unknown" };
+  }
+
+  // ---- an admin's change to one document -----------------------------------
+
+  /**
+   * Applies a removal or a reader change to the draft's own copy of the
+   * document once the base copy is in, then lets the draft finish so the change
+   * passes reconciliation and the ACL checks before anyone can promote it. A
+   * change that can't be applied fails the draft: promoting it without the
+   * change the admin asked for would be wrong.
+   */
+  private async runChangeJob(step: WorkflowStep, job: ChangeJob, owner: string): Promise<void> {
+    try {
+      await this.waitForBase(step, job.generationId);
+      await applyChangeWithWait(step, async () => {
+        await this.assertOpen(job.generationId);
+        const input = { generationId: job.generationId, documentId: job.documentId };
+        if (job.readers) {
+          await setDocumentReadersInDraft(this.context(), { ...input, acl: job.readers });
+        } else {
+          await removeDocumentFromDraft(this.context(), input);
+        }
+        await finishDraftAction(this.db(), job.actionId, null);
+      });
+    } catch (error) {
+      const code = this.failureCode(error);
+      await step.do("fail-change", STEP_CONFIG, async () => {
+        await finishDraftAction(this.db(), job.actionId, code);
+        if (code !== "DRAFT_CLOSED") {
+          await failDraft(this.db(), job.generationId, code);
+        }
+        return { failed: code };
+      });
+      return;
+    }
+    await this.finalizeDraft(step, job.generationId, owner);
+  }
+
+  /**
+   * Runs the draft's checks again without building anything: no file is read
+   * and no text embedded. The one write: a document an admin gave new readers
+   * whose vectors don't carry them yet (the index hadn't shown them when the
+   * change ran) gets them re-upserted, so reconciliation can pass. Brain
+   * already set the check row back to running within today's budget.
+   */
+  private async runRecheckJob(step: WorkflowStep, job: RecheckJob): Promise<void> {
+    const open = await step.do("recheck-open", STEP_CONFIG, async () => ({
+      open: await draftAcceptsWrites(this.db(), job.generationId),
+    }));
+    if (open.open) {
+      await step.do("recheck-repair-readers", STEP_CONFIG, async () => {
+        let upserted = 0;
+        for (const { documentId } of await changedReaders(this.db(), job.generationId)) {
+          try {
+            upserted += (await repairDraftVectorReaders(this.context(), { generationId: job.generationId, documentId }))
+              .upserted;
+          } catch (error) {
+            // Nothing visible to take values from yet: the checks still run, and
+            // reconciliation waits or records the gap. The check row never stays running.
+            if (!(error instanceof MutationPendingError)) throw error;
+          }
+        }
+        return { upserted };
+      });
+      await this.runChecks(step, job.generationId);
+    }
+    await step.do("recheck-finish", STEP_CONFIG, async () => {
+      await finishDraftAction(this.db(), job.actionId, open.open ? null : "DRAFT_CLOSED");
+      return { finished: true };
+    });
   }
 
   // ---- one uploaded file -------------------------------------------------
@@ -654,6 +827,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (!(await this.reserveWithinBudget(step, generationId))) {
       return;
     }
+    await this.runChecks(step, generationId);
+  }
+
+  /** Reconcile, the ACL parity probe, the retrieval and ACL guard, then the recorded verdict. */
+  private async runChecks(step: WorkflowStep, generationId: string): Promise<void> {
     const context = this.context();
     const { inventory, partlyConfigured } = this.inventorySettings();
     // A MutationPendingError is thrown on purpose: the step retries until every
@@ -672,7 +850,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       context.vectors ? "ledger_getbyids" : "keyword_only",
     );
     const probe = await step.do("acl-parity", STEP_CONFIG, async () => {
-      const documents = await this.uploadedAclDocuments(generationId);
+      const documents = await this.probedAclDocuments(generationId);
       return aclParityProbe(this.db(), generationId, documents);
     });
     const retrievalAvailable = Boolean(context.ai) && reconciled.reconciled;
@@ -712,7 +890,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         parityErrors: probe.parityErrors,
         liveRecall: summary.liveRecall,
         retrievalAvailable: retrievalAvailable && !retrievalFailed,
-        documentsAdded: changes?.added ?? null,
+        // A reader change is a change to the draft, like an added file.
+        documentsAdded: changes ? changes.added + changes.readersChanged : null,
         documentsRemoved: changes?.removed ?? null,
       });
       const { errorCode, status } = decision;
@@ -767,6 +946,19 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       outcome = retry.outcome;
     }
     return outcome !== "closed";
+  }
+
+  /**
+   * Every document the draft's readers were chosen for: its ready uploads and
+   * the documents an admin gave new readers. Each must carry exactly those
+   * readers, or the probe counts a leak and the draft can't be promoted.
+   */
+  private async probedAclDocuments(generationId: string): Promise<AclProbeDocument[]> {
+    const changed = await changedReaders(this.db(), generationId);
+    return [
+      ...(await this.uploadedAclDocuments(generationId)),
+      ...changed.map(({ documentId, acl }) => ({ documentId, ...acl })),
+    ];
   }
 
   private async uploadedAclDocuments(generationId: string): Promise<AclProbeDocument[]> {

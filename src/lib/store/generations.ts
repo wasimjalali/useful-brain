@@ -45,12 +45,24 @@ export function promote(activeId: string | null, ready: GenerationRecord): { pre
   return { previousId: activeId, nextId: ready.id };
 }
 
-export function rollback(activeId: string, previous: GenerationRecord): string {
-  if (previous.state !== "ready" && previous.state !== "active") {
-    throw new GenerationTransitionError("rollback requires a retained ready or active generation");
+/**
+ * Rollback moves the active pointer back to a retained previous generation: one
+ * that was active before and was archived when another was promoted. Its rows
+ * and its Vectorize namespace were never deleted, so pointing at it again is
+ * enough. A draft that is open (being built, checked or mid-promotion) blocks
+ * it, so a rollback never races a promotion or strands a draft on a base that
+ * is no longer live. This is a pointer move, not a state transition: the
+ * transition table above has no edge out of `archived`.
+ */
+export function rollback(activeId: string | null, previous: GenerationRecord, draftOpen: boolean): string {
+  if (previous.state !== "archived") {
+    throw new GenerationTransitionError("rollback requires a retained previous generation");
   }
   if (previous.id === activeId) {
     throw new GenerationTransitionError("rollback target is already active");
+  }
+  if (draftOpen) {
+    throw new GenerationTransitionError("a draft is open; promote or discard it before rolling back");
   }
   return previous.id;
 }

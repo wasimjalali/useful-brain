@@ -16,6 +16,8 @@ import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
+import { requestDocumentChange, requestRecheck, type DocumentChange } from "../../../src/lib/store/draft-actions";
+import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import {
   advanceStage,
   createUploadBatch,
@@ -427,5 +429,148 @@ describe("a file that fails after indexing began", () => {
       .bind(s.draft.generationId, documentId)
       .first<{ title: string }>();
     expect(catalog).toEqual({ title: "Handbook" });
+  });
+});
+
+describe("admin changes through the draft", () => {
+  const by = { adminPrincipalId: "admin-test", requestId: "req-test" };
+
+  async function requestChange(documentId: string, change: DocumentChange) {
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    const outcome = await requestDocumentChange(db(), { generationId: draft.generationId, documentId, change, by });
+    if (outcome.status === "refused") {
+      throw new Error(`refused: ${outcome.reason}`);
+    }
+    return { draft, actionId: outcome.actionId };
+  }
+
+  async function actionOf(id: string) {
+    return env.CORPUS_DB.prepare("SELECT status, error_code FROM draft_actions WHERE id = ?").bind(id).first();
+  }
+
+  it("removes a document from the draft only, after the base copy, and the checks see it as a change", async () => {
+    const active = await seedActive();
+    const liveChunks = await chunkCount(active.generationId, "base-salary");
+    const { draft, actionId } = await requestChange("base-salary", { kind: "remove" });
+    await runWorkflow(draft.generationId);
+    // The draft can't finish while the change waits.
+    expect(await checksOf(draft.generationId)).toBeNull();
+    expect(await chunkCount(draft.generationId, "base-salary")).toBeGreaterThan(0);
+
+    await runWorkflow(actionId);
+    expect(await actionOf(actionId)).toEqual({ status: "done", error_code: null });
+    expect(await chunkCount(draft.generationId, "base-salary")).toBe(0);
+    expect(await chunkCount(draft.generationId, "base-handbook")).toBeGreaterThan(0);
+    const inDraft = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ? AND document_id = 'base-salary'")
+      .bind(draft.generationId)
+      .first<{ n: number }>();
+    expect(inDraft?.n).toBe(0);
+    // The live generation is whole and still live.
+    expect(await activeGenerationId(db())).toBe(active.generationId);
+    expect(await chunkCount(active.generationId, "base-salary")).toBe(liveChunks);
+    // Keyword-only: reconciled, then the retrieval guard can't run. A removal is a change, so never NOTHING_ADDED.
+    expect(await checksOf(draft.generationId)).toMatchObject({ status: "failed", error_code: "RETRIEVAL_UNAVAILABLE", reconciled: 1 });
+
+    // A fresh instance of the same job, once it's done, changes nothing.
+    const draftChunks = await chunkCount(draft.generationId);
+    await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, "replay-change");
+    await env.INGESTION_WORKFLOW.create({ id: "replay-change", params: { jobId: actionId, idempotencyKey: "replay-change" } });
+    await instance.waitForStatus("complete");
+    expect(await instance.getOutput()).toMatchObject({ outcome: "closed" });
+    expect(await chunkCount(draft.generationId)).toBe(draftChunks);
+  });
+
+  it("gives a document new readers in the draft's chunks and catalog, leaves the live ones, and the ACL check passes", async () => {
+    const active = await seedActive();
+    const { draft, actionId } = await requestChange("base-salary", {
+      kind: "readers",
+      acl: { accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [] },
+    });
+    await runWorkflow(draft.generationId);
+    await runWorkflow(actionId);
+    expect(await actionOf(actionId)).toEqual({ status: "done", error_code: null });
+    const group = await aclGroupKey({ accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [], ownerUserId: "" });
+    const draftChunks = await env.CORPUS_DB.prepare(
+      "SELECT DISTINCT access_scope, allowed_roles, allowed_departments, acl_group FROM chunks WHERE generation_id = ? AND document_id = 'base-salary'",
+    )
+      .bind(draft.generationId)
+      .all();
+    expect(draftChunks.results).toEqual([{ access_scope: "role", allowed_roles: '["finance_manager"]', allowed_departments: "[]", acl_group: group }]);
+    const catalog = await env.CORPUS_DB.prepare("SELECT access_scope, allowed_roles FROM document_catalog WHERE generation_id = ? AND document_id = 'base-salary'")
+      .bind(draft.generationId)
+      .first();
+    expect(catalog).toEqual({ access_scope: "role", allowed_roles: '["finance_manager"]' });
+    const live = await env.CORPUS_DB.prepare("SELECT DISTINCT access_scope, allowed_departments FROM chunks WHERE generation_id = ? AND document_id = 'base-salary'")
+      .bind(active.generationId)
+      .all();
+    expect(live.results).toEqual([{ access_scope: "department", allowed_departments: '["hr"]' }]);
+    expect(await checksOf(draft.generationId)).toMatchObject({ error_code: "RETRIEVAL_UNAVAILABLE", reconciled: 1 });
+    const leaks = await env.CORPUS_DB.prepare("SELECT acl_leaks FROM draft_checks WHERE generation_id = ?").bind(draft.generationId).first<{ acl_leaks: number }>();
+    expect(leaks?.acl_leaks).toBe(0);
+  });
+
+  it("a reader change that leaves a chunk with its old readers is a leak, and the draft can't become promotable", async () => {
+    await seedActive();
+    const { draft, actionId } = await requestChange("base-salary", {
+      kind: "readers",
+      acl: { accessScope: "public", allowedRoles: [], allowedDepartments: [] },
+    });
+    await runWorkflow(draft.generationId);
+    // Simulate a partial rewrite: the first chunk keeps its old ACL.
+    await env.CORPUS_DB.prepare(
+      `CREATE TRIGGER keep_old_readers BEFORE UPDATE OF acl_group ON chunks
+       WHEN OLD.generation_id = '${draft.generationId}' AND OLD.chunk_index = 0
+       BEGIN SELECT RAISE(IGNORE); END`,
+    ).run();
+    try {
+      await runWorkflow(actionId);
+    } finally {
+      await env.CORPUS_DB.prepare("DROP TRIGGER keep_old_readers").run();
+    }
+    const checks = await env.CORPUS_DB.prepare("SELECT status, error_code, acl_leaks FROM draft_checks WHERE generation_id = ?")
+      .bind(draft.generationId)
+      .first<{ status: string; error_code: string; acl_leaks: number }>();
+    expect(checks).toMatchObject({ status: "failed", error_code: "ACL_LEAK" });
+    expect(checks!.acl_leaks).toBeGreaterThan(0);
+    const generation = await env.CORPUS_DB.prepare("SELECT state FROM corpus_generations WHERE id = ?").bind(draft.generationId).first<{ state: string }>();
+    expect(generation?.state).toBe("reconciling");
+  });
+
+  it("a change whose draft was discarded does nothing", async () => {
+    const active = await seedActive();
+    const { draft, actionId } = await requestChange("base-salary", { kind: "remove" });
+    await runWorkflow(draft.generationId);
+    await failDraft(db(), draft.generationId, "DISCARDED");
+    const output = await runWorkflow(actionId);
+    expect(output).toMatchObject({ outcome: "closed" });
+    expect(await chunkCount(active.generationId, "base-salary")).toBeGreaterThan(0);
+  });
+
+  it("re-running the checks reconciles and checks again without rebuilding anything", async () => {
+    await seedActive();
+    const { draft, actionId } = await requestChange("base-salary", { kind: "remove" });
+    await runWorkflow(draft.generationId);
+    await runWorkflow(actionId);
+    // As if the index had lagged past the bounded wait.
+    await env.CORPUS_DB.prepare(
+      "UPDATE draft_checks SET status = 'failed', reconciled = 0, error_code = 'RECONCILIATION_FAILED' WHERE generation_id = ?",
+    )
+      .bind(draft.generationId)
+      .run();
+    const snapshot = async () => ({
+      chunks: (await env.CORPUS_DB.prepare("SELECT chunk_id, vector_id, acl_group, created_at FROM chunks WHERE generation_id = ? ORDER BY chunk_id").bind(draft.generationId).all()).results,
+      versions: (await env.CORPUS_DB.prepare("SELECT id, created_at FROM document_versions WHERE generation_id = ? ORDER BY id").bind(draft.generationId).all()).results,
+      mutations: (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM vector_mutations WHERE generation_id = ?").bind(draft.generationId).first<{ n: number }>())?.n,
+      actions: (await env.CORPUS_DB.prepare("SELECT id, status FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck' ORDER BY id").bind(draft.generationId).all()).results,
+    });
+    const before = await snapshot();
+    const outcome = await requestRecheck(db(), { generationId: draft.generationId, by, budget: { since: 0, limit: 1000 } });
+    expect(outcome.status).toBe("requested");
+    const recheckId = (outcome as { actionId: string }).actionId;
+    const output = await runWorkflow(recheckId);
+    expect(output).toMatchObject({ outcome: "recheck" });
+    expect(await snapshot()).toEqual(before);
+    expect(await checksOf(draft.generationId)).toMatchObject({ status: "failed", error_code: "RETRIEVAL_UNAVAILABLE", reconciled: 1 });
+    expect(await actionOf(recheckId)).toEqual({ status: "done", error_code: null });
   });
 });
