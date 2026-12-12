@@ -41,7 +41,7 @@ function brainFailure(response: Response, body: BrainErrorBody, failure?: string
       ? failure
       : typeof body.message === "string"
         ? body.message
-        : "The request could not be completed.";
+        : "The request couldn't be completed.";
   return new AppError(code, message, response.status >= 500 || code === "RATE_LIMITED");
 }
 

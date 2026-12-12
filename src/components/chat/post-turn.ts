@@ -5,7 +5,7 @@ import type { AskAction } from "./use-chat-turn";
 
 const FAILED: ActionResult<never> = {
   ok: false,
-  error: { code: "INTERNAL_ERROR", message: "The answer could not be generated.", retryable: true },
+  error: { code: "INTERNAL_ERROR", message: "The answer couldn't be generated.", retryable: true },
 };
 
 function isActionResult(value: unknown): value is ActionResult<GroundedAnswerResponse> {

@@ -299,7 +299,7 @@ function StepDialog({
       return (
         <ConfirmDialog
           {...shared}
-          body="The draft and the files in it are deleted. Readers are not affected."
+          body="The draft and the files in it are deleted. Readers aren't affected."
           confirmLabel="Discard"
           title="Discard draft"
         />
