@@ -12,6 +12,7 @@ import {
 } from "@/lib/rag/app-errors";
 import type { PeopleResponse } from "@/lib/contracts/people";
 import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
 import {
   GITHUB_COPY,
   type GithubConnectInput,
@@ -41,6 +42,19 @@ export async function loadAdminSettingsAction(): Promise<ActionResult<AdminSetti
     });
   } catch (error) {
     return actionFailure(error);
+  }
+}
+
+/** Admin only: renames the company or product. Checked here and again in Brain, which refuses anyone but an admin. */
+export async function saveWorkspaceAction(input: WorkspaceBranding): Promise<ActionResult<WorkspaceBranding>> {
+  const parsed = parseWorkspaceBranding({ companyName: input.companyName, productName: input.productName });
+  if (!parsed.ok) {
+    return { ok: false, error: { code: "VALIDATION_FAILED", message: parsed.message, retryable: false } };
+  }
+  try {
+    return actionSuccess(await brainJson<WorkspaceBranding>("/admin/workspace", { method: "PUT", json: parsed.value }));
+  } catch (error) {
+    return actionFailure(error, { code: "INTERNAL_ERROR", message: "Couldn't save the names. Try again.", retryable: true });
   }
 }
 

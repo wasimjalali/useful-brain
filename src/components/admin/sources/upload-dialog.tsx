@@ -14,6 +14,7 @@ import {
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button, IconButton } from "@/ui/button";
+import { CompanyName } from "@/components/shell/workspace-branding";
 import { Dialog } from "@/ui/dialog";
 import { FilterChipGroup } from "@/ui/filter-chip";
 import { Segmented } from "@/ui/segmented";
@@ -324,7 +325,7 @@ export function UploadDialog({
             />
           </div>
           {scope === "everyone" ? (
-            <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at Northwind.</span>
+            <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at <CompanyName />.</span>
           ) : (
             <FilterChipGroup
               disabled={locked}

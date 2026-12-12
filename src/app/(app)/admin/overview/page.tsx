@@ -59,7 +59,7 @@ export default async function OverviewPage() {
         subtitle={subtitle.ok ? subtitle.data : "Last 7 days"}
         title="Overview"
       />
-      <div className="px-4 pt-6 pb-10 min-[768px]:px-12">
+      <div className="px-12 pt-6 pb-10">
         <OverviewView
           evals={evals}
           kpis={kpis}

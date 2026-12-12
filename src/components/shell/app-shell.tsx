@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
+import { saveWorkspaceAction } from "@/app/settings-actions";
 import { SearchHost } from "@/components/search/search-host";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -18,8 +19,10 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
+import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { conversationIdFromPath, routeFamily } from "./nav";
+import { OverlayBoundary } from "./overlay-boundary";
 import { Rail } from "./rail";
 import { SettingsHost } from "./settings-host";
 import {
@@ -29,6 +32,8 @@ import {
   type ShellContextValue,
 } from "./shell-context";
 import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
+import { Toasts, useToastStack } from "./toasts";
+import { WorkspaceBrandingProvider } from "./workspace-branding";
 
 import "./shell.css";
 
@@ -40,6 +45,7 @@ export type AppShellProps = {
   initialConversations: ConversationSummary[];
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
+  workspace: WorkspaceBranding;
 };
 
 export function AppShell({
@@ -48,6 +54,7 @@ export function AppShell({
   identity,
   initialConversations,
   retrievalReady,
+  workspace: initialWorkspace,
 }: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -58,6 +65,9 @@ export function AppShell({
   const [newChatNonce, setNewChatNonce] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [now] = useState(() => Date.now());
+  const [workspace, setWorkspace] = useState(initialWorkspace);
+  const toastStack = useToastStack();
+  const showToast = toastStack.show;
 
   // Desktop only (decision 0004): the rail is always docked. From 1200px the evidence panel is a 380px second
   // stage; narrower, it's a right sheet over the page. Desktop is the default until the client reads the viewport.
@@ -66,7 +76,9 @@ export function AppShell({
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
 
-  // Escape closes the side panel. A Radix layer above it (a dialog, a menu) takes Escape first and marks it handled.
+  // Escape closes the side panel, unless a layer above it owns the key: an open dialog, alert dialog, sheet or popover
+  // (modalLayerOpen checks their dialog roles), or any layer that already handled it (defaultPrevented). Menus aren't
+  // among the roles modalLayerOpen checks.
   useEffect(() => {
     if (!panel || narrow) {
       return;
@@ -143,22 +155,64 @@ export function AppShell({
     });
   }, []);
 
+  // Delete with Undo: the chat leaves the rail (and its page) at once, and Brain deletes it only once the toast ends
+  // (it times out or is dismissed). Undo puts it back where it was. A failed delete puts it back and says why.
   const removeConversation = useCallback(
-    async (id: string) => {
-      setConversationError(null);
-      const result = await deleteConversationAction(id);
-      if (!result.ok) {
-        setConversationError(result.error.message);
-        return result.error.message;
+    (id: string) => {
+      const index = conversations.findIndex((conversation) => conversation.id === id);
+      if (index < 0) {
+        return;
       }
+      const removed = conversations[index];
+      const wasOpen = conversationIdFromPath(pathname) === id;
+      const restore = () =>
+        setConversations((current) =>
+          current.some((conversation) => conversation.id === id)
+            ? current
+            : [...current.slice(0, index), removed, ...current.slice(index)],
+        );
+      setConversationError(null);
       setConversations((current) => current.filter((conversation) => conversation.id !== id));
-      if (conversationIdFromPath(pathname) === id) {
+      if (wasOpen) {
         newChat();
         router.push("/chat");
       }
+      const fail = (message: string) => {
+        restore();
+        setConversationError(message);
+      };
+      showToast({
+        key: `chat-delete-${id}`,
+        text: "Chat deleted.",
+        onUndo: () => {
+          restore();
+          // Back to the chat only from the blank chat the delete left; elsewhere, Undo doesn't move anyone.
+          if (wasOpen && window.location.pathname === "/chat") router.push(`/chat/${id}`);
+        },
+        onDone: () => {
+          deleteConversationAction(id).then(
+            (result) => {
+              if (!result.ok) fail(result.error.message);
+            },
+            () => fail("Couldn't delete the chat. Try again."),
+          );
+        },
+      });
+    },
+    [conversations, deleteConversationAction, newChat, pathname, router, showToast],
+  );
+
+  const saveWorkspace = useCallback(
+    async (branding: WorkspaceBranding) => {
+      const result = await saveWorkspaceAction(branding);
+      if (!result.ok) {
+        return result.error.message;
+      }
+      setWorkspace(result.data);
+      showToast({ key: "workspace-saved", text: "Names saved." });
       return null;
     },
-    [deleteConversationAction, newChat, pathname, router],
+    [showToast],
   );
 
   const registerPanel = useCallback(
@@ -180,6 +234,7 @@ export function AppShell({
       openSettings,
       panelHost,
       registerPanel,
+      showToast,
     }),
     [
       conversationError,
@@ -193,6 +248,7 @@ export function AppShell({
       registerPanel,
       removeConversation,
       retrievalReady,
+      showToast,
       upsertConversation,
     ],
   );
@@ -221,66 +277,85 @@ export function AppShell({
 
   return (
     <ShellContext.Provider value={context}>
-      <SidebarProvider
-        className="ub-shell"
-        cookieName={null}
-        keyboardShortcut={null}
-        mobileBreakpoint={null}
-        onClick={onShellClick}
-      >
-        <Rail
-          conversationError={conversationError}
-          conversations={conversations}
-          identity={identity}
-          now={now}
-          onDeleteConversation={(id) => void removeConversation(id)}
-          onNewChat={newChat}
-          onSearch={openSearch}
-          onSettings={openSettings}
-          pathname={activePath}
-        />
-        <SidebarInset className="ub-stage">
-          <div
-            className="ub-page"
-            data-leaving={leavingFrom === family ? "true" : undefined}
-            key={family}
-          >
-            {children}
-          </div>
-        </SidebarInset>
-        {panel && !narrow ? (
-          <div className="ub-panel">
+      <WorkspaceBrandingProvider value={workspace}>
+        <SidebarProvider
+          className="ub-shell"
+          cookieName={null}
+          keyboardShortcut={null}
+          mobileBreakpoint={null}
+          onClick={onShellClick}
+        >
+          <Rail
+            conversationError={conversationError}
+            conversations={conversations}
+            identity={identity}
+            now={now}
+            onDeleteConversation={removeConversation}
+            onNewChat={newChat}
+            onSearch={openSearch}
+            onSettings={openSettings}
+            pathname={activePath}
+          />
+          <SidebarInset className="ub-stage">
+            <div
+              className="ub-page"
+              data-leaving={leavingFrom === family ? "true" : undefined}
+              key={family}
+            >
+              {children}
+            </div>
+          </SidebarInset>
+          {panel && !narrow ? (
+            <div className="ub-panel">
+              <div className="ub-panel-body" ref={setPanelHost} />
+            </div>
+          ) : null}
+        </SidebarProvider>
+
+        <Sheet
+          onOpenChange={(open) => {
+            if (!open) panel?.onClose();
+          }}
+          open={panel !== null && narrow}
+        >
+          <SheetContent aria-describedby={undefined} className="ub-sheet-right" showCloseButton={false} side="right">
+            <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
             <div className="ub-panel-body" ref={setPanelHost} />
-          </div>
+          </SheetContent>
+        </Sheet>
+
+        <GlobalShortcuts
+          onNewChat={() => {
+            newChat();
+            router.push("/chat");
+          }}
+          onSearch={openSearch}
+        />
+
+        {searchOpen ? (
+          <OverlayBoundary
+            onCrash={(message) => {
+              setSearchOpen(false);
+              showToast({ key: "search-crashed", text: message, tone: "error" });
+            }}
+            what="search"
+          >
+            <SearchHost onClose={() => setSearchOpen(false)} />
+          </OverlayBoundary>
         ) : null}
-      </SidebarProvider>
-
-      <Sheet
-        onOpenChange={(open) => {
-          if (!open) panel?.onClose();
-        }}
-        open={panel !== null && narrow}
-      >
-        <SheetContent aria-describedby={undefined} className="ub-sheet-right" showCloseButton={false} side="right">
-          <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
-          <div className="ub-panel-body" ref={setPanelHost} />
-        </SheetContent>
-      </Sheet>
-
-      <GlobalShortcuts
-        onNewChat={() => {
-          newChat();
-          router.push("/chat");
-        }}
-        onSearch={openSearch}
-      />
-
-      {searchOpen ? (
-        <SearchHost onClose={() => setSearchOpen(false)} />
-      ) : null}
-      {settingsOpen ? (
-        <SettingsHost identity={identity} onClose={closeSettings} />
-      ) : null}
+        {settingsOpen ? (
+          <OverlayBoundary
+            onCrash={(message) => {
+              closeSettings();
+              showToast({ key: "settings-crashed", text: message, tone: "error" });
+            }}
+            what="settings"
+          >
+            <SettingsHost identity={identity} onClose={closeSettings} onSaveWorkspace={saveWorkspace} />
+          </OverlayBoundary>
+        ) : null}
+        <Toasts onDismiss={toastStack.dismiss} onUndo={toastStack.undo} toasts={toastStack.toasts} />
+      </WorkspaceBrandingProvider>
     </ShellContext.Provider>
   );
 }

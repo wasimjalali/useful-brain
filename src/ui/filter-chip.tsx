@@ -5,8 +5,8 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
-// The chip look on the base Toggle and ToggleGroupItem: a soft chip that turns ink while pressed. The count steps up a
-// shade on hover so it keeps its contrast on the darker fill.
+// The chip look on the base Toggle and ToggleGroupItem: a soft chip that turns ink while pressed. The count is
+// secondary text, which keeps at least 5:1 on both the chip's fill and its hover fill, so hovering never dims it.
 const CHIP = [
   "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm bg-fill px-2.5 py-0 text-sm font-normal text-foreground hover:text-foreground",
   "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
@@ -17,7 +17,7 @@ const CHIP = [
 
 function Count({ count }: { count?: number }) {
   return count === undefined ? null : (
-    <span className="text-muted-foreground group-enabled/chip:group-data-[state=off]/chip:group-hover/chip:text-foreground-3 group-data-[state=on]/chip:font-normal group-data-[state=on]/chip:text-primary-foreground">
+    <span className="text-foreground-3 group-disabled/chip:text-muted-foreground group-data-[state=on]/chip:font-normal group-data-[state=on]/chip:text-primary-foreground">
       {count}
     </span>
   );
@@ -41,8 +41,8 @@ export function FilterChip({ pressed = false, count, type = "button", children, 
 export type FilterChipOption<T extends string = string> = { value: T; label: ReactNode; count?: number };
 
 /**
- * One filter from a row of chips, on the base ToggleGroup (single): arrows move focus, Space, Enter or a click picks,
- * and a click on the picked chip keeps it. `gap` is the space between chips in spacing steps.
+ * One filter from a row of chips, on the base ToggleGroup (single) with the ARIA radio pattern: arrows move to a chip
+ * and pick it (a chip picks itself when it takes focus), and a click on the picked chip keeps it. `gap` is the space between chips in spacing steps.
  */
 export function FilterChips<T extends string>({
   label,
@@ -73,7 +73,15 @@ export function FilterChips<T extends string>({
       value={value}
     >
       {options.map((option) => (
-        <ToggleGroupItem className={CHIP} key={option.value} value={option.value}>
+        <ToggleGroupItem
+          className={CHIP}
+          key={option.value}
+          // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip.
+          onFocus={() => {
+            if (option.value !== value) onChange(option.value);
+          }}
+          value={option.value}
+        >
           {option.label}
           <Count count={option.count} />
         </ToggleGroupItem>

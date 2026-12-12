@@ -48,7 +48,7 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
         subtitle={`${MANUAL_EVAL_SET.length} questions on the live model and the active generation, run when you ask`}
         title="Evals"
       />
-      <div className="flex flex-col gap-14 px-4 pt-6 pb-10 min-[768px]:px-12">
+      <div className="flex flex-col gap-14 px-12 pt-6 pb-10">
         <section aria-label="Runs" className="flex flex-col gap-6">
           <h2 className={HEADING}>Runs</h2>
           {!runs.ok ? (

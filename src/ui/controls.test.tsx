@@ -6,7 +6,9 @@ import { CitationChip } from "./citation-chip";
 import { Field, PasswordField, SearchField } from "./field";
 import { Segmented } from "./segmented";
 import {
+  PlainTableCell,
   Table,
+  TableBody,
   TableCell,
   TableHead,
   TableHeaderRow,
@@ -54,14 +56,17 @@ describe("Segmented", () => {
     expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("arrow keys move focus between options without picking", async () => {
+  it("arrow keys move to the next option and pick it, as radios do", async () => {
     const onChange = vi.fn();
     render(<Radios onChange={onChange} />);
     const cited = screen.getByRole("radio", { name: "Cited" });
     cited.focus();
-    fireEvent.keyDown(cited, { key: "ArrowRight" });
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Retrieved" })).toHaveFocus());
     expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(cited, { key: "ArrowRight" });
+    const retrieved = screen.getByRole("radio", { name: "Retrieved" });
+    await waitFor(() => expect(retrieved).toHaveFocus());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("retrieved");
+    expect(retrieved).toHaveAttribute("aria-checked", "true");
   });
 
   it("tablist mode uses tab roles with aria-selected", () => {
@@ -234,5 +239,30 @@ describe("Table", () => {
     expect(screen.getByRole("columnheader", { name: "Document" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask about this" })).toBeInTheDocument();
+  });
+
+  it("states every role as an attribute, so Safari keeps the table semantics of grid-laid rows", () => {
+    render(
+      <Table columns="1fr 100px" label="Documents">
+        <TableHeaderRow>
+          <TableHead>Document</TableHead>
+        </TableHeaderRow>
+        <TableBody>
+          <TableRow>
+            <TableCell>Parental Leave Policy</TableCell>
+            <PlainTableCell>HR</PlainTableCell>
+            <TableRowActions>
+              <button type="button">Ask about this</button>
+            </TableRowActions>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const roleOf = (selector: string) => [...document.querySelectorAll(selector)].map((element) => element.getAttribute("role"));
+    expect(roleOf("table")).toEqual(["table"]);
+    expect(roleOf("thead, tbody")).toEqual(["rowgroup", "rowgroup"]);
+    expect(roleOf("tr")).toEqual(["row", "row"]);
+    expect(roleOf("th")).toEqual(["columnheader"]);
+    expect(roleOf("td")).toEqual(["cell", "cell", "cell"]);
   });
 });

@@ -67,14 +67,14 @@ export function UsefulBrainAvatar({ className }: { className?: string }) {
   );
 }
 
-/** Official lockup: mark + wordmark. Compact is the mark only. */
-export function UsefulBrainLogo({ compact = false }: { compact?: boolean }) {
+/** Official lockup: mark + wordmark. Compact is the mark only. `name` is the workspace's product name. */
+export function UsefulBrainLogo({ compact = false, name = "Useful Brain" }: { compact?: boolean; name?: string }) {
   return (
-    <div className="flex items-center gap-2" aria-label="Useful Brain">
+    <div className="flex items-center gap-2" aria-label={name}>
       <UsefulBrainMark tone="light" className="h-7 w-auto shrink-0" />
       {compact ? null : (
         <span className="translate-y-px text-[14px] font-bold leading-none tracking-[-0.03em] text-foreground">
-          Useful Brain
+          {name}
         </span>
       )}
     </div>
