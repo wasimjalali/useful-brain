@@ -1,0 +1,1267 @@
+{
+  "documents": [
+    {
+      "document_id": "bw_engineering_api_and_integration_standards",
+      "title": "API and Integration Standards",
+      "file": "engineering/api-and-integration-standards.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.1",
+      "effective_date": "2026-03-02"
+    },
+    {
+      "document_id": "bw_engineering_relay_connector_catalog",
+      "title": "Relay Connector Catalog",
+      "file": "engineering/relay-connector-catalog.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "sales"
+      ],
+      "version": "6.1",
+      "effective_date": "2026-11-02"
+    },
+    {
+      "document_id": "bw_engineering_change_management_policy",
+      "title": "Change Management Policy",
+      "file": "engineering/change-management-policy.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-01-05"
+    },
+    {
+      "document_id": "bw_engineering_code_deployment_policy",
+      "title": "Code Deployment Policy",
+      "file": "engineering/code-deployment-policy.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-02-02"
+    },
+    {
+      "document_id": "bw_engineering_incident_severity_and_escalation",
+      "title": "Incident Severity and Escalation Matrix",
+      "file": "engineering/incident-severity-and-escalation.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "operations"
+      ],
+      "version": "2.0",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_engineering_hub_error_code_reference",
+      "title": "Hub Error Code Reference",
+      "file": "engineering/hub-error-code-reference.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "version": "4.0",
+      "effective_date": "2026-10-01"
+    },
+    {
+      "document_id": "bw_engineering_hub_release_notes_2026",
+      "title": "Brightwell Hub Release Notes 2026",
+      "file": "engineering/hub-release-notes-2026.pdf",
+      "format": "pdf",
+      "department": "engineering",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.0",
+      "effective_date": "2026-12-10"
+    },
+    {
+      "document_id": "bw_engineering_on_call_rotation",
+      "title": "On-Call Rotation Policy",
+      "file": "engineering/on-call-rotation.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.0",
+      "effective_date": "2026-01-12"
+    },
+    {
+      "document_id": "bw_engineering_security_and_vulnerability_policy",
+      "title": "Security and Vulnerability Policy",
+      "file": "engineering/security-and-vulnerability-policy.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "role",
+      "allowed_roles": [
+        "director",
+        "it_admin"
+      ],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-04-20"
+    },
+    {
+      "document_id": "bw_engineering_software_development_lifecycle",
+      "title": "Software Development Lifecycle",
+      "file": "engineering/software-development-lifecycle.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "version": "4.0",
+      "effective_date": "2026-03-09"
+    },
+    {
+      "document_id": "bw_engineering_log_retention_policy",
+      "title": "System Log Retention Policy",
+      "file": "engineering/log-retention-policy.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "version": "2.0",
+      "effective_date": "2026-01-15"
+    },
+    {
+      "document_id": "bw_engineering_postmortem_inc_20931",
+      "title": "Postmortem: INC-20931 Relay Sync Outage",
+      "file": "engineering/postmortem-inc-20931.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-09-29"
+    },
+    {
+      "document_id": "bw_engineering_platform_architecture_overview",
+      "title": "Platform Architecture Overview",
+      "file": "engineering/platform-architecture-overview.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-02-16"
+    },
+    {
+      "document_id": "bw_engineering_production_access_requests",
+      "title": "Production Access Requests",
+      "file": "engineering/production-access-requests.md",
+      "format": "md",
+      "department": "engineering",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-03-16"
+    },
+    {
+      "document_id": "bw_executive_board_reporting_calendar",
+      "title": "Board Reporting Calendar",
+      "file": "executive/board-reporting-calendar.pdf",
+      "format": "pdf",
+      "department": "executive",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "version": "2.0",
+      "effective_date": "2026-12-11"
+    },
+    {
+      "document_id": "bw_executive_merger_and_acquisition_approval_policy",
+      "title": "Merger and Acquisition Approval Policy",
+      "file": "executive/merger-and-acquisition-approval-policy.md",
+      "format": "md",
+      "department": "executive",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "version": "2.0",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_executive_executive_severance_policy",
+      "title": "Executive Severance Policy",
+      "file": "executive/executive-severance-policy.md",
+      "format": "md",
+      "department": "executive",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "version": "2.1",
+      "effective_date": "2026-01-01"
+    },
+    {
+      "document_id": "bw_executive_company_priorities_2027",
+      "title": "2027 Company Priorities",
+      "file": "executive/company-priorities-2027.md",
+      "format": "md",
+      "department": "executive",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-12-14"
+    },
+    {
+      "document_id": "bw_executive_board_minutes_2026_q3",
+      "title": "Board Minutes, September 10, 2026",
+      "file": "executive/board-minutes-2026-q3.pdf",
+      "format": "pdf",
+      "department": "executive",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "version": "1.0",
+      "effective_date": "2026-09-10"
+    },
+    {
+      "document_id": "bw_finance_budget_planning_and_forecasting",
+      "title": "Budget Planning and Forecasting",
+      "file": "finance/budget-planning-and-forecasting.docx",
+      "format": "docx",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "executive"
+      ],
+      "version": "3.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_finance_contractor_expense_policy",
+      "title": "Contractor Expense Policy",
+      "file": "finance/contractor-expense-policy.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "version": "2.1",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_finance_corporate_card_policy",
+      "title": "Corporate Card Policy",
+      "file": "finance/corporate-card-policy.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director",
+        "finance_manager"
+      ],
+      "allowed_departments": [],
+      "version": "1.4",
+      "effective_date": "2026-05-01"
+    },
+    {
+      "document_id": "bw_finance_employee_expense_policy",
+      "title": "Employee Expense Policy",
+      "file": "finance/employee-expense-policy.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.2",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+      "title": "Customer Invoicing and Payment Terms",
+      "file": "finance/customer-invoicing-and-payment-terms.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "sales",
+        "support"
+      ],
+      "version": "2.5",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_finance_procurement_forms_guide",
+      "title": "Procurement Forms and Workflow Guide",
+      "file": "finance/procurement-forms-guide.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "version": "3.1",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_finance_customer_refund_policy",
+      "title": "Customer Refund Policy",
+      "file": "finance/customer-refund-policy.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "support",
+        "sales"
+      ],
+      "version": "2.2",
+      "effective_date": "2026-03-15"
+    },
+    {
+      "document_id": "bw_finance_payroll_and_tax_withholding",
+      "title": "Payroll and Tax Withholding",
+      "file": "finance/payroll-and-tax-withholding.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.5",
+      "effective_date": "2026-01-01"
+    },
+    {
+      "document_id": "bw_finance_travel_policy",
+      "title": "Travel Policy",
+      "file": "finance/travel-policy.pdf",
+      "format": "pdf",
+      "department": "finance",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.3",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_finance_vendor_payment_calendar",
+      "title": "Vendor Payment Calendar",
+      "file": "finance/vendor-payment-calendar.md",
+      "format": "md",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-06-01"
+    },
+    {
+      "document_id": "bw_hr_anti_harassment_policy",
+      "title": "Anti-Harassment Policy",
+      "file": "hr/anti-harassment-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.4",
+      "effective_date": "2026-06-01"
+    },
+    {
+      "document_id": "bw_hr_employee_handbook",
+      "title": "Employee Handbook",
+      "file": "hr/employee-handbook.pdf",
+      "format": "pdf",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "4.2",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_hr_leave_and_time_off_policy",
+      "title": "Leave and Time Off Policy",
+      "file": "hr/leave-and-time-off-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_hr_new_hire_onboarding_guide",
+      "title": "New Hire Onboarding Guide",
+      "file": "hr/new-hire-onboarding-guide.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-01-15"
+    },
+    {
+      "document_id": "bw_hr_parental_leave_policy",
+      "title": "Parental Leave Policy",
+      "file": "hr/parental-leave-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.1",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_hr_performance_review_policy",
+      "title": "Performance Review Policy",
+      "file": "hr/performance-review-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-01-15"
+    },
+    {
+      "document_id": "bw_hr_recruiting_and_interview_policy",
+      "title": "Recruiting and Interview Policy",
+      "file": "hr/recruiting-and-interview-policy.docx",
+      "format": "docx",
+      "department": "hr",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr",
+        "engineering",
+        "sales"
+      ],
+      "version": "2.0",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_hr_hybrid_and_remote_work_policy",
+      "title": "Hybrid and Remote Work Policy",
+      "file": "hr/hybrid-and-remote-work-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.1",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_hr_salary_bands",
+      "title": "Salary Bands",
+      "file": "hr/salary-bands.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr"
+      ],
+      "version": "3.0",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_hr_termination_and_offboarding_policy",
+      "title": "Termination and Offboarding Policy",
+      "file": "hr/termination-and-offboarding-policy.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "version": "2.0",
+      "effective_date": "2026-02-15"
+    },
+    {
+      "document_id": "bw_hr_learning_and_development_budget",
+      "title": "Learning and Development Budget",
+      "file": "hr/learning-and-development-budget.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr"
+      ],
+      "version": "1.3",
+      "effective_date": "2026-01-01"
+    },
+    {
+      "document_id": "bw_hr_perks_and_allowances",
+      "title": "Perks and Allowances",
+      "file": "hr/perks-and-allowances.md",
+      "format": "md",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-05-01"
+    },
+    {
+      "document_id": "bw_hr_relocation_policy",
+      "title": "Relocation Between Offices",
+      "file": "hr/relocation-policy.docx",
+      "format": "docx",
+      "department": "hr",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-05-01"
+    },
+    {
+      "document_id": "bw_legal_contract_review_and_approval",
+      "title": "Contract Review and Approval",
+      "file": "legal/contract-review-and-approval.docx",
+      "format": "docx",
+      "department": "legal",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "finance"
+      ],
+      "version": "3.1",
+      "effective_date": "2026-03-01"
+    },
+    {
+      "document_id": "bw_legal_data_processing_addendum_handbook",
+      "title": "Data Processing Addendum Handbook",
+      "file": "legal/data-processing-addendum-handbook.pdf",
+      "format": "pdf",
+      "department": "legal",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "finance"
+      ],
+      "version": "4.2",
+      "effective_date": "2026-06-01"
+    },
+    {
+      "document_id": "bw_legal_data_retention_policy",
+      "title": "Data Retention Policy",
+      "file": "legal/data-retention-policy.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.4",
+      "effective_date": "2026-02-01"
+    },
+    {
+      "document_id": "bw_legal_dispute_resolution_policy",
+      "title": "Dispute Resolution Policy",
+      "file": "legal/dispute-resolution-policy.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales"
+      ],
+      "version": "2.3",
+      "effective_date": "2026-04-15"
+    },
+    {
+      "document_id": "bw_legal_ip_and_confidentiality_policy",
+      "title": "IP and Confidentiality Policy",
+      "file": "legal/ip-and-confidentiality-policy.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-01-20"
+    },
+    {
+      "document_id": "bw_legal_nda_policy",
+      "title": "NDA Policy",
+      "file": "legal/nda-policy.docx",
+      "format": "docx",
+      "department": "legal",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "executive"
+      ],
+      "version": "2.2",
+      "effective_date": "2026-02-15"
+    },
+    {
+      "document_id": "bw_legal_privacy_policy",
+      "title": "Privacy Policy",
+      "file": "legal/privacy-policy.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "4.0",
+      "effective_date": "2026-05-01"
+    },
+    {
+      "document_id": "bw_legal_compliance_calendar",
+      "title": "Regulatory Compliance Calendar",
+      "file": "legal/compliance-calendar.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "finance"
+      ],
+      "version": "2.1",
+      "effective_date": "2026-01-05"
+    },
+    {
+      "document_id": "bw_legal_ai_tools_acceptable_use",
+      "title": "AI Tools Acceptable Use Policy",
+      "file": "legal/ai-tools-acceptable-use.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-03-15"
+    },
+    {
+      "document_id": "bw_legal_trademark_and_brand_usage",
+      "title": "Trademark and Brand Usage",
+      "file": "legal/trademark-and-brand-usage.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.2",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_legal_subprocessor_register",
+      "title": "Subprocessor Register",
+      "file": "legal/subprocessor-register.md",
+      "format": "md",
+      "department": "legal",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.1",
+      "effective_date": "2026-10-15"
+    },
+    {
+      "document_id": "bw_operations_business_continuity_policy",
+      "title": "Business Continuity Policy",
+      "file": "operations/business-continuity-policy.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering",
+        "executive"
+      ],
+      "version": "2.1",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_operations_disaster_recovery_runbook",
+      "title": "Disaster Recovery Runbook",
+      "file": "operations/disaster-recovery-runbook.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering",
+        "executive"
+      ],
+      "version": "3.4",
+      "effective_date": "2026-02-16"
+    },
+    {
+      "document_id": "bw_operations_equipment_return_policy",
+      "title": "Equipment Return Policy",
+      "file": "operations/equipment-return-policy.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.2",
+      "effective_date": "2026-06-01"
+    },
+    {
+      "document_id": "bw_operations_office_and_facilities_guide",
+      "title": "Office and Facilities Guide",
+      "file": "operations/office-and-facilities-guide.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.0",
+      "effective_date": "2026-09-01"
+    },
+    {
+      "document_id": "bw_operations_scheduled_maintenance_policy",
+      "title": "Scheduled Maintenance Policy",
+      "file": "operations/scheduled-maintenance-policy.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering"
+      ],
+      "version": "1.3",
+      "effective_date": "2026-03-16"
+    },
+    {
+      "document_id": "bw_operations_purchasing_and_vendor_policy",
+      "title": "Purchasing and Vendor Policy",
+      "file": "operations/purchasing-and-vendor-policy.docx",
+      "format": "docx",
+      "department": "operations",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "finance"
+      ],
+      "version": "1.4",
+      "effective_date": "2026-05-04"
+    },
+    {
+      "document_id": "bw_operations_laptop_and_device_standards",
+      "title": "Laptop and Device Standards",
+      "file": "operations/laptop-and-device-standards.md",
+      "format": "md",
+      "department": "operations",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-10-01"
+    },
+    {
+      "document_id": "bw_operations_fire_and_emergency_procedures",
+      "title": "Fire and Emergency Procedures",
+      "file": "operations/fire-and-emergency-procedures.pdf",
+      "format": "pdf",
+      "department": "operations",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-08-17"
+    },
+    {
+      "document_id": "bw_sales_commission_plan",
+      "title": "Sales Commission Plan",
+      "file": "sales/commission-plan.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "role",
+      "allowed_roles": [
+        "sales_manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "version": "3.2",
+      "effective_date": "2026-12-15"
+    },
+    {
+      "document_id": "bw_sales_discount_approval_policy",
+      "title": "Discount Approval Policy",
+      "file": "sales/discount-approval-policy.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "version": "2.4",
+      "effective_date": "2026-03-02"
+    },
+    {
+      "document_id": "bw_sales_deal_desk_playbook",
+      "title": "Enterprise Deal Desk Playbook",
+      "file": "sales/deal-desk-playbook.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "version": "4.0",
+      "effective_date": "2026-05-04"
+    },
+    {
+      "document_id": "bw_sales_partner_program_policy",
+      "title": "Partner Program Policy",
+      "file": "sales/partner-program-policy.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "version": "2.2",
+      "effective_date": "2026-04-01"
+    },
+    {
+      "document_id": "bw_sales_proposal_and_quote_process",
+      "title": "Proposal and Quote Process",
+      "file": "sales/proposal-and-quote-process.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "version": "2.3",
+      "effective_date": "2026-07-01"
+    },
+    {
+      "document_id": "bw_sales_customer_referral_program",
+      "title": "Customer Referral Program",
+      "file": "sales/customer-referral-program.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.8",
+      "effective_date": "2026-05-18"
+    },
+    {
+      "document_id": "bw_sales_territory_and_account_assignment",
+      "title": "Territory and Account Assignment",
+      "file": "sales/territory-and-account-assignment.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "version": "1.3",
+      "effective_date": "2026-10-05"
+    },
+    {
+      "document_id": "bw_sales_competitive_battlecard",
+      "title": "Competitive Battlecard",
+      "file": "sales/competitive-battlecard.md",
+      "format": "md",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-11-02"
+    },
+    {
+      "document_id": "bw_sales_sales_kickoff_2027_notes",
+      "title": "Sales Kickoff 2027 Notes",
+      "file": "sales/sales-kickoff-2027-notes.pdf",
+      "format": "pdf",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-15"
+    },
+    {
+      "document_id": "bw_support_agent_performance_scorecard",
+      "title": "Agent Performance Scorecard",
+      "file": "support/agent-performance-scorecard.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "role",
+      "allowed_roles": [
+        "support_manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "version": "2.1",
+      "effective_date": "2026-02-02"
+    },
+    {
+      "document_id": "bw_support_relay_sync_troubleshooting_runbook",
+      "title": "Relay Sync Troubleshooting Runbook",
+      "file": "support/relay-sync-troubleshooting-runbook.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "engineering"
+      ],
+      "version": "3.1",
+      "effective_date": "2026-04-27"
+    },
+    {
+      "document_id": "bw_support_support_channels_and_hours",
+      "title": "Support Channels and Hours",
+      "file": "support/support-channels-and-hours.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.0",
+      "effective_date": "2026-03-02"
+    },
+    {
+      "document_id": "bw_support_complaint_escalation_path",
+      "title": "Customer Complaint Escalation Path",
+      "file": "support/complaint-escalation-path.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "sales"
+      ],
+      "version": "2.4",
+      "effective_date": "2026-04-06"
+    },
+    {
+      "document_id": "bw_support_data_subject_request_process",
+      "title": "Data Subject Request Process",
+      "file": "support/data-subject-request-process.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "legal"
+      ],
+      "version": "1.6",
+      "effective_date": "2026-05-11"
+    },
+    {
+      "document_id": "bw_support_customer_onboarding_checklist",
+      "title": "Customer Onboarding Checklist",
+      "file": "support/customer-onboarding-checklist.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "sales"
+      ],
+      "version": "1.7",
+      "effective_date": "2026-01-19"
+    },
+    {
+      "document_id": "bw_support_knowledge_base_guidelines",
+      "title": "Knowledge Base Article Guidelines",
+      "file": "support/knowledge-base-guidelines.docx",
+      "format": "docx",
+      "department": "support",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.0",
+      "effective_date": "2026-06-01"
+    },
+    {
+      "document_id": "bw_support_lantern_portal_admin_guide",
+      "title": "Lantern Portal Administration Guide",
+      "file": "support/lantern-portal-admin-guide.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.5",
+      "effective_date": "2026-03-30"
+    },
+    {
+      "document_id": "bw_support_support_sla_policy",
+      "title": "Support SLA Policy",
+      "file": "support/support-sla-policy.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "3.3",
+      "effective_date": "2026-03-16"
+    },
+    {
+      "document_id": "bw_support_ticket_priority_policy",
+      "title": "Ticket Handling and Priority Policy",
+      "file": "support/ticket-priority-policy.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "2.2",
+      "effective_date": "2026-02-09"
+    },
+    {
+      "document_id": "bw_support_status_page_guidelines",
+      "title": "Status Page Guidelines",
+      "file": "support/status-page-guidelines.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "engineering"
+      ],
+      "version": "1.2",
+      "effective_date": "2026-04-20"
+    },
+    {
+      "document_id": "bw_support_support_macros_library",
+      "title": "Support Macros Library",
+      "file": "support/support-macros-library.md",
+      "format": "md",
+      "department": "support",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support"
+      ],
+      "version": "1.4",
+      "effective_date": "2026-05-04"
+    },
+    {
+      "document_id": "bw_hr_org_chart",
+      "title": "Brightwell Organization Chart",
+      "file": "hr/org-chart.png",
+      "format": "png",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_hr_office_closure_calendar_2027",
+      "title": "2027 Office Closure Calendar",
+      "file": "hr/office-closure-calendar-2027.png",
+      "format": "png",
+      "department": "hr",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_hr_headcount_2026_11",
+      "title": "Headcount by Department and Office (Nov 2026)",
+      "file": "hr/headcount-2026-11.csv",
+      "format": "csv",
+      "department": "hr",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr",
+        "finance",
+        "executive"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_finance_fy2027_budget",
+      "title": "FY2027 Department Budgets",
+      "file": "finance/fy2027-budget.xlsx",
+      "format": "xlsx",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "executive"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_sales_price_list_2027",
+      "title": "2027 Price List (BW-PL-2027)",
+      "file": "sales/price-list-2027.xlsx",
+      "format": "xlsx",
+      "department": "sales",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance",
+        "support"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_engineering_on_call_schedule_2027_q1",
+      "title": "Q1 2027 On-Call Schedule",
+      "file": "engineering/on-call-schedule-2027-q1.csv",
+      "format": "csv",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_engineering_relay_5_launch_whiteboard",
+      "title": "Relay 5 Launch Whiteboard",
+      "file": "engineering/relay-5-launch-whiteboard.jpg",
+      "format": "jpg",
+      "department": "engineering",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "sales"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_finance_vendor_exception_ex_2026_0147",
+      "title": "Vendor Exception Approval EX-2026-0147",
+      "file": "finance/vendor-exception-ex-2026-0147.pdf",
+      "format": "pdf-scan",
+      "department": "finance",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "legal",
+        "operations"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "document_id": "bw_operations_toronto_lease_summary",
+      "title": "Toronto Office Lease Summary",
+      "file": "operations/toronto-lease-summary.pdf",
+      "format": "pdf-scan",
+      "department": "operations",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "finance",
+        "executive"
+      ],
+      "version": "1.0",
+      "effective_date": "2026-12-01"
+    }
+  ]
+}

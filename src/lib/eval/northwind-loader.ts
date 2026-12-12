@@ -78,7 +78,7 @@ function walkMarkdown(root: string): string[] {
   return files.sort();
 }
 
-function parseFrontmatter(raw: string): { meta: Record<string, unknown>; body: string } {
+export function parseFrontmatter(raw: string): { meta: Record<string, unknown>; body: string } {
   const header = raw.match(/^---\r?\n/);
   if (!header) {
     throw new EvalCorpusError("document is missing YAML frontmatter");
