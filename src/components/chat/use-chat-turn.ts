@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  isTurnProgressCount,
-  normalizeTurnStage,
-} from "@/lib/cf/turn-progress";
-import type { ChatProgressView } from "@/lib/contracts/chat-view";
-import type { ConversationView } from "@/lib/contracts/chat";
+import { isTerminalTurnEvent } from "@/lib/cf/turn-events";
+import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { createId } from "@/lib/rag/chat-history";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
+import { clearAnswering, markAnswering, watchUntilDone } from "./answering-store";
+import { applyPolledProgress, applyTurnEvent, EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
+import { clockStart } from "./task-clock";
+import { followTurn, pollTurn } from "./turn-feed";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 
 type AssumedPrincipal = {
@@ -47,40 +47,22 @@ export type UseChatTurnOptions = {
   initialConversationId?: string | null;
   /** Document to scope the first turn to (Library "Ask about this"). */
   scopeDocumentId?: string | null;
-  /** The asker's readable document count, shown until Brain reports its own. */
-  readableDocuments?: number;
   /** Read at submit time so a View as change applies to the next question. */
   getAssumedPrincipal?: () => AssumedPrincipal | null;
-  /** Admin View as: a principals.id. View-as turns are not persisted and have no progress endpoint. */
+  /** Admin View as: a principals.id. View-as turns stream live steps but have no polled fallback. */
   assumePrincipalId?: string | null;
+  /** The conversation's turn still running when the page loaded: followed and shown when it ends. */
+  initialRunning?: RunningTurnView | null;
   /** Fires when the server confirms a conversation (first answer, stop). */
   onConversationChange?: (conversationId: string, turns: ChatTurnState[]) => void;
+  /** Fires when a new chat's first turn starts in the conversation Brain just created. */
+  onConversationStarted?: (conversationId: string, question: string) => void;
   /** Fires when the URL should move to the conversation. */
   onNavigate?: (conversationId: string) => void;
+  /** Seams for tests: how a turn's live steps and its polled fallback are read. */
+  follow?: typeof followTurn;
+  poll?: typeof pollTurn;
 };
-
-const POLL_INTERVAL_MS = 2000;
-
-/** Reads the closed progress union from the poll. Anything else is not progress. */
-function parseProgress(body: unknown): ChatProgressView | null {
-  if (!body || typeof body !== "object") {
-    return null;
-  }
-  const record = body as Record<string, unknown>;
-  const stage = normalizeTurnStage(record.stage);
-  if (stage === "writing") {
-    return isTurnProgressCount(record.passages)
-      ? { kind: "writing", passages: record.passages }
-      : { kind: "writing" };
-  }
-  if (stage === "searching" && isTurnProgressCount(record.readableDocuments)) {
-    return { kind: "searching", readableDocuments: record.readableDocuments };
-  }
-  if (stage === "reading" && isTurnProgressCount(record.passages)) {
-    return { kind: "reading", passages: record.passages };
-  }
-  return null;
-}
 
 function withMessageIds(turns: ChatTurnState[]): ChatTurnState[] {
   // A stored failed turn is keyed by its assistant message id.
@@ -98,6 +80,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     ...local,
     latencyMs: stored.latencyMs ?? local.latencyMs ?? null,
     passagesRetrieved: stored.passagesRetrieved ?? local.passagesRetrieved ?? null,
+    steps: stored.steps ?? local.steps,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
     answer:
@@ -111,9 +94,11 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
 }
 
 /**
- * One chat session: submit, retry, stop, 2s progress poll, cancel and the
- * abandoned-conversation guard. The awaited ask action is the only source of
- * a final answer. Progress only moves the status line.
+ * One chat session: submit, retry, stop, the turn's live steps, cancel and
+ * the abandoned-conversation guard. The awaited ask action is the only source
+ * of a fresh answer; live steps only move the status line. A turn the page
+ * reattached to after a reload has no ask to await: its end reads the stored
+ * conversation instead.
  */
 export function useChatTurn({
   askAction,
@@ -122,23 +107,30 @@ export function useChatTurn({
   initialTurns = [],
   initialConversationId = null,
   scopeDocumentId = null,
-  readableDocuments = 0,
   getAssumedPrincipal,
   assumePrincipalId = null,
+  initialRunning = null,
   onConversationChange,
+  onConversationStarted,
   onNavigate,
+  follow = followTurn,
+  poll = pollTurn,
 }: UseChatTurnOptions) {
   const [turns, setTurns] = useState<ChatTurnState[]>(() => withMessageIds(initialTurns));
   const [conversationId, setConversationId] = useState<string | null>(
     initialConversationId,
   );
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
-  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
+  // A running turn the page reattached to shows as pending from the first frame.
+  const resumable = initialRunning && initialConversationId ? initialRunning : null;
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(resumable?.question ?? null);
+  const [pendingRequestId, setPendingRequestId] = useState<string | null>(resumable?.requestId ?? null);
+  const [startedAt, setStartedAt] = useState<number | null>(() =>
+    resumable ? clockStart(resumable.startedAt, Date.now()) : null,
+  );
   const [retryingTurnId, setRetryingTurnId] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{
-    requestId: string;
-    view: ChatProgressView;
-  } | null>(null);
+  const [live, setLive] = useState<{ requestId: string; view: LiveTurn } | null>(null);
+  /** The turn whose answer arrived while the person watched: it reveals word by word. */
+  const [freshTurnId, setFreshTurnId] = useState<string | null>(null);
   const [isStopping, setIsStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
 
@@ -147,67 +139,148 @@ export function useChatTurn({
   const guard = useRef(0);
   const turnSeq = useRef(0);
   const stoppedRouteRef = useRef<string | null>(null);
-  const latest = useRef({ onConversationChange, onNavigate, getAssumedPrincipal });
+  const resumedRef = useRef<string | null>(resumable?.requestId ?? null);
+  const pendingQuestionRef = useRef<string | null>(resumable?.question ?? null);
+  /** The running turn's chat in the rail's answering set, while this session follows it. */
+  const answeringRef = useRef<{ conversationId: string; requestId: string } | null>(null);
+  const latest = useRef({ onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation });
   useEffect(() => {
-    latest.current = { onConversationChange, onNavigate, getAssumedPrincipal };
+    latest.current = { onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation };
   });
+
+  const markTurnAnswering = useCallback((id: string, requestId: string) => {
+    answeringRef.current = { conversationId: id, requestId };
+    markAnswering(id, requestId);
+  }, []);
+
+  const endTurnAnswering = useCallback((requestId: string | null) => {
+    const current = answeringRef.current;
+    if (current && (requestId === null || current.requestId === requestId)) {
+      answeringRef.current = null;
+      clearAnswering(current.conversationId, current.requestId);
+    }
+  }, []);
+
+  /** This session stops following a turn that keeps running: the rail's dot clears when it ends. */
+  const handOffAnswering = useCallback(() => {
+    const current = answeringRef.current;
+    answeringRef.current = null;
+    if (current) {
+      watchUntilDone(current.conversationId, current.requestId);
+    }
+  }, []);
 
   useEffect(
     () => () => {
       guard.current += 1;
       stoppedRouteRef.current = null;
+      handOffAnswering();
     },
-    [],
+    [handOffAnswering],
   );
 
-  // View-as turns are not stored, so Brain has no progress for them.
-  const pollProgress = assumePrincipalId === null;
   useEffect(() => {
-    if (!pendingRequestId || !pollProgress) {
+    if (resumable && initialConversationId) {
+      markTurnAnswering(initialConversationId, resumable.requestId);
+    }
+    // Once, for the turn the page loaded with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** A reattached turn ended: show the stored conversation, its answer revealed. */
+  const finishResumed = useCallback(
+    async (requestId: string, end: NonNullable<LiveTurn["end"]>) => {
+      const guardToken = guard.current;
+      const id = initialConversationId;
+      const load = latest.current.loadConversation;
+      let loaded: Awaited<ReturnType<LoadConversationAction>> | null = null;
+      if (id && load) {
+        try {
+          loaded = await load(id);
+        } catch {
+          loaded = null;
+        }
+      }
+      if (guard.current !== guardToken || resumedRef.current !== requestId) return;
+      resumedRef.current = null;
+      if (loaded?.ok) {
+        const stored = withMessageIds(loaded.data.turns as ChatTurnState[]);
+        setTurns(stored);
+        if (end === "done") setFreshTurnId(stored[stored.length - 1]?.id ?? null);
+      } else {
+        turnSeq.current += 1;
+        const question = pendingQuestionRef.current ?? "";
+        setTurns((current) => [
+          ...current,
+          {
+            id: `turn_${turnSeq.current}`,
+            question,
+            answer: null,
+            error: "The answer finished, but it couldn't be loaded. Reload the page to see it.",
+            errorRetryable: false,
+          },
+        ]);
+      }
+      endTurnAnswering(requestId);
+      pendingQuestionRef.current = null;
+      setPendingQuestion(null);
+      setPendingRequestId(null);
+      setStartedAt(null);
+    },
+    [endTurnAnswering, initialConversationId],
+  );
+
+  // The running turn's live steps: the event stream first, the polled stage
+  // as the fallback (stored turns only: View as has no progress endpoint).
+  const pollable = assumePrincipalId === null;
+  useEffect(() => {
+    if (!pendingRequestId) {
       return;
     }
     const requestId = pendingRequestId;
-    let stopped = false;
-    let inFlight = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleNext = () => {
-      if (!stopped) {
-        timer = setTimeout(poll, POLL_INTERVAL_MS);
+    let view: LiveTurn = EMPTY_LIVE_TURN;
+    let ended = false;
+    const show = (next: LiveTurn) => {
+      if (next === view) return;
+      view = next;
+      setLive({ requestId, view });
+      if (next.end && !ended) {
+        ended = true;
+        if (resumedRef.current === requestId) {
+          void finishResumed(requestId, next.end);
+        }
       }
     };
-    async function poll() {
-      if (stopped || inFlight) {
-        // An overlapping tick skips itself and reschedules so one slow
-        // response cannot silently end the whole loop.
-        scheduleNext();
-        return;
-      }
-      inFlight = true;
-      try {
-        const response = await fetch(`/api/turns/${encodeURIComponent(requestId)}`, {
-          cache: "no-store",
-        });
-        if (response.ok) {
-          const view = parseProgress(await response.json());
-          if (!stopped && view) {
-            setProgress({ requestId, view });
+    let stopPoll: (() => void) | null = null;
+    const stopFeed = follow(requestId, {
+      onEvent: (event) => {
+        show(applyTurnEvent(view, event));
+        if (event.kind === "started" && event.conversationId && !answeringRef.current) {
+          markTurnAnswering(event.conversationId, requestId);
+          // A new chat: Brain made its conversation, so the rail can list it now.
+          if (resumedRef.current !== requestId) {
+            latest.current.onConversationStarted?.(event.conversationId, pendingQuestionRef.current ?? "");
           }
         }
-      } catch {
-        // Progress is best-effort; a failed poll leaves the last stage shown.
-      } finally {
-        inFlight = false;
-      }
-      scheduleNext();
-    }
-    void poll();
+        if (isTerminalTurnEvent(event)) {
+          endTurnAnswering(requestId);
+        }
+      },
+      onFallback: () => {
+        if (!pollable) return;
+        stopPoll = poll(requestId, {
+          onBody: (body) => {
+            show(applyPolledProgress(view, body));
+            return view.end !== null;
+          },
+        });
+      },
+    });
     return () => {
-      stopped = true;
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+      stopFeed();
+      stopPoll?.();
     };
-  }, [pendingRequestId, pollProgress]);
+  }, [endTurnAnswering, finishResumed, follow, markTurnAnswering, pendingRequestId, poll, pollable]);
 
   const finishStoppedRoute = useCallback(() => {
     const id = stoppedRouteRef.current;
@@ -263,9 +336,14 @@ export function useChatTurn({
 
       stoppedRouteRef.current = null;
       setStopError(null);
+      pendingQuestionRef.current = question;
       setPendingQuestion(question);
       setPendingRequestId(requestId);
+      setStartedAt(Date.now());
       setRetryingTurnId(options.replaceTurnId ?? null);
+      if (conversationId) {
+        markTurnAnswering(conversationId, requestId);
+      }
       try {
         const result = await askAction({
           question,
@@ -319,6 +397,7 @@ export function useChatTurn({
         };
         const nextTurns = place(newTurn);
         setTurns(nextTurns);
+        setFreshTurnId(newTurn.id);
         const backendConversationId = result.data.conversationId ?? conversationId;
         if (backendConversationId) {
           setConversationId(backendConversationId);
@@ -344,8 +423,11 @@ export function useChatTurn({
         );
       } finally {
         if (guard.current === guardToken) {
+          endTurnAnswering(requestId);
+          pendingQuestionRef.current = null;
           setPendingQuestion(null);
           setPendingRequestId(null);
+          setStartedAt(null);
           setRetryingTurnId(null);
         }
       }
@@ -354,8 +436,10 @@ export function useChatTurn({
       askAction,
       assumePrincipalId,
       conversationId,
+      endTurnAnswering,
       enrich,
       finishStoppedRoute,
+      markTurnAnswering,
       pendingQuestion,
       scopeDocumentId,
       turns,
@@ -424,6 +508,9 @@ export function useChatTurn({
     }
     guard.current += 1;
     turnSeq.current += 1;
+    endTurnAnswering(pendingRequestId);
+    resumedRef.current = null;
+    pendingQuestionRef.current = null;
     const stoppedTurn: ChatTurnState = {
       id: `turn_${turnSeq.current}`,
       question,
@@ -437,30 +524,35 @@ export function useChatTurn({
     setTurns(nextTurns);
     setPendingQuestion(null);
     setPendingRequestId(null);
+    setStartedAt(null);
     setRetryingTurnId(null);
     setIsStopping(false);
     setConversationId(result.data.conversationId);
     latest.current.onConversationChange?.(result.data.conversationId, nextTurns);
     stoppedRouteRef.current = result.data.conversationId;
-  }, [cancelAction, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, turns]);
+  }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, turns]);
 
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
     stoppedRouteRef.current = null;
+    handOffAnswering();
+    resumedRef.current = null;
+    pendingQuestionRef.current = null;
     setTurns([]);
     setConversationId(null);
     setPendingQuestion(null);
     setPendingRequestId(null);
+    setStartedAt(null);
     setRetryingTurnId(null);
     setStopError(null);
     setIsStopping(false);
-  }, []);
+  }, [handOffAnswering]);
 
-  const shownProgress: ChatProgressView | null = pendingRequestId
-    ? progress?.requestId === pendingRequestId
-      ? progress.view
-      : { kind: "searching", readableDocuments }
+  const shownLive: LiveTurn | null = pendingRequestId
+    ? live?.requestId === pendingRequestId
+      ? live.view
+      : EMPTY_LIVE_TURN
     : null;
 
   return {
@@ -468,7 +560,11 @@ export function useChatTurn({
     conversationId,
     pendingQuestion,
     retryingTurnId,
-    progress: shownProgress,
+    /** The running turn's live steps (empty until the server takes the send), or null when none runs. */
+    live: shownLive,
+    /** When the running turn's clock started, or null. */
+    startedAt: pendingRequestId ? startedAt : null,
+    freshTurnId,
     isStopping,
     stopError,
     submit,

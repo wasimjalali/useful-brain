@@ -9,7 +9,7 @@ import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { departmentLabel } from "@/lib/labels";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
-import type { FeedbackValue } from "@/lib/contracts/chat";
+import type { FeedbackValue, RunningTurnView } from "@/lib/contracts/chat";
 import type { EvidenceTab, ReaderDocumentView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import type { ActionResult } from "@/lib/rag/app-errors";
@@ -29,6 +29,7 @@ import { ChatWorkspace } from "./chat-workspace";
 import { AssistantTurn } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
+import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 import {
   useChatTurn,
@@ -58,13 +59,21 @@ export type ChatActions = {
 };
 
 export type ChatViewProps = {
-  askAction: AskAction;
+  /** How a question is sent. Defaults to POST /api/turns, which never queues behind the page's other actions. */
+  askAction?: AskAction;
   cancelAction?: CancelAction;
   actions?: Partial<ChatActions>;
-  initialConversation?: { id: string; title: string; turns: ChatTurnState[] } | null;
+  initialConversation?: {
+    id: string;
+    title: string;
+    turns: ChatTurnState[];
+    /** The newest turn, still running: the page reattaches to it. */
+    running?: RunningTurnView | null;
+  } | null;
   loadError?: string | null;
   scopeDocumentId?: string | null;
-  suggestions?: SuggestionView[];
+  /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
+  suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
   /** The public demo keeps its sample questions under the answers, so a visitor can always ask another. */
   suggestionsAfterAnswers?: boolean;
 };
@@ -153,6 +162,27 @@ function hasEvidence(turn: ChatTurnState): boolean {
   );
 }
 
+const NO_SUGGESTIONS: SuggestionView[] = [];
+
+/** The starter questions: given ones at once, promised ones when they arrive (none until then, or if it fails). */
+function useSuggestions(source: SuggestionView[] | Promise<SuggestionView[]>): SuggestionView[] {
+  const [resolved, setResolved] = useState(NO_SUGGESTIONS);
+  useEffect(() => {
+    if (Array.isArray(source)) return;
+    let current = true;
+    source.then(
+      (list) => {
+        if (current) setResolved(list);
+      },
+      (error: unknown) => console.error("chat_suggestions_failed", error),
+    );
+    return () => {
+      current = false;
+    };
+  }, [source]);
+  return Array.isArray(source) ? source : resolved;
+}
+
 function plainText(turn: ChatTurnState): string {
   if (!turn.answer) return "";
   return paragraphViews(turn.answer)
@@ -161,13 +191,13 @@ function plainText(turn: ChatTurnState): string {
 }
 
 function ChatView({
-  askAction,
+  askAction = postTurn,
   cancelAction,
   actions = {},
   initialConversation = null,
   loadError = null,
   scopeDocumentId = null,
-  suggestions = [],
+  suggestions: suggestionSource = NO_SUGGESTIONS,
   suggestionsAfterAnswers = false,
   viewAsId,
   seedFromUrl,
@@ -178,6 +208,7 @@ function ChatView({
   const searchParams = useSearchParams();
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
+  const suggestions = useSuggestions(suggestionSource);
 
   const chat = useChatTurn({
     askAction,
@@ -186,20 +217,28 @@ function ChatView({
     initialTurns: initialConversation?.turns ?? [],
     initialConversationId: initialConversation?.id ?? null,
     scopeDocumentId,
-    readableDocuments: readable,
+    initialRunning: viewAsId ? null : (initialConversation?.running ?? null),
     assumePrincipalId: viewAsId,
     getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
     onConversationChange: (id, turns) =>
       shell.upsertConversation(id, deriveConversationTitle(turns[0]?.question ?? "")),
-    onNavigate: (id) => {
-      // Keep the query string: it carries the open evidence panel.
-      const path = `/chat/${id}`;
-      if (window.location.pathname !== path) {
-        window.history.replaceState(null, "", `${path}${window.location.search}`);
-      }
+    // The run's first step names a new chat's id: the rail lists it (with its answering dot) and the URL moves
+    // while the answer is still being written, so a reload reattaches to it.
+    onConversationStarted: (id, question) => {
+      shell.upsertConversation(id, deriveConversationTitle(question));
+      moveTo(id);
     },
+    onNavigate: (id) => moveTo(id),
   });
   const { turns, patchTurn } = chat;
+
+  function moveTo(id: string) {
+    // Keep the query string: it carries the open evidence panel.
+    const path = `/chat/${id}`;
+    if (window.location.pathname !== path) {
+      window.history.replaceState(null, "", `${path}${window.location.search}`);
+    }
+  }
 
   // --- evidence panel ------------------------------------------------------
   const [initialUrl] = useState(() => parseEvidenceUrl(searchParams ?? new URLSearchParams()));
@@ -518,9 +557,10 @@ function ChatView({
         panelToggle={evidenceTurns.length > 0 ? { open: panel.open, onToggle: togglePanel } : undefined}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
-        progress={chat.progress}
+        live={chat.live}
         ready={shell.retrievalReady}
         stopError={chat.stopError}
+        startedAt={chat.startedAt}
         stopping={chat.isStopping}
         suggestions={suggestions}
         suggestionsAfterAnswers={suggestionsAfterAnswers}
@@ -557,6 +597,7 @@ function ChatView({
                 onSignIn={() => router.push("/login")}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
+                reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
                 turn={turn}
               />

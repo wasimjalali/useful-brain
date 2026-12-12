@@ -20,6 +20,8 @@ import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 
+import { useAnsweringChats } from "../chat/answering-store";
+
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { shortcutLabel, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
@@ -58,6 +60,7 @@ export function Rail({
 }: RailProps) {
   const isMac = useIsMac();
   const groups = groupConversations(conversations, now);
+  const answering = useAnsweringChats();
   const name = identity?.name ?? identity?.subject ?? identity?.id ?? "Operator";
   const role = identity?.isAdmin
     ? "Admin"
@@ -180,6 +183,16 @@ export function Rail({
                           href={`/chat/${conversation.id}`}
                         >
                           <span className="ub-row-label">{conversation.title}</span>
+                          {answering.has(conversation.id) ? (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="pulse-dot size-1.5 shrink-0 rounded-full bg-foreground-3"
+                                data-answering=""
+                              />
+                              <span className="sr-only">, answering</span>
+                            </>
+                          ) : null}
                         </Link>
                       </SidebarMenuButton>
                       <SidebarMenuAction

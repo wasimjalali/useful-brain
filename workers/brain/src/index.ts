@@ -13,6 +13,7 @@ import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { turnFailureCode, type TurnProgress } from "../../../src/lib/cf/turn-progress";
+import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
 import { toPublicWorkerError, WorkerForbiddenError, WorkerValidationError, workerErrorResponse } from "../../../src/lib/cf/worker-errors";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
@@ -87,6 +88,7 @@ import { SELECTED_MODELS } from "../../../src/lib/models/selection";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
@@ -231,6 +233,8 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     // The demo has no model binding: the scripted runtime answers instead.
     runtime: isDemoMode(env) ? createDemoRuntime() : undefined,
     lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
+    // One live channel per turn, named by the asker: no one else can open it.
+    eventsFor: (turnRequestId: string) => env.CONVERSATION.getByName(turnChannelName(principal.id, turnRequestId)),
     principal,
   };
 }
@@ -889,6 +893,11 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return json(answer, requestId);
+      }
+
+      const turnEventsResponse = await handleTurnEventsRoute({ request, path, env, principal, requestId, started });
+      if (turnEventsResponse) {
+        return turnEventsResponse;
       }
 
       const turnProgressMatch = path.match(/^\/turns\/([^/]+)\/progress$/);

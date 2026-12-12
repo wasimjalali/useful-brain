@@ -13,13 +13,13 @@ export default async function ChatPage({
   searchParams: Promise<{ scope?: string | string[] }>;
 }) {
   const { scope } = await searchParams;
-  const suggestions = await loadChatSuggestions();
   const { env } = await getCloudflareContext({ async: true });
   return (
     <ChatSession
       {...chatPageProps}
       scopeDocumentId={typeof scope === "string" && scope ? scope : null}
-      suggestions={suggestions}
+      // Not awaited: the chat paints first and the starter questions join when Brain answers.
+      suggestions={loadChatSuggestions()}
       suggestionsAfterAnswers={isDemoMode(env as { DEMO_MODE?: string })}
     />
   );

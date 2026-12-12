@@ -12,7 +12,9 @@ import { ErrorAlert } from "./error-alert";
 import { NoEvidence } from "./no-evidence";
 import { RestrictedNote } from "./restricted-note";
 import { SourcesRow } from "./sources-row";
+import { StepsLine, stepsSummary } from "./steps-line";
 import { StatusLine } from "./status-line";
+import { EMPTY_LIVE_TURN, type LiveTurn } from "../live-turn";
 import { UserBubble } from "./user-bubble";
 import { ViewAsBanner } from "./view-as-banner";
 
@@ -234,74 +236,145 @@ describe("StatusLine", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("is a polite status region with the first label", () => {
-    render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
+  const live = (patch: Partial<LiveTurn>): LiveTurn => ({ ...EMPTY_LIVE_TURN, seq: 1, ...patch });
+
+  it("says nothing before the run sends a step, but keeps its place", () => {
+    render(<StatusLine live={null} startedAt={Date.now()} />);
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-live", "polite");
-    expect(status).toHaveTextContent("Searching 34 documents");
+    expect(status).toHaveTextContent("");
+  });
+
+  it("is a polite status region with the newest step", () => {
+    render(<StatusLine live={live({ step: "searching", documents: 34 })} startedAt={Date.now()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Searching 34 documents");
   });
 
   it("uses singular nouns for one", () => {
-    render(<StatusLine progress={{ kind: "reading", passages: 1 }} />);
+    render(<StatusLine live={live({ step: "reading", passages: 1 })} startedAt={Date.now()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Reading 1 passage");
   });
 
-  it("holds each label at least 260 ms before the next one", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
+  it("holds each step at least 260 ms, then shows the newest (latest wins)", () => {
+    const start = Date.now();
+    const { rerender } = render(<StatusLine live={live({ step: "started" })} startedAt={start} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Starting");
     act(() => void vi.advanceTimersByTime(100));
-    rerender(<StatusLine progress={{ kind: "reading", passages: 8 }} />);
-    act(() => void vi.advanceTimersByTime(100));
-    expect(screen.getByRole("status")).toHaveTextContent("Searching 34 documents");
-    act(() => void vi.advanceTimersByTime(60));
-    expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
-    rerender(<StatusLine progress={{ kind: "writing" }} />);
-    act(() => void vi.advanceTimersByTime(259));
-    expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
+    rerender(<StatusLine live={live({ step: "searching", documents: 34 })} startedAt={start} />);
+    rerender(<StatusLine live={live({ step: "reading", passages: 8 })} startedAt={start} />);
+    act(() => void vi.advanceTimersByTime(159));
+    expect(screen.getByRole("status")).toHaveTextContent("Starting");
     act(() => void vi.advanceTimersByTime(1));
-    expect(screen.getByRole("status")).toHaveTextContent("Writing a cited answer");
-  });
-
-  it("shows Reading before Writing when a writing snapshot carries the passage count", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
-    act(() => void vi.advanceTimersByTime(300));
-    rerender(<StatusLine progress={{ kind: "writing", passages: 8 }} />);
-    act(() => void vi.advanceTimersByTime(0));
     expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
-    act(() => void vi.advanceTimersByTime(259));
-    expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
-    act(() => void vi.advanceTimersByTime(1));
-    expect(screen.getByRole("status")).toHaveTextContent("Writing a cited answer");
+    expect(screen.queryByText("Searching 34 documents")).not.toBeInTheDocument();
   });
 
-  it("goes straight to Writing when no passage count is known", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
-    act(() => void vi.advanceTimersByTime(300));
-    rerender(<StatusLine progress={{ kind: "writing" }} />);
-    act(() => void vi.advanceTimersByTime(0));
-    expect(screen.getByRole("status")).toHaveTextContent("Writing a cited answer");
-  });
-
-  it("does not repeat Reading when it was already shown", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "reading", passages: 8 }} />);
-    act(() => void vi.advanceTimersByTime(300));
-    rerender(<StatusLine progress={{ kind: "writing", passages: 8 }} />);
-    act(() => void vi.advanceTimersByTime(0));
-    expect(screen.getByRole("status")).toHaveTextContent("Writing a cited answer");
-  });
-
-  it("skips a label that was replaced while waiting (latest wins, order kept)", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
-    rerender(<StatusLine progress={{ kind: "reading", passages: 8 }} />);
-    rerender(<StatusLine progress={{ kind: "writing" }} />);
-    act(() => void vi.advanceTimersByTime(260));
-    expect(screen.getByRole("status")).toHaveTextContent("Writing a cited answer");
-  });
-
-  it("shows a later label immediately when the current one has been held long enough", () => {
-    const { rerender } = render(<StatusLine progress={{ kind: "searching", readableDocuments: 34 }} />);
+  it("shows a later step at once when the current one was held long enough", () => {
+    const start = Date.now();
+    const { rerender } = render(<StatusLine live={live({ step: "writing" })} startedAt={start} />);
     act(() => void vi.advanceTimersByTime(1000));
-    rerender(<StatusLine progress={{ kind: "reading", passages: 8 }} />);
+    rerender(<StatusLine live={live({ step: "checking" })} startedAt={start} />);
     act(() => void vi.advanceTimersByTime(0));
-    expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
+    expect(screen.getByRole("status")).toHaveTextContent("Checking citations");
+  });
+
+  it("shows the clock from the first whole second, hidden from screen readers", () => {
+    const start = Date.now();
+    const { container } = render(<StatusLine live={live({ step: "writing" })} startedAt={start} />);
+    expect(container.querySelector("[data-elapsed]")).toBeNull();
+    act(() => void vi.advanceTimersByTime(12_000));
+    const clock = container.querySelector("[data-elapsed]");
+    expect(clock).toHaveTextContent("· 12s");
+    expect(clock).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("anchors the clock on the turn's start, not on when the line mounted", () => {
+    const { container } = render(
+      <StatusLine live={live({ step: "writing" })} startedAt={Date.now() - 42_000} />,
+    );
+    expect(container.querySelector("[data-elapsed]")).toHaveTextContent("· 42s");
+  });
+
+  it("names up to 4 sources found and counts the rest", () => {
+    const titles = ["Leave Policy", "Payroll Calendar", "Benefits Guide", "Travel Policy", "Onboarding"];
+    render(
+      <StatusLine live={live({ step: "sources", sources: { count: 6, titles } })} startedAt={Date.now()} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Found 6 sources");
+    const found = screen.getByRole("list", { name: "Sources found" });
+    expect(found).toHaveTextContent("Leave Policy");
+    expect(found).toHaveTextContent("Travel Policy");
+    expect(found).not.toHaveTextContent("Onboarding");
+    expect(found).toHaveTextContent("2 more");
+  });
+});
+
+describe("AnswerText reveal", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const paragraphs = [
+    { text: "Opened products may be returned within thirty days of delivery [1] with a receipt.", citations: [1] },
+    { text: "Refunds go back to the card that paid within five working days.", citations: [2] },
+  ];
+  const words = (container: HTMLElement) => container.textContent?.trim().split(/\s+/).filter(Boolean).length ?? 0;
+
+  it("shows a fresh answer a few words at a time in the same place, chips with their words", () => {
+    const { container } = render(<AnswerText paragraphs={paragraphs} reveal />);
+    const bubble = container.firstElementChild as HTMLElement;
+    expect(bubble).toHaveAttribute("aria-busy", "true");
+    expect(words(container)).toBeLessThan(10);
+    expect(screen.queryByRole("button")).toBeNull();
+    let steps = 0;
+    while (bubble.getAttribute("aria-busy") === "true" && steps < 40) {
+      act(() => void vi.advanceTimersByTime(50));
+      steps += 1;
+      // The same element grows; nothing is swapped out.
+      expect(container.firstElementChild).toBe(bubble);
+    }
+    expect(steps).toBeLessThanOrEqual(20);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(container).toHaveTextContent("with a receipt.");
+    expect(container).toHaveTextContent("five working days.");
+  });
+
+  it("shows a stored answer, or any answer under reduced motion, all at once", () => {
+    const { container, unmount } = render(<AnswerText paragraphs={paragraphs} />);
+    expect(container.firstElementChild).not.toHaveAttribute("aria-busy");
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    unmount();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query }));
+    render(<AnswerText paragraphs={paragraphs} reveal />);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("StepsLine", () => {
+  it("sums up the stored steps and opens to each one's time", () => {
+    const steps = {
+      searches: 2,
+      steps: [
+        { step: "rewrite" as const, durationMs: 120 },
+        { step: "retrieve" as const, durationMs: 840 },
+        { step: "retrieve" as const, durationMs: 610 },
+        { step: "generate" as const, durationMs: 2300 },
+        { step: "result" as const, durationMs: null },
+      ],
+    };
+    render(<StepsLine steps={steps} />);
+    const trigger = screen.getByRole("button", { name: /Searched 2 times, 4 steps/ });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(screen.getByText("Wrote the answer")).toBeInTheDocument();
+    expect(screen.getByText("2.3 s")).toBeInTheDocument();
+  });
+
+  it("says once for one search and shows nothing without steps", () => {
+    expect(stepsSummary({ searches: 1, steps: [{ step: "retrieve", durationMs: 10 }] })).toBe("Searched once, 1 step");
+    expect(stepsSummary({ searches: 0, steps: [{ step: "generate", durationMs: 10 }] })).toBe("1 step");
+    expect(stepsSummary({ searches: 0, steps: [{ step: "result", durationMs: null }] })).toBeNull();
+    const { container } = render(<StepsLine steps={{ searches: 0, steps: [] }} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

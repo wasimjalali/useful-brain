@@ -308,6 +308,12 @@ export async function runKnowledgeAgent(input: {
    * hook; the callback carries no payload.
    */
   onFirstSearchComplete?: () => void | Promise<void>;
+  /**
+   * Fires once, when the model has finished and the host's citation check
+   * starts on its draft. Host-level progress hook; the callback carries no
+   * payload and its outcome changes nothing in the run.
+   */
+  onCheckingCitations?: () => void | Promise<void>;
 }): Promise<KnowledgeRunResult> {
   const budgets = new BudgetTracker();
   const evidenceLedger = createLedger();
@@ -599,6 +605,7 @@ export async function runKnowledgeAgent(input: {
     budgetErrorMessage ??= "turn budget exhausted";
   }
 
+  await input.onCheckingCitations?.();
   const transcript = toTranscript(agent.state.messages);
   const lastAssistant = [...transcript].reverse().find((message) => message.role === "assistant");
   const rawFinal =

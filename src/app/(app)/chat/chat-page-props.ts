@@ -1,4 +1,4 @@
-import { askGroundedQuestion, cancelGroundedQuestionAction } from "@/app/actions";
+import { cancelGroundedQuestionAction } from "@/app/actions";
 import {
   decideApprovalAction,
   loadConversationViewAction,
@@ -11,9 +11,13 @@ import {
 import type { ChatActions } from "@/components/chat/chat-view";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 
-/** Everything the chat client calls. Both chat routes pass the same set. */
+/**
+ * Everything the chat client calls. Both chat routes pass the same set.
+ * Asking goes to POST /api/turns (the client's default), not a server action:
+ * Next runs a page's actions one at a time, so a running question would hold
+ * up Stop and feedback behind it.
+ */
 export const chatPageProps = {
-  askAction: askGroundedQuestion,
   cancelAction: cancelGroundedQuestionAction,
   actions: {
     setFeedback: setFeedbackAction,
