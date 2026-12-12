@@ -117,10 +117,16 @@ export async function resolveUploadReplay(
   };
 }
 
-/** Files of the draft that still hold their document: anything but a failed upload, whose content was already removed. */
+/**
+ * What holds a document in the draft: any upload but a failed one, whose content was already removed,
+ * and an admin removal or reader change (src/lib/store/draft-actions.ts). Binds the generation id twice.
+ */
 const LIVE_DOCUMENT_HOLDERS = `SELECT f.document_id, f.file_name FROM upload_files f
   JOIN upload_batches b ON b.id = f.batch_id
-  WHERE b.generation_id = ? AND f.stage <> 'failed'`;
+  WHERE b.generation_id = ? AND f.stage <> 'failed'
+  UNION ALL
+  SELECT a.document_id, a.document_id FROM draft_actions a
+  WHERE a.generation_id = ? AND a.document_id IS NOT NULL`;
 
 /**
  * Creates a batch and its file rows in one atomic batch. The same
@@ -170,6 +176,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         now,
         input.generationId,
         input.generationId,
+        input.generationId,
         ...documentIds,
       ),
   ];
@@ -202,7 +209,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
   if ((results[0]?.meta?.changes ?? 0) !== 1) {
     const held = await db
       .prepare(`SELECT document_id FROM (${LIVE_DOCUMENT_HOLDERS}) held WHERE held.document_id IN (${documentList}) LIMIT 1`)
-      .bind(input.generationId, ...documentIds)
+      .bind(input.generationId, input.generationId, ...documentIds)
       .first<{ document_id: string }>();
     if (held) {
       throw new UploadDocumentInDraftError(input.files[documentIds.indexOf(held.document_id)].name);

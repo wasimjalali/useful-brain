@@ -29,6 +29,7 @@ function draft(over: Partial<SourcesDraft> = {}): SourcesDraft {
     totalChunks: 58,
     documents: 2,
     failedFiles: 1,
+    canRerunChecks: false,
     ...over,
   };
 }
@@ -38,6 +39,8 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
     active: { id: "g-c305cf57", promotedAt: NOW, documents: 62, chunks: 787, retrieval: "hybrid" },
     draft: null,
     documents: [doc()],
+    pastGenerations: [],
+    history: { drafts: [], syncs: [] },
     ...over,
   };
 }
@@ -148,6 +151,78 @@ describe("mapSources", () => {
     ).rows;
     expect(rows.map((row) => row.fileName)).toEqual(["northwind-synthetic/handbook · docs/deploys.md", "leave-policy.md"]);
     expect(filterRows(rows, "all", "handbook").map((row) => row.id)).toEqual(["gh"]);
+  });
+});
+
+describe("mapSources admin changes and history", () => {
+  it("offers changes only on changeable rows with nothing pending, and keeps the current readers", () => {
+    const rows = mapSources(
+      response({
+        documents: [
+          doc({ id: "a", changeable: true, readers: { kind: "roles", names: ["hr_manager"] } }),
+          doc({ id: "b", changeable: true, pendingChange: "remove" }),
+          doc({ id: "c" }),
+          doc({ id: "d", changeable: true, readers: { kind: "private", names: [] } }),
+        ],
+      }),
+    ).rows;
+    expect(rows.map((row) => [row.id, row.changeableReaders, row.pendingLabel])).toEqual([
+      ["a", { kind: "roles", names: ["hr_manager"] }, null],
+      ["b", null, "Removed in the draft"],
+      ["c", null, null],
+      ["d", null, null],
+    ]);
+  });
+
+  it("says when checks can run again instead of the raw failure", () => {
+    const lagged = mapSources(
+      response({
+        draft: draft({
+          state: "checks_failed",
+          checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
+          canRerunChecks: true,
+        }),
+      }),
+    ).draft;
+    expect(lagged).toEqual({
+      state: "checks_failed",
+      id: "g-7d19a4e0",
+      summary: "The search index hadn't caught up with the draft. Run the checks again.",
+      canRerun: true,
+    });
+  });
+
+  it("labels past generations by dates, and by replacement alone when the promotion predates the record", () => {
+    const [known, older] = mapSources(
+      response({
+        pastGenerations: [
+          { id: "g1", promotedAt: Date.UTC(2026, 8, 1), replacedAt: NOW, documents: 3, chunks: 9, promotedBy: "Jordan Ellis" },
+          { id: "g0", promotedAt: null, replacedAt: Date.UTC(2026, 8, 1), documents: 2, chunks: 5, promotedBy: null },
+        ],
+      }),
+    ).pastGenerations;
+    expect(known.liveLabel).toBe("Live 1 Sep 2026 to 6 Sep 2026");
+    expect(older.liveLabel).toBe("Replaced 1 Sep 2026");
+    expect(older.promotedBy).toBeNull();
+  });
+
+  it("explains a failed draft from its code and keeps the checks code after a discard", () => {
+    const model = mapSources(
+      response({
+        history: {
+          drafts: [
+            { id: "x", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "failed", errorCode: "ACL_LEAK", checksErrorCode: "ACL_LEAK" },
+            { id: "y", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "discarded", errorCode: "DISCARDED", checksErrorCode: null },
+          ],
+          syncs: [{ id: "s", repository: "o/r", status: "failed", errorCode: "SOMETHING_NEW", createdAt: NOW, finishedAt: null }],
+        },
+      }),
+    );
+    expect(model.draftHistory[0]).toMatchObject({ outcome: "Failed", tone: "danger", code: "ACL_LEAK" });
+    expect(model.draftHistory[0].detail).toBeTruthy();
+    expect(model.draftHistory[1]).toMatchObject({ outcome: "Discarded", tone: "neutral", detail: null, code: null });
+    // An unknown sync code shows alone rather than a made-up reason.
+    expect(model.syncHistory[0]).toMatchObject({ outcome: "Failed", detail: null, code: "SOMETHING_NEW", dateLabel: "6 Sep 2026" });
   });
 });
 

@@ -332,6 +332,8 @@ const SOURCE_ROWS: SourceRowView[] = [
     chunks: 14,
     updatedLabel: "6 Oct",
     status: "active",
+    changeableReaders: { kind: "everyone" },
+    pendingLabel: null,
   },
   {
     id: "s2",
@@ -343,6 +345,8 @@ const SOURCE_ROWS: SourceRowView[] = [
     chunks: null,
     updatedLabel: "7 Oct",
     status: "failed",
+    changeableReaders: null,
+    pendingLabel: null,
   },
 ];
 
@@ -759,10 +763,17 @@ export function DesignCheckGallery() {
           onFilterChange={noop}
           onPromote={noop}
           onQueryChange={noop}
+          onChangeReaders={noop}
           onReindex={noop}
+          onRemove={noop}
+          onRerunChecks={noop}
+          onRollback={noop}
           onUpload={noop}
+          draftHistory={[]}
+          pastGenerations={[]}
           query=""
           rows={SOURCE_ROWS}
+          syncHistory={[]}
         />
         <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
           <GenerationCard
@@ -770,12 +781,19 @@ export function DesignCheckGallery() {
             draft={{ state: "checks_passed", id: "g-9a41e2", summary: "1,412 of 1,412 chunks match Vectorize" }}
             onDiscard={noop}
             onPromote={noop}
+            onRerunChecks={noop}
           />
           <GenerationCard
             active={ACTIVE_GEN}
-            draft={{ state: "checks_failed", id: "g-9a41e2", summary: "38 vectors missing. Rebuild before promoting." }}
+            draft={{
+              state: "checks_failed",
+              id: "g-9a41e2",
+              summary: "38 vectors missing. Rebuild before promoting.",
+              canRerun: false,
+            }}
             onDiscard={noop}
             onPromote={noop}
+            onRerunChecks={noop}
           />
         </div>
       </Group>

@@ -25,7 +25,8 @@ export type DraftGenerationView =
       failed: number;
     }
   | { state: "checks_passed"; id: string; summary: string }
-  | { state: "checks_failed"; id: string; summary: string }
+  /** `canRerun`: the checks failed on the search index lagging and can run again without rebuilding. */
+  | { state: "checks_failed"; id: string; summary: string; canRerun: boolean }
   | { state: "paused"; id: string; summary: string };
 
 export type SourceRowView = {
@@ -40,6 +41,33 @@ export type SourceRowView = {
   chunks: number | null;
   updatedLabel: string;
   status: SourceStatus;
+  /** The current readers, when an admin can remove the document or change its readers through the draft. */
+  changeableReaders: UploadReaders | null;
+  /** What the open draft does to this document, said plainly. */
+  pendingLabel: string | null;
+};
+
+/** A past generation in the Sources history: no ids, only what a person tells generations apart by. */
+export type PastGenerationView = {
+  id: string;
+  /** "Live 3 Dec 2026 to 9 Dec 2026", or "Replaced 9 Dec 2026" when when it went live wasn't recorded. */
+  liveLabel: string;
+  documents: number;
+  chunks: number;
+  promotedBy: string | null;
+};
+
+export type HistoryEntryView = {
+  id: string;
+  /** "Upload draft", "Re-index" or the repository a sync read. */
+  title: string;
+  dateLabel: string;
+  outcome: string;
+  tone: "success" | "neutral" | "danger";
+  /** Why it failed, in plain words, when it did. */
+  detail: string | null;
+  /** The closed code behind `detail`, for an admin to look up. */
+  code: string | null;
 };
 
 export type SourceFilter = "all" | SourceStatus;
