@@ -42,6 +42,7 @@ import { SourcesView } from "@/components/admin/sources/sources-view";
 import { UploadDialog } from "@/components/admin/sources/upload-dialog";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
+import type { PaletteTab } from "@/components/search/palette-view";
 import { SearchDialog } from "@/components/search/search-dialog";
 import { SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
@@ -156,19 +157,29 @@ const LIBRARY_CHIPS: LibraryChipView[] = [
 ];
 
 const SEARCH_CHATS: SearchChatRowView[] = [
-  { id: "c1", title: "Parental leave eligibility", titleMatches: [[0, 5]], dateLabel: "2d" },
-  { id: "c2", title: "Leave for contractors", titleMatches: [[0, 5]], dateLabel: "9d" },
+  {
+    id: "c1",
+    title: "Parental leave eligibility",
+    titleMatches: [[9, 14]],
+    dateLabel: "2d",
+    snippet: { text: "Who is eligible for parental leave after six months?", matches: [[29, 34]] },
+  },
+  { id: "c2", title: "Leave for contractors", titleMatches: [[0, 5]], dateLabel: "9d", snippet: null },
 ];
 
 const SEARCH_DOCS: SearchDocumentRowView[] = [
   {
     id: "d1",
     title: "Parental Leave Policy",
-    titleMatches: [[11, 15]],
+    titleMatches: [[9, 14]],
     department: "HR",
-    snippet: "Paid Leave Duration · Every eligible parent receives sixteen weeks of fully paid leave.",
+    section: "Paid leave duration",
+    snippet: {
+      text: "Every eligible parent receives sixteen weeks of fully paid leave.",
+      matches: [[59, 64]],
+    },
   },
-  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", snippet: null },
+  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null },
 ];
 
 const ACCOUNT: SettingsAccount = {
@@ -435,6 +446,7 @@ function ShellDialogs() {
   const [settings, setSettings] = useState<null | "member" | "admin">(null);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("leave");
+  const [searchTab, setSearchTab] = useState<PaletteTab>("all");
   return (
     <>
       <Button onClick={() => setSearch(true)} variant="secondary">Open search</Button>
@@ -444,6 +456,7 @@ function ShellDialogs() {
       <Button onClick={() => setSettings("admin")} variant="secondary">Open settings, admin</Button>
       {search ? (
         <SearchDialog
+          actions={[]}
           chats={SEARCH_CHATS}
           documents={SEARCH_DOCS}
           loading={false}
@@ -451,8 +464,13 @@ function ShellDialogs() {
           onClose={() => setSearch(false)}
           onOpenChat={noop}
           onOpenDocument={noop}
+          onOpenPage={noop}
           onQueryChange={setQuery}
+          onRunAction={noop}
+          onTabChange={setSearchTab}
+          pages={[]}
           query={query}
+          tab={searchTab}
         />
       ) : null}
       {upload ? (

@@ -13,8 +13,8 @@ import {
   loadReliedOnSpans,
   searchChats,
   searchDocuments,
-  searchTokens,
 } from "../../../../src/lib/store/library-queries";
+import { searchTerms } from "../../../../src/lib/search/match";
 
 type LibraryEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown };
 
@@ -77,10 +77,10 @@ export async function handleLibraryRoute(input: {
     if (query.length < MIN_QUERY || query.length > MAX_QUERY) {
       throw new WorkerValidationError();
     }
-    const tokens = searchTokens(query);
+    const terms = searchTerms(query);
     const [chats, documents] = await Promise.all([
-      searchChats(operations, principal.id, query),
-      corpus && generationId ? searchDocuments(corpus, generationId, reader, tokens) : [],
+      searchChats(operations, principal.id, terms),
+      corpus && generationId ? searchDocuments(corpus, generationId, reader, terms) : [],
     ]);
     done("search");
     return json({ chats, documents } satisfies SearchResponse, requestId);

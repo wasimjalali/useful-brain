@@ -3,16 +3,23 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { searchAll } from "@/app/library-actions";
+import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
+import { shortcutLabel, useIsMac } from "@/components/shell/platform";
 import { useShell } from "@/components/shell/shell-context";
-import type { SearchResponse } from "@/lib/contracts/library";
+import type { ChatSearchHit, SearchResponse } from "@/lib/contracts/library";
 import type { SearchDocumentRowView } from "@/lib/contracts/library-view";
 import { departmentLabel } from "@/lib/labels";
+import { findMatches, searchTerms } from "@/lib/search/match";
+import { useTheme } from "@/lib/theme";
 
-import { SearchDialog, type SearchChatRow } from "./search-dialog";
+import { matchesEvery, palettePages, RECENT_CHATS, type PaletteTab } from "./palette-view";
+import { fetchSearch } from "./search-client";
+import { SearchDialog, type PaletteActionRow, type SearchChatRow } from "./search-dialog";
 
 const DEBOUNCE_MS = 200;
 const MIN_QUERY = 2;
+/** The server's cap per group; local title matches fill up to it. */
+const RESULT_LIMIT = 8;
 const DAY_MS = 86_400_000;
 
 function dateLabel(updatedAt: number | undefined, now: number): string {
@@ -31,14 +38,14 @@ const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, " ").toLo
 /**
  * One row per distinct normalized title, at the position of its first hit. The row opens the
  * most recently updated chat of the group (the server's order breaks ties and covers hits whose
- * date the sidebar cache lacks).
+ * date the sidebar cache lacks), and shows that chat's snippet.
  */
 export function groupChatsByTitle(
-  hits: SearchResponse["chats"],
+  hits: ChatSearchHit[],
   updatedAt: Map<string, number>,
   now: number,
 ): SearchChatRow[] {
-  const groups = new Map<string, SearchResponse["chats"]>();
+  const groups = new Map<string, ChatSearchHit[]>();
   for (const hit of hits) {
     const key = normalizeTitle(hit.title);
     const group = groups.get(key);
@@ -46,7 +53,7 @@ export function groupChatsByTitle(
     else groups.set(key, [hit]);
   }
   return [...groups.values()].map((group) => {
-    // Server order is by updated_at, so the first hit wins unless both timestamps are known
+    // Server order is by relevance then updated_at, so the first hit wins unless both timestamps are known
     // and a later one is strictly newer. A missing timestamp (stale sidebar cache) never loses.
     const best = group.reduce((a, b) => {
       const ta = updatedAt.get(a.id);
@@ -57,84 +64,155 @@ export function groupChatsByTitle(
       id: best.id,
       title: best.title,
       titleMatches: best.titleMatches,
+      snippet: best.snippet,
       dateLabel: dateLabel(updatedAt.get(best.id), now),
       ...(group.length > 1 ? { count: group.length } : {}),
     };
   });
 }
 
+/**
+ * The chats to show: before typing, the newest ones; after, the server's hits (with snippets) first, then the shell's
+ * chats whose titles hold every word, so a title match shows on the first keystroke without waiting for the server.
+ */
+export function chatHits(
+  conversations: Array<{ id: string; title: string; updatedAt: number }>,
+  server: ChatSearchHit[],
+  query: string,
+): ChatSearchHit[] {
+  const newest = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt);
+  const terms = searchTerms(query);
+  if (terms.length === 0) {
+    return newest.map(({ id, title }) => ({ id, title, titleMatches: [], snippet: null }));
+  }
+  const seen = new Set(server.map((hit) => hit.id));
+  const local = newest
+    .filter((chat) => !seen.has(chat.id) && terms.every((term) => chat.title.toLowerCase().includes(term)))
+    .map(({ id, title }) => ({ id, title, titleMatches: findMatches(title, terms, "substring"), snippet: null }));
+  return [...server, ...local];
+}
+
+type Settled = { query: string; error: string | null };
+
 export function SearchHost({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const { conversations, newChat } = useShell();
+  const { conversations, identity, newChat, openSettings } = useShell();
+  const { resolved, setChoice } = useTheme();
+  const isMac = useIsMac();
   const [query, setQuery] = useState("");
-  const [settled, setSettled] = useState<
-    { q: string; data: SearchResponse; error: string | null } | null
-  >(null);
+  const [tab, setTab] = useState<PaletteTab>("all");
+  // The last answer the server gave, kept on screen while the next query loads.
+  const [results, setResults] = useState<SearchResponse | null>(null);
+  // The last query the server answered or failed on.
+  const [settled, setSettled] = useState<Settled | null>(null);
   const [now] = useState(() => Date.now());
 
   const q = query.trim();
-  const active = q.length >= MIN_QUERY;
-  const current = active && settled?.q === q ? settled : null;
-  const loading = active && current === null;
-  const results = current?.data ?? { chats: [], documents: [] };
-  const error = current?.error ?? null;
+  const remote = q.length >= MIN_QUERY;
+  const loading = remote && settled?.query !== q;
+  const error = remote && settled?.query === q ? settled.error : null;
 
   useEffect(() => {
-    if (q.length < MIN_QUERY) {
+    if (!remote) {
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void searchAll(q).then((result) => {
-        if (!cancelled) {
-          setSettled(
-            result.ok
-              ? { q, data: result.data, error: null }
-              : { q, data: { chats: [], documents: [] }, error: result.error.message },
-          );
-        }
-      });
+      fetchSearch(q, controller.signal).then(
+        (data) => {
+          if (controller.signal.aborted) return;
+          setResults(data);
+          setSettled({ query: q, error: null });
+        },
+        (failure: unknown) => {
+          // A dropped request is the next keystroke's doing, not a failure.
+          if (controller.signal.aborted) return;
+          setSettled({ query: q, error: failure instanceof Error ? failure.message : String(failure) });
+        },
+      );
     }, DEBOUNCE_MS);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [q]);
+  }, [q, remote]);
+
+  const server = remote ? results : null;
+  const terms = searchTerms(q);
 
   const updatedAt = useMemo(
     () => new Map(conversations.map((conversation) => [conversation.id, conversation.updatedAt])),
     [conversations],
   );
-  const chats = groupChatsByTitle(results.chats, updatedAt, now);
-  const documents: SearchDocumentRowView[] = results.documents.map((hit) => ({
+  const hits = chatHits(conversations, server?.chats ?? [], q);
+  const chats = groupChatsByTitle(q === "" && tab === "all" ? hits.slice(0, RECENT_CHATS) : hits, updatedAt, now).slice(
+    0,
+    q === "" ? undefined : RESULT_LIMIT,
+  );
+  const documents: SearchDocumentRowView[] = (server?.documents ?? []).map((hit) => ({
     id: hit.id,
     title: hit.title,
     titleMatches: hit.titleMatches,
     department: hit.department ? departmentLabel(hit.department) : "General",
+    section: hit.section,
     snippet: hit.snippet,
   }));
+  const pages = palettePages(identity?.isAdmin ?? false).filter((page) =>
+    matchesEvery([page.label, ...page.keywords], terms),
+  );
+  const dark = resolved === "dark";
+  const actions = (
+    [
+      { id: "new-chat", label: "New chat", icon: SquarePenIcon, shortcut: shortcutLabel(isMac, "N"), keywords: ["start", "ask"] },
+      { id: "settings", label: "Settings", icon: SettingsIcon, keywords: ["preferences", "account", "profile"] },
+      {
+        id: "theme",
+        label: dark ? "Switch to light theme" : "Switch to dark theme",
+        icon: dark ? SunIcon : MoonIcon,
+        keywords: ["theme", "appearance", "dark", "light"],
+      },
+    ] satisfies Array<PaletteActionRow & { keywords: string[] }>
+  ).filter((action) => matchesEvery([action.label, ...action.keywords], terms));
 
   function go(href: string) {
     onClose();
     router.push(href);
   }
 
+  function runAction(id: string) {
+    onClose();
+    if (id === "new-chat") {
+      // router.push follows, so skip the history entry newChat would add.
+      newChat({ pushUrl: false });
+      router.push("/chat");
+    } else if (id === "settings") {
+      openSettings();
+    } else if (id === "theme") {
+      setChoice(dark ? "light" : "dark");
+    }
+  }
+
   return (
     <SearchDialog
+      actions={actions}
       chats={chats}
       documents={documents}
       error={error}
       loading={loading}
       onAskDocument={(id) => {
-        // router.push follows, so skip the history entry newChat would add.
         newChat({ pushUrl: false });
         go(`/chat?scope=${encodeURIComponent(id)}`);
       }}
       onClose={onClose}
       onOpenChat={(id) => go(`/chat/${encodeURIComponent(id)}`)}
       onOpenDocument={(id) => go(`/chat?doc=${encodeURIComponent(id)}`)}
+      onOpenPage={go}
       onQueryChange={setQuery}
+      onRunAction={runAction}
+      onTabChange={setTab}
+      pages={pages}
       query={query}
+      tab={tab}
     />
   );
 }
