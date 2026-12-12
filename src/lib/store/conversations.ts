@@ -1,5 +1,6 @@
 import { parseBoundedId } from "../cf/bounded-id";
 import { sha256Hex } from "../ingest/digests";
+import type { TokenUsage } from "../models/token-usage";
 import {
   type CitedRetrievalResult,
   type StructuredGroundedAnswer,
@@ -111,6 +112,8 @@ export type CompleteTurnInput = {
    */
   latencyMs?: number;
   passagesRetrieved?: number;
+  /** Tokens the turn's chat calls spent, same rules as the metrics above. Null figures stay NULL. */
+  tokenUsage?: TokenUsage;
   now: number;
 };
 
@@ -699,7 +702,9 @@ export async function completeTurn(
          SET content = ?, status = 'completed', answer_type = ?, answer_model = ?,
              embedding_model = ?, embedding_dimensions = ?, structured_paragraphs_json = ?,
              prompt_version = ?, retrieval_config_version = ?, corpus_generation_id = ?,
-             completion_token = ?, latency_ms = ?, passages_retrieved = ?, updated_at = ?
+             completion_token = ?, latency_ms = ?, passages_retrieved = ?,
+             input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?,
+             updated_at = ?
          WHERE id = ? AND status = 'pending'
            AND conversation_id IN (
              SELECT id FROM conversations WHERE owner_principal_id = ?
@@ -722,6 +727,10 @@ export async function completeTurn(
         completionToken,
         metricOrNull(input.latencyMs),
         metricOrNull(input.passagesRetrieved),
+        metricOrNull(input.tokenUsage?.inputTokens ?? undefined),
+        metricOrNull(input.tokenUsage?.outputTokens ?? undefined),
+        metricOrNull(input.tokenUsage?.cachedTokens ?? undefined),
+        metricOrNull(input.tokenUsage?.reasoningTokens ?? undefined),
         input.now,
         assistantMessageId,
         parseBoundedId(input.ownerPrincipalId, "principal id"),

@@ -22,8 +22,18 @@ const active: ActiveGenerationView = {
 function card(draft: DraftGenerationView | null, extra: Partial<Parameters<typeof GenerationCard>[0]> = {}) {
   const onPromote = vi.fn();
   const onDiscard = vi.fn();
-  render(<GenerationCard active={active} draft={draft} onDiscard={onDiscard} onPromote={onPromote} {...extra} />);
-  return { onPromote, onDiscard };
+  const onRerunChecks = vi.fn();
+  render(
+    <GenerationCard
+      active={active}
+      draft={draft}
+      onDiscard={onDiscard}
+      onPromote={onPromote}
+      onRerunChecks={onRerunChecks}
+      {...extra}
+    />,
+  );
+  return { onPromote, onDiscard, onRerunChecks };
 }
 
 describe("GenerationCard", () => {
@@ -59,7 +69,7 @@ describe("GenerationCard", () => {
   });
 
   it("checks failed: promote is disabled, discard stays available", () => {
-    card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1" });
+    card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
     expect(screen.getByText("Checks failed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
@@ -79,15 +89,17 @@ describe("GenerationCard", () => {
 });
 
 const rows: SourceRowView[] = [
-  { id: "a", title: "Anti-Harassment Policy", fileName: "anti-harassment-policy.md", errorMessage: null, department: "HR", readers: "Everyone", chunks: 5, updatedLabel: "6 Sep 2026", status: "active" },
-  { id: "b", title: "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed" },
-  { id: "c", title: null, fileName: "salary-bands.pdf", errorMessage: null, department: "HR", readers: "Owner only", chunks: 9, updatedLabel: "1 Sep 2026", status: "active" },
-  { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft" },
+  { id: "a", title: "Anti-Harassment Policy", fileName: "anti-harassment-policy.md", errorMessage: null, department: "HR", readers: "Everyone", chunks: 5, updatedLabel: "6 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
+  { id: "b", title: "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed", changeableReaders: null, pendingLabel: null },
+  { id: "c", title: null, fileName: "salary-bands.pdf", errorMessage: null, department: "HR", readers: "Owner only", chunks: 9, updatedLabel: "1 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
+  { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, pendingLabel: null },
 ];
+
+const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn() };
 
 describe("SourcesTable", () => {
   it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
-    render(<SourcesTable rows={rows} />);
+    render(<SourcesTable actions={rowActions} rows={rows} />);
     const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;
     expect(within(row).getByText("anti-harassment-policy.md")).toBeInTheDocument();
     expect(within(row).getByText("Active")).toBeInTheDocument();
@@ -99,7 +111,7 @@ describe("SourcesTable", () => {
   });
 
   it("failed rows show the error line instead of the file name, with a full tooltip on long titles", async () => {
-    render(<SourcesTable rows={rows} />);
+    render(<SourcesTable actions={rowActions} rows={rows} />);
     expect(screen.getByText("Could not read page 14: scanned image with no text layer")).toBeInTheDocument();
     expect(screen.queryByText("x.pdf")).not.toBeInTheDocument();
     const long = "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
@@ -108,7 +120,7 @@ describe("SourcesTable", () => {
   });
 
   it("private documents show Private document and never leak the title or file name", () => {
-    render(<SourcesTable rows={rows} />);
+    render(<SourcesTable actions={rowActions} rows={rows} />);
     expect(screen.getByText("Private document")).toBeInTheDocument();
     expect(screen.queryByText("salary-bands.pdf")).not.toBeInTheDocument();
   });
@@ -130,6 +142,13 @@ describe("SourcesView", () => {
       onUpload: vi.fn(),
       onPromote: vi.fn(),
       onDiscard: vi.fn(),
+      pastGenerations: [],
+      draftHistory: [],
+      syncHistory: [],
+      onRerunChecks: vi.fn(),
+      onChangeReaders: vi.fn(),
+      onRemove: vi.fn(),
+      onRollback: vi.fn(),
       ...over,
     };
     render(<SourcesView {...props} />);

@@ -1,10 +1,18 @@
 import { departmentLabel } from "@/lib/labels";
 import type {
   GroupRowView,
+  InvitedRowView,
   InviteState,
   PersonRowView,
 } from "@/lib/contracts/admin-manage-view";
-import type { GroupView, InviteReason, PersonView } from "@/lib/contracts/people";
+import {
+  isReadRole,
+  READ_ROLE_NAMES,
+  type GroupView,
+  type InviteReason,
+  type OpenInviteView,
+  type PersonView,
+} from "@/lib/contracts/people";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -25,16 +33,46 @@ function lastActiveLabel(lastActive: number | null, now: number): string {
   return formatDate(lastActive);
 }
 
+/** A read role as people read it; an id outside the vocabulary shows as stored. */
+export function readRoleName(role: string): string {
+  return isReadRole(role) ? READ_ROLE_NAMES[role] : role;
+}
+
 export function mapPeople(people: PersonView[], now = Date.now()): PersonRowView[] {
   return people.map((person) => ({
     id: person.id,
     name: person.name,
     email: person.email,
     role: person.role === "admin" ? "Admin" : "Member",
-    department: person.department ? departmentLabel(person.department) : "None",
+    department: person.departments.length > 0 ? person.departments.map(departmentLabel).join(", ") : "None",
     readableCount: person.readableDocuments,
     lastActiveLabel: lastActiveLabel(person.lastActive, now),
+    roles: person.roles,
+    departments: person.departments,
+    removed: person.removedAt !== null,
+    self: person.self,
   }));
+}
+
+export function mapInvites(invites: OpenInviteView[]): InvitedRowView[] {
+  return invites.map((invite) => ({
+    id: invite.id,
+    email: invite.email,
+    role: readRoleName(invite.role),
+    department: departmentLabel(invite.department),
+    expiresLabel: expiresLabel(invite.expiresAt),
+    createdBy: invite.createdBy,
+  }));
+}
+
+export function filterInvites(invites: InvitedRowView[], query: string): InvitedRowView[] {
+  const needle = query.trim().toLowerCase();
+  return needle ? invites.filter((invite) => invite.email.toLowerCase().includes(needle)) : invites;
+}
+
+/** "Priya Shah" as "Priya", for confirmation text. */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name;
 }
 
 const GROUP_TYPES: Record<GroupView["type"], GroupRowView["type"]> = {

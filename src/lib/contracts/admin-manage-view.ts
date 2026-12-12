@@ -1,6 +1,8 @@
 // View-model types for the admin Sources and People screens.
 // Components are presentational; pages map Brain responses into these shapes.
 
+import { departmentLabel } from "../labels";
+import { NORTHWIND_DEPARTMENTS, type ReadRole } from "./people";
 import type { UploadReaders } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
@@ -23,7 +25,8 @@ export type DraftGenerationView =
       failed: number;
     }
   | { state: "checks_passed"; id: string; summary: string }
-  | { state: "checks_failed"; id: string; summary: string }
+  /** `canRerun`: the checks failed on the search index lagging and can run again without rebuilding. */
+  | { state: "checks_failed"; id: string; summary: string; canRerun: boolean }
   | { state: "paused"; id: string; summary: string };
 
 export type SourceRowView = {
@@ -38,6 +41,33 @@ export type SourceRowView = {
   chunks: number | null;
   updatedLabel: string;
   status: SourceStatus;
+  /** The current readers, when an admin can remove the document or change its readers through the draft. */
+  changeableReaders: UploadReaders | null;
+  /** What the open draft does to this document, said plainly. */
+  pendingLabel: string | null;
+};
+
+/** A past generation in the Sources history: no ids, only what a person tells generations apart by. */
+export type PastGenerationView = {
+  id: string;
+  /** "Live 3 Dec 2026 to 9 Dec 2026", or "Replaced 9 Dec 2026" when when it went live wasn't recorded. */
+  liveLabel: string;
+  documents: number;
+  chunks: number;
+  promotedBy: string | null;
+};
+
+export type HistoryEntryView = {
+  id: string;
+  /** "Upload draft", "Re-index" or the repository a sync read. */
+  title: string;
+  dateLabel: string;
+  outcome: string;
+  tone: "success" | "neutral" | "danger";
+  /** Why it failed, in plain words, when it did. */
+  detail: string | null;
+  /** The closed code behind `detail`, for an admin to look up. */
+  code: string | null;
 };
 
 export type SourceFilter = "all" | SourceStatus;
@@ -62,16 +92,8 @@ export type UploadFileView = {
 
 export type UploadScope = "everyone" | "departments" | "roles";
 
-export const UPLOAD_DEPARTMENTS = [
-  "Engineering",
-  "Executive",
-  "Finance",
-  "HR",
-  "Legal",
-  "Operations",
-  "Sales",
-  "Support",
-] as const;
+/** Department chips, from the one access vocabulary (contracts/people). */
+export const UPLOAD_DEPARTMENTS: readonly string[] = NORTHWIND_DEPARTMENTS.map(departmentLabel);
 
 export const UPLOAD_ROLES = [
   "Managers",
@@ -82,8 +104,8 @@ export const UPLOAD_ROLES = [
   "Sales managers",
 ] as const;
 
-/** Wire names for the role chips (NORTHWIND_ROLES in contracts/people). */
-const ROLE_WIRE: Record<string, string> = {
+/** Wire names for the role chips, from the one access vocabulary (contracts/people). */
+const ROLE_WIRE: Record<string, ReadRole> = {
   Managers: "manager",
   Directors: "director",
   "HR managers": "hr_manager",
@@ -124,9 +146,28 @@ export type PersonRowView = {
   name: string;
   email: string;
   role: "Admin" | "Member";
+  /** Every department as people read them ("Engineering, Support"), or "None". */
   department: string;
   readableCount: number;
   lastActiveLabel: string;
+  /** Wire read roles and departments, for Edit access. */
+  roles: string[];
+  departments: string[];
+  /** Removed: can't sign in until re-enabled. */
+  removed: boolean;
+  /** The signed-in admin's own row: no role change and no Remove. */
+  self: boolean;
+};
+
+/** An open invite, shown as an Invited row. */
+export type InvitedRowView = {
+  id: string;
+  email: string;
+  /** The read role as people read it ("Standard", "Manager"). */
+  role: string;
+  department: string;
+  expiresLabel: string;
+  createdBy: string;
 };
 
 export type GroupRowView = {
@@ -142,10 +183,18 @@ export type PeopleTab = "people" | "groups";
 
 export type InviteInput = {
   email: string;
+  /** A read role from the access vocabulary. Never admin. */
+  role: string;
   department: string;
 };
 
 export type InviteState =
   | { status: "form"; error?: string; fieldErrors?: { email?: string } }
   | { status: "submitting" }
-  | { status: "done"; link: string; expiresLabel: string };
+  | {
+      status: "done";
+      link: string;
+      expiresLabel: string;
+      /** A new link that replaced an older one. */
+      replaced?: boolean;
+    };

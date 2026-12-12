@@ -11,19 +11,23 @@ export const DIALOG_PANEL = "rounded-2xl bg-card text-foreground shadow-window";
 /**
  * The classes and placement every app window puts over a base content part (DialogContent or AlertDialogContent): no
  * border, padding or close button of its own, `top` px down or centred, scrolling inside itself when it's taller than
- * the window.
+ * the window. With `height` the window keeps that one height (capped to the viewport) and its inside lays out as a
+ * column that scrolls on its own, so it never changes size as its content does.
  */
-export function windowProps(top?: number, width?: number): { className: string; style: CSSProperties } {
+export function windowProps(top?: number, width?: number, height?: number): { className: string; style: CSSProperties } {
+  const cap = top === undefined ? "100dvh - 2rem" : `100dvh - ${top + 16}px`;
   return {
     className: cn(
       DIALOG_PANEL,
-      "block max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto border-0 p-0 sm:max-w-[calc(100%-2rem)]",
+      "max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-0 border-0 p-0 sm:max-w-[calc(100%-2rem)]",
+      height === undefined ? "block overflow-y-auto" : "flex flex-col overflow-hidden",
       "focus-visible:shadow-window data-[state=open]:animate-[dialog-in_260ms_var(--ease-out)_both]",
       top === undefined ? null : "translate-y-0",
     ),
     style: {
       ...(width ? { width } : null),
-      ...(top === undefined ? null : { top, maxHeight: `calc(100dvh - ${top + 16}px)` }),
+      ...(top === undefined ? null : { top, maxHeight: `calc(${cap})` }),
+      ...(height === undefined ? null : { height: `min(${height}px, calc(${cap}))` }),
     },
   };
 }
@@ -45,6 +49,7 @@ export function useFocusReturn() {
 export function Dialog({
   ariaLabel,
   children,
+  height,
   maxWidth,
   onClose,
   top,
@@ -53,6 +58,8 @@ export function Dialog({
   /** The window's name when it shows no DialogTitle of its own. */
   ariaLabel?: string;
   children: ReactNode;
+  /** One fixed height in px, capped to the viewport: the window keeps its size and the caller scrolls inside it. */
+  height?: number;
   /** Legacy Tailwind max-width class, e.g. "max-w-2xl". Prefer `width`. */
   maxWidth?: string;
   onClose: () => void;
@@ -66,7 +73,7 @@ export function Dialog({
     onCloseRef.current = onClose;
   });
   useFocusReturn();
-  const look = windowProps(top, width);
+  const look = windowProps(top, width, height);
 
   return (
     <DialogRoot

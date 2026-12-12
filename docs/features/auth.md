@@ -7,9 +7,9 @@ No Playwright spec yet. The CI stack signs everyone in through the demo, so thes
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in", role "alert"
-  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. A removed account gets the same error as an unknown one, and any session it still holds gets 401 (Access sign-in refuses it too). The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
   Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
-            src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts
+            src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts
 
 Auth: sign up with a code
   Path:     /signup
@@ -21,8 +21,9 @@ Auth: sign up with a code
 Auth: accept an invite
   Path:     /invite/<token>
   Selector: labels "Name" and "Password", button "Create account"
-  Expected: a single-use, expiring invite creates the account with the invited department; a used or expired token is refused.
-  Covered:  src/components/auth/invite-accept-form.test.tsx, workers/brain/test/invites.test.ts
+  Expected: a single-use, expiring invite creates the account with the invited role and department; a used, expired, revoked or replaced token is refused. The page names the workspace's product and company like sign-in.
+  Covered:  src/components/auth/invite-accept-form.test.tsx, workers/brain/test/invites.test.ts,
+            workers/brain/test/admin-people.test.ts
 
 Auth: sign out
   Path:     the settings dialog

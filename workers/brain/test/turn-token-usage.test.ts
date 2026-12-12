@@ -1,0 +1,174 @@
+import { env } from "cloudflare:workers";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { executeTurn } from "../../../src/lib/brain/execute-turn";
+import { MAYA, recordingLock, seedChatCorpus } from "./chat-helpers";
+import { seedPersonas, seedPrincipals } from "./seed";
+
+// Each answer stores the tokens its turn spent over every chat call (the
+// agent loop, citation repair and coverage): a figure the provider didn't
+// report stays NULL, never 0.
+
+beforeAll(async () => {
+  await seedPrincipals();
+  await seedPersonas();
+  await seedChatCorpus();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+type Usage = Record<string, unknown> | undefined;
+
+/** A chat reply: one search first, then `final` on every later chat call. */
+function chatReply(call: number, usage: Usage, final = "The handbook covers leave.") {
+  const message =
+    call === 1
+      ? {
+          content: null,
+          tool_calls: [
+            {
+              id: "call-1",
+              type: "function",
+              function: { name: "search_knowledge", arguments: '{"query":"leave"}' },
+            },
+          ],
+        }
+      : { content: final };
+  return {
+    choices: [{ finish_reason: call === 1 ? "tool_calls" : "stop", message }],
+    ...(usage ? { usage } : {}),
+  };
+}
+
+/** Workers AI: the reranker answers; every chat-shaped call is counted and replied to. */
+function workersAi(usage: Usage) {
+  let chatCalls = 0;
+  const run = vi.fn(async (_model: string, input: Record<string, unknown>) => {
+    if (typeof input.query === "string" && "contexts" in input) {
+      const contexts = input.contexts as unknown[];
+      return { response: contexts.map((_, id) => ({ id, score: 0.9 })) };
+    }
+    if ("messages" in input) {
+      chatCalls += 1;
+      return chatReply(chatCalls, usage);
+    }
+    throw new Error("unexpected Workers AI call");
+  });
+  return { run, chatCalls: () => chatCalls };
+}
+
+async function storedUsage(assistantMessageId: string) {
+  return env.OPERATIONS_DB.prepare(
+    `SELECT answer_model, input_tokens, output_tokens, cached_tokens, reasoning_tokens FROM messages WHERE id = ?`,
+  )
+    .bind(assistantMessageId)
+    .first();
+}
+
+function turn(requestId: string, extra: Partial<Parameters<typeof executeTurn>[0]>) {
+  return executeTurn({
+    operations: env.OPERATIONS_DB,
+    corpus: env.CORPUS_DB,
+    lockFor: recordingLock([]),
+    principal: MAYA,
+    question: "How does leave work at Northwind?",
+    requestId,
+    ...extra,
+  });
+}
+
+describe("token usage per answer", () => {
+  it("sums every chat call of the turn on Workers AI", async () => {
+    const ai = workersAi({
+      prompt_tokens: 100,
+      completion_tokens: 10,
+      prompt_tokens_details: { cached_tokens: 30 },
+      completion_tokens_details: { reasoning_tokens: 4 },
+    });
+    const answer = await turn("tokens-workers-ai", { ai });
+    const calls = ai.chatCalls();
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(await storedUsage(answer.assistantMessageId!)).toEqual({
+      answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      input_tokens: 100 * calls,
+      output_tokens: 10 * calls,
+      cached_tokens: 30 * calls,
+      reasoning_tokens: 4 * calls,
+    });
+  });
+
+  it("stores NULL, never 0, for figures the provider didn't report", async () => {
+    const partial = await turn("tokens-partial", {
+      ai: workersAi({ prompt_tokens: 100, completion_tokens: 10 }),
+    });
+    expect(await storedUsage(partial.assistantMessageId!)).toMatchObject({
+      cached_tokens: null,
+      reasoning_tokens: null,
+    });
+    const none = await turn("tokens-none", { ai: workersAi(undefined) });
+    expect(await storedUsage(none.assistantMessageId!)).toMatchObject({
+      input_tokens: null,
+      output_tokens: null,
+      cached_tokens: null,
+      reasoning_tokens: null,
+    });
+    // No model at all (the scripted or faux runtime): nothing to report.
+    const faux = await turn("tokens-faux", {});
+    expect(await storedUsage(faux.assistantMessageId!)).toMatchObject({
+      input_tokens: null,
+      output_tokens: null,
+    });
+  });
+
+  it("answers through the gateway on vertex-gateway, with Workers AI left to retrieval", async () => {
+    let chatCalls = 0;
+    const requests: Array<{ url: string; model: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { model: unknown };
+        requests.push({ url: String(url), model: body.model });
+        chatCalls += 1;
+        return Response.json(
+          chatReply(chatCalls, {
+            prompt_tokens: 1000,
+            completion_tokens: 50,
+            prompt_tokens_details: { cached_tokens: 0 },
+            completion_tokens_details: { reasoning_tokens: 20 },
+          }),
+        );
+      }),
+    );
+    const ai = workersAi(undefined);
+    const answer = await turn("tokens-vertex", {
+      ai,
+      chatBackend: {
+        backend: "vertex-gateway",
+        gateway: {
+          accountId: "0123456789abcdef0123456789abcdef",
+          gatewayId: "useful-brain",
+          projectId: "northwind-brain",
+          location: "global",
+          token: "gateway-run-token",
+        },
+      },
+    });
+    expect(ai.chatCalls()).toBe(0);
+    expect(ai.run).toHaveBeenCalled();
+    expect(chatCalls).toBeGreaterThanOrEqual(2);
+    expect(new Set(requests.map((request) => request.model))).toEqual(new Set(["google/gemini-3.8-flash"]));
+    expect(requests.every((request) => request.url.includes("/google-vertex-ai/v1/projects/northwind-brain/"))).toBe(
+      true,
+    );
+    expect(answer.answerModel).toBe("google/gemini-3.8-flash");
+    expect(await storedUsage(answer.assistantMessageId!)).toEqual({
+      answer_model: "google/gemini-3.8-flash",
+      input_tokens: 1000 * chatCalls,
+      output_tokens: 50 * chatCalls,
+      cached_tokens: 0,
+      reasoning_tokens: 20 * chatCalls,
+    });
+  });
+});

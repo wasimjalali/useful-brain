@@ -34,6 +34,21 @@ beforeAll(async () => {
     .run();
   // Outside both windows.
   await seedTurn({ id: "ov-old", at: now - 40 * DAY, question: "old" });
+  // Feedback from the askers, and the retrieve step of two traced turns.
+  await env.OPERATIONS_DB.batch([
+    env.OPERATIONS_DB
+      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ov-1', 'member-maya', 'down', ?)`)
+      .bind(now),
+    env.OPERATIONS_DB
+      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ov-2', 'member-priya', 'up', ?)`)
+      .bind(now),
+    env.OPERATIONS_DB.prepare(
+      `INSERT INTO turn_steps (message_id, seq, step, detail_json) VALUES ('ov-1', 1, 'retrieve', '{"mode":"keyword_only","candidates":3}')`,
+    ),
+    env.OPERATIONS_DB.prepare(
+      `INSERT INTO turn_steps (message_id, seq, step, detail_json) VALUES ('ov-2', 1, 'retrieve', '{"mode":"hybrid","candidates":5}')`,
+    ),
+  ]);
 });
 
 describe("GET /admin/overview", () => {
@@ -70,6 +85,23 @@ describe("GET /admin/overview", () => {
     expect(body.daily.reduce((sum, day) => sum + day.noEvidence, 0)).toBe(body.current.noEvidence);
   });
 
+  it("adds this week's tokens per day and per model, counting answers without usage apart", async () => {
+    await env.OPERATIONS_DB.prepare(
+      `UPDATE messages SET answer_model = 'google/gemini-3.8-flash', input_tokens = 1200, output_tokens = 90,
+         cached_tokens = 300, reasoning_tokens = NULL
+       WHERE id IN ('ov-1', 'ov-retry-ok')`,
+    ).run();
+    const body = (await (await call("/admin/overview?range=7d", cookies["member-jordan"])).json()) as OverviewResponse;
+    const usage = body.tokenUsage!;
+    expect(usage.daily.map((day) => day.day)).toEqual(body.daily.map((day) => day.day));
+    expect(usage.byModel).toEqual([
+      { model: "google/gemini-3.8-flash", answers: 2, inputTokens: 2400, outputTokens: 180, cachedTokens: 600, reasoningTokens: 0 },
+    ]);
+    expect(usage.daily.reduce((sum, day) => sum + day.inputTokens, 0)).toBe(2400);
+    // ov-2, ov-3 and ov-5 completed this week without usage; failed and pending turns are not answers.
+    expect(usage.unreported).toBe(3);
+  });
+
   it("reconciles with the activity log over the same window", async () => {
     const overview = (await (
       await call("/admin/overview?range=7d", cookies["member-jordan"])
@@ -97,7 +129,25 @@ describe("GET /admin/overview", () => {
     expect(activity.total).toBe(overview.current.questions);
   });
 
-  it("returns null percentages and medians for an empty window", () => {
+  it("reports p95 latency, errors, thumbs down and keyword-only searches over the same asks", async () => {
+    const body = (await (await call("/admin/overview?range=7d", cookies["member-jordan"])).json()) as OverviewResponse;
+    // Nearest rank over 1000, 1500, 2000, 3000, 5000: the 5th of 5.
+    expect(body.current.p95LatencyMs).toBe(5000);
+    // The failed ask; its successful retry replaced the other failure.
+    expect(body.current.errors).toBe(1);
+    expect(body.current).toMatchObject({ rated: 2, thumbsDown: 1, retrievals: 2, keywordOnly: 1 });
+    expect(body.daily.reduce((sum, day) => sum + day.errors, 0)).toBe(body.current.errors);
+  });
+
+  it("counts an unavailable answer as an error", () => {
+    const rows = [
+      { created_at: now, status: "completed" as const, answer_type: "unavailable", latency_ms: 10, feedback: null, retrieve_mode: null },
+      { created_at: now, status: "completed" as const, answer_type: "grounded", latency_ms: 20, feedback: null, retrieve_mode: null },
+    ];
+    expect(computeOverview(rows, now).current.errors).toBe(1);
+  });
+
+  it("returns null percentages and latencies for an empty window", () => {
     const empty = computeOverview([], now);
     expect(empty.current).toEqual({
       questions: 0,
@@ -106,6 +156,12 @@ describe("GET /admin/overview", () => {
       noEvidence: 0,
       medianLatencyMs: null,
       latencySamples: 0,
+      p95LatencyMs: null,
+      errors: 0,
+      rated: 0,
+      thumbsDown: 0,
+      retrievals: 0,
+      keywordOnly: 0,
     });
     expect(empty.daily).toHaveLength(7);
   });

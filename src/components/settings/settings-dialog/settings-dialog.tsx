@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
+  Building2Icon,
   ChevronRightIcon,
   CpuIcon,
   LockIcon,
@@ -15,7 +16,8 @@ import {
   XIcon,
 } from "@/components/icons";
 import { GithubConnector } from "@/components/settings/github-connector";
-import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
+import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
+import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import {
   Sidebar,
   SidebarContent,
@@ -29,6 +31,8 @@ import {
 } from "@/components/ui/sidebar";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { Field } from "@/ui/field";
+import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
 import { StatusDot, type StatusTone } from "@/ui/status";
@@ -41,6 +45,10 @@ import type {
 import { initials } from "@/lib/format";
 import { modelDisplayName } from "@/lib/labels";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
+
+/** The window's one size for every section: the nav and header stay put and only the body scrolls. */
+export const SETTINGS_WINDOW = { top: 96, width: 760, height: 600 } as const;
 
 const THEME_OPTIONS = [
   { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },
@@ -64,6 +72,7 @@ type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 const GENERAL_NAV: NavItem[] = [
   { id: "appearance", label: "Appearance", icon: <SunIcon /> },
   { id: "account", label: "Account", icon: <UserRoundIcon /> },
+  { id: "workspace", label: "Workspace", icon: <Building2Icon /> },
 ];
 const ADMIN_NAV: NavItem[] = [
   { id: "model", label: "Model and retrieval", icon: <CpuIcon /> },
@@ -95,11 +104,112 @@ type SettingsProps = {
   connectors?: SettingsConnector[];
   /** Set when loading the admin data failed. Shown in the admin sections only. */
   adminError?: string;
+  /** True while the admin data is read: the admin sections show skeleton rows in place. */
+  adminLoading?: boolean;
+  /** Reads the admin data again after a failure. Left out when asking again can't help. */
+  onRetryAdmin?: () => void;
+  /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
+  onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
   initialSection?: SettingsSection;
   isAdmin: boolean;
   onClose: () => void;
   onSignOut: () => void;
 };
+
+/** The workspace names as a member sees them. */
+function WorkspaceNames() {
+  const saved = useWorkspaceBranding();
+  return (
+    <>
+      <SettingsGroup>
+        <SettingsRow description="Shown on sign-in, invites and the start of a chat." title="Company name">
+          {saved.companyName}
+        </SettingsRow>
+        <SettingsRow description="Shown in the sidebar and on sign-in." title="Product name">
+          {saved.productName}
+        </SettingsRow>
+      </SettingsGroup>
+      <p className="text-xs leading-4 text-muted-foreground">Only an admin can change these.</p>
+    </>
+  );
+}
+
+/** The workspace names as an admin edits them: checked as you type, saved with one button. */
+function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Promise<string | null> }) {
+  const saved = useWorkspaceBranding();
+  const [companyName, setCompanyName] = useState(saved.companyName);
+  const [productName, setProductName] = useState(saved.productName);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const parsed = parseWorkspaceBranding({ companyName, productName });
+  const fieldError = (field: keyof WorkspaceBranding) => (!parsed.ok && parsed.field === field ? parsed.message : undefined);
+  const unchanged =
+    parsed.ok && parsed.value.companyName === saved.companyName && parsed.value.productName === saved.productName;
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!parsed.ok || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      setError(await onSave(parsed.value));
+    } catch (rejected) {
+      console.error("workspace_names_save_rejected", rejected);
+      setError("Couldn't save the names. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+      <Field
+        error={fieldError("companyName")}
+        label="Company name"
+        name="companyName"
+        onChange={(event) => setCompanyName(event.target.value)}
+        value={companyName}
+      />
+      <Field
+        error={fieldError("productName")}
+        label="Product name"
+        name="productName"
+        onChange={(event) => setProductName(event.target.value)}
+        value={productName}
+      />
+      <p className="text-xs leading-4 text-muted-foreground">
+        Everyone sees these in the sidebar, on sign-in and on invites.
+      </p>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      <div className="flex justify-end">
+        <Button disabled={!parsed.ok || unchanged || saving} type="submit" variant="primary">
+          {saving ? "Saving" : "Save names"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** What an admin section shows until its data is in: skeleton rows the size of the real ones, or the error and Retry. */
+function AdminPending({ section, error, onRetry }: { section: SettingsSection; error?: string; onRetry?: () => void }) {
+  if (error) {
+    return <InlineAlert action={onRetry ? { label: "Retry", onClick: onRetry } : undefined}>{error}</InlineAlert>;
+  }
+  return (
+    <div className="flex flex-col gap-6" role="status">
+      <span className="sr-only">Loading settings</span>
+      {section === "model" ? (
+        <>
+          <SettingsRowsSkeleton label rows={3} />
+          <SettingsRowsSkeleton label rows={4} />
+        </>
+      ) : (
+        <SettingsRowsSkeleton rows={3} />
+      )}
+    </div>
+  );
+}
 
 function SettingsBody({
   section,
@@ -107,6 +217,9 @@ function SettingsBody({
   config,
   connectors,
   adminError,
+  adminLoading,
+  onRetryAdmin,
+  onSaveWorkspace,
   isAdmin,
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
@@ -161,7 +274,15 @@ function SettingsBody({
           </SettingsRow>
         </SettingsGroup>
         <SettingsGroup label="Access">
-          {account.role ? <SettingsRow title="Role">{account.role}</SettingsRow> : null}
+          {account.role ? (
+            <SettingsRow
+              // The admin role manages the workspace; it never widens what answers can read.
+              description={isAdmin ? "Admin doesn't grant read access to documents." : undefined}
+              title="Role"
+            >
+              {account.role}
+            </SettingsRow>
+          ) : null}
           {account.department ? <SettingsRow title="Department">{account.department}</SettingsRow> : null}
           <SettingsRow description="Answers only use documents you can read." title="Documents you can read">
             {account.totalDocuments ? (
@@ -183,12 +304,12 @@ function SettingsBody({
     );
   }
 
-  if (admin && adminError) {
-    return (
-      <p className="text-[13px] leading-5 text-foreground" role="alert">
-        {adminError}
-      </p>
-    );
+  if (section === "workspace") {
+    return isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />;
+  }
+
+  if (admin && (adminError || adminLoading)) {
+    return <AdminPending error={adminError} onRetry={onRetryAdmin} section={section} />;
   }
 
   if (section === "model" && admin && config) {
@@ -254,7 +375,8 @@ function SettingsBody({
 
 /**
  * Settings laid out as shadcn's "sidebar in a dialog" block: the base Sidebar as the section nav, a breadcrumb header
- * and a body as tall as its rows. SettingsDialog puts it in the app window; /design-check shows it still.
+ * and a body column. It fills its box: the nav and header stay put, and only the body scrolls, keeping each section's
+ * own scroll position. SettingsDialog puts it in the app window at SETTINGS_WINDOW; /design-check shows it still.
  */
 export function SettingsPanel(props: SettingsProps) {
   const { initialSection = "appearance", isAdmin, onClose } = props;
@@ -262,6 +384,11 @@ export function SettingsPanel(props: SettingsProps) {
   const [section, setSection] = useState<SettingsSection>(
     adminSection && !isAdmin ? "appearance" : initialSection,
   );
+  const body = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(new Map<SettingsSection, number>());
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = scrolled.current.get(section) ?? 0;
+  }, [section]);
 
   function renderNav(item: NavItem) {
     const on = item.id === section;
@@ -283,7 +410,7 @@ export function SettingsPanel(props: SettingsProps) {
 
   return (
     <SidebarProvider
-      className="min-h-0 items-stretch overflow-hidden rounded-2xl"
+      className="h-full min-h-0 items-stretch overflow-hidden rounded-2xl"
       cookieName={null}
       keyboardShortcut={null}
       mobileBreakpoint={null}
@@ -305,7 +432,7 @@ export function SettingsPanel(props: SettingsProps) {
           ) : null}
         </SidebarContent>
       </Sidebar>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 pl-6 pr-3">
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
@@ -330,7 +457,12 @@ export function SettingsPanel(props: SettingsProps) {
             <XIcon className="size-4" />
           </IconButton>
         </header>
-        <div className="flex flex-col gap-6 px-6 pb-6">
+        <div
+          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6"
+          data-settings-body=""
+          onScroll={(event) => scrolled.current.set(section, event.currentTarget.scrollTop)}
+          ref={body}
+        >
           <SettingsBody {...props} section={section} />
         </div>
       </div>
@@ -340,8 +472,14 @@ export function SettingsPanel(props: SettingsProps) {
 
 export function SettingsDialog(props: SettingsProps) {
   return (
-    // Anchored to the top, so the window grows downward as a section's rows need, instead of jumping both ways.
-    <Dialog ariaLabel="Settings" onClose={props.onClose} top={96} width={760}>
+    // One size for every section, so switching sections never moves the window.
+    <Dialog
+      ariaLabel="Settings"
+      height={SETTINGS_WINDOW.height}
+      onClose={props.onClose}
+      top={SETTINGS_WINDOW.top}
+      width={SETTINGS_WINDOW.width}
+    >
       <SettingsPanel {...props} />
     </Dialog>
   );

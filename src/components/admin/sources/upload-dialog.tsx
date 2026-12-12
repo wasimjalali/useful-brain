@@ -14,6 +14,7 @@ import {
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button, IconButton } from "@/ui/button";
+import { CompanyName } from "@/components/shell/workspace-branding";
 import { Dialog } from "@/ui/dialog";
 import { FilterChipGroup } from "@/ui/filter-chip";
 import { Segmented } from "@/ui/segmented";
@@ -183,11 +184,13 @@ export function UploadDialog({
   locked = false,
   onCancel,
   onSubmit,
+  question,
 }: {
   files: UploadFileView[];
   scope: UploadScope;
   selectedGroups: string[];
-  peopleCount: number;
+  /** People who can sign in, or null when unknown: the label then names no number. */
+  peopleCount: number | null;
   departments?: readonly string[];
   roles?: readonly string[];
   onScopeChange: (scope: UploadScope) => void;
@@ -200,6 +203,8 @@ export function UploadDialog({
   locked?: boolean;
   onCancel: () => void;
   onSubmit: () => void;
+  /** The unanswered question the upload is for, from Overview's Add document. */
+  question?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [rejections, setRejections] = useState<string[]>([]);
@@ -249,6 +254,12 @@ export function UploadDialog({
       </DialogHeader>
 
       <div className="flex flex-col gap-5 px-6">
+        {question ? (
+          <p className="m-0 flex flex-col gap-0.5 rounded-card bg-fill px-3.5 py-2.5 text-[13px] leading-5">
+            <span className="text-xs leading-4 text-muted-foreground">Unanswered question</span>
+            <span className="text-foreground">{question}</span>
+          </p>
+        ) : null}
         <div
           className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card text-center"
           data-testid="dropzone"
@@ -315,7 +326,9 @@ export function UploadDialog({
             />
           </div>
           {scope === "everyone" ? (
-            <span className="text-xs leading-4 text-muted-foreground">All {peopleCount} people at Northwind.</span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              {peopleCount === null ? "Everyone" : `All ${peopleCount} people`} at <CompanyName />.
+            </span>
           ) : (
             <FilterChipGroup
               disabled={locked}

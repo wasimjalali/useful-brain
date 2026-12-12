@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
-import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
+import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 
 export function EmptyState({
   composer,
@@ -13,9 +13,10 @@ export function EmptyState({
   suggestions: SuggestionView[];
   onPick: (question: string) => void;
 }) {
+  const { companyName } = useWorkspaceBranding();
   return (
-    <div className="pt-12 min-[768px]:pt-44">
-      <h1 className="m-0 text-2xl font-semibold leading-8 text-foreground">Ask about {DEFAULT_USEFUL_BRAIN_CONFIG.companyName}</h1>
+    <div className="pt-44">
+      <h1 className="m-0 text-2xl font-semibold leading-8 text-foreground">Ask about {companyName}</h1>
       <p className="m-0 mt-1.5 text-[15px] leading-6 text-foreground-3">
         Every answer cites the documents you can read.
       </p>

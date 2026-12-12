@@ -1,0 +1,181 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+
+import { CircleAlertIcon, XIcon } from "@/components/icons";
+import { cn } from "@/lib/utils";
+import { Button, IconButton } from "@/ui/button";
+
+import { dropToast, pushToast, type StackChange, type Toast } from "./toast-stack";
+
+export type ShowToast = (toast: Omit<Toast, "id" | "ms"> & { ms?: number }) => number;
+
+const DEFAULT_MS = 7000;
+
+const noSubscription = () => () => {};
+
+/**
+ * The shell's toasts: `show` adds one (the same key replaces it in place, never more than four), `dismiss` removes one
+ * by id or key. A toast that leaves without Undo runs its `onDone` exactly once, whether it timed out, was dismissed,
+ * was replaced or was pushed out.
+ */
+export function useToastStack() {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const current = useRef<Toast[]>([]);
+  const nextId = useRef(0);
+
+  const apply = useCallback((change: StackChange, undone?: Toast) => {
+    current.current = change.toasts;
+    setToasts(change.toasts);
+    for (const toast of change.removed) {
+      if (toast === undone) {
+        toast.onUndo?.();
+      } else {
+        toast.onDone?.();
+      }
+    }
+  }, []);
+
+  const show = useCallback<ShowToast>(
+    (toast) => {
+      nextId.current += 1;
+      const id = nextId.current;
+      apply(pushToast(current.current, { ms: DEFAULT_MS, ...toast, id }));
+      return id;
+    },
+    [apply],
+  );
+
+  const dismiss = useCallback((idOrKey: number | string) => apply(dropToast(current.current, idOrKey)), [apply]);
+
+  // Leaving the page (reload, tab close, navigating away) ends every toast now: the page won't be here when one would
+  // have timed out, so what waits on it (a chat delete) runs at once. Only on pagehide, never on unmount: StrictMode
+  // unmounts and remounts in development, which must not end anything.
+  useEffect(() => {
+    const flush = () => apply({ toasts: [], removed: current.current });
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [apply]);
+
+  const undo = useCallback(
+    (id: number) => {
+      const toast = current.current.find((item) => item.id === id);
+      if (toast) apply(dropToast(current.current, id), toast);
+    },
+    [apply],
+  );
+
+  return { toasts, show, dismiss, undo };
+}
+
+function ToastItem({
+  toast,
+  paused,
+  onDismiss,
+  onUndo,
+  onHover,
+  onFocusIn,
+}: {
+  toast: Toast;
+  paused: boolean;
+  onDismiss: (id: number) => void;
+  onUndo: (id: number) => void;
+  onHover: (id: number | null) => void;
+  onFocusIn: (id: number | null) => void;
+}) {
+  // The time this toast has left, kept across pauses.
+  const left = useRef(toast.ms);
+  useEffect(() => {
+    if (paused) return;
+    const from = Date.now();
+    const timer = setTimeout(() => onDismiss(toast.id), Math.max(0, left.current));
+    return () => {
+      clearTimeout(timer);
+      left.current -= Date.now() - from;
+    };
+  }, [paused, toast.id, onDismiss]);
+  const textId = `toast-${toast.id}-text`;
+  return (
+    <div
+      className="pointer-events-auto flex min-h-11 w-max max-w-[min(480px,calc(100vw-2rem))] items-center gap-3 rounded-xl bg-card py-1.5 pr-1.5 pl-3.5 text-sm leading-5 text-foreground shadow-window"
+      data-toast={toast.id}
+      // An error toast is its own alert (assertive, read when it appears); the others sit in the polite status region.
+      role={toast.tone === "error" ? "alert" : undefined}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusIn(null);
+      }}
+      onFocus={() => onFocusIn(toast.id)}
+      onPointerEnter={() => onHover(toast.id)}
+      onPointerLeave={() => onHover(null)}
+    >
+      {toast.tone === "error" ? <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}
+      <span className="min-w-0" id={textId}>
+        {toast.text}
+      </span>
+      <span className="flex flex-none items-center gap-1">
+        {toast.onUndo ? (
+          <Button onClick={() => onUndo(toast.id)} size={32}>
+            Undo
+          </Button>
+        ) : null}
+        {/* Named "Dismiss", described by its text: the live region already read the text once. */}
+        <IconButton aria-describedby={textId} aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
+          <XIcon className="size-4" />
+        </IconButton>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The stack, newest at the bottom, over every window and sheet. A pointer over the stack or focus inside it pauses
+ * every countdown; leaving resumes each with the time it had left. The polite live region for ordinary toasts is
+ * always mounted, straight under body, so a modal opened later doesn't hide it from screen readers. Error toasts sit
+ * below it, outside it, each its own role="alert" so it's read at once.
+ */
+export function Toasts({
+  toasts,
+  onDismiss,
+  onUndo,
+}: {
+  toasts: Toast[];
+  onDismiss: (id: number) => void;
+  onUndo: (id: number) => void;
+}) {
+  // The toast under the pointer and the one holding focus. A toast that leaves fires no leave or blur, so only one
+  // still on the stack pauses it.
+  const [hoverId, setHoverId] = useState<number | null>(null);
+  const [focusId, setFocusId] = useState<number | null>(null);
+  const paused = toasts.some((toast) => toast.id === hoverId || toast.id === focusId);
+  // The stack portals to body, which exists only in the browser: the server renders nothing here.
+  const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  if (!inBrowser) return null;
+  const item = (toast: Toast) => (
+    <ToastItem
+      key={toast.id}
+      onDismiss={onDismiss}
+      onFocusIn={setFocusId}
+      onHover={setHoverId}
+      onUndo={onUndo}
+      paused={paused}
+      toast={toast}
+    />
+  );
+  const ordinary = toasts.filter((toast) => toast.tone !== "error");
+  const errors = toasts.filter((toast) => toast.tone === "error");
+  return createPortal(
+    <div
+      className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center"
+      data-toast-stack=""
+    >
+      <div aria-live="polite" className="flex flex-col items-center gap-2" role="status">
+        {ordinary.map(item)}
+      </div>
+      <div className={cn("flex flex-col items-center gap-2", ordinary.length > 0 && errors.length > 0 && "mt-2")}>
+        {errors.map(item)}
+      </div>
+    </div>,
+    document.body,
+  );
+}

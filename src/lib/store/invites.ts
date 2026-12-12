@@ -10,12 +10,17 @@ import {
 import { AuthValidationError } from "../auth/session-errors";
 import {
   INVITE_TTL_MS,
-  NORTHWIND_DEPARTMENTS,
-  NORTHWIND_ROLES,
+  OPEN_INVITES_CAP,
+  isDepartment,
+  isReadRole,
   type CreateInviteResponse,
   type InviteReason,
+  type OpenInviteView,
 } from "../contracts/people";
+import { ADMIN_ROLE } from "../auth/admin";
+import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
+import type { PeopleChangeContext } from "./people";
 
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -48,9 +53,26 @@ function changesOf(result: unknown): number {
   return Number((result as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0);
 }
 
+/** The acting admin still holds admin and hasn't been removed, checked inside the write's batch. */
+function actorIsAdmin(actorId: string): SqlCondition {
+  return {
+    sql: `EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}')
+          AND NOT EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL)`,
+    params: [actorId, actorId],
+  };
+}
+
+/** Thrown when the acting admin lost admin (or was removed) before their write ran. */
+export class InviteActorForbiddenError extends Error {
+  constructor() {
+    super("admin role is no longer held");
+    this.name = "InviteActorForbiddenError";
+  }
+}
+
 export async function createInvite(
   db: OperationsDatabase,
-  input: { email: unknown; role: unknown; department: unknown; createdBy: string },
+  input: { email: unknown; role: unknown; department: unknown; createdBy: string; requestId: string },
   now = Date.now(),
 ): Promise<CreateInviteResponse> {
   let email: string;
@@ -62,15 +84,15 @@ export async function createInvite(
     }
     throw error;
   }
-  if (typeof input.role !== "string" || !(NORTHWIND_ROLES as readonly string[]).includes(input.role)) {
+  // Read roles only: admin is never granted by invite (D11).
+  if (!isReadRole(input.role)) {
     throw new InviteRequestError("invalid_role", "Choose a valid role.");
   }
-  if (
-    typeof input.department !== "string" ||
-    !(NORTHWIND_DEPARTMENTS as readonly string[]).includes(input.department)
-  ) {
+  if (!isDepartment(input.department)) {
     throw new InviteRequestError("invalid_department", "Choose a valid department.");
   }
+  const role = input.role;
+  const department = input.department;
   // A user principal can exist without an auth_users row (loopback operator,
   // directory-loaded users). Accepting would then always hit UNIQUE(kind, subject).
   const existing = await db
@@ -91,28 +113,40 @@ export async function createInvite(
     .run();
   const token = randomHex(32);
   const expiresAt = now + INVITE_TTL_MS;
+  const inviteId = newBoundedId("i");
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: input.createdBy,
+      action: "invite.create",
+      targetType: "invite",
+      targetId: inviteId,
+      before: null,
+      after: { email, role, department, expiresAt },
+      requestId: input.requestId,
+    },
+    actorIsAdmin(input.createdBy),
+    now,
+  );
+  let results: unknown;
   try {
-    await db
-      .prepare(
-        `INSERT INTO invites (id, email, role, department, token_hash, expires_at, accepted_at, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-      )
-      .bind(
-        newBoundedId("i"),
-        email,
-        input.role,
-        input.department,
-        await sha256Hex(token),
-        expiresAt,
-        input.createdBy,
-        now,
-      )
-      .run();
+    results = await db.batch([
+      audit.statement,
+      db
+        .prepare(
+          `INSERT INTO invites (id, email, role, department, token_hash, expires_at, accepted_at, created_by, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE ${audit.ifAudited.sql}`,
+        )
+        .bind(inviteId, email, role, department, await sha256Hex(token), expiresAt, input.createdBy, now, ...audit.ifAudited.params),
+    ]);
   } catch (error) {
     if (/unique/i.test(error instanceof Error ? error.message : String(error))) {
       throw new InviteRequestError("invite_open", "An invite is already open for that email.");
     }
     throw error;
+  }
+  if (!audited(results)) {
+    throw new InviteActorForbiddenError();
   }
   return { url: `/invite/${token}`, expiresAt };
 }
@@ -201,4 +235,159 @@ export async function acceptInvite(
     throw new InviteInvalidError();
   }
   return { user: { id: principalId, email: invite.email, name }, sessionToken };
+}
+
+type OpenInviteRow = {
+  id: string;
+  email: string;
+  role: string;
+  department: string;
+  expires_at: number;
+  created_at: number;
+  created_by: string;
+};
+
+/** Invites nobody has accepted that haven't expired, newest first. */
+export async function listOpenInvites(db: OperationsDatabase, now = Date.now()): Promise<OpenInviteView[]> {
+  const rows = await db
+    .prepare(
+      `SELECT i.id AS id, i.email AS email, i.role AS role, i.department AS department,
+              i.expires_at AS expires_at, i.created_at AS created_at,
+              COALESCE(u.name, p.subject, i.created_by) AS created_by
+       FROM invites i
+       LEFT JOIN auth_users u ON u.id = i.created_by
+       LEFT JOIN principals p ON p.id = i.created_by
+       WHERE i.accepted_at IS NULL AND i.expires_at > ?
+       ORDER BY i.created_at DESC, i.id
+       LIMIT ?`,
+    )
+    .bind(now, OPEN_INVITES_CAP)
+    .all<OpenInviteRow>();
+  return rows.results.map((row) => ({
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    department: row.department,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    createdBy: row.created_by,
+  }));
+}
+
+type InviteRefusal = { status: "not_found" } | { status: "closed" } | { status: "forbidden" };
+export type InviteChangeOutcome = { status: "changed" } | InviteRefusal;
+
+function inviteJson(id: string): AuditSql {
+  return new AuditSql(
+    `SELECT json_object('email', email, 'role', role, 'department', department, 'expiresAt', expires_at)
+     FROM invites WHERE id = ?`,
+    [id],
+  );
+}
+
+/** Says why a guarded invite batch wrote nothing; never used to decide whether to write. */
+async function inviteRefusal(db: OperationsDatabase, id: string, actorId: string): Promise<InviteRefusal> {
+  const guard = actorIsAdmin(actorId);
+  const row = await db
+    .prepare(
+      `SELECT (${guard.sql}) AS actor_admin,
+              (SELECT accepted_at IS NOT NULL FROM invites WHERE id = ?) AS accepted`,
+    )
+    .bind(...guard.params, id)
+    .first<{ actor_admin: number; accepted: number | null }>();
+  if (!row) {
+    throw new Error("invite state query returned no row");
+  }
+  if (row.actor_admin !== 1) return { status: "forbidden" };
+  if (row.accepted === null) return { status: "not_found" };
+  return { status: "closed" };
+}
+
+/** Revokes an invite nobody has accepted. The row goes, so its link can never be accepted. */
+export async function revokeInvite(
+  db: OperationsDatabase,
+  inviteId: string,
+  context: PeopleChangeContext,
+): Promise<InviteChangeOutcome> {
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: context.actorId,
+      action: "invite.revoke",
+      targetType: "invite",
+      targetId: inviteId,
+      before: inviteJson(inviteId),
+      after: null,
+      requestId: context.requestId,
+    },
+    {
+      sql: `${actorIsAdmin(context.actorId).sql} AND EXISTS (SELECT 1 FROM invites WHERE id = ? AND accepted_at IS NULL)`,
+      params: [...actorIsAdmin(context.actorId).params, inviteId],
+    },
+    context.now,
+  );
+  const results = await db.batch([
+    audit.statement,
+    db
+      .prepare(`DELETE FROM invites WHERE id = ? AND accepted_at IS NULL AND ${audit.ifAudited.sql}`)
+      .bind(inviteId, ...audit.ifAudited.params),
+  ]);
+  return audited(results) ? { status: "changed" } : inviteRefusal(db, inviteId, context.actorId);
+}
+
+/**
+ * Only a hash of each invite token is stored, so a link can't be shown twice. A new
+ * link replaces the open invite with a fresh one (same email, role and department, a
+ * new 7-day expiry); the old link stops working.
+ */
+export async function renewInvite(
+  db: OperationsDatabase,
+  inviteId: string,
+  context: PeopleChangeContext,
+): Promise<{ status: "changed"; invite: CreateInviteResponse } | InviteRefusal> {
+  const now = context.now ?? Date.now();
+  const open = await db
+    .prepare(`SELECT email, role, department FROM invites WHERE id = ? AND accepted_at IS NULL`)
+    .bind(inviteId)
+    .first<{ email: string; role: string; department: string }>();
+  if (!open) {
+    return inviteRefusal(db, inviteId, context.actorId);
+  }
+  const token = randomHex(32);
+  const expiresAt = now + INVITE_TTL_MS;
+  const nextId = newBoundedId("i");
+  const admin = actorIsAdmin(context.actorId);
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: context.actorId,
+      action: "invite.renew",
+      targetType: "invite",
+      targetId: inviteId,
+      before: inviteJson(inviteId),
+      after: { id: nextId, email: open.email, role: open.role, department: open.department, expiresAt },
+      requestId: context.requestId,
+    },
+    {
+      // The invite read above is still open and unchanged.
+      sql: `${admin.sql} AND EXISTS (SELECT 1 FROM invites WHERE id = ? AND accepted_at IS NULL AND email = ? AND role = ? AND department = ?)`,
+      params: [...admin.params, inviteId, open.email, open.role, open.department],
+    },
+    now,
+  );
+  const ok = audit.ifAudited;
+  const results = await db.batch([
+    audit.statement,
+    db.prepare(`DELETE FROM invites WHERE id = ? AND accepted_at IS NULL AND ${ok.sql}`).bind(inviteId, ...ok.params),
+    db
+      .prepare(
+        `INSERT INTO invites (id, email, role, department, token_hash, expires_at, accepted_at, created_by, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE ${ok.sql}`,
+      )
+      .bind(nextId, open.email, open.role, open.department, await sha256Hex(token), expiresAt, context.actorId, now, ...ok.params),
+  ]);
+  if (audited(results)) {
+    return { status: "changed", invite: { url: `/invite/${token}`, expiresAt } };
+  }
+  return inviteRefusal(db, inviteId, context.actorId);
 }

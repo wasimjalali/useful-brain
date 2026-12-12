@@ -202,9 +202,10 @@ export async function authenticateAccount(
   if ((await failedLoginCount(db, email, now)) >= MAX_FAILED_LOGINS) {
     throw new AuthRateLimitedError();
   }
+  // A removed account answers exactly like an unknown one: no enumeration.
   const user = await db
     .prepare(
-      `SELECT id, email, name, password_hash FROM auth_users WHERE email = ?`,
+      `SELECT id, email, name, password_hash FROM auth_users WHERE email = ? AND disabled_at IS NULL`,
     )
     .bind(email)
     .first<AuthUserRow>();
@@ -222,13 +223,17 @@ export async function authenticateAccount(
   const sessionToken = newSessionToken();
   const hashedToken = await tokenHash(sessionToken);
   const expiresAt = now + SESSION_TTL_SECONDS * 1000;
-  await db
+  // Removed while the password was checked: no session is issued.
+  const inserted = await db
     .prepare(
       `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL)`,
     )
-    .bind(sessionId, user.id, hashedToken, expiresAt, now)
+    .bind(sessionId, user.id, hashedToken, expiresAt, now, user.id)
     .run();
+  if (inserted.meta?.changes !== 1) {
+    throw new AuthInvalidCredentialsError();
+  }
   return {
     user: { id: user.id, email: user.email, name: user.name },
     sessionToken,
@@ -339,7 +344,7 @@ export async function resolveSessionPrincipal(
        FROM auth_sessions s
        JOIN auth_users u ON u.id = s.user_id
        JOIN principals p ON p.id = u.id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
+       WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`,
     )
     .bind(hashedToken, now)
     .first<PrincipalDirectoryRow>();

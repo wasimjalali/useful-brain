@@ -293,6 +293,31 @@ describe("approval resume queue", () => {
     expect(approval?.status).toBe("expired");
   });
 
+  it("never runs an approved action whose requester was removed since, and ends the approval", async () => {
+    const expiresAt = Date.now() + 60_000;
+    const { runId, binding } = await approvedRun("removed", "create_draft", expiresAt);
+    await env.OPERATIONS_DB.prepare(
+      `INSERT OR IGNORE INTO auth_users (id, email, name, password_hash, created_at, updated_at)
+       VALUES ('principal-alice', 'alice-removed@northwind.example', 'Alice', 'x', 0, 0)`,
+    ).run();
+    await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = 1 WHERE id = 'principal-alice'").run();
+    const result = await resumeApprovedAgentRun(
+      env.OPERATIONS_DB,
+      { runId, idempotencyKey: binding.idempotencyKey },
+      expiresAt - 30_000,
+    );
+    expect(result).toEqual({ resumed: false, expired: true });
+    const effect = await env.OPERATIONS_DB.prepare(
+      "SELECT COUNT(*) AS count FROM synthetic_mutating_effects WHERE idempotency_key = ?",
+    ).bind(binding.idempotencyKey).first<{ count: number }>();
+    expect(effect?.count).toBe(0);
+    const approval = await env.OPERATIONS_DB.prepare(
+      "SELECT status FROM approvals WHERE idempotency_key = ?",
+    ).bind(binding.idempotencyKey).first<{ status: string }>();
+    expect(approval?.status).toBe("expired");
+    await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = NULL WHERE id = 'principal-alice'").run();
+  });
+
   it("does not insert an effect when expiry commits before the resume write", async () => {
     const expiresAt = Date.now() + 45_000;
     const { runId, binding } = await approvedRun("race", "create_draft", expiresAt);

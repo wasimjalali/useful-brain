@@ -1,7 +1,9 @@
 import type { ConsistencyReport } from "./inventory-audit";
+import { adminAuditStatement, AuditSql, type SqlCondition } from "./admin-audit";
 import {
   assertTransition,
   GenerationTransitionError,
+  rollback,
   type GenerationState,
 } from "./generations";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
@@ -129,20 +131,71 @@ export async function ensureGenerationState(
   return { id: generationId, state };
 }
 
+/** The admin behind a change, for its audit row. Seeds and tests leave it out. */
+export type AdminChange = { adminPrincipalId: string; requestId: string };
+
+/**
+ * The audit row as the first statement of a change's batch, written only when
+ * `guard` holds, and the condition every later statement must add so the change
+ * and its row commit together. Without an admin the guard alone applies.
+ */
+function auditFirst(
+  db: SqlExecutor,
+  by: AdminChange | null,
+  entry: { action: string; targetType: string; targetId: string; before: unknown; after: unknown },
+  guard: SqlCondition,
+  now: number,
+): { statements: SqlStatement[]; condition: SqlCondition } {
+  if (!by) {
+    return { statements: [], condition: guard };
+  }
+  const audit = adminAuditStatement(db, { ...entry, adminPrincipalId: by.adminPrincipalId, requestId: by.requestId }, guard, now);
+  return { statements: [audit.statement as unknown as SqlStatement], condition: audit.ifAudited };
+}
+
+const ACTIVE_ID_JSON = new AuditSql(
+  `SELECT json_object('generationId', active_generation_id) FROM corpus_state WHERE singleton = 1`,
+  [],
+);
+
+/**
+ * ready -> active in one batch: the generation, the pointer and the archive of
+ * the one it replaces, plus the admin's audit row when given. Conditional on the
+ * generation still being ready, so a discard that won the race makes it a no-op.
+ */
 export async function promoteGeneration(
   db: SqlExecutor,
   generationId: string,
   now = Date.now(),
+  by: AdminChange | null = null,
 ): Promise<void> {
   const row = await getGeneration(db, generationId);
   if (!row || row.state !== "ready") {
     throw new GenerationTransitionError("only a ready generation can be promoted");
   }
   await assertGenerationEmbedder(db, generationId, "generation");
-  const statements: SqlStatement[] = [
+  const audit = auditFirst(
+    db,
+    by,
+    { action: "generation.promote", targetType: "generation", targetId: generationId, before: ACTIVE_ID_JSON, after: { generationId } },
+    { sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'ready')`, params: [generationId] },
+    now,
+  );
+  await db.batch([
+    ...audit.statements,
     db
-      .prepare(`UPDATE corpus_generations SET state = 'active', updated_at = ? WHERE id = ? AND state = 'ready'`)
-      .bind(now, generationId),
+      .prepare(
+        `UPDATE corpus_generations SET state = 'active', promoted_at = ?, promoted_by = ?, updated_at = ?
+         WHERE id = ? AND state = 'ready' AND ${audit.condition.sql}`,
+      )
+      .bind(now, by?.adminPrincipalId ?? null, now, generationId, ...(audit.condition.params as Array<string | number>)),
+    ...movePointer(db, generationId, now),
+  ]);
+}
+
+/** The pointer follows the generation just made active, and the one it replaces is archived. */
+function movePointer(db: SqlExecutor, generationId: string, now: number): SqlStatement[] {
+  return [
     db.prepare(
       `UPDATE corpus_state SET active_generation_id = ?
        WHERE singleton = 1
@@ -161,46 +214,58 @@ export async function promoteGeneration(
     )
       .bind(now, generationId, generationId),
   ];
-  await db.batch(statements);
 }
 
+/** True while any draft is open: being built, checked or mid-promotion. */
+export async function draftIsOpen(db: SqlExecutor): Promise<boolean> {
+  const row = await db.prepare(`SELECT 1 AS open FROM drafts WHERE closed_at IS NULL LIMIT 1`).first<{ open: number }>();
+  return row !== null;
+}
+
+/**
+ * Points readers back at a retained previous generation (generations.ts
+ * `rollback` has the rule). The batch re-checks the rule in SQL, so a draft
+ * opened or a promotion landed between the read and the write makes it a
+ * no-op, reported as a refusal.
+ */
 export async function rollbackGeneration(
   db: SqlExecutor,
   previousId: string,
   now = Date.now(),
+  by: AdminChange | null = null,
 ): Promise<void> {
   const previous = await getGeneration(db, previousId);
-  if (!previous || (previous.state !== "ready" && previous.state !== "active" && previous.state !== "archived")) {
-    throw new GenerationTransitionError("rollback requires a retained ready or active generation");
-  }
-  const current = await activeGenerationId(db);
-  if (current === previousId) {
-    throw new GenerationTransitionError("rollback target is already active");
+  if (!previous) {
+    throw new GenerationTransitionError("rollback requires a retained previous generation");
   }
   await assertGenerationEmbedder(db, previousId, "rollback target");
-  const statements: SqlStatement[] = [
+  rollback(await activeGenerationId(db), previous, await draftIsOpen(db));
+  const audit = auditFirst(
+    db,
+    by,
+    { action: "generation.rollback", targetType: "generation", targetId: previousId, before: ACTIVE_ID_JSON, after: { generationId: previousId } },
+    {
+      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'archived')
+            AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL)`,
+      params: [previousId],
+    },
+    now,
+  );
+  await db.batch([
+    ...audit.statements,
     db
-      .prepare(`UPDATE corpus_generations SET state = 'active', updated_at = ? WHERE id = ? AND state IN ('ready', 'archived')`)
-      .bind(now, previousId),
-    db.prepare(
-      `UPDATE corpus_state SET active_generation_id = ?
-       WHERE singleton = 1
-         AND EXISTS (
-           SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'active'
-         )`,
-    )
-      .bind(previousId, previousId),
-    db.prepare(
-      `UPDATE corpus_generations SET state = 'archived', updated_at = ?
-       WHERE id <> ? AND state = 'active'
-         AND EXISTS (
-           SELECT 1 FROM corpus_state
-           WHERE singleton = 1 AND active_generation_id = ?
-         )`,
-    )
-      .bind(now, previousId, previousId),
-  ];
-  await db.batch(statements);
+      .prepare(
+        `UPDATE corpus_generations SET state = 'active', promoted_at = ?, promoted_by = ?, updated_at = ?
+         WHERE id = ? AND state = 'archived'
+           AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL)
+           AND ${audit.condition.sql}`,
+      )
+      .bind(now, by?.adminPrincipalId ?? null, now, previousId, ...(audit.condition.params as Array<string | number>)),
+    ...movePointer(db, previousId, now),
+  ]);
+  if ((await activeGenerationId(db)) !== previousId) {
+    throw new GenerationTransitionError("the corpus changed during the rollback; nothing was changed");
+  }
 }
 
 export async function loadExpectedVectorIds(

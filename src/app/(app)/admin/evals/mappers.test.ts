@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { EvalsAdminView } from "@/lib/contracts/admin-metrics";
+import type { EvalRunDetailResponse, EvalRunListItem, EvalsAdminView } from "@/lib/contracts/admin-metrics";
 
-import { mapEvals, mapEvalsSummary } from "./mappers";
+import { mapEvals, mapRunDetail, mapRunRow } from "./mappers";
 
 const view = (over: Partial<EvalsAdminView> = {}): EvalsAdminView => ({
   title: "Northwind",
@@ -37,7 +37,8 @@ describe("mapEvals", () => {
 
   it("maps runs, categories, metrics and failures", () => {
     const m = mapEvals(view());
-    expect(m.subtitle).toBe("120 questions across 2 categories, run against the active generation");
+    expect(m.heading).toBe("Historical benchmark (Northwind, frozen 6 Sep 2026)");
+    expect(m.subtitle).toBe("120 questions across 2 categories, measured from the repo. It doesn't change when you run evals here.");
     expect(m.runs[1]).toEqual({ id: "latest", name: "Latest", date: "6 Sep 2026", passed: 118, total: 120 });
     expect(m.categories[0]).toEqual({ id: "factual", name: "Factual", passed: 69, total: 70 });
     expect(m.metrics.map((x) => [x.label, x.value, x.tone])).toEqual([
@@ -64,11 +65,66 @@ describe("mapEvals", () => {
   });
 });
 
-describe("mapEvalsSummary", () => {
-  it("takes the latest run and leaks", () => {
-    expect(mapEvalsSummary(view())).toEqual({ passed: 118, total: 120, aclLeaks: 0, latestRunLabel: "6 Sep 2026" });
+const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
+  id: "eval-1",
+  status: "completed",
+  startedAt: 1000,
+  finishedAt: 2000,
+  startedBy: "Jordan Ellis",
+  total: 10,
+  done: 10,
+  passed: 8,
+  expectedSources: 7,
+  expectedCited: 6,
+  medianLatencyMs: 2400,
+  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  corpusGenerationId: "g-c305cf57-1234",
+  promptVersion: "p-3",
+  retrievalConfigVersion: "real-stack-v2",
+  ...over,
+});
+
+describe("mapRunRow", () => {
+  it("shows pass rate, cited sources, latency, model and generation", () => {
+    expect(mapRunRow(run())).toMatchObject({
+      statusLabel: "Completed",
+      passed: "8/10",
+      expectedCited: "6/7",
+      latency: "2.4 s",
+      model: "DeepSeek V4.1 Flash",
+      generation: "g-c305cf57",
+    });
   });
-  it("fails loud without a latest run", () => {
-    expect(() => mapEvalsSummary(view({ latestKey: "x" }))).toThrow();
+  it("shows progress while running and placeholders before any case or version", () => {
+    const row = mapRunRow(run({ status: "running", done: 0, passed: 0, expectedSources: 0, expectedCited: 0, medianLatencyMs: null, answerModel: null, corpusGenerationId: null }));
+    expect(row).toMatchObject({ statusLabel: "Running, 0 of 10", passed: "-", expectedCited: "-", latency: "-", model: "-", generation: "-" });
+  });
+});
+
+describe("mapRunDetail", () => {
+  const outcome = (id: string, status: "pass" | "fail", cited: string[] = []) => ({
+    id, question: `Question ${id}`, category: "Grounding", expectation: "e", status, answerType: status === "pass" ? "grounded" : "insufficient_evidence",
+    citedSources: cited, expectedSource: "refund-policy.md", latencyMs: 1500, detail: `Detail ${id}`,
+  });
+  const detail = (over: Partial<EvalRunDetailResponse> = {}): EvalRunDetailResponse => ({
+    run: run({ done: 2 }),
+    cases: [outcome("eval-01", "pass", ["refund-policy.md"]), outcome("eval-02", "fail")],
+    previous: { id: "eval-0", startedAt: 500 },
+    newlyFailing: ["eval-02"],
+    newlyPassing: [],
+    ...over,
+  });
+  it("names flipped cases by their question and says whether the expected source was cited", () => {
+    const view = mapRunDetail(detail());
+    expect(view.newlyFailing).toEqual([{ id: "eval-02", question: "Question eval-02" }]);
+    expect(view.cases[0]).toMatchObject({ passed: true, meta: "Grounding · Answered · cited refund-policy.md", latency: "1.5 s" });
+    expect(view.cases[1].meta).toBe("Grounding · No evidence · didn't cite refund-policy.md");
+    expect(view.versions).toBe("p-3 · real-stack-v2");
+    expect(view.previousAt).toBe(500);
+  });
+  it("says what's left of a running run and what an interrupted run never answered", () => {
+    expect(mapRunDetail(detail({ run: run({ status: "running" }) })).pendingNote).toBe("8 more to run");
+    expect(mapRunDetail(detail({ run: run({ status: "interrupted" }) })).pendingNote).toBe("Stopped before 8 questions");
+    expect(mapRunDetail(detail({ run: run({ total: 2 }) })).pendingNote).toBeNull();
   });
 });

@@ -7,12 +7,15 @@ import { FilterChips } from "@/ui/filter-chip";
 import type {
   ActiveGenerationView,
   DraftGenerationView,
+  HistoryEntryView,
+  PastGenerationView,
   SourceCounts,
   SourceFilter,
   SourceRowView,
 } from "@/lib/contracts/admin-manage-view";
 
 import { GenerationCard } from "./generation-card";
+import { PastGenerations, SourcesHistory } from "./sources-history";
 import { SourcesTable } from "./sources-table";
 
 const FILTERS: Array<{ value: SourceFilter; label: string }> = [
@@ -30,13 +33,20 @@ export function SourcesView({
   filter,
   query,
   documentCount,
-  busy,
+  pastGenerations,
+  draftHistory,
+  syncHistory,
+  busy = false,
   onFilterChange,
   onQueryChange,
   onReindex,
   onUpload,
   onPromote,
   onDiscard,
+  onRerunChecks,
+  onChangeReaders,
+  onRemove,
+  onRollback,
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
@@ -46,6 +56,9 @@ export function SourcesView({
   filter: SourceFilter;
   query: string;
   documentCount: number;
+  pastGenerations: PastGenerationView[];
+  draftHistory: HistoryEntryView[];
+  syncHistory: HistoryEntryView[];
   busy?: boolean;
   onFilterChange: (filter: SourceFilter) => void;
   onQueryChange: (query: string) => void;
@@ -53,6 +66,10 @@ export function SourcesView({
   onUpload: () => void;
   onPromote: () => void;
   onDiscard: () => void;
+  onRerunChecks: () => void;
+  onChangeReaders: (row: SourceRowView) => void;
+  onRemove: (row: SourceRowView) => void;
+  onRollback: (generation: PastGenerationView) => void;
 }) {
   return (
     <div className="flex flex-col">
@@ -73,7 +90,14 @@ export function SourcesView({
         </div>
       </header>
       <div className="mx-12 mt-6">
-        <GenerationCard active={active} busy={busy} draft={draft} onDiscard={onDiscard} onPromote={onPromote} />
+        <GenerationCard
+          active={active}
+          busy={busy}
+          draft={draft}
+          onDiscard={onDiscard}
+          onPromote={onPromote}
+          onRerunChecks={onRerunChecks}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-3 px-12 pt-7">
         <SearchField
@@ -92,7 +116,11 @@ export function SourcesView({
         />
       </div>
       <div className="px-9 pt-3.5 pb-6">
-        <SourcesTable rows={rows} />
+        <SourcesTable actions={{ busy, onChangeReaders, onRemove }} rows={rows} />
+      </div>
+      <div className="flex flex-col gap-8 px-12 pt-4 pb-12">
+        <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />
+        <SourcesHistory drafts={draftHistory} syncs={syncHistory} />
       </div>
     </div>
   );

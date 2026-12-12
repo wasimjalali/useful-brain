@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
+import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
+import { windowProps } from "@/ui/dialog";
 import type { SettingsModelConfig } from "@/lib/contracts/settings-view";
 
 const account = {
@@ -185,5 +187,99 @@ describe("SettingsDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(props.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  // jsdom can't measure layout, so this proves the structure the size rests on; e2e/visual.spec.ts should compare the
+  // dialog's bounding box across sections in a real browser.
+  it("keeps one fixed size for every section: the window's height never follows its content, and only the body scrolls", () => {
+    setup({ isAdmin: true, config, connectors: [], adminLoading: false });
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    const sections = within(nav).getAllByRole("button").map((button) => button.textContent ?? "");
+    expect(sections).toEqual(["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"]);
+    const looks = sections.map((name) => {
+      fireEvent.click(within(nav).getByRole("button", { name }));
+      const body = dialog.querySelector("[data-settings-body]") as HTMLElement;
+      return {
+        style: dialog.getAttribute("style"),
+        window: ["flex", "flex-col", "overflow-hidden"].every((name) => dialog.classList.contains(name)),
+        body: ["min-h-0", "flex-1", "overflow-y-auto"].every((name) => body.classList.contains(name)),
+        headerOutsideBody: !body.contains(screen.getByRole("button", { name: "Close settings" })),
+        navOutsideBody: !body.contains(nav),
+      };
+    });
+    expect(windowProps(SETTINGS_WINDOW.top, SETTINGS_WINDOW.width, SETTINGS_WINDOW.height).style.height).toBe(
+      `min(${SETTINGS_WINDOW.height}px, calc(100dvh - ${SETTINGS_WINDOW.top + 16}px))`,
+    );
+    for (const look of looks) {
+      expect(look).toEqual({ style: looks[0].style, window: true, body: true, headerOutsideBody: true, navOutsideBody: true });
+    }
+  });
+
+  it("remembers each section's scroll position", () => {
+    setup({ isAdmin: true, config, connectors: [] });
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    const body = () => document.querySelector("[data-settings-body]") as HTMLElement;
+    fireEvent.click(within(nav).getByRole("button", { name: "Model and retrieval" }));
+    body().scrollTop = 120;
+    fireEvent.scroll(body());
+    fireEvent.click(within(nav).getByRole("button", { name: "Account" }));
+    expect(body().scrollTop).toBe(0);
+    fireEvent.click(within(nav).getByRole("button", { name: "Model and retrieval" }));
+    expect(body().scrollTop).toBe(120);
+  });
+
+  it("tells an admin their role grants no read access, and a member nothing of the kind", () => {
+    setup({ initialSection: "account", isAdmin: true, account: { ...account, role: "Admin" } });
+    expect(screen.getByText("Admin doesn't grant read access to documents.")).toBeInTheDocument();
+  });
+
+  it("shows a member the workspace names read-only", () => {
+    render(
+      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
+        <SettingsDialog account={account} initialSection="workspace" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
+      </WorkspaceBrandingProvider>,
+    );
+    expect(screen.getByText("Acme Corp")).toBeInTheDocument();
+    expect(screen.getByText("Acme Brain")).toBeInTheDocument();
+    expect(screen.getByText("Only an admin can change these.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save names" })).toBeNull();
+  });
+
+  it("lets an admin rename the workspace: checks as they type, saves trimmed names and shows a failure", async () => {
+    let finish: (message: string | null) => void = () => {};
+    const onSaveWorkspace = vi.fn(() => new Promise<string | null>((done) => (finish = done)));
+    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    const save = screen.getByRole("button", { name: "Save names" });
+    expect(save).toBeDisabled();
+    const company = screen.getByLabelText("Company name");
+    expect(company).toHaveValue("Northwind");
+
+    fireEvent.change(company, { target: { value: "   " } });
+    expect(company).toHaveAccessibleDescription("Company name is required.");
+    expect(save).toBeDisabled();
+
+    fireEvent.change(company, { target: { value: "  Acme Corp " } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(onSaveWorkspace).toHaveBeenCalledWith({ companyName: "Acme Corp", productName: "Useful Brain" });
+    expect(screen.getByRole("button", { name: "Saving" })).toBeDisabled();
+
+    await act(async () => finish("Couldn't save the names. Try again."));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the names. Try again.");
+    expect(screen.getByRole("button", { name: "Save names" })).toBeEnabled();
+  });
+
+  it("stops Saving and says so when the save call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onSaveWorkspace = vi.fn(() => Promise.reject(new Error("network down")));
+    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the names. Try again.");
+    expect(screen.getByRole("button", { name: "Save names" })).toBeEnabled();
   });
 });

@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe("SettingsHost", () => {
   it("never shows the total or admin sections to a member and never calls the admin endpoints", () => {
-    render(<SettingsHost identity={member} onClose={vi.fn()} />);
+    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     expect(loadAdminSettingsAction).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
@@ -50,7 +50,7 @@ describe("SettingsHost", () => {
   it("shows an admin the total and the live config", async () => {
     loadAdminSettingsAction.mockResolvedValue({ ok: true, data: adminData });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByText("34 of 62")).toBeInTheDocument();
@@ -65,7 +65,7 @@ describe("SettingsHost", () => {
       error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
     });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     });
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
@@ -74,13 +74,72 @@ describe("SettingsHost", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load settings.");
   });
 
+  it("shows an error with Retry instead of loading forever when the load call itself rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    loadAdminSettingsAction.mockRejectedValueOnce(new Error("network down"));
+    loadAdminSettingsAction.mockResolvedValueOnce({ ok: true, data: adminData });
+    await act(async () => {
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
+    expect(screen.queryByText("Loading settings")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the settings. Try again.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+  });
+
+  it("opens at full size at once, with skeleton rows in the admin sections until their data arrives", async () => {
+    let resolve: (value: unknown) => void = () => {};
+    loadAdminSettingsAction.mockReturnValue(new Promise((done) => (resolve = done)));
+    render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading settings");
+    expect(document.querySelectorAll("[data-settings-skeleton]")).toHaveLength(2);
+    await act(async () => resolve({ ok: true, data: adminData }));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+  });
+
+  it("reads the admin data again on Retry, and offers no Retry when asking again can't help", async () => {
+    loadAdminSettingsAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
+    });
+    loadAdminSettingsAction.mockResolvedValueOnce({ ok: true, data: adminData });
+    await act(async () => {
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(loadAdminSettingsAction).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Uploads")).toBeInTheDocument();
+  });
+
+  it("shows a refusal without Retry", async () => {
+    loadAdminSettingsAction.mockResolvedValue({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "You cannot access that resource.", retryable: false },
+    });
+    await act(async () => {
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("You cannot access that resource.");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("keeps Appearance, Account and Sign out working when the admin config fails", async () => {
     loadAdminSettingsAction.mockResolvedValue({
       ok: false,
       error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
     });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     });
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
@@ -89,7 +148,7 @@ describe("SettingsHost", () => {
   });
 
   it("signs out through the existing logout action", () => {
-    render(<SettingsHost identity={member} onClose={vi.fn()} />);
+    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOutAction).toHaveBeenCalledOnce();

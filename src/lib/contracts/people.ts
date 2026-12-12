@@ -1,3 +1,7 @@
+/**
+ * The one access vocabulary: every department and read role a person or a document
+ * can hold. People, invites, uploads and the loopback operator all read these lists.
+ */
 export const NORTHWIND_DEPARTMENTS = [
   "engineering",
   "executive",
@@ -9,7 +13,7 @@ export const NORTHWIND_DEPARTMENTS = [
   "support",
 ] as const;
 
-/** Roles an invite may grant. `admin` is deliberately absent (D11). */
+/** Read roles a person can hold. `admin` is deliberately absent: it grants no read rights and isn't granted by invite (D11). */
 export const NORTHWIND_ROLES = [
   "standard",
   "manager",
@@ -22,22 +26,60 @@ export const NORTHWIND_ROLES = [
   "it_admin",
 ] as const;
 
+export type Department = (typeof NORTHWIND_DEPARTMENTS)[number];
+export type ReadRole = (typeof NORTHWIND_ROLES)[number];
+
+/** Roles a document can be limited to. Everyone holds `standard`, so it never limits a document. */
+export const DOCUMENT_READER_ROLES = NORTHWIND_ROLES.filter((role) => role !== "standard");
+
+/** One person's read role as the People screen names it. */
+export const READ_ROLE_NAMES: Record<ReadRole, string> = {
+  standard: "Standard",
+  manager: "Manager",
+  director: "Director",
+  hr_manager: "HR manager",
+  finance_manager: "Finance manager",
+  sales_manager: "Sales manager",
+  support_manager: "Support manager",
+  executive: "Executive",
+  it_admin: "IT admin",
+};
+
+export function isDepartment(value: unknown): value is Department {
+  return typeof value === "string" && (NORTHWIND_DEPARTMENTS as readonly string[]).includes(value);
+}
+
+export function isReadRole(value: unknown): value is ReadRole {
+  return typeof value === "string" && (NORTHWIND_ROLES as readonly string[]).includes(value);
+}
+
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const PEOPLE_LIST_CAP = 200;
+export const OPEN_INVITES_CAP = 200;
 
 export type PersonView = {
   id: string;
   name: string;
   email: string;
   role: "admin" | "member";
-  department: string | null;
+  /** Read roles, sorted. Never `admin`. */
+  roles: string[];
+  /** Every department, sorted. */
+  departments: string[];
   readableDocuments: number;
   lastActive: number | null;
+  /** When the person was removed. They can't sign in until re-enabled; their grants stay. */
+  removedAt: number | null;
+  /** The signed-in admin's own row: it offers no role change or Remove. */
+  self: boolean;
 };
 
 export type PeopleResponse = {
   people: PersonView[];
+  /** Everyone the list could show, removed people included. */
   total: number;
+  /** People who can sign in: removed people left out. */
+  enabledTotal: number;
   activeDocuments: number;
 };
 
@@ -55,6 +97,20 @@ export type GroupsResponse = { groups: GroupView[] };
 export type CreateInviteRequest = { email: string; role: string; department: string };
 export type CreateInviteResponse = { url: string; expiresAt: number };
 
+/** An invite nobody has accepted yet and that hasn't expired. */
+export type OpenInviteView = {
+  id: string;
+  email: string;
+  role: string;
+  department: string;
+  expiresAt: number;
+  createdAt: number;
+  /** The inviting admin's name, or their sign-in subject. */
+  createdBy: string;
+};
+
+export type OpenInvitesResponse = { invites: OpenInviteView[] };
+
 /** Stable reason on a rejected invite; the dialog maps on this, never on message text. */
 export const INVITE_REASONS = [
   "invalid_email",
@@ -71,3 +127,27 @@ export type CreateInviteResult =
       ok: false;
       error: { code: string; message: string; retryable: boolean; reason?: InviteReason };
     };
+
+export type SetRoleRequest = { role: "admin" | "member" };
+export type SetAccessRequest = { roles: string[]; departments: string[] };
+
+/** A refused People change (409), so the screen can say why. */
+export const PEOPLE_CHANGE_REASONS = [
+  "last_admin",
+  "self",
+  "removed",
+  "not_removed",
+  "invite_closed",
+] as const;
+export type PeopleChangeReason = (typeof PEOPLE_CHANGE_REASONS)[number];
+
+/** `changed` is false when the person already had what was asked: nothing was written. */
+export type PeopleChangeResponse = { changed: boolean };
+
+export type PeopleChangeResult =
+  | { ok: true; changed: boolean }
+  | { ok: false; error: { code: string; message: string; reason?: PeopleChangeReason } };
+
+export type RenewInviteResult =
+  | { ok: true; data: CreateInviteResponse }
+  | { ok: false; error: { code: string; message: string; reason?: PeopleChangeReason } };

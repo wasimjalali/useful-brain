@@ -5,17 +5,32 @@ import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import type {
+  DocumentChangeResponse,
   DraftActionResponse,
   ReindexResponse,
+  RollbackResponse,
+  SourcesResponse,
   UploadFileAccepted,
+  UploadReaders,
 } from "../../../../src/lib/contracts/sources";
+import { DRAFT_CHECKS_PER_DAY, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
+import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
 import {
   parseUploadRequest,
   readersToAcl,
   MAX_UPLOAD_BYTES,
 } from "../../../../src/lib/ingest/upload-validation";
-import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import {
+  activeGenerationId,
+  draftIsOpen,
+  getGeneration,
+  promoteGeneration,
+  rollbackGeneration,
+  type AdminChange,
+  type SqlExecutor,
+} from "../../../../src/lib/store/corpus-d1";
+import { requestDocumentChange, requestRecheck, type DocumentChange } from "../../../../src/lib/store/draft-actions";
 import {
   assertAcceptsUploads,
   claimDiscard,
@@ -50,6 +65,8 @@ type BucketLike = {
 
 export type SourcesEnv = {
   CORPUS_DB?: unknown;
+  /** Names the admins in the Sources history. */
+  OPERATIONS_DB?: unknown;
   VECTORIZE?: unknown;
   SOURCES?: BucketLike;
   INGEST_QUEUE?: QueueLike;
@@ -224,6 +241,119 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
   }
 }
 
+function parseReadersBody(body: unknown): { readers: UploadReaders } {
+  const record = body as { readers?: unknown } | null;
+  if (!record || typeof record !== "object" || !record.readers) {
+    throw new WorkerValidationError();
+  }
+  return { readers: record.readers as UploadReaders };
+}
+
+/** A refusal the admin can act on: 409 with a message the screen shows as is. */
+function refuse(message: string, requestId: string): Response {
+  return json({ code: "CONFLICT", message, retryable: false, requestId }, requestId, 409);
+}
+
+/**
+ * Why an admin can't change this document through the draft, or null when
+ * they can: it must be in the live generation, not private and not synced. A
+ * synced document's readers come from its connector, and the next sync would
+ * bring a removed one back. Unknown documents are 404.
+ */
+async function changeRefusal(corpus: SqlExecutor, documentId: string, change: DocumentChange): Promise<string | null> {
+  const activeId = await activeGenerationId(corpus);
+  const row = activeId
+    ? await corpus
+        .prepare(
+          `SELECT k.access_scope, k.allowed_roles, k.allowed_departments,
+                  EXISTS (
+                    SELECT 1 FROM documents d JOIN connectors c ON c.source_id = d.source_id WHERE d.id = k.document_id
+                  ) AS synced
+           FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
+        )
+        .bind(activeId, documentId)
+        .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number }>()
+    : null;
+  if (!row) {
+    throw new WorkerNotFoundError();
+  }
+  if (row.access_scope === "private") {
+    return "Private documents can't be changed here.";
+  }
+  if (row.synced === 1) {
+    return "This document comes from GitHub. Change it there, then sync.";
+  }
+  if (
+    change.kind === "readers" &&
+    row.access_scope === change.acl.accessScope &&
+    JSON.stringify((JSON.parse(row.allowed_roles) as string[]).slice().sort()) === JSON.stringify(change.acl.allowedRoles) &&
+    JSON.stringify((JSON.parse(row.allowed_departments) as string[]).slice().sort()) ===
+      JSON.stringify(change.acl.allowedDepartments)
+  ) {
+    return "This document already has these readers.";
+  }
+  return null;
+}
+
+/** Ledger vectors sampled per rollback check: enough to tell a kept namespace from a purged one. */
+const ROLLBACK_VECTOR_SAMPLE = 20;
+
+/**
+ * True when the generation's vectors are still in the index, so retrieval can
+ * search it again. A generation that was never embedded (keyword-only) and an
+ * environment with no index have nothing to check. Rollback only moves a
+ * pointer: the vectors it relies on must be there already.
+ */
+async function vectorsRetained(corpus: SqlExecutor, env: SourcesEnv, generationId: string): Promise<boolean> {
+  const vectors = env.VECTORIZE as Partial<VectorPort> | undefined;
+  const embedded = await corpus
+    .prepare(`SELECT 1 AS n FROM vector_mutations WHERE generation_id = ? AND mutation_id NOT LIKE 'seed-%' LIMIT 1`)
+    .bind(generationId)
+    .first<{ n: number }>();
+  if (!embedded || !vectors?.getByIds) {
+    return true;
+  }
+  const sample = await corpus
+    .prepare(`SELECT vector_id FROM chunks WHERE generation_id = ? ORDER BY id LIMIT ?`)
+    .bind(generationId, ROLLBACK_VECTOR_SAMPLE)
+    .all<{ vector_id: string }>();
+  if (sample.results.length === 0) {
+    return true;
+  }
+  const namespace = await generationNamespace(generationId);
+  const found = await vectors.getByIds(sample.results.map((row) => row.vector_id));
+  const present = new Set(found.filter((vector) => vector.namespace === namespace).map((vector) => vector.id));
+  return sample.results.every((row) => present.has(row.vector_id));
+}
+
+type NameLookup = {
+  prepare(query: string): { bind(...values: unknown[]): { all<T>(): Promise<{ results: T[] }> } };
+};
+
+/** Replaces the principal ids of who promoted a past generation with their names, where known. */
+async function withAdminNames(view: SourcesResponse, env: SourcesEnv): Promise<SourcesResponse> {
+  const ids = [...new Set(view.pastGenerations.map((generation) => generation.promotedBy).filter((id) => id !== null))];
+  const operations = env.OPERATIONS_DB as NameLookup | undefined;
+  const names = new Map<string, string>();
+  if (ids.length > 0 && operations) {
+    const rows = await operations
+      .prepare(`SELECT id, name FROM auth_users WHERE id IN (${ids.map(() => "?").join(", ")})`)
+      .bind(...ids)
+      .all<{ id: string; name: string }>();
+    for (const row of rows.results) {
+      names.set(row.id, row.name);
+    }
+  }
+  return {
+    ...view,
+    // An id with no account (a service or the loopback operator) is not shown.
+    pastGenerations: view.pastGenerations.map((generation) => ({
+      ...generation,
+      promotedBy: generation.promotedBy ? (names.get(generation.promotedBy) ?? null) : null,
+    })),
+  };
+}
+
 function r2KeyFor(generationId: string, batchId: string, fileId: string): string {
   return `uploads/${generationId}/${batchId}/${fileId}`;
 }
@@ -245,13 +375,17 @@ export async function handleAdminSourcesRoute(input: {
   const method = request.method;
   const putFile = path.match(/^\/admin\/uploads\/([^/]+)\/files\/([^/]+)$/);
   const batchStatus = path.match(/^\/admin\/uploads\/([^/]+)$/);
-  const draftAction = path.match(/^\/admin\/drafts\/([^/]+)\/(promote|discard)$/);
+  const draftAction = path.match(/^\/admin\/drafts\/([^/]+)\/(promote|discard|recheck)$/);
+  const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers)$/);
+  const rollbackAction = path.match(/^\/admin\/generations\/([^/]+)\/rollback$/);
   const owned =
     (path === "/admin/uploads" && method === "POST") ||
     (putFile && method === "PUT") ||
     (batchStatus && method === "GET") ||
     (path === "/admin/sources" && method === "GET") ||
     (draftAction && method === "POST") ||
+    (documentAction && method === "POST") ||
+    (rollbackAction && method === "POST") ||
     (path === "/admin/reindex" && method === "POST");
   if (!owned) {
     return null;
@@ -266,11 +400,73 @@ export async function handleAdminSourcesRoute(input: {
       durationMs: Date.now() - started,
     });
   const corpus = requireCorpus(env);
+  const by: AdminChange = { adminPrincipalId: principal.id, requestId };
 
   if (path === "/admin/sources") {
-    const view = await buildSourcesView(corpus);
+    const view = await withAdminNames(await buildSourcesView(corpus), env);
     done("admin-sources");
     return json(view, requestId);
+  }
+
+  if (documentAction) {
+    const documentId = boundedId(documentAction[1], "document id");
+    const change: DocumentChange =
+      documentAction[2] === "remove"
+        ? { kind: "remove" }
+        : { kind: "readers", acl: readersToAcl((parseReadersBody(await readJson(request))).readers) };
+    const queue = requireQueue(env);
+    const refusal = await changeRefusal(corpus, documentId, change);
+    if (refusal) {
+      return refuse(refusal, requestId);
+    }
+    const { draft } = await ensureOpenDraft(corpus, { kind: "upload", createdBy: principal.id });
+    const outcome = await requestDocumentChange(corpus, {
+      generationId: draft.generationId,
+      documentId,
+      change,
+      by,
+    });
+    if (outcome.status === "refused") {
+      return refuse(
+        outcome.reason === "document_in_draft"
+          ? "The open draft already changes this document. Promote or discard it first."
+          : "The open draft is past adding changes. Promote or discard it first.",
+        requestId,
+      );
+    }
+    await publishPendingJobs(corpus, queue, draft.generationId, { requestId, started });
+    done(`admin-document-${change.kind}`);
+    return json(
+      { ok: true, generationId: draft.generationId, actionId: outcome.actionId } satisfies DocumentChangeResponse,
+      requestId,
+    );
+  }
+
+  if (rollbackAction) {
+    const generationId = boundedId(rollbackAction[1], "generation id");
+    const target = await getGeneration(corpus, generationId);
+    if (!target) {
+      throw new WorkerNotFoundError();
+    }
+    if (await draftIsOpen(corpus)) {
+      return refuse("A draft is open. Promote or discard it before you roll back.", requestId);
+    }
+    if (target.state !== "archived") {
+      return refuse("Only a past generation can be rolled back to.", requestId);
+    }
+    if (!(await vectorsRetained(corpus, env, generationId))) {
+      return refuse("This generation's search index is gone, so it can't serve readers. Re-index instead.", requestId);
+    }
+    try {
+      await rollbackGeneration(corpus, generationId, Date.now(), by);
+    } catch (error) {
+      if (error instanceof GenerationTransitionError) {
+        return refuse("Sources changed while rolling back. Nothing was changed. Try again.", requestId);
+      }
+      throw error;
+    }
+    done("admin-generation-rollback");
+    return json({ ok: true, generationId } satisfies RollbackResponse, requestId);
   }
 
   if (path === "/admin/uploads") {
@@ -372,22 +568,48 @@ export async function handleAdminSourcesRoute(input: {
     if (!(await activeGenerationId(corpus))) {
       throw new WorkerValidationError();
     }
-    const { draft, created } = await ensureOpenDraft(corpus, { kind: "reindex", createdBy: principal.id });
+    const { draft, created } = await ensureOpenDraft(corpus, {
+      kind: "reindex",
+      createdBy: principal.id,
+      audit: { ...by, action: "draft.reindex" },
+    });
     if (!created) {
-      throw new WorkerValidationError("A draft is already open. Promote or discard it first.");
+      return refuse("A draft is open. Promote or discard it before you re-index.", requestId);
     }
     await publishPendingJobs(corpus, queue, draft.generationId, { requestId, started });
     done("admin-reindex");
     return json({ ok: true, generationId: draft.generationId } satisfies ReindexResponse, requestId);
   }
 
-  // /admin/drafts/:id/(promote|discard)
+  // /admin/drafts/:id/(promote|discard|recheck)
   const generationId = boundedId(draftAction![1], "draft id");
   const draft = await getDraft(corpus, generationId);
   if (!draft) {
     throw new WorkerNotFoundError();
   }
   const generation = await getGeneration(corpus, generationId);
+
+  if (draftAction![2] === "recheck") {
+    const queue = requireQueue(env);
+    const now = Date.now();
+    const outcome = await requestRecheck(corpus, {
+      generationId,
+      by,
+      budget: { since: startOfUtcDay(now), limit: DRAFT_CHECKS_PER_DAY },
+      now,
+    });
+    if (outcome.status === "refused") {
+      return refuse(
+        outcome.reason === "budget"
+          ? "Today's checks are used up. Try again tomorrow."
+          : "Only checks that failed on the search index can run again.",
+        requestId,
+      );
+    }
+    await publishPendingJobs(corpus, queue, generationId, { requestId, started });
+    done("admin-draft-recheck");
+    return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
+  }
 
   if (draftAction![2] === "promote") {
     if (generation?.state === "active") {
@@ -409,7 +631,7 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     try {
-      await promoteGeneration(corpus, generationId);
+      await promoteGeneration(corpus, generationId, Date.now(), by);
     } catch (error) {
       if (error instanceof GenerationTransitionError) {
         throw new WorkerValidationError("This draft hasn't passed its checks.");
@@ -429,7 +651,7 @@ export async function handleAdminSourcesRoute(input: {
   // discard: claim the draft atomically, then remove what it holds. Nothing is
   // deleted unless the claim succeeded, so a promotion that wins the race (or a
   // live generation) is never touched. The claim also stops further writes.
-  if (!(await claimDiscard(corpus, generationId))) {
+  if (!(await claimDiscard(corpus, generationId, Date.now(), by))) {
     throw new WorkerValidationError();
   }
   // Rows and vectors go now. The vector ids stay as tombstones until the

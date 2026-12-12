@@ -2,11 +2,22 @@ import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   ActiveGenerationView,
   DraftGenerationView,
+  HistoryEntryView,
+  PastGenerationView,
   SourceCounts,
   SourceFilter,
   SourceRowView,
 } from "@/lib/contracts/admin-manage-view";
-import type { SourcesDocument, SourcesDraft, SourcesResponse } from "@/lib/contracts/sources";
+import { isUploadErrorCode, uploadErrorMessage } from "@/lib/ingest/error-codes";
+import type {
+  DraftHistoryEntry,
+  PastGeneration,
+  SourcesDocument,
+  SourcesDraft,
+  SourcesResponse,
+  SyncHistoryEntry,
+  UploadReaders,
+} from "@/lib/contracts/sources";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -57,11 +68,30 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
     return { state: "paused", id: draft.id, summary: "Checks are paused for today. They resume tomorrow." };
   }
   if (draft.state === "failed") {
-    return { state: "checks_failed", id: draft.id, summary: "The draft couldn't be built." };
+    return { state: "checks_failed", id: draft.id, summary: "The draft couldn't be built.", canRerun: false };
   }
   const code = draft.checks?.errorCode ?? "";
-  return { state: "checks_failed", id: draft.id, summary: CHECK_FAILURES[code] ?? "The checks didn't pass." };
+  return {
+    state: "checks_failed",
+    id: draft.id,
+    summary: draft.canRerunChecks
+      ? "The search index hadn't caught up with the draft. Run the checks again."
+      : (CHECK_FAILURES[code] ?? "The checks didn't pass."),
+    canRerun: draft.canRerunChecks,
+  };
 }
+
+/** The readers an admin picks from, for a document's current readers. Private documents have none. */
+function pickableReaders(readers: SourcesDocument["readers"]): UploadReaders | null {
+  if (readers.kind === "everyone") return { kind: "everyone" };
+  if (readers.kind === "departments" || readers.kind === "roles") return { kind: readers.kind, names: readers.names };
+  return null;
+}
+
+const PENDING_LABEL: Record<NonNullable<SourcesDocument["pendingChange"]>, string> = {
+  remove: "Removed in the draft",
+  readers: "New readers in the draft",
+};
 
 function mapRow(document: SourcesDocument): SourceRowView {
   const isPrivate = document.readers.kind === "private";
@@ -76,6 +106,80 @@ function mapRow(document: SourcesDocument): SourceRowView {
     chunks: document.status === "failed" ? null : document.chunks,
     updatedLabel: formatDate(document.updatedAt),
     status: document.status,
+    changeableReaders: document.changeable && !document.pendingChange ? pickableReaders(document.readers) : null,
+    pendingLabel: document.pendingChange ? PENDING_LABEL[document.pendingChange] : null,
+  };
+}
+
+function mapPastGeneration(generation: PastGeneration): PastGenerationView {
+  return {
+    id: generation.id,
+    liveLabel:
+      generation.promotedAt === null
+        ? `Replaced ${formatDate(generation.replacedAt)}`
+        : `Live ${formatDate(generation.promotedAt)} to ${formatDate(generation.replacedAt)}`,
+    documents: generation.documents,
+    chunks: generation.chunks,
+    promotedBy: generation.promotedBy,
+  };
+}
+
+/** Closed sync error codes (workers/ingestion/src/sync-job.ts) to plain language. Others show their code alone. */
+const SYNC_FAILURES: Record<string, string> = {
+  TOKEN_REJECTED: "GitHub rejected the token.",
+  BRANCH_NOT_FOUND: "GitHub has no such branch.",
+  RATE_LIMITED: "GitHub was rate limiting the token.",
+  GITHUB_UNAVAILABLE: "GitHub couldn't be reached.",
+  DRAFT_BUSY: "Another draft was open.",
+  BASE_CHANGED: "A promotion landed while it ran.",
+  DISCARDED: "Its draft was discarded.",
+  TIMED_OUT: "It didn't finish within two hours.",
+  CONNECTOR_REVOKED: "GitHub was disconnected.",
+  SYNC_TOO_LARGE: "The repository had too many files to sync.",
+};
+
+const DRAFT_OUTCOME: Record<DraftHistoryEntry["outcome"], { label: string; tone: HistoryEntryView["tone"] }> = {
+  promoted: { label: "Promoted", tone: "success" },
+  discarded: { label: "Discarded", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+function mapDraftHistory(entry: DraftHistoryEntry): HistoryEntryView {
+  // A discard keeps the check code that likely led to it; a failure says what failed.
+  const code = entry.outcome === "failed" ? entry.errorCode : entry.checksErrorCode;
+  const detail = code
+    ? entry.outcome === "failed"
+      ? (CHECK_FAILURES[code] ?? (isUploadErrorCode(code) ? uploadErrorMessage(code)! : null))
+      : (CHECK_FAILURES[code] ?? null)
+    : null;
+  return {
+    id: entry.id,
+    title: entry.kind === "reindex" ? "Re-index" : "Upload draft",
+    dateLabel: formatDate(entry.closedAt),
+    outcome: DRAFT_OUTCOME[entry.outcome].label,
+    tone: DRAFT_OUTCOME[entry.outcome].tone,
+    detail,
+    code: code ?? null,
+  };
+}
+
+const SYNC_OUTCOME: Record<SyncHistoryEntry["status"], { label: string; tone: HistoryEntryView["tone"] }> = {
+  queued: { label: "Queued", tone: "neutral" },
+  running: { label: "Running", tone: "neutral" },
+  succeeded: { label: "Synced", tone: "success" },
+  no_changes: { label: "No changes", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
+  return {
+    id: entry.id,
+    title: entry.repository,
+    dateLabel: formatDate(entry.finishedAt ?? entry.createdAt),
+    outcome: SYNC_OUTCOME[entry.status].label,
+    tone: SYNC_OUTCOME[entry.status].tone,
+    detail: entry.errorCode ? (SYNC_FAILURES[entry.errorCode] ?? null) : null,
+    code: entry.errorCode,
   };
 }
 
@@ -85,6 +189,9 @@ export type SourcesViewModel = {
   rows: SourceRowView[];
   counts: SourceCounts;
   documentCount: number;
+  pastGenerations: PastGenerationView[];
+  draftHistory: HistoryEntryView[];
+  syncHistory: HistoryEntryView[];
 };
 
 export function mapSources(response: SourcesResponse): SourcesViewModel {
@@ -105,6 +212,9 @@ export function mapSources(response: SourcesResponse): SourcesViewModel {
     rows,
     counts: { all: rows.length, active: count("active"), draft: count("draft"), failed: count("failed") },
     documentCount: rows.length - count("failed"),
+    pastGenerations: response.pastGenerations.map(mapPastGeneration),
+    draftHistory: response.history.drafts.map(mapDraftHistory),
+    syncHistory: response.history.syncs.map(mapSyncHistory),
   };
 }
 

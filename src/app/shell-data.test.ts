@@ -55,13 +55,15 @@ describe("shell data", () => {
     expect(data.identity).toBeNull();
   });
 
-  it("never calls /knowledge for a member", async () => {
+  it("never calls /knowledge for a member, and carries the workspace names", async () => {
+    const workspace = { companyName: "Acme Corp", productName: "Acme Brain" };
     brainJson.mockImplementation(async (path: string) =>
-      path === "/whoami" ? member : [],
+      path === "/whoami" ? member : path === "/workspace" ? workspace : [],
     );
     const data = await loadShellData();
-    expect(brainJson.mock.calls.map((call) => call[0])).toEqual(["/whoami", "/conversations"]);
+    expect(brainJson.mock.calls.map((call) => call[0])).toEqual(["/whoami", "/conversations", "/workspace"]);
     expect(data.retrievalReady).toBe(true);
+    expect(data.workspace).toEqual(workspace);
   });
 
   it("reads corpus status for an admin", async () => {

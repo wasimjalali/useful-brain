@@ -19,7 +19,9 @@
     "WRANGLER_ACCESS_DEV": "false",
     "LOOPBACK_RUNTIME": "true",
     "LOOPBACK_SUBJECT": "dev@localhost",
-    "CONNECTOR_TOKEN_PUBLIC_KEY": ""
+    "CONNECTOR_TOKEN_PUBLIC_KEY": "",
+    "CHAT_BACKEND": "workers-ai",
+    "VERTEX_LOCATION": "global"
   },
   "d1_databases": [
     {
@@ -115,7 +117,9 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "true",
         "LOOPBACK_SUBJECT": "dev@localhost",
-        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "",
+        "CHAT_BACKEND": "workers-ai",
+        "VERTEX_LOCATION": "global"
       },
       "d1_databases": [
         {
@@ -198,7 +202,9 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "LOOPBACK_SUBJECT": "",
-        "CONNECTOR_TOKEN_PUBLIC_KEY": "{\"kty\":\"RSA\",\"n\":\"8cDNHn6Kg5SMgyW2CmdMUDD2pl0gCWK_84nLO9ClyYqEXU7MJKrM09p5EOoLaCzjiTFL-MJkrWuS31X0F9OdsYVcAYwGlQjeL9Vw7g9SCXfowCvQDSy8KyK6zn7owIc10Bod7VwZyMnFxkE9eCN3J9b32wXe4XAeMHKL5KvrF-FQGxUaHqqrGRw5qP-O9YDS_CTzwlrI_5dhrGNYp3MR1NxUUYdsnPPcnbroQ0ssLhkcsPybc3ge_8dyrwDnKBkiu6yMJb2-HHMFi4hRG9XyhWHr2y5-nhGb53iSW3KJ6D41RPzaaHM4qwG96czj2rXbjfizEzPtCuvDxCiw_eb08ExfDddv6o5LTK445uWw9CrFU5voaAyB5nSqNyZqi8I8MZCWzqwUjtOR9BLeF4jp0Bi_4aOR509sBaaV3lFD9w3X7Usm2iKTH69txPEgydZt_eE5RcGN2TU8UOQH2BCeHl7mos0t4kjmtSdDhnDaXeY7yBsGTEUbdwfk3UGVU8Cx\",\"e\":\"AQAB\"}"
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "{\"kty\":\"RSA\",\"n\":\"8cDNHn6Kg5SMgyW2CmdMUDD2pl0gCWK_84nLO9ClyYqEXU7MJKrM09p5EOoLaCzjiTFL-MJkrWuS31X0F9OdsYVcAYwGlQjeL9Vw7g9SCXfowCvQDSy8KyK6zn7owIc10Bod7VwZyMnFxkE9eCN3J9b32wXe4XAeMHKL5KvrF-FQGxUaHqqrGRw5qP-O9YDS_CTzwlrI_5dhrGNYp3MR1NxUUYdsnPPcnbroQ0ssLhkcsPybc3ge_8dyrwDnKBkiu6yMJb2-HHMFi4hRG9XyhWHr2y5-nhGb53iSW3KJ6D41RPzaaHM4qwG96czj2rXbjfizEzPtCuvDxCiw_eb08ExfDddv6o5LTK445uWw9CrFU5voaAyB5nSqNyZqi8I8MZCWzqwUjtOR9BLeF4jp0Bi_4aOR509sBaaV3lFD9w3X7Usm2iKTH69txPEgydZt_eE5RcGN2TU8UOQH2BCeHl7mos0t4kjmtSdDhnDaXeY7yBsGTEUbdwfk3UGVU8Cx\",\"e\":\"AQAB\"}",
+        "CHAT_BACKEND": "workers-ai",
+        "VERTEX_LOCATION": "global"
       },
       "d1_databases": [
         {
@@ -275,7 +281,9 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "LOOPBACK_SUBJECT": "",
-        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "",
+        "CHAT_BACKEND": "workers-ai",
+        "VERTEX_LOCATION": "global"
       },
       "d1_databases": [
         {
@@ -389,7 +397,9 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "LOOPBACK_SUBJECT": "",
-        "CONNECTOR_TOKEN_PUBLIC_KEY": ""
+        "CONNECTOR_TOKEN_PUBLIC_KEY": "",
+        "CHAT_BACKEND": "workers-ai",
+        "VERTEX_LOCATION": "global"
       },
       "d1_databases": [
         {

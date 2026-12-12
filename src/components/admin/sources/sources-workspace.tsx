@@ -4,11 +4,19 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { InlineAlert } from "@/ui/inline-alert";
-import type { SourceFilter } from "@/lib/contracts/admin-manage-view";
-import type { DraftActionResponse, ReindexResponse, SourcesResponse } from "@/lib/contracts/sources";
-import type { ActionResult } from "@/lib/rag/app-errors";
+import type { PastGenerationView, SourceFilter, SourceRowView } from "@/lib/contracts/admin-manage-view";
+import type {
+  DocumentChangeResponse,
+  DraftActionResponse,
+  ReindexResponse,
+  RollbackResponse,
+  SourcesResponse,
+  UploadReaders,
+} from "@/lib/contracts/sources";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { ConfirmDialog } from "./confirm-dialog";
+import { ReadersDialog } from "./readers-dialog";
 import { filterRows, mapSources } from "./sources-mappers";
 import { SourcesView } from "./sources-view";
 import { UploadFlow, type UploadActions } from "./upload-flow";
@@ -22,20 +30,32 @@ export type SourcesActions = UploadActions & {
   reindex: () => Promise<ActionResult<ReindexResponse>>;
   promoteDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
   discardDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
+  rerunChecks: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
+  removeDocument: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
+  setDocumentReaders: (documentId: string, readers: UploadReaders) => Promise<ActionResult<DocumentChangeResponse>>;
+  rollback: (generationId: string) => Promise<ActionResult<RollbackResponse>>;
 };
 
-type Confirm = "promote" | "discard" | null;
+type Confirm =
+  | { kind: "promote" | "discard" | "reindex" }
+  | { kind: "remove"; row: SourceRowView }
+  | { kind: "rollback"; generation: PastGenerationView }
+  | null;
 
 export function SourcesWorkspace({
   initial,
   peopleTotal,
   actions,
   initialUploadOpen = false,
+  uploadQuestion,
 }: {
   initial: SourcesResponse;
-  peopleTotal: number;
+  /** People who can sign in, or null when the count couldn't be loaded. */
+  peopleTotal: number | null;
   actions: SourcesActions;
   initialUploadOpen?: boolean;
+  /** The unanswered question the first upload is for, from Overview. */
+  uploadQuestion?: string;
 }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
@@ -43,6 +63,7 @@ export function SourcesWorkspace({
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
   const [retryToken, setRetryToken] = useState(0);
@@ -102,35 +123,56 @@ export function SourcesWorkspace({
     return true;
   }
 
-  async function run(work: () => Promise<ActionResult<unknown>>) {
+  async function run(work: () => Promise<ActionResult<unknown>>): Promise<boolean> {
     if (busyRef.current) {
-      return;
+      return false;
     }
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const result = await work();
+      const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
         setError({ message: result.error.message, retry: false });
-        return;
+        return false;
       }
       await reload();
+      return true;
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
 
-  async function confirmed() {
-    const kind = confirm;
-    const id = data.draft?.id;
-    if (!kind || !id) {
-      setConfirm(null);
-      return;
+  function work(step: NonNullable<Confirm>): (() => Promise<ActionResult<unknown>>) | null {
+    const draftId = data.draft?.id;
+    switch (step.kind) {
+      case "promote":
+        return draftId ? () => actions.promoteDraft(draftId) : null;
+      case "discard":
+        return draftId ? () => actions.discardDraft(draftId) : null;
+      case "reindex":
+        return () => actions.reindex();
+      case "remove":
+        return () => actions.removeDocument(step.row.id);
+      case "rollback":
+        return () => actions.rollback(step.generation.id);
     }
-    await run(() => (kind === "promote" ? actions.promoteDraft(id) : actions.discardDraft(id)));
+  }
+
+  async function confirmed() {
+    const step = confirm ? work(confirm) : null;
+    if (step) {
+      await run(step);
+    }
     setConfirm(null);
+  }
+
+  async function saveReaders(readers: UploadReaders) {
+    const row = readersOf;
+    if (row && (await run(() => actions.setDocumentReaders(row.id, readers)))) {
+      setReadersOf(null);
+    }
   }
 
   async function uploadClosed(started: boolean) {
@@ -169,33 +211,46 @@ export function SourcesWorkspace({
         documentCount={model.documentCount}
         draft={model.draft}
         filter={filter}
-        onDiscard={() => setConfirm("discard")}
+        draftHistory={model.draftHistory}
+        onChangeReaders={(row) => {
+          setError(null);
+          setReadersOf(row);
+        }}
+        onDiscard={() => setConfirm({ kind: "discard" })}
         onFilterChange={setFilter}
-        onPromote={() => setConfirm("promote")}
+        onPromote={() => setConfirm({ kind: "promote" })}
         onQueryChange={setQuery}
-        onReindex={() => void run(() => actions.reindex())}
+        onReindex={() => setConfirm({ kind: "reindex" })}
+        onRemove={(row) => setConfirm({ kind: "remove", row })}
+        onRerunChecks={() => {
+          const id = data.draft?.id;
+          if (id) void run(() => actions.rerunChecks(id));
+        }}
+        onRollback={(generation) => setConfirm({ kind: "rollback", generation })}
         onUpload={() => setUploadOpen(true)}
+        pastGenerations={model.pastGenerations}
         query={query}
         rows={rows}
+        syncHistory={model.syncHistory}
       />
-      {confirm === "promote" ? (
-        <ConfirmDialog
-          body="Readers switch to this draft right away. The current generation stays available for rollback."
+      {confirm ? (
+        <StepDialog
           busy={busy}
-          confirmLabel="Promote"
+          draftOpen={data.draft !== null}
           onCancel={() => setConfirm(null)}
           onConfirm={() => void confirmed()}
-          title="Promote draft"
+          step={confirm}
         />
       ) : null}
-      {confirm === "discard" ? (
-        <ConfirmDialog
-          body="The draft and the files in it are deleted. Readers are not affected."
+      {readersOf?.changeableReaders ? (
+        <ReadersDialog
           busy={busy}
-          confirmLabel="Discard"
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void confirmed()}
-          title="Discard draft"
+          error={error?.message ?? null}
+          initial={readersOf.changeableReaders}
+          onClose={() => setReadersOf(null)}
+          onSave={(readers) => void saveReaders(readers)}
+          peopleCount={peopleTotal}
+          title={readersOf.title ?? "this document"}
         />
       ) : null}
       {uploadOpen ? (
@@ -205,8 +260,88 @@ export function SourcesWorkspace({
           onBatchSent={() => void reload()}
           onClose={(started) => void uploadClosed(started)}
           peopleCount={peopleTotal}
+          question={uploadQuestion}
         />
       ) : null}
     </>
   );
+}
+
+/**
+ * What each step asks before it runs. Re-index and roll back can't run while a draft is open, so for those the
+ * window explains what to do first instead of offering a step the server would refuse.
+ */
+function StepDialog({
+  step,
+  draftOpen,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  step: NonNullable<Confirm>;
+  draftOpen: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const shared = { busy, onCancel, onConfirm };
+  switch (step.kind) {
+    case "promote":
+      return (
+        <ConfirmDialog
+          {...shared}
+          body="Readers switch to this draft right away. The current generation stays available for rollback."
+          confirmLabel="Promote"
+          title="Promote draft"
+        />
+      );
+    case "discard":
+      return (
+        <ConfirmDialog
+          {...shared}
+          body="The draft and the files in it are deleted. Readers aren't affected."
+          confirmLabel="Discard"
+          title="Discard draft"
+        />
+      );
+    case "reindex":
+      return draftOpen ? (
+        <ConfirmDialog
+          {...shared}
+          body="A re-index builds a new draft, and only one draft can be open. Promote or discard the open draft first."
+          title="A draft is open"
+        />
+      ) : (
+        <ConfirmDialog
+          {...shared}
+          body="Every document is embedded again into a new draft. Readers keep the current generation until you promote it."
+          confirmLabel="Re-index"
+          title="Re-index all documents"
+        />
+      );
+    case "remove":
+      return (
+        <ConfirmDialog
+          {...shared}
+          body={`${step.row.title ?? "The document"} is removed in a draft. Readers keep it until you promote the draft.`}
+          confirmLabel="Delete"
+          title="Delete document"
+        />
+      );
+    case "rollback":
+      return draftOpen ? (
+        <ConfirmDialog
+          {...shared}
+          body="Rolling back changes what readers see, so it waits for the open draft. Promote or discard it first."
+          title="A draft is open"
+        />
+      ) : (
+        <ConfirmDialog
+          {...shared}
+          body={`Readers switch back to the generation that was ${step.generation.liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced")}. The current generation stays available to roll back to.`}
+          confirmLabel="Roll back"
+          title="Roll back"
+        />
+      );
+  }
 }

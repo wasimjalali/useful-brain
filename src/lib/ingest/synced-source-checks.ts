@@ -130,15 +130,17 @@ export async function syncedSourceAclCheck(
 
 /**
  * What an upload draft changed against its base. `added` counts ready files
- * (uploads and synced files alike). `removed` counts the base documents of a
- * source a succeeded sync linked to this draft that the draft no longer holds:
- * stale paths and a failed file's old-ACL previous version. A sync that only
- * removes files is a change, not `NOTHING_ADDED`.
+ * (uploads and synced files alike). `removed` counts the base documents the
+ * draft no longer holds because a succeeded sync linked to it dropped them
+ * (stale paths and a failed file's old-ACL previous version) or an admin
+ * removed them. `readersChanged` counts documents an admin gave new readers.
+ * A draft that only removes or only changes readers is a change, not
+ * `NOTHING_ADDED`.
  */
 export async function draftChanges(
   db: SqlExecutor,
   draft: { generationId: string; baseGenerationId: string | null },
-): Promise<{ added: number; removed: number }> {
+): Promise<{ added: number; removed: number; readersChanged: number }> {
   const added = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
@@ -146,22 +148,32 @@ export async function draftChanges(
     )
     .bind(draft.generationId)
     .first<{ n: number }>();
+  const readersChanged = await db
+    .prepare(`SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ? AND kind = 'readers' AND status = 'done'`)
+    .bind(draft.generationId)
+    .first<{ n: number }>();
   if (draft.baseGenerationId === null) {
-    return { added: added?.n ?? 0, removed: 0 };
+    return { added: added?.n ?? 0, removed: 0, readersChanged: readersChanged?.n ?? 0 };
   }
   const removed = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM document_catalog b JOIN documents d ON d.id = b.document_id
        WHERE b.generation_id = ?
-         AND d.source_id IN (
-           SELECT c.source_id FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
-           WHERE s.generation_id = ? AND s.status = 'succeeded'
+         AND (
+           d.source_id IN (
+             SELECT c.source_id FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
+             WHERE s.generation_id = ? AND s.status = 'succeeded'
+           )
+           OR EXISTS (
+             SELECT 1 FROM draft_actions a
+             WHERE a.generation_id = ? AND a.document_id = b.document_id AND a.kind = 'remove' AND a.status = 'done'
+           )
          )
          AND NOT EXISTS (
            SELECT 1 FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = b.document_id
          )`,
     )
-    .bind(draft.baseGenerationId, draft.generationId, draft.generationId)
+    .bind(draft.baseGenerationId, draft.generationId, draft.generationId, draft.generationId)
     .first<{ n: number }>();
-  return { added: added?.n ?? 0, removed: removed?.n ?? 0 };
+  return { added: added?.n ?? 0, removed: removed?.n ?? 0, readersChanged: readersChanged?.n ?? 0 };
 }

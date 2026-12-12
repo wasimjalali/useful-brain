@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { reconcileWithFinalRecord } from "../src/workflow";
+import { applyChangeWithWait, RECONCILE_MAX_WAIT_MS, RECONCILE_WAITS_S, reconcileWithFinalRecord } from "../src/workflow";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -22,6 +22,8 @@ import {
   embedChunkRange,
   finalizeDocument,
   purgeDiscardedDraft,
+  repairDraftVectorReaders,
+  setDocumentReadersInDraft,
   UPLOADS_SOURCE_ID,
   writeDocumentChunks,
   type DocumentToIndex,
@@ -41,6 +43,8 @@ import {
 } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, expireUndeliveredFiles, failUploadFile, recordUploadedObject } from "../../../src/lib/store/uploads";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
+import { UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline, seedActive, vectorFor } from "./helpers";
 
 beforeEach(resetPipeline);
@@ -1350,27 +1354,42 @@ describe("retrieval and ACL guard on a draft", () => {
 });
 
 describe("reconcileWithFinalRecord", () => {
-  // Fake step: retries the callback like RECONCILE_CONFIG would, up to `limit` attempts.
-  function fakeStep(limit: number) {
+  // Fake step: runs each step once, as a durable step that succeeded would, and
+  // records every wait instead of sleeping. No wall clock anywhere.
+  function fakeStep() {
     const names: string[] = [];
+    const waitedMs: number[] = [];
     return {
       names,
+      waitedMs,
       step: {
         do: async (name: string, _config: unknown, fn: () => Promise<unknown>) => {
           names.push(name);
-          let last: unknown;
-          for (let attempt = 0; attempt < limit; attempt += 1) {
-            try {
-              return await fn();
-            } catch (error) {
-              last = error;
-            }
+          return fn();
+        },
+        sleep: async (name: string, duration: string) => {
+          names.push(name);
+          const seconds = /^(\d+) seconds$/.exec(duration);
+          if (!seconds) {
+            throw new Error(`unexpected duration ${duration}`);
           }
-          throw last;
+          waitedMs.push(Number(seconds[1]) * 1000);
         },
       } as never,
     };
   }
+
+  const attempts = (count: number) => Array.from({ length: count }, (_, index) => `reconcile-${index}`);
+
+  it("waits with backoff inside a stated bound", () => {
+    const total = RECONCILE_WAITS_S.reduce((sum, seconds) => sum + seconds * 1000, 0);
+    expect(total).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
+    // Long enough for the lag seen in #148 (12 tries at 15 s gave up after 3 minutes).
+    expect(total).toBeGreaterThan(15 * 60 * 1000);
+    for (let index = 1; index < RECONCILE_WAITS_S.length; index += 1) {
+      expect(RECONCILE_WAITS_S[index]).toBeGreaterThanOrEqual(RECONCILE_WAITS_S[index - 1]);
+    }
+  });
 
   it("absorbs lag: vectors that appear after N attempts reconcile with no failure recorded", async () => {
     const vectors = fakeVectors();
@@ -1383,21 +1402,22 @@ describe("reconcileWithFinalRecord", () => {
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     const stored = vectors.store.get(row!.vector_id)!;
     vectors.drop(row!.vector_id);
-    let attempts = 0;
-    const { step, names } = fakeStep(12);
+    let runs = 0;
+    const { step, names, waitedMs } = fakeStep();
     const outcome = await reconcileWithFinalRecord(step, (pending) => {
-      attempts += 1;
-      if (attempts === 4) {
+      runs += 1;
+      if (runs === 4) {
         vectors.store.set(row!.vector_id, stored);
       }
       return reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId, missingIsPending: pending });
-    });
-    expect(attempts).toBe(4);
-    expect(names).toEqual(["reconcile"]);
+    }, "ledger_getbyids");
+    expect(runs).toBe(4);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual(attempts(4));
+    expect(waitedMs).toEqual([15_000, 30_000, 60_000]);
     expect(outcome).toMatchObject({ reconciled: true, status: "complete" });
   });
 
-  it("vectors that never appear end in a recorded failed audit via reconcile-final", async () => {
+  it("vectors that never appear end in a recorded failed audit via reconcile-final, after the whole bounded wait", async () => {
     const vectors = fakeVectors();
     const ai = fakeAi();
     const draft = await newDraft();
@@ -1407,19 +1427,20 @@ describe("reconcileWithFinalRecord", () => {
     await embedChunkRange(ctx, { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: written.chunkCount, reuseFromGenerationId: null });
     const row = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ vector_id: string }>();
     vectors.drop(row!.vector_id);
-    const { step, names } = fakeStep(3);
+    const { step, names, waitedMs } = fakeStep();
     const outcome = await reconcileWithFinalRecord(step, (pending) =>
       reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId, missingIsPending: pending }),
     "ledger_getbyids");
-    expect(names).toEqual(["reconcile", "reconcile-final"]);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual([...attempts(RECONCILE_WAITS_S.length + 1), "reconcile-final"]);
+    expect(waitedMs.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
     expect(outcome).toMatchObject({ reconciled: false, missing: 1 });
     const audit = await env.CORPUS_DB.prepare("SELECT missing_count FROM reconciliation_audits WHERE id = ?").bind(draft.generationId).first<{ missing_count: number }>();
     expect(audit?.missing_count).toBe(1);
     expect(decideChecks({ reconciled: outcome.reconciled, aclLeaks: 0, parityErrors: 0, liveRecall: 1, retrievalAvailable: true, documentsAdded: 1, documentsRemoved: 0 }).errorCode).toBe("RECONCILIATION_FAILED");
   });
 
-  it("an unexpected error in both steps still yields a failed outcome, never a thrown workflow", async () => {
-    const { step, names } = fakeStep(2);
+  it("an unexpected error in every attempt still yields a failed outcome, never a thrown workflow", async () => {
+    const { step, names } = fakeStep();
     const outcome = await reconcileWithFinalRecord(
       step,
       async () => {
@@ -1427,7 +1448,7 @@ describe("reconcileWithFinalRecord", () => {
       },
       "keyword_only",
     );
-    expect(names).toEqual(["reconcile", "reconcile-final"]);
+    expect(names.filter((name) => !name.includes("wait"))).toEqual([...attempts(RECONCILE_WAITS_S.length + 1), "reconcile-final"]);
     expect(outcome).toMatchObject({
       reconciled: false,
       mode: "keyword_only",
@@ -1436,5 +1457,135 @@ describe("reconcileWithFinalRecord", () => {
       orphanVectors: null,
       orphanVectorsInDraft: null,
     });
+  });
+});
+
+describe("reader changes in the draft", () => {
+  const FINANCE = { accessScope: "department" as const, allowedRoles: [], allowedDepartments: ["finance"] };
+
+  async function copiedDraft(options: { holdCopy?: boolean } = {}) {
+    const vectors = fakeVectors();
+    const ai = fakeAi();
+    const active = await seedActive({ ai, vectors });
+    const draft = await newDraft();
+    const ctx = { db: db(), ai, vectors: vectors.port };
+    await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active.generationId });
+    if (options.holdCopy) {
+      // The index takes the copy's upserts but hasn't applied them: getByIds can't see them yet.
+      vectors.hold();
+    }
+    for (let after = 0; ; ) {
+      const page = await copyBaseChunkPage(ctx, { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId: after });
+      if (page.nextAfterId === null) break;
+      after = page.nextAfterId;
+    }
+    return { vectors, ai, ctx, draft, active };
+  }
+
+  async function draftVectorGroups(generationId: string, documentId: string, vectors: ReturnType<typeof fakeVectors>) {
+    const rows = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ? AND document_id = ?")
+      .bind(generationId, documentId)
+      .all<{ vector_id: string }>();
+    return [...new Set(rows.results.map((row) => vectors.store.get(row.vector_id)?.metadata?.acl_group))];
+  }
+
+  const mutations = async (generationId: string) =>
+    (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM vector_mutations WHERE generation_id = ?").bind(generationId).first<{ n: number }>())!.n;
+
+  it("a change made before the index shows the copied vectors still gives them the new readers, so the draft reconciles", async () => {
+    const { vectors, ai, ctx, draft } = await copiedDraft({ holdCopy: true });
+    const embeds = ai.embedded.length;
+    await setDocumentReadersInDraft(ctx, { generationId: draft.generationId, documentId: "base-salary", acl: FINANCE });
+    vectors.catchUp();
+    const group = await aclGroupKey({ ...FINANCE, ownerUserId: "" });
+    expect(await draftVectorGroups(draft.generationId, "base-salary", vectors)).toEqual([group]);
+    const outcome = await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId });
+    expect(outcome).toMatchObject({ reconciled: true, missing: 0 });
+    // The values came from the live generation's vectors: nothing was embedded.
+    expect(ai.embedded.length).toBe(embeds);
+  });
+
+  it("re-running checks repairs a draft vector left with its old readers, and writes nothing once they match", async () => {
+    const { vectors, ctx, draft } = await copiedDraft();
+    // A draft stuck as an earlier build left it: D1 has the new readers, the vectors the old ones.
+    const group = await aclGroupKey({ ...FINANCE, ownerUserId: "" });
+    await env.CORPUS_DB.prepare("UPDATE chunks SET acl_group = ? WHERE generation_id = ? AND document_id = 'base-salary'")
+      .bind(group, draft.generationId)
+      .run();
+    expect((await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId })).reconciled).toBe(false);
+
+    const repaired = await repairDraftVectorReaders(ctx, { generationId: draft.generationId, documentId: "base-salary" });
+    expect(repaired.upserted).toBeGreaterThan(0);
+    expect(await draftVectorGroups(draft.generationId, "base-salary", vectors)).toEqual([group]);
+    expect((await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId })).reconciled).toBe(true);
+
+    const before = await mutations(draft.generationId);
+    expect(await repairDraftVectorReaders(ctx, { generationId: draft.generationId, documentId: "base-salary" })).toEqual({ upserted: 0 });
+    expect(await mutations(draft.generationId)).toBe(before);
+  });
+
+  it("waits while no vector values are visible anywhere, instead of writing a partial change", async () => {
+    const { vectors, ctx, draft, active } = await copiedDraft({ holdCopy: true });
+    // The live vectors are gone too (another embedding space, say): nothing to take values from yet.
+    const live = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ? AND document_id = 'base-salary'")
+      .bind(active.generationId)
+      .all<{ vector_id: string }>();
+    for (const row of live.results) vectors.drop(row.vector_id);
+    await expect(
+      setDocumentReadersInDraft(ctx, { generationId: draft.generationId, documentId: "base-salary", acl: FINANCE }),
+    ).rejects.toBeInstanceOf(MutationPendingError);
+    vectors.catchUp();
+    await setDocumentReadersInDraft(ctx, { generationId: draft.generationId, documentId: "base-salary", acl: FINANCE });
+    expect((await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId })).reconciled).toBe(true);
+  });
+});
+
+describe("applyChangeWithWait", () => {
+  function fakeStep() {
+    const names: string[] = [];
+    const waitedMs: number[] = [];
+    return {
+      names,
+      waitedMs,
+      step: {
+        do: async (name: string, _config: unknown, fn: () => Promise<unknown>) => {
+          names.push(name);
+          return fn();
+        },
+        sleep: async (name: string, duration: string) => {
+          names.push(name);
+          waitedMs.push(Number(/^(\d+) seconds$/.exec(duration)![1]) * 1000);
+        },
+      } as never,
+    };
+  }
+
+  it("waits with backoff while the index is behind, then applies once", async () => {
+    const fake = fakeStep();
+    let calls = 0;
+    await applyChangeWithWait(fake.step, async () => {
+      calls += 1;
+      if (calls < 3) throw new MutationPendingError();
+    });
+    expect(calls).toBe(3);
+    expect(fake.waitedMs).toEqual([15_000, 30_000]);
+  });
+
+  it("gives up inside the bound with a readable index error", async () => {
+    const fake = fakeStep();
+    const failure = await applyChangeWithWait(fake.step, async () => {
+      throw new MutationPendingError();
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(UploadFailure);
+    expect((failure as UploadFailure).code).toBe("INDEX_UNAVAILABLE");
+    expect(fake.waitedMs.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
+  });
+
+  it("doesn't wait on any other error", async () => {
+    const fake = fakeStep();
+    await expect(applyChangeWithWait(fake.step, async () => {
+      throw new Error("DRAFT_CLOSED");
+    })).rejects.toThrow("DRAFT_CLOSED");
+    expect(fake.waitedMs).toEqual([]);
   });
 });

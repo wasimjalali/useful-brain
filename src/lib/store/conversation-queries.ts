@@ -6,6 +6,7 @@ import type {
   FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
+import type { TurnStepName } from "../contracts/admin-metrics";
 import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
@@ -41,8 +42,12 @@ type AssistantRow = {
   retrieval_config_version: string | null;
   latency_ms: number | null;
   passages_retrieved: number | null;
+  request_id: string | null;
   created_at: number;
 };
+
+/** A pending turn older than this is stuck (its worker died), not running: no page reattaches to it. */
+export const RUNNING_TURN_MAX_AGE_MS = 10 * 60 * 1000;
 
 type EvidenceRow = {
   rank: number;
@@ -139,8 +144,8 @@ export async function loadConversationForUi(
   conversationId: string,
   ownerPrincipalId: string,
   corpus?: SqlExecutor,
-  /** Scores, generation id and chunk ids reach only an admin viewer; the default hides them. */
-  options: { diagnostics?: boolean } = {},
+  /** Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `now` is for tests. */
+  options: { diagnostics?: boolean; now?: number } = {},
 ): Promise<ConversationView> {
   const diagnostics = options.diagnostics === true;
   await assertConversationOwner(db, conversationId, ownerPrincipalId);
@@ -164,7 +169,7 @@ export async function loadConversationForUi(
     .prepare(
       `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
               structured_paragraphs_json, error_code, parent_user_message_id, corpus_generation_id,
-              retrieval_config_version, latency_ms, passages_retrieved, created_at
+              retrieval_config_version, latency_ms, passages_retrieved, request_id, created_at
        FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY created_at ASC, id ASC`,
     )
     .bind(conversationId)
@@ -237,6 +242,28 @@ export async function loadConversationForUi(
       if (view) {
         approvalByMessage.set(row.id, view);
       }
+    }
+  }
+  // Each completed turn's stored trace, reduced to step names, durations and
+  // the search count: ids, scores and chunk ids stay in turn_steps.
+  const stepsByMessage = new Map<string, NonNullable<ChatTurnView["steps"]>>();
+  for (let start = 0; start < completedIds.length; start += IN_LIST_BATCH) {
+    const batch = completedIds.slice(start, start + IN_LIST_BATCH);
+    const stepRows = await db
+      .prepare(
+        `SELECT message_id, step, duration_ms, detail_json FROM turn_steps
+         WHERE message_id IN (${batch.map(() => "?").join(",")})
+         ORDER BY message_id ASC, seq ASC`,
+      )
+      .bind(...batch)
+      .all<{ message_id: string; step: TurnStepName; duration_ms: number | null; detail_json: string }>();
+    for (const row of stepRows.results) {
+      const view = stepsByMessage.get(row.message_id) ?? { searches: 0, steps: [] };
+      view.steps.push({ step: row.step, durationMs: row.duration_ms });
+      if (row.step === "retrieve") {
+        view.searches = retrieveSearchCount(row.detail_json);
+      }
+      stepsByMessage.set(row.message_id, view);
     }
   }
   const insufficientQuestions = [
@@ -395,6 +422,10 @@ export async function loadConversationForUi(
     if (approval) {
       completedTurn.approval = approval;
     }
+    const steps = stepsByMessage.get(assistant.id);
+    if (steps) {
+      completedTurn.steps = steps;
+    }
     turns.push(completedTurn);
   }
   if (turns.length === 0) {
@@ -426,7 +457,39 @@ export async function loadConversationForUi(
     createdAt: header.created_at,
     updatedAt: header.updated_at,
     turns,
+    running: runningTurn(assistants.results, byId, options.now ?? Date.now()),
   };
+}
+
+/**
+ * The newest assistant message when it is still pending, fresh and has its
+ * question: the turn a reloaded page follows by its request id. Anything
+ * after it, or an older pending row, is not a running turn.
+ */
+function runningTurn(
+  assistants: AssistantRow[],
+  byId: Map<string, HistoryMessageRow>,
+  now: number,
+): ConversationView["running"] {
+  const newest = assistants[assistants.length - 1];
+  if (!newest || newest.status !== "pending" || !newest.request_id) {
+    return null;
+  }
+  if (now - newest.created_at > RUNNING_TURN_MAX_AGE_MS) {
+    return null;
+  }
+  const parent = newest.parent_user_message_id ? byId.get(newest.parent_user_message_id) : undefined;
+  if (parent?.role !== "user" || !parent.content) {
+    return null;
+  }
+  return { requestId: newest.request_id, question: parent.content, startedAt: newest.created_at };
+}
+
+/** The search count a retrieve step recorded, or 1 (a retrieve step means at least one search). */
+function retrieveSearchCount(detailJson: string): number {
+  const detail: unknown = JSON.parse(detailJson);
+  const searches = detail && typeof detail === "object" ? (detail as { searches?: unknown }).searches : undefined;
+  return typeof searches === "number" && Number.isInteger(searches) && searches > 0 ? searches : 1;
 }
 
 export async function deleteConversation(

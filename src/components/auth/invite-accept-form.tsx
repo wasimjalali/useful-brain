@@ -7,11 +7,11 @@ import { ProofStage } from "@/components/auth/proof-stage";
 import { Button } from "@/ui/button";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
-import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
+import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 const INVALID = "This invite link is no longer valid.";
 
-export function InviteAcceptForm({ token }: { token: string }) {
+export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBranding; token: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +45,7 @@ export function InviteAcceptForm({ token }: { token: string }) {
   return (
     <main className="flex min-h-full flex-1 bg-background">
       <div className="flex w-full shrink-0 flex-col px-6 pb-8 pt-9 sm:px-[72px] lg:w-[560px]">
-        <UsefulBrainLogo />
+        <UsefulBrainLogo name={branding.productName} />
         <div className="flex max-w-[376px] flex-1 flex-col justify-center gap-7 py-10">
           <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-foreground">
             Create your account
@@ -78,7 +78,7 @@ export function InviteAcceptForm({ token }: { token: string }) {
             </Button>
           </form>
         </div>
-        <p className="text-xs leading-4 text-muted-foreground">{DEFAULT_USEFUL_BRAIN_CONFIG.companyName} Systems</p>
+        <p className="text-xs leading-4 text-muted-foreground">{branding.companyName}</p>
       </div>
       <ProofStage />
     </main>

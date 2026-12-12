@@ -6,6 +6,10 @@ import {
   loadSourcesAction,
   promoteDraftAction,
   reindexAction,
+  removeDocumentAction,
+  rerunChecksAction,
+  rollbackAction,
+  setDocumentReadersAction,
   uploadStatusAction,
 } from "@/app/admin-sources-actions";
 import type { SourcesResponse } from "@/lib/contracts/sources";
@@ -18,10 +22,13 @@ export function SourcesPageClient({
   initial,
   peopleTotal,
   initialUploadOpen,
+  uploadQuestion,
 }: {
   initial: SourcesResponse;
-  peopleTotal: number;
+  /** People who can sign in, or null when the count couldn't be loaded. */
+  peopleTotal: number | null;
   initialUploadOpen: boolean;
+  uploadQuestion?: string;
 }) {
   return (
     <SourcesWorkspace
@@ -30,12 +37,17 @@ export function SourcesPageClient({
         reindex: reindexAction,
         promoteDraft: promoteDraftAction,
         discardDraft: discardDraftAction,
+        rerunChecks: rerunChecksAction,
+        removeDocument: removeDocumentAction,
+        setDocumentReaders: setDocumentReadersAction,
+        rollback: rollbackAction,
         createUpload: createUploadAction,
         uploadStatus: uploadStatusAction,
         putFile: putFileToRoute,
       }}
       initial={initial}
       initialUploadOpen={initialUploadOpen}
+      uploadQuestion={uploadQuestion}
       peopleTotal={peopleTotal}
     />
   );

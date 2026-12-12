@@ -4,14 +4,38 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
-  Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), citation links, buttons "Source 1: <document>, <section>"
-  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a chip per source whose name holds its visible words; the turn persists with its evidence snapshot. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
+  Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", citation links, buttons "Source 1: <document>, <section>"
+  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a chip per source whose name holds its visible words; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows a few words at a time in place (all within about a second, chips with their words); reduced motion and stored answers show it at once. The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn. The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
-            src/components/chat/chat-workspace.test.tsx,
-            src/components/chat/answer/answer.test.tsx, src/app/chat-actions.test.ts,
-            src/app/api/turns/[requestId]/route.test.ts, workers/brain/test/chat-progress.test.ts,
-            workers/brain/test/conversations-d1.test.ts, src/lib/answer/contract.test.ts,
-            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+            src/components/chat/chat-workspace.test.tsx, src/components/chat/reveal.test.tsx,
+            src/components/chat/answer/answer.test.tsx, src/components/chat/post-turn.test.ts,
+            src/app/api/turns/route.test.ts, src/lib/cf/same-origin.test.ts, src/lib/chat/ask-input.test.ts,
+            src/app/chat-actions.test.ts, src/app/api/turns/[requestId]/route.test.ts,
+            workers/brain/test/chat-progress.test.ts, workers/brain/test/conversations-d1.test.ts,
+            src/lib/answer/contract.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
+Chat: live progress
+  Path:     /chat, send a question (also View as, and a follow-up)
+  Selector: role "status" in the thread, list "Sources found"
+  Expected: the line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. Up to 4 source titles show as found, the rest counted; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
+            The poll ends the turn as failed after 3 not-found or forbidden answers in a row (the turn is gone or isn't the asker's).
+  Covered:  src/components/chat/live-turn.test.ts, src/components/chat/task-clock.test.tsx,
+            src/components/chat/turn-feed.test.ts, src/components/chat/use-chat-turn.test.tsx,
+            src/components/chat/answer/answer.test.tsx, src/components/chat/chat-view.test.tsx,
+            src/lib/cf/turn-events.test.ts, src/app/api/turns/[requestId]/events/route.test.ts,
+            workers/brain/test/turn-events.test.ts, workers/brain/test/turn-progress.test.ts
+
+Chat: reattach after a reload
+  Path:     reload /chat/<id> (or open it from the rail) while its newest answer is still running
+  Selector: role "status" in the thread
+  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached.
+  Covered:  src/components/chat/use-chat-turn.test.tsx, workers/brain/test/turn-events.test.ts
+
+Chat: a finished answer's steps
+  Path:     any stored answer
+  Selector: button "Searched N times, M steps" (or "Searched once")
+  Expected: a collapsed line under the answer's actions opens to one row per stored step with its time. Only step names and times reach the page: no queries, ids or scores.
+  Covered:  src/components/chat/answer/answer.test.tsx, workers/brain/test/turn-events.test.ts
 
 Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)

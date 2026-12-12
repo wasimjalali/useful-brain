@@ -10,8 +10,18 @@ export type OverviewTotals = {
   noEvidence: number;
   /** Null when no completed turn in the window has a recorded latency. */
   medianLatencyMs: number | null;
-  /** Turns that contributed to the median. Older turns have no latency. */
+  /** Turns that contributed to the median and p95. Older turns have no latency. */
   latencySamples: number;
+  /** Nearest-rank 95th percentile of the same samples; null with no samples. */
+  p95LatencyMs: number | null;
+  /** Failed turns plus answers that came back unavailable. */
+  errors: number;
+  /** Answers with a thumbs up or down from the asker. */
+  rated: number;
+  thumbsDown: number;
+  /** Turns with a recorded retrieve step, and those whose search ran keyword-only. */
+  retrievals: number;
+  keywordOnly: number;
 };
 
 export type OverviewDay = OverviewTotals & {
@@ -26,6 +36,31 @@ export type OverviewResponse = {
   previous: OverviewTotals;
   /** Seven points, oldest first, the last one is today (UTC). */
   daily: OverviewDay[];
+  /** Tokens answers spent this week. Absent from a Brain older than migration 0020. */
+  tokenUsage?: OverviewTokenUsage;
+};
+
+/**
+ * Tokens from completed answers that recorded them, retries included (each
+ * attempt spent its own). A cached or reasoning sum covers only the answers
+ * that reported that figure.
+ */
+export type TokenTotals = {
+  /** Answers that reported their input and output tokens. */
+  answers: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+};
+
+export type OverviewTokenUsage = {
+  /** Seven points, oldest first, the same days as `daily`. */
+  daily: Array<TokenTotals & { day: string }>;
+  /** One row per answer model, most input tokens first. */
+  byModel: Array<TokenTotals & { model: string }>;
+  /** Completed answers this week with no usage recorded (older turns, the scripted demo, a provider that didn't report it). */
+  unreported: number;
 };
 
 export type UnansweredQuestion = {
@@ -37,11 +72,14 @@ export type UnansweredQuestion = {
   likelyDepartment?: string;
 };
 
-export type UnansweredResponse = { range: AdminRange; questions: UnansweredQuestion[] };
+export type UnansweredResponse = { range: AdminRange; generatedAt: number; questions: UnansweredQuestion[] };
 
 export type HealthStatus = "ok" | "warning" | "error";
 
-export type HealthService = "brain" | "corpus_db" | "vector_index" | "workers_ai" | "ai_gateway";
+export type HealthService = "corpus_db" | "vector_index" | "index" | "connector_sync" | "workers_ai";
+
+/** The latest reconciliation audit of the active generation is stale past this age. */
+export const STALE_AUDIT_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** Closed set. The UI maps each code to copy. */
 export const HEALTH_DETAIL_CODES = [
@@ -59,7 +97,12 @@ export const HEALTH_DETAIL_CODES = [
   "last_call_failed",
   "timeout",
   "rate_limited",
-  "not_in_call_path",
+  "active",
+  "draft_failed",
+  "draft_in_progress",
+  "sync_ok",
+  "sync_running",
+  "sync_failed",
 ] as const;
 export type HealthDetailCode = (typeof HEALTH_DETAIL_CODES)[number];
 
@@ -69,20 +112,38 @@ export type HealthRow = {
   detail: HealthDetailCode;
   /** Active generation id for the vector index row. */
   generationId?: string;
-  /** Epoch ms of the evidence behind the row, when there is one. */
+  /** Epoch ms of the evidence behind the row, when there is one: the audit, the promotion, the draft or the sync. */
   at?: number;
 };
 
-export type HealthResponse = { services: HealthRow[] };
+export type HealthResponse = {
+  services: HealthRow[];
+  /** When Brain read the rows, so ages ("3 days ago") count from the same moment. */
+  checkedAt: number;
+};
 
-export type ActivityOutcome = "answered" | "no_evidence" | "approved" | "denied" | "error";
+export type ActivityOutcome =
+  | "answered"
+  | "no_evidence"
+  | "invalid_citation"
+  | "must_retrieve"
+  | "approved"
+  | "denied"
+  | "expired"
+  | "error";
 export const ACTIVITY_OUTCOMES: readonly ActivityOutcome[] = [
   "answered",
   "no_evidence",
+  "invalid_citation",
+  "must_retrieve",
   "approved",
   "denied",
+  "expired",
   "error",
 ];
+
+export type ActivityFeedback = "up" | "down";
+export const ACTIVITY_FEEDBACK: readonly ActivityFeedback[] = ["up", "down"];
 
 export type ActivityRow = {
   messageId: string;
@@ -92,12 +153,16 @@ export type ActivityRow = {
   outcome: ActivityOutcome;
   sources: number;
   latencyMs: number | null;
+  /** The asker's thumbs up or down, null when they gave none. */
+  feedback: ActivityFeedback | null;
 };
 
 export type ActivityResponse = {
   range: AdminRange;
+  /** Outcome counts honour the feedback filter; feedback counts honour the outcome filter. */
   total: number;
   counts: Record<ActivityOutcome, number>;
+  feedbackCounts: Record<ActivityFeedback, number>;
   rows: ActivityRow[];
   nextCursor: string | null;
 };
@@ -161,3 +226,55 @@ export type EvalsAdminView = {
   };
   failures: EvalFailure[];
 };
+
+export type EvalRunStatus = "running" | "completed" | "interrupted";
+
+export type EvalRunListItem = {
+  id: string;
+  status: EvalRunStatus;
+  startedAt: number;
+  finishedAt: number | null;
+  /** Who started the run. */
+  startedBy: string;
+  total: number;
+  /** Cases with a result so far. */
+  done: number;
+  passed: number;
+  /** Cases that name an expected source, and how many of those cited it. */
+  expectedSources: number;
+  expectedCited: number;
+  /** Median case latency; null when no case recorded one. */
+  medianLatencyMs: number | null;
+  answerModel: string | null;
+  corpusGenerationId: string | null;
+  promptVersion: string | null;
+  retrievalConfigVersion: string | null;
+};
+
+export type EvalRunsResponse = { runs: EvalRunListItem[] };
+
+export type EvalCaseOutcome = {
+  id: string;
+  question: string;
+  category: string;
+  expectation: string;
+  status: "pass" | "fail";
+  answerType: string;
+  citedSources: string[];
+  /** The source the case must cite, when it names one. */
+  expectedSource: string | null;
+  latencyMs: number | null;
+  detail: string;
+};
+
+export type EvalRunDetailResponse = {
+  run: EvalRunListItem;
+  cases: EvalCaseOutcome[];
+  /** The completed run started just before this one, if any. */
+  previous: { id: string; startedAt: number } | null;
+  /** Case ids that passed in the previous run and fail now, and the reverse. */
+  newlyFailing: string[];
+  newlyPassing: string[];
+};
+
+export type EvalRunStartResponse = { run: EvalRunListItem };

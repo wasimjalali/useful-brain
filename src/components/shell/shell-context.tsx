@@ -12,6 +12,9 @@ import { createPortal } from "react-dom";
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { Conversation } from "@/lib/rag/chat-history";
 
+import { OverlayBoundary } from "./overlay-boundary";
+import type { ShowToast } from "./toasts";
+
 export type ConversationSummary = Pick<
   Conversation,
   "id" | "title" | "createdAt" | "updatedAt"
@@ -25,7 +28,8 @@ export type ShellContextValue = {
   /** False only for an admin whose corpus has no active generation. */
   retrievalReady: boolean;
   upsertConversation: (id: string, title: string) => void;
-  removeConversation: (id: string) => Promise<string | null>;
+  /** Takes the chat off the rail at once; Brain deletes it when its Undo toast ends. */
+  removeConversation: (id: string) => void;
   conversationError: string | null;
   /** Bumped by New chat so a mounted chat view resets even on the same URL. */
   newChatNonce: number;
@@ -35,6 +39,7 @@ export type ShellContextValue = {
   openSettings: () => void;
   panelHost: HTMLElement | null;
   registerPanel: (registration: PanelRegistration | null) => void;
+  showToast: ShowToast;
 };
 
 export const ShellContext = createContext<ShellContextValue | null>(null);
@@ -49,7 +54,7 @@ export function useShell(): ShellContextValue {
 
 /**
  * Fills the shell's evidence slot. The shell decides where it lives: a 380px
- * second stage on wide screens, a right sheet or a bottom sheet below that.
+ * second stage from 1200px, a right sheet below that.
  * Later phases render their panel through this component.
  */
 export function ShellPanel({
@@ -63,7 +68,7 @@ export function ShellPanel({
   onClose: () => void;
   open: boolean;
 }) {
-  const { panelHost, registerPanel } = useShell();
+  const { panelHost, registerPanel, showToast } = useShell();
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -80,5 +85,17 @@ export function ShellPanel({
   if (!open || !panelHost) {
     return null;
   }
-  return createPortal(children, panelHost);
+  // A crash inside the panel closes it with a toast; the page beside it keeps working.
+  return createPortal(
+    <OverlayBoundary
+      onCrash={(message) => {
+        onCloseRef.current();
+        showToast({ key: "panel-crashed", text: message, tone: "error" });
+      }}
+      what={`the ${label.toLowerCase()} panel`}
+    >
+      {children}
+    </OverlayBoundary>,
+    panelHost,
+  );
 }

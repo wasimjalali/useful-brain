@@ -1,36 +1,63 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { LibraryIcon, SettingsIcon } from "@/components/icons";
 
 import { SearchDialog } from "./search-dialog";
 
 afterEach(cleanup);
 
-const chats = [{ id: "c1", title: "Parental leave question", titleMatches: [[0, 8]] as [number, number][], dateLabel: "2d" }];
-const documents = [
-  { id: "d1", title: "Parental Leave Policy", titleMatches: [[0, 8]] as [number, number][], department: "HR", snippet: "Eligibility · Employees may…" },
-  { id: "d2", title: "Leave and Time Off", titleMatches: [], department: "HR", snippet: null },
+const chats = [
+  {
+    id: "c1",
+    title: "Parental leave question",
+    titleMatches: [[0, 8]] as [number, number][],
+    dateLabel: "2d",
+    snippet: { text: "How long is parental leave?", matches: [[12, 20]] as [number, number][] },
+  },
 ];
+const documents = [
+  {
+    id: "d1",
+    title: "Parental Leave Policy",
+    titleMatches: [[0, 8]] as [number, number][],
+    department: "HR",
+    section: "Eligibility",
+    snippet: { text: "Employees may take parental leave after six months.", matches: [[19, 27]] as [number, number][] },
+  },
+  { id: "d2", title: "Leave and Time Off", titleMatches: [], department: "HR", section: null, snippet: null },
+];
+const actions = [{ id: "settings", label: "Settings", icon: SettingsIcon }];
+const pages = [{ id: "library", label: "Library", href: "/library", icon: LibraryIcon }];
 
 function setup(over: Partial<React.ComponentProps<typeof SearchDialog>> = {}) {
-  const props = {
+  const props: React.ComponentProps<typeof SearchDialog> = {
     query: "parental",
+    tab: "all",
+    actions: [],
+    pages: [],
     chats,
     documents,
     loading: false,
     onQueryChange: vi.fn(),
+    onTabChange: vi.fn(),
+    onRunAction: vi.fn(),
+    onOpenPage: vi.fn(),
     onOpenChat: vi.fn(),
     onOpenDocument: vi.fn(),
     onAskDocument: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
-  render(<SearchDialog {...props} />);
-  return props;
+  const view = render(<SearchDialog {...props} />);
+  return { ...props, rerender: (next: Partial<typeof props>) => view.rerender(<SearchDialog {...props} {...next} />) };
 }
 
+const marked = (element: HTMLElement) => [...element.querySelectorAll("mark")].map((mark) => mark.textContent);
+
 describe("SearchDialog", () => {
-  it("is a combobox over a listbox with groups, footer count and bold matches", () => {
+  it("is a combobox over a listbox with groups, a footer count and marked matches", () => {
     setup();
     const input = screen.getByRole("combobox");
     expect(screen.getByRole("listbox")).toBeTruthy();
@@ -40,8 +67,28 @@ describe("SearchDialog", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
     expect(screen.getByText("1 chat · 2 documents")).toBeTruthy();
-    expect(screen.getAllByText("Parental")[0].tagName).toBe("SPAN");
-    expect(screen.getAllByText("Parental")[0].style.fontWeight).toBe("600");
+    expect(marked(screen.getAllByRole("option")[0])).toEqual(["Parental", "parental"]);
+  });
+
+  it("stops the field at the longest query search accepts, so a long paste never gets a 400", () => {
+    setup();
+    expect(screen.getByRole("combobox")).toHaveAttribute("maxLength", "200");
+  });
+
+  it("shows a document's section and its snippet with the words marked, never as markup", () => {
+    setup({
+      documents: [{ ...documents[0], snippet: { text: "<b>parental</b> leave", matches: [[3, 11]] } }],
+    });
+    const row = screen.getByRole("option", { name: /Parental Leave Policy/ });
+    expect(row).toHaveTextContent("Eligibility · <b>parental</b> leave");
+    expect(row.querySelector("b")).toBeNull();
+    expect(marked(row)).toEqual(["Parental", "parental"]);
+  });
+
+  it("shows a chat's matching message under its title", () => {
+    setup();
+    const row = screen.getByRole("option", { name: /Parental leave question/ });
+    expect(row).toHaveTextContent("How long is parental leave?");
   });
 
   it("moves with arrows, clamps at the ends and opens with Enter", () => {
@@ -68,24 +115,100 @@ describe("SearchDialog", () => {
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(p.onAskDocument).not.toHaveBeenCalled();
+    expect(p.onOpenChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(p.onAskDocument).toHaveBeenCalledWith("d1");
   });
 
-  it("shows loading and empty states without options", () => {
+  it("leaves Enter to an IME composition", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Tab", keyCode: 229 });
+    expect(p.onOpenChat).not.toHaveBeenCalled();
+    expect(p.onTabChange).not.toHaveBeenCalled();
+  });
+
+  it("runs an action and opens a page", () => {
+    const p = setup({ query: "", actions, pages, chats: [], documents: [] });
+    expect(screen.getByRole("group", { name: "Actions" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Settings" }));
+    expect(p.onRunAction).toHaveBeenCalledWith("settings");
+    fireEvent.click(screen.getByRole("option", { name: "Library" }));
+    expect(p.onOpenPage).toHaveBeenCalledWith("/library");
+  });
+
+  it("moves between tabs with Tab and Shift+Tab, keeps focus in the field and says the tab", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    input.focus();
+    const tab = fireEvent.keyDown(input, { key: "Tab" });
+    expect(tab).toBe(false);
+    expect(p.onTabChange).toHaveBeenLastCalledWith("chats");
+    fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+    expect(p.onTabChange).toHaveBeenLastCalledWith("pages");
+    expect(input).toHaveFocus();
+    p.rerender({ tab: "documents" });
+    expect(screen.getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Documents tab")).toHaveAttribute("role", "status");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      expect.stringContaining("Parental Leave Policy"),
+      expect.stringContaining("Leave and Time Off"),
+    ]);
+    // A new tab starts on its first row.
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Pages" }));
+    expect(p.onTabChange).toHaveBeenLastCalledWith("pages");
+  });
+
+  it("says what each tab lacks", () => {
+    const cases = [
+      { tab: "all", query: "zebra", text: "No results for “zebra”" },
+      { tab: "chats", query: "zebra", text: "No chats match “zebra”" },
+      { tab: "documents", query: "zebra", text: "No documents match “zebra”" },
+      { tab: "pages", query: "zebra", text: "No pages match “zebra”" },
+      { tab: "documents", query: "", text: "Type to search your documents" },
+      { tab: "chats", query: "", text: "No chats yet" },
+    ] as const;
+    for (const { tab, query, text } of cases) {
+      setup({ tab, query, chats: [], documents: [] });
+      expect(screen.getByText(text), `${tab} ${query}`).toBeTruthy();
+      expect(screen.queryAllByRole("option")).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it("says Searching only while nothing is on screen yet", () => {
     setup({ loading: true, chats: [], documents: [] });
     expect(screen.getByText("Searching")).toBeTruthy();
     expect(screen.queryAllByRole("option").length).toBe(0);
     cleanup();
-    setup({ chats: [], documents: [] });
-    expect(screen.getByText("No results for “parental”")).toBeTruthy();
+    setup({ loading: true });
+    expect(screen.queryByText("Searching")).toBeNull();
+    expect(screen.getAllByRole("option").length).toBe(3);
   });
 
-  it("closes on Escape", () => {
+  it("shows a failure as an alert, above results that are still there", () => {
+    setup({ error: "Search is unavailable right now.", chats: [], documents: [] });
+    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable right now.");
+    expect(screen.queryByText(/No results/)).toBeNull();
+    cleanup();
+    setup({ error: "Search is unavailable right now." });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getAllByRole("option").length).toBe(3);
+  });
+
+  it("closes on Escape and on Cmd+K, once for a held key", () => {
     const p = setup();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(p.onClose).toHaveBeenCalled();
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    cleanup();
+    const q = setup();
+    const input = screen.getByRole("combobox");
+    expect(fireEvent.keyDown(input, { key: "k", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: "k", ctrlKey: true, repeat: true })).toBe(false);
+    expect(q.onClose).toHaveBeenCalledTimes(1);
   });
 
   it("shows a faint count after a grouped chat title and none for a single chat", () => {
@@ -93,16 +216,13 @@ describe("SearchDialog", () => {
     expect(screen.getByText("5 chats")).toBeTruthy();
     cleanup();
     setup({ chats: [{ ...chats[0], count: 1 }] });
-    expect(screen.queryByText(/\d chats/)).toBeNull();
-    cleanup();
-    setup();
-    expect(screen.queryByText(/\d chats/)).toBeNull();
+    expect(screen.queryByText(/\d chats$/)).toBeNull();
   });
 
   it("counts grouped rows in the footer and keeps keyboard order and actions on them", () => {
     const grouped = [
-      { id: "c9", title: "Refund window", titleMatches: [] as [number, number][], dateLabel: "1d", count: 5 },
-      { id: "c2", title: "Other", titleMatches: [] as [number, number][], dateLabel: "3d" },
+      { id: "c9", title: "Refund window", titleMatches: [] as [number, number][], dateLabel: "1d", snippet: null, count: 5 },
+      { id: "c2", title: "Other", titleMatches: [] as [number, number][], dateLabel: "3d", snippet: null },
     ];
     const p = setup({ chats: grouped });
     expect(screen.getByText("2 chats · 2 documents")).toBeTruthy();
@@ -115,6 +235,6 @@ describe("SearchDialog", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(p.onAskDocument).toHaveBeenCalledWith("d1");
-    expect(screen.getAllByRole("option").length).toBe(4);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").length).toBe(4);
   });
 });

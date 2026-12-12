@@ -1,5 +1,7 @@
 import {
+  ACTIVITY_FEEDBACK,
   ACTIVITY_OUTCOMES,
+  type ActivityFeedback,
   type ActivityOutcome,
   type ActivityResponse,
   type ActivityRow,
@@ -26,8 +28,13 @@ function windowStart(now: number): number {
 
 export type TurnMetricRow = {
   created_at: number;
+  status: "completed" | "failed";
   answer_type: string | null;
   latency_ms: number | null;
+  /** The asker's latest thumbs, null when they gave none. */
+  feedback: ActivityFeedback | null;
+  /** The recorded retrieve step's mode, null when the turn recorded none. */
+  retrieve_mode: string | null;
 };
 
 function median(values: number[]): number | null {
@@ -39,16 +46,32 @@ function median(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
 }
 
+/** Nearest-rank percentile: the smallest sample with at least p of the samples at or below it. */
+export function percentile(values: number[], p: number): number | null {
+  if (values.length === 0) {
+    return null;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
 function totals(rows: TurnMetricRow[]): OverviewTotals {
   const grounded = rows.filter((row) => row.answer_type === "grounded").length;
   const latencies = rows.flatMap((row) => (row.latency_ms === null ? [] : [row.latency_ms]));
+  const count = (keep: (row: TurnMetricRow) => boolean) => rows.filter(keep).length;
   return {
     questions: rows.length,
     grounded,
     groundedPercent: rows.length === 0 ? null : Math.round((grounded / rows.length) * 1000) / 10,
-    noEvidence: rows.filter((row) => row.answer_type === "insufficient_evidence").length,
+    noEvidence: count((row) => row.answer_type === "insufficient_evidence"),
     medianLatencyMs: median(latencies),
     latencySamples: latencies.length,
+    p95LatencyMs: percentile(latencies, 0.95),
+    errors: count((row) => row.status === "failed" || row.answer_type === "unavailable"),
+    rated: count((row) => row.feedback !== null),
+    thumbsDown: count((row) => row.feedback === "down"),
+    retrievals: count((row) => row.retrieve_mode !== null),
+    keywordOnly: count((row) => row.retrieve_mode === "keyword_only"),
   };
 }
 
@@ -92,7 +115,12 @@ function latestAttempt(alias: string): string {
   )`;
 }
 
-/** Completed or failed assistant turns only, one per question. Pending turns are not yet an outcome. */
+/** The latest thumbs on an assistant message: only its asker can rate it. */
+const FEEDBACK_OF = (alias: string) => `(
+  SELECT f.value FROM message_feedback f WHERE f.message_id = ${alias}.id
+  ORDER BY f.created_at DESC LIMIT 1
+)`;
+
 /**
  * `owner` limits a read to one principal's own chats (the public demo, where
  * every visitor is an admin but must not see other visitors' questions); null
@@ -107,7 +135,11 @@ export async function loadOverview(
 ): Promise<OverviewResponse> {
   const { results } = await db
     .prepare(
-      `SELECT m.created_at AS created_at, m.answer_type AS answer_type, m.latency_ms AS latency_ms
+      `SELECT m.created_at AS created_at, m.status AS status, m.answer_type AS answer_type,
+              m.latency_ms AS latency_ms, ${FEEDBACK_OF("m")} AS feedback,
+              (SELECT CASE WHEN json_valid(s.detail_json) THEN json_extract(s.detail_json, '$.mode') END
+                 FROM turn_steps s WHERE s.message_id = m.id AND s.step = 'retrieve'
+                 ORDER BY s.seq LIMIT 1) AS retrieve_mode
        FROM messages m
        WHERE m.role = 'assistant' AND m.status IN ('completed', 'failed')
          AND m.created_at >= ? AND m.created_at <= ?
@@ -139,6 +171,7 @@ export async function loadUnanswered(
        WHERE m.role = 'assistant' AND m.status = 'completed'
          AND m.answer_type = 'insufficient_evidence'
          AND m.created_at >= ? AND m.created_at <= ?
+         AND ${latestAttempt("m")}
          AND ${OWNED_BY}
        ORDER BY m.created_at DESC, m.id DESC`,
     )
@@ -201,8 +234,9 @@ export async function loadUnanswered(
 }
 
 /**
- * Outcome precedence: a recorded approval decision, then a failed or unavailable
- * turn, then no evidence, then answered. The categories partition the turns.
+ * Outcome precedence: a recorded approval decision (approved, rejected or
+ * expired), then a failed or unavailable turn, then each refusal type, then
+ * answered. A pending approval is still answered. The categories partition the turns.
  */
 const ACTIVITY_CTE = `
   WITH activity AS (
@@ -219,11 +253,15 @@ const ACTIVITY_CTE = `
                                       THEN m.structured_paragraphs_json ELSE '[]' END) p,
                        json_each(p.value, '$.citations') c
                 )) AS sources,
+           ${FEEDBACK_OF("m")} AS feedback,
            CASE
              WHEN ap.status = 'approved' THEN 'approved'
              WHEN ap.status = 'rejected' THEN 'denied'
+             WHEN ap.status = 'expired' THEN 'expired'
              WHEN m.status = 'failed' OR m.answer_type = 'unavailable' THEN 'error'
              WHEN m.answer_type = 'insufficient_evidence' THEN 'no_evidence'
+             WHEN m.answer_type = 'invalid_citation' THEN 'invalid_citation'
+             WHEN m.answer_type = 'must_retrieve' THEN 'must_retrieve'
              ELSE 'answered'
            END AS outcome
     FROM messages m
@@ -249,6 +287,7 @@ type ActivitySqlRow = {
   question: string;
   sources: number;
   outcome: ActivityOutcome;
+  feedback: ActivityFeedback | null;
 };
 
 const CURSOR_PATTERN = /^(\d{1,16})~([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
@@ -267,17 +306,32 @@ export async function loadActivity(
   input: {
     now: number;
     outcome: ActivityOutcome | null;
+    feedback?: ActivityFeedback | null;
     cursor: { createdAt: number; id: string } | null;
     limit: number;
     owner?: string | null;
   },
 ): Promise<ActivityResponse> {
   const owner = input.owner ?? null;
+  const feedback = input.feedback ?? null;
   const window = [windowStart(input.now), input.now, owner, owner];
-  const countRows = await db
-    .prepare(`${ACTIVITY_CTE} SELECT outcome, COUNT(*) AS n FROM activity GROUP BY outcome`)
-    .bind(...window)
-    .all<{ outcome: ActivityOutcome; n: number }>();
+  // Each facet's counts honour the other facet's filter, so a count always matches what picking it shows.
+  const [countRows, feedbackRows] = await Promise.all([
+    db
+      .prepare(
+        `${ACTIVITY_CTE} SELECT outcome, COUNT(*) AS n FROM activity
+         WHERE (? IS NULL OR feedback = ?) GROUP BY outcome`,
+      )
+      .bind(...window, feedback, feedback)
+      .all<{ outcome: ActivityOutcome; n: number }>(),
+    db
+      .prepare(
+        `${ACTIVITY_CTE} SELECT feedback, COUNT(*) AS n FROM activity
+         WHERE feedback IS NOT NULL AND (? IS NULL OR outcome = ?) GROUP BY feedback`,
+      )
+      .bind(...window, input.outcome, input.outcome)
+      .all<{ feedback: ActivityFeedback; n: number }>(),
+  ]);
   const counts = Object.fromEntries(ACTIVITY_OUTCOMES.map((outcome) => [outcome, 0])) as Record<
     ActivityOutcome,
     number
@@ -285,12 +339,23 @@ export async function loadActivity(
   for (const row of countRows.results) {
     counts[row.outcome] = row.n;
   }
+  const feedbackCounts = Object.fromEntries(ACTIVITY_FEEDBACK.map((value) => [value, 0])) as Record<
+    ActivityFeedback,
+    number
+  >;
+  for (const row of feedbackRows.results) {
+    feedbackCounts[row.feedback] = row.n;
+  }
 
   const filters: string[] = [];
   const params: unknown[] = [...window];
   if (input.outcome) {
     filters.push("outcome = ?");
     params.push(input.outcome);
+  }
+  if (feedback) {
+    filters.push("feedback = ?");
+    params.push(feedback);
   }
   if (input.cursor) {
     filters.push("(created_at < ? OR (created_at = ? AND id < ?))");
@@ -300,7 +365,7 @@ export async function loadActivity(
   const { results } = await db
     .prepare(
       `${ACTIVITY_CTE}
-       SELECT id, created_at, latency_ms, person, question, sources, outcome FROM activity
+       SELECT id, created_at, latency_ms, person, question, sources, outcome, feedback FROM activity
        ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
        ORDER BY created_at DESC, id DESC LIMIT ?`,
     )
@@ -315,15 +380,36 @@ export async function loadActivity(
     outcome: row.outcome,
     sources: row.sources,
     latencyMs: row.latency_ms,
+    feedback: row.feedback,
   }));
   return {
     range: "7d",
     total: ACTIVITY_OUTCOMES.reduce((sum, outcome) => sum + counts[outcome], 0),
     counts,
+    feedbackCounts,
     rows,
     nextCursor:
       results.length > input.limit ? encodeActivityCursor(page[page.length - 1]) : null,
   };
+}
+
+/** The latest approval decision for the run that answered a message, or null when it proposed no action. */
+export async function approvalStatusForMessage(
+  db: OperationsDatabase,
+  messageId: string,
+): Promise<"pending" | "approved" | "rejected" | "expired" | null> {
+  const row = await db
+    .prepare(
+      `SELECT ap.status AS status FROM approvals ap
+       WHERE ap.run_id = (
+         SELECT r.id FROM agent_runs r WHERE r.evidence_message_id = ?
+         ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+       )
+       ORDER BY ap.created_at DESC LIMIT 1`,
+    )
+    .bind(messageId)
+    .first<{ status: "pending" | "approved" | "rejected" | "expired" }>();
+  return row?.status ?? null;
 }
 
 export async function assistantMessageExists(

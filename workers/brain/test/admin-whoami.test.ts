@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { aclFilterFor, countReadableDocuments } from "../../../src/lib/acl/access";
@@ -82,6 +82,14 @@ describe("admin gate", () => {
     });
   }
 
+  for (const path of ["/admin/workspace"]) {
+    it(`PUT ${path}: no cookie is 401, a member is 403`, async () => {
+      expect((await call(path, undefined, sessionEnv, "PUT")).status).toBe(401);
+      expect((await call(path, cookies["member-maya"], sessionEnv, "PUT")).status).toBe(403);
+      expect((await call(path, cookies["member-priya"], sessionEnv, "PUT")).status).toBe(403);
+    });
+  }
+
   it("admin passes the gate: /config is 200, an unrouted /admin path reaches the router 404", async () => {
     expect((await call("/config", cookies["member-jordan"])).status).toBe(200);
     expect((await call("/admin/anything", cookies["member-jordan"])).status).toBe(404);
@@ -111,8 +119,8 @@ describe("admin gate", () => {
     expect(whoami.readableDocumentCount).toBeLessThan(CORPUS_DOCUMENT_IDS.length);
   });
 
-  it("POST /evaluations/run refuses a member and a non-admin operator before running anything", async () => {
-    expect((await call("/evaluations/run", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
+  it("POST /admin/evals/runs refuses a member and a non-admin operator before running anything", async () => {
+    expect((await call("/admin/evals/runs", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
     const operator = await seedSessionUser({
       id: "member-operator-only",
       email: "operator.only@northwind.example",
@@ -120,7 +128,7 @@ describe("admin gate", () => {
       roles: ["operator"],
       departments: ["operations"],
     });
-    expect((await call("/evaluations/run", operator, sessionEnv, "POST")).status).toBe(403);
+    expect((await call("/admin/evals/runs", operator, sessionEnv, "POST")).status).toBe(403);
   });
 
   it("keeps /knowledge/* operator-gated for members", async () => {
@@ -162,6 +170,48 @@ describe("GET /config", () => {
     });
     expect(body.connectors.some((c) => c.id === "tool-search_knowledge")).toBe(false);
     expect(JSON.stringify(body)).not.toMatch(/doc-|secret|token/i);
+  });
+
+  const gatewayEnv = {
+    ...sessionEnv,
+    CHAT_BACKEND: "vertex-gateway",
+    CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    AI_GATEWAY_ID: "useful-brain",
+    AI_GATEWAY_TOKEN: "gateway-run-token",
+    VERTEX_PROJECT_ID: "northwind-brain",
+  } as typeof env;
+
+  it("names Gemini as the answer model when the chat backend is vertex-gateway, and leaks no gateway setting", async () => {
+    const response = await call("/config", cookies["member-jordan"], gatewayEnv);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect((JSON.parse(text) as { models: unknown }).models).toEqual({
+      answer: "google/gemini-3.8-flash",
+      embedding: "@cf/baai/bge-m3",
+      reranker: "@cf/baai/bge-reranker-base",
+    });
+    expect(text).not.toMatch(/gateway-run-token|northwind-brain|0123456789abcdef|useful-brain/);
+  });
+
+  it("fails every request, health included, when vertex-gateway lacks a setting, and logs only its name", async () => {
+    const broken = { ...gatewayEnv, AI_GATEWAY_TOKEN: undefined } as typeof env;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      for (const [path, cookie] of [
+        ["/health", undefined],
+        ["/config", cookies["member-jordan"]],
+      ] as const) {
+        const response = await call(path, cookie, broken);
+        expect(response.status, path).toBe(500);
+        expect(await response.json(), path).toMatchObject({ code: "INTERNAL_ERROR" });
+      }
+      const lines = logged.mock.calls.map(([line]) => String(line));
+      expect(lines.filter((line) => line.includes("chat_backend_misconfigured"))).toHaveLength(2);
+      expect(lines.join("\n")).toContain("vertex-gateway needs AI_GATEWAY_TOKEN");
+      expect(lines.join("\n")).not.toMatch(/northwind-brain|0123456789abcdef/);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

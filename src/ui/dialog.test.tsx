@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Dialog } from "./dialog";
+import { Dialog, windowProps } from "./dialog";
 
 describe("Dialog", () => {
   it("is a modal dialog with a name and the requested pixel width", () => {
@@ -13,6 +13,20 @@ describe("Dialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Upload documents" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveStyle({ width: "560px" });
+  });
+
+  it("keeps one fixed height, capped to the viewport, and lays its inside out as a column", () => {
+    render(
+      <Dialog ariaLabel="Settings" height={600} onClose={() => {}} top={96} width={760}>
+        <button type="button">Close</button>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    // jsdom drops min() with dvh from the style attribute, so the value is read from the props the window applies.
+    expect(windowProps(96, 760, 600).style.height).toBe("min(600px, calc(100dvh - 112px))");
+    expect(windowProps(undefined, 760, 600).style.height).toBe("min(600px, calc(100dvh - 2rem))");
+    expect(dialog).toHaveClass("flex", "flex-col", "overflow-hidden");
+    expect(dialog).not.toHaveClass("overflow-y-auto");
   });
 
   it("keeps the legacy maxWidth class API", () => {

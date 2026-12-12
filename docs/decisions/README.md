@@ -13,3 +13,4 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0005](0005-deploy-from-ci.md) | Deploy from CI, never from a laptop, with a shared preview environment for fleets |
 | [0006](0006-github-connector-token-storage.md) | The GitHub connector's fine-grained token is stored envelope-encrypted in D1; only Ingestion can decrypt it (accepted) |
 | [0007](0007-coordinate-from-roadmap-themes.md) | Work is coordinated from the Roadmap's `theme` issues and fleets, not the execution tracker; `REVIEW.md` names the reviewer models |
+| [0008](0008-gemini-on-vertex-through-ai-gateway.md) | The answer model can run as Gemini 3.8 Flash on Vertex AI through AI Gateway with Wasim's own Vertex key (BYOK, no Unified Billing), chosen by `CHAT_BACKEND`; off until the smoke test and eval |

@@ -1,31 +1,71 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GroupsResponse, PeopleResponse } from "@/lib/contracts/people";
+import type { GroupsResponse, OpenInvitesResponse, PeopleResponse } from "@/lib/contracts/people";
 
-import { PeopleWorkspace } from "./people-workspace";
+import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const people: PeopleResponse = {
-  total: 2,
+  total: 3,
+  enabledTotal: 2,
   activeDocuments: 62,
   people: [
-    { id: "p1", name: "Priya Shah", email: "priya@northwind.example", role: "member", department: "support", readableDocuments: 31, lastActive: null },
-    { id: "p/2", name: "Jordan Ellis", email: "jordan@northwind.example", role: "admin", department: "operations", readableDocuments: 62, lastActive: null },
+    { id: "p1", name: "Priya Shah", email: "priya@northwind.example", role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 31, lastActive: null, removedAt: null, self: false },
+    { id: "p/2", name: "Jordan Ellis", email: "jordan@northwind.example", role: "admin", roles: [], departments: ["operations"], readableDocuments: 62, lastActive: null, removedAt: null, self: false },
+    { id: "p3", name: "Sam Ortiz", email: "sam@northwind.example", role: "member", roles: ["director"], departments: ["finance"], readableDocuments: 40, lastActive: null, removedAt: 1, self: false },
   ],
 };
 const groups: GroupsResponse = {
   groups: [{ id: "g1", name: "Engineering", type: "department", people: 3, addsDocuments: 10, rule: "department = engineering" }],
 };
+const invites: OpenInvitesResponse = {
+  invites: [
+    { id: "i1", email: "new.hire@northwind.example", role: "manager", department: "finance", expiresAt: Date.UTC(2026, 9, 15), createdAt: 1, createdBy: "Jordan Ellis" },
+  ],
+};
+
+const ok = { ok: true as const, changed: true };
+
+function actionsWith(over: Partial<PeopleActions> = {}): PeopleActions {
+  return {
+    createInvite: vi.fn(),
+    setRole: vi.fn().mockResolvedValue(ok),
+    setAccess: vi.fn().mockResolvedValue(ok),
+    removePerson: vi.fn().mockResolvedValue(ok),
+    reenablePerson: vi.fn().mockResolvedValue(ok),
+    revokeInvite: vi.fn().mockResolvedValue(ok),
+    renewInvite: vi.fn(),
+    ...over,
+  };
+}
 
 function mount(createInvite = vi.fn()) {
-  render(<PeopleWorkspace createInvite={createInvite} groups={groups} people={people} />);
+  render(<PeopleWorkspace actions={actionsWith({ createInvite })} groups={groups} invites={invites} people={people} />);
   return createInvite;
 }
 
-beforeEach(() => push.mockClear());
+function mountWith(over: Partial<PeopleActions> = {}) {
+  const actions = actionsWith(over);
+  render(<PeopleWorkspace actions={actions} groups={groups} invites={invites} people={people} />);
+  return actions;
+}
+
+async function pickRole(name: string, from: "Admin" | "Member", to: "Admin" | "Member") {
+  fireEvent.click(screen.getByRole("combobox", { name: `Role for ${name}` }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: from })));
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: to === "Admin" ? "ArrowUp" : "ArrowDown" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: to })));
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+}
+
+beforeEach(() => {
+  push.mockClear();
+  refresh.mockClear();
+});
 
 describe("PeopleWorkspace", () => {
   it("filters people client-side by name or email", () => {
@@ -33,6 +73,161 @@ describe("PeopleWorkspace", () => {
     fireEvent.change(screen.getByPlaceholderText("Search name or email"), { target: { value: "jordan" } });
     expect(screen.queryByText("Priya Shah")).not.toBeInTheDocument();
     expect(screen.getByText("Jordan Ellis")).toBeInTheDocument();
+  });
+
+  it("counts people and open invites together", () => {
+    mount();
+    expect(screen.getByRole("tab", { name: /People\s*4/ })).toBeInTheDocument();
+    expect(screen.getByText("new.hire@northwind.example")).toBeInTheDocument();
+  });
+
+  it("says how many people the capped list leaves out", () => {
+    render(
+      <PeopleWorkspace actions={actionsWith()} groups={groups} invites={invites} people={{ ...people, total: 215 }} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("212 more people aren't shown. Search can't reach them yet.");
+  });
+
+  it("shows no cap notice when every person is listed", () => {
+    mount();
+    expect(screen.queryByText(/more people aren't shown/)).toBeNull();
+  });
+
+  it.each([
+    ["role change", async () => pickRole("Priya Shah", "Member", "Admin"), "setRole"],
+    ["re-enable", async () => fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" })), "reenablePerson"],
+  ] as const)("a %s whose action call rejects says so above the table and frees the row", async (_name, act_, key) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const actions = mountWith({ [key]: vi.fn().mockRejectedValue(new Error("network down")) });
+    await act_();
+    await waitFor(() => expect(actions[key]).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a rejected access save keeps the dialog open with the error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mountWith({ setAccess: vi.fn().mockRejectedValue(new Error("network down")) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    expect(screen.getByRole("button", { name: "Save access" })).toBeEnabled();
+  });
+
+  it("a late failed save never reopens an access dialog that was cancelled", async () => {
+    let fail: (value: unknown) => void = () => {};
+    mountWith({ setAccess: vi.fn().mockReturnValue(new Promise((r) => { fail = r; })) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
+    await act(async () => {
+      fail({ ok: false, error: { code: "CONFLICT", message: "This person was removed. Re-enable them first.", reason: "removed" } });
+    });
+    expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
+    expect(screen.queryByText("This person was removed. Re-enable them first.")).toBeNull();
+  });
+
+  it("making someone an admin needs no confirmation and reloads the page data", async () => {
+    const actions = mountWith();
+    await pickRole("Priya Shah", "Member", "Admin");
+    await waitFor(() => expect(actions.setRole).toHaveBeenCalledWith("p1", "admin"));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("removing someone's admin role asks first", async () => {
+    const actions = mountWith();
+    await pickRole("Jordan Ellis", "Admin", "Member");
+    expect(actions.setRole).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: "Remove Jordan's admin role?" })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove admin" }));
+    });
+    expect(actions.setRole).toHaveBeenCalledWith("p/2", "member");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("Remove asks first, says chats and activity stay, then removes", async () => {
+    const actions = mountWith();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Remove Priya Shah?" });
+    expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(actions.removePerson).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    });
+    expect(actions.removePerson).toHaveBeenCalledWith("p1");
+  });
+
+  it("a refused change says why above the table", async () => {
+    mountWith({
+      removePerson: vi.fn().mockResolvedValue({
+        ok: false,
+        error: { code: "CONFLICT", message: "Keep at least one admin. Make someone else an admin first.", reason: "last_admin" },
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Keep at least one admin. Make someone else an admin first.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("Re-enable runs at once for a removed person", async () => {
+    const actions = mountWith();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" }));
+    });
+    expect(actions.reenablePerson).toHaveBeenCalledWith("p3");
+  });
+
+  it("Edit access starts from their departments and roles and saves the new lists", async () => {
+    const actions = mountWith();
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    const departments = screen.getByRole("group", { name: "Departments" });
+    expect(within(departments).getByRole("button", { name: "Support" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(departments).getByRole("button", { name: "HR" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Roles" })).getByRole("button", { name: "Director" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    });
+    expect(actions.setAccess).toHaveBeenCalledWith("p1", { roles: ["standard", "director"], departments: ["support", "hr"] });
+    expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
+  });
+
+  it("a refused access edit keeps the dialog open with the reason", async () => {
+    mountWith({ setAccess: vi.fn().mockResolvedValue({ ok: false, error: { code: "CONFLICT", message: "This person was removed. Re-enable them first.", reason: "removed" } }) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save access" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("This person was removed. Re-enable them first.");
+    expect(screen.getByRole("button", { name: "Save access" })).toBeInTheDocument();
+  });
+
+  it("Revoke asks first, then revokes the invite", async () => {
+    const actions = mountWith();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@northwind.example" }));
+    expect(screen.getByRole("alertdialog", { name: "Revoke the invite for new.hire@northwind.example?" })).toHaveTextContent("The link stops working.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke invite" }));
+    });
+    expect(actions.revokeInvite).toHaveBeenCalledWith("i1");
+  });
+
+  it("New link shows the fresh link once and says the old one stopped working", async () => {
+    mountWith({ renewInvite: vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/fresh", expiresAt: Date.UTC(2026, 9, 22) } }) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@northwind.example" }));
+    });
+    expect(screen.getByRole("dialog", { name: "New invite link" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/fresh`);
+    expect(screen.getByText("Expires 22 Oct 2026. The old link no longer works.")).toBeInTheDocument();
   });
 
   it("shows counts and switches to groups", () => {
@@ -56,9 +251,10 @@ describe("PeopleWorkspace", () => {
       fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     });
     expect(create).toHaveBeenCalledWith({ email: "new@northwind.example", role: "standard", department: "engineering" });
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
     const field = (await screen.findByLabelText("Invite link")) as HTMLInputElement;
     expect(field.value).toBe(`${window.location.origin}/invite/abc`);
-    expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("Expires 15 Oct 2026")).toBeInTheDocument();
   });
 
   it.each([
@@ -89,6 +285,17 @@ describe("PeopleWorkspace", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
   });
 
+  it("an invite whose action call rejects goes to its failure state", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const create = vi.fn().mockRejectedValue(new Error("network down"));
+    mount(create);
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
+    expect(screen.getByRole("button", { name: "Create invite" })).toBeEnabled();
+  });
+
   it("a refused invite says why, as the demo's read-only message does", async () => {
     const create = vi.fn().mockResolvedValue({
       ok: false,
@@ -101,14 +308,27 @@ describe("PeopleWorkspace", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Changes are turned off in this demo.");
   });
 
-  it("offers no Admin role and always sends a standard role", async () => {
+  it("offers every read role but never Admin, and sends Standard by default", async () => {
     const create = vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/abc", expiresAt: Date.UTC(2026, 9, 15) } });
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    expect(screen.queryByRole("radio", { name: "Admin" })).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Role" }));
+    await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+    const roles = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(roles).toContain("Finance manager");
+    expect(roles).not.toContain("Admin");
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ role: "standard" })));
+  });
+
+  it("lists every department in the invite dialog", async () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Department" }));
+    await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+    expect(screen.getAllByRole("option")).toHaveLength(8);
   });
 
   it("ignores an invite response that arrives after the dialog was closed", async () => {

@@ -8,6 +8,7 @@ import {
   actionFailure,
   actionSuccess,
   AppError,
+  CHAT_UNAVAILABLE_MESSAGE,
   type ActionResult,
 } from "@/lib/rag/app-errors";
 
@@ -116,11 +117,15 @@ export async function loadConversationViewAction(
       await brainJson<ConversationView>(`/conversations/${encodeURIComponent(conversationId)}`),
     );
   } catch (error) {
-    return actionFailure(error, {
+    const result = actionFailure(error, {
       code: "INTERNAL_ERROR",
       message: "The conversation could not be loaded.",
       retryable: true,
     });
+    if (!result.ok && (result.error.code === "FORBIDDEN" || result.error.code === "NOT_FOUND")) {
+      return { ok: false, error: { ...result.error, message: CHAT_UNAVAILABLE_MESSAGE } };
+    }
+    return result;
   }
 }
 

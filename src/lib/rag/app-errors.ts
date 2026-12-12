@@ -24,6 +24,24 @@ export type ActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: PublicAppError };
 
+/** Shown when a server action call itself fails (offline, a deploy, a crash), so nothing was confirmed saved. */
+export const ACTION_REJECTED_MESSAGE = "Couldn't save the change. Try again.";
+
+/**
+ * A rejected server action call as the failure result actions already answer with, so the screen shows it like any
+ * other failure. The error is logged, never swallowed.
+ */
+export function rejectedAction(what: string, error: unknown): { ok: false; error: PublicAppError } {
+  console.error(`${what}_rejected`, error);
+  return { ok: false, error: { code: "INTERNAL_ERROR", message: ACTION_REJECTED_MESSAGE, retryable: true } };
+}
+
+/**
+ * Opening a chat that is gone or belongs to someone else. Brain refuses both the same way, and this says something
+ * true of each without telling which.
+ */
+export const CHAT_UNAVAILABLE_MESSAGE = "You can't open this chat. It was deleted or belongs to someone else.";
+
 export class AppError extends Error implements PublicAppError {
   readonly code: AppErrorCode;
   readonly retryable: boolean;

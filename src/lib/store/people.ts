@@ -1,12 +1,15 @@
 import { countReadableDocuments } from "../acl/access";
 import {
   NORTHWIND_DEPARTMENTS,
+  isReadRole,
   NORTHWIND_ROLES,
   PEOPLE_LIST_CAP,
   type GroupView,
+  type PeopleChangeReason,
   type PersonView,
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
+import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 import { DEMO_VISITOR_ID_PREFIX } from "../auth/session-account";
 
@@ -24,13 +27,15 @@ type PersonRow = {
   roles: string;
   departments: string;
   last_active: number | null;
+  disabled_at: number | null;
 };
 
 export async function listPeople(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
   generationId: string | null,
-): Promise<{ people: PersonView[]; total: number }> {
+  viewerId: string,
+): Promise<{ people: PersonView[]; total: number; enabledTotal: number }> {
   const [rows, totalRow] = await Promise.all([
     operations
       .prepare(
@@ -42,17 +47,21 @@ export async function listPeople(
                   COALESCE((SELECT MAX(m.created_at) FROM messages m
                             JOIN conversations c ON c.id = m.conversation_id
                             WHERE c.owner_principal_id = p.id AND m.role = 'user'), 0)
-                ) AS last_active
+                ) AS last_active,
+                u.disabled_at AS disabled_at
          FROM principals p JOIN auth_users u ON u.id = p.id
          WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}
-         ORDER BY u.name COLLATE NOCASE, u.email
+         ORDER BY u.disabled_at IS NOT NULL, u.name COLLATE NOCASE, u.email
          LIMIT ?`,
       )
       .bind(PEOPLE_LIST_CAP)
       .all<PersonRow>(),
     operations
-      .prepare(`SELECT COUNT(*) AS n FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`)
-      .first<{ n: number }>(),
+      .prepare(
+        `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled
+         FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
+      )
+      .first<{ n: number; enabled: number }>(),
   ]);
   const people: PersonView[] = [];
   for (const row of rows.results) {
@@ -67,12 +76,18 @@ export async function listPeople(
       name: row.name,
       email: row.email,
       role: roles.includes(ADMIN_ROLE) ? "admin" : "member",
-      department: departments[0] ?? null,
+      roles: roles.filter(isReadRole).sort(),
+      departments,
       readableDocuments: readable,
       lastActive: row.last_active && row.last_active > 0 ? row.last_active : null,
+      removedAt: row.disabled_at ?? null,
+      self: row.id === viewerId,
     });
   }
-  return { people, total: Number(totalRow?.n ?? 0) };
+  if (!totalRow) {
+    throw new Error("people count returned no row");
+  }
+  return { people, total: Number(totalRow.n), enabledTotal: Number(totalRow.enabled) };
 }
 
 export async function countActiveDocuments(
@@ -86,7 +101,7 @@ export async function countActiveDocuments(
   return Number(row?.n ?? 0);
 }
 
-/** Groups are derived: the built-in Everyone, every department and every non-standard role. */
+/** Groups are derived: the built-in Everyone, every department and every non-standard role. Removed people aren't counted. */
 export async function listGroups(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
@@ -99,18 +114,23 @@ export async function listGroups(
   const everyone = await probe([], []);
   const [totalRow, departmentRows, roleRows] = await Promise.all([
     operations
-      .prepare(`SELECT COUNT(*) AS n FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`)
+      .prepare(
+        `SELECT COUNT(*) AS n FROM principals p JOIN auth_users u ON u.id = p.id
+         WHERE p.kind = 'user' AND u.disabled_at IS NULL AND ${notDemoVisitor("p.id")}`,
+      )
       .first<{ n: number }>(),
     operations
       .prepare(
         `SELECT d.department AS key, COUNT(DISTINCT d.principal_id) AS n
-         FROM departments d JOIN auth_users u ON u.id = d.principal_id WHERE ${notDemoVisitor("d.principal_id")} GROUP BY d.department`,
+         FROM departments d JOIN auth_users u ON u.id = d.principal_id
+         WHERE u.disabled_at IS NULL AND ${notDemoVisitor("d.principal_id")} GROUP BY d.department`,
       )
       .all<{ key: string; n: number }>(),
     operations
       .prepare(
         `SELECT r.role AS key, COUNT(DISTINCT r.principal_id) AS n
-         FROM roles r JOIN auth_users u ON u.id = r.principal_id WHERE ${notDemoVisitor("r.principal_id")} GROUP BY r.role`,
+         FROM roles r JOIN auth_users u ON u.id = r.principal_id
+         WHERE u.disabled_at IS NULL AND ${notDemoVisitor("r.principal_id")} GROUP BY r.role`,
       )
       .all<{ key: string; n: number }>(),
   ]);
@@ -150,4 +170,327 @@ export async function listGroups(
     });
   }
   return groups;
+}
+
+/**
+ * People changes. Each is one D1 batch: the admin_audit row first, written only when
+ * the change's guard holds in SQL, then every write conditioned on that row. So the
+ * guards (still an admin, never yourself, never the last enabled admin) can't race,
+ * and a change never lands without its audit row. Roles are re-read on every
+ * request, so a change takes effect on the person's next request.
+ */
+export type PeopleChangeOutcome =
+  | { status: "changed" }
+  | { status: "unchanged" }
+  | { status: "refused"; reason: PeopleChangeReason | "stale" }
+  | { status: "not_found" }
+  | { status: "forbidden" };
+
+export type PeopleChangeContext = { actorId: string; requestId: string; now?: number };
+
+function condition(sql: string, ...params: unknown[]): SqlCondition {
+  return { sql, params };
+}
+
+function all(...parts: SqlCondition[]): SqlCondition {
+  return { sql: parts.map((part) => `(${part.sql})`).join(" AND "), params: parts.flatMap((part) => part.params) };
+}
+
+/** The acting admin still holds admin and hasn't been removed, checked inside the batch. */
+function actorIsAdmin(actorId: string): SqlCondition {
+  return condition(
+    `EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}')
+     AND NOT EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL)`,
+    actorId,
+    actorId,
+  );
+}
+
+function personEnabled(id: string): SqlCondition {
+  return condition(
+    `EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL AND ${notDemoVisitor("id")})`,
+    id,
+  );
+}
+
+function personRemoved(id: string): SqlCondition {
+  return condition(`EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL)`, id);
+}
+
+function holdsAdmin(id: string): SqlCondition {
+  return condition(`EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}')`, id);
+}
+
+/** Admins who can still act: user principals, not removed, not demo visitors. A user with no account row (loopback, Access) counts; a service token doesn't. */
+/** The read roles an access edit replaces; other roles (admin, operator) are never touched. Static list, not user input. */
+const READ_ROLE_SQL = `role IN (${NORTHWIND_ROLES.map((role) => `'${role}'`).join(", ")})`;
+
+const ENABLED_ADMINS = `(SELECT COUNT(*) FROM roles r LEFT JOIN auth_users u ON u.id = r.principal_id
+  WHERE r.role = '${ADMIN_ROLE}' AND u.disabled_at IS NULL AND ${notDemoVisitor("r.principal_id")}
+  AND r.principal_id IN (SELECT id FROM principals WHERE kind = 'user'))`;
+
+const anotherAdminStays = condition(`${ENABLED_ADMINS} > 1`);
+
+function accessJson(id: string): AuditSql {
+  return new AuditSql(
+    `json_object(
+       'roles', (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL}),
+       'departments', (SELECT json_group_array(department) FROM departments WHERE principal_id = ?)
+     )`,
+    [id, id],
+  );
+}
+
+function stateJson(id: string): AuditSql {
+  return new AuditSql(
+    `json_object(
+       'role', CASE WHEN EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}') THEN 'admin' ELSE 'member' END,
+       'removedAt', (SELECT disabled_at FROM auth_users WHERE id = ?)
+     )`,
+    [id, id],
+  );
+}
+
+type PersonState = { found: boolean; removed: boolean; admin: boolean; actorAdmin: boolean; enabledAdmins: number };
+
+/** Read only to say why a guarded batch wrote nothing; never to decide whether to write. */
+async function personState(db: OperationsDatabase, id: string, actorId: string): Promise<PersonState> {
+  const row = await db
+    .prepare(
+      `SELECT
+         (SELECT disabled_at IS NOT NULL FROM auth_users WHERE id = ? AND ${notDemoVisitor("id")}) AS removed,
+         EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}') AS admin,
+         (${actorIsAdmin(actorId).sql}) AS actor_admin,
+         ${ENABLED_ADMINS} AS enabled_admins`,
+    )
+    .bind(id, id, ...actorIsAdmin(actorId).params)
+    .first<{ removed: number | null; admin: number; actor_admin: number; enabled_admins: number }>();
+  if (!row) {
+    throw new Error("person state query returned no row");
+  }
+  return {
+    found: row.removed !== null,
+    removed: row.removed === 1,
+    admin: row.admin === 1,
+    actorAdmin: row.actor_admin === 1,
+    enabledAdmins: Number(row.enabled_admins),
+  };
+}
+
+function refused(reason: PeopleChangeReason | "stale"): PeopleChangeOutcome {
+  return { status: "refused", reason };
+}
+
+/** Makes someone an admin or a member. Never yourself, never the last enabled admin. Admin adds no read rights. */
+export async function setPersonRole(
+  db: OperationsDatabase,
+  input: { personId: string; role: "admin" | "member" },
+  context: PeopleChangeContext,
+): Promise<PeopleChangeOutcome> {
+  const { personId, role } = input;
+  const { actorId } = context;
+  if (personId === actorId) {
+    return refused("self");
+  }
+  const guard = all(
+    actorIsAdmin(actorId),
+    condition(`? != ?`, personId, actorId),
+    personEnabled(personId),
+    role === "admin"
+      ? condition(`NOT ${holdsAdmin(personId).sql}`, ...holdsAdmin(personId).params)
+      : all(holdsAdmin(personId), anotherAdminStays),
+  );
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: actorId,
+      action: "person.role",
+      targetType: "person",
+      targetId: personId,
+      before: { role: role === "admin" ? "member" : "admin" },
+      after: { role },
+      requestId: context.requestId,
+    },
+    guard,
+    context.now,
+  );
+  const write =
+    role === "admin"
+      ? db
+          .prepare(`INSERT INTO roles (principal_id, role) SELECT ?, '${ADMIN_ROLE}' WHERE ${audit.ifAudited.sql}`)
+          .bind(personId, ...audit.ifAudited.params)
+      : db
+          .prepare(`DELETE FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}' AND ${audit.ifAudited.sql}`)
+          .bind(personId, ...audit.ifAudited.params);
+  if (audited(await db.batch([audit.statement, write]))) {
+    return { status: "changed" };
+  }
+  const state = await personState(db, personId, actorId);
+  if (!state.actorAdmin) return { status: "forbidden" };
+  if (!state.found) return { status: "not_found" };
+  if (state.removed) return refused("removed");
+  if (state.admin === (role === "admin")) return { status: "unchanged" };
+  if (role === "member" && state.enabledAdmins <= 1) return refused("last_admin");
+  return refused("stale");
+}
+
+/**
+ * Replaces a person's read access: their read roles (never admin, which stays as it is)
+ * and departments. Callers validate both lists against the access vocabulary first.
+ */
+export async function setPersonAccess(
+  db: OperationsDatabase,
+  input: { personId: string; roles: readonly string[]; departments: readonly string[] },
+  context: PeopleChangeContext,
+): Promise<PeopleChangeOutcome> {
+  const { personId, actorId } = { ...input, ...context };
+  const roles = [...new Set(input.roles)].sort();
+  const departments = [...new Set(input.departments)].sort();
+  if (roles.includes(ADMIN_ROLE)) {
+    throw new Error("admin is not a read role");
+  }
+  const current = await db
+    .prepare(
+      `SELECT
+         (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL}) AS roles,
+         (SELECT json_group_array(department) FROM departments WHERE principal_id = ?) AS departments`,
+    )
+    .bind(personId, personId)
+    .first<{ roles: string; departments: string }>();
+  const same = (stored: string | undefined, next: string[]) =>
+    JSON.stringify((JSON.parse(stored ?? "[]") as string[]).sort()) === JSON.stringify(next);
+  const unchanged = same(current?.roles, roles) && same(current?.departments, departments);
+  const guard = all(actorIsAdmin(actorId), personEnabled(personId));
+  if (!unchanged) {
+    const audit = adminAuditStatement(
+      db,
+      {
+        adminPrincipalId: actorId,
+        action: "person.access",
+        targetType: "person",
+        targetId: personId,
+        before: accessJson(personId),
+        after: { roles, departments },
+        requestId: context.requestId,
+      },
+      guard,
+      context.now,
+    );
+    const ok = audit.ifAudited;
+    const results = await db.batch([
+      audit.statement,
+      db
+        .prepare(`DELETE FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL} AND ${ok.sql}`)
+        .bind(personId, ...ok.params),
+      ...roles.map((role) =>
+        db.prepare(`INSERT INTO roles (principal_id, role) SELECT ?, ? WHERE ${ok.sql}`).bind(personId, role, ...ok.params),
+      ),
+      db.prepare(`DELETE FROM departments WHERE principal_id = ? AND ${ok.sql}`).bind(personId, ...ok.params),
+      ...departments.map((department) =>
+        db
+          .prepare(`INSERT INTO departments (principal_id, department) SELECT ?, ? WHERE ${ok.sql}`)
+          .bind(personId, department, ...ok.params),
+      ),
+    ]);
+    if (audited(results)) {
+      return { status: "changed" };
+    }
+  }
+  const state = await personState(db, personId, actorId);
+  if (!state.actorAdmin) return { status: "forbidden" };
+  if (!state.found) return { status: "not_found" };
+  if (state.removed) return refused("removed");
+  return unchanged ? { status: "unchanged" } : refused("stale");
+}
+
+/**
+ * Removes a person: they can't sign in and their sessions end now. Their grants, chats
+ * and activity stay, so re-enabling restores them as they were. Never yourself, never
+ * the last enabled admin.
+ */
+export async function removePerson(
+  db: OperationsDatabase,
+  personId: string,
+  context: PeopleChangeContext,
+): Promise<PeopleChangeOutcome> {
+  const { actorId } = context;
+  if (personId === actorId) {
+    return refused("self");
+  }
+  const now = context.now ?? Date.now();
+  const guard = all(
+    actorIsAdmin(actorId),
+    condition(`? != ?`, personId, actorId),
+    personEnabled(personId),
+    condition(`NOT ${holdsAdmin(personId).sql} OR ${anotherAdminStays.sql}`, ...holdsAdmin(personId).params),
+  );
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: actorId,
+      action: "person.remove",
+      targetType: "person",
+      targetId: personId,
+      before: stateJson(personId),
+      after: { removedAt: now },
+      requestId: context.requestId,
+    },
+    guard,
+    now,
+  );
+  const ok = audit.ifAudited;
+  const results = await db.batch([
+    audit.statement,
+    db
+      .prepare(`UPDATE auth_users SET disabled_at = ?, disabled_by = ?, updated_at = ? WHERE id = ? AND ${ok.sql}`)
+      .bind(now, actorId, now, personId, ...ok.params),
+    db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND ${ok.sql}`).bind(personId, ...ok.params),
+  ]);
+  if (audited(results)) {
+    return { status: "changed" };
+  }
+  const state = await personState(db, personId, actorId);
+  if (!state.actorAdmin) return { status: "forbidden" };
+  if (!state.found) return { status: "not_found" };
+  if (state.removed) return { status: "unchanged" };
+  if (state.admin && state.enabledAdmins <= 1) return refused("last_admin");
+  return refused("stale");
+}
+
+/** Lets a removed person sign in again, with the grants they had. */
+export async function reenablePerson(
+  db: OperationsDatabase,
+  personId: string,
+  context: PeopleChangeContext,
+): Promise<PeopleChangeOutcome> {
+  const { actorId } = context;
+  const now = context.now ?? Date.now();
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: actorId,
+      action: "person.reenable",
+      targetType: "person",
+      targetId: personId,
+      before: stateJson(personId),
+      after: { removedAt: null },
+      requestId: context.requestId,
+    },
+    all(actorIsAdmin(actorId), personRemoved(personId)),
+    now,
+  );
+  const ok = audit.ifAudited;
+  const results = await db.batch([
+    audit.statement,
+    db
+      .prepare(`UPDATE auth_users SET disabled_at = NULL, disabled_by = NULL, updated_at = ? WHERE id = ? AND ${ok.sql}`)
+      .bind(now, personId, ...ok.params),
+  ]);
+  if (audited(results)) {
+    return { status: "changed" };
+  }
+  const state = await personState(db, personId, actorId);
+  if (!state.actorAdmin) return { status: "forbidden" };
+  if (!state.found) return { status: "not_found" };
+  return { status: "unchanged" };
 }
