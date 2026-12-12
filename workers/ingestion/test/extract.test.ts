@@ -140,6 +140,11 @@ describe("upload text extraction", () => {
     expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([220, 220, 2]);
   });
 
+  it("decodes a Windows-1252 CSV inside workerd", async () => {
+    const bytes = Uint8Array.from([...enc("City,Price\nZ"), 0xfc, ...enc("rich,"), 0x80, ...enc("5")]);
+    expect((await extractUploadText("w.csv", bytes, null)).text).toBe("City: Zürich; Price: €5");
+  });
+
   it("strips a BOM and normalizes line endings", async () => {
     const extracted = await extractUploadText("a.md", enc("﻿# T\r\n\r\nbody"), null);
     expect(extracted.text).toBe("# T\n\nbody");

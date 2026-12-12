@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
-import { extractUploadText, MAX_SCANNED_PAGES } from "./extract";
-import { parseCsv, recordsText } from "./tabular";
+import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
+import { csvRecords, parseCsv } from "./tabular";
 import { encodePng, VISION_MODEL } from "./vision";
 import { imagePdf } from "../../test/pdf-fixtures";
 import { seededRandom } from "../../test/seeded-random";
@@ -183,7 +183,52 @@ describe("spreadsheets become row records", () => {
     expect(parseCsv("a\tb\r\n1\t2\r\n")).toEqual([["a", "b"], ["1", "2"]]);
     expect(await failureOf(() => extractUploadText("a.csv", enc('a,b\n"1,2'), null))).toBe("CORRUPT_FILE");
     expect(await failureOf(() => extractUploadText("a.csv", enc("﻿\n\n"), null))).toBe("EMPTY_FILE");
-    expect(recordsText([["Name", "", "Age"], ["Ana", "x", "3", "extra"]])).toBe("Name: Ana; Column B: x; Age: 3; Column D: extra");
+    expect(csvRecords("Name,,Age\nAna,x,3,extra", 1_000)).toBe("Name: Ana; Column B: x; Age: 3; Column D: extra");
+    // A lone header row is still content.
+    expect(csvRecords("Rate,2.5%", 1_000)).toBe("Rate; 2.5%");
+    // A delimiter inside a quoted header doesn't count.
+    expect(parseCsv('"Name, full";"Age"\n"Ana, B";3')).toEqual([["Name, full", "Age"], ["Ana, B", "3"]]);
+  });
+
+  it("reads Excel's Windows CSV export (Windows-1252) and UTF-16 with a BOM", async () => {
+    const windows = Uint8Array.from([...enc("City,Price\nZ"), 0xfc, ...enc("rich,"), 0x80, ...enc("5")]);
+    expect((await extractUploadText("w.csv", windows, null)).text).toBe("City: Zürich; Price: €5");
+    const utf16 = new Uint8Array([0xff, 0xfe, ...Array.from("a,b\n1,é", (char) => [char.charCodeAt(0), 0]).flat()]);
+    expect((await extractUploadText("u.csv", utf16, null)).text).toBe("a: 1; b: é");
+  });
+
+  it("stops at the text limit while writing, not after (a long header repeated per row)", async () => {
+    const csv = `${"H".repeat(64_000)},b\n${"x,1\n".repeat(100)}`;
+    expect(await failureOf(() => extractUploadText("wide.csv", enc(csv), null))).toBe("TEXT_TOO_LARGE");
+    expect(await failureOf(() => extractUploadText("big.csv", new Uint8Array(2_000_001).fill(97), null))).toBe("TEXT_TOO_LARGE");
+  });
+
+  it("refuses cell references past Excel's grid and keeps far-right cells sparse", async () => {
+    const far = '<row><c r="ZZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row>';
+    expect(await failureOf(() => extractUploadText("far.xlsx", xlsx([{ name: "S", xml: far }]), null))).toBe("CORRUPT_FILE");
+    const wide = Array.from({ length: 3_000 }, (_, index) => `<row r="${index + 1}"><c r="A${index + 1}"><v>${index}</v></c><c r="XFD${index + 1}"><v>1</v></c></row>`).join("");
+    const started = Date.now();
+    const { text } = await extractUploadText("wide.xlsx", xlsx([{ name: "S", xml: wide }]), null);
+    expect(text.split("\n").at(-1)).toBe("0: 2999; 1: 1");
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("reads each sheet part once however often the workbook lists it", async () => {
+    const parts = {
+      "xl/workbook.xml": `<workbook ${NS}><sheets>${'<sheet name="S" sheetId="1" r:id="rId1"/>'.repeat(2_000)}</sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": `<worksheet ${NS}><sheetData><row><c t="inlineStr"><is><t>a</t></is></c><c t="inlineStr"><is><t>b</t></is></c></row><row><c><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>`,
+    };
+    expect((await extractUploadText("dup.xlsx", storedZip(parts), null)).text).toBe("## S\n\na: 1; b: 2");
+  });
+
+  it("reads workbooks written with namespace prefixes and relative part paths", async () => {
+    const parts = {
+      "xl/workbook.xml": '<x:workbook xmlns:x="m" xmlns:rel="r"><x:sheets><x:sheet name="Data" sheetId="1" rel:id="rId1"/></x:sheets></x:workbook>',
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="./worksheets/../worksheets/data.xml"/></Relationships>',
+      "xl/worksheets/data.xml": '<ns0:worksheet xmlns:ns0="m"><ns0:sheetData><ns0:row><ns0:c t="inlineStr"><ns0:is><ns0:t>k</ns0:t></ns0:is></ns0:c><ns0:c t="inlineStr"><ns0:is><ns0:t>v</ns0:t></ns0:is></ns0:c></ns0:row><ns0:row><ns0:c r="A2" t="inlineStr"><ns0:is><ns0:t>x</ns0:t></ns0:is></ns0:c><ns0:c r="B2"><ns0:v>3</ns0:v></ns0:c></ns0:row></ns0:sheetData></ns0:worksheet>',
+    };
+    expect((await extractUploadText("sdk.xlsx", storedZip(parts), null)).text).toBe("## Data\n\nk: x; v: 3");
   });
 });
 
@@ -220,12 +265,43 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses a PDF with more scanned pages than the cap", async () => {
+  it("refuses a scan with more pages than the cap before any model call", async () => {
     const { ai, calls } = fakeVision();
     expect((await extractUploadText("two.pdf", imagePdf(2), ai)).text).toBe("TRANSCRIBED\n\nTRANSCRIBED");
     calls.length = 0;
     expect(await failureOf(() => extractUploadText("many.pdf", imagePdf(MAX_SCANNED_PAGES + 1), ai))).toBe("TOO_MANY_PAGES");
-    expect(calls).toHaveLength(MAX_SCANNED_PAGES);
+    expect(calls).toEqual([]);
+  });
+
+  it("adds a transcription to a page's short text, and keeps a long photo deck's text layer as it is", async () => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("deck.pdf", imagePdf(2, { caption: "Q1 plan" }), ai)).text).toBe(
+      "Q1 plan\n\nTRANSCRIBED\n\nQ1 plan\n\nTRANSCRIBED",
+    );
+    calls.length = 0;
+    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough" }), ai);
+    expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
+    expect(calls).toEqual([]);
+  });
+
+  it("reads a 1-bit black-and-white scan as grey pixels", async () => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("bw.pdf", imagePdf(1, { bits: 1 }), ai)).text).toBe("TRANSCRIBED");
+    const png = Uint8Array.from(atob(calls[0]!.image.slice("data:image/png;base64,".length)), (char) => char.charCodeAt(0));
+    const view = new DataView(png.buffer);
+    expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([220, 220, 0]);
+    const idat = png.subarray(41, 41 + view.getUint32(33));
+    const raw = new Uint8Array(await new Response(new Blob([idat]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    // Filter byte, then the first pixels: the page is black.
+    expect([...raw.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("refuses an image over 10 MB before calling the model", async () => {
+    const { ai, calls } = fakeVision();
+    const big = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(await failureOf(() => extractUploadText("big.png", big, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
   });
 
   it("keeps the old answer for a scan when no model is bound, and fails images without one", async () => {

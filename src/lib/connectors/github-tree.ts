@@ -84,6 +84,7 @@ const FILE_FAILURE_KIND: Record<UploadErrorCode, "permanent" | "transient"> = {
   EMPTY_FILE: "permanent",
   NO_TEXT: "permanent",
   TOO_MANY_PAGES: "permanent",
+  IMAGE_TOO_LARGE: "permanent",
   TEXT_TOO_LARGE: "permanent",
   ARCHIVE_TOO_LARGE: "permanent",
   CORRUPT_FILE: "permanent",

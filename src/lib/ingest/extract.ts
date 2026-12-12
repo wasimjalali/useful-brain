@@ -1,7 +1,7 @@
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "./docx";
 import { UploadFailure } from "./error-codes";
-import { extractXlsxText, parseCsv, recordsText } from "./tabular";
+import { csvRecords, extractXlsxText } from "./tabular";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
 import { encodePng, readImageText, sniffImage, type Pixels } from "./vision";
 
@@ -11,26 +11,89 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
+/** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** Smaller embedded images are logos and rules, not scanned pages. */
 const MIN_SCAN_PIXELS = 200 * 200;
 
+type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
+type PdfPage = {
+  getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
+  objs: { get(key: string, callback: (image: PdfImage | null) => void): void };
+  commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
+  cleanup(): boolean;
+};
+type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage> };
 type Unpdf = {
-  getDocumentProxy(data: Uint8Array): Promise<unknown>;
-  extractText(pdf: unknown, options: { mergePages: false }): Promise<{ text: string[] }>;
-  extractImages(pdf: unknown, page: number): Promise<Pixels[]>;
+  getDocumentProxy(data: Uint8Array): Promise<PdfDocument>;
+  extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
+  getResolvedPDFJS(): Promise<{ OPS: { paintImageXObject: number } }>;
 };
 
 /**
- * The text layer of every page. A page without one is read from its largest image by the vision
- * model, so scanned PDFs index too; without the model such pages stay empty.
+ * The largest image a page paints, as pixels, or null. pdf.js hands 1-bit scans (an office
+ * scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey channel.
+ * The page's decoded images are freed before returning: a 300 dpi page is about 26 MB.
+ */
+async function largestPageImage(pdf: PdfDocument, number: number, paintImage: number): Promise<Pixels | null> {
+  const page = await pdf.getPage(number);
+  try {
+    const { fnArray, argsArray } = await page.getOperatorList();
+    let best: Pixels | null = null;
+    for (let index = 0; index < fnArray.length; index += 1) {
+      if (fnArray[index] !== paintImage) {
+        continue;
+      }
+      const key = String(argsArray[index]![0]);
+      const image = await new Promise<PdfImage | null>((resolve) =>
+        (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve),
+      );
+      const { data, width = 0, height = 0 } = image ?? {};
+      if (!data || width * height < MIN_SCAN_PIXELS || (best && best.width * best.height >= width * height)) {
+        continue;
+      }
+      const channels = data.length / (width * height);
+      if ([1, 3, 4].includes(channels)) {
+        best = { data, width, height, channels };
+      } else if (data.length === Math.ceil(width / 8) * height) {
+        best = { data: unpackBits(data, width, height), width, height, channels: 1 };
+      }
+    }
+    return best;
+  } finally {
+    page.cleanup();
+  }
+}
+
+function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
+  const rowBytes = Math.ceil(width / 8);
+  const grey = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      grey[y * width + x] = packed[y * rowBytes + (x >> 3)]! & (0x80 >> (x & 7)) ? 255 : 0;
+    }
+  }
+  return grey;
+}
+
+/**
+ * The text layer of every page. Pages without one (under 20 visible characters) are read from
+ * their largest image by the vision model and the transcription is added to whatever text the
+ * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
+ * text layer alone; one with no text layer at all is refused before any model call. Without the
+ * model nothing is read from images.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
-  if (typeof mod.getDocumentProxy !== "function" || typeof mod.extractText !== "function" || typeof mod.extractImages !== "function") {
+  if (
+    typeof mod.getDocumentProxy !== "function" ||
+    typeof mod.extractText !== "function" ||
+    typeof mod.getResolvedPDFJS !== "function"
+  ) {
     throw new UploadFailure("INTERNAL");
   }
-  const { getDocumentProxy, extractText, extractImages } = mod as Unpdf;
-  let pdf: unknown;
+  const { getDocumentProxy, extractText, getResolvedPDFJS } = mod as Unpdf;
+  let pdf: PdfDocument;
   let pages: string[];
   try {
     pdf = await getDocumentProxy(new Uint8Array(bytes));
@@ -38,31 +101,29 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   } catch {
     throw new UploadFailure("CORRUPT_FILE");
   }
-  if (!ai) {
+  const visible = (text: string) => text.replace(/\s/g, "").length;
+  const blank = pages.flatMap((text, index) => (visible(text) < MIN_PAGE_CHARS ? [index] : []));
+  if (!ai || blank.length === 0) {
     return pages.join("\n\n");
   }
-  let scanned = 0;
-  for (let index = 0; index < pages.length; index += 1) {
-    if (pages[index]!.replace(/\s/g, "").length >= MIN_PAGE_CHARS) {
-      continue;
+  if (blank.length > MAX_SCANNED_PAGES) {
+    if (pages.some((text) => visible(text) >= MIN_PAGE_CHARS)) {
+      return pages.join("\n\n");
     }
-    let images: Pixels[];
+    throw new UploadFailure("TOO_MANY_PAGES");
+  }
+  const { OPS } = await getResolvedPDFJS();
+  for (const index of blank) {
+    let image: Pixels | null;
     try {
-      images = await extractImages(pdf, index + 1);
+      image = await largestPageImage(pdf, index + 1, OPS.paintImageXObject);
     } catch {
       throw new UploadFailure("CORRUPT_FILE");
     }
-    const page = images
-      .filter((image) => image.width * image.height >= MIN_SCAN_PIXELS)
-      .sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    if (!page) {
-      continue;
+    if (image) {
+      const read = await readImageText(ai, "image/png", await encodePng(image));
+      pages[index] = [pages[index]!.trim(), read].filter(Boolean).join("\n\n");
     }
-    scanned += 1;
-    if (scanned > MAX_SCANNED_PAGES) {
-      throw new UploadFailure("TOO_MANY_PAGES");
-    }
-    pages[index] = await readImageText(ai, "image/png", await encodePng(page));
   }
   return pages.join("\n\n");
 }
@@ -72,6 +133,24 @@ function decodeUtf8(bytes: Uint8Array): string {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
   } catch {
     throw new UploadFailure("CORRUPT_FILE");
+  }
+}
+
+/**
+ * CSV text as spreadsheet apps write it: UTF-8 (with or without a BOM), UTF-16 with a BOM, or
+ * Windows-1252, the default "CSV" export of Excel on Windows.
+ */
+function decodeSpreadsheetText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes);
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
   }
 }
 
@@ -89,6 +168,10 @@ async function extractImageText(bytes: Uint8Array, ai: WorkersAiRunner | null): 
   const mime = sniffImage(bytes);
   if (!mime) {
     throw new UploadFailure("CORRUPT_FILE");
+  }
+  // The request carries the image as base64 text, several copies deep; past this a Worker's memory is at risk.
+  if (bytes.byteLength > MAX_IMAGE_BYTES) {
+    throw new UploadFailure("IMAGE_TOO_LARGE");
   }
   if (!ai) {
     throw new UploadFailure("INTERNAL");
@@ -123,9 +206,13 @@ export async function extractUploadText(
   } else if (extension === "docx") {
     raw = await extractDocxText(bytes);
   } else if (extension === "xlsx") {
-    raw = await extractXlsxText(bytes);
+    raw = await extractXlsxText(bytes, MAX_EXTRACTED_TEXT_BYTES);
   } else if (extension === "csv") {
-    raw = recordsText(parseCsv(decodeUtf8(bytes).replace(/^\uFEFF/, "")));
+    // Records repeat each header, so a CSV over twice the text limit can't fit; refuse it before parsing.
+    if (bytes.byteLength > 2 * MAX_EXTRACTED_TEXT_BYTES) {
+      throw new UploadFailure("TEXT_TOO_LARGE");
+    }
+    raw = csvRecords(decodeSpreadsheetText(bytes), MAX_EXTRACTED_TEXT_BYTES);
   } else if (extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp") {
     raw = await extractImageText(bytes, ai);
   } else {

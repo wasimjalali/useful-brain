@@ -1,45 +1,58 @@
 import { UploadFailure } from "./error-codes";
 import { decodeEntities, readZipEntries, readZipEntryText, ZIP_TIME_BUDGET_MS, type ZipEntry } from "./zip";
 
-/** Largest sheet or shared-strings XML read as one string; past it the text could not fit a document anyway. */
-const MAX_XML_CHARS = 32 * 1024 * 1024;
+/**
+ * Largest sheet or shared-strings XML read as one string. Cell markup runs about twice the text it
+ * yields, so this is several times what can fit the 1,000,000-byte document limit.
+ */
+const MAX_XML_CHARS = 8 * 1024 * 1024;
+/** Excel's own grid: column XFD, row 1,048,576. A reference past it is a damaged or hostile file. */
+const MAX_COLUMNS = 16_384;
+const MAX_ROWS = 1_048_576;
 
-type Cell = string;
-type Row = Cell[];
+/** A row's filled cells as [column index, text], in column order. Empty cells are left out. */
+export type Row = Array<[number, string]>;
 
 function corrupt(): never {
   throw new UploadFailure("CORRUPT_FILE");
 }
 
+const utf8 = new TextEncoder();
+
+/** UTF-8 bytes of text written so far, across every sheet; past the limit the file fails at once. */
+export class TextBudget {
+  private used = 0;
+  constructor(private readonly limit: number) {}
+  add(text: string): string {
+    this.used += utf8.encode(text).byteLength + 1;
+    if (this.used > this.limit) {
+      throw new UploadFailure("TEXT_TOO_LARGE");
+    }
+    return text;
+  }
+}
+
 /**
  * Rows as self-describing records, one per line: "Header: value; Header: value". A chunk cut
  * anywhere in a long table still says what each number means. Rows before the first row with two
- * or more filled cells (a title) stay plain lines; a blank header becomes "Column C".
+ * or more filled cells (a title) stay plain lines, and so does a header with no rows under it; a
+ * blank header becomes "Column C".
  */
-export function recordsText(rows: Row[]): string {
-  const filled = (row: Row) => row.filter((cell) => cell.trim() !== "").length;
-  const headerAt = rows.findIndex((row) => filled(row) >= 2);
+export function recordsText(rows: Row[], budget: TextBudget): string {
+  const firstWide = rows.findIndex((row) => row.length >= 2);
+  const headerAt = rows.slice(firstWide + 1).some((row) => row.length > 0) ? firstWide : -1;
   const lines: string[] = [];
   for (const row of headerAt < 0 ? rows : rows.slice(0, headerAt)) {
-    const text = row.map((cell) => cell.trim()).filter(Boolean).join("; ");
-    if (text) {
-      lines.push(text);
+    if (row.length > 0) {
+      lines.push(budget.add(row.map(([, text]) => text).join("; ")));
     }
   }
-  if (headerAt < 0) {
-    return lines.join("\n");
-  }
-  const header = rows[headerAt]!.map((cell, index) => cell.trim() || `Column ${columnName(index)}`);
-  for (const row of rows.slice(headerAt + 1)) {
-    const fields: string[] = [];
-    row.forEach((cell, index) => {
-      const value = cell.trim();
-      if (value) {
-        fields.push(`${header[index] ?? `Column ${columnName(index)}`}: ${value}`);
+  if (headerAt >= 0) {
+    const header = new Map(rows[headerAt]!);
+    for (const row of rows.slice(headerAt + 1)) {
+      if (row.length > 0) {
+        lines.push(budget.add(row.map(([column, text]) => `${header.get(column) ?? `Column ${columnName(column)}`}: ${text}`).join("; ")));
       }
-    });
-    if (fields.length > 0) {
-      lines.push(fields.join("; "));
     }
   }
   return lines.join("\n");
@@ -53,13 +66,21 @@ function columnName(index: number): string {
   return name;
 }
 
-/** RFC 4180 CSV: quoted fields, doubled quotes, line breaks inside quotes. Comma, semicolon or tab, picked from the first line. */
-export function parseCsv(text: string): Row[] {
-  const firstLine = text.slice(0, text.search(/\r?\n|$/));
+/** Trimmed filled cells, in column order. */
+function filled(cells: Array<[number, string]>): Row {
+  return cells.map(([column, text]): [number, string] => [column, text.trim()]).filter(([, text]) => text !== "");
+}
+
+/**
+ * RFC 4180 CSV: quoted fields, doubled quotes, line breaks inside quotes. The delimiter is a comma,
+ * semicolon or tab, whichever the first line uses most outside quotes.
+ */
+export function parseCsv(text: string): string[][] {
+  const firstLine = text.replace(/"[^"]*"/g, "").split(/\r?\n/, 1)[0] ?? "";
   const counts = [",", ";", "\t"].map((candidate) => [candidate, firstLine.split(candidate).length] as const);
   const delimiter = counts.reduce((best, next) => (next[1] > best[1] ? next : best))[0];
-  const rows: Row[] = [];
-  let row: Row = [];
+  const rows: string[][] = [];
+  let row: string[] = [];
   let field = "";
   let quoted = false;
   // A field that was quoted counts even when empty: a last line of "" is a row.
@@ -104,15 +125,43 @@ export function parseCsv(text: string): Row[] {
   return rows;
 }
 
+/** CSV rows as records, within the text budget. */
+export function csvRecords(text: string, limit: number): string {
+  return recordsText(
+    parseCsv(text).map((cells) => filled(cells.map((cell, column): [number, string] => [column, cell]))),
+    new TextBudget(limit),
+  );
+}
+
+// Writers differ in namespace prefixes (Excel none, the OpenXML SDK "x:", ElementTree "ns0:"), so every
+// tag matches with any prefix.
+const P = "(?:[\\w.-]+:)?";
+const tags = (name: string) => new RegExp(`<${P}${name}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${P}${name}>)`, "g");
+const ROW = tags("row");
+const CELL = tags("c");
+const SHARED_ITEM = tags("si");
+const SHEET = new RegExp(`<${P}sheet\\b[^>]*>`, "g");
+const RELATIONSHIP = new RegExp(`<${P}Relationship\\b[^>]*>`, "g");
+const NUM_FMT = new RegExp(`<${P}numFmt\\b[^>]*>`, "g");
+const XF = new RegExp(`<${P}xf\\b[^>]*>`, "g");
+const CELL_XFS = new RegExp(`<${P}cellXfs\\b[^>]*>([\\s\\S]*?)<\\/${P}cellXfs>`);
+const TEXT_RUN = new RegExp(`<${P}t(?:\\s[^>]*)?>([^<]*)<\\/${P}t>`, "g");
+const PHONETIC = new RegExp(`<${P}rPh\\b[\\s\\S]*?<\\/${P}rPh>`, "g");
+const VALUE = new RegExp(`<${P}v>([^<]*)<\\/${P}v>`);
+const INLINE = new RegExp(`<${P}is>([\\s\\S]*?)<\\/${P}is>`);
+const DATE_1904 = new RegExp(`<${P}workbookPr\\b[^>]*\\sdate1904="(1|true)"`);
+
+/** An attribute's value; `name` may carry any namespace prefix when written as `*:id`. */
 function attribute(tag: string, name: string): string | undefined {
-  const match = tag.match(new RegExp(`\\s${name}="([^"]*)"`));
-  return match ? decodeEntities(match[1]!) : undefined;
+  const pattern = name.startsWith("*:") ? `[\\w.-]+:${name.slice(2)}` : name;
+  const match = tag.match(new RegExp(`\\s${pattern}=(?:"([^"]*)"|'([^']*)')`));
+  return match ? decodeEntities(match[1] ?? match[2]!) : undefined;
 }
 
 /** Text of every <t> run, leaving out phonetic guides (<rPh>). */
 function runText(xml: string): string {
   let text = "";
-  for (const match of xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)) {
+  for (const match of xml.replace(PHONETIC, "").matchAll(TEXT_RUN)) {
     text += decodeEntities(match[1]!);
   }
   return text;
@@ -129,12 +178,11 @@ function numberKinds(stylesXml: string | null): NumberKind[] {
     return [];
   }
   const custom = new Map<number, string>();
-  for (const match of stylesXml.matchAll(/<numFmt\b[^>]*\/?>/g)) {
-    const id = Number(attribute(match[0], "numFmtId"));
-    custom.set(id, attribute(match[0], "formatCode") ?? "");
+  for (const match of stylesXml.matchAll(NUM_FMT)) {
+    custom.set(Number(attribute(match[0], "numFmtId")), attribute(match[0], "formatCode") ?? "");
   }
-  const cellXfs = stylesXml.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/)?.[1] ?? "";
-  return [...cellXfs.matchAll(/<xf\b[^>]*\/?>/g)].map((match): NumberKind => {
+  const cellXfs = stylesXml.match(CELL_XFS)?.[1] ?? "";
+  return [...cellXfs.matchAll(XF)].map((match): NumberKind => {
     const id = Number(attribute(match[0], "numFmtId") ?? "0");
     if (BUILT_IN_DATE_FORMATS.has(id)) {
       return "date";
@@ -157,6 +205,9 @@ function plainNumber(value: number): string {
 
 /** Excel serial day to ISO text: a date, a time, or both. */
 function serialDate(serial: number, date1904: boolean): string {
+  if (serial < 0 || serial > 2_958_465) {
+    return plainNumber(serial);
+  }
   const days = Math.floor(serial);
   const seconds = Math.round((serial - days) * 86_400);
   // 1900 system: day 1 is 1900-01-01 and Excel counts a 29 Feb 1900 that never was, so day 61 onward is off by one.
@@ -169,23 +220,33 @@ function serialDate(serial: number, date1904: boolean): string {
   return time ? `${iso.slice(0, 10)} ${time}` : iso.slice(0, 10);
 }
 
+function columnIndex(reference: string | undefined, next: number): number {
+  const letters = reference?.match(/^([A-Z]{1,3})\d*$/)?.[1];
+  if (reference !== undefined && !letters) {
+    return corrupt();
+  }
+  const column = letters ? [...letters].reduce((sum, char) => sum * 26 + char.charCodeAt(0) - 64, 0) - 1 : next;
+  return column < MAX_COLUMNS ? column : corrupt();
+}
+
 function sheetRows(xml: string, shared: string[], kinds: NumberKind[], date1904: boolean): Row[] {
   const rows: Row[] = [];
-  for (const rowMatch of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
-    const at = Number(attribute(rowMatch[0], "r") ?? rows.length + 1) - 1;
-    const row: Row = [];
+  for (const rowMatch of xml.matchAll(ROW)) {
+    if (rows.length >= MAX_ROWS) {
+      return corrupt();
+    }
+    const cells: Array<[number, string]> = [];
     let next = 0;
-    for (const cellMatch of (rowMatch[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const cellMatch of (rowMatch[2] ?? "").matchAll(CELL)) {
       const tag = `<c${cellMatch[1]}>`;
-      const ref = attribute(tag, "r")?.match(/^([A-Z]+)/)?.[1];
-      const column = ref ? [...ref].reduce((sum, char) => sum * 26 + char.charCodeAt(0) - 64, 0) - 1 : next;
+      const column = columnIndex(attribute(tag, "r"), next);
       next = column + 1;
       const body = cellMatch[2] ?? "";
-      const raw = body.match(/<v>([^<]*)<\/v>/)?.[1];
+      const raw = body.match(VALUE)?.[1];
       const type = attribute(tag, "t") ?? "n";
       let value = "";
       if (type === "inlineStr") {
-        value = runText(body.match(/<is>([\s\S]*?)<\/is>/)?.[1] ?? "");
+        value = runText(body.match(INLINE)?.[1] ?? "");
       } else if (raw === undefined) {
         value = "";
       } else if (type === "s") {
@@ -194,7 +255,7 @@ function sheetRows(xml: string, shared: string[], kinds: NumberKind[], date1904:
         value = raw === "1" ? "TRUE" : "FALSE";
       } else if (type === "n") {
         const number = Number(raw);
-        if (!Number.isFinite(number)) {
+        if (raw.trim() === "" || !Number.isFinite(number)) {
           return corrupt();
         }
         const kind = kinds[Number(attribute(tag, "s") ?? "0")] ?? "number";
@@ -204,26 +265,34 @@ function sheetRows(xml: string, shared: string[], kinds: NumberKind[], date1904:
         // str (formula text), e (error) and d (ISO date) are already text.
         value = decodeEntities(raw);
       }
-      row[column] = value;
+      cells.push([column, value]);
     }
-    rows[at] = Array.from(row, (cell) => cell ?? "");
+    rows.push(filled(cells.sort(([a], [b]) => a - b)));
   }
-  return Array.from(rows, (row) => row ?? []);
+  return rows;
 }
 
 function zipPath(target: string): string {
-  return target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+  const parts: string[] = [];
+  for (const part of (target.startsWith("/") ? target.slice(1) : `xl/${target}`).split("/")) {
+    if (part === "..") {
+      parts.pop();
+    } else if (part !== "." && part !== "") {
+      parts.push(part);
+    }
+  }
+  return parts.join("/");
 }
 
-/** Every visible sheet as a "## Sheet name" section of row records. */
-export async function extractXlsxText(bytes: Uint8Array): Promise<string> {
+/** Every visible sheet as a "## Sheet name" section of row records, within `limit` bytes. */
+export async function extractXlsxText(bytes: Uint8Array, limit: number): Promise<string> {
   const deadline = Date.now() + ZIP_TIME_BUDGET_MS;
   const entries: ZipEntry[] = readZipEntries(bytes);
   const read = (name: string) => readZipEntryText(bytes, entries, name, deadline, MAX_XML_CHARS);
   const workbook = (await read("xl/workbook.xml")) ?? corrupt();
   const relations = (await read("xl/_rels/workbook.xml.rels")) ?? corrupt();
   const targets = new Map<string, string>();
-  for (const match of relations.matchAll(/<Relationship\b[^>]*\/?>/g)) {
+  for (const match of relations.matchAll(RELATIONSHIP)) {
     const id = attribute(match[0], "Id");
     const target = attribute(match[0], "Target");
     if (id && target) {
@@ -231,23 +300,31 @@ export async function extractXlsxText(bytes: Uint8Array): Promise<string> {
     }
   }
   const sharedXml = await read("xl/sharedStrings.xml");
-  const shared = sharedXml ? [...sharedXml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) => runText(match[1]!)) : [];
+  const shared = sharedXml ? [...sharedXml.matchAll(SHARED_ITEM)].map((match) => runText(match[2] ?? "")) : [];
   const kinds = numberKinds(await read("xl/styles.xml"));
-  const date1904 = /<workbookPr\b[^>]*\sdate1904="(1|true)"/.test(workbook);
+  const date1904 = DATE_1904.test(workbook);
+  const budget = new TextBudget(limit);
   const sections: string[] = [];
-  for (const match of workbook.matchAll(/<sheet\b[^>]*\/?>/g)) {
+  // A workbook may list one sheet part many times; each is read once.
+  const seen = new Set<string>();
+  for (const match of workbook.matchAll(SHEET)) {
     const state = attribute(match[0], "state");
     if (state === "hidden" || state === "veryHidden") {
       continue;
     }
-    const path = targets.get(attribute(match[0], "r:id") ?? "");
+    const path = targets.get(attribute(match[0], "*:id") ?? "");
+    if (path && seen.has(path)) {
+      continue;
+    }
     const xml = path ? await read(path) : null;
-    if (xml === null) {
+    if (path === undefined || xml === null) {
       return corrupt();
     }
-    const body = recordsText(sheetRows(xml, shared, kinds, date1904));
+    seen.add(path);
+    const name = budget.add(`## ${attribute(match[0], "name") ?? "Sheet"}`);
+    const body = recordsText(sheetRows(xml, shared, kinds, date1904), budget);
     if (body) {
-      sections.push(`## ${attribute(match[0], "name") ?? "Sheet"}\n\n${body}`);
+      sections.push(`${name}\n\n${body}`);
     }
   }
   return sections.join("\n\n");

@@ -33,12 +33,13 @@ export function sniffImage(bytes: Uint8Array): ImageMime | null {
   return null;
 }
 
+/** Base64 in slices of whole 3-byte groups, so no binary string of the full image is ever built. */
 function base64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  const parts: string[] = [];
+  for (let index = 0; index < bytes.length; index += 0x6000) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(index, index + 0x6000))));
   }
-  return btoa(binary);
+  return parts.join("");
 }
 
 /** The model's transcription of one image. A malformed reply throws so the step retries. */
