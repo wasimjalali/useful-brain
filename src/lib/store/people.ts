@@ -1,6 +1,7 @@
 import { countReadableDocuments } from "../acl/access";
 import {
   NORTHWIND_DEPARTMENTS,
+  isReadRole,
   NORTHWIND_ROLES,
   PEOPLE_LIST_CAP,
   type GroupView,
@@ -72,7 +73,7 @@ export async function listPeople(
       name: row.name,
       email: row.email,
       role: roles.includes(ADMIN_ROLE) ? "admin" : "member",
-      roles: roles.filter((role) => role !== ADMIN_ROLE).sort(),
+      roles: roles.filter(isReadRole).sort(),
       departments,
       readableDocuments: readable,
       lastActive: row.last_active && row.last_active > 0 ? row.last_active : null,
@@ -214,16 +215,20 @@ function holdsAdmin(id: string): SqlCondition {
   return condition(`EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}')`, id);
 }
 
-/** Admins who can still act: not removed, not demo visitors. A principal with no account row (loopback, Access) counts. */
+/** Admins who can still act: user principals, not removed, not demo visitors. A user with no account row (loopback, Access) counts; a service token doesn't. */
+/** The read roles an access edit replaces; other roles (admin, operator) are never touched. Static list, not user input. */
+const READ_ROLE_SQL = `role IN (${NORTHWIND_ROLES.map((role) => `'${role}'`).join(", ")})`;
+
 const ENABLED_ADMINS = `(SELECT COUNT(*) FROM roles r LEFT JOIN auth_users u ON u.id = r.principal_id
-  WHERE r.role = '${ADMIN_ROLE}' AND u.disabled_at IS NULL AND ${notDemoVisitor("r.principal_id")})`;
+  WHERE r.role = '${ADMIN_ROLE}' AND u.disabled_at IS NULL AND ${notDemoVisitor("r.principal_id")}
+  AND r.principal_id IN (SELECT id FROM principals WHERE kind = 'user'))`;
 
 const anotherAdminStays = condition(`${ENABLED_ADMINS} > 1`);
 
 function accessJson(id: string): AuditSql {
   return new AuditSql(
     `json_object(
-       'roles', (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND role != '${ADMIN_ROLE}'),
+       'roles', (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL}),
        'departments', (SELECT json_group_array(department) FROM departments WHERE principal_id = ?)
      )`,
     [id, id],
@@ -341,7 +346,7 @@ export async function setPersonAccess(
   const current = await db
     .prepare(
       `SELECT
-         (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND role != '${ADMIN_ROLE}') AS roles,
+         (SELECT json_group_array(role) FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL}) AS roles,
          (SELECT json_group_array(department) FROM departments WHERE principal_id = ?) AS departments`,
     )
     .bind(personId, personId)
@@ -369,7 +374,7 @@ export async function setPersonAccess(
     const results = await db.batch([
       audit.statement,
       db
-        .prepare(`DELETE FROM roles WHERE principal_id = ? AND role != '${ADMIN_ROLE}' AND ${ok.sql}`)
+        .prepare(`DELETE FROM roles WHERE principal_id = ? AND ${READ_ROLE_SQL} AND ${ok.sql}`)
         .bind(personId, ...ok.params),
       ...roles.map((role) =>
         db.prepare(`INSERT INTO roles (principal_id, role) SELECT ?, ? WHERE ${ok.sql}`).bind(personId, role, ...ok.params),

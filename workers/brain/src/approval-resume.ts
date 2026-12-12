@@ -100,11 +100,17 @@ export async function resumeApprovedAgentRun(
   ) {
     throw new Error("pending tool call does not match its approval");
   }
-  if (now > run.approval.expiresAt) {
+  // Expired, or its requester was removed since approving: the action never runs.
+  const requesterRemoved = await db
+    .prepare(`SELECT 1 AS removed FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL`)
+    .bind(run.principalId)
+    .first<{ removed: number }>();
+  if (now > run.approval.expiresAt || requesterRemoved) {
     await expireApproval(db, {
       runId,
       storedBinding: run.approval,
-      now,
+      // A removed requester's approval ends as if its window had passed.
+      now: requesterRemoved ? Math.max(now, run.approval.expiresAt + 1) : now,
     });
     return { resumed: false, expired: true };
   }
