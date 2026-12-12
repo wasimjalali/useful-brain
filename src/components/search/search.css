@@ -15,9 +15,9 @@
   padding: 8px 12px 4px;
   line-height: 16px;
 }
-/* Matched words in titles and snippets, on the same highlight as evidence. */
+/* Matched words in titles and snippets, in ink on the same highlight as evidence (muted text on it fails 4.5:1). */
 .app-search mark {
   background: var(--app-highlight);
-  color: inherit;
+  color: var(--foreground);
   border-radius: 2px;
 }
