@@ -27,7 +27,7 @@ export const EVAL_OUTPUT_DIR = path.join(process.cwd(), "eval-output");
 const LOCKED_QUESTIONS_FILE = path.join(process.cwd(), "content/northwind/questions.json");
 
 /** Canonical, case-folded path, so a symlink, `..` or case variant compares equal. */
-function canonicalPath(file: string): string {
+export function canonicalPath(file: string): string {
   let resolved = path.resolve(file);
   try {
     resolved = realpathSync.native(resolved);
@@ -93,7 +93,7 @@ type LiveCheckpoint = {
   latenciesMs?: Record<string, number>;
 };
 
-function questionSetDigest(questions: EvalQuestion[]): string {
+export function questionSetDigest(questions: EvalQuestion[]): string {
   const canonical = questions.map((question) => ({
     id: question.questionId,
     category: question.category,

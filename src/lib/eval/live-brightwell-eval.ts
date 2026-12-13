@@ -10,7 +10,11 @@
  *
  * `--expect-model` sends no override: it names the model the Brain's own backend runs (Gemini when that wrangler dev
  * has CHAT_BACKEND=vertex-gateway and the gateway settings) and fails closed on any other.
+ *
+ * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
+ * document. Every other category passes on citing gold documents; `citedOther` counts answers that also cite another.
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -22,10 +26,14 @@ import {
   type BrightwellCategory,
   type BrightwellQuestion,
 } from "./brightwell-questions";
+import { brightwellSeedDocuments } from "./brightwell-seed";
 import {
   EVAL_OUTPUT_DIR,
+  brainJson,
+  canonicalPath,
   harnessProvenance,
   latencySummary,
+  questionSetDigest,
   runLiveLayer,
   unavailableNotice,
 } from "./live-northwind-eval";
@@ -78,13 +86,40 @@ export function scoreBrightwellAnswer(question: EvalQuestion, answer: NorthwindA
   return scoreNorthwindAnswer(question, answer);
 }
 
+/**
+ * Checks the Brain holds this checkout's Brightwell seed: the same document count, and every document the loopback
+ * principal can list is a seed document (the executive-only ones stay hidden from it). Run before the first question
+ * when a generation is already active, and again after the last one.
+ */
+export async function assertBrightwellCorpus(brainUrl: string, seedIds: string[]): Promise<void> {
+  const inventory = await brainJson<{
+    documents: Array<{ id: string }>;
+    embeddingStorageStatus?: { storedDocuments?: number; activeVersionId?: string | null };
+  }>(brainUrl, "/knowledge");
+  if (!inventory.embeddingStorageStatus?.activeVersionId) return;
+  const seed = new Set(seedIds);
+  const foreign = inventory.documents.map((document) => document.id).filter((id) => !seed.has(id));
+  const stored = inventory.embeddingStorageStatus.storedDocuments;
+  if (foreign.length > 0 || stored !== seedIds.length) {
+    throw new Error(
+      `the Brain holds another corpus (${stored} documents, seed has ${seedIds.length}${
+        foreign.length > 0 ? `; not in the seed: ${foreign.slice(0, 3).join(", ")}` : ""
+      }); run it on a fresh --persist-to`,
+    );
+  }
+}
+
 export function brightwellOutputPaths(model: string, questionsFile?: string) {
   const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}`;
-  const dir = path.join(
-    EVAL_OUTPUT_DIR,
-    "brightwell",
-    questionsFile ? path.basename(questionsFile).replace(/\.json$/i, "").replace(/[^a-zA-Z0-9.-]+/g, "-") : "locked",
-  );
+  // Tuning sets sit one folder down, so no file name can land on the locked run's outputs.
+  const dir = questionsFile
+    ? path.join(
+        EVAL_OUTPUT_DIR,
+        "brightwell",
+        "tuning",
+        path.basename(questionsFile).replace(/\.json$/i, "").replace(/[^a-zA-Z0-9.-]+/g, "-"),
+      )
+    : path.join(EVAL_OUTPUT_DIR, "brightwell", "locked");
   return {
     checkpoint: path.join(dir, `live-checkpoint${suffix}.json`),
     summary: path.join(dir, `live-summary${suffix}.json`),
@@ -108,7 +143,7 @@ export function parseBrightwellArgs(argv: string[]) {
   if (model && expectModel) throw new Error("--model sends an override and --expect-model sends none: pick one");
   const questions = value("--questions");
   const questionsFile = questions ? path.resolve(questions) : undefined;
-  if (questionsFile && questionsFile === path.resolve(BRIGHTWELL_LOCKED_FILE)) {
+  if (questionsFile && canonicalPath(questionsFile) === canonicalPath(BRIGHTWELL_LOCKED_FILE)) {
     throw new Error("--questions is for tuning sets; run the locked set without it");
   }
   return {
@@ -121,18 +156,30 @@ export function parseBrightwellArgs(argv: string[]) {
   };
 }
 
-type Tally = { scored: number; passed: number };
+/** `citedOther`: answers that also cite a document outside the gold set (on a trap, often the distractor). */
+type Tally = { scored: number; passed: number; citedOther: number };
 
-export function summarizeBrightwell(results: BrightwellAnswerScore[]) {
+const ABSTAINS = new Set<BrightwellCategory>(["permission", "unanswerable"]);
+
+export function summarizeBrightwell(results: BrightwellAnswerScore[], questions: BrightwellQuestion[]) {
+  const expected = new Map(questions.map((question) => [question.questionId, question.expectedDocumentIds]));
   const counted = results.filter((result) => result.status !== "skipped");
   const passed = counted.filter((result) => result.status === "pass").length;
-  const byCategory = Object.fromEntries(BRIGHTWELL_CATEGORIES.map((category) => [category, { scored: 0, passed: 0 }])) as Record<
-    BrightwellCategory,
-    Tally
-  >;
+  const byCategory = Object.fromEntries(
+    BRIGHTWELL_CATEGORIES.map((category) => [category, { scored: 0, passed: 0, citedOther: 0 }]),
+  ) as Record<BrightwellCategory, Tally>;
+  const citesOther = (result: BrightwellAnswerScore) =>
+    !ABSTAINS.has(result.category) && result.citedDocumentIds.some((id) => !(expected.get(result.questionId) ?? []).includes(id));
   for (const result of counted) {
     byCategory[result.category].scored += 1;
     if (result.status === "pass") byCategory[result.category].passed += 1;
+    if (citesOther(result)) byCategory[result.category].citedOther += 1;
+  }
+  const vectorDegradedTurns = counted.filter((result) => result.vectorDegradedCount > 0).length;
+  if (vectorDegradedTurns > 0) {
+    process.stderr.write(
+      `warning: ${vectorDegradedTurns} live turns ran keyword-only after vector-channel errors; this run is not comparable to a hybrid one\n`,
+    );
   }
   const recallRows = counted.filter((result) => result.liveRecall !== null && result.answerType !== "unavailable");
   return {
@@ -146,7 +193,11 @@ export function summarizeBrightwell(results: BrightwellAnswerScore[]) {
       recallRows.length === 0 ? null : recallRows.reduce((sum, result) => sum + (result.liveRecall ?? 0), 0) / recallRows.length,
     unavailable: counted.filter((result) => result.answerType === "unavailable").length,
     refusedWithEvidence: counted.filter((result) => result.refusalReason === "model_abstained_with_evidence").length,
-    vectorDegradedTurns: counted.filter((result) => result.vectorDegradedCount > 0).length,
+    goldRetrievedUncitedCount: counted.filter((result) => result.goldRetrievedUncited.length > 0).length,
+    citedOtherCount: counted.filter(citesOther).length,
+    vectorDegradedTurns,
+    // Only a fully hybrid run may be compared with another hybrid run.
+    hybridComparable: vectorDegradedTurns === 0,
     failures: counted
       .filter((result) => result.status === "fail")
       .map((result) => ({ questionId: result.questionId, category: result.category, detail: result.detail })),
@@ -164,20 +215,25 @@ async function main() {
   if (questions.length === 0) throw new Error("the question file has no questions");
   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
   const paths = brightwellOutputPaths(model, args.questionsFile);
+  const seed = brightwellSeedDocuments();
+  const seedIds = seed.map((document) => document.documentId);
+  const evalQuestions = questions.map(toEvalQuestion);
+  await assertBrightwellCorpus(args.brainUrl, seedIds);
   const live = await runLiveLayer(
-    questions.map(toEvalQuestion),
+    evalQuestions,
     args.brainUrl,
     args.resume,
     args.model,
     args.questionsFile,
     args.scoreUnavailable,
     {
-      seedDocuments: async () => (await import("./brightwell-seed")).brightwellSeedDocuments(),
+      seedDocuments: async () => seed,
       score: scoreBrightwellAnswer,
       paths,
       expectedModel: model,
     },
   );
+  await assertBrightwellCorpus(args.brainUrl, seedIds);
   const categoryById = new Map(questions.map((question) => [question.questionId, question.category]));
   const results: BrightwellAnswerScore[] = live.results.map((result) => ({
     ...result,
@@ -191,13 +247,15 @@ async function main() {
     model,
     ...(args.questionsFile ? { questionsFile: path.relative(process.cwd(), args.questionsFile) } : {}),
     ...harnessProvenance(),
+    seedDigest: createHash("sha256").update(JSON.stringify(seed)).digest("hex"),
+    questionSetDigest: questionSetDigest(evalQuestions),
     scoreUnavailable: args.scoreUnavailable,
     pipelineVersion: live.pipelineVersion ?? null,
     generationId: live.generationId,
     latency: latencySummary(live.latenciesMs, results.length, unavailable),
   };
   writeJson(paths.summary, { ...provenance, results });
-  const findings = { ...provenance, live: summarizeBrightwell(results) };
+  const findings = { ...provenance, live: summarizeBrightwell(results, questions) };
   writeJson(paths.findings, findings);
   process.stdout.write(`${JSON.stringify(findings, null, 2)}\n`);
 }

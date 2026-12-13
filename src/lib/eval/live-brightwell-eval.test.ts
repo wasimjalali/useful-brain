@@ -4,7 +4,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BRIGHTWELL_CATEGORIES, BRIGHTWELL_LOCKED_FILE, BRIGHTWELL_TUNING_FILE, loadBrightwellQuestions } from "./brightwell-questions";
+import { brightwellSeedDocuments } from "./brightwell-seed";
 import {
+  assertBrightwellCorpus,
   brightwellOutputPaths,
   parseBrightwellArgs,
   scoreBrightwellAnswer,
@@ -69,18 +71,19 @@ describe("Brightwell eval arguments and outputs", () => {
     });
   });
 
-  it("refuses the locked file as a tuning set", () => {
-    expect(() =>
-      parseBrightwellArgs(["--live", "http://b", "--questions", path.relative(process.cwd(), BRIGHTWELL_LOCKED_FILE)]),
-    ).toThrow(/tuning sets/);
+  it("refuses the locked file as a tuning set, however it's spelled", () => {
+    for (const spelling of [path.relative(process.cwd(), BRIGHTWELL_LOCKED_FILE), BRIGHTWELL_LOCKED_FILE.toUpperCase()]) {
+      expect(() => parseBrightwellArgs(["--live", "http://b", "--questions", spelling])).toThrow(/tuning sets/);
+    }
   });
 
   it("writes each model and question set apart, and never on Northwind's paths", () => {
     const deepseek = brightwellOutputPaths(CHAT_MODEL_ID);
     const gemini = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID);
     const tuning = brightwellOutputPaths(CHAT_MODEL_ID, BRIGHTWELL_TUNING_FILE);
+    const namedLocked = brightwellOutputPaths(CHAT_MODEL_ID, "/somewhere/locked.json");
     const northwind = outputPaths(CHAT_MODEL_ID);
-    const files = [deepseek, gemini, tuning, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
+    const files = [deepseek, gemini, tuning, namedLocked, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
     expect(new Set(files).size).toBe(files.length);
     expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-ai-deepseek-v4\.1-flash-1017\.json$/);
     expect(gemini.summary).toMatch(/brightwell\/locked\/live-summary\.google-gemini-3\.8-flash\.json$/);
@@ -88,32 +91,69 @@ describe("Brightwell eval arguments and outputs", () => {
 });
 
 describe("Brightwell summary", () => {
-  it("counts by Brightwell category and leaves skipped rows out", () => {
-    const row = (questionId: string, category: BrightwellAnswerScore["category"], status: BrightwellAnswerScore["status"]) =>
+  it("counts by Brightwell category, with answers that also cite a non-gold document", () => {
+    const row = (
+      questionId: string,
+      category: BrightwellAnswerScore["category"],
+      status: BrightwellAnswerScore["status"],
+      cited: string[] = [],
+    ) =>
       ({
         questionId,
         category,
         status,
         detail: status,
         answerType: "grounded",
-        citedDocumentIds: [],
+        citedDocumentIds: cited,
         retrievedDocumentIds: [],
         sectionHit: null,
         liveRecall: 1,
         goldRetrievedUncited: [],
         vectorDegradedCount: 0,
       }) satisfies BrightwellAnswerScore;
-    const summary = summarizeBrightwell([
-      row("a", "table", "pass"),
-      row("b", "table", "fail"),
-      row("c", "scan", "pass"),
-      row("d", "permission", "skipped"),
-    ]);
-    expect(summary).toMatchObject({ total: 4, scored: 3, passed: 2, failed: 1, retrievedRecall: 1 });
-    expect(summary.byCategory.table).toEqual({ scored: 2, passed: 1 });
-    expect(summary.byCategory.scan).toEqual({ scored: 1, passed: 1 });
-    expect(summary.byCategory.permission).toEqual({ scored: 0, passed: 0 });
+    const question = (questionId: string, expectedDocumentIds: string[]) =>
+      ({ ...locked[0], questionId, expectedDocumentIds });
+    const summary = summarizeBrightwell(
+      [
+        row("a", "table", "pass", ["bw_a"]),
+        row("b", "table", "fail"),
+        row("c", "trap", "pass", ["bw_c", "bw_distractor"]),
+        row("d", "permission", "pass"),
+      ],
+      [question("a", ["bw_a"]), question("b", ["bw_b"]), question("c", ["bw_c"]), question("d", [])],
+    );
+    expect(summary).toMatchObject({ total: 4, scored: 4, passed: 3, failed: 1, retrievedRecall: 1, citedOtherCount: 1 });
+    expect(summary.byCategory.table).toEqual({ scored: 2, passed: 1, citedOther: 0 });
+    expect(summary.byCategory.trap).toEqual({ scored: 1, passed: 1, citedOther: 1 });
+    expect(summary.byCategory.permission).toEqual({ scored: 1, passed: 1, citedOther: 0 });
     expect(summary.failures).toEqual([{ questionId: "b", category: "table", detail: "fail" }]);
+  });
+});
+
+describe("the Brain's corpus check", () => {
+  const seedIds = brightwellSeedDocuments().map((document) => document.documentId);
+  const knowledge = (documents: string[], storedDocuments: number, activeVersionId: string | null = "g1") =>
+    vi.fn().mockResolvedValue(
+      Response.json({ documents: documents.map((id) => ({ id })), embeddingStorageStatus: { storedDocuments, activeVersionId } }),
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("passes this checkout's seed, with the documents the loopback principal can't list", async () => {
+    vi.stubGlobal("fetch", knowledge(seedIds.slice(4), seedIds.length));
+    await expect(assertBrightwellCorpus("http://b", seedIds)).resolves.toBeUndefined();
+  });
+
+  it("passes an empty Brain, which the harness then seeds", async () => {
+    vi.stubGlobal("fetch", knowledge([], 0, null));
+    await expect(assertBrightwellCorpus("http://b", seedIds)).resolves.toBeUndefined();
+  });
+
+  it("refuses another corpus, or an older Brightwell seed with another document count", async () => {
+    vi.stubGlobal("fetch", knowledge(["leave-policy"], 40));
+    await expect(assertBrightwellCorpus("http://b", seedIds)).rejects.toThrow(/not in the seed: leave-policy/);
+    vi.stubGlobal("fetch", knowledge(seedIds.slice(0, 80), 80));
+    await expect(assertBrightwellCorpus("http://b", seedIds)).rejects.toThrow(/80 documents, seed has 91/);
   });
 });
 
