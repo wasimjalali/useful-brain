@@ -218,21 +218,111 @@ function paragraphSupportedByCitations(
 }
 
 export function textSupportedByPassages(text: string, passages: string[]): boolean {
-  const supportPassages = passages.map(normalizeSupportText).filter(Boolean);
-  const claims = claimSentences(text);
-  return (
-    claims.length > 0 &&
-    claims.every(
-      (claim) => claim.split(" ").length >= 3 && supportPassages.some((passage) => passage.includes(claim)),
-    )
-  );
+  const claims = paragraphClaims(text);
+  return claims.length > 0 && claims.every((claim) => claimSupported(claim, passages));
 }
 
-function claimSentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?])\s+/u)
-    .map(normalizeSupportText)
-    .filter(Boolean);
+/**
+ * What a paragraph claims: each prose sentence, word-normalized, and each body row of a Markdown table in it, as its
+ * normalized cells. A table's header and delimiter rows claim nothing, unless a header cell holds a number.
+ */
+export type Claim =
+  | { kind: "sentence"; text: string }
+  | { kind: "header"; text: string }
+  | { kind: "row"; cells: string[] };
+
+const MARKERS = /\[\d{1,2}\]|〔\d{1,2}〕/gu;
+const TABLE_LINE = /^\s*\|/u;
+const DELIMITER_LINE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/u;
+
+function tableCells(line: string): string[] {
+  return line
+    .replace(MARKERS, "")
+    .trim()
+    .replace(/^\|/u, "")
+    .replace(/(?<!\\)\|$/u, "")
+    .split(/(?<!\\)\|/u)
+    .map(normalizeSupportText);
+}
+
+/** Line ranges [header, end) of the Markdown tables in a text: a pipe header row, a delimiter row, then pipe rows. */
+function tableRanges(lines: string[]): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let index = 0;
+  while (index < lines.length - 1) {
+    if (TABLE_LINE.test(lines[index]) && DELIMITER_LINE.test(lines[index + 1].replace(MARKERS, ""))) {
+      let end = index + 2;
+      while (end < lines.length && TABLE_LINE.test(lines[end])) end += 1;
+      ranges.push([index, end]);
+      index = end;
+    } else {
+      index += 1;
+    }
+  }
+  return ranges;
+}
+
+/** True when the text holds a Markdown table (header, delimiter, rows), which must keep its line breaks. */
+export function hasMarkdownTable(text: string): boolean {
+  return tableRanges(text.split("\n")).length > 0;
+}
+
+export function paragraphClaims(text: string): Claim[] {
+  const lines = text.split("\n");
+  const claims: Claim[] = [];
+  const prose: string[] = [];
+  let cursor = 0;
+  const flushProse = () => {
+    for (const sentence of prose.join(" ").split(/(?<=[.!?])\s+/u)) {
+      const normalized = normalizeSupportText(sentence);
+      if (normalized) claims.push({ kind: "sentence", text: normalized });
+    }
+    prose.length = 0;
+  };
+  for (const [start, end] of tableRanges(lines)) {
+    prose.push(...lines.slice(cursor, start));
+    flushProse();
+    // A number in a header cell is a claim; a header of plain labels is not.
+    for (const cell of tableCells(lines[start]).filter((cell) => /\p{N}/u.test(cell))) {
+      claims.push({ kind: "header", text: cell });
+    }
+    for (const row of lines.slice(start + 2, end)) {
+      claims.push({ kind: "row", cells: tableCells(row).filter(Boolean) });
+    }
+    cursor = end;
+  }
+  prose.push(...lines.slice(cursor));
+  flushProse();
+  return claims;
+}
+
+/**
+ * A sentence of three or more words is supported when a passage holds it verbatim (word-normalized). A header cell
+ * with a number is supported when a passage holds it as whole words. A table row is supported when one row of a table
+ * in a passage has every one of its cells (two or more, compared whole), so a value can never be paired with another
+ * row's label.
+ */
+export function claimSupported(claim: Claim, passages: string[]): boolean {
+  if (claim.kind === "sentence") {
+    return (
+      claim.text.split(" ").length >= 3 &&
+      passages.some((passage) => normalizeSupportText(passage).includes(claim.text))
+    );
+  }
+  if (claim.kind === "header") {
+    return passages.some((passage) => ` ${normalizeSupportText(passage)} `.includes(` ${claim.text} `));
+  }
+  if (claim.cells.length < 2) return false;
+  return passages.some((passage) =>
+    passage
+      .split("\n")
+      // Any pipe-separated line counts as a source row: OCR'd tables come without the leading pipe or delimiter.
+      .filter((line) => line.includes("|") && !DELIMITER_LINE.test(line))
+      .some((line) => {
+        const source = new Set(tableCells(line).filter(Boolean));
+        return claim.cells.every((cell) => source.has(cell));
+      }),
+  );
 }
 
 /**
@@ -247,9 +337,7 @@ export function addSupportedCitations(
   evidence: CitedRetrievalResult[],
 ): GroundedAnswerParagraph[] {
   return paragraphs.map((paragraph) => {
-    const claims = claimSentences(paragraph.text).filter(
-      (claim) => claim.split(" ").length >= 3,
-    );
+    const claims = paragraphClaims(paragraph.text);
     if (claims.length === 0) {
       return paragraph;
     }
@@ -259,8 +347,7 @@ export function addSupportedCitations(
       if (cited.has(item.citationLabel)) {
         continue;
       }
-      const passages = [item.section, item.text].map(normalizeSupportText).filter(Boolean);
-      if (claims.some((claim) => passages.some((passage) => passage.includes(claim)))) {
+      if (claims.some((claim) => claimSupported(claim, [item.section, item.text]))) {
         cited.add(item.citationLabel);
         citations.push(item.citationLabel);
       }
@@ -279,7 +366,10 @@ export function normalizeSupportText(text: string): string {
 export function structuredAnswerToText(answer: StructuredGroundedAnswer) {
   return answer.paragraphs
     .map((paragraph) =>
-      [paragraph.text, paragraph.citations.join(" ")].filter(Boolean).join(" "),
+      // A label right under a table's last row would read as one more row.
+      [paragraph.text, paragraph.citations.join(" ")]
+        .filter(Boolean)
+        .join(hasMarkdownTable(paragraph.text) ? "\n\n" : " "),
     )
     .join("\n\n");
 }

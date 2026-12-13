@@ -1,6 +1,8 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
+  claimSupported,
   normalizeSupportText,
+  paragraphClaims,
   textSupportedByPassages,
 } from "../answer/contract";
 
@@ -219,21 +221,14 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
         return paragraph;
       }
       const cited = new Set(citedMarkerIndexes(trimmed));
-      const sentences = trimmed
-        .replace(markerMatcher, "")
-        .split(/(?<=[.!?])\s+/u)
-        .map((sentence) => sentence.trim())
-        .filter(Boolean);
+      // Sentences, and a table's rows: a table is one paragraph, cited as a block.
+      const claims = paragraphClaims(trimmed.replace(markerMatcher, ""));
       const additions: number[] = [];
       for (const [label, identity] of [...ledger.byLabel.entries()].sort((a, b) => a[0] - b[0])) {
         if (cited.has(label)) {
           continue;
         }
-        if (
-          sentences.some((sentence) =>
-            textSupportedByPassages(sentence, [identity.section, identity.text]),
-          )
-        ) {
+        if (claims.some((claim) => claimSupported(claim, [identity.section, identity.text]))) {
           cited.add(label);
           additions.push(label);
         }

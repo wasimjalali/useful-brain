@@ -8,6 +8,7 @@ import {
 import {
   addSupportedCitations,
   buildInsufficientEvidenceAnswer,
+  hasMarkdownTable,
   type CitedRetrievalResult,
   type StructuredGroundedAnswer,
 } from "./contract";
@@ -50,7 +51,14 @@ export function structuredAnswerFromGroundedProse(
         const citations = [...new Set(citedMarkerIndexes(paragraph))]
           .map((label) => `[${label}]`)
           .filter((label) => valid.has(label));
-        const cleaned = paragraph.replace(MARKER_RE, "").replace(/\s+/g, " ").trim();
+        // A table keeps its rows on their own lines; any other paragraph is one line.
+        const cleaned = hasMarkdownTable(paragraph)
+          ? paragraph
+              .split("\n")
+              .map((line) => line.replace(MARKER_RE, "").replace(/[ \t]+/g, " ").trim())
+              .filter(Boolean)
+              .join("\n")
+          : paragraph.replace(MARKER_RE, "").replace(/\s+/g, " ").trim();
         return { text: cleaned, citations };
       })
       .filter((paragraph) => paragraph.text.length > 0),
