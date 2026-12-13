@@ -43,7 +43,8 @@ function SpanPiece({
   const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN);
   if (!first) return <Highlight active={strong}>{children}</Highlight>;
   return (
-    <span ref={ref}>
+    // A span that starts inside a link puts its chip there: a click on the chip never follows the link.
+    <span onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()} ref={ref}>
       <CitationChip active={strong} n={mark.display ?? n} onClick={onClick} onHover={onHover} style={{ marginRight: 4 }} />
       <Highlight active={strong}>{children}</Highlight>
     </span>
@@ -59,11 +60,16 @@ function Section({ section, activeN }: { section: ReaderSectionView; activeN: nu
         look="reader"
         marks={section.marks.map((mark, id) => ({ kind: "highlight", start: mark.start, end: mark.end, id }))}
         renderers={{
-          highlight: (id, first, children) => (
-            <SpanPiece activeN={activeN} first={first} mark={section.marks[id]}>
-              {children}
-            </SpanPiece>
-          ),
+          highlight: (id, first, children) => {
+            const mark = section.marks[id];
+            // Only the section's own marks draw; anything else is its words.
+            if (!mark) return children;
+            return (
+              <SpanPiece activeN={activeN} first={first} mark={mark}>
+                {children}
+              </SpanPiece>
+            );
+          },
         }}
         text={section.text}
       />

@@ -36,6 +36,9 @@ function documentFrom(seed: number): string {
       () => `See [${words(2)}](https://brightwell.example/${pick(WORDS)}) now.`,
       () => `Read https://brightwell.example/a.b today.`,
       () => `${words(2)} \\*not bold\\* &amp; ${words(2)}.`,
+      () => `This is _${words(2)}_ and __${words(2)}__ now.`,
+      () => `Logo ![${words(2)}](https://brightwell.example/p.png) here.`,
+      () => `See [${words(1)}][ref] for more.`,
     ])();
   const block = () =>
     pick([
@@ -48,6 +51,9 @@ function documentFrom(seed: number): string {
       () => `> ${inline()}`,
       () => "```\n" + words(4) + "\n```",
       () => "---",
+      () => `## ${words(2)} ##`,
+      () => `${words(3)}\n===`,
+      () => `[ref]: https://brightwell.example/${pick(WORDS)}`,
       () => {
         const rows = Array.from({ length: 1 + int(3) }, () => `| ${words(2)} | ${pick(WORDS)} |`);
         return ["| Plan | Value |", "|---|---:|", ...rows].join("\n");

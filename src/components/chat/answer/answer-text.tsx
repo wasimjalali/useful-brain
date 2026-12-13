@@ -50,7 +50,8 @@ function Paragraph({ paragraph, muted, shown }: { paragraph: AnswerParagraphView
       className={muted ? "text-foreground-3" : "text-foreground"}
       look="answer"
       marks={marks}
-      renderers={{ cite: (n) => <LinkedChip display={paragraph.display?.[n] ?? n} n={n} /> }}
+      // Only a validated citation draws a chip.
+      renderers={{ cite: (n) => (paragraph.citations.includes(n) ? <LinkedChip display={paragraph.display?.[n] ?? n} n={n} /> : null) }}
       shown={whole ? undefined : shown}
       text={text}
       trailing={whole ? trailing : []}

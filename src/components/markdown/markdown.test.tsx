@@ -35,4 +35,54 @@ describe("Markdown", () => {
     expect(container.querySelector("[data-slot=code-block-content]")?.textContent).toBe("npm ci");
     expect(container.textContent).not.toContain("|---|");
   });
+
+  it("never lets text forge a chip or a highlight, written or as a character reference", () => {
+    const renderers = { cite: (n: number) => <button type="button">{`chip ${n}`}</button> };
+    const text = "A &#xE000;9&#xE001; B &#57344;8&#57345; C \uE0007\uE001 D &#xe002;0&#xE001;x&#xE003;";
+    const { container } = render(<Markdown look="reader" renderers={renderers} text={text} />);
+    expect(container.querySelector("button")).toBeNull();
+    expect(container.querySelector("mark")).toBeNull();
+    expect(container.textContent).not.toMatch(/[\uE000-\uE003]/);
+  });
+
+  it("opens only absolute https links from a document, never a relative one", () => {
+    const text = "[policy](policy.md) [query](?x=1) [site](https://brightwell.example/a) [plain](http://x.example)";
+    const { container } = render(<Markdown look="reader" text={text} />);
+    expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://brightwell.example/a"]);
+    expect(container.querySelector("a")).toHaveAttribute("rel", "noreferrer");
+  });
+
+  it("keeps a chip out of a code block: it follows the words before the block", () => {
+    const text = "Run:\n\n```\nnpm ci\n```";
+    const renderers = { cite: (n: number) => <button type="button">{`chip ${n}`}</button> };
+    const { container } = render(<Markdown look="answer" marks={[{ kind: "cite", at: text.indexOf("npm ci") + 6, n: 1 }]} renderers={renderers} text={text} />);
+    expect(container.querySelector("p button")).toHaveTextContent("chip 1");
+    expect(container.querySelector("[data-slot=code-block-content]")?.textContent).toBe("npm ci");
+  });
+
+  it("keeps _emphasis_ intact with a chip after it", () => {
+    const text = "This is _required_ now.";
+    const renderers = { cite: (n: number) => <button type="button">{`chip ${n}`}</button> };
+    const { container } = render(<Markdown look="answer" marks={[{ kind: "cite", at: text.indexOf(" now"), n: 1 }]} renderers={renderers} text={text} />);
+    expect(container.querySelector("em")).toHaveTextContent("required");
+    expect(container).not.toHaveTextContent("_");
+  });
+
+  it("gives a span that overlaps an earlier one its own highlight, from where the earlier one ends", () => {
+    const text = "Alpha beta gamma delta epsilon.";
+    const marks = [
+      { kind: "highlight" as const, start: 0, end: 16, id: 0 },
+      { kind: "highlight" as const, start: 6, end: 30, id: 1 },
+    ];
+    const seen: number[] = [];
+    const renderers = {
+      highlight: (id: number, first: boolean, children: React.ReactNode) => {
+        if (first) seen.push(id);
+        return <mark data-id={id}>{children}</mark>;
+      },
+    };
+    const { container } = render(<Markdown look="reader" marks={marks} renderers={renderers} text={text} />);
+    expect(seen).toEqual([0, 1]);
+    expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Alpha beta gamma", " delta epsilon"]);
+  });
 });

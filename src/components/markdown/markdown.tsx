@@ -32,6 +32,8 @@ export type MarkRenderers = {
 };
 
 const NO_RENDERERS: MarkRenderers = {};
+/** Where `harden` resolves a relative address; never a real host. */
+const ORIGIN = "https://app.invalid";
 const MarkContext = createContext<MarkRenderers>(NO_RENDERERS);
 
 // Streamdown's defaults, filtered rather than rebuilt so a release's change to them shows up here: `raw` (HTML
@@ -85,7 +87,10 @@ function build(look: MarkdownLook): Components {
       return <Tag className="m-0 font-semibold text-foreground">{children}</Tag>;
     };
   function Link({ href, children }: Props<"a">) {
-    if (look === "answer" || typeof href !== "string" || !/^https:\/\//.test(href)) return <>{children}</>;
+    // `harden` resolves a relative address against ORIGIN: that is no place to go either.
+    if (look === "answer" || typeof href !== "string" || !/^https:\/\//.test(href) || new URL(href).origin === ORIGIN) {
+      return <>{children}</>;
+    }
     return (
       <a className="font-medium text-foreground underline underline-offset-2 hover:text-foreground-3" href={href} rel="noreferrer" target="_blank">
         {children}
@@ -170,7 +175,10 @@ function build(look: MarkdownLook): Components {
 
 // One component set per look, built once, so every element keeps its component type for the life of the page.
 const COMPONENTS: Record<MarkdownLook, Components> = { answer: build("answer"), passage: build("passage"), reader: build("reader") };
-const ORIGIN = "https://app.invalid";
+// Props built once, so Streamdown's memo can match: a change it can't see in the text or components (the trailing
+// chips) reaches it through `data-trailing`.
+const LINK_SAFETY = { enabled: false };
+const NO_AUTOLINK = ["mailto"];
 const NO_MARKS: readonly TextMark[] = [];
 const NO_NUMBERS: readonly number[] = [];
 /** One block, so a highlight or a trailing chip sees the whole text. */
@@ -232,10 +240,10 @@ export function Markdown({
         controls={false}
         // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins.
         data-trailing={trailingKey}
-        disableAutolinkProtocols={["mailto"]}
+        disableAutolinkProtocols={NO_AUTOLINK}
         isAnimating={live}
         lineNumbers={false}
-        linkSafety={{ enabled: false }}
+        linkSafety={LINK_SAFETY}
         mode="streaming"
         parseIncompleteMarkdown={live}
         parseMarkdownIntoBlocksFn={single}
