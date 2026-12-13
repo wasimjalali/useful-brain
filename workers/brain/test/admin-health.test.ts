@@ -16,8 +16,8 @@ import { seedCorpus } from "./seed";
 let cookies: Awaited<ReturnType<typeof personaCookies>>;
 let generationId: string;
 
-async function health(): Promise<HealthRow[]> {
-  const response = await call("/admin/health", cookies["member-jordan"]);
+async function health(overrides: Record<string, string> = {}): Promise<HealthRow[]> {
+  const response = await call("/admin/health", cookies["member-jordan"], overrides);
   expect(response.status).toBe(200);
   return ((await response.json()) as HealthResponse).services;
 }
@@ -54,6 +54,26 @@ describe("GET /admin/health", () => {
     const services = (await health()).map((item) => item.service);
     expect(services).not.toContain("brain");
     expect(services).not.toContain("ai_gateway");
+  });
+
+  it("adds an AI Gateway row when the answer model runs through it, fed by its own calls", async () => {
+    const gateway = {
+      CHAT_BACKEND: "vertex-gateway",
+      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+      AI_GATEWAY_ID: "useful-brain",
+      AI_GATEWAY_TOKEN: "gateway-run-token",
+      VERTEX_PROJECT_ID: "brightwell-brain",
+    };
+    await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
+    expect(row(await health(gateway), "ai_gateway")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
+    const db = env.OPERATIONS_DB as never;
+    await expect(
+      recordedAiRun(db, async () => Promise.reject(new Error("HTTP 429 Too Many Requests")), () => 5_000, { service: "ai_gateway" }),
+    ).rejects.toThrow();
+    const rows = await health(gateway);
+    expect(row(rows, "ai_gateway")).toMatchObject({ status: "error", detail: "rate_limited", at: 5_000 });
+    expect(row(rows, "workers_ai")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
+    await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
   });
 
   it("reports when the active generation went live, and no sync row before any connector synced", async () => {

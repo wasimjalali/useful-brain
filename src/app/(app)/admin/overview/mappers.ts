@@ -179,6 +179,7 @@ const SERVICE_NAME: Record<HealthService, string> = {
   index: "Index",
   connector_sync: "Connector sync",
   workers_ai: "Workers AI",
+  ai_gateway: "AI Gateway (Gemini)",
 };
 
 const DETAIL_COPY: Record<HealthDetailCode, string> = {

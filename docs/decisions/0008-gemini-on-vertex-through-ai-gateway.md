@@ -1,6 +1,6 @@
 # 0008: The answer model moves to Gemini 3.8 Flash on Vertex AI, through AI Gateway on Wasim's own Vertex account
 
-Date: 2026-12-12. Status: built and switched off (#157, fleet `fleet/production-polish`). It goes live in a later config PR that flips `CHAT_BACKEND` after the smoke test and eval run below. Lane 4 under Wasim's standing OK of 2026-12-12 (#159).
+Date: 2026-12-12. Status: built (#157, fleet `fleet/production-polish`); on for staging since #184 (2026-12-13), off elsewhere. Wasim waived the eval for the staging flip (2026-12-13): the smoke test below gates it, and the Gemini vs DeepSeek eval moves to a later milestone. Lane 4 under Wasim's standing OK of 2026-12-12 (#159).
 
 ## Context
 

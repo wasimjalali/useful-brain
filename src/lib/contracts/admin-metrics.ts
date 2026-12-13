@@ -76,7 +76,7 @@ export type UnansweredResponse = { range: AdminRange; generatedAt: number; quest
 
 export type HealthStatus = "ok" | "warning" | "error";
 
-export type HealthService = "corpus_db" | "vector_index" | "index" | "connector_sync" | "workers_ai";
+export type HealthService = "corpus_db" | "vector_index" | "index" | "connector_sync" | "workers_ai" | "ai_gateway";
 
 /** The latest reconciliation audit of the active generation is stale past this age. */
 export const STALE_AUDIT_MS = 14 * 24 * 60 * 60 * 1000;
