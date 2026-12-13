@@ -20,22 +20,6 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-vi.mock("@/lib/eval/northwind-seed", () => ({
-  northwindSeedDocuments: () => [
-    {
-      documentId: "nw_test",
-      title: "Test",
-      sourceName: "Test",
-      sourcePath: "northwind/test.md",
-      accessScope: "public",
-      allowedRoles: [],
-      allowedDepartments: [],
-      body: "Test body.",
-      metadata: {},
-    },
-  ],
-}));
-
 describe("extractUploadedText", () => {
   it("reads .md files as plain text and derives a title from the filename", async () => {
     const file = new File(["# Hello\n\nWorld"], "return_policy.md", {
@@ -230,9 +214,9 @@ describe("addSyntheticDocumentAction", () => {
         merge: true,
         documents: [
           expect.objectContaining({
-            documentId: "nw_upload_shipping_returns_policy",
+            documentId: "upload_shipping_returns_policy",
             title: "Shipping & Returns Policy!",
-            sourcePath: "northwind/uploads/shipping_returns_policy.md",
+            sourcePath: "uploads/shipping_returns_policy.md",
             accessScope: "public",
             body: "# Shipping & Returns Policy!\n\nBody text describing the policy.",
           }),
@@ -281,7 +265,7 @@ describe("addSyntheticDocumentAction", () => {
         merge: true,
         documents: [
           expect.objectContaining({
-            documentId: "nw_upload_uploaded_policy",
+            documentId: "upload_uploaded_policy",
             title: "uploaded policy",
             body: "# uploaded policy\n\nUploaded document body.",
           }),

@@ -11,7 +11,7 @@ const SUGGESTIONS = [
   { question: "What is the first-response target for a P1 ticket?", department: "Support" },
 ];
 
-function renderWorkspace(props: { suggestionsAfterAnswers?: boolean; pendingQuestion?: string | null }) {
+function renderWorkspace(props: { pendingQuestion?: string | null }) {
   return render(
     <ChatWorkspace
       hasTurns
@@ -22,7 +22,6 @@ function renderWorkspace(props: { suggestionsAfterAnswers?: boolean; pendingQues
       startedAt={null}
       ready
       suggestions={SUGGESTIONS}
-      suggestionsAfterAnswers={props.suggestionsAfterAnswers}
       title="Chat"
     >
       <p>An answer</p>
@@ -30,18 +29,12 @@ function renderWorkspace(props: { suggestionsAfterAnswers?: boolean; pendingQues
   );
 }
 
-describe("ChatWorkspace suggestions after answers", () => {
-  it("keeps the sample questions under the answers when asked to, and a pick fills the composer", () => {
-    renderWorkspace({ suggestionsAfterAnswers: true });
-    fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept\?/ }));
-    expect(screen.getByDisplayValue("How long are system logs kept?")).toBeInTheDocument();
-  });
-
-  it("shows no sample questions under answers by default or while a question is pending", () => {
+describe("ChatWorkspace starter questions", () => {
+  it("never shows the starter questions under answers, even when they are loaded", () => {
     const { unmount } = renderWorkspace({});
     expect(screen.queryByRole("button", { name: /How long are system logs kept\?/ })).toBeNull();
     unmount();
-    renderWorkspace({ suggestionsAfterAnswers: true, pendingQuestion: "Something" });
+    renderWorkspace({ pendingQuestion: "Something" });
     expect(screen.queryByRole("button", { name: /How long are system logs kept\?/ })).toBeNull();
   });
 });

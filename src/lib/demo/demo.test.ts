@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { normalizeForEvidenceMatch } from "../answer/sentence-match";
-import { northwindSeedDocuments } from "../eval/northwind-seed";
+import { brightwellSeedDocuments } from "../eval/brightwell-seed";
 import { CURATED_SUGGESTIONS } from "../store/suggestions";
 import { assertDemoConfiguration, demoRequestAllowed, isDemoMode } from "./demo-mode";
 import { scriptedAnswer } from "./demo-runtime";
@@ -9,10 +9,10 @@ import { DEMO_QUESTIONS, matchDemoQuestion } from "./demo-script";
 import { demoLandedResponse, demoSignInRedirect } from "./demo-sign-in";
 
 describe("demo script", () => {
-  const documents = new Map(northwindSeedDocuments().map((doc) => [doc.documentId, doc]));
+  const documents = new Map(brightwellSeedDocuments().map((doc) => [doc.documentId, doc]));
 
   it.each(DEMO_QUESTIONS.map((item) => [item.question, item] as const))(
-    "quotes %s verbatim from its own Northwind document",
+    "quotes %s verbatim from its own Brightwell document",
     (_question, item) => {
       const body = documents.get(item.documentId)?.body;
       expect(body).toBeDefined();
@@ -31,9 +31,9 @@ describe("demo script", () => {
   });
 
   it("matches a question regardless of case, spacing and closing punctuation", () => {
-    expect(matchDemoQuestion("  how long are SYSTEM logs   kept ")?.documentId).toBe("nw_engineering_log_retention");
-    expect(matchDemoQuestion("Can I keep my laptop when I leave Northwind!")?.documentId).toBe(
-      "nw_operations_equipment_return",
+    expect(matchDemoQuestion("  how long are SYSTEM logs   kept ")?.documentId).toBe("bw_engineering_log_retention_policy");
+    expect(matchDemoQuestion("Can I keep my laptop when I leave the company!")?.documentId).toBe(
+      "bw_operations_equipment_return_policy",
     );
     expect(matchDemoQuestion("How long are system logs kept for audits?")).toBeNull();
   });

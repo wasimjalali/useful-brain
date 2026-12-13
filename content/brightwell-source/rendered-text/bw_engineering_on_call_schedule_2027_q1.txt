@@ -1,0 +1,27 @@
+week_starting,team,primary,secondary
+2027-01-04,Hub,Jordan Pike,Kofi Mensah
+2027-01-04,Relay,Niamh Doyle,Eoin Walsh
+2027-01-11,Hub,Mei Lin Tan,Rachel Stein
+2027-01-11,Relay,Pavel Novak,Lucia Ferreira
+2027-01-18,Hub,Andre Silva,Tariq Aziz
+2027-01-18,Relay,Clara Byrne,Ronan Healy
+2027-01-25,Hub,Kofi Mensah,Jordan Pike
+2027-01-25,Relay,Eoin Walsh,Niamh Doyle
+2027-02-01,Hub,Rachel Stein,Mei Lin Tan
+2027-02-01,Relay,Lucia Ferreira,Pavel Novak
+2027-02-08,Hub,Tariq Aziz,Andre Silva
+2027-02-08,Relay,Ronan Healy,Clara Byrne
+2027-02-15,Hub,Jordan Pike,Kofi Mensah
+2027-02-15,Relay,Niamh Doyle,Eoin Walsh
+2027-02-22,Hub,Mei Lin Tan,Rachel Stein
+2027-02-22,Relay,Pavel Novak,Lucia Ferreira
+2027-03-01,Hub,Andre Silva,Tariq Aziz
+2027-03-01,Relay,Clara Byrne,Ronan Healy
+2027-03-08,Hub,Kofi Mensah,Jordan Pike
+2027-03-08,Relay,Eoin Walsh,Niamh Doyle
+2027-03-15,Hub,Rachel Stein,Mei Lin Tan
+2027-03-15,Relay,Lucia Ferreira,Pavel Novak
+2027-03-22,Hub,Tariq Aziz,Andre Silva
+2027-03-22,Relay,Ronan Healy,Clara Byrne
+2027-03-29,Hub,Jordan Pike,Kofi Mensah
+2027-03-29,Relay,Niamh Doyle,Eoin Walsh

@@ -1,8 +1,8 @@
 import { countReadableDocuments } from "../acl/access";
 import {
-  NORTHWIND_DEPARTMENTS,
+  ACCESS_DEPARTMENTS,
   isReadRole,
-  NORTHWIND_ROLES,
+  ACCESS_ROLES,
   PEOPLE_LIST_CAP,
   type GroupView,
   type PeopleChangeReason,
@@ -146,7 +146,7 @@ export async function listGroups(
       rule: "all members",
     },
   ];
-  for (const department of NORTHWIND_DEPARTMENTS) {
+  for (const department of ACCESS_DEPARTMENTS) {
     groups.push({
       id: `department:${department}`,
       name: department,
@@ -156,7 +156,7 @@ export async function listGroups(
       rule: `department = ${department}`,
     });
   }
-  for (const role of NORTHWIND_ROLES) {
+  for (const role of ACCESS_ROLES) {
     if (role === "standard") {
       continue;
     }
@@ -223,7 +223,7 @@ function holdsAdmin(id: string): SqlCondition {
 
 /** Admins who can still act: user principals, not removed, not demo visitors. A user with no account row (loopback, Access) counts; a service token doesn't. */
 /** The read roles an access edit replaces; other roles (admin, operator) are never touched. Static list, not user input. */
-const READ_ROLE_SQL = `role IN (${NORTHWIND_ROLES.map((role) => `'${role}'`).join(", ")})`;
+const READ_ROLE_SQL = `role IN (${ACCESS_ROLES.map((role) => `'${role}'`).join(", ")})`;
 
 const ENABLED_ADMINS = `(SELECT COUNT(*) FROM roles r LEFT JOIN auth_users u ON u.id = r.principal_id
   WHERE r.role = '${ADMIN_ROLE}' AND u.disabled_at IS NULL AND ${notDemoVisitor("r.principal_id")}

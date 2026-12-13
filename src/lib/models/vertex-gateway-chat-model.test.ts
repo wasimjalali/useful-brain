@@ -15,14 +15,14 @@ import { createWorkersAiChatStream } from "./workers-ai-chat";
 const CONFIG: VertexGatewayConfig = {
   accountId: "0123456789abcdef0123456789abcdef",
   gatewayId: "useful-brain",
-  projectId: "northwind-brain",
+  projectId: "brightwell-brain",
   location: "global",
   token: "gateway-run-token",
 };
 
 const ENDPOINT =
   "https://gateway.ai.cloudflare.com/v1/0123456789abcdef0123456789abcdef/useful-brain/google-vertex-ai/v1" +
-  "/projects/northwind-brain/locations/global/endpoints/openapi/chat/completions";
+  "/projects/brightwell-brain/locations/global/endpoints/openapi/chat/completions";
 
 // Shaped after Google's Chat Completions examples for Gemini 3 function
 // calling: the signature rides on the first tool call, usage carries the

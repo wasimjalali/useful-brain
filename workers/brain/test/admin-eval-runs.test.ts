@@ -190,7 +190,7 @@ describe("eval run routes", () => {
   it("shows each admin only the cited source names they can read", async () => {
     const engineeringAdmin = await seedSessionUser({
       id: "admin-engineering",
-      email: "lee.park@northwind.example",
+      email: "lee.park@brightwell.example",
       name: "Lee Park",
       roles: ["admin"],
       departments: ["engineering"],
@@ -316,7 +316,7 @@ describe("eval run steps", () => {
   it("stops a run whose starter was removed, without calling the model", async () => {
     const starter = await seedSessionUser({
       id: "admin-removed-starter",
-      email: "sam.ortiz@northwind.example",
+      email: "sam.ortiz@brightwell.example",
       name: "Sam Ortiz",
       roles: ["admin"],
       departments: ["operations"],

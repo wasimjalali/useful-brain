@@ -715,7 +715,7 @@ describe("GET /admin/sources", () => {
 
   it("names the repository of a synced document, active or in the draft, and not an upload's source", async () => {
     await env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-view', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-view', 'github', 'brightwell-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
     ).run();
     const activeSynced = CORPUS_DOCUMENT_IDS.find((id) => id !== "doc-private-maya")!;
     const original = await env.CORPUS_DB.prepare("SELECT source_id FROM documents WHERE id = ?")
@@ -737,8 +737,8 @@ describe("GET /admin/sources", () => {
       ]);
       const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
       const byId = new Map(view.documents.map((document) => [document.id, document]));
-      expect(byId.get("gh-view")).toMatchObject({ fileName: "docs/deploys.md", source: "northwind-synthetic/handbook", status: "draft" });
-      expect(byId.get(activeSynced)).toMatchObject({ source: "northwind-synthetic/handbook", status: "active" });
+      expect(byId.get("gh-view")).toMatchObject({ fileName: "docs/deploys.md", source: "brightwell-synthetic/handbook", status: "draft" });
+      expect(byId.get(activeSynced)).toMatchObject({ source: "brightwell-synthetic/handbook", status: "active" });
       const uploaded = view.documents.find((document) => document.title === "Leave Policy.md");
       expect(uploaded).toBeDefined();
       expect(uploaded).not.toHaveProperty("source");
@@ -1046,19 +1046,19 @@ describe("sources maintenance (scheduled)", () => {
 
   async function connectorSync(status: "queued" | "running", deadlineAt: number, generationId: string | null = null) {
     await env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'brightwell-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
     ).run();
     await env.CORPUS_DB.prepare(
       `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
          token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
-       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
+       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
          'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1) ON CONFLICT(id) DO NOTHING`,
     ).run();
     const id = `cs-${crypto.randomUUID()}`;
     await env.CORPUS_DB.prepare(
       `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
          generation_id, requested_by, deadline_at, created_at, updated_at)
-       VALUES (?, 'conn-gh-maint', ?, ?, 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', ?, 'member-jordan', ?, 1, 1)`,
+       VALUES (?, 'conn-gh-maint', ?, ?, 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', ?, 'member-jordan', ?, 1, 1)`,
     )
       .bind(id, id, status, generationId, deadlineAt)
       .run();
@@ -1184,12 +1184,12 @@ async function count(sql: string, ...values: Array<string | number>): Promise<nu
 async function githubConnector(): Promise<{ connectorId: string; sourceId: string }> {
   await env.CORPUS_DB.batch([
     env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-maint', 'github', 'brightwell-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
     ),
     env.CORPUS_DB.prepare(
       `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
          token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
-       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
+       VALUES ('conn-gh-maint', 'github', 'src-gh-maint', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
          'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1) ON CONFLICT(id) DO NOTHING`,
     ),
   ]);
@@ -1519,7 +1519,7 @@ describe("Sources history", () => {
     await env.CORPUS_DB.prepare(
       `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
          error_code, requested_by, deadline_at, created_at, updated_at, finished_at)
-       VALUES ('cs-history', ?, 'k-history', 'failed', 'northwind', 'handbook', 'main', '', 'public',
+       VALUES ('cs-history', ?, 'k-history', 'failed', 'brightwell', 'handbook', 'main', '', 'public',
          'TOKEN_REJECTED', 'member-jordan', 9, 5, 6, 6)`,
     ).bind(connectorId).run();
     try {
@@ -1532,7 +1532,7 @@ describe("Sources history", () => {
         checksErrorCode: "RECONCILIATION_FAILED",
       });
       expect(view.history.syncs).toContainEqual(
-        expect.objectContaining({ id: "cs-history", repository: "northwind/handbook", status: "failed", errorCode: "TOKEN_REJECTED" }),
+        expect.objectContaining({ id: "cs-history", repository: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED" }),
       );
     } finally {
       await env.CORPUS_DB.prepare("DELETE FROM connector_syncs WHERE id = 'cs-history'").run();

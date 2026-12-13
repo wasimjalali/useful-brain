@@ -183,7 +183,7 @@ describe("progress route payload", () => {
 });
 
 describe("a real turn", () => {
-  const question = "How does leave work at Northwind?";
+  const question = "How does leave work at Brightwell?";
 
   async function run(principal: typeof MAYA, requestId: string, calls: Array<[string, number | undefined]>) {
     return executeTurn({

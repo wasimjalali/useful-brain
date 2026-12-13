@@ -25,7 +25,7 @@ function randomSnapshot(random: SeededRandom): UploadAcl {
 
 function randomPrincipal(random: SeededRandom, id: number): Principal {
   return {
-    userId: `northwind-user-${id}`,
+    userId: `brightwell-user-${id}`,
     roles: [...someOf(random, ROLES, 0), ...(random.chance(0.3) ? ["admin"] : []), "standard"],
     departments: someOf(random, DEPARTMENTS, 0),
   };

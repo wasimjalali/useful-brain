@@ -211,9 +211,9 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
         <Group title="Fields">
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
             <Field label="Default" placeholder="Email" />
-            <Field defaultValue="maya.chen@northwind.example" label="Filled, 44" size={44} />
-            <Field defaultValue="maya.chen@gmail.com" error="Use your Northwind email." label="Error" />
-            <Field defaultValue="jordan.ellis@northwind.example" disabled label="Disabled" />
+            <Field defaultValue="maya.chen@brightwell.example" label="Filled, 44" size={44} />
+            <Field defaultValue="maya.chen@gmail.com" error="Use your Brightwell email." label="Error" />
+            <Field defaultValue="jordan.ellis@brightwell.example" disabled label="Disabled" />
           </div>
           <SearchField label="Search titles and sections" onChange={setQuery} placeholder="Search titles and sections" value={query} width={340} />
         </Group>

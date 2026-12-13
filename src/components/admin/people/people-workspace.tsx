@@ -12,8 +12,8 @@ import type {
   PersonRowView,
 } from "@/lib/contracts/admin-manage-view";
 import {
-  NORTHWIND_DEPARTMENTS,
-  NORTHWIND_ROLES,
+  ACCESS_DEPARTMENTS,
+  ACCESS_ROLES,
   READ_ROLE_NAMES,
   type CreateInviteRequest,
   type CreateInviteResult,
@@ -45,8 +45,8 @@ import {
 import type { PeopleRowActions } from "./people-table";
 import { PeopleView } from "./people-view";
 
-const DEPARTMENT_OPTIONS = NORTHWIND_DEPARTMENTS.map((value) => ({ value, label: departmentLabel(value) }));
-const ROLE_OPTIONS = NORTHWIND_ROLES.map((value) => ({ value, label: READ_ROLE_NAMES[value] }));
+const DEPARTMENT_OPTIONS = ACCESS_DEPARTMENTS.map((value) => ({ value, label: departmentLabel(value) }));
+const ROLE_OPTIONS = ACCESS_ROLES.map((value) => ({ value, label: READ_ROLE_NAMES[value] }));
 
 /** The server actions the People page calls. Each answers with a result, never a throw. */
 export type PeopleActions = {

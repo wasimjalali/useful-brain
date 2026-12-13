@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import type { VectorPort, VectorRecord } from "../../../src/lib/ingest/draft-index";
 import { promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
-import { seedNorthwindCorpus, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 
 export const db = () => env.CORPUS_DB as unknown as SqlExecutor;
 
@@ -190,7 +190,7 @@ export const ACTIVE_DOCUMENTS: SeedDocumentInput[] = [
     documentId: "base-handbook",
     title: "Employee Handbook",
     sourceName: "Employee Handbook",
-    sourcePath: "northwind/hr/base-handbook.md",
+    sourcePath: "brightwell/hr/base-handbook.md",
     accessScope: "public",
     allowedRoles: [],
     allowedDepartments: [],
@@ -201,7 +201,7 @@ export const ACTIVE_DOCUMENTS: SeedDocumentInput[] = [
     documentId: "base-salary",
     title: "Salary Bands",
     sourceName: "Salary Bands",
-    sourcePath: "northwind/hr/base-salary.md",
+    sourcePath: "brightwell/hr/base-salary.md",
     accessScope: "department",
     allowedRoles: [],
     allowedDepartments: ["hr"],
@@ -212,12 +212,12 @@ export const ACTIVE_DOCUMENTS: SeedDocumentInput[] = [
 
 /** Seeds and promotes a small active generation. Keyword-only unless given a port. */
 export async function seedActive(options: { ai?: ReturnType<typeof fakeAi>; vectors?: ReturnType<typeof fakeVectors> } = {}) {
-  const result = await seedNorthwindCorpus({
+  const result = await seedCorpusDocuments({
     db: db(),
     documents: ACTIVE_DOCUMENTS,
     ai: options.ai,
     vectorize: options.vectors
-      ? ({ upsert: options.vectors.port.upsert } as unknown as Parameters<typeof seedNorthwindCorpus>[0]["vectorize"])
+      ? ({ upsert: options.vectors.port.upsert } as unknown as Parameters<typeof seedCorpusDocuments>[0]["vectorize"])
       : undefined,
   });
   await promoteGeneration(db(), result.generationId);

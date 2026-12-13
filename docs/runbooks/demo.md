@@ -1,9 +1,9 @@
 # Public demo runbook (brain.usefulbuild.com)
 
-The public demo is the real Useful Brain app on synthetic Northwind data, with no model.
+The public demo is the real Useful Brain app on synthetic Brightwell data, with no model. Its images, scans and sheets are seeded as the text an upload would index (images and scans from their ground truth, since the demo has no vision model).
 
 - **No AI.** The demo Brain binds no Workers AI and no Vectorize. `DEMO_MODE=true` refuses to start if `AI` is ever bound (`src/lib/demo/demo-mode.ts`), and the config test checks the bindings.
-- **Scripted answers.** Six starter questions (`src/lib/demo/demo-script.ts`) run the real keyword search, then answer with sentences copied verbatim from the right Northwind document, cited with the labels search returned. Any other question gets the app's own not-enough-evidence answer. The scripted runtime is `src/lib/demo/demo-runtime.ts`.
+- **Scripted answers.** Six starter questions (`src/lib/demo/demo-script.ts`) run the real keyword search, then answer with sentences copied verbatim from the right Brightwell document, cited with the labels search returned. Any other question gets the app's own not-enough-evidence answer. The scripted runtime is `src/lib/demo/demo-runtime.ts`.
 - **No sign-in.** A page visit without a session gets a new demo admin (`src/lib/demo/demo-sign-in.ts` in the web proxy, Brain `POST /auth/demo`). Each visitor has their own chats. Visitors are left out of People.
 - **Read-only.** Brain refuses every write except a visitor's own chat writes (`demoRequestAllowed`): uploads, invites, corpus changes, evaluations and approvals return `403` with "Changes are turned off in this demo."
 - **Hourly cleanup.** A cron (`17 * * * *`) removes visitors older than a day with everything they made, in bounded batches (`src/lib/demo/demo-cleanup.ts`).
@@ -28,7 +28,7 @@ CI rebuilds the demo data, never a laptop. From the Actions tab, run **Ops** on 
 2. Seeds the corpus locally with the app's own code and no model (`npm run build:demo-corpus -- <dir> <dir>/demo-corpus.sql --replace`). The SQL deletes every corpus row, children first, then inserts the new rows; the remote's FTS triggers rebuild both search indexes as rows land.
 3. Loads the file into `useful-brain-corpus-demo`. D1 runs it as one transaction, so a failure leaves the old corpus in place.
 4. Fails unless the remote's chunk, FTS, catalog and active-generation numbers equal the local build's (808 chunks today), with the FTS indexes in step.
-5. Seeds the 148 synthetic people with a random password that's masked and thrown away (nobody signs in with it), then checks all 148 are there. The seed upserts, so a rerun is safe.
+5. Seeds the 148 synthetic people with a random password that's masked and thrown away (nobody signs in with it), then checks all 148 are there. The seed upserts, so a rerun is safe, and a rerun on a demo that still holds the Northwind people moves them to their `@brightwell.example` emails.
 
 Chats visitors already have may cite chunks the rebuild replaced; the hourly cleanup removes those visitors within a day.
 

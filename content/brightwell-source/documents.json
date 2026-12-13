@@ -1,0 +1,1358 @@
+{
+  "documents": [
+    {
+      "document_id": "bw_engineering_api_and_integration_standards",
+      "department": "engineering",
+      "slug": "api-and-integration-standards",
+      "title": "API and Integration Standards",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/api-and-integration-standards.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_relay_connector_catalog",
+      "department": "engineering",
+      "slug": "relay-connector-catalog",
+      "title": "Relay Connector Catalog",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/engineering/atlas-connector-catalog.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_change_management_policy",
+      "department": "engineering",
+      "slug": "change-management-policy",
+      "title": "Change Management Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/change-management-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_code_deployment_policy",
+      "department": "engineering",
+      "slug": "code-deployment-policy",
+      "title": "Code Deployment Policy",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/code-deployment-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_incident_severity_and_escalation",
+      "department": "engineering",
+      "slug": "incident-severity-and-escalation",
+      "title": "Incident Severity and Escalation Matrix",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "operations"
+      ],
+      "rewrite_of": "content/northwind/engineering/incident-escalation-matrix.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_hub_error_code_reference",
+      "department": "engineering",
+      "slug": "hub-error-code-reference",
+      "title": "Hub Error Code Reference",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "rewrite_of": "content/northwind/engineering/northwind-core-error-code-reference.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_hub_release_notes_2026",
+      "department": "engineering",
+      "slug": "hub-release-notes-2026",
+      "title": "Brightwell Hub Release Notes 2026",
+      "format": "pdf",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/northwind-core-release-notes-2026.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_on_call_rotation",
+      "department": "engineering",
+      "slug": "on-call-rotation",
+      "title": "On-Call Rotation Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/on-call-rotation.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_security_and_vulnerability_policy",
+      "department": "engineering",
+      "slug": "security-and-vulnerability-policy",
+      "title": "Security and Vulnerability Policy",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "director",
+        "it_admin"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/engineering/security-and-vulnerability-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_software_development_lifecycle",
+      "department": "engineering",
+      "slug": "software-development-lifecycle",
+      "title": "Software Development Lifecycle",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "rewrite_of": "content/northwind/engineering/software-development-lifecycle.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_log_retention_policy",
+      "department": "engineering",
+      "slug": "log-retention-policy",
+      "title": "System Log Retention Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "rewrite_of": "content/northwind/engineering/system-log-retention-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_engineering_postmortem_inc_20931",
+      "department": "engineering",
+      "slug": "postmortem-inc-20931",
+      "title": "Postmortem: INC-20931 Relay Sync Outage",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. The INC-20931 postmortem: timeline, impact, root cause, what went well, action items with owners and due dates. This is the only document with INC-20931's timeline details."
+    },
+    {
+      "document_id": "bw_engineering_platform_architecture_overview",
+      "department": "engineering",
+      "slug": "platform-architecture-overview",
+      "title": "Platform Architecture Overview",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. How Hub, Relay, Lantern and Insight fit together; services; the us-central, us-east and eu-west regions; data residency; how it links to DR and log retention."
+    },
+    {
+      "document_id": "bw_engineering_production_access_requests",
+      "department": "engineering",
+      "slug": "production-access-requests",
+      "title": "Production Access Requests",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. How to request production access, approvals, break-glass access (8 hours), quarterly access reviews."
+    },
+    {
+      "document_id": "bw_executive_board_reporting_calendar",
+      "department": "executive",
+      "slug": "board-reporting-calendar",
+      "title": "Board Reporting Calendar",
+      "format": "pdf",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "rewrite_of": "content/northwind/executive/board-reporting-calendar.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_executive_merger_and_acquisition_approval_policy",
+      "department": "executive",
+      "slug": "merger-and-acquisition-approval-policy",
+      "title": "Merger and Acquisition Approval Policy",
+      "format": "md",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "rewrite_of": "content/northwind/executive/merger-and-acquisition-approval-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_executive_executive_severance_policy",
+      "department": "executive",
+      "slug": "executive-severance-policy",
+      "title": "Executive Severance Policy",
+      "format": "md",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "rewrite_of": "content/northwind/executive/severance-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_executive_company_priorities_2027",
+      "department": "executive",
+      "slug": "company-priorities-2027",
+      "title": "2027 Company Priorities",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. A short memo from CEO Maren Holt to all employees on the three 2027 priorities. No Relay 5 date, no budget figures, no headcount figures."
+    },
+    {
+      "document_id": "bw_executive_board_minutes_2026_q3",
+      "department": "executive",
+      "slug": "board-minutes-2026-q3",
+      "title": "Board Minutes, September 10, 2026",
+      "format": "pdf",
+      "access_scope": "private",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "owner_user_id": "cfo",
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Formal minutes of the September 10, 2026 board meeting: attendance (7 directors), resolutions per the fact sheet, next meeting date (December 10, 2026)."
+    },
+    {
+      "document_id": "bw_finance_budget_planning_and_forecasting",
+      "department": "finance",
+      "slug": "budget-planning-and-forecasting",
+      "title": "Budget Planning and Forecasting",
+      "format": "docx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "executive"
+      ],
+      "rewrite_of": "content/northwind/finance/budget-planning-and-forecasting.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_contractor_expense_policy",
+      "department": "finance",
+      "slug": "contractor-expense-policy",
+      "title": "Contractor Expense Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "rewrite_of": "content/northwind/finance/contractor-expense-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_corporate_card_policy",
+      "department": "finance",
+      "slug": "corporate-card-policy",
+      "title": "Corporate Card Policy",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director",
+        "finance_manager"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/finance/corporate-card-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_employee_expense_policy",
+      "department": "finance",
+      "slug": "employee-expense-policy",
+      "title": "Employee Expense Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/finance/employee-expense-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+      "department": "finance",
+      "slug": "customer-invoicing-and-payment-terms",
+      "title": "Customer Invoicing and Payment Terms",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "sales",
+        "support"
+      ],
+      "rewrite_of": "content/northwind/finance/invoicing-and-payment-terms.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_procurement_forms_guide",
+      "department": "finance",
+      "slug": "procurement-forms-guide",
+      "title": "Procurement Forms and Workflow Guide",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "rewrite_of": "content/northwind/finance/procurement-forms-and-workflow-guide.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_customer_refund_policy",
+      "department": "finance",
+      "slug": "customer-refund-policy",
+      "title": "Customer Refund Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "support",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/finance/refund-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_payroll_and_tax_withholding",
+      "department": "finance",
+      "slug": "payroll-and-tax-withholding",
+      "title": "Payroll and Tax Withholding",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/finance/tax-withholding-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_travel_policy",
+      "department": "finance",
+      "slug": "travel-policy",
+      "title": "Travel Policy",
+      "format": "pdf",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/finance/travel-expense-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_finance_vendor_payment_calendar",
+      "department": "finance",
+      "slug": "vendor-payment-calendar",
+      "title": "Vendor Payment Calendar",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "operations"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Vendor terms, the Thursday payment run, early-payment discounts, cut-off times for invoices, how AP handles disputes and holds."
+    },
+    {
+      "document_id": "bw_hr_anti_harassment_policy",
+      "department": "hr",
+      "slug": "anti-harassment-policy",
+      "title": "Anti-Harassment Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/anti-harassment-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_employee_handbook",
+      "department": "hr",
+      "slug": "employee-handbook",
+      "title": "Employee Handbook",
+      "format": "pdf",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/employee-handbook.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_leave_and_time_off_policy",
+      "department": "hr",
+      "slug": "leave-and-time-off-policy",
+      "title": "Leave and Time Off Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/leave-and-time-off-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_new_hire_onboarding_guide",
+      "department": "hr",
+      "slug": "new-hire-onboarding-guide",
+      "title": "New Hire Onboarding Guide",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/new-hire-onboarding-program-guide.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_parental_leave_policy",
+      "department": "hr",
+      "slug": "parental-leave-policy",
+      "title": "Parental Leave Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/parental-leave-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_performance_review_policy",
+      "department": "hr",
+      "slug": "performance-review-policy",
+      "title": "Performance Review Policy",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "director",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/performance-review-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_recruiting_and_interview_policy",
+      "department": "hr",
+      "slug": "recruiting-and-interview-policy",
+      "title": "Recruiting and Interview Policy",
+      "format": "docx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr",
+        "engineering",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/hr/recruiting-and-interview-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_hybrid_and_remote_work_policy",
+      "department": "hr",
+      "slug": "hybrid-and-remote-work-policy",
+      "title": "Hybrid and Remote Work Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/remote-work-and-flexible-hours.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_salary_bands",
+      "department": "hr",
+      "slug": "salary-bands",
+      "title": "Salary Bands",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr"
+      ],
+      "rewrite_of": "content/northwind/hr/salary-bands.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_termination_and_offboarding_policy",
+      "department": "hr",
+      "slug": "termination-and-offboarding-policy",
+      "title": "Termination and Offboarding Policy",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/hr/termination-and-offboarding-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_learning_and_development_budget",
+      "department": "hr",
+      "slug": "learning-and-development-budget",
+      "title": "Learning and Development Budget",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr"
+      ],
+      "rewrite_of": "content/northwind/hr/training-and-development-budget.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_hr_perks_and_allowances",
+      "department": "hr",
+      "slug": "perks-and-allowances",
+      "title": "Perks and Allowances",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Lunch on anchor days, commuter benefit, home office stipend and internet allowance, volunteer days, training budget pointer. Must not touch any topic in fact-sheet section 8."
+    },
+    {
+      "document_id": "bw_hr_relocation_policy",
+      "department": "hr",
+      "slug": "relocation-policy",
+      "title": "Relocation Between Offices",
+      "format": "docx",
+      "access_scope": "role",
+      "allowed_roles": [
+        "manager",
+        "hr_manager"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Eligibility, the lump sum, repayment rule, the CPO approval, timing with payroll and tax, how leave balances move (annual leave only; say nothing about sick leave)."
+    },
+    {
+      "document_id": "bw_legal_contract_review_and_approval",
+      "department": "legal",
+      "slug": "contract-review-and-approval",
+      "title": "Contract Review and Approval",
+      "format": "docx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/legal/contract-review-and-approval.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_data_processing_addendum_handbook",
+      "department": "legal",
+      "slug": "data-processing-addendum-handbook",
+      "title": "Data Processing Addendum Handbook",
+      "format": "pdf",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/legal/data-processing-addendum-handbook.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_data_retention_policy",
+      "department": "legal",
+      "slug": "data-retention-policy",
+      "title": "Data Retention Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/legal/data-retention-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_dispute_resolution_policy",
+      "department": "legal",
+      "slug": "dispute-resolution-policy",
+      "title": "Dispute Resolution Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/legal/dispute-resolution-and-arbitration.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_ip_and_confidentiality_policy",
+      "department": "legal",
+      "slug": "ip-and-confidentiality-policy",
+      "title": "IP and Confidentiality Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/legal/ip-and-confidentiality-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_nda_policy",
+      "department": "legal",
+      "slug": "nda-policy",
+      "title": "NDA Policy",
+      "format": "docx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "sales",
+        "executive"
+      ],
+      "rewrite_of": "content/northwind/legal/nda-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_privacy_policy",
+      "department": "legal",
+      "slug": "privacy-policy",
+      "title": "Privacy Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/legal/privacy-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_compliance_calendar",
+      "department": "legal",
+      "slug": "compliance-calendar",
+      "title": "Regulatory Compliance Calendar",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "legal",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/legal/regulatory-compliance-calendar.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_legal_ai_tools_acceptable_use",
+      "department": "legal",
+      "slug": "ai-tools-acceptable-use",
+      "title": "AI Tools Acceptable Use Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Approved-tool list rule, data that must never go into unapproved tools, quarterly review by Legal and the CISO, how to request a new tool, reporting misuse."
+    },
+    {
+      "document_id": "bw_legal_trademark_and_brand_usage",
+      "department": "legal",
+      "slug": "trademark-and-brand-usage",
+      "title": "Trademark and Brand Usage",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Correct product names (Brightwell Hub, Relay, Lantern, Insight), first-use rules, partner use of the marks, approval by Legal."
+    },
+    {
+      "document_id": "bw_legal_subprocessor_register",
+      "department": "legal",
+      "slug": "subprocessor-register",
+      "title": "Subprocessor Register",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. What a subprocessor is, the 30-day notice and 15-day objection window, and a register table of about 8 fictional subprocessors (name, purpose, region). Invent fictional vendor names."
+    },
+    {
+      "document_id": "bw_operations_business_continuity_policy",
+      "department": "operations",
+      "slug": "business-continuity-policy",
+      "title": "Business Continuity Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering",
+        "executive"
+      ],
+      "rewrite_of": "content/northwind/operations/business-continuity-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_disaster_recovery_runbook",
+      "department": "operations",
+      "slug": "disaster-recovery-runbook",
+      "title": "Disaster Recovery Runbook",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering",
+        "executive"
+      ],
+      "rewrite_of": "content/northwind/operations/disaster-recovery-runbook.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_equipment_return_policy",
+      "department": "operations",
+      "slug": "equipment-return-policy",
+      "title": "Equipment Return Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/operations/equipment-return-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_office_and_facilities_guide",
+      "department": "operations",
+      "slug": "office-and-facilities-guide",
+      "title": "Office and Facilities Guide",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/operations/office-and-facilities-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_scheduled_maintenance_policy",
+      "department": "operations",
+      "slug": "scheduled-maintenance-policy",
+      "title": "Scheduled Maintenance Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "engineering"
+      ],
+      "rewrite_of": "content/northwind/operations/scheduled-maintenance-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_purchasing_and_vendor_policy",
+      "department": "operations",
+      "slug": "purchasing-and-vendor-policy",
+      "title": "Purchasing and Vendor Policy",
+      "format": "docx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/operations/vendor-and-procurement-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_operations_laptop_and_device_standards",
+      "department": "operations",
+      "slug": "laptop-and-device-standards",
+      "title": "Laptop and Device Standards",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Standard devices by role (no brand claims needed), replacement cycles (3 and 4 years), encryption and MDM, loaners, how to request a replacement."
+    },
+    {
+      "document_id": "bw_operations_fire_and_emergency_procedures",
+      "department": "operations",
+      "slug": "fire-and-emergency-procedures",
+      "title": "Fire and Emergency Procedures",
+      "format": "pdf",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Fire wardens, alarms, evacuation, assembly points per office, drills twice a year, after-hours rules. No first-aid or medical advice."
+    },
+    {
+      "document_id": "bw_sales_commission_plan",
+      "department": "sales",
+      "slug": "commission-plan",
+      "title": "Sales Commission Plan",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "sales_manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/sales/commission-plan.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_discount_approval_policy",
+      "department": "sales",
+      "slug": "discount-approval-policy",
+      "title": "Discount Approval Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/sales/discount-approval-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_deal_desk_playbook",
+      "department": "sales",
+      "slug": "deal-desk-playbook",
+      "title": "Enterprise Deal Desk Playbook",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/sales/enterprise-deal-desk-playbook.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_partner_program_policy",
+      "department": "sales",
+      "slug": "partner-program-policy",
+      "title": "Partner Program Policy",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/sales/partner-program-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_proposal_and_quote_process",
+      "department": "sales",
+      "slug": "proposal-and-quote-process",
+      "title": "Proposal and Quote Process",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance"
+      ],
+      "rewrite_of": "content/northwind/sales/proposal-and-quote-process.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_customer_referral_program",
+      "department": "sales",
+      "slug": "customer-referral-program",
+      "title": "Customer Referral Program",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/sales/referral-program.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_territory_and_account_assignment",
+      "department": "sales",
+      "slug": "territory-and-account-assignment",
+      "title": "Territory and Account Assignment",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/sales/territory-and-account-assignment.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_sales_competitive_battlecard",
+      "department": "sales",
+      "slug": "competitive-battlecard",
+      "title": "Competitive Battlecard",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Positioning against two fictional competitors, Corvane and Opsleaf: strengths, weaknesses, objection handling. No prices."
+    },
+    {
+      "document_id": "bw_sales_sales_kickoff_2027_notes",
+      "department": "sales",
+      "slug": "sales-kickoff-2027-notes",
+      "title": "Sales Kickoff 2027 Notes",
+      "format": "pdf",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Notes from the January 2027 sales kickoff in Denver (January 26-27, 2027): themes, the three company priorities, territory reminders, Deal Desk reminders. No prices, no commission rates, no Relay 5 date."
+    },
+    {
+      "document_id": "bw_support_agent_performance_scorecard",
+      "department": "support",
+      "slug": "agent-performance-scorecard",
+      "title": "Agent Performance Scorecard",
+      "format": "md",
+      "access_scope": "role",
+      "allowed_roles": [
+        "support_manager",
+        "director"
+      ],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/agent-performance-scorecard.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_relay_sync_troubleshooting_runbook",
+      "department": "support",
+      "slug": "relay-sync-troubleshooting-runbook",
+      "title": "Relay Sync Troubleshooting Runbook",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "engineering"
+      ],
+      "rewrite_of": "content/northwind/support/atlas-sync-troubleshooting-runbook.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_support_channels_and_hours",
+      "department": "support",
+      "slug": "support-channels-and-hours",
+      "title": "Support Channels and Hours",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/channel-and-hours.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_complaint_escalation_path",
+      "department": "support",
+      "slug": "complaint-escalation-path",
+      "title": "Customer Complaint Escalation Path",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/support/customer-complaint-escalation-path.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_data_subject_request_process",
+      "department": "support",
+      "slug": "data-subject-request-process",
+      "title": "Data Subject Request Process",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "legal"
+      ],
+      "rewrite_of": "content/northwind/support/customer-data-access-requests.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_customer_onboarding_checklist",
+      "department": "support",
+      "slug": "customer-onboarding-checklist",
+      "title": "Customer Onboarding Checklist",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "sales"
+      ],
+      "rewrite_of": "content/northwind/support/customer-onboarding-checklist.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_knowledge_base_guidelines",
+      "department": "support",
+      "slug": "knowledge-base-guidelines",
+      "title": "Knowledge Base Article Guidelines",
+      "format": "docx",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/knowledge-base-article-guidelines.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_lantern_portal_admin_guide",
+      "department": "support",
+      "slug": "lantern-portal-admin-guide",
+      "title": "Lantern Portal Administration Guide",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/meridian-portal-administration-guide.md",
+      "length_words": "3500-5000",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_support_sla_policy",
+      "department": "support",
+      "slug": "support-sla-policy",
+      "title": "Support SLA Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/support-sla-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_ticket_priority_policy",
+      "department": "support",
+      "slug": "ticket-priority-policy",
+      "title": "Ticket Handling and Priority Policy",
+      "format": "md",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": "content/northwind/support/ticket-handling-and-priority-policy.md",
+      "length_words": "700-1100",
+      "brief": ""
+    },
+    {
+      "document_id": "bw_support_status_page_guidelines",
+      "department": "support",
+      "slug": "status-page-guidelines",
+      "title": "Status Page Guidelines",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support",
+        "engineering"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. Who posts, when (SEV-1 every 30 minutes, SEV-2 hourly), templates, maintenance notices (7 days ahead), closing an incident."
+    },
+    {
+      "document_id": "bw_support_support_macros_library",
+      "department": "support",
+      "slug": "support-macros-library",
+      "title": "Support Macros Library",
+      "format": "md",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "support"
+      ],
+      "rewrite_of": null,
+      "length_words": "700-1100",
+      "brief": "New. About 12 canned replies with ids (MAC-01...), each with when to use it. Numbers in macros must match the fact sheet."
+    },
+    {
+      "document_id": "bw_hr_org_chart",
+      "department": "hr",
+      "slug": "org-chart",
+      "title": "Brightwell Organization Chart",
+      "format": "png",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Org chart image."
+    },
+    {
+      "document_id": "bw_hr_office_closure_calendar_2027",
+      "department": "hr",
+      "slug": "office-closure-calendar-2027",
+      "title": "2027 Office Closure Calendar",
+      "format": "png",
+      "access_scope": "public",
+      "allowed_roles": [],
+      "allowed_departments": [],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Table screenshot."
+    },
+    {
+      "document_id": "bw_hr_headcount_2026_11",
+      "department": "hr",
+      "slug": "headcount-2026-11",
+      "title": "Headcount by Department and Office (Nov 2026)",
+      "format": "csv",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "hr",
+        "finance",
+        "executive"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Headcount table."
+    },
+    {
+      "document_id": "bw_finance_fy2027_budget",
+      "department": "finance",
+      "slug": "fy2027-budget",
+      "title": "FY2027 Department Budgets",
+      "format": "xlsx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "executive"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Budget workbook."
+    },
+    {
+      "document_id": "bw_sales_price_list_2027",
+      "department": "sales",
+      "slug": "price-list-2027",
+      "title": "2027 Price List (BW-PL-2027)",
+      "format": "xlsx",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "sales",
+        "finance",
+        "support"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Price list workbook."
+    },
+    {
+      "document_id": "bw_engineering_on_call_schedule_2027_q1",
+      "department": "engineering",
+      "slug": "on-call-schedule-2027-q1",
+      "title": "Q1 2027 On-Call Schedule",
+      "format": "csv",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "On-call schedule."
+    },
+    {
+      "document_id": "bw_engineering_relay_5_launch_whiteboard",
+      "department": "engineering",
+      "slug": "relay-5-launch-whiteboard",
+      "title": "Relay 5 Launch Whiteboard",
+      "format": "jpg",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "engineering",
+        "support",
+        "sales"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Whiteboard photo."
+    },
+    {
+      "document_id": "bw_finance_vendor_exception_ex_2026_0147",
+      "department": "finance",
+      "slug": "vendor-exception-ex-2026-0147",
+      "title": "Vendor Exception Approval EX-2026-0147",
+      "format": "pdf-scan",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "finance",
+        "legal",
+        "operations"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Scanned signed F-150."
+    },
+    {
+      "document_id": "bw_operations_toronto_lease_summary",
+      "department": "operations",
+      "slug": "toronto-lease-summary",
+      "title": "Toronto Office Lease Summary",
+      "format": "pdf-scan",
+      "access_scope": "department",
+      "allowed_roles": [],
+      "allowed_departments": [
+        "operations",
+        "finance",
+        "executive"
+      ],
+      "rewrite_of": null,
+      "rendered": true,
+      "brief": "Scanned lease summary."
+    }
+  ]
+}

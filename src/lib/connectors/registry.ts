@@ -118,7 +118,7 @@ export function seedSyntheticConnectors(): ConnectorRegistry {
     originAllowlist: ["https://docs.example.com"],
   });
   registry.register({
-    id: "mcp-northwind",
+    id: "mcp-tickets",
     kind: "mcp",
     capability: "read",
     auth: "none",

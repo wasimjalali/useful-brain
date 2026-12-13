@@ -7,7 +7,7 @@ import { executeTurn, type ExecuteTurnInput } from "../../../src/lib/brain/execu
 import { ACTION_NOTE_TEXT } from "../../../src/lib/answer/contract";
 import { TICKET_DESK } from "../../../src/lib/contracts/approvals";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { loadTicketByKey } from "../../../src/lib/store/tickets";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
 import { call, MAYA } from "./chat-helpers";
@@ -22,14 +22,14 @@ const SLA_SENTENCE = "P1 tickets get a 1-hour first response, around the clock."
 beforeAll(async () => {
   await seedPrincipals();
   cookies = await seedPersonas();
-  const seeded = await seedNorthwindCorpus({
+  const seeded = await seedCorpusDocuments({
     db: env.CORPUS_DB,
     documents: [
       {
-        documentId: "nw_support_sla_policy",
+        documentId: "bw_support_support_sla_policy",
         title: "Support SLA Policy",
         sourceName: "Support SLA Policy",
-        sourcePath: "northwind/support/nw_support_sla_policy.md",
+        sourcePath: "brightwell/support/bw_support_support_sla_policy.md",
         accessScope: "public",
         allowedRoles: [],
         allowedDepartments: [],

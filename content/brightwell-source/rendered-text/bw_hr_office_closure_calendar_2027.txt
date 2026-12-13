@@ -1,0 +1,28 @@
+2027 Office Closure Calendar
+Date | Day | Occasion | Denver | Dublin | Toronto
+2027-01-01 | Fri | New Year's Day | Closed | Closed | Closed
+2027-01-18 | Mon | Martin Luther King Jr. Day | Closed | Open | Open
+2027-02-15 | Mon | Presidents' Day / Family Day | Closed | Open | Closed
+2027-03-17 | Wed | St. Patrick's Day | Open | Closed | Open
+2027-03-26 | Fri | Good Friday | Open | Open | Closed
+2027-03-29 | Mon | Easter Monday | Open | Closed | Open
+2027-05-03 | Mon | May Bank Holiday | Open | Closed | Open
+2027-05-24 | Mon | Victoria Day | Open | Open | Closed
+2027-05-31 | Mon | Memorial Day | Closed | Open | Open
+2027-06-07 | Mon | June Bank Holiday | Open | Closed | Open
+2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed
+2027-07-01 | Thu | Canada Day | Open | Open | Closed
+2027-07-05 | Mon | Independence Day (observed) | Closed | Open | Open
+2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed
+2027-09-06 | Mon | Labor Day / Labour Day | Closed | Open | Closed
+2027-10-11 | Mon | Thanksgiving (Canada) | Open | Open | Closed
+2027-10-25 | Mon | October Bank Holiday | Open | Closed | Open
+2027-11-25 | Thu | Thanksgiving (US) | Closed | Open | Open
+2027-11-26 | Fri | Day after Thanksgiving | Closed | Open | Open
+2027-12-24 | Fri | Year-end shutdown begins | Closed | Closed | Closed
+2027-12-27 | Mon | Year-end shutdown (Christmas observed) | Closed | Closed | Closed
+2027-12-28 | Tue | Year-end shutdown (St. Stephen's / Boxing Day observed) | Closed | Closed | Closed
+2027-12-29 | Wed | Year-end shutdown | Closed | Closed | Closed
+2027-12-30 | Thu | Year-end shutdown | Closed | Closed | Closed
+2027-12-31 | Fri | Year-end shutdown | Closed | Closed | Closed
+Closed days are paid company holidays. Support coverage on closed days follows the Support Channels and Hours policy.

@@ -1,5 +1,5 @@
 /**
- * Seeds synthetic Northwind people into the LOCAL dev operations database.
+ * Seeds synthetic Brightwell people into the LOCAL dev operations database.
  *   npm run seed:demo -- --dry-run     print counts only
  *   DEMO_PASSWORD=... npm run seed:demo
  *   DEMO_PASSWORD=... npm run seed:demo -- --remote --env staging
@@ -64,9 +64,9 @@ type Person = {
 };
 
 const PERSONAS: Person[] = [
-  { id: "demo-maya-chen", name: "Maya Chen", email: "maya.chen@northwind.example", roles: ["standard"], department: "engineering", signIn: true },
-  { id: "demo-priya-shah", name: "Priya Shah", email: "priya.shah@northwind.example", roles: ["standard"], department: "support", signIn: true },
-  { id: "demo-jordan-ellis", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", roles: ["admin", "standard"], department: "operations", signIn: true },
+  { id: "demo-maya-chen", name: "Maya Chen", email: "maya.chen@brightwell.example", roles: ["standard"], department: "engineering", signIn: true },
+  { id: "demo-priya-shah", name: "Priya Shah", email: "priya.shah@brightwell.example", roles: ["standard"], department: "support", signIn: true },
+  { id: "demo-jordan-ellis", name: "Jordan Ellis", email: "jordan.ellis@brightwell.example", roles: ["admin", "standard"], department: "operations", signIn: true },
 ];
 
 function buildPeople(): Person[] {
@@ -81,9 +81,9 @@ function buildPeople(): Person[] {
     for (let n = 0; n < count; n += 1) {
       const first = FIRST[index % FIRST.length];
       const last = LAST[(index * 7 + Math.floor(index / FIRST.length)) % LAST.length];
-      let email = `${first}.${last}@northwind.example`.toLowerCase();
+      let email = `${first}.${last}@brightwell.example`.toLowerCase();
       for (let suffix = 2; taken.has(email); suffix += 1) {
-        email = `${first}.${last}${suffix}@northwind.example`.toLowerCase();
+        email = `${first}.${last}${suffix}@brightwell.example`.toLowerCase();
       }
       taken.add(email);
       const manager = n % 6 === 0;
@@ -119,8 +119,9 @@ async function buildSql(people: Person[], password: string): Promise<string> {
       ? "password_hash = excluded.password_hash"
       : "password_hash = auth_users.password_hash";
     lines.push(
-      `INSERT OR IGNORE INTO principals (id, kind, subject, created_at) VALUES (${quote(person.id)}, 'user', ${quote(person.email)}, ${now});`,
-      `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at) VALUES (${quote(person.id)}, ${quote(person.email)}, ${quote(person.name)}, ${quote(hash)}, ${now}, ${now}) ON CONFLICT(id) DO UPDATE SET name = excluded.name, ${rotate}, updated_at = excluded.updated_at;`,
+      // A rerun moves a person seeded under an older email (the Northwind people) to this one.
+      `INSERT INTO principals (id, kind, subject, created_at) VALUES (${quote(person.id)}, 'user', ${quote(person.email)}, ${now}) ON CONFLICT(id) DO UPDATE SET subject = excluded.subject;`,
+      `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at) VALUES (${quote(person.id)}, ${quote(person.email)}, ${quote(person.name)}, ${quote(hash)}, ${now}, ${now}) ON CONFLICT(id) DO UPDATE SET email = excluded.email, name = excluded.name, ${rotate}, updated_at = excluded.updated_at;`,
       `INSERT OR IGNORE INTO departments (principal_id, department) VALUES (${quote(person.id)}, ${quote(person.department)});`,
       ...person.roles.map(
         (role) => `INSERT OR IGNORE INTO roles (principal_id, role) VALUES (${quote(person.id)}, ${quote(role)});`,

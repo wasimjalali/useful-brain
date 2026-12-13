@@ -42,10 +42,11 @@ export const loadIdentity = cache(async (): Promise<WorkspaceIdentity | null> =>
   }
 });
 
-/** The company and product name. Brain serves them before sign-in, so the sign-in and invite pages can show them. */
-export function loadWorkspaceBranding(): Promise<WorkspaceBranding> {
-  return brainJson<WorkspaceBranding>("/workspace");
-}
+/**
+ * The company and product name. Brain serves them before sign-in, so the sign-in and invite pages can show them.
+ * Cached per request: the page and its tab title share one call.
+ */
+export const loadWorkspaceBranding = cache((): Promise<WorkspaceBranding> => brainJson<WorkspaceBranding>("/workspace"));
 
 /** Where `/` sends a signed-in person. */
 export function homeDestination(input: {
@@ -87,8 +88,8 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
   }
 }
 
-/** Everything the shell layout needs, loaded once per full page load. */
-export async function loadShellData(): Promise<ShellData> {
+/** Everything the shell layout needs, loaded once per full page load (the layout and its tab title share it). */
+export const loadShellData = cache(async (): Promise<ShellData> => {
   try {
     const [identity, conversations, workspace] = await Promise.all([
       brainJson<WorkspaceIdentity>("/whoami"),
@@ -121,4 +122,4 @@ export async function loadShellData(): Promise<ShellData> {
       error: "Useful Brain could not load the workspace.",
     };
   }
-}
+});

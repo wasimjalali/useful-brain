@@ -64,7 +64,7 @@ function answerFor(
       embeddingModel: "embed",
       embeddingDimensions: 1024,
       results: [
-        result(1, "[1]", "Parental Leave Policy", "Paid Leave Duration", "Eligible employees receive sixteen weeks of fully paid leave.", "nw_hr_parental_leave"),
+        result(1, "[1]", "Parental Leave Policy", "Paid Leave Duration", "Eligible employees receive sixteen weeks of fully paid leave.", "bw_hr_parental_leave_policy"),
         result(2, "[2]", "Employee Handbook", "Eligibility", "Eligibility starts after six months of service.", "nw_hr_handbook"),
         result(3, "[3]", "Travel Policy", "Booking", "Book flights through the portal.", "nw_travel"),
       ],
@@ -110,7 +110,7 @@ function stored(
 }
 
 const document: DocumentResponse = {
-  id: "nw_hr_parental_leave",
+  id: "bw_hr_parental_leave_policy",
   title: "Parental Leave Policy",
   version: "2.0",
   effectiveDate: "2026-02-01",
@@ -212,7 +212,7 @@ describe("empty chat", () => {
         { question: "What is the first-response target for a P1 ticket?", department: "Support" },
       ],
     });
-    expect(screen.getByRole("heading", { name: "Ask about Northwind" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
     expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Ask a question")).toBeInTheDocument();
     expect(screen.getByText("Engineering")).toBeInTheDocument();
@@ -232,12 +232,12 @@ describe("empty chat", () => {
 
   it("sends the Library scope on the first turn only", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
-    renderChat({ askAction, scopeDocumentId: "nw_hr_parental_leave" });
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     askQuestion("two");
     await screen.findAllByText(/You get sixteen weeks/);
-    expect(askAction.mock.calls[0][0].scopeDocumentId).toBe("nw_hr_parental_leave");
+    expect(askAction.mock.calls[0][0].scopeDocumentId).toBe("bw_hr_parental_leave_policy");
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
   });
 });
@@ -307,7 +307,7 @@ describe("answer", () => {
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     fireEvent.click(screen.getAllByRole("link", { name: /New chat/ })[0]);
-    expect(screen.getByRole("heading", { name: "Ask about Northwind" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
     expect(screen.queryByText(/You get sixteen weeks/)).toBeNull();
   });
 
@@ -548,12 +548,12 @@ describe("evidence panel", () => {
     fireEvent.click(within(panel()).getAllByRole("button", { name: /Open document/ })[0]);
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(actions.loadDocument).toHaveBeenCalledWith({
-      documentId: "nw_hr_parental_leave",
+      documentId: "bw_hr_parental_leave_policy",
       messageId: "msg-1",
       citation: "[1]",
     });
     expect(panel()).toHaveTextContent("1 Feb 2026");
-    expect(window.location.search).toContain("doc=nw_hr_parental_leave");
+    expect(window.location.search).toContain("doc=bw_hr_parental_leave_policy");
     expect(window.location.search).toContain("c=1");
 
     fireEvent.click(within(panel()).getByRole("button", { name: "Back to evidence" }));
@@ -573,21 +573,21 @@ describe("evidence panel", () => {
   });
 
   it("opens the reader from a deep link", async () => {
-    nav.search = "evidence=cited&doc=nw_hr_parental_leave&c=1";
-    window.history.replaceState(null, "", "/chat?evidence=cited&doc=nw_hr_parental_leave&c=1");
+    nav.search = "evidence=cited&doc=bw_hr_parental_leave_policy&c=1";
+    window.history.replaceState(null, "", "/chat?evidence=cited&doc=bw_hr_parental_leave_policy&c=1");
     const actions = makeActions();
     renderChat({ actions, initialTurns: [turn()] });
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(actions.loadDocument).toHaveBeenCalledWith({
-      documentId: "nw_hr_parental_leave",
+      documentId: "bw_hr_parental_leave_policy",
       messageId: "msg-1",
       citation: "[1]",
     });
   });
 
   it("closes the evidence panel and reader when New chat starts, even with the old query string", async () => {
-    nav.search = "evidence=cited&doc=nw_hr_parental_leave";
-    window.history.replaceState(null, "", "/chat?evidence=cited&doc=nw_hr_parental_leave");
+    nav.search = "evidence=cited&doc=bw_hr_parental_leave_policy";
+    window.history.replaceState(null, "", "/chat?evidence=cited&doc=bw_hr_parental_leave_policy");
     renderChat();
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("link", { name: /New chat/ })[0]);
@@ -596,12 +596,12 @@ describe("evidence panel", () => {
   });
 
   it("opens a document from search without spans and without a Back button", async () => {
-    nav.search = "doc=nw_hr_parental_leave";
-    window.history.replaceState(null, "", "/chat?doc=nw_hr_parental_leave");
+    nav.search = "doc=bw_hr_parental_leave_policy";
+    window.history.replaceState(null, "", "/chat?doc=bw_hr_parental_leave_policy");
     const actions = makeActions();
     renderChat({ actions });
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
-    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "nw_hr_parental_leave" });
+    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy" });
     expect(within(panel()).queryByRole("button", { name: "Back to evidence" })).toBeNull();
   });
 
@@ -893,16 +893,16 @@ describe("review fixes", () => {
     const actions = makeActions();
     const { rerenderChat } = renderChat({ actions });
     expect(panel()).toBeNull();
-    nav.search = "doc=nw_hr_parental_leave";
+    nav.search = "doc=bw_hr_parental_leave_policy";
     rerenderChat();
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
-    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "nw_hr_parental_leave" });
+    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy" });
   });
 
   it("does not reopen a reader the person closed", async () => {
     const actions = makeActions();
     const { rerenderChat } = renderChat({ actions });
-    nav.search = "doc=nw_hr_parental_leave";
+    nav.search = "doc=bw_hr_parental_leave_policy";
     rerenderChat();
     await within(panel()).findByRole("heading", { name: "Parental Leave Policy" });
     fireEvent.click(within(panel()).getByRole("button", { name: /Close/ }));
@@ -949,8 +949,8 @@ describe("review fixes", () => {
   });
 
   it("keeps a reader opened from search when another turn is clicked", async () => {
-    nav.search = "doc=nw_hr_parental_leave";
-    window.history.replaceState(null, "", "/chat?doc=nw_hr_parental_leave");
+    nav.search = "doc=bw_hr_parental_leave_policy";
+    window.history.replaceState(null, "", "/chat?doc=bw_hr_parental_leave_policy");
     renderChat({ initialTurns: [turnOf("msg-1", "one"), turnOf("msg-2", "two")] });
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Good" })[0]);

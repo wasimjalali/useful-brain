@@ -73,7 +73,7 @@ function turn(requestId: string, extra: Partial<Parameters<typeof executeTurn>[0
     corpus: env.CORPUS_DB,
     lockFor: recordingLock([]),
     principal: MAYA,
-    question: "How does leave work at Northwind?",
+    question: "How does leave work at Brightwell?",
     requestId,
     ...extra,
   });
@@ -149,7 +149,7 @@ describe("token usage per answer", () => {
         gateway: {
           accountId: "0123456789abcdef0123456789abcdef",
           gatewayId: "useful-brain",
-          projectId: "northwind-brain",
+          projectId: "brightwell-brain",
           location: "global",
           token: "gateway-run-token",
         },
@@ -159,7 +159,7 @@ describe("token usage per answer", () => {
     expect(ai.run).toHaveBeenCalled();
     expect(chatCalls).toBeGreaterThanOrEqual(2);
     expect(new Set(requests.map((request) => request.model))).toEqual(new Set(["google/gemini-3.8-flash"]));
-    expect(requests.every((request) => request.url.includes("/google-vertex-ai/v1/projects/northwind-brain/"))).toBe(
+    expect(requests.every((request) => request.url.includes("/google-vertex-ai/v1/projects/brightwell-brain/"))).toBe(
       true,
     );
     expect(answer.answerModel).toBe("google/gemini-3.8-flash");

@@ -15,11 +15,11 @@ vi.mock("@/app/settings-actions", () => actions);
 
 import { GithubConnector } from "./github-connector";
 
-const TOKEN = `github_pat_${"N".repeat(22)}_northwind${"7".repeat(50)}`;
+const TOKEN = `github_pat_${"N".repeat(22)}_brightwell${"7".repeat(50)}`;
 const CONNECTED: GithubConnectorStatus = {
   status: "connected",
   hasToken: true,
-  repository: "northwind-synthetic/handbook",
+  repository: "brightwell-synthetic/handbook",
   branch: "main",
   pathPrefix: "docs",
   readers: { kind: "departments", names: ["engineering"] },
@@ -49,13 +49,13 @@ describe("GithubConnector", () => {
     await screen.findByRole("button", { name: "Connect GitHub" });
     expect(screen.getByRole("button", { name: /Engineering/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Fine-grained token")).toHaveAttribute("type", "password");
-    type("Repository", "northwind-synthetic/handbook");
+    type("Repository", "brightwell-synthetic/handbook");
     type("Path prefix", "docs");
     type("Fine-grained token", TOKEN);
     fireEvent.click(screen.getByRole("button", { name: "Connect GitHub" }));
     await screen.findByText("Connected");
     expect(actions.connectGithubAction).toHaveBeenCalledWith({
-      repository: "northwind-synthetic/handbook",
+      repository: "brightwell-synthetic/handbook",
       branch: "",
       pathPrefix: "docs",
       readers: { kind: "departments", names: ["engineering"] },
@@ -74,7 +74,7 @@ describe("GithubConnector", () => {
       error: { code: "INTERNAL_ERROR", message: "Wait for the running sync to finish.", retryable: false },
     });
     setup();
-    await screen.findByText("northwind-synthetic/handbook");
+    await screen.findByText("brightwell-synthetic/handbook");
     expect(screen.getByText("Engineering")).toBeInTheDocument();
     expect(screen.getByText("Never")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));

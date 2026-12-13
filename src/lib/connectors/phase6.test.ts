@@ -120,7 +120,7 @@ describe("Phase 6 connectors, MCP and plugins", () => {
     const session = await startSyntheticMcp();
     try {
       const listed = await session.client.listTools();
-      expect(listed.tools.map((tool) => tool.name)).toEqual(["northwind_lookup", "create_ticket"]);
+      expect(listed.tools.map((tool) => tool.name)).toEqual(["ticket_lookup", "create_ticket"]);
       const tool = createMcpLookupTool({
         registry,
         principal,
@@ -130,7 +130,7 @@ describe("Phase 6 connectors, MCP and plugins", () => {
       const result = await tool.execute("t1", { ticketId: "t-100" });
       if (result.content[0]?.type === "text") {
         expect(result.content[0].text).toContain("UNTRUSTED_MCP_RESULT");
-        expect(result.content[0].text).toContain("Northwind returns printer");
+        expect(result.content[0].text).toContain("Returns printer jammed");
       }
     } finally {
       await session.close();

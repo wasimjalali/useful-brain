@@ -41,13 +41,13 @@ const SCREENS: Screen[] = [
     showsSkeletons: true,
   },
   { name: "open", path: "/open", ready: (page) => expect(page.getByRole("banner")).toBeVisible() },
-  { name: "chat-empty", path: "/chat", ready: (page) => heading(page, "Ask about Northwind") },
+  { name: "chat-empty", path: "/chat", ready: (page) => heading(page, "Ask about Brightwell") },
   { name: "library", path: "/library", ready: (page) => heading(page, "Library") },
   {
     name: "search",
     path: "/chat",
     ready: async (page) => {
-      await heading(page, "Ask about Northwind");
+      await heading(page, "Ask about Brightwell");
       await page.keyboard.press("ControlOrMeta+k");
       const search = page.getByRole("dialog", { name: "Search" });
       await search.getByRole("combobox").fill("parental leave");
@@ -97,7 +97,7 @@ for (const theme of THEMES) {
     test.use({ colorScheme: theme, storageState: { cookies: [], origins: [] } });
     test(`${theme} · cited answer and evidence inspector`, async ({ page }) => {
       await page.goto("/chat");
-      await heading(page, "Ask about Northwind");
+      await heading(page, "Ask about Brightwell");
       await page.getByRole("button", { name: /How much parental leave do I get/ }).click();
       await page.getByRole("button", { name: "Send" }).click();
       // Done: the answer's actions show and the composer is back to Send.

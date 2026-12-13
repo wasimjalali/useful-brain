@@ -8,7 +8,7 @@ const GATEWAY_ENV = {
   CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
   AI_GATEWAY_ID: "useful-brain",
   AI_GATEWAY_TOKEN: "gateway-run-token",
-  VERTEX_PROJECT_ID: "northwind-brain",
+  VERTEX_PROJECT_ID: "brightwell-brain",
 };
 
 function failure(env: Record<string, string | undefined>): ChatBackendConfigError {
@@ -33,7 +33,7 @@ describe("resolveChatBackend", () => {
       gateway: {
         accountId: "0123456789abcdef0123456789abcdef",
         gatewayId: "useful-brain",
-        projectId: "northwind-brain",
+        projectId: "brightwell-brain",
         location: "global",
         token: "gateway-run-token",
       },
@@ -58,7 +58,7 @@ describe("resolveChatBackend", () => {
   it.each([
     ["CLOUDFLARE_ACCOUNT_ID", "not-an-account"],
     ["AI_GATEWAY_ID", "../other"],
-    ["VERTEX_PROJECT_ID", "Northwind Brain"],
+    ["VERTEX_PROJECT_ID", "Brightwell Brain"],
     ["VERTEX_LOCATION", "us-central1"],
   ])("refuses an invalid %s", (name, value) => {
     expect(failure({ ...GATEWAY_ENV, [name]: value }).message).toBe(`CHAT_BACKEND_MISCONFIGURED: invalid ${name}`);

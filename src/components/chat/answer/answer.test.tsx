@@ -50,7 +50,57 @@ describe("AnswerText", () => {
       </CitationLinkProvider>,
     );
     expect(container.querySelectorAll("p")).toHaveLength(2);
-    expect(container.querySelector("p")).toHaveClass("text-foreground-3");
+    // The paragraph's Markdown root carries the color; its text inherits it.
+    expect(container.querySelector("p")?.closest(".text-foreground-3")).not.toBeNull();
+  });
+
+  it("draws a paragraph's Markdown: a table, a list and bold, chips still in place", () => {
+    const text = [
+      "Prices for **Relay** [1]:",
+      "",
+      "| Plan | CAD |",
+      "|---|---|",
+      "| Relay Premium | 3,264 |",
+      "",
+      "- Billed yearly",
+    ].join("\n");
+    const { container } = render(
+      <CitationLinkProvider>
+        <AnswerText paragraphs={[{ text, citations: [1] }]} />
+      </CitationLinkProvider>,
+    );
+    expect([...container.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["Relay Premium", "3,264"]);
+    expect(container.querySelector("strong")).toHaveTextContent("Relay");
+    expect(container.querySelector("li")).toHaveTextContent("Billed yearly");
+    expect(container).not.toHaveTextContent("|");
+    expect(container).not.toHaveTextContent("[1]");
+    // The chip sits where its marker stood, inside the first line.
+    expect(container.querySelector("p")?.querySelector("button")).toHaveAccessibleName("Citation 1");
+  });
+
+  it("puts end chips after the last words, even when the paragraph ends in a table", () => {
+    const text = ["Plans:", "", "| Plan | CAD |", "|---|---|", "| Relay | 99 |"].join("\n");
+    const { container } = render(
+      <CitationLinkProvider>
+        <AnswerText paragraphs={[{ text, citations: [2] }]} />
+      </CitationLinkProvider>,
+    );
+    const cells = container.querySelectorAll("td");
+    expect(cells).toHaveLength(2);
+    expect(cells[1].querySelector("button")).toHaveAccessibleName("Citation 2");
+  });
+
+  it("never links or loads from an answer, and shows raw HTML as text", () => {
+    const text = "See [the portal](https://evil.example/x?leak=1) ![logo](https://evil.example/p.png) <b>bold</b>";
+    const { container } = render(
+      <CitationLinkProvider>
+        <AnswerText paragraphs={[{ text, citations: [] }]} />
+      </CitationLinkProvider>,
+    );
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container).toHaveTextContent("See the portal logo <b>bold</b>");
   });
 });
 
@@ -67,7 +117,7 @@ describe("chat states copy", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Ask about Northwind" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
     expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
     expect(screen.getByText("composer-slot")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));
@@ -336,6 +386,21 @@ describe("AnswerText reveal", () => {
     expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(container).toHaveTextContent("with a receipt.");
     expect(container).toHaveTextContent("five working days.");
+  });
+
+  it("reveals a table without showing its raw pipes or a half-written bold", () => {
+    const text = ["Prices **for Relay** in Canada:", "", "| Plan | CAD |", "|---|---|", "| Premium | 3,264 |"].join("\n");
+    const { container } = render(<AnswerText paragraphs={[{ text, citations: [1] }]} reveal />);
+    const bubble = container.firstElementChild as HTMLElement;
+    let steps = 0;
+    while (bubble.getAttribute("aria-busy") === "true" && steps < 40) {
+      expect(container).not.toHaveTextContent("**");
+      act(() => void vi.advanceTimersByTime(50));
+      steps += 1;
+    }
+    expect(container.querySelectorAll("td")).toHaveLength(2);
+    expect(container).not.toHaveTextContent("|");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
   it("shows a stored answer, or any answer under reduced motion, all at once", () => {

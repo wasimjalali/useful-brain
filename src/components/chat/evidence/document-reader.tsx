@@ -1,10 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { ArrowLeftIcon, ExternalLinkIcon, GlobeIcon } from "@/components/icons";
+import { Markdown } from "@/components/markdown/markdown";
 import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
 import { Skeleton } from "@/ui/skeleton";
-import type { ReaderDocumentView, ReaderSegmentView } from "@/lib/contracts/chat-view";
+import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/lib/contracts/chat-view";
 
 import { useCitationBinding } from "./citation-link";
 import {
@@ -18,19 +21,59 @@ import {
 } from "./inspector";
 import { useScrollWhenActive } from "./use-scroll-when-active";
 
-function Span({ segment, activeN }: { segment: ReaderSegmentView; activeN: number | null }) {
-  const n = segment.citation ?? -1;
+/**
+ * One piece of a relied-on span (a span that crosses cells or bold text is
+ * drawn in pieces). Its first piece carries the chip and is what scrolls into
+ * view when the reader opens on its citation.
+ */
+function SpanPiece({
+  mark,
+  first,
+  activeN,
+  children,
+}: {
+  mark: ReaderMarkView;
+  first: boolean;
+  activeN: number | null;
+  children: ReactNode;
+}) {
+  const n = mark.citation;
   const { active, onHover, onClick } = useCitationBinding(n);
-  const ref = useScrollWhenActive<HTMLSpanElement>(segment.citation !== undefined && n === activeN);
-  if (segment.citation === undefined) {
-    return <>{segment.text}</>;
-  }
   const strong = active || n === activeN;
+  const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN);
+  if (!first) return <Highlight active={strong}>{children}</Highlight>;
   return (
-    <span ref={ref}>
-      <CitationChip active={strong} n={segment.display ?? n} onClick={onClick} onHover={onHover} style={{ marginRight: 4 }} />
-      <Highlight active={strong}>{segment.text}</Highlight>
+    // A span that starts inside a link puts its chip there: a click on the chip never follows the link.
+    <span onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()} ref={ref}>
+      <CitationChip active={strong} n={mark.display ?? n} onClick={onClick} onHover={onHover} style={{ marginRight: 4 }} />
+      <Highlight active={strong}>{children}</Highlight>
     </span>
+  );
+}
+
+function Section({ section, activeN }: { section: ReaderSectionView; activeN: number | null }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="m-0 text-[13px] font-semibold leading-5 text-foreground">{section.heading}</h3>
+      <Markdown
+        className="text-foreground-3"
+        look="reader"
+        marks={section.marks.map((mark, id) => ({ kind: "highlight", start: mark.start, end: mark.end, id }))}
+        renderers={{
+          highlight: (id, first, children) => {
+            const mark = section.marks[id];
+            // Only the section's own marks draw; anything else is its words.
+            if (!mark) return children;
+            return (
+              <SpanPiece activeN={activeN} first={first} mark={mark}>
+                {children}
+              </SpanPiece>
+            );
+          },
+        }}
+        text={section.text}
+      />
+    </section>
   );
 }
 
@@ -93,18 +136,7 @@ export function DocumentReader({
               <Skeleton height={10} width="70%" />
             </div>
           ) : (
-            doc.sections.map((section) => (
-              <section className="flex flex-col gap-1.5" key={section.heading}>
-                <h3 className="m-0 text-[13px] font-semibold leading-5 text-foreground">{section.heading}</h3>
-                {section.paragraphs.map((segments, index) => (
-                  <p className="m-0 text-[13px] leading-[22px] text-foreground-3 [text-wrap:pretty]" key={index}>
-                    {segments.map((segment, i) => (
-                      <Span activeN={activeN} key={i} segment={segment} />
-                    ))}
-                  </p>
-                ))}
-              </section>
-            ))
+            doc.sections.map((section, index) => <Section activeN={activeN} key={`${index}:${section.heading}`} section={section} />)
           )}
         </div>
       </InspectorBody>
