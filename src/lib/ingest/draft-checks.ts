@@ -7,6 +7,7 @@ import {
 import { aclGroupKey, type AccessScope } from "../acl/acl-group";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { generationNamespace } from "./digests";
+import { DRAFT_LIVE_RECALL_FLOOR } from "./draft-floors";
 import { rankedDocumentIds, recall } from "../eval/metrics";
 import {
   CloudflareKnowledgePipeline,
@@ -22,11 +23,7 @@ import type { VectorInventory } from "./vector-inventory";
 
 /** Draft checks per UTC day. Above it a draft waits as "paused". */
 export const DRAFT_CHECKS_PER_DAY = 10;
-/**
- * The guard's own recall on the seeded Brightwell corpus is 0.872 (decision 0010, measured twice on the real stack,
- * same misses both times); a draft may drop at most 0.02 below it, the margin Northwind had (0.969 against 0.95).
- */
-export const DRAFT_LIVE_RECALL_FLOOR = 0.85;
+export { DRAFT_LIVE_RECALL_FLOOR };
 export const RETRIEVAL_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
 /** Rows per keyset page when subtracting known ids from the listing. */
