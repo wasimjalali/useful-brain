@@ -56,7 +56,7 @@ Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the 
 | Job | Does |
 |---|---|
 | `rollback` | Rolls one Worker (web, Ingestion or Brain) on a target back to a version: the one given, or by default the version live before the current deployment, read from `wrangler deployments list`. Not wrangler's own default, which is the version uploaded before the latest and isn't the previous deployment after an earlier rollback. Then confirms it's live at 100% and checks `/api/health`. Runbook: `runbooks/rollback.md` |
-| `demo-data` | Demo only. Preflight, migrations, builds the corpus locally with no model and replaces the remote corpus in one transaction, checks it matches the build, then seeds the 148 people with a thrown-away random password. Runbook: `runbooks/demo.md` |
+| `demo-data` | Staging or the demo. Preflight, migrations, builds the corpus locally with no model and replaces the remote corpus in one transaction, checks it matches the build, then seeds the 148 people with a thrown-away random password. Runbook: `runbooks/demo.md` |
 
 ## `pr-gates.yml`
 
