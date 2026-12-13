@@ -5,6 +5,7 @@ import {
   completeProseCitations,
   createLedger,
   markersValidForLedger,
+  salvageVerbatimQuotes,
 } from "../agent/host-grounding";
 import {
   addCitationLabels,
@@ -114,6 +115,18 @@ describe("Markdown tables in grounding", () => {
     // A lender whose table stops before its end, or a cited chunk that opens with prose, borrows nothing.
     expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], [`${CLOSURES_HEAD}\nClosed days are paid.`])).toBe(false);
     expect(textSupportedByPassages(TAIL_TABLE, [`Later dates:\n${CLOSURES_TAIL}`], [CLOSURES_HEAD])).toBe(false);
+  });
+
+  it("reads one table across both chunks it was split into", () => {
+    const both = "| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |\n| 2027-10-25 | October Bank Holiday |";
+    expect(textSupportedByPassages(both, [CLOSURES_HEAD, CLOSURES_TAIL], [CLOSURES_HEAD, CLOSURES_TAIL])).toBe(true);
+    expect(textSupportedByPassages(both, [CLOSURES_HEAD])).toBe(false);
+  });
+
+  it("never salvages a piece of a table line as a quote", () => {
+    const ledger = createLedger();
+    appendSearchHit(ledger, { chunkId: "c1", documentId: "closures", version: null, section: "", text: CLOSURES_TAIL });
+    expect(salvageVerbatimQuotes("October Bank Holiday | Open | Closed | Open [1]", ledger)).toBeNull();
   });
 
   it("lends a header only from the same document's evidence this turn", () => {

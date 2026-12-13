@@ -227,13 +227,13 @@ export function textSupportedByPassages(text: string, passages: string[], contex
   return claims.length > 0 && claims.every((claim) => claimSupported(claim, passages, context));
 }
 
-/** The texts of the other evidence items from the cited items' documents: a split table's header can sit in one. */
+/** The texts of this turn's evidence from the cited items' documents, cited ones included: a split table's header can sit in any. */
 export function sameDocumentContext(
   cited: Array<{ documentId?: string | null; text: string }>,
   all: Array<{ documentId?: string | null; text: string }>,
 ): string[] {
   const documents = new Set(cited.flatMap((item) => (item.documentId ? [item.documentId] : [])));
-  return all.filter((item) => item.documentId && documents.has(item.documentId) && !cited.includes(item)).map((item) => item.text);
+  return all.filter((item) => item.documentId && documents.has(item.documentId)).map((item) => item.text);
 }
 
 /**
@@ -398,6 +398,7 @@ function sourceTables(passage: string, context: string[]): SourceTable[] {
   const opening = blocks[0];
   if (opening?.atStart) {
     for (const other of context) {
+      if (other === passage) continue;
       // The lending table must run off the end of its passage and start inside it, so its first line is a header.
       const closing = pipeBlocks(other).at(-1);
       if (!closing?.atEnd || closing.atStart) continue;
@@ -443,7 +444,15 @@ export function claimSupported(claim: Claim, passages: string[], context: string
     );
   }
   if (claim.rows.length === 0 || claim.rows.some((row) => row.length !== claim.header.length)) return false;
-  return passages.some((passage) => sourceTables(passage, context).some((source) => tableBound(claim, source)));
+  // One table split across cited chunks comes back as one: tables with the same header pool their rows.
+  const byHeader = new Map<string, SourceTable>();
+  for (const table of passages.flatMap((passage) => sourceTables(passage, context))) {
+    const key = JSON.stringify(table.header);
+    const pooled = byHeader.get(key);
+    if (pooled) pooled.rows.push(...table.rows);
+    else byHeader.set(key, { header: table.header, rows: [...table.rows] });
+  }
+  return [...byHeader.values()].some((source) => tableBound(claim, source));
 }
 
 /**

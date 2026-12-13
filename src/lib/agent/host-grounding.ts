@@ -302,7 +302,8 @@ export function salvageVerbatimQuotes(
         .replace(/^["“'‘*\s]+/u, "")
         .replace(/["”'’*\s]+$/u, "")
         .trim();
-      if (!clean || clean.split(/\s+/u).length < 3) {
+      // A piece of a table line is no sentence: quoted alone, its cells lose their columns.
+      if (!clean || clean.split(/\s+/u).length < 3 || clean.includes("|")) {
         continue;
       }
       // Support requires the evidence body text: a span that matches only a
