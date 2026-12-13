@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-13 | Model | [Gemini 3.8 Flash vs DeepSeek V4.1 Flash on Brightwell](model-evals/2026-12-13-brightwell-gemini-vs-deepseek.md) | 113/120 vs 115/120, both 0 leaks and tables 10/10; Gemini refuses more (25 vs 19) and is far slower (p50 19 s vs 4 s); $0.91 on the Vertex key |
 | 2026-12-13 | System | [Grounded tables](system-evals/2026-12-13-grounded-tables.md) | Answers keep cited Markdown tables (#198, #206); Brightwell battery on DeepSeek V4.1 Flash 114/120 on main and #202, 114 and 115/120 on #208 (prompt v15), tables 10/10, 0 leaks |
 | 2026-10-25 | Model | [DeepSeek V4.1 Flash vs GLM 5.3 Flash](model-evals/2026-10-25-workers-ai-chat-models.md) | DeepSeek's 503s exposed a search-cap bug (fixed in PR #72); on the fixed build 118/120 vs 117/120 at half the latency (p50 7.5 s vs 14.3 s); production switched to DeepSeek |
 | 2026-10-25 | Model | [Embedder bake-off: BGE-M3](model-evals/2026-10-25-embedder-bge-m3.md) | Dense recall@3 0.990 vs 0.969, query embed p95 133 ms vs 4 s, indexing 13x faster; full battery 118/120 for both; BGE-M3 replaced Qwen3 at the same price |
@@ -44,6 +45,7 @@ results/2026-12-13-brightwell/
   deepseek-grounded-tables/    the same battery on #202 at 5e5fdf6 (harness fa779a1)
   deepseek-table-rows/         the same battery on #208 at 15a8aba, prompt v15
   deepseek-table-rows-final/   the same battery on #208's final code, 3257570
+  gemini/                      the same battery on Gemini 3.8 Flash at 27beb5e (resumed once at q68)
 results/2026-10-25-embedder-bakeoff/
   summary.json, raw-*.json     Stage 1, dense retrieval per embedder
   full-battery-bge-m3/         Stage 2, full battery on a BGE-M3 index (d9a0203, dirty tree)
