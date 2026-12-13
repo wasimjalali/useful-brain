@@ -6,7 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2026-12-13 | System | [Grounded tables](system-evals/2026-12-13-grounded-tables.md) | Answers keep cited Markdown tables (#198, #206); Brightwell battery on DeepSeek V4.1 Flash 114/120 before and after, tables 10/10, 0 leaks |
+| 2026-12-13 | System | [Grounded tables](system-evals/2026-12-13-grounded-tables.md) | Answers keep cited Markdown tables (#198, #206); Brightwell battery on DeepSeek V4.1 Flash 114/120 on main, #202 and #208 (prompt v15), tables 10/10, 0 leaks |
 | 2026-10-25 | Model | [DeepSeek V4.1 Flash vs GLM 5.3 Flash](model-evals/2026-10-25-workers-ai-chat-models.md) | DeepSeek's 503s exposed a search-cap bug (fixed in PR #72); on the fixed build 118/120 vs 117/120 at half the latency (p50 7.5 s vs 14.3 s); production switched to DeepSeek |
 | 2026-10-25 | Model | [Embedder bake-off: BGE-M3](model-evals/2026-10-25-embedder-bge-m3.md) | Dense recall@3 0.990 vs 0.969, query embed p95 133 ms vs 4 s, indexing 13x faster; full battery 118/120 for both; BGE-M3 replaced Qwen3 at the same price |
 | 2026-10-08 | System | [Pointer twin fix](system-evals/2026-10-08-pointer-twin-fix.md) | The coverage pass returned empty content 67% of the time; fixed: full battery 117/120 with 0 leaks (vs 115/120 twice on the [redesign build](system-evals/2026-10-08-redesign-verification.md)), q028 0/4 to 3/3, q088 1/4 to 3/3; new tuning set shows no measurable change (46/48 vs 47/48) |
@@ -42,6 +42,7 @@ results/2026-10-25-chat-models/
 results/2026-12-13-brightwell/
   deepseek-main/               Brightwell battery on main before #202 (harness c96a3b6)
   deepseek-grounded-tables/    the same battery on #202 at 5e5fdf6 (harness fa779a1)
+  deepseek-table-rows/         the same battery on #208 at 15a8aba, prompt v15
 results/2026-10-25-embedder-bakeoff/
   summary.json, raw-*.json     Stage 1, dense retrieval per embedder
   full-battery-bge-m3/         Stage 2, full battery on a BGE-M3 index (d9a0203, dirty tree)

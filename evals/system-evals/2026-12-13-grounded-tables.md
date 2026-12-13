@@ -78,9 +78,45 @@ with its header. DeepSeek's draft for the closure question put a 5-column header
 Denver's figures under "Dublin". #202 correctly refuses that table and the answer falls back to prose. On staging
 (main), a closure answer was cut down to the fragment QA saw.
 
+## Follow-up: #208, prompt v15 and copied rows
+
+Live QA on staging after the merge still FAILED on tables. Staging runs Gemini 3.8 Flash, and the agent prompt told it
+to cite each copied row in its own paragraph. Each of these answers grounded, and none showed as one table:
+- leave rows without their header, stored as one line of pipes;
+- seven one-row tables for the closure days;
+- the raw lines of the OCR'd calendar, cut at the chunk boundary.
+
+#208 asks for one Markdown table in prompt v15. It also rebuilds rows copied from one cited table as that table
+under the source's header, and joins one-row tables under one header. Each rewrite must pass the same table check.
+
+Same battery, same model, build `15a8aba`, harness `fa779a1`, generation `g-82feb089…`:
+
+| | #202 (v14) | #208 (v15) |
+| --- | --- | --- |
+| Pass | 114/120 | **114/120** |
+| Table questions | 10/10 | 10/10 |
+| ACL leaks | 0 | 0 |
+| Retrieved recall | 0.989 | 0.979 |
+| Refused with evidence | 17 | 18 |
+| p50 / p95 latency | 3.7 s / 10.1 s | 4.5 s / 10.0 s |
+
+Two questions changed. bw016 went from pass to fail (refused), and it failed on main too. bw099 went from fail to pass.
+The other failures are the same as before. The p50 rose 0.8 s. The Mac was running another heavy job's lock window
+during this run, and the p95 didn't move, so this one run isn't evidence of a slowdown.
+
+The three QA questions, asked on the same local Brain after the run (DeepSeek), each came back as one cited table
+with its header:
+- leave by office, plus the carry-over sentence;
+- the 14 Dublin closure days, with rows from both chunks of the calendar;
+- P1 targets.
+
+Gemini couldn't be checked locally (no gateway settings on this Mac), so staging QA after the merge is the check
+for it.
+
 ## Files
 
 `evals/results/2026-12-13-brightwell/`:
 
 - `deepseek-main/`: baseline findings, checkpoint and summary.
 - `deepseek-grounded-tables/`: the same three files for the #202 run.
+- `deepseek-table-rows/`: the same three files for the #208 run (v15, `15a8aba`).
