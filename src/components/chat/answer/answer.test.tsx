@@ -67,7 +67,7 @@ describe("chat states copy", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Ask about Northwind" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
     expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
     expect(screen.getByText("composer-slot")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));

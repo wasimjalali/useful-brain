@@ -9,7 +9,7 @@ const upload = (id: string): SeedDocumentInput => ({
   documentId: id,
   title: id,
   sourceName: id,
-  sourcePath: `northwind/uploads/${id}.md`,
+  sourcePath: `uploads/${id}.md`,
   accessScope: "public",
   allowedRoles: [],
   allowedDepartments: [],
@@ -61,7 +61,7 @@ function inventoryDb(): SqlExecutor {
           if (sql.includes("FROM documents d")) {
             return {
               results: [
-                { id: "doc-public", path: "northwind/public.md" },
+                { id: "doc-public", path: "brightwell/public.md" },
                 { id: "doc-alice", path: "users/p-alice/notes.md" },
               ],
             };
@@ -87,7 +87,7 @@ function inventoryDb(): SqlExecutor {
 
 describe("per-user upload isolation", () => {
   it("stamps a non-operator upload as private to that principal", () => {
-    const stamped = stampPrivateOwner("p-alice", upload("nw_upload_notes"));
+    const stamped = stampPrivateOwner("p-alice", upload("upload_notes"));
 
     expect(stamped.accessScope).toBe("private");
     expect(seedDocumentOwnerId(stamped)).toBe("p-alice");

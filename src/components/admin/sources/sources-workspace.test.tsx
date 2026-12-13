@@ -317,7 +317,7 @@ describe("SourcesWorkspace upload", () => {
     cleanup();
     mount(sources(), actions(), { initialUploadOpen: true });
     expect(screen.getByRole("dialog", { name: "Upload documents" })).toBeInTheDocument();
-    expect(screen.getByText("All 148 people at Northwind.")).toBeInTheDocument();
+    expect(screen.getByText("All 148 people at Brightwell.")).toBeInTheDocument();
   });
 
   it("creates the batch, then sends each file in order, then polls stages to Ready", async () => {
@@ -585,7 +585,7 @@ const changeable = (over: Partial<SourcesResponse> = {}) =>
     documents: [
       { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active", changeable: true },
       { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active", changeable: true },
-      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, status: "active", source: "northwind/handbook" },
+      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, status: "active", source: "brightwell/handbook" },
       { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, status: "active", changeable: true, pendingChange: "readers" },
     ],
     ...over,
@@ -728,7 +728,7 @@ describe("SourcesWorkspace admin changes", () => {
             { id: "g-b", kind: "reindex", createdAt: NOW, closedAt: NOW, outcome: "promoted", errorCode: null, checksErrorCode: null },
           ],
           syncs: [
-            { id: "s-1", repository: "northwind/handbook", status: "failed", errorCode: "TOKEN_REJECTED", createdAt: NOW, finishedAt: NOW },
+            { id: "s-1", repository: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", createdAt: NOW, finishedAt: NOW },
           ],
         },
       }),
@@ -740,7 +740,7 @@ describe("SourcesWorkspace admin changes", () => {
     expect(within(drafts).getByText("Re-index")).toBeInTheDocument();
     expect(within(drafts).getByText("Promoted")).toBeInTheDocument();
     const syncs = screen.getByRole("region", { name: "Past syncs" });
-    expect(syncs).toHaveTextContent("northwind/handbook");
+    expect(syncs).toHaveTextContent("brightwell/handbook");
     expect(syncs).toHaveTextContent("GitHub rejected the token.");
     expect(within(syncs).getByText("TOKEN_REJECTED")).toBeInTheDocument();
   });

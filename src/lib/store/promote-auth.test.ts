@@ -8,7 +8,7 @@ const doc = (overrides: Partial<SeedDocumentInput> = {}): SeedDocumentInput => (
   documentId: "doc",
   title: "doc",
   sourceName: "doc",
-  sourcePath: "northwind/doc.md",
+  sourcePath: "brightwell/doc.md",
   accessScope: "public",
   allowedRoles: [],
   allowedDepartments: [],

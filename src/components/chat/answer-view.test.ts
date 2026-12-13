@@ -168,7 +168,7 @@ describe("readersPhrase", () => {
 
 describe("readerFromDocument", () => {
   const doc: DocumentResponse = {
-    id: "nw_hr_parental_leave",
+    id: "bw_hr_parental_leave_policy",
     title: "Parental Leave Policy",
     version: "2.0",
     effectiveDate: "2026-02-01",

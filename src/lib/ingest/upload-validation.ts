@@ -2,7 +2,7 @@ import type { AccessScope } from "../acl/acl-group";
 import { ADMIN_ROLE } from "../auth/admin";
 import { BoundedIdError, parseMutatingIdempotencyKey } from "../cf/bounded-id";
 import { WorkerValidationError } from "../cf/worker-errors";
-import { DOCUMENT_READER_ROLES, NORTHWIND_DEPARTMENTS } from "../contracts/people";
+import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
 import type { UploadReaders, UploadRequest } from "../contracts/sources";
 import { sha256Hex } from "./digests";
 
@@ -13,7 +13,7 @@ const UPLOAD_EXTENSIONS = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg", "
 export type UploadExtension = (typeof UPLOAD_EXTENSIONS)[number];
 
 /** Department ids and reader roles come from the one access vocabulary. `admin` is never a read grant. */
-const KNOWN_DEPARTMENTS = NORTHWIND_DEPARTMENTS;
+const KNOWN_DEPARTMENTS = ACCESS_DEPARTMENTS;
 const KNOWN_READER_ROLES = DOCUMENT_READER_ROLES;
 
 export type UploadAcl = {

@@ -83,11 +83,11 @@ describe("parseWorkspaceBranding", () => {
   });
 
   it.each([
-    ["not an object", "Northwind"],
+    ["not an object", "Brightwell"],
     ["null", null],
-    ["an array", ["Northwind", "Useful Brain"]],
-    ["a missing field", { companyName: "Northwind" }],
-    ["an extra field", { companyName: "Northwind", productName: "Useful Brain", updatedBy: "p_1" }],
+    ["an array", ["Brightwell", "Useful Brain"]],
+    ["a missing field", { companyName: "Brightwell" }],
+    ["an extra field", { companyName: "Brightwell", productName: "Useful Brain", updatedBy: "p_1" }],
   ])("refuses %s as a whole request", (_label, body) => {
     expect(parseWorkspaceBranding(body)).toEqual({ ok: false, field: null, message: "The request is invalid." });
   });

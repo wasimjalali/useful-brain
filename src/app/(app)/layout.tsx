@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 
 import { deleteConversationAction } from "@/app/actions";
@@ -7,6 +8,11 @@ import { ShellSkeleton } from "@/components/shell/shell-skeleton";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 
 export const dynamic = "force-dynamic";
+
+/** The tab shows the workspace's own product name, as Settings saved it. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await loadShellData()).workspace.productName };
+}
 
 /**
  * The shell paints first: its skeleton goes out with the first bytes while

@@ -13,11 +13,11 @@ import {
 } from "../../../src/lib/store/connectors";
 
 // Synthetic canary tokens. The key pair is generated here, never committed.
-const CANARY = "github_pat_CANARYnorthwind0000000000000000000000000001";
-const CANARY_2 = "github_pat_CANARYnorthwind0000000000000000000000000002";
+const CANARY = "github_pat_CANARYbrightwell000000000000000000000000001";
+const CANARY_2 = "github_pat_CANARYbrightwell000000000000000000000000002";
 
 const TARGET: GithubTarget = {
-  owner: "northwind-synthetic",
+  owner: "brightwell-synthetic",
   repo: "handbook",
   branch: "main",
   pathPrefix: "docs/",

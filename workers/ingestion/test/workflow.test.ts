@@ -12,7 +12,7 @@ import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId } from "../../../src/lib/store/corpus-d1";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
 import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
-import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
@@ -393,7 +393,7 @@ describe("a file that fails after indexing began", () => {
   it("puts the previous version back when the failed upload replaced an existing document", async () => {
     const documentId = await uploadDocumentId("Handbook.md");
     const seedReplaceable = async () => {
-      const result = await seedNorthwindCorpus({
+      const result = await seedCorpusDocuments({
         db: db(),
         documents: [
           {

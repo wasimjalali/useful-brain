@@ -144,12 +144,12 @@ describe("mapSources", () => {
     const rows = mapSources(
       response({
         documents: [
-          doc({ id: "gh", title: "Deploys", fileName: "docs/deploys.md", source: "northwind-synthetic/handbook" }),
+          doc({ id: "gh", title: "Deploys", fileName: "docs/deploys.md", source: "brightwell-synthetic/handbook" }),
           doc({ id: "up", title: "Leave Policy", fileName: "leave-policy.md" }),
         ],
       }),
     ).rows;
-    expect(rows.map((row) => row.fileName)).toEqual(["northwind-synthetic/handbook · docs/deploys.md", "leave-policy.md"]);
+    expect(rows.map((row) => row.fileName)).toEqual(["brightwell-synthetic/handbook · docs/deploys.md", "leave-policy.md"]);
     expect(filterRows(rows, "all", "handbook").map((row) => row.id)).toEqual(["gh"]);
   });
 });

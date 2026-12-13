@@ -119,7 +119,7 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 
 ## Public demo
 
-[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Northwind corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
+[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Brightwell corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
 
 ## Repo map
 
@@ -127,7 +127,8 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 - `workers/brain/`: identity, conversations, retrieval, grounding, approvals and evaluations.
 - `workers/ingestion/`: upload finalization and the draft-generation workflow.
 - `migrations/`: forward-only D1 migrations for the corpus and operations databases.
-- `content/northwind/`: the 65-document synthetic corpus and the 120-question battery.
+- `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set and a tuning set. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
+- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history for the benchmark the Evals screen shows.
 - `evals/`: eval write-ups and frozen results.
 - `docs/`: architecture, the master plan, runbooks, decisions and the backlog. [docs/README.md](docs/README.md) indexes it.
 

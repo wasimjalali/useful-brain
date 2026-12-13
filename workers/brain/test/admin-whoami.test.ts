@@ -100,7 +100,7 @@ describe("admin gate", () => {
     for (const [index, role] of ["Admin", "admin ", "ADMIN", " admin"].entries()) {
       const cookie = await seedSessionUser({
         id: `member-lookalike-${index}`,
-        email: `lookalike${index}@northwind.example`,
+        email: `lookalike${index}@brightwell.example`,
         name: "Lookalike",
         roles: [role],
         departments: ["operations"],
@@ -123,7 +123,7 @@ describe("admin gate", () => {
     expect((await call("/admin/evals/runs", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
     const operator = await seedSessionUser({
       id: "member-operator-only",
-      email: "operator.only@northwind.example",
+      email: "operator.only@brightwell.example",
       name: "Operator Only",
       roles: ["operator"],
       departments: ["operations"],
@@ -178,7 +178,7 @@ describe("GET /config", () => {
     CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
     AI_GATEWAY_ID: "useful-brain",
     AI_GATEWAY_TOKEN: "gateway-run-token",
-    VERTEX_PROJECT_ID: "northwind-brain",
+    VERTEX_PROJECT_ID: "brightwell-brain",
   } as typeof env;
 
   it("names Gemini as the answer model when the chat backend is vertex-gateway, and leaks no gateway setting", async () => {
@@ -190,7 +190,7 @@ describe("GET /config", () => {
       embedding: "@cf/baai/bge-m3",
       reranker: "@cf/baai/bge-reranker-base",
     });
-    expect(text).not.toMatch(/gateway-run-token|northwind-brain|0123456789abcdef|useful-brain/);
+    expect(text).not.toMatch(/gateway-run-token|brightwell-brain|0123456789abcdef|useful-brain/);
   });
 
   it("fails every request, health included, when vertex-gateway lacks a setting, and logs only its name", async () => {
@@ -208,7 +208,7 @@ describe("GET /config", () => {
       const lines = logged.mock.calls.map(([line]) => String(line));
       expect(lines.filter((line) => line.includes("chat_backend_misconfigured"))).toHaveLength(2);
       expect(lines.join("\n")).toContain("vertex-gateway needs AI_GATEWAY_TOKEN");
-      expect(lines.join("\n")).not.toMatch(/northwind-brain|0123456789abcdef/);
+      expect(lines.join("\n")).not.toMatch(/brightwell-brain|0123456789abcdef/);
     } finally {
       logged.mockRestore();
     }
@@ -291,7 +291,7 @@ describe("whoami", () => {
   it("a user with no roles or departments reads only public documents", async () => {
     const cookie = await seedSessionUser({
       id: "member-nobody",
-      email: "nobody@northwind.example",
+      email: "nobody@brightwell.example",
       name: "Nobody",
       roles: [],
       departments: [],

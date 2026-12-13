@@ -16,8 +16,8 @@ import {
   type SyncPlan,
 } from "./github-tree";
 
-// Synthetic Northwind repository.
-const SOURCE = "src-github-northwind";
+// Synthetic Brightwell repository.
+const SOURCE = "src-github-brightwell";
 const OTHER_SOURCE = "src-uploads";
 const ENGINEERING: UploadAcl = {
   accessScope: "department",

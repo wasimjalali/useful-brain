@@ -6,8 +6,8 @@ import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
   isDepartment,
   isReadRole,
-  NORTHWIND_DEPARTMENTS,
-  NORTHWIND_ROLES,
+  ACCESS_DEPARTMENTS,
+  ACCESS_ROLES,
   type CreateInviteResponse,
   type GroupsResponse,
   type OpenInvitesResponse,
@@ -175,8 +175,8 @@ export async function handleAdminPeopleRoute(input: {
         operations,
         {
           personId,
-          roles: vocabularyList(body.roles, isReadRole, NORTHWIND_ROLES.length),
-          departments: vocabularyList(body.departments, isDepartment, NORTHWIND_DEPARTMENTS.length),
+          roles: vocabularyList(body.roles, isReadRole, ACCESS_ROLES.length),
+          departments: vocabularyList(body.departments, isDepartment, ACCESS_DEPARTMENTS.length),
         },
         context,
       );

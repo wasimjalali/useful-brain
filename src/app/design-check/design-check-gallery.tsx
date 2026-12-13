@@ -79,7 +79,7 @@ const noop = () => {};
 
 const SUGGESTIONS = [
   { question: "How much parental leave do I get, and when am I eligible?", department: "HR" },
-  { question: "Can I keep my laptop when I leave Northwind?", department: "Operations" },
+  { question: "Can I keep my laptop when I leave the company?", department: "Operations" },
   { question: "What is the response time for a P1 incident?", department: "Support" },
   { question: "How do I request a travel advance before a trip?", department: "Finance" },
 ];
@@ -87,7 +87,7 @@ const SUGGESTIONS = [
 const CITED: CitedPassageView[] = [
   {
     n: 1,
-    chunkId: "nw_hr_parental_leave:c02",
+    chunkId: "bw_hr_parental_leave:c02",
     document: "Parental Leave Policy",
     section: "Paid Leave Duration",
     text: "Every eligible parent receives sixteen weeks of fully paid parental leave per child, at 100% of base salary.",
@@ -99,7 +99,7 @@ const CITED: CitedPassageView[] = [
   },
   {
     n: 2,
-    chunkId: "nw_hr_parental_leave:c05",
+    chunkId: "bw_hr_parental_leave:c05",
     document: "Parental Leave Policy",
     section: "Eligibility",
     text: "Employees become eligible after six months of continuous service. Leave is in addition to annual leave and sick leave.",
@@ -112,10 +112,10 @@ const CITED: CitedPassageView[] = [
 ];
 
 const RETRIEVED: RetrievedPassageView[] = [
-  { rank: 1, chunkId: "nw_hr_parental_leave:c02", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true, rerankScore: 0.991 },
-  { rank: 2, chunkId: "nw_hr_parental_leave:c05", document: "Parental Leave Policy", section: "Eligibility", cited: true, rerankScore: 0.962 },
-  { rank: 3, chunkId: "nw_hr_leave_overview:c01", document: "Leave Overview", section: "Types of leave", cited: false, rerankScore: 0.418 },
-  { rank: 4, chunkId: "nw_hr_holidays:c03", document: "Public Holidays", section: "Calendar", cited: false, rerankScore: 0.116 },
+  { rank: 1, chunkId: "bw_hr_parental_leave:c02", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true, rerankScore: 0.991 },
+  { rank: 2, chunkId: "bw_hr_parental_leave:c05", document: "Parental Leave Policy", section: "Eligibility", cited: true, rerankScore: 0.962 },
+  { rank: 3, chunkId: "bw_hr_leave_overview:c01", document: "Leave Overview", section: "Types of leave", cited: false, rerankScore: 0.418 },
+  { rank: 4, chunkId: "bw_hr_holidays:c03", document: "Public Holidays", section: "Calendar", cited: false, rerankScore: 0.116 },
 ];
 
 const READER_DOC: ReaderDocumentView = {
@@ -187,7 +187,7 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
 
 const ACCOUNT: SettingsAccount = {
   name: "Maya Chen",
-  email: "maya.chen@northwind.example",
+  email: "maya.chen@brightwell.example",
   role: "Member",
   department: "Engineering",
   readableDocuments: 148,
@@ -195,7 +195,7 @@ const ACCOUNT: SettingsAccount = {
 
 const ADMIN_ACCOUNT: SettingsAccount = {
   name: "Jordan Ellis",
-  email: "jordan.ellis@northwind.example",
+  email: "jordan.ellis@brightwell.example",
   role: "Admin",
   department: "Operations",
   readableDocuments: 148,
@@ -214,7 +214,7 @@ const MODEL_CONFIG: SettingsModelConfig = {
 
 const CONNECTORS: SettingsConnector[] = [
   { id: "gh", name: "GitHub repositories", description: "Sync Markdown from allowlisted repositories.", status: "connected" },
-  { id: "http", name: "HTTP Markdown", description: "Fetch Markdown from approved Northwind origins.", status: "not_connected", connectable: true },
+  { id: "http", name: "HTTP Markdown", description: "Fetch Markdown from approved Brightwell origins.", status: "not_connected", connectable: true },
 ];
 
 const KPIS: KpiView[] = [
@@ -359,14 +359,14 @@ const UPLOAD_FILES: UploadFileView[] = [
 ];
 
 const PEOPLE: PersonRowView[] = [
-  { id: "p1", name: "Maya Chen", email: "maya.chen@northwind.example", role: "Member", department: "Engineering", readableCount: 148, lastActiveLabel: "Today", roles: ["standard"], departments: ["engineering"], removed: false, self: false },
-  { id: "p2", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support, Sales", readableCount: 112, lastActiveLabel: "Yesterday", roles: ["standard"], departments: ["sales", "support"], removed: false, self: false },
-  { id: "p3", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 148, lastActiveLabel: "Today", roles: [], departments: ["operations"], removed: false, self: true },
-  { id: "p4", name: "Sam Ortiz", email: "sam.ortiz@northwind.example", role: "Member", department: "Finance", readableCount: 96, lastActiveLabel: "2 Dec 2026", roles: ["finance_manager"], departments: ["finance"], removed: true, self: false },
+  { id: "p1", name: "Maya Chen", email: "maya.chen@brightwell.example", role: "Member", department: "Engineering", readableCount: 148, lastActiveLabel: "Today", roles: ["standard"], departments: ["engineering"], removed: false, self: false },
+  { id: "p2", name: "Priya Shah", email: "priya.shah@brightwell.example", role: "Member", department: "Support, Sales", readableCount: 112, lastActiveLabel: "Yesterday", roles: ["standard"], departments: ["sales", "support"], removed: false, self: false },
+  { id: "p3", name: "Jordan Ellis", email: "jordan.ellis@brightwell.example", role: "Admin", department: "Operations", readableCount: 148, lastActiveLabel: "Today", roles: [], departments: ["operations"], removed: false, self: true },
+  { id: "p4", name: "Sam Ortiz", email: "sam.ortiz@brightwell.example", role: "Member", department: "Finance", readableCount: 96, lastActiveLabel: "2 Dec 2026", roles: ["finance_manager"], departments: ["finance"], removed: true, self: false },
 ];
 
 const INVITES: InvitedRowView[] = [
-  { id: "i1", email: "new.hire@northwind.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", createdBy: "Jordan Ellis" },
+  { id: "i1", email: "new.hire@brightwell.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", createdBy: "Jordan Ellis" },
 ];
 
 const PEOPLE_ACTIONS: PeopleRowActions = {
@@ -523,7 +523,7 @@ function ShellDialogs() {
           roles={INVITE_ROLES}
           onClose={() => setInvite(null)}
           onSubmit={noop}
-          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.northwind.example/invite/7f3c", expiresLabel: "Expires in 7 days" }}
+          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.brightwell.example/invite/7f3c", expiresLabel: "Expires in 7 days" }}
         />
       ) : null}
       {settings ? (

@@ -248,7 +248,7 @@ describe("citation completion", () => {
       section: "Sick Leave",
       text: "Employees receive 10 sick days each year. A doctor's note is required from the third consecutive sick day.",
       tokenEstimate: 30,
-      documentId: "nw_hr_leave_policy",
+      documentId: "bw_hr_leave_and_time_off_policy",
     },
   ]);
 

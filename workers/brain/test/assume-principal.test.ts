@@ -231,7 +231,7 @@ describe("view as another person (assumePrincipalId)", () => {
       id: "member-priya",
       displayName: "Priya Shah",
       department: "support",
-      // Priya's 3 seeded documents plus the 7 public Northwind documents.
+      // Priya's 3 seeded documents plus the 7 public Brightwell documents.
       readableDocuments: EXPECTED_READABLE["member-priya"] + 7,
     });
     expect(body).not.toHaveProperty("assumedPrincipal");
@@ -313,7 +313,7 @@ describe("view as another person (assumePrincipalId)", () => {
   });
 
   describe("audit completion", () => {
-    const admin = { id: "member-jordan", subject: "jordan.ellis@northwind.example", kind: "user" as const, roles: ["admin"], departments: ["operations"] };
+    const admin = { id: "member-jordan", subject: "jordan.ellis@brightwell.example", kind: "user" as const, roles: ["admin"], departments: ["operations"] };
     const failingFinish = (failures: { count: number }, times = Infinity) =>
       ({
         prepare: (sql: string) => {
@@ -482,7 +482,7 @@ describe("view as another person (assumePrincipalId)", () => {
         operations: env.OPERATIONS_DB as OperationsDatabase,
         corpus: env.CORPUS_DB as never,
         lockFor: (id: string) => env.CONVERSATION.getByName(id),
-        admin: { id: "member-jordan", subject: "jordan.ellis@northwind.example", kind: "user", roles: ["admin"], departments: ["operations"] },
+        admin: { id: "member-jordan", subject: "jordan.ellis@brightwell.example", kind: "user", roles: ["admin"], departments: ["operations"] },
         assumePrincipalId: "member-maya",
         question: "Who gives approval for spending?",
         requestId: "va-prompt",

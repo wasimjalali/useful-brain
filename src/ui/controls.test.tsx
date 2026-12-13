@@ -157,10 +157,10 @@ describe("Field", () => {
   });
 
   it("links the error message with aria-describedby and marks invalid", () => {
-    render(<Field label="Email" error="Use your Northwind email." />);
+    render(<Field label="Email" error="Use your Brightwell email." />);
     const input = screen.getByLabelText("Email");
     expect(input).toHaveAttribute("aria-invalid", "true");
-    const message = screen.getByText("Use your Northwind email.");
+    const message = screen.getByText("Use your Brightwell email.");
     expect(input.getAttribute("aria-describedby")).toBe(message.id);
   });
 

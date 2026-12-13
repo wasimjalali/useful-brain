@@ -37,7 +37,8 @@ export type SeedDocumentInput = {
   metadata?: Record<string, unknown>;
 };
 
-const NORTHWIND_SOURCE_ID = "src-northwind";
+/** The source every seeded document belongs to (demo, local, e2e and operator seeds). */
+const SEED_SOURCE_ID = "src-seed";
 const EMBED_BATCH = 8;
 const UPSERT_BATCH = 20;
 const MAX_SEED_BODY_BYTES = 1_000_000;
@@ -55,7 +56,7 @@ function assertSeedDocumentsValid(documents: SeedDocumentInput[]): void {
   }
 }
 
-export async function seedNorthwindCorpus(input: {
+export async function seedCorpusDocuments(input: {
   db: SqlExecutor;
   documents: SeedDocumentInput[];
   ai?: WorkersAiRunner;
@@ -72,10 +73,10 @@ export async function seedNorthwindCorpus(input: {
   await input.db
     .prepare(
       `INSERT INTO sources (id, kind, display_name, config_json, created_at)
-       VALUES (?, 'upload', 'Northwind', '{}', ?)
+       VALUES (?, 'upload', 'Seeded documents', '{}', ?)
        ON CONFLICT(id) DO NOTHING`,
     )
-    .bind(NORTHWIND_SOURCE_ID, now)
+    .bind(SEED_SOURCE_ID, now)
     .run();
 
   const namespace = await generationNamespace(generationId);
@@ -102,7 +103,7 @@ export async function seedNorthwindCorpus(input: {
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET path = excluded.path, access_scope = excluded.access_scope`,
       )
-      .bind(document.documentId, NORTHWIND_SOURCE_ID, document.sourcePath, document.accessScope, now)
+      .bind(document.documentId, SEED_SOURCE_ID, document.sourcePath, document.accessScope, now)
       .run();
     const versionId = `dv-${(await contentDigest(`${document.documentId}:${generationId}`)).slice(0, 40)}`;
     const digest = await contentDigest(document.body);

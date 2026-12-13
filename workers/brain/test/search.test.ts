@@ -349,7 +349,7 @@ describe("document search ACL property", () => {
         principals.map((principal) =>
           seedSessionUser({
             id: principal.userId,
-            email: `${principal.userId}@northwind.example`,
+            email: `${principal.userId}@brightwell.example`,
             name: principal.userId,
             roles: principal.roles,
             departments: principal.departments,
