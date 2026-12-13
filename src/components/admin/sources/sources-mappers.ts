@@ -8,6 +8,7 @@ import type {
   SourceFilter,
   SourceRowView,
 } from "@/lib/contracts/admin-manage-view";
+import { DRAFT_LIVE_RECALL_FLOOR } from "@/lib/ingest/draft-floors";
 import { isUploadErrorCode, uploadErrorMessage } from "@/lib/ingest/error-codes";
 import type {
   DraftHistoryEntry,
@@ -42,6 +43,12 @@ const CHECK_FAILURES: Record<string, string> = {
   NOTHING_ADDED: "No file in this draft could be added.",
 };
 
+/** Two decimals, rounded down so a score just under the floor never reads as the floor itself. */
+function recallLabel(recall: number): string {
+  const shown = (Math.floor(recall * 100 + 1e-9) / 100).toFixed(2);
+  return `${shown} (floor ${DRAFT_LIVE_RECALL_FLOOR.toFixed(2)})`;
+}
+
 function mapDraft(draft: SourcesDraft): DraftGenerationView {
   if (draft.state === "building" || draft.state === "checking") {
     return {
@@ -60,7 +67,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
     if (draft.checks) {
       if (draft.checks.reconciled) parts.push("reconciled");
       parts.push(`ACL leaks ${draft.checks.aclLeaks}`);
-      if (draft.checks.liveRecall !== null) parts.push(`live recall ${draft.checks.liveRecall}`);
+      if (draft.checks.liveRecall !== null) parts.push(`live recall ${recallLabel(draft.checks.liveRecall)}`);
     }
     return { state: "checks_passed", id: draft.id, summary: parts.join(" · ") };
   }

@@ -111,8 +111,20 @@ describe("mapSources", () => {
     expect(view.draft).toEqual({
       state: "checks_passed",
       id: "g-7d19a4e0",
-      summary: "2 documents, 58 chunks · reconciled · ACL leaks 0 · live recall 0.995",
+      summary: "2 documents, 58 chunks · reconciled · ACL leaks 0 · live recall 0.99 (floor 0.85)",
     });
+  });
+
+  it.each([
+    [0.8723404255319149, "0.87"],
+    [0.8499, "0.84"],
+    [0.86, "0.86"],
+    [1, "1.00"],
+  ])("shows live recall %s as %s, rounded down, beside the floor", (liveRecall, shown) => {
+    const view = mapSources(
+      response({ draft: draft({ state: "checks_passed", checks: { reconciled: true, aclLeaks: 0, liveRecall, errorCode: null } }) }),
+    );
+    expect(view.draft).toMatchObject({ summary: expect.stringMatching(new RegExp(`live recall ${shown} \\(floor 0\\.85\\)$`)) });
   });
 
   it("explains a failed check from the closed code, never the raw code", () => {
