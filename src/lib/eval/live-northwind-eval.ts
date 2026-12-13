@@ -27,7 +27,7 @@ export const EVAL_OUTPUT_DIR = path.join(process.cwd(), "eval-output");
 const LOCKED_QUESTIONS_FILE = path.join(process.cwd(), "content/northwind/questions.json");
 
 /** Canonical, case-folded path, so a symlink, `..` or case variant compares equal. */
-function canonicalPath(file: string): string {
+export function canonicalPath(file: string): string {
   let resolved = path.resolve(file);
   try {
     resolved = realpathSync.native(resolved);
@@ -93,7 +93,7 @@ type LiveCheckpoint = {
   latenciesMs?: Record<string, number>;
 };
 
-function questionSetDigest(questions: EvalQuestion[]): string {
+export function questionSetDigest(questions: EvalQuestion[]): string {
   const canonical = questions.map((question) => ({
     id: question.questionId,
     category: question.category,
@@ -335,7 +335,10 @@ async function promoteGeneration(brainUrl: string, generationId: string): Promis
  * finishes the generation and reports it as readyVersionId. Never reseed on
  * a timeout; poll for the ready generation and promote it instead.
  */
-async function ensureSeeded(brainUrl: string): Promise<string> {
+async function ensureSeeded(
+  brainUrl: string,
+  seedDocuments: () => Promise<unknown[]> = async () => (await import("./northwind-seed")).northwindSeedDocuments(),
+): Promise<string> {
   const inventory = await knowledgeStatus(brainUrl);
   const active = inventory.embeddingStorageStatus?.activeVersionId;
   if (active) {
@@ -345,12 +348,12 @@ async function ensureSeeded(brainUrl: string): Promise<string> {
   if (ready) {
     return promoteGeneration(brainUrl, ready);
   }
-  const { northwindSeedDocuments } = await import("./northwind-seed");
+  const documents = await seedDocuments();
   try {
     const response = await fetch(`${brainUrl}/knowledge/seed`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ documents: northwindSeedDocuments() }),
+      body: JSON.stringify({ documents }),
       signal: AbortSignal.timeout(SEED_TIMEOUT_MS),
     });
     if (response.ok) {
@@ -379,6 +382,19 @@ async function ensureSeeded(brainUrl: string): Promise<string> {
   throw new Error("seed did not produce a ready generation before the polling deadline");
 }
 
+/** What another corpus's harness swaps into the live layer; Northwind's are the defaults. */
+export type LiveLayerConfig = {
+  /** The documents to seed when the Brain has no generation yet. */
+  seedDocuments?: () => Promise<unknown[]>;
+  score?: (question: EvalQuestion, answer: NorthwindAnswerForEval) => NorthwindAnswerScore;
+  paths?: ReturnType<typeof outputPaths>;
+  /**
+   * The model the Brain must answer with. Without `model` no override is sent, so this names the model the Brain's
+   * own backend runs (Gemini when its CHAT_BACKEND is vertex-gateway).
+   */
+  expectedModel?: string;
+};
+
 export async function runLiveLayer(
   questions: EvalQuestion[],
   brainUrl: string,
@@ -386,15 +402,17 @@ export async function runLiveLayer(
   model: string | undefined,
   questionsFile: string | undefined,
   scoreUnavailable: boolean,
+  config: LiveLayerConfig = {},
 ): Promise<{
   generationId: string;
   results: NorthwindAnswerScore[];
   latenciesMs: Record<string, number>;
   pipelineVersion: string | undefined;
 }> {
-  const generationId = await ensureSeeded(brainUrl);
-  const paths = outputPaths(model, questionsFile);
-  const expectedModel = model ?? CHAT_MODEL_ID;
+  const generationId = await ensureSeeded(brainUrl, config.seedDocuments);
+  const paths = config.paths ?? outputPaths(model, questionsFile);
+  const expectedModel = config.expectedModel ?? model ?? CHAT_MODEL_ID;
+  const score = config.score ?? scoreNorthwindAnswer;
   const digest = questionSetDigest(questions);
   let results: NorthwindAnswerScore[] = [];
   let latenciesMs: Record<string, number> = {};
@@ -500,7 +518,7 @@ export async function runLiveLayer(
         `${question.questionId}: Brain pipeline changed mid-run (${responseVersion} vs ${pipelineVersion})`,
       );
     }
-    const scored = scoreNorthwindAnswer(question, toEvalAnswer(response));
+    const scored = score(question, toEvalAnswer(response));
     results.push(scored);
     writeJson(paths.checkpoint, {
       harnessVersion: HARNESS_VERSION,
@@ -518,7 +536,7 @@ export async function runLiveLayer(
   return { generationId, results, latenciesMs, pipelineVersion };
 }
 
-function latencySummary(latenciesMs: Record<string, number>, total: number, unavailable: number) {
+export function latencySummary(latenciesMs: Record<string, number>, total: number, unavailable: number) {
   const values = Object.values(latenciesMs).sort((a, b) => a - b);
   if (values.length === 0) {
     return null;
