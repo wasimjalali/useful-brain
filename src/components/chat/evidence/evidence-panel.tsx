@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon } from "@/components/icons";
+import { Markdown } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -27,33 +28,16 @@ function score(value: number | null | undefined): string {
   return value === null || value === undefined ? "n/a" : value.toFixed(3);
 }
 
+/** A cited passage as Markdown (a table stays a table), the sentences the answer relied on highlighted in place. */
 function PassageText({ text, highlights, active }: { text: string; highlights?: HighlightRange[]; active: boolean }) {
-  const ranges = [...(highlights ?? [])]
-    .filter((r) => r.end > r.start && r.start >= 0 && r.start < text.length)
-    .sort((a, b) => a.start - b.start);
-  const nodes: React.ReactNode[] = [];
-  let cursor = 0;
-  ranges.forEach((range, index) => {
-    const start = Math.max(range.start, cursor);
-    const end = Math.min(range.end, text.length);
-    if (end <= start) {
-      return;
-    }
-    if (start > cursor) {
-      nodes.push(text.slice(cursor, start));
-    }
-    nodes.push(
-      <Highlight active={active} key={index}>
-        {text.slice(start, end)}
-      </Highlight>,
-    );
-    cursor = end;
-  });
-  if (cursor < text.length) {
-    nodes.push(text.slice(cursor));
-  }
   return (
-    <p className="m-0 ml-[26px] text-[13px] leading-[21px] text-foreground-3 [text-wrap:pretty]">{nodes}</p>
+    <Markdown
+      className="ml-[26px] text-foreground-3"
+      look="passage"
+      marks={(highlights ?? []).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
+      renderers={{ highlight: (_id, _first, children) => <Highlight active={active}>{children}</Highlight> }}
+      text={text}
+    />
   );
 }
 

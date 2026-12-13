@@ -1,0 +1,250 @@
+"use client";
+
+// The one Markdown renderer, on Streamdown, set up the way the in-house agent runs it (inhouse
+// app/src/screens/chat/markdown/renderer.tsx): GFM (tables, task lists, strikethrough), a single newline as a line
+// break, half-written Markdown closed while text is still revealing, raw HTML shown as text, and every element drawn
+// with our own classes (none of Streamdown's Tailwind classes reach the page). Citation chips and highlighted spans
+// sit inside it at character offsets of the raw text (marks.ts).
+//
+// Links: an answer links nowhere (its words are the model's); a document passage or the reader opens https links in
+// a new tab, nothing else. Pictures never load: their words show instead.
+
+import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
+import remarkBreaks from "remark-breaks";
+import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins, type Components, type ExtraProps } from "streamdown";
+
+import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton } from "@/components/ui/code-block";
+import { cn } from "@/lib/utils";
+import { Highlight } from "@/ui/highlight";
+
+import { encodeMarks, rehypeMarks, revealPrefix, visibleLength, type TextMark } from "./marks";
+import { numberLike, rehypeLowercaseSchemes, remarkHtmlAsText, remarkTableWidth } from "./plugins";
+
+export type { TextMark };
+
+/** `answer`: an answer's words (15px). `passage`: a cited passage in the evidence panel. `reader`: a document section. */
+export type MarkdownLook = "answer" | "passage" | "reader";
+
+/** How the marks draw. A cite with no renderer draws nothing; a highlight with none is a plain highlight. */
+export type MarkRenderers = {
+  cite?: (n: number) => ReactNode;
+  highlight?: (id: number, first: boolean, children: ReactNode) => ReactNode;
+};
+
+const NO_RENDERERS: MarkRenderers = {};
+const MarkContext = createContext<MarkRenderers>(NO_RENDERERS);
+
+// Streamdown's defaults, filtered rather than rebuilt so a release's change to them shows up here: `raw` (HTML
+// passthrough) goes, and `harden` is set up per look below. The sanitizer and the rest stay.
+const keptRehype = Object.fromEntries(Object.entries(defaultRehypePlugins).filter(([name]) => name !== "raw" && name !== "harden"));
+const harden = defaultRehypePlugins.harden;
+if (!Array.isArray(harden)) throw new Error("Streamdown changed its harden plugin: update components/markdown/markdown.tsx.");
+const [hardenPlugin] = harden;
+
+const REMARK = [...Object.values(defaultRemarkPlugins), remarkHtmlAsText, remarkBreaks, remarkTableWidth];
+
+type HastNode = NonNullable<ExtraProps["node"]>;
+type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraProps;
+
+const textOf = (node: { type: string; value?: string; children?: unknown[] } | undefined): string =>
+  !node ? "" : node.type === "text" ? (node.value ?? "") : (node.children ?? []).map((c) => textOf(c as never)).join("");
+
+const ROOT: Record<MarkdownLook, string> = {
+  answer: "gap-3 text-[15px] leading-6",
+  passage: "gap-2 text-[13px] leading-[21px] [text-wrap:pretty]",
+  reader: "gap-2.5 text-[13px] leading-[22px] [text-wrap:pretty]",
+};
+
+/** Heading tags by Markdown level: an answer sits under the chat's own headings, a passage or section under its title. */
+const TAGS: Record<MarkdownLook, readonly ("h3" | "h4" | "h5" | "h6")[]> = {
+  answer: ["h3", "h4", "h5", "h6", "h6", "h6"],
+  passage: ["h4", "h5", "h6", "h6", "h6", "h6"],
+  reader: ["h4", "h5", "h6", "h6", "h6", "h6"],
+};
+
+const LIST = "m-0 flex flex-col gap-1 pl-5 marker:text-muted-foreground [li_&]:mt-1";
+
+function Mark({ node, children }: Props<"span">) {
+  const renderers = useContext(MarkContext);
+  const kind = node?.properties?.dataMark;
+  if (kind === "cite") return <>{renderers.cite?.(Number(node?.properties?.dataN)) ?? null}</>;
+  if (kind === "highlight") {
+    const id = Number(node?.properties?.dataId);
+    const first = node?.properties?.dataFirst === true;
+    return <>{renderers.highlight ? renderers.highlight(id, first, children) : <Highlight>{children}</Highlight>}</>;
+  }
+  // The sanitizer turns a link or picture it blocks into a span of its words: plain words.
+  return <>{children}</>;
+}
+
+function build(look: MarkdownLook): Components {
+  const tags = TAGS[look];
+  const heading = (level: number) =>
+    function Heading({ children }: Props<"h3">) {
+      const Tag = tags[level - 1];
+      return <Tag className="m-0 font-semibold text-foreground">{children}</Tag>;
+    };
+  function Link({ href, children }: Props<"a">) {
+    if (look === "answer" || typeof href !== "string" || !/^https:\/\//.test(href)) return <>{children}</>;
+    return (
+      <a className="font-medium text-foreground underline underline-offset-2 hover:text-foreground-3" href={href} rel="noreferrer" target="_blank">
+        {children}
+      </a>
+    );
+  }
+  return {
+    h1: heading(1),
+    h2: heading(2),
+    h3: heading(3),
+    h4: heading(4),
+    h5: heading(5),
+    h6: heading(6),
+    p: ({ children }: Props<"p">) => <p className="m-0">{children}</p>,
+    strong: ({ children }: Props<"strong">) => <strong className="font-semibold">{children}</strong>,
+    em: ({ children }: Props<"em">) => <em>{children}</em>,
+    del: ({ children }: Props<"del">) => <del>{children}</del>,
+    hr: () => <hr className="m-0 border-0 border-t border-border" />,
+    blockquote: ({ children }: Props<"blockquote">) => (
+      <blockquote className="m-0 flex flex-col gap-2 border-l-2 border-border pl-3 text-foreground-3">{children}</blockquote>
+    ),
+    ul: ({ children }: Props<"ul">) => <ul className={cn(LIST, "list-disc")}>{children}</ul>,
+    ol: ({ children, start }: Props<"ol">) => (
+      <ol className={cn(LIST, "list-decimal")} start={start}>
+        {children}
+      </ol>
+    ),
+    li: ({ children }: Props<"li">) => <li className="pl-0.5">{children}</li>,
+    code: ({ children }: Props<"code">) => <code className="rounded-xs bg-muted px-1 py-px font-mono text-[0.9em]">{children}</code>,
+    a: Link,
+    // A picture is its words (it never loads: a remote picture in a document is not ours to fetch).
+    img: ({ alt }: Props<"img">) => <>{alt ?? ""}</>,
+    span: Mark,
+    // A task list's box: shown, not editable, and named.
+    input: ({ checked }: Props<"input">) => (
+      <input aria-label={checked ? "Done" : "To do"} checked={!!checked} className="mr-1.5 align-middle" disabled readOnly type="checkbox" />
+    ),
+    // A code block: its text comes from the tree (the `code` inside), not from rendered children.
+    pre: ({ node }: Props<"pre">) => {
+      const code = node?.children.find((c): c is HastNode => c.type === "element" && c.tagName === "code");
+      const text = textOf(code).replace(/\n$/, "");
+      return (
+        <CodeBlock size="sm">
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={text} />
+          </CodeBlockActions>
+          <CodeBlockContent>{text}</CodeBlockContent>
+        </CodeBlock>
+      );
+    },
+    table: ({ children }: Props<"table">) => (
+      // Focusable so a keyboard can scroll a wide table sideways.
+      <div className="min-w-0 overflow-x-auto rounded-lg border border-border" data-md-table="" role="region" aria-label="Table" tabIndex={0}>
+        <table className="w-full border-collapse text-[13px] leading-5 tabular-nums">{children}</table>
+      </div>
+    ),
+    thead: ({ children }: Props<"thead">) => <thead className="bg-muted">{children}</thead>,
+    tbody: ({ children }: Props<"tbody">) => <tbody>{children}</tbody>,
+    tr: ({ children }: Props<"tr">) => <tr className="border-b border-divider last:border-b-0">{children}</tr>,
+    th: ({ children }: Props<"th">) => (
+      <th className="px-3 py-2 text-left align-bottom font-strong whitespace-nowrap text-foreground-3" scope="col">
+        {children}
+      </th>
+    ),
+    // A value (an amount, a count, a date) stays on one line; words wrap at a readable width.
+    td: ({ children, node }: Props<"td">) => {
+      const number = numberLike(textOf(node));
+      return (
+        <td
+          className={cn("px-3 py-2 align-top text-foreground", number ? "whitespace-nowrap" : "min-w-24 max-w-80 break-words")}
+          data-cell={number ? "number" : "text"}
+        >
+          {children}
+        </td>
+      );
+    },
+    sub: "sub",
+    sup: "sup",
+    section: "section",
+  };
+}
+
+// One component set per look, built once, so every element keeps its component type for the life of the page.
+const COMPONENTS: Record<MarkdownLook, Components> = { answer: build("answer"), passage: build("passage"), reader: build("reader") };
+const ORIGIN = "https://app.invalid";
+const NO_MARKS: readonly TextMark[] = [];
+const NO_NUMBERS: readonly number[] = [];
+/** One block, so a highlight or a trailing chip sees the whole text. */
+const single = (markdown: string) => [markdown];
+
+export function Markdown({
+  text,
+  look,
+  marks = NO_MARKS,
+  trailing = NO_NUMBERS,
+  shown,
+  renderers = NO_RENDERERS,
+  className,
+}: {
+  text: string;
+  look: MarkdownLook;
+  /** Chips and highlights at offsets of `text`. */
+  marks?: readonly TextMark[];
+  /** Chips after the text's last words. */
+  trailing?: readonly number[];
+  /** How many visible characters show (an answer revealing); all when left out. */
+  shown?: number;
+  renderers?: MarkRenderers;
+  className?: string;
+}) {
+  const source = encodeMarks(text, marks);
+  const live = shown !== undefined && shown < visibleLength(source);
+  const trailingKey = trailing.join(",");
+  const rehype = useMemo(
+    () => [
+      rehypeLowercaseSchemes,
+      ...Object.values(keptRehype),
+      [
+        hardenPlugin,
+        {
+          defaultOrigin: ORIGIN,
+          allowedLinkPrefixes: look === "answer" ? [] : ["*"],
+          allowedImagePrefixes: [],
+          allowedProtocols: [],
+          allowDataImages: false,
+          linkBlockPolicy: "text-only",
+          imageBlockPolicy: "text-only",
+          blockedLinkClass: "",
+          blockedImageClass: "",
+        },
+      ],
+      // Last, once the sanitizer (which would drop its data attributes) and harden are done with the tree.
+      [rehypeMarks, { trailing: trailingKey ? trailingKey.split(",").map(Number) : [] }],
+    ],
+    [look, trailingKey],
+  );
+  return (
+    <MarkContext value={renderers}>
+      <Streamdown
+        // Always `streaming`: `static` is a different tree, so switching when the reveal ends would remount the text.
+        // Once it is all shown, `parseIncompleteMarkdown` off leaves it as written.
+        className={cn("flex min-w-0 flex-col space-y-0", ROOT[look], className)}
+        components={COMPONENTS[look]}
+        controls={false}
+        // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins.
+        data-trailing={trailingKey}
+        disableAutolinkProtocols={["mailto"]}
+        isAnimating={live}
+        lineNumbers={false}
+        linkSafety={{ enabled: false }}
+        mode="streaming"
+        parseIncompleteMarkdown={live}
+        parseMarkdownIntoBlocksFn={single}
+        rehypePlugins={rehype as never}
+        remarkPlugins={REMARK}
+        skipHtml
+      >
+        {live ? revealPrefix(source, shown) : source}
+      </Streamdown>
+    </MarkContext>
+  );
+}

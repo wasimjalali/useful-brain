@@ -50,6 +50,7 @@ Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIE
 - Root development: `@cloudflare/vitest-plugin@1.1.0`. Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
 - Connectors: `@modelcontextprotocol/sdk@1.30.0`.
+- Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
 - Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.
 
 Not allowed: Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare Agents SDK or any other agent framework, broad Pi provider bundles, Pi coding-agent packages, and OAuth or SQLite Pi session backends.
