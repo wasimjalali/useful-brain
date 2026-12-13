@@ -214,26 +214,50 @@ function paragraphSupportedByCitations(
   return textSupportedByPassages(
     paragraph.text,
     cited.flatMap((item) => [item.section, item.text]),
-    sameDocumentContext(cited, evidence),
+    previousChunkPassages(cited, evidence),
   );
 }
 
 /**
- * `context`: other passages of the cited documents retrieved this turn, which may only lend a table header to a
- * cited chunk that starts inside a table (see `sourceTables`).
+ * `context`: for a cited passage, the passage right before it in its document, when retrieved this turn. It may only
+ * lend a table header to a cited chunk that starts inside that table (see `sourceTables`).
  */
-export function textSupportedByPassages(text: string, passages: string[], context: string[] = []): boolean {
+export function textSupportedByPassages(text: string, passages: string[], context: PreviousPassages = new Map()): boolean {
   const claims = paragraphClaims(text);
   return claims.length > 0 && claims.every((claim) => claimSupported(claim, passages, context));
 }
 
-/** The texts of this turn's evidence from the cited items' documents, cited ones included: a split table's header can sit in any. */
-export function sameDocumentContext(
-  cited: Array<{ documentId?: string | null; text: string }>,
-  all: Array<{ documentId?: string | null; text: string }>,
-): string[] {
-  const documents = new Set(cited.flatMap((item) => (item.documentId ? [item.documentId] : [])));
-  return all.filter((item) => item.documentId && documents.has(item.documentId)).map((item) => item.text);
+/** A chunk's text -> the text of the chunk right before it. */
+export type PreviousPassages = Map<string, string>;
+
+/**
+ * Chunk ids end in the chunk's index in its document (`chunkDocument`), and a stored chunk adds its generation
+ * (`draft-index`): "<document>__<section>__007--<generation>".
+ */
+const CHUNK_ID = /^(.+)__(\d+)(?:--(.+))?$/u;
+
+function directlyBefore(earlier: string, later: string): boolean {
+  const a = CHUNK_ID.exec(earlier);
+  const b = CHUNK_ID.exec(later);
+  return Boolean(a && b && a[1] === b[1] && (a[3] ?? "") === (b[3] ?? "") && Number(b[2]) === Number(a[2]) + 1);
+}
+
+/**
+ * For each cited item, the chunk right before it in the same document and section, when this turn retrieved it: the
+ * only place a split table's header can sit. Any other chunk of the document could hold another table's header.
+ */
+export function previousChunkPassages(
+  cited: Array<{ chunkId: string; documentId?: string | null; text: string }>,
+  all: Array<{ chunkId: string; documentId?: string | null; text: string }>,
+): PreviousPassages {
+  const previous: PreviousPassages = new Map();
+  for (const item of cited) {
+    const before = all.find(
+      (other) => Boolean(item.documentId) && other.documentId === item.documentId && directlyBefore(other.chunkId, item.chunkId),
+    );
+    if (before) previous.set(item.text, before.text);
+  }
+  return previous;
 }
 
 /**
@@ -356,7 +380,8 @@ export function paragraphClaims(text: string): Claim[] {
 }
 
 type SourceTable = { header: string[]; rows: string[][] };
-type PipeBlock = { lines: string[][]; atStart: boolean; atEnd: boolean };
+/** `headed`: a delimiter row sits under the first line, so that line is a header for certain. */
+type PipeBlock = { lines: string[][]; atStart: boolean; atEnd: boolean; headed: boolean };
 
 /** Runs of pipe-separated lines (delimiter rows skipped), and whether each opens or closes the passage. */
 function pipeBlocks(passage: string): PipeBlock[] {
@@ -369,17 +394,19 @@ function pipeBlocks(passage: string): PipeBlock[] {
       return;
     }
     if (!current) {
-      current = { lines: [], atStart: index === 0, atEnd: false };
+      current = { lines: [], atStart: index === 0, atEnd: false, headed: false };
       blocks.push(current);
     }
     current.atEnd = index === lines.length - 1;
     const cells = tableRowCells(line);
     if (!cells.every((cell) => DELIMITER_CELL.test(cell))) {
       current.lines.push(cells.map(cellKey));
+    } else if (current.lines.length === 1) {
+      current.headed = true;
     } else if (current.lines.length > 1) {
       // A delimiter under a later line makes that line the header of a new table.
       const header = current.lines.pop() as string[];
-      current = { lines: [header], atStart: false, atEnd: current.atEnd };
+      current = { lines: [header], atStart: false, atEnd: current.atEnd, headed: true };
       blocks.push(current);
     }
   });
@@ -389,21 +416,24 @@ function pipeBlocks(passage: string): PipeBlock[] {
 /**
  * The tables in a passage: each run of pipe-separated lines, its first line the header. OCR'd tables come without
  * the leading pipe or the delimiter row, so neither is required. Chunking can split a table: a passage that opens
- * inside one may read its rows under the header of a table that runs to the end of another passage of the same
- * document (`context`), when the column counts agree. Rows still come only from the cited passage.
+ * inside one (no header of its own) reads its whole rows under the header of the table its previous chunk
+ * (`context`) ends in. When that chunk is cited too, the two halves are one table.
  */
-function sourceTables(passage: string, context: string[]): SourceTable[] {
+function sourceTables(passage: string, passages: string[], context: PreviousPassages): SourceTable[] {
   const blocks = pipeBlocks(passage);
   const tables = blocks.filter((block) => block.lines.length >= 2).map((block) => ({ header: block.lines[0], rows: block.lines.slice(1) }));
   const opening = blocks[0];
-  if (opening?.atStart) {
-    for (const other of context) {
-      if (other === passage) continue;
-      // The lending table must run off the end of its passage and start inside it, so its first line is a header.
-      const closing = pipeBlocks(other).at(-1);
-      if (!closing?.atEnd || closing.atStart) continue;
+  const before = context.get(passage);
+  if (opening?.atStart && !opening.headed && before !== undefined) {
+    // The lending table must run off the end of its passage, and its first line must be a header: under a delimiter,
+    // or at least not the passage's own first line (which could be a row of a table that began earlier still).
+    const closing = pipeBlocks(before).at(-1);
+    if (closing?.atEnd && (closing.headed || !closing.atStart)) {
       const header = closing.lines[0];
-      if (opening.lines.some((row) => row.length === header.length)) tables.push({ header, rows: opening.lines });
+      // A row the chunk boundary cut in two has too few cells in each half; the overlap repeats it whole.
+      const whole = (rows: string[][]) => rows.filter((row) => row.length === header.length);
+      const rows = whole(opening.lines);
+      if (rows.length > 0) tables.push({ header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
     }
   }
   return tables;
@@ -436,7 +466,7 @@ function tableBound(claim: Extract<Claim, { kind: "table" }>, source: SourceTabl
  * the same header, and each answer row one source row read through those columns, cells compared whole. So a value
  * is never paired with another row's label or shown under another column's name.
  */
-export function claimSupported(claim: Claim, passages: string[], context: string[] = []): boolean {
+export function claimSupported(claim: Claim, passages: string[], context: PreviousPassages = new Map()): boolean {
   if (claim.kind === "sentence") {
     return (
       claim.text.split(" ").length >= 3 &&
@@ -444,15 +474,7 @@ export function claimSupported(claim: Claim, passages: string[], context: string
     );
   }
   if (claim.rows.length === 0 || claim.rows.some((row) => row.length !== claim.header.length)) return false;
-  // One table split across cited chunks comes back as one: tables with the same header pool their rows.
-  const byHeader = new Map<string, SourceTable>();
-  for (const table of passages.flatMap((passage) => sourceTables(passage, context))) {
-    const key = JSON.stringify(table.header);
-    const pooled = byHeader.get(key);
-    if (pooled) pooled.rows.push(...table.rows);
-    else byHeader.set(key, { header: table.header, rows: [...table.rows] });
-  }
-  return [...byHeader.values()].some((source) => tableBound(claim, source));
+  return passages.some((passage) => sourceTables(passage, passages, context).some((source) => tableBound(claim, source)));
 }
 
 /**
@@ -477,7 +499,7 @@ export function addSupportedCitations(
       if (cited.has(item.citationLabel)) {
         continue;
       }
-      if (claims.some((claim) => claimSupported(claim, [item.section, item.text], sameDocumentContext([item], evidence)))) {
+      if (claims.some((claim) => claimSupported(claim, [item.section, item.text], previousChunkPassages([item], evidence)))) {
         cited.add(item.citationLabel);
         citations.push(item.citationLabel);
       }

@@ -108,18 +108,18 @@ describe("Markdown tables in grounding", () => {
 
   it("reads a chunk that opens inside a table under the header its document's previous chunk ends with", () => {
     expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL])).toBe(false);
-    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], [CLOSURES_HEAD])).toBe(true);
+    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(true);
     // The header lends names only: rows still come from the cited chunk, read through the right columns.
-    expect(textSupportedByPassages("| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |", [CLOSURES_TAIL], [CLOSURES_HEAD])).toBe(false);
-    expect(textSupportedByPassages("| Date | Toronto |\n|---|---|\n| 2027-10-25 | Closed |", [CLOSURES_TAIL], [CLOSURES_HEAD])).toBe(false);
+    expect(textSupportedByPassages("| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(false);
+    expect(textSupportedByPassages("| Date | Toronto |\n|---|---|\n| 2027-10-25 | Closed |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(false);
     // A lender whose table stops before its end, or a cited chunk that opens with prose, borrows nothing.
-    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], [`${CLOSURES_HEAD}\nClosed days are paid.`])).toBe(false);
-    expect(textSupportedByPassages(TAIL_TABLE, [`Later dates:\n${CLOSURES_TAIL}`], [CLOSURES_HEAD])).toBe(false);
+    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, `${CLOSURES_HEAD}\nClosed days are paid.`]]))).toBe(false);
+    expect(textSupportedByPassages(TAIL_TABLE, [`Later dates:\n${CLOSURES_TAIL}`], new Map([[`Later dates:\n${CLOSURES_TAIL}`, CLOSURES_HEAD]]))).toBe(false);
   });
 
   it("reads one table across both chunks it was split into", () => {
     const both = "| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |\n| 2027-10-25 | October Bank Holiday |";
-    expect(textSupportedByPassages(both, [CLOSURES_HEAD, CLOSURES_TAIL], [CLOSURES_HEAD, CLOSURES_TAIL])).toBe(true);
+    expect(textSupportedByPassages(both, [CLOSURES_HEAD, CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(true);
     expect(textSupportedByPassages(both, [CLOSURES_HEAD])).toBe(false);
   });
 
@@ -131,12 +131,12 @@ describe("Markdown tables in grounding", () => {
 
   it("lends a header only from the same document's evidence this turn", () => {
     const ledger = createLedger();
-    appendSearchHit(ledger, { chunkId: "c0", documentId: "closures", version: null, section: "", text: CLOSURES_HEAD });
-    appendSearchHit(ledger, { chunkId: "c1", documentId: "closures", version: null, section: "", text: CLOSURES_TAIL });
+    appendSearchHit(ledger, { chunkId: "closures__body__000", documentId: "closures", version: null, section: "", text: CLOSURES_HEAD });
+    appendSearchHit(ledger, { chunkId: "closures__body__001", documentId: "closures", version: null, section: "", text: CLOSURES_TAIL });
     expect(markersValidForLedger(`${TAIL_TABLE}[2]`, ledger)).toBe(true);
     const other = createLedger();
-    appendSearchHit(other, { chunkId: "x0", documentId: "another", version: null, section: "", text: CLOSURES_HEAD });
-    appendSearchHit(other, { chunkId: "c1", documentId: "closures", version: null, section: "", text: CLOSURES_TAIL });
+    appendSearchHit(other, { chunkId: "closures__body__000", documentId: "another", version: null, section: "", text: CLOSURES_HEAD });
+    appendSearchHit(other, { chunkId: "closures__body__001", documentId: "closures", version: null, section: "", text: CLOSURES_TAIL });
     expect(markersValidForLedger(`${TAIL_TABLE}[2]`, other)).toBe(false);
   });
 

@@ -3,7 +3,7 @@ import {
   claimSupported,
   normalizeSupportText,
   paragraphClaims,
-  sameDocumentContext,
+  previousChunkPassages,
   textSupportedByPassages,
 } from "../answer/contract";
 
@@ -135,7 +135,7 @@ export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger):
       return textSupportedByPassages(
         paragraph.replace(MARKER_RE, "").trim(),
         items.flatMap((item) => [item.section, item.text]),
-        sameDocumentContext(items, ledger.identities),
+        previousChunkPassages(items, ledger.identities),
       );
     });
 }
@@ -231,7 +231,7 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
         if (cited.has(label)) {
           continue;
         }
-        const context = sameDocumentContext([identity], ledger.identities);
+        const context = previousChunkPassages([identity], ledger.identities);
         if (claims.some((claim) => claimSupported(claim, [identity.section, identity.text], context))) {
           cited.add(label);
           additions.push(label);
