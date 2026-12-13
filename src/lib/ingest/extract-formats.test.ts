@@ -363,18 +363,19 @@ describe("images and scanned pages go through the vision model", () => {
 
   it.each([
     ["a scanned page", [{ side: PAST_CAP }]],
-    ["a scanned page after a readable one", [{ side: 220 }, { side: PAST_CAP }]],
-  ])("refuses %s whose image is past the pixel cap, never decoding it, however small the file", async (_, pages) => {
+    ["a scanned page after a blank one", [{}, { side: PAST_CAP }]],
+  ])("refuses %s whose image is past the pixel cap when the file has no other text, never decoding it", async (_, pages) => {
     const { ai, calls } = fakeVision();
     const bomb = photoPdf(pages);
     expect(bomb.byteLength).toBeLessThan(100_000);
     expect(await failureOf(() => extractUploadText("bomb.pdf", bomb, ai))).toBe("IMAGE_TOO_LARGE");
-    expect(calls.length).toBeLessThan(pages.length);
+    expect(calls).toEqual([]);
   });
 
   it.each([
     ["an empty page", [{ side: PAST_CAP, text: TYPED }, {}], [TYPED]],
     ["a page with a small logo", [{ side: PAST_CAP, text: TYPED }, { side: 50, text: "Appendix" }], [TYPED, "Appendix"]],
+    ["a readable scan", [{ side: PAST_CAP, text: TYPED }, { side: 220 }], [TYPED, "TRANSCRIBED"]],
   ])("keeps a typed page with a photo past the cap when another page is %s", async (_, pages, expected) => {
     const { ai } = fakeVision();
     const { text } = await extractUploadText("report.pdf", photoPdf(pages), ai);
