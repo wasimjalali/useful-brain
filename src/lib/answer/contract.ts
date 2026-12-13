@@ -252,6 +252,11 @@ export function previousChunkPassages(
 ): PreviousPassages {
   const previous: PreviousPassages = new Map();
   for (const item of cited) {
+    // The first chunk of a document: nothing was cut above it.
+    if (Number(CHUNK_ID.exec(item.chunkId)?.[2] ?? -1) === 0) {
+      previous.set(item.text, "");
+      continue;
+    }
     const before = all.find(
       (other) => Boolean(item.documentId) && other.documentId === item.documentId && directlyBefore(other.chunkId, item.chunkId),
     );
@@ -386,7 +391,7 @@ export function paragraphClaims(text: string): Claim[] {
  */
 type SourceTable = { label: string[]; header: string[]; rows: string[][]; certain: boolean };
 /** `headed`: a delimiter row sits under the first line, so that line is a header for certain. `raw`: the first line's cells as written. */
-type PipeBlock = { lines: string[][]; raw: string[]; atStart: boolean; atEnd: boolean; headed: boolean };
+type PipeBlock = { lines: string[][]; raw: string[]; atStart: boolean; atEnd: boolean; headed: boolean; start: number };
 
 /** Runs of pipe-separated lines (delimiter rows skipped), and whether each opens or closes the passage. */
 function pipeBlocks(passage: string): PipeBlock[] {
@@ -400,7 +405,7 @@ function pipeBlocks(passage: string): PipeBlock[] {
       return;
     }
     if (!current) {
-      current = { lines: [], raw: [], atStart: index === 0, atEnd: false, headed: false };
+      current = { lines: [], raw: [], atStart: index === 0, atEnd: false, headed: false, start: index };
       blocks.push(current);
     }
     current.atEnd = index === lines.length - 1;
@@ -414,7 +419,7 @@ function pipeBlocks(passage: string): PipeBlock[] {
     } else if (current.lines.length > 1) {
       // A delimiter under a later line makes that line the header of a new table.
       const header = current.lines.pop() as string[];
-      current = { lines: [header], raw: previousRaw, atStart: false, atEnd: current.atEnd, headed: true };
+      current = { lines: [header], raw: previousRaw, atStart: false, atEnd: current.atEnd, headed: true, start: index - 1 };
       blocks.push(current);
     }
   });
@@ -431,7 +436,7 @@ function sourceTables(passage: string, passages: string[], context: PreviousPass
   const blocks = pipeBlocks(passage);
   const tables = blocks
     .filter((block) => block.lines.length >= 2)
-    .map((block) => ({ label: block.raw, header: block.lines[0], rows: block.lines.slice(1), certain: block.headed || !block.atStart }));
+    .map((block) => ({ label: block.raw, header: block.lines[0], rows: block.lines.slice(1), certain: block.headed || block.start >= 2 || context.get(passage) === "" }));
   const opening = blocks[0];
   const before = context.get(passage);
   if (opening?.atStart && !opening.headed && before !== undefined) {

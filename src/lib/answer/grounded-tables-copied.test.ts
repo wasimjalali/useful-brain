@@ -139,6 +139,19 @@ describe("table rows copied without a whole table", () => {
     ]);
   });
 
+  // Round 2 of the #208 review.
+  it("never writes a data row as the header when a chunk opens on the cut tail of a row", () => {
+    const tail = "8\nDublin | 24 | 9\nToronto | 20 | 7\nLondon | 25 | 6";
+    expect(asMarkdownTable("Toronto | 20 | 7\nLondon | 25 | 6", [tail])).toBeNull();
+    expect(asMarkdownTable("Toronto | 20 | 7\nLondon | 25 | 6", [tail], new Map([[tail, "Office | Annual | Sick\nParis | 25 | 8"]]))).toBeNull();
+  });
+
+  it("never lets a line of labels cite a paragraph that already has its own", () => {
+    const sentence = "Annual leave depends on the office.";
+    expect(markersValidForLedger(`${sentence} [1]\n\n[2]`, ledger())).toBe(false);
+    expect(markersValidForLedger(`${sentence} [1]\n\n${sentence} [1]\n\n[2]`, ledger())).toBe(false);
+  });
+
   it("keeps apart one-row tables whose joined rows no cited passage supports", () => {
     const leave = "| Office | Annual leave days |\n| --- | --- |\n| Dublin, Ireland (EUR) | 24 |";
     const other = "| Office | Annual leave days |\n| --- | --- |\n| Lisbon, Portugal (EUR) | 22 |";

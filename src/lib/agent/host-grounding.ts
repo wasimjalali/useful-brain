@@ -111,12 +111,21 @@ export function citedMarkerIndexes(text: string): number[] {
   return out;
 }
 
-/** A paragraph of labels alone cites the paragraph above it: stored answers show a table's labels under a blank line. */
+/**
+ * A paragraph of labels alone cites the paragraph above it when that one has no label of its own: stored answers show
+ * a table's labels under a blank line. A line of labels under a paragraph that already cites is no citation of it,
+ * since support is checked against all its labels together.
+ */
 export function attachLabelParagraphs(paragraphs: string[]): string[] {
+  const labelsOnly = (text: string) => text.replace(MARKER_RE, "").trim() === "";
   const out: string[] = [];
   for (const paragraph of paragraphs) {
-    if (out.length > 0 && paragraph.replace(MARKER_RE, "").trim() === "") out[out.length - 1] += `\n${paragraph}`;
-    else out.push(paragraph);
+    const above = out.at(-1);
+    if (above !== undefined && labelsOnly(paragraph) && citedMarkerIndexes(above).length === 0) {
+      out[out.length - 1] += `\n${paragraph}`;
+    } else {
+      out.push(paragraph);
+    }
   }
   return out;
 }
