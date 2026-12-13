@@ -1,0 +1,181 @@
+import { rmSync } from "node:fs";
+import path from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BRIGHTWELL_CATEGORIES, BRIGHTWELL_LOCKED_FILE, BRIGHTWELL_TUNING_FILE, loadBrightwellQuestions } from "./brightwell-questions";
+import {
+  brightwellOutputPaths,
+  parseBrightwellArgs,
+  scoreBrightwellAnswer,
+  summarizeBrightwell,
+  toEvalQuestion,
+  type BrightwellAnswerScore,
+} from "./live-brightwell-eval";
+import { outputPaths, runLiveLayer } from "./live-northwind-eval";
+import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "../models/selection";
+
+const { questions: locked } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
+
+function answerCiting(documentIds: string[]) {
+  return {
+    answer: "Twenty days.",
+    structuredAnswer: {
+      answerType: "grounded" as const,
+      paragraphs: [{ text: "Twenty days.", citations: documentIds.map((_, index) => `S${index + 1}`) }],
+    },
+    retrieval: {
+      results: documentIds.map((documentId, index) => ({ source: documentId, citationLabel: `S${index + 1}`, documentId })),
+    },
+    vectorDegradedCount: 0,
+  };
+}
+
+describe("Brightwell questions on the shared scorer", () => {
+  it("maps every locked category, and cross-document answers must cite every gold document", () => {
+    const mapped = locked.map(toEvalQuestion);
+    expect(new Set(locked.map((question) => question.category))).toEqual(new Set(BRIGHTWELL_CATEGORIES));
+    for (const [index, question] of locked.entries()) {
+      const expected = { cross_doc: "multi_hop", trap: "trap", unanswerable: "unanswerable", permission: "permission" }[
+        question.category as string
+      ];
+      expect(mapped[index].category).toBe(expected ?? "factual");
+    }
+    const crossDoc = locked.find((question) => question.category === "cross_doc" && question.expectedDocumentIds.length > 1)!;
+    const partial = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds.slice(0, 1)));
+    const full = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds));
+    expect([partial.status, full.status]).toEqual(["fail", "pass"]);
+  });
+
+  it("stops the run when the Brain retrieved a document from another corpus", () => {
+    const question = toEvalQuestion(locked.find((candidate) => candidate.category === "single_doc")!);
+    expect(() => scoreBrightwellAnswer(question, answerCiting(["leave-policy"]))).toThrow(
+      /retrieved leave-policy, which isn't a Brightwell document/,
+    );
+  });
+});
+
+describe("Brightwell eval arguments and outputs", () => {
+  it("needs a Brain URL and refuses an override together with an expected model", () => {
+    expect(() => parseBrightwellArgs([])).toThrow(/--live/);
+    expect(() => parseBrightwellArgs(["--live"])).toThrow(/--live needs a value/);
+    expect(() =>
+      parseBrightwellArgs(["--live", "http://b", "--model", CHAT_MODEL_ID, "--expect-model", VERTEX_CHAT_MODEL_ID]),
+    ).toThrow(/pick one/);
+    expect(parseBrightwellArgs(["--live", "http://b/", "--expect-model", VERTEX_CHAT_MODEL_ID])).toMatchObject({
+      brainUrl: "http://b",
+      model: undefined,
+      expectModel: VERTEX_CHAT_MODEL_ID,
+    });
+  });
+
+  it("refuses the locked file as a tuning set", () => {
+    expect(() =>
+      parseBrightwellArgs(["--live", "http://b", "--questions", path.relative(process.cwd(), BRIGHTWELL_LOCKED_FILE)]),
+    ).toThrow(/tuning sets/);
+  });
+
+  it("writes each model and question set apart, and never on Northwind's paths", () => {
+    const deepseek = brightwellOutputPaths(CHAT_MODEL_ID);
+    const gemini = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID);
+    const tuning = brightwellOutputPaths(CHAT_MODEL_ID, BRIGHTWELL_TUNING_FILE);
+    const northwind = outputPaths(CHAT_MODEL_ID);
+    const files = [deepseek, gemini, tuning, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
+    expect(new Set(files).size).toBe(files.length);
+    expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-ai-deepseek-v4\.1-flash-1017\.json$/);
+    expect(gemini.summary).toMatch(/brightwell\/locked\/live-summary\.google-gemini-3\.8-flash\.json$/);
+  });
+});
+
+describe("Brightwell summary", () => {
+  it("counts by Brightwell category and leaves skipped rows out", () => {
+    const row = (questionId: string, category: BrightwellAnswerScore["category"], status: BrightwellAnswerScore["status"]) =>
+      ({
+        questionId,
+        category,
+        status,
+        detail: status,
+        answerType: "grounded",
+        citedDocumentIds: [],
+        retrievedDocumentIds: [],
+        sectionHit: null,
+        liveRecall: 1,
+        goldRetrievedUncited: [],
+        vectorDegradedCount: 0,
+      }) satisfies BrightwellAnswerScore;
+    const summary = summarizeBrightwell([
+      row("a", "table", "pass"),
+      row("b", "table", "fail"),
+      row("c", "scan", "pass"),
+      row("d", "permission", "skipped"),
+    ]);
+    expect(summary).toMatchObject({ total: 4, scored: 3, passed: 2, failed: 1, retrievedRecall: 1 });
+    expect(summary.byCategory.table).toEqual({ scored: 2, passed: 1 });
+    expect(summary.byCategory.scan).toEqual({ scored: 1, passed: 1 });
+    expect(summary.byCategory.permission).toEqual({ scored: 0, passed: 0 });
+    expect(summary.failures).toEqual([{ questionId: "b", category: "table", detail: "fail" }]);
+  });
+});
+
+describe("the live layer with Brightwell's config", () => {
+  const question = locked.find((candidate) => candidate.category === "single_doc")!;
+  const paths = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID, "/tmp/brightwell-live-layer-test.json");
+  const seeded: unknown[] = [];
+
+  function brain(answerModel: string) {
+    let generation: string | null = null;
+    return vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/knowledge")) {
+        return Response.json({ embeddingStorageStatus: { activeVersionId: generation } });
+      }
+      const body = JSON.parse(String(init?.body));
+      if (url.endsWith("/knowledge/seed")) {
+        seeded.push(...body.documents);
+        return Response.json({ generationId: "gen-bw" });
+      }
+      if (url.endsWith("/knowledge/promote")) {
+        generation = body.generationId;
+        return Response.json({ ok: true });
+      }
+      expect(body).not.toHaveProperty("evalModel");
+      return Response.json({
+        ...answerCiting(question.expectedDocumentIds),
+        assumedPrincipal: { userId: question.principal.userId },
+        answerModel,
+        promptVersion: "test",
+        retrievalConfigVersion: "test",
+      });
+    });
+  }
+
+  function run() {
+    vi.stubGlobal("setTimeout", (fn: () => void) => {
+      fn();
+      return 0;
+    });
+    return runLiveLayer([toEvalQuestion(question)], "http://brain.test", false, undefined, undefined, false, {
+      seedDocuments: async () => [{ id: "bw_seed" }],
+      score: scoreBrightwellAnswer,
+      paths,
+      expectedModel: VERTEX_CHAT_MODEL_ID,
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    seeded.length = 0;
+    rmSync(path.dirname(paths.checkpoint), { recursive: true, force: true });
+  });
+
+  it("seeds Brightwell, sends no override and scores the backend's own model", async () => {
+    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID));
+    const live = await run();
+    expect(seeded).toEqual([{ id: "bw_seed" }]);
+    expect(live.results.map((result) => result.status)).toEqual(["pass"]);
+  });
+
+  it("fails closed when the backend answers with another model", async () => {
+    vi.stubGlobal("fetch", brain(CHAT_MODEL_ID));
+    await expect(run()).rejects.toThrow(new RegExp(CHAT_MODEL_ID.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")));
+  });
+});

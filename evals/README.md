@@ -58,3 +58,13 @@ npm run eval:northwind -- --live http://127.0.0.1:8789 --questions content/north
 ```
 
 Results land in `eval-output/findings*.json`. `--score-unavailable` is recorded in the checkpoint and the findings; `--resume` only continues a run that used the same setting (any other mismatch starts over, with a stderr notice naming the differing fields) and asks the unavailable questions again. The 2026-10-25 frozen snapshots predate the `scoreUnavailable` and `latency.unavailable` fields; the pre-fix DeepSeek run and the BGE-M3 battery used the flag ("scored as a failure (--score-unavailable)" appears in their run logs). A `--questions` run lands in `eval-output/tuning/<file>/` so it can never be mistaken for, or resumed into, the locked run.
+
+The live Brightwell eval runs the same live layer on the Brightwell corpus (`content/brightwell/questions.json`, 120 locked questions). Start the Brain on a fresh `--persist-to`, so the harness seeds Brightwell; it stops if the Brain retrieves a document that isn't Brightwell's:
+
+```bash
+npx wrangler dev --config workers/brain/wrangler.jsonc --port 8789 --persist-to <fresh dir>
+npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789                                  # DeepSeek, the Workers AI default
+npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --expect-model google/gemini-3.8-flash   # the Brain's own backend, no override
+```
+
+For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file gets its own folder), with pass counts by Brightwell category. Permission questions are skipped on the loopback chat path, as in the Northwind eval; the promote guard covers ACLs.
