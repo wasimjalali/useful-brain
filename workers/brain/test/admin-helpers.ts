@@ -12,11 +12,11 @@ const sessionEnv = {
   LOOPBACK_SUBJECT: "",
 } as typeof env;
 
-export async function call(path: string, cookie?: string): Promise<Response> {
+export async function call(path: string, cookie?: string, overrides: Record<string, string> = {}): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, { headers: cookie ? { cookie } : {} }),
-    sessionEnv,
+    { ...sessionEnv, ...overrides } as typeof env,
     ctx,
   );
   await waitOnExecutionContext(ctx);

@@ -49,13 +49,15 @@ import type { OperationsDatabase } from "../../../../src/lib/store/conversations
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
-import { WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
+import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
 type MetricsEnv = {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
+  /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
+  CHAT_BACKEND?: string;
   /** Carries eval run steps beside approval resumes (src/lib/brain/eval-run.ts). */
   APPROVAL_RESUME_QUEUE?: EvalRunQueue;
 };
@@ -208,11 +210,17 @@ async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse>
     // The demo has no model or vector index: it reports only what it runs.
     return { services: corpusRows.filter((row) => row.service !== "vector_index"), checkedAt: now };
   }
-  const aiEvent = await loadLatestServiceHealth(operations, WORKERS_AI_SERVICE);
-  const workersAi: HealthRow = aiEvent
-    ? { service: "workers_ai", status: aiEvent.status, detail: aiEvent.code, at: aiEvent.at }
-    : { service: "workers_ai", status: "warning", detail: "no_calls_yet" };
-  return { services: [...corpusRows, workersAi], checkedAt: now };
+  const modelRow = async (service: typeof WORKERS_AI_SERVICE | typeof AI_GATEWAY_SERVICE): Promise<HealthRow> => {
+    const event = await loadLatestServiceHealth(operations, service);
+    return event
+      ? { service, status: event.status, detail: event.code, at: event.at }
+      : { service, status: "warning", detail: "no_calls_yet" };
+  };
+  const models = [await modelRow(WORKERS_AI_SERVICE)];
+  if (env.CHAT_BACKEND === "vertex-gateway") {
+    models.push(await modelRow(AI_GATEWAY_SERVICE));
+  }
+  return { services: [...corpusRows, ...models], checkedAt: now };
 }
 
 type QuestionRecord = {

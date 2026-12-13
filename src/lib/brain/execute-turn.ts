@@ -11,6 +11,7 @@ import {
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { TurnResponseExtras } from "../contracts/turn";
+import { AI_GATEWAY_SERVICE } from "../models/ai-health";
 import { withAiHealth } from "../models/ai-health-wrap";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
 import { resolveScopedDocument } from "../store/library-queries";
@@ -210,7 +211,7 @@ async function executeTurnFull(
   // Every chat call of the turn reports its tokens here; stored with the answer.
   const tokenMeter = new TokenMeter();
   const baseRuntime =
-    input.runtime ?? liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter);
+    input.runtime ?? liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter, input.operations);
 
   if (!persist) {
     // View as streams its steps like a stored turn; an eval has no channel.
@@ -651,6 +652,8 @@ export function liveRuntime(
   evalModelOverride?: string,
   chatBackend: ChatBackendConfig = { backend: "workers-ai" },
   meter: TokenMeter = new TokenMeter(),
+  /** When given, every AI Gateway call records its outcome as an ai_gateway health event. */
+  operations?: OperationsDatabase,
 ): AgentRuntime | undefined {
   if (!ai) {
     return undefined;
@@ -664,7 +667,9 @@ export function liveRuntime(
       : workersAiChatModel(CHAT_MODEL_ID);
   const runner = meteredChatRunner(
     vertex
-      ? createVertexGatewayRunner(vertex)
+      ? operations
+        ? withAiHealth(operations, createVertexGatewayRunner(vertex), AI_GATEWAY_SERVICE)
+        : createVertexGatewayRunner(vertex)
       : {
           run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
             ai.run(id, payload, options),

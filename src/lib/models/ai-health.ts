@@ -3,6 +3,8 @@ import type { OperationsDatabase } from "../store/conversations";
 import { recordServiceHealth } from "../store/service-health";
 
 export const WORKERS_AI_SERVICE = "workers_ai";
+/** Gemini answer-model calls through AI Gateway (CHAT_BACKEND=vertex-gateway). */
+export const AI_GATEWAY_SERVICE = "ai_gateway";
 
 function failureCode(error: unknown, signal?: AbortSignal): HealthDetailCode {
   if (signal?.aborted && signal.reason instanceof Error && signal.reason.name === "TimeoutError") {
@@ -31,6 +33,8 @@ export function resetAiHealthThrottle(): void {
 }
 
 export type RecordedAiRunOptions = {
+  /** The service the event is recorded under: Workers AI unless said otherwise. */
+  service?: typeof WORKERS_AI_SERVICE | typeof AI_GATEWAY_SERVICE;
   /**
    * When set, a success is written at most once per interval in this isolate.
    * Failures are always written, and so is the first success after one.
@@ -54,7 +58,7 @@ function isCallerAbort(error: unknown, signal: AbortSignal | undefined): boolean
 }
 
 /**
- * Wrap one `AI.run` call. Records the outcome as a Workers AI health event and
+ * Wrap one model call. Records the outcome as a health event of its service (Workers AI by default) and
  * returns or rethrows exactly what the call did. A failed health write never
  * changes the call's result.
  */
@@ -64,21 +68,22 @@ export async function recordedAiRun<T>(
   now: () => number = Date.now,
   options: RecordedAiRunOptions = {},
 ): Promise<T> {
+  const service = options.service ?? WORKERS_AI_SERVICE;
   let outcome: { status: "ok" | "error"; code: HealthDetailCode };
   try {
     const value = await call();
     outcome = { status: "ok", code: "last_call_ok" };
     const interval = options.successMinIntervalMs;
     const at = now();
-    const last = lastWrite.get(WORKERS_AI_SERVICE);
+    const last = lastWrite.get(service);
     if (
       interval === undefined ||
       last === undefined ||
       last.status === "error" ||
       at - last.at >= interval
     ) {
-      lastWrite.set(WORKERS_AI_SERVICE, { at, status: "ok" });
-      await record(db, outcome, now);
+      lastWrite.set(service, { at, status: "ok" });
+      await record(db, service, outcome, now);
     }
     return value;
   } catch (error) {
@@ -86,19 +91,20 @@ export async function recordedAiRun<T>(
       throw error;
     }
     outcome = { status: "error", code: failureCode(error, options.signal) };
-    lastWrite.set(WORKERS_AI_SERVICE, { at: now(), status: "error" });
-    await record(db, outcome, now);
+    lastWrite.set(service, { at: now(), status: "error" });
+    await record(db, service, outcome, now);
     throw error;
   }
 }
 
 async function record(
   db: OperationsDatabase,
+  service: string,
   outcome: { status: "ok" | "error"; code: HealthDetailCode },
   now: () => number,
 ): Promise<void> {
   try {
-    await recordServiceHealth(db, { service: WORKERS_AI_SERVICE, ...outcome, at: now() });
+    await recordServiceHealth(db, { service, ...outcome, at: now() });
   } catch {
     console.error("service_health_write_failed");
   }

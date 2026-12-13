@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { liveRuntime } from "../brain/execute-turn";
+import { resetAiHealthThrottle } from "./ai-health";
 import type { VertexGatewayConfig } from "./chat-backend";
 import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "./selection";
 import { TokenMeter } from "./token-usage";
@@ -247,6 +248,23 @@ describe("Gemini 3.8 Flash through AI Gateway", () => {
     // Extraction can't turn Gemini's thinking off: LOW, with room for it.
     expect(calls[1].body).toMatchObject({ reasoning_effort: "low", max_completion_tokens: 4096 });
     expect(meter.totals()).toEqual({ inputTokens: 3600, outputTokens: 220, cachedTokens: null, reasoningTokens: null });
+  });
+
+  it("records each gateway call as an ai_gateway health event, a failure included, and none for Workers AI", async () => {
+    resetAiHealthThrottle();
+    const events: unknown[][] = [];
+    const operations = {
+      prepare: () => ({ bind: (...args: unknown[]) => ({ run: async () => void events.push(args) }) }),
+    } as never;
+    const { fetchImpl } = fakeFetch([{ body: TOOL_CALL_RESPONSE }, { status: 429, body: { error: "rate limited" } }]);
+    vi.stubGlobal("fetch", fetchImpl);
+    const runtime = liveRuntime({ run: async () => ({}) }, undefined, { backend: "vertex-gateway", gateway: CONFIG }, new TokenMeter(), operations);
+    await runtime!.stream(runtime!.model, { messages: [{ role: "user", content: "hi", timestamp: 1 }] }).result();
+    await runtime!.repairGroundedAnswer!({ question: "What is the refund window?", evidence: [] }).catch(() => undefined);
+    expect(events.map(([service, status]) => [service, status])).toEqual([
+      ["ai_gateway", "ok"],
+      ["ai_gateway", "error"],
+    ]);
   });
 
   it("runs an eval override on its Workers AI candidate even when the backend is vertex-gateway", () => {
