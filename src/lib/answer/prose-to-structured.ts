@@ -3,14 +3,21 @@ import {
   BRAIN_KNOWLEDGE_UNAVAILABLE,
   BRAIN_MUST_RETRIEVE,
   BRAIN_NOT_ENOUGH_EVIDENCE,
+  attachLabelParagraphs,
   citedMarkerIndexes,
 } from "../agent/host-grounding";
 import {
   addSupportedCitations,
+  asMarkdownTable,
   buildInsufficientEvidenceAnswer,
   hasMarkdownTable,
+  previousChunkPassages,
+  tableRanges,
+  tableRowCells,
+  textSupportedByPassages,
   withoutEmptyTableColumns,
   type CitedRetrievalResult,
+  type GroundedAnswerParagraph,
   type StructuredGroundedAnswer,
 } from "./contract";
 
@@ -44,31 +51,86 @@ export function structuredAnswerFromGroundedProse(
   }
   const valid = new Set(evidence.map((item) => item.citationLabel));
   const paragraphs = addSupportedCitations(
-    trimmed
-      .split(/\n\s*\n/u)
-      .map((paragraph) => paragraph.trim())
-      .filter(Boolean)
-      .map((paragraph) => {
-        const citations = [...new Set(citedMarkerIndexes(paragraph))]
-          .map((label) => `[${label}]`)
-          .filter((label) => valid.has(label));
-        // A table keeps its rows on their own lines; any other paragraph is one line.
-        const cleaned = hasMarkdownTable(paragraph)
-          ? withoutEmptyTableColumns(paragraph)
-              .split("\n")
-              .map((line) => line.replace(MARKER_RE, "").replace(/[ \t]+/g, " ").trim())
-              .filter(Boolean)
-              .join("\n")
-          : paragraph.replace(MARKER_RE, "").replace(/\s+/g, " ").trim();
-        return { text: cleaned, citations };
-      })
-      .filter((paragraph) => paragraph.text.length > 0),
+    joinSplitTables(
+      attachLabelParagraphs(trimmed.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean))
+        .map((paragraph) => {
+          const citations = [...new Set(citedMarkerIndexes(paragraph))]
+            .map((label) => `[${label}]`)
+            .filter((label) => valid.has(label));
+          return { text: cleanParagraph(paragraph, citations, evidence), citations };
+        })
+        .filter((paragraph) => paragraph.text.length > 0),
+      evidence,
+    ),
     evidence,
   ).filter((paragraph) => paragraph.citations.length > 0);
   if (paragraphs.length === 0) {
     return buildInsufficientEvidenceAnswer();
   }
   return { answerType: "grounded", paragraphs };
+}
+
+function citedSources(citations: string[], evidence: CitedRetrievalResult[]) {
+  const cited = evidence.filter((item) => citations.includes(item.citationLabel));
+  return { passages: cited.flatMap((item) => [item.section, item.text]), context: previousChunkPassages(cited, evidence) };
+}
+
+/**
+ * A table keeps its rows on their own lines, and so do lines copied from a cited table without its header or
+ * delimiter row: they become that table (`asMarkdownTable`). Any other paragraph is one line.
+ */
+function cleanParagraph(text: string, citations: string[], evidence: CitedRetrievalResult[]): string {
+  // A label on its own line under a table belongs to the paragraph, not to the table as one more row.
+  const paragraph = text
+    .split("\n")
+    .filter((line) => line.replace(MARKER_RE, "").trim() !== "")
+    .join("\n");
+  const lines = (block: string) =>
+    block
+      .split("\n")
+      .map((line) => line.replace(MARKER_RE, "").replace(/[ \t]+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n");
+  if (hasMarkdownTable(paragraph)) return lines(withoutEmptyTableColumns(paragraph));
+  if (paragraph.split("\n").every((line) => line.trim() === "" || line.includes("|"))) {
+    const { passages, context } = citedSources(citations, evidence);
+    return asMarkdownTable(paragraph, passages, context) ?? lines(paragraph);
+  }
+  return paragraph.replace(MARKER_RE, "").replace(/\s+/g, " ").trim();
+}
+
+/** The header line of a paragraph that is one table and nothing else, compared case-blind. */
+function soleTableHeader(text: string): string | null {
+  const lines = text.split("\n");
+  const ranges = tableRanges(lines);
+  if (ranges.length !== 1 || ranges[0][0] !== 0 || ranges[0][1] !== lines.length) return null;
+  return tableRowCells(lines[0]).join("|").toLowerCase();
+}
+
+/**
+ * Paragraphs that are tables under the same header, one after another, become one table: a model told to cite each
+ * copied row in its own paragraph writes one small table per row. Rows already shown are not repeated. The joined
+ * table must still be supported by the joined citations, or the paragraphs stay apart.
+ */
+function joinSplitTables(paragraphs: GroundedAnswerParagraph[], evidence: CitedRetrievalResult[]): GroundedAnswerParagraph[] {
+  const joined: GroundedAnswerParagraph[] = [];
+  for (const paragraph of paragraphs) {
+    const last = joined.at(-1);
+    const header = soleTableHeader(paragraph.text);
+    if (last && header !== null && soleTableHeader(last.text) === header) {
+      const shown = new Set(last.text.split("\n"));
+      const rows = paragraph.text.split("\n").slice(2).filter((row) => !shown.has(row));
+      const text = [last.text, ...rows].join("\n");
+      const citations = [...new Set([...last.citations, ...paragraph.citations])];
+      const { passages, context } = citedSources(citations, evidence);
+      if (textSupportedByPassages(text, passages, context)) {
+        joined[joined.length - 1] = { ...last, text, citations };
+        continue;
+      }
+    }
+    joined.push(paragraph);
+  }
+  return joined;
 }
 
 function tryParseStructured(raw: string): StructuredGroundedAnswer | null {
