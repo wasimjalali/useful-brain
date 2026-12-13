@@ -1,6 +1,6 @@
 # 0008: The answer model moves to Gemini 3.8 Flash on Vertex AI, through AI Gateway on Wasim's own Vertex account
 
-Date: 2026-12-12. Status: built (#157, fleet `fleet/production-polish`); on for staging since #184 (2026-12-13), off elsewhere. Wasim waived the eval for the staging flip (2026-12-13): the smoke test below gates it, and the Gemini vs DeepSeek eval moves to a later milestone. Lane 4 under Wasim's standing OK of 2026-12-12 (#159).
+Date: 2026-12-12. Status: built (#157, fleet `fleet/production-polish`); off in every environment. Staging ran it from #184 (2026-12-13, eval waived by Wasim, smoke test passed). The Brightwell eval that followed scored it 113/120 against DeepSeek's 115/120, about five times slower (`evals/model-evals/2026-12-13-brightwell-gemini-vs-deepseek.md`, #210), so Wasim moved staging back to DeepSeek the same day and had the Gemini credentials and provider key removed. The code stays, off by config. Lane 4 under Wasim's standing OK of 2026-12-12 (#159).
 
 ## Context
 

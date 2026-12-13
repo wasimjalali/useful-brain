@@ -84,7 +84,7 @@ doesn't explain it either, since only one request got a 429. It's still large en
 Before Gemini goes further than staging, the per-call latency at the gateway (`duration` in the logs) should be
 looked at against Vertex's own timing.
 
-What changes: nothing yet. Staging stays on Gemini, as Wasim decided. The latency gap is filed as #210.
+What changes: Wasim moved staging back to DeepSeek the same day and had the Gemini setup removed (#212, decision 0008). The latency gap is filed as #210.
 
 ## Files
 
