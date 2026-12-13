@@ -39,7 +39,7 @@ Test rules (every test is code someone reads, runs and fixes):
 
 - Any code change (laptop): `~/.agents/tools/light-lock.sh npx tsc --noEmit`, then the same for `npm run typecheck:workers`, `npm run lint` and `npm test`.
 - Wrangler config or bindings: the dry runs in CI, and `src/lib/cf/wrangler-config.test.ts` locally.
-- Prompt, retrieval or model change: a paid eval (needs Wasim's OK on the cap). The Brightwell harness over `content/brightwell/questions.json` isn't built yet; `npm run eval:northwind` is valid only against a Northwind-seeded stack, so don't run it against Brightwell. Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/brightwell/tuning-questions.json`).
+- Prompt, retrieval or model change: a paid eval (needs Wasim's OK on the cap). No Brightwell harness yet; `npm run eval:northwind` fits Northwind stacks only. Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/brightwell/tuning-questions.json`).
 
 **Narrow to fix, wide to prove, once.** The full suite is the proof and runs once, on the final commit, as the PR's own CI run.
 
