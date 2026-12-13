@@ -85,4 +85,77 @@ describe("Markdown", () => {
     expect(seen).toEqual([0, 1]);
     expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Alpha beta gamma", " delta epsilon"]);
   });
+
+  it("keeps the chip and place of a span the same as, or inside, an earlier one", () => {
+    const text = "Leave is 18 weeks, paid.";
+    const marks = [
+      { kind: "highlight" as const, start: 0, end: 22, id: 0 },
+      { kind: "highlight" as const, start: 0, end: 22, id: 1 },
+      { kind: "highlight" as const, start: 6, end: 10, id: 2 },
+    ];
+    const seen: number[] = [];
+    const renderers = {
+      highlight: (id: number, first: boolean, children: React.ReactNode) => {
+        if (first) seen.push(id);
+        return <mark data-id={id}>{children}</mark>;
+      },
+    };
+    const { container } = render(<Markdown look="reader" marks={marks} renderers={renderers} text={text} />);
+    expect(seen).toEqual([0, 1, 2]);
+    expect(container).toHaveTextContent(text);
+  });
+
+  const chip = { cite: (n: number) => <button type="button">{`chip ${n}`}</button> };
+  const cited = (text: string, at: number) =>
+    render(<Markdown look="answer" marks={[{ kind: "cite", at, n: 1 }]} renderers={chip} text={text} />).container;
+
+  it.each([
+    ["**Leave is 18 weeks.**", "strong"],
+    ["~~Old rule, ended.~~", "del"],
+    ['Plan *"Relay"*', "em"],
+  ])("keeps %s whole with a chip just after it", (text, tag) => {
+    const container = cited(text, text.length);
+    expect(container.querySelector(tag)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/[*~]/);
+    expect(container.querySelector("button")).toHaveTextContent("chip 1");
+  });
+
+  it.each([
+    ["\n=", 2],
+    ["\n```\nx\n```", 3],
+    ["\n---", 2],
+    ["\n- ", 2],
+  ])("places a chip in %j, which opens on a blank line, without hanging", (text, at) => {
+    expect(() => cited(text, at)).not.toThrow();
+  });
+
+  it("keeps a list item whole when a chip lands at its start", () => {
+    const container = cited("- _foo_ bar", 2);
+    expect(container.querySelector("li em")).toHaveTextContent("foo");
+    expect(container.querySelector("li button")).toHaveTextContent("chip 1");
+  });
+
+  it("puts a chip in an empty list item on the next item's text", () => {
+    const container = cited("- \n- item", 2);
+    expect(container.querySelector("button")).toHaveTextContent("chip 1");
+    expect(container.querySelectorAll("li")).toHaveLength(2);
+  });
+
+  it("keeps escapes, shortcut references and link titles whole around a chip", () => {
+    const escaped = "a \\_b\\_ and \\![c](https://brightwell.example/c)";
+    expect(cited(escaped, escaped.length)).toHaveTextContent("a _b_ and !c");
+    const shortcut = "See [ref] now.\n\n[ref]: https://brightwell.example/r";
+    const linked = render(
+      <Markdown look="passage" marks={[{ kind: "cite", at: 6, n: 1 }]} renderers={chip} text={shortcut} />,
+    ).container;
+    expect(linked.querySelector("a")).toHaveAttribute("href", "https://brightwell.example/r");
+    const titled = '[a](https://brightwell.example/a "Policy title") end';
+    const withTitle = render(
+      <Markdown look="passage" marks={[{ kind: "cite", at: 30, n: 1 }]} renderers={chip} text={titled} />,
+    ).container;
+    expect(withTitle.querySelector("a")).toHaveAttribute("href", "https://brightwell.example/a");
+    expect(withTitle.querySelector("a")).toHaveTextContent(/^a$/);
+    expect(withTitle).not.toHaveTextContent("Policy");
+    expect(withTitle.querySelector("button")).toHaveTextContent("chip 1");
+  });
 });

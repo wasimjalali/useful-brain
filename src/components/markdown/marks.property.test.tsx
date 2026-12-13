@@ -39,6 +39,10 @@ function documentFrom(seed: number): string {
       () => `This is _${words(2)}_ and __${words(2)}__ now.`,
       () => `Logo ![${words(2)}](https://brightwell.example/p.png) here.`,
       () => `See [${words(1)}][ref] for more.`,
+      () => `See [ref] or [ref][] for more.`,
+      () => `**${words(3)}.** ~~${words(2)}~~ *"${words(1)}"*`,
+      () => `${words(2)} \\_${words(1)}\\_ and \\![${words(1)}](https://brightwell.example/x) end.`,
+      () => `See [${words(1)}](https://brightwell.example/a_(b) "${words(2)}") or https://brightwell.example/c_ ok.`,
     ])();
   const block = () =>
     pick([
@@ -59,7 +63,8 @@ function documentFrom(seed: number): string {
         return ["| Plan | Value |", "|---|---:|", ...rows].join("\n");
       },
     ])();
-  return Array.from({ length: 1 + int(5) }, block).join("\n\n");
+  // A document may open on a blank line (line 0 is then empty).
+  return (int(4) === 0 ? "\n" : "") + Array.from({ length: 1 + int(5) }, block).join("\n\n");
 }
 
 function marksFor(seed: number, length: number): TextMark[] {
@@ -68,6 +73,12 @@ function marksFor(seed: number, length: number): TextMark[] {
   for (let id = 0; id < int(4); id += 1) {
     const start = int(length + 1);
     marks.push({ kind: "highlight", start, end: start + int(length - start + 1), id });
+  }
+  // A highlight the same as, or inside, another.
+  const outer = marks[0];
+  if (outer?.kind === "highlight" && int(2) === 0) {
+    const start = outer.start + int(outer.end - outer.start + 1);
+    marks.push({ kind: "highlight", start, end: start + int(outer.end - start + 1), id: marks.length });
   }
   for (let i = 0; i < int(3); i += 1) marks.push({ kind: "cite", at: int(length + 1), n: 1 + i });
   return marks;

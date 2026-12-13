@@ -29,47 +29,70 @@ const HEADING_CLOSE = /^[ \t]*(?:>[ \t]?)*[ \t]*#{1,6}[ \t].*?([ \t]+#+[ \t]*)$/
 const FENCE = /^[ \t>]*(`{3,}|~{3,})/;
 const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/;
 
-/** Spans a mark can't sit inside: a link's address (`](...)`) or reference label (`][ref]`), an autolink, a bare web address, an entity. */
-const ATOMS = /\]\([^)\s]*\)|\]\[[^\]]*\]|<[a-z][a-z0-9+.-]*:[^>\s]*>|https?:\/\/[^\s<>|]+|&#?[a-z0-9]+;/gi;
+/**
+ * Spans a mark can't sit inside: a link's address and title (`](...)`) or reference label (`][ref]`), an autolink, a
+ * bare web address, an entity.
+ */
+const ATOMS = /\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]]*\]|<[a-z][a-z0-9+.-]*:[^>\s]*>|https?:\/\/[^\s<>|]+|&#?[a-z0-9]+;/gi;
+/** A link reference definition's label, and a bracketed label that may use one (`[label]`, a shortcut reference). */
+const DEFINITION = /^[ \t>]*\[([^\]\n]+)\]:/gm;
+const BRACKETED = /\[([^[\]\n]+)\]/g;
+const label = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 /** Delimiter runs a mark can't split: `**` opens bold only as one run. */
 const DELIMITERS = "*_~`";
 /** A character reference that would decode to a mark's character, written as U+FFFD instead (same length). */
 const HEX_REFERENCE = /&#([xX])(0*)[eE]00[0-3];/g;
 const DECIMAL_REFERENCE = /&#(0*)5734[4-7];/g;
 
-/** The nearest place at or after `pos` that splits no syntax: out of an address or entity, a delimiter run, an escape. */
-function settle(text: string, pos: number): number {
-  for (const atom of text.matchAll(ATOMS)) {
-    if (atom.index >= pos) break;
-    if (pos < atom.index + atom[0].length) pos = atom.index + atom[0].length;
+type Span = readonly [start: number, end: number];
+
+/** The text's atoms, in order: the fixed kinds, plus a shortcut reference whose label is defined (a mark would undefine it). */
+function atomsOf(text: string): Span[] {
+  const atoms: Span[] = [...text.matchAll(ATOMS)].map((atom) => [atom.index, atom.index + atom[0].length]);
+  const defined = new Set([...text.matchAll(DEFINITION)].map((definition) => label(definition[1])));
+  for (const bracketed of defined.size > 0 ? text.matchAll(BRACKETED) : []) {
+    if (defined.has(label(bracketed[1]))) atoms.push([bracketed.index, bracketed.index + bracketed[0].length]);
+  }
+  return atoms.sort((a, b) => a[0] - b[0]);
+}
+
+/** The nearest place at or after `pos` that splits no syntax: out of an atom, a delimiter run, an escape. */
+function settle(text: string, atoms: readonly Span[], pos: number): number {
+  for (const [start, end] of atoms) {
+    if (start >= pos) break;
+    if (pos < end) pos = end;
   }
   while (pos > 0 && pos < text.length && DELIMITERS.includes(text[pos]) && text[pos - 1] === text[pos]) pos += 1;
   if (pos > 0 && pos < text.length && text[pos - 1] === "\\") pos += 1;
-  // Between an image's `!` and its `[`: before the `!`, so the picture stays a picture.
-  if (pos > 0 && text[pos - 1] === "!" && text[pos] === "[") pos -= 1;
+  // Between an image's `!` and its `[`: before the `!`, so the picture stays a picture (an escaped `\!` is text).
+  if (pos > 0 && text[pos - 1] === "!" && text[pos] === "[" && text[pos - 2] !== "\\") pos -= 1;
   return pos;
 }
 
 /**
- * `_` emphasis only opens after a space or punctuation and only closes before one, and a mark reads as a letter. So a
- * mark never touches the outside of a `_` run: a start moves past a run it would precede, and off the spaces after a
- * run it would follow; an end or chip moves back before a run it would follow, and onto the spaces before a run it
- * would precede.
+ * `*`, `_` and `~` open emphasis only when what follows isn't a space (and, by punctuation, what comes before allows
+ * it), and close by the mirror rule; a mark reads as a letter. So a mark never touches the outside of a run: a start
+ * moves past a run it would precede, and off the spaces after a run it would follow; an end or chip moves back before a
+ * run it would follow, and onto the spaces before a run it would precede. A run character a backslash escapes is text,
+ * and one inside an atom (the end of a bare web address) belongs to the atom.
  */
+const RUNS = "*_~";
 const SPACE = " \t";
-function startClearOfUnderscores(text: string, pos: number): number {
-  while (pos < text.length && text[pos] === "_") pos += 1;
-  if (pos > 0 && text[pos - 1] === "_") while (pos < text.length && SPACE.includes(text[pos])) pos += 1;
+const isRun = (text: string, i: number) => i >= 0 && i < text.length && RUNS.includes(text[i]) && text[i - 1] !== "\\";
+const inside = (atoms: readonly Span[], i: number) => atoms.some(([start, end]) => start < i && i < end);
+function startClear(text: string, pos: number): number {
+  while (isRun(text, pos)) pos += 1;
+  if (isRun(text, pos - 1)) while (pos < text.length && SPACE.includes(text[pos])) pos += 1;
   return pos;
 }
-function endClearOfUnderscores(text: string, pos: number): number {
-  while (pos > 0 && text[pos - 1] === "_") pos -= 1;
-  if (text[pos] === "_") while (pos > 0 && SPACE.includes(text[pos - 1])) pos -= 1;
+function endClear(text: string, atoms: readonly Span[], pos: number): number {
+  while (isRun(text, pos - 1) && !inside(atoms, pos - 1)) pos -= 1;
+  if (isRun(text, pos)) while (pos > 0 && SPACE.includes(text[pos - 1])) pos -= 1;
   return pos;
 }
 
 function lineAt(text: string, pos: number): { start: number; end: number } {
-  const start = text.lastIndexOf("\n", pos - 1) + 1;
+  const start = pos === 0 ? 0 : text.lastIndexOf("\n", pos - 1) + 1;
   const newline = text.indexOf("\n", start);
   return { start, end: newline < 0 ? text.length : newline };
 }
@@ -93,81 +116,69 @@ function fencedLines(text: string): Set<number> {
 const isRow = (line: string) => line.includes("|");
 const CELL_GAP = " \t|";
 
+interface Layout {
+  text: string;
+  atoms: readonly Span[];
+  fenced: Set<number>;
+}
+
 /**
  * Where a mark that starts at `pos` can start: on text, never on a blank, structure or code line, never inside a
- * line's opening syntax, and in a table row on a cell's text (a row with none left goes on to the next line).
+ * line's opening syntax or touching a run's outside, and in a table row on a cell's text (a line with no text left goes
+ * on to the next).
  */
-function startAt(text: string, fenced: Set<number>, pos: number): number | null {
+function startAt({ text, fenced }: Layout, pos: number): number | null {
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    const next = line.end + 1;
-    if (STRUCTURE.test(content) || fenced.has(line.start)) {
-      if (next >= text.length) return null;
-      pos = next;
-      continue;
-    }
-    pos = Math.max(pos, line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0));
-    // Nothing of this line's text left after `pos` (its end, or a heading's closing hashes): the next line.
-    if (pos >= line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0)) {
-      if (next >= text.length) return null;
-      pos = next;
-      continue;
-    }
-    if (isRow(content)) {
-      while (pos < line.end && CELL_GAP.includes(text[pos])) pos += 1;
-      if (pos === line.end) {
-        if (next >= text.length) return null;
-        pos = next;
-        continue;
+    if (!STRUCTURE.test(content) && !fenced.has(line.start)) {
+      pos = Math.max(pos, line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0));
+      const row = isRow(content);
+      for (let before = -1; before !== pos; ) {
+        before = pos;
+        pos = startClear(text, pos);
+        if (row) while (pos < line.end && CELL_GAP.includes(text[pos])) pos += 1;
       }
+      // Some of this line's text after `pos` (not only its end, or a heading's closing hashes): here.
+      if (pos < line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0)) return pos;
     }
-    return pos;
+    if (line.end + 1 >= text.length) return null;
+    pos = line.end + 1;
   }
 }
 
 /**
  * Where a mark that ends at `pos` can end: after text, never on a blank, structure or code line, never inside a
- * line's opening syntax or a heading's closing hashes, and in a table row right after a cell's text (a row with none
- * before it goes back to the line before).
+ * line's opening syntax or a heading's closing hashes or touching a run's outside, and in a table row right after a
+ * cell's text (a line with no text before it goes back to the line before).
  */
-function endAt(text: string, fenced: Set<number>, pos: number): number | null {
+function endAt({ text, atoms, fenced }: Layout, pos: number): number | null {
   // An end just past a newline belongs to the line before it.
   if (pos > 0 && text[pos - 1] === "\n") pos -= 1;
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    if (STRUCTURE.test(content) || fenced.has(line.start)) {
-      if (line.start === 0) return null;
-      pos = line.start - 1;
-      continue;
-    }
-    const prefix = LINE_PREFIX.exec(content)?.[0].length ?? 0;
-    // A line that is all syntax (an empty list item) has no text to end after: the line before.
-    if (prefix === content.length) {
-      if (line.start === 0) return null;
-      pos = line.start - 1;
-      continue;
-    }
-    pos = Math.max(pos, line.start + prefix);
-    const closing = HEADING_CLOSE.exec(content)?.[1].length ?? 0;
-    pos = Math.min(pos, line.end - closing);
-    if (isRow(content)) {
-      while (pos > line.start && CELL_GAP.includes(text[pos - 1])) pos -= 1;
-      if (pos === line.start) {
-        if (line.start === 0) return null;
-        pos = line.start - 1;
-        continue;
+    if (!STRUCTURE.test(content) && !fenced.has(line.start)) {
+      pos = Math.min(pos, line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0));
+      const row = isRow(content);
+      for (let before = -1; before !== pos; ) {
+        before = pos;
+        pos = endClear(text, atoms, pos);
+        if (row) while (pos > line.start && CELL_GAP.includes(text[pos - 1])) pos -= 1;
       }
+      // Some of this line's text before `pos` (past its opening syntax): here.
+      if (pos > line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0)) return pos;
     }
-    return pos;
+    if (line.start === 0) return null;
+    pos = line.start - 1;
   }
 }
 
 /**
  * The text with its marks written in. Highlights are kept in order: one that starts inside an earlier one starts
- * where that one ends (so each keeps its chip), and one with no text left once moved off syntax is left out, as is a
- * chip in a text with no words to follow. A mark character already in the text, or a character reference that would
+ * where that one ends. One with no text of its own left (inside an earlier one, or on syntax only) becomes an empty
+ * highlight where it would start, so its chip and place still show. A chip goes after the words before it, or before
+ * the first words when none come before. A mark character already in the text, or a character reference that would
  * decode to one, is replaced one for one (so offsets hold) and shows as U+FFFD: text can't forge a chip or highlight.
  */
 export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
@@ -175,35 +186,36 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
     .replace(SENTINEL, "\uFFFD")
     .replace(HEX_REFERENCE, (_, x: string, zeros: string) => `&#${x}${zeros}FFFD;`)
     .replace(DECIMAL_REFERENCE, (_, zeros: string) => `&#${zeros}65533;`);
-  const fenced = fencedLines(text);
+  const layout: Layout = { text, atoms: atomsOf(text), fenced: fencedLines(text) };
+  const at = (pos: number) => settle(text, layout.atoms, Math.min(text.length, Math.max(0, pos)));
+  // Inserted back to front; at one place a close comes first, then chips, then opens (each in the order given).
   const inserts: Array<{ at: number; order: number; value: string }> = [];
+  const insert = (place: number, order: number, value: string) => inserts.push({ at: place, order, value });
   let lastEnd = 0;
   const highlights = marks
     .filter((mark): mark is Extract<TextMark, { kind: "highlight" }> => mark.kind === "highlight")
-    .map((mark) => ({ ...mark, start: Math.max(0, mark.start), end: Math.min(text.length, mark.end) }))
     .sort((a, b) => a.start - b.start);
   for (const mark of highlights) {
-    const placed = startAt(text, fenced, settle(text, Math.max(mark.start, lastEnd)));
-    const start = placed === null ? null : startClearOfUnderscores(text, settle(text, placed));
-    const ended = endAt(text, fenced, settle(text, mark.end));
-    const end = ended === null ? null : endClearOfUnderscores(text, ended);
-    if (start === null || end === null || end <= start) continue;
-    lastEnd = end;
-    inserts.push({ at: start, order: 2, value: `${OPEN}${mark.id}${END}` }, { at: end, order: 0, value: CLOSE });
+    const start = startAt(layout, at(Math.max(mark.start, lastEnd)));
+    const end = endAt(layout, at(mark.end));
+    if (start !== null && end !== null && end > start) {
+      lastEnd = end;
+      insert(start, 2, `${OPEN}${mark.id}${END}`);
+      insert(end, 0, CLOSE);
+      continue;
+    }
+    const empty = start ?? (end === null ? null : Math.max(end, lastEnd));
+    if (empty !== null) insert(empty, 2, `${OPEN}${mark.id}${END}${CLOSE}`);
   }
   for (const mark of marks) {
     if (mark.kind !== "cite") continue;
-    // A chip follows the words before it: never on a blank, structure or code line, never after a row's last pipe.
-    const at = Math.min(text.length, Math.max(0, mark.at));
-    const placed = at === 0 ? startAt(text, fenced, 0) : endAt(text, fenced, settle(text, at));
-    if (placed !== null) {
-      const where = at === 0 ? startClearOfUnderscores(text, placed) : endClearOfUnderscores(text, placed);
-      inserts.push({ at: where, order: 1, value: `${CITE}${mark.n}${END}` });
-    }
+    const place = mark.at <= 0 ? null : endAt(layout, at(mark.at));
+    const chip = place ?? startAt(layout, at(mark.at));
+    if (chip !== null) insert(chip, 1, `${CITE}${mark.n}${END}`);
   }
-  inserts.sort((a, b) => b.at - a.at || b.order - a.order);
+  const ordered = inserts.map((entry, seq) => ({ ...entry, seq })).sort((a, b) => b.at - a.at || b.order - a.order || b.seq - a.seq);
   let out = text;
-  for (const insert of inserts) out = out.slice(0, insert.at) + insert.value + out.slice(insert.at);
+  for (const entry of ordered) out = out.slice(0, entry.at) + entry.value + out.slice(entry.at);
   return out;
 }
 
@@ -254,8 +266,9 @@ const TEXT_BLOCKS = new Set(["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5"
 
 /**
  * Turns the written-in marks into `span` elements: `data-mark="cite"` with `data-n`, and `data-mark="highlight"` with
- * `data-id` around each piece of text inside a highlight (`data-first` on its first piece). Whitespace between table
- * rows or list items is never wrapped (a span is not allowed there). `trailing` chips go after the last block's text.
+ * `data-id` around each piece of text inside a highlight (`data-first` on its first piece, an empty one if it has no
+ * text). Whitespace between table rows or list items is never wrapped (a span is not allowed there). `trailing` chips
+ * go after the last block's text.
  * Runs after the sanitizer (which would drop the data attributes); strips a mark from any property it landed in.
  */
 export function rehypeMarks({ trailing = [] }: { trailing?: readonly number[] } = {}) {
@@ -283,7 +296,11 @@ export function rehypeMarks({ trailing = [] }: { trailing?: readonly number[] } 
         else if (token[2] !== undefined) {
           open = Number(token[2]);
           first = true;
-        } else open = null;
+        } else {
+          // A highlight with no text of its own still shows where it is: an empty first piece.
+          if (open !== null && first) out.push(span({ dataMark: "highlight", dataId: open, dataFirst: true }));
+          open = null;
+        }
       }
       text(value.slice(cursor));
       return out;
