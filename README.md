@@ -98,7 +98,7 @@ npm install
 npm run preview:cf
 ```
 
-That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it (the promote guard matches its seeded document ids; the seed path with vectors is #195), promote it, then ask a question and open the evidence panel.
+That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it (`docs/runbooks/operations.md`, "Seeding the Brightwell corpus"), reindex and promote it, then ask a question and open the evidence panel.
 
 To seed demo people into the local database:
 
