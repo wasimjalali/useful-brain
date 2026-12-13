@@ -1,13 +1,13 @@
 "use client";
 
-import { NORTHWIND_PRINCIPALS } from "@/lib/eval/northwind-principals";
+import { EVAL_PRINCIPALS } from "@/lib/eval/eval-principals";
 
 const STORAGE_KEY = "useful-brain.assumed-principal";
 
 export function loadAssumedPrincipalKey(): string | null {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored && NORTHWIND_PRINCIPALS.some((principal) => principal.key === stored)
+    return stored && EVAL_PRINCIPALS.some((principal) => principal.key === stored)
       ? stored
       : null;
   } catch {
@@ -16,7 +16,7 @@ export function loadAssumedPrincipalKey(): string | null {
 }
 
 export function assumedPrincipalFor(key: string | null) {
-  const principal = NORTHWIND_PRINCIPALS.find((candidate) => candidate.key === key);
+  const principal = EVAL_PRINCIPALS.find((candidate) => candidate.key === key);
   return principal
     ? {
         userId: principal.userId,

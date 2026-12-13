@@ -1,14 +1,13 @@
 // Member flows on the model-free demo stack, end to end in a browser against the real Workers: ask and cite (every
 // starter question), honest refusal, the evidence inspector and document reader, Library filters, Cmd+K, the theme
-// switch and deleting a chat. The demo answers starter questions with sentences quoted from one Northwind document
+// switch and deleting a chat. The demo answers starter questions with sentences quoted from one Brightwell document
 // (src/lib/demo/demo-script.ts) and anything else with the app's not-enough-evidence answer.
 //
 // Order: Playwright runs spec files by name on one worker, so this file runs after visual.spec.ts. That matters: these
 // turns add to the counts the admin screens there show. Every test here shares one demo visitor of its own, signed in
 // once (the demo allows 10 new sessions a minute), so the visual suite's visitor keeps its empty rail. Each test starts
 // its own chat and asserts only on what it made.
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import { expect, test as base, type Page } from "@playwright/test";
 
@@ -18,22 +17,12 @@ import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
 const MEMBER = "playwright/.auth/member.json";
 const NOT_ENOUGH_EVIDENCE = "I couldn't find this in the documents you can read, so I won't guess.";
 
-/** The Northwind corpus the stack seeds (scripts/e2e-stack.sh): each document's id, title, folder and access scope. */
-const CORPUS = readdirSync("content/northwind", { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .flatMap((dir) =>
-    readdirSync(join("content/northwind", dir.name))
-      .filter((file) => file.endsWith(".md"))
-      .map((file) => {
-        const text = readFileSync(join("content/northwind", dir.name, file), "utf8");
-        const field = (name: string) => {
-          const value = new RegExp(`^${name}: (.+)$`, "m").exec(text)?.[1];
-          if (!value) throw new Error(`${dir.name}/${file} has no ${name}`);
-          return value.replace(/^"(.*)"$/, "$1");
-        };
-        return { id: field("document_id"), title: field("title"), folder: dir.name, scope: field("access_scope") };
-      }),
-  );
+/** The Brightwell corpus the stack seeds (scripts/e2e-stack.sh): each document's id, title, folder and access scope. */
+const CORPUS = (
+  JSON.parse(readFileSync("content/brightwell/manifest.json", "utf8")) as {
+    documents: Array<{ document_id: string; title: string; department: string; access_scope: string }>;
+  }
+).documents.map((doc) => ({ id: doc.document_id, title: doc.title, folder: doc.department, scope: doc.access_scope }));
 
 // The demo visitor holds every role and department (workers/brain/src/index.ts), so it reads every document but the
 // private ones, which only named people may read.
@@ -46,7 +35,7 @@ const SEARCH_SHORTCUT = "Control+k";
 
 function titleOf(documentId: string): string {
   const doc = CORPUS.find((d) => d.id === documentId);
-  if (!doc) throw new Error(`${documentId} is not in content/northwind`);
+  if (!doc) throw new Error(`${documentId} is not in content/brightwell`);
   return doc.title;
 }
 
@@ -74,7 +63,7 @@ const test = base.extend<object, { memberState: string }>({
 /** Opens a new chat and waits until the composer can send. */
 async function newChat(page: Page): Promise<void> {
   await page.goto("/chat");
-  await expect(page.getByRole("heading", { name: "Ask about Northwind", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
 }
 
 // A turn streams for a few seconds (the demo paces its answer like a hosted model), so its end gets more time.
@@ -104,10 +93,11 @@ test.describe("ask and cite", () => {
     test(`the starter "${item.question}" gets a cited answer from ${item.documentId}`, async ({ page }) => {
       await askStarter(page, item);
       const thread = page.getByRole("log");
-      // The chat takes the question as its title, and the thread shows it above the answer (the first match: the
-      // demo keeps its starters under the answers too).
+      // The chat takes the question as its title, and the thread shows it once, above the answer: starter questions
+      // show only in a new chat, never under answers.
       await expect(page.getByRole("heading", { level: 1, name: item.question, exact: true })).toBeVisible();
-      await expect(thread.getByText(item.question, { exact: true }).first()).toBeVisible();
+      await expect(thread.getByText(item.question, { exact: true })).toHaveCount(1);
+      await expect(page.getByRole("button", { name: new RegExp(`^${escape(item.question)}`) })).toHaveCount(0);
       // Each quoted sentence is its own paragraph, ending in its citation.
       for (const quote of item.quotes) {
         await expect(thread.getByText(quote)).toBeVisible();
@@ -145,7 +135,7 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
 });
 
 test("the evidence inspector shows the cited passages and opens the document reader", async ({ page }) => {
-  const item = DEMO_QUESTIONS.find((q) => q.documentId === "nw_hr_parental_leave")!;
+  const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_hr_parental_leave_policy")!;
   const title = titleOf(item.documentId);
   await askStarter(page, item);
 
@@ -210,8 +200,8 @@ test("Library filters by department and by title, and says when nothing matches"
   await expect(page.getByText(`${READABLE.length} documents you can read`, { exact: true })).toBeVisible();
   const all = filters.getByRole("radio", { name: `All ${READABLE.length}`, exact: true });
   await expect(all).toHaveAttribute("aria-checked", "true");
-  // A department with nothing readable gets no chip.
-  await expect(filters.getByRole("radio", { name: /^Executive/ })).toHaveCount(0);
+  // Every department has a document the visitor can read, so each gets a chip (an empty one gets none: unit-tested).
+  await expect(filters.getByRole("radio", { name: `Executive ${READABLE.filter((d) => d.folder === "executive").length}`, exact: true })).toBeVisible();
 
   const inFolder = (folder: string) => READABLE.filter((d) => d.folder === folder);
   const hr = filters.getByRole("radio", { name: `HR ${inFolder("hr").length}`, exact: true });
@@ -235,9 +225,9 @@ test("Library filters by department and by title, and says when nothing matches"
 
   // The title search narrows within the picked department.
   const search = page.getByRole("searchbox", { name: "Search titles and sections" });
-  await search.fill("parental");
+  await search.fill("parental leave policy");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(titleOf("nw_hr_parental_leave"));
+  await expect(rows.first()).toContainText(titleOf("bw_hr_parental_leave_policy"));
 
   await search.fill("zebra migration");
   await expect(page.getByText("Nothing you can read matches “zebra migration”")).toBeVisible();
@@ -266,7 +256,7 @@ test("Cmd+K finds a document and opens it in the reader, and Escape gives focus 
   await expect(search).toHaveCount(0);
   await expect(composer).toBeFocused();
 
-  const title = titleOf("nw_hr_parental_leave");
+  const title = titleOf("bw_hr_parental_leave_policy");
   await page.keyboard.press(SEARCH_SHORTCUT);
   await input.fill("parental leave");
   // Anchored: other rows' snippets can quote this title.
@@ -274,7 +264,7 @@ test("Cmd+K finds a document and opens it in the reader, and Escape gives focus 
   await expect(option).toBeVisible();
   await option.click();
   await expect(search).toHaveCount(0);
-  await expect(page).toHaveURL((url) => url.pathname === "/chat" && url.searchParams.get("doc") === "nw_hr_parental_leave");
+  await expect(page).toHaveURL((url) => url.pathname === "/chat" && url.searchParams.get("doc") === "bw_hr_parental_leave_policy");
   const reader = page.getByRole("complementary", { name: "Document" });
   await expect(reader.getByRole("heading", { name: title })).toBeVisible();
 });
@@ -377,7 +367,7 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await rail.getByRole("button", { name: `Delete chat: ${question}` }).click();
   await expect(row).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByRole("heading", { name: "Ask about Northwind", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
 
   // Undo puts it back; deleting again and dismissing the toast deletes it on the server.
   const toasts = page.getByRole("status").filter({ hasText: "Chat deleted." });

@@ -1,5 +1,5 @@
 import { ADMIN_ROLE } from "../auth/admin";
-import { NORTHWIND_DEPARTMENTS, NORTHWIND_ROLES } from "../contracts/people";
+import { ACCESS_DEPARTMENTS, ACCESS_ROLES } from "../contracts/people";
 import type { OperationsDatabase } from "./conversations";
 
 const LOOPBACK_PRINCIPAL_ID = "principal-dev";
@@ -12,9 +12,9 @@ const LOOPBACK_PRINCIPAL_ID = "principal-dev";
  * loopback on staging and workers.dev. Private-owner documents stay closed
  * because ownership, not roles, gates them.
  */
-export const LOOPBACK_ROLES = [ADMIN_ROLE, "operator", ...NORTHWIND_ROLES] as const;
+export const LOOPBACK_ROLES = [ADMIN_ROLE, "operator", ...ACCESS_ROLES] as const;
 
-export const LOOPBACK_DEPARTMENTS = NORTHWIND_DEPARTMENTS;
+export const LOOPBACK_DEPARTMENTS = ACCESS_DEPARTMENTS;
 
 export async function ensureLoopbackPrincipal(
   db: OperationsDatabase,

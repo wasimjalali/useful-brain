@@ -39,7 +39,7 @@ describe("UploadDialog", () => {
   it("is a 560px dialog with the dropzone copy and layers note", () => {
     setup();
     expect(screen.getByRole("dialog", { name: "Upload documents" })).toHaveStyle({ width: "560px" });
-    expect(screen.getByText("PDF, DOCX or Markdown, up to 25 MB each")).toBeInTheDocument();
+    expect(screen.getByText("PDF, Word, Excel, CSV, images or Markdown, up to 25 MB each")).toBeInTheDocument();
     expect(screen.getByText("Files go into a draft. Nothing changes for readers until you promote it.")).toBeInTheDocument();
   });
 
@@ -98,11 +98,11 @@ describe("UploadDialog", () => {
     const p = setup();
     const input = screen.getByLabelText("Choose files") as HTMLInputElement;
     fireEvent.change(input, {
-      target: { files: [file("ok.md", 1000), file("notes.txt", 10), file("sheet.xlsx", 10), file("huge.pdf", 26 * 1024 * 1024)] },
+      target: { files: [file("ok.md", 1000), file("sheet.xlsx", 10), file("deck.pptx", 10), file("huge.pdf", 26 * 1024 * 1024)] },
     });
     expect(p.onFilesAdded).toHaveBeenCalledTimes(1);
-    expect((p.onFilesAdded.mock.calls[0][0] as File[]).map((f) => f.name)).toEqual(["ok.md", "notes.txt"]);
-    expect(screen.getByText("sheet.xlsx: unsupported file type")).toBeInTheDocument();
+    expect((p.onFilesAdded.mock.calls[0][0] as File[]).map((f) => f.name)).toEqual(["ok.md", "sheet.xlsx"]);
+    expect(screen.getByText("deck.pptx: unsupported file type")).toBeInTheDocument();
     expect(screen.getByText("huge.pdf: larger than 25 MB")).toBeInTheDocument();
   });
 
@@ -114,13 +114,13 @@ describe("UploadDialog", () => {
 
   it("Everyone hides the chips and states the head count", () => {
     setup({ scope: "everyone", selectedGroups: [] });
-    expect(screen.getByText("All 148 people at Northwind.")).toBeInTheDocument();
+    expect(screen.getByText("All 148 people at Brightwell.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Engineering" })).not.toBeInTheDocument();
   });
 
   it("Everyone names no number when the head count couldn't be loaded", () => {
     setup({ scope: "everyone", selectedGroups: [], peopleCount: null });
-    expect(screen.getByText("Everyone at Northwind.")).toBeInTheDocument();
+    expect(screen.getByText("Everyone at Brightwell.")).toBeInTheDocument();
     expect(screen.queryByText(/All \d+ people/)).not.toBeInTheDocument();
   });
 

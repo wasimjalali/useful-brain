@@ -21,7 +21,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 - `src/app/` routes (member in `(app)/`, admin in `(app)/admin/`), `src/components/` UI, `src/lib/` shared logic Brain imports (`acl`, `auth`, `agent`, `answer`, `retrieve`, `store`, `ingest`, `eval`). Product terms: `src/lib/useful-brain-config.ts`.
 - `workers/brain/`, `workers/ingestion/` with workerd tests; `migrations/corpus/` and `migrations/operations/` (D1).
-- `content/northwind/` synthetic corpus (65 documents, 120 questions), `evals/` write-ups and frozen results.
+- `content/brightwell/` synthetic corpus (91 documents, 120 questions), `evals/` write-ups and frozen results.
 
 ## 4. Commands
 
@@ -31,7 +31,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`
 - Local stack (only when Wasim asks): `npm run preview:cf` on 127.0.0.1:8787
 - CI only: `npm run build`, the `wrangler deploy --dry-run` runs, `npm audit --omit=dev --audit-level=high`
-- Paid: `npm run eval:northwind` (Workers AI). Needs Wasim's OK on the cap.
+- Paid: `npm run eval:northwind` (Northwind only). Needs Wasim's OK on the cap.
 
 ## 5. How work lands here
 

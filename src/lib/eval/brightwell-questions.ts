@@ -1,0 +1,122 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import type { Principal } from "../acl/access";
+import { BRIGHTWELL_ROOT } from "./brightwell-corpus";
+import { EvalCorpusError } from "./northwind-loader";
+
+/** What each question tests. Table, image and scan questions are answered only from those formats. */
+export const BRIGHTWELL_CATEGORIES = [
+  "single_doc",
+  "cross_doc",
+  "trap",
+  "table",
+  "image",
+  "scan",
+  "unanswerable",
+  "permission",
+] as const;
+export type BrightwellCategory = (typeof BRIGHTWELL_CATEGORIES)[number];
+
+/** The locked set's minimum per category; the set itself holds exactly LOCKED_SET_SIZE questions. */
+export const LOCKED_SET_SIZE = 120;
+export const LOCKED_FLOORS: Record<BrightwellCategory, number> = {
+  single_doc: 30,
+  cross_doc: 12,
+  trap: 10,
+  table: 8,
+  image: 6,
+  scan: 5,
+  unanswerable: 10,
+  permission: 10,
+};
+
+export type Evidence = { documentId: string; quote: string };
+
+export type BrightwellQuestion = {
+  questionId: string;
+  category: BrightwellCategory;
+  query: string;
+  principal: Principal;
+  expectedDocumentIds: string[];
+  forbiddenDocumentIds: string[];
+  expectedSections: string[];
+  answer: string;
+  evidence: Evidence[];
+  note: string;
+};
+
+const FIELDS = new Set([
+  "id",
+  "category",
+  "query",
+  "principal",
+  "expected_document_ids",
+  "forbidden_document_ids",
+  "expected_sections",
+  "answer",
+  "evidence",
+  "note",
+]);
+
+function strings(value: unknown, where: string): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new EvalCorpusError(`${where} must be a list of strings`);
+  }
+  return value as string[];
+}
+
+/** Loads one Brightwell question file. Shape errors throw; the test checks answer keys against the corpus. */
+export function loadBrightwellQuestions(file: string): { principals: Record<string, Principal>; questions: BrightwellQuestion[] } {
+  const payload = JSON.parse(readFileSync(file, "utf8")) as {
+    principals: Record<string, { user_id: string; roles: string[]; departments: string[] }>;
+    questions: Array<Record<string, unknown>>;
+  };
+  const principals: Record<string, Principal> = {};
+  for (const [key, value] of Object.entries(payload.principals)) {
+    principals[key] = { userId: value.user_id, roles: value.roles, departments: value.departments };
+  }
+  const seen = new Set<string>();
+  const questions = payload.questions.map((raw): BrightwellQuestion => {
+    const id = String(raw.id ?? "");
+    for (const key of Object.keys(raw)) {
+      if (!FIELDS.has(key)) {
+        throw new EvalCorpusError(`${id}: unknown question field ${key}`);
+      }
+    }
+    if (!id || seen.has(id)) {
+      throw new EvalCorpusError(`question id ${id || "(missing)"} is missing or duplicated`);
+    }
+    seen.add(id);
+    const category = raw.category as BrightwellCategory;
+    if (!BRIGHTWELL_CATEGORIES.includes(category)) {
+      throw new EvalCorpusError(`${id}: unknown category ${String(raw.category)}`);
+    }
+    const principal = principals[String(raw.principal)];
+    if (!principal) {
+      throw new EvalCorpusError(`${id}: unknown principal ${String(raw.principal)}`);
+    }
+    if (!Array.isArray(raw.evidence)) {
+      throw new EvalCorpusError(`${id}: evidence must be a list`);
+    }
+    return {
+      questionId: id,
+      category,
+      query: String(raw.query ?? ""),
+      principal,
+      expectedDocumentIds: strings(raw.expected_document_ids, `${id}.expected_document_ids`),
+      forbiddenDocumentIds: strings(raw.forbidden_document_ids, `${id}.forbidden_document_ids`),
+      expectedSections: strings(raw.expected_sections, `${id}.expected_sections`),
+      answer: String(raw.answer ?? ""),
+      evidence: (raw.evidence as Array<{ document_id: string; quote: string }>).map((item) => ({
+        documentId: String(item.document_id),
+        quote: String(item.quote),
+      })),
+      note: String(raw.note ?? ""),
+    };
+  });
+  return { principals, questions };
+}
+
+export const BRIGHTWELL_LOCKED_FILE = path.join(BRIGHTWELL_ROOT, "questions.json");
+export const BRIGHTWELL_TUNING_FILE = path.join(BRIGHTWELL_ROOT, "tuning-questions.json");

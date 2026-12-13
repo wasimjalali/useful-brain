@@ -74,8 +74,6 @@ export type ChatViewProps = {
   scopeDocumentId?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
-  /** The public demo keeps its sample questions under the answers, so a visitor can always ask another. */
-  suggestionsAfterAnswers?: boolean;
 };
 
 /**
@@ -198,7 +196,6 @@ function ChatView({
   loadError = null,
   scopeDocumentId = null,
   suggestions: suggestionSource = NO_SUGGESTIONS,
-  suggestionsAfterAnswers = false,
   viewAsId,
   seedFromUrl,
   onExitViewAs,
@@ -563,7 +560,6 @@ function ChatView({
         startedAt={chat.startedAt}
         stopping={chat.isStopping}
         suggestions={suggestions}
-        suggestionsAfterAnswers={suggestionsAfterAnswers}
         title={title}
       >
         {visibleTurns.map((turn) => (

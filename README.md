@@ -46,7 +46,7 @@ These screenshots are the CI suite's own Linux baselines (`e2e/visual.spec.ts-sn
 
 ## The eval story: 72% to 98.3% without touching the scorer
 
-The battery is 120 locked questions over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop. The scoring rules are harsh and were never loosened. A multi-hop answer must cite every gold document. Permission and unanswerable questions must return `insufficient_evidence`. Retrieving any forbidden document is a fail, whatever the answer.
+The battery behind these numbers (history: the demo company is Brightwell now) is 120 locked questions over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop. The scoring rules are harsh and were never loosened. A multi-hop answer must cite every gold document. Permission and unanswerable questions must return `insufficient_evidence`. Retrieving any forbidden document is a fail, whatever the answer.
 
 | Run | Score | Notes |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ npm install
 npm run preview:cf
 ```
 
-That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, upload the Northwind Markdown files from `content/northwind/` in Sources, promote the draft once its checks pass, then ask a question and open the evidence panel.
+That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it (the promote guard matches its seeded document ids; the seed path with vectors is #195), promote it, then ask a question and open the evidence panel.
 
 To seed demo people into the local database:
 
@@ -119,7 +119,7 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 
 ## Public demo
 
-[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Northwind corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
+[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Brightwell corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
 
 ## Repo map
 
@@ -127,7 +127,8 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 - `workers/brain/`: identity, conversations, retrieval, grounding, approvals and evaluations.
 - `workers/ingestion/`: upload finalization and the draft-generation workflow.
 - `migrations/`: forward-only D1 migrations for the corpus and operations databases.
-- `content/northwind/`: the 65-document synthetic corpus and the 120-question battery.
+- `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set and a tuning set. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
+- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history for the benchmark the Evals screen shows.
 - `evals/`: eval write-ups and frozen results.
 - `docs/`: architecture, the master plan, runbooks, decisions and the backlog. [docs/README.md](docs/README.md) indexes it.
 

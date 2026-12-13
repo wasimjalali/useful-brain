@@ -46,7 +46,7 @@ const REGISTRY: Record<string, ToolPolicy> = {
     name: "mcp_create_ticket",
     risk: "external_write",
     executionMode: "sequential",
-    connector: "mcp-northwind",
+    connector: "mcp-tickets",
   },
   create_ticket: { name: "create_ticket", risk: "external_write", executionMode: "sequential", connector: "support-desk" },
   action_sink_write: {

@@ -17,7 +17,7 @@ Test rules (every test is code someone reads, runs and fixes):
 - Name a test after the behaviour, never a review round or issue number.
 - No wall-clock assertions or fixed sleeps; use a fake clock or an operation count.
 - A bug fix shows its regression test failing on the old code (say how in the PR body or the `Verified:` trailer), then passing with the fix.
-- Test data is synthetic Northwind only.
+- Test data is synthetic Brightwell only.
 - Playwright: desktop only, 1440px. Linux baselines change only through CI's `update-baselines` job (`docs/ci.md`), never from a Mac. `KNOWN_AXE` only shrinks. Specs run by file name on one worker: one that adds chats or activity sorts after `visual.spec.ts` or signs in its own visitor.
 
 **The test map.** Catch each bug at the lowest group that can.
@@ -26,12 +26,12 @@ Test rules (every test is code someone reads, runs and fixes):
 |---|---|---|
 | A. Light | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (jsdom and workerd) | Laptop (light lock) and CI's `check` job |
 | B. Build | `npm run build`, the Wrangler dry runs, the dependency audit, `npm run test:e2e` (screens, axe and flows) | CI's `build` and `e2e` jobs |
-| C. Real world | Staging and the demo after a deploy, the Northwind eval | Cloud, on request |
+| C. Real world | Staging and the demo after a deploy, a paid eval | Cloud, on request |
 
 ## 3. Booting and driving
 
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
-- Corpus: upload `content/northwind/` in Sources as an admin and promote the draft once its checks pass.
+- Corpus: seed Brightwell, don't upload it: the promote guard matches seeded `bw_*` ids (#195).
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
 - Deployed: only CI deploys (`docs/ci.md`): `main` to staging (synthetic data), the demo by a manual job. Fleet branches don't deploy (decision 0005).
 
@@ -39,7 +39,7 @@ Test rules (every test is code someone reads, runs and fixes):
 
 - Any code change (laptop): `~/.agents/tools/light-lock.sh npx tsc --noEmit`, then the same for `npm run typecheck:workers`, `npm run lint` and `npm test`.
 - Wrangler config or bindings: the dry runs in CI, and `src/lib/cf/wrangler-config.test.ts` locally.
-- Prompt, retrieval or model change: the Northwind battery, `npm run eval:northwind` (paid, needs Wasim's OK on the cap). Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/northwind/tuning-abstention-questions.json`).
+- Prompt, retrieval or model change: a paid eval (needs Wasim's OK on the cap). No Brightwell harness yet; `npm run eval:northwind` fits Northwind stacks only. Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/brightwell/tuning-questions.json`).
 
 **Narrow to fix, wide to prove, once.** The full suite is the proof and runs once, on the final commit, as the PR's own CI run.
 

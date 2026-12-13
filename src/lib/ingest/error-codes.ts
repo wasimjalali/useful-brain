@@ -3,10 +3,13 @@ import { UPLOAD_ERROR_CODES } from "../contracts/sources";
 
 /** Plain-language messages for the closed upload error codes. */
 const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
-  UNSUPPORTED_FORMAT: "This file type isn't supported. Use PDF, DOCX, Markdown or plain text.",
+  UNSUPPORTED_FORMAT:
+    "This file type isn't supported. Use PDF, Word (DOCX), Excel (XLSX), CSV, an image (PNG, JPEG or WebP), Markdown or plain text.",
   FILE_TOO_LARGE: "This file is over the 25 MB limit.",
   EMPTY_FILE: "This file is empty.",
-  NO_TEXT: "No readable text found. Scanned pages without a text layer can't be read.",
+  NO_TEXT: "No readable text found in this file.",
+  TOO_MANY_PAGES: "This PDF has more than 20 scanned pages. Split it into smaller files.",
+  IMAGE_TOO_LARGE: "Images can be up to 10 MB, and a PDF page image up to 12 megapixels. Save a smaller copy and add it again.",
   TEXT_TOO_LARGE: "The text in this file is too long to index as one document.",
   ARCHIVE_TOO_LARGE: "This document expands to far more than its size on disk, so it was rejected.",
   CORRUPT_FILE: "This file is damaged or isn't what its extension says.",

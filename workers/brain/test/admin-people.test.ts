@@ -75,7 +75,7 @@ let fresh = 0;
 async function newMember(roles = ["standard"], departments = ["engineering"]): Promise<{ id: string; cookie: string }> {
   fresh += 1;
   const id = `pa-${fresh}`;
-  const cookie = await seedSessionUser({ id, email: `pa${fresh}@northwind.example`, name: `Pat Admin ${fresh}`, roles, departments });
+  const cookie = await seedSessionUser({ id, email: `pa${fresh}@brightwell.example`, name: `Pat Admin ${fresh}`, roles, departments });
   return { id, cookie };
 }
 
@@ -109,7 +109,7 @@ describe("authz", () => {
   }
 
   const WRITES: Array<[string, string, unknown]> = [
-    ["POST", "/admin/invites", { email: "authz.write@northwind.example", role: "standard", department: "sales" }],
+    ["POST", "/admin/invites", { email: "authz.write@brightwell.example", role: "standard", department: "sales" }],
     ["PUT", "/admin/people/member-priya/role", { role: "admin" }],
     ["PUT", "/admin/people/member-priya/access", { roles: ["director"], departments: ["finance"] }],
     ["POST", "/admin/people/member-priya/remove", {}],
@@ -137,9 +137,9 @@ describe("GET /admin/people", () => {
   it("lists roles as admin or member, with department and last active", async () => {
     const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     const byEmail = new Map(body.people.map((p) => [p.email, p]));
-    expect(byEmail.get("jordan.ellis@northwind.example")).toMatchObject({ name: "Jordan Ellis", role: "admin", roles: [], departments: ["operations"], removedAt: null, self: true });
-    expect(byEmail.get("maya.chen@northwind.example")).toMatchObject({ role: "member", roles: ["standard"], departments: ["engineering"], self: false });
-    expect(typeof byEmail.get("maya.chen@northwind.example")!.lastActive).toBe("number");
+    expect(byEmail.get("jordan.ellis@brightwell.example")).toMatchObject({ name: "Jordan Ellis", role: "admin", roles: [], departments: ["operations"], removedAt: null, self: true });
+    expect(byEmail.get("maya.chen@brightwell.example")).toMatchObject({ role: "member", roles: ["standard"], departments: ["engineering"], self: false });
+    expect(typeof byEmail.get("maya.chen@brightwell.example")!.lastActive).toBe("number");
     expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length);
   });
 
@@ -397,7 +397,7 @@ describe("PUT /admin/people/:id/access", () => {
 
 describe("remove and re-enable", () => {
   it("ends live sessions at once, refuses sign-in like an unknown account, and re-enabling restores access", async () => {
-    const email = "remove.me@northwind.example";
+    const email = "remove.me@brightwell.example";
     const account = await invitedAccount(email);
     await send("PUT", `/admin/people/${account.id}/access`, cookies["member-jordan"], { roles: ["standard", "director"], departments: ["sales", "hr"] });
     expect((await whoami(account.cookie)).status).toBe(200);
@@ -416,7 +416,7 @@ describe("remove and re-enable", () => {
     expect(sessions?.n).toBe(0);
 
     const login = await send("POST", "/auth/login", undefined, { email, password: "correct horse battery" });
-    const unknown = await send("POST", "/auth/login", undefined, { email: "never.existed@northwind.example", password: "correct horse battery" });
+    const unknown = await send("POST", "/auth/login", undefined, { email: "never.existed@brightwell.example", password: "correct horse battery" });
     expect(login.status).toBe(unknown.status);
     const strip = (body: Record<string, unknown>) => ({ ...body, requestId: undefined });
     expect(strip(await login.json())).toEqual(strip(await unknown.json()));
@@ -476,9 +476,9 @@ describe("open invites", () => {
   }
 
   it("lists open invites with role, department, expiry and who sent them; creating one writes one audit row", async () => {
-    const { response } = await issue("listed@northwind.example", "director", "legal");
+    const { response } = await issue("listed@brightwell.example", "director", "legal");
     expect(await auditRows(response)).toEqual([expect.objectContaining({ action: "invite.create", admin_principal_id: "member-jordan" })]);
-    expect(await openInvite("listed@northwind.example")).toMatchObject({
+    expect(await openInvite("listed@brightwell.example")).toMatchObject({
       role: "director",
       department: "legal",
       createdBy: "Jordan Ellis",
@@ -487,22 +487,22 @@ describe("open invites", () => {
   });
 
   it("a revoked invite can't be accepted and leaves the list", async () => {
-    const { token } = await issue("revoked@northwind.example");
-    const invite = (await openInvite("revoked@northwind.example"))!;
+    const { token } = await issue("revoked@brightwell.example");
+    const invite = (await openInvite("revoked@brightwell.example"))!;
     const revoke = await send("DELETE", `/admin/invites/${invite.id}`, cookies["member-jordan"]);
     expect(revoke.status).toBe(200);
     expect(await auditRows(revoke)).toEqual([expect.objectContaining({ action: "invite.revoke", target_id: invite.id })]);
-    expect(await openInvite("revoked@northwind.example")).toBeUndefined();
+    expect(await openInvite("revoked@brightwell.example")).toBeUndefined();
     const accept = await send("POST", "/auth/invite/accept", undefined, { token, name: "Too Late", password: "correct horse battery" });
     expect(accept.status).toBe(400);
     expect((await send("DELETE", `/admin/invites/${invite.id}`, cookies["member-jordan"])).status).toBe(404);
     // The email is free again for a fresh invite.
-    await issue("revoked@northwind.example");
+    await issue("revoked@brightwell.example");
   });
 
   it("an accepted invite can't be revoked", async () => {
-    const { token } = await issue("accepted.first@northwind.example");
-    const id = (await openInvite("accepted.first@northwind.example"))!.id;
+    const { token } = await issue("accepted.first@brightwell.example");
+    const id = (await openInvite("accepted.first@brightwell.example"))!.id;
     expect((await send("POST", "/auth/invite/accept", undefined, { token, name: "First", password: "correct horse battery" })).status).toBe(201);
     const revoke = await send("DELETE", `/admin/invites/${id}`, cookies["member-jordan"]);
     expect(revoke.status).toBe(409);
@@ -511,14 +511,14 @@ describe("open invites", () => {
   });
 
   it("a new link replaces the old one, which stops working", async () => {
-    const { token: oldToken } = await issue("renewed@northwind.example", "sales_manager", "sales");
-    const id = (await openInvite("renewed@northwind.example"))!.id;
+    const { token: oldToken } = await issue("renewed@brightwell.example", "sales_manager", "sales");
+    const id = (await openInvite("renewed@brightwell.example"))!.id;
     const renew = await send("POST", `/admin/invites/${id}/renew`, cookies["member-jordan"], {});
     expect(renew.status).toBe(201);
     expect(await auditRows(renew)).toEqual([expect.objectContaining({ action: "invite.renew", target_id: id })]);
     const fresh = ((await renew.json()) as { url: string }).url.split("/").pop()!;
     expect(fresh).not.toBe(oldToken);
-    expect(await openInvite("renewed@northwind.example")).toMatchObject({ role: "sales_manager", department: "sales" });
+    expect(await openInvite("renewed@brightwell.example")).toMatchObject({ role: "sales_manager", department: "sales" });
     expect((await send("POST", "/auth/invite/accept", undefined, { token: oldToken, name: "Old", password: "correct horse battery" })).status).toBe(400);
     expect((await send("POST", "/auth/invite/accept", undefined, { token: fresh, name: "New", password: "correct horse battery" })).status).toBe(201);
   });
@@ -528,7 +528,7 @@ describe("open invites", () => {
 describe("GET /admin/people at scale", () => {
   it("caps the list at 200 but reports the true total", async () => {
     for (let i = 0; i < 205; i += 1) {
-      await seedSessionUser({ id: `bulk-${i}`, email: `bulk${i}@northwind.example`, name: `Bulk ${i}`, roles: ["standard"], departments: ["sales"] });
+      await seedSessionUser({ id: `bulk-${i}`, email: `bulk${i}@brightwell.example`, name: `Bulk ${i}`, roles: ["standard"], departments: ["sales"] });
     }
     const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     expect(body.people.length).toBe(200);

@@ -8,9 +8,9 @@ import { DEMO_CLEANUP_STATEMENTS, DEMO_VISITOR_LIFETIME_MS, cleanupDemoVisitors 
 import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
 import { DEMO_VISITORS_PER_HOUR } from "../../../src/lib/auth/session-account";
 import { DEMO_QUESTIONS } from "../../../src/lib/demo/demo-script";
-import { northwindSeedDocuments } from "../../../src/lib/eval/northwind-seed";
+import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -68,7 +68,7 @@ async function ask(cookie: string, question: string, requestId: string): Promise
 let visitor: { cookie: string; id: string };
 
 beforeAll(async () => {
-  const seeded = await seedNorthwindCorpus({ db: env.CORPUS_DB, documents: northwindSeedDocuments() });
+  const seeded = await seedCorpusDocuments({ db: env.CORPUS_DB, documents: brightwellSeedDocuments() });
   await promoteGeneration(env.CORPUS_DB, seeded.generationId);
   visitor = await newVisitor();
 });
@@ -123,7 +123,7 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/seed"],
     ["POST", "/knowledge/promote"],
     ["POST", "/knowledge/reindex"],
-    ["DELETE", "/knowledge/documents/nw_hr_parental_leave"],
+    ["DELETE", "/knowledge/documents/bw_hr_parental_leave_policy"],
     ["POST", "/admin/invites"],
     ["POST", "/admin/evals/runs"],
     ["POST", "/approvals/start"],
@@ -144,7 +144,7 @@ describe("demo read-only guard", () => {
 
   it("leaves the corpus untouched after a refused write", async () => {
     const before = await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM corpus_generations`).first<{ n: number }>();
-    await call("/knowledge/seed", visitor.cookie, { json: { documents: northwindSeedDocuments() } });
+    await call("/knowledge/seed", visitor.cookie, { json: { documents: brightwellSeedDocuments() } });
     const after = await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM corpus_generations`).first<{ n: number }>();
     expect(after?.n).toBe(before?.n);
   });
@@ -214,7 +214,7 @@ describe("demo answers", () => {
 describe("demo auth routes", () => {
   it.each(["/auth/login", "/auth/signup", "/auth/invite/accept"])("closes %s", async (path) => {
     const response = await call(path, undefined, {
-      json: { email: "jordan.ellis@northwind.example", password: "whatever-password", name: "X", token: "t" },
+      json: { email: "jordan.ellis@brightwell.example", password: "whatever-password", name: "X", token: "t" },
     });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ code: "FORBIDDEN", message: DEMO_READ_ONLY_MESSAGE });
@@ -222,7 +222,7 @@ describe("demo auth routes", () => {
 
   it("writes no failed-login rows", async () => {
     const before = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM auth_login_attempts`).first<{ n: number }>();
-    await call("/auth/login", undefined, { json: { email: "nobody@northwind.example", password: "wrong-password" } });
+    await call("/auth/login", undefined, { json: { email: "nobody@brightwell.example", password: "wrong-password" } });
     const after = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM auth_login_attempts`).first<{ n: number }>();
     expect(after?.n).toBe(before?.n);
   });
@@ -381,7 +381,7 @@ describe("demo visitor cleanup", () => {
 
   it("removes a day-old visitor and everything they made, and keeps a new one", async () => {
     await env.OPERATIONS_DB.prepare(
-      `INSERT INTO principals (id, kind, subject, created_at) VALUES ('person-keep', 'user', 'keep@northwind.example', 0)`,
+      `INSERT INTO principals (id, kind, subject, created_at) VALUES ('person-keep', 'user', 'keep@brightwell.example', 0)`,
     ).run();
     const old = await newVisitor();
     const oldTurn = await ask(old.cookie, DEMO_QUESTIONS[0].question, "demo-cleanup-old");

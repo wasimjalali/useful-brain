@@ -296,12 +296,12 @@ describe("finalization claim", () => {
 describe("a connector sync and its draft", () => {
   async function connectorWithSync(): Promise<string> {
     await env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-race', 'github', 'northwind-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-gh-race', 'github', 'brightwell-synthetic/handbook', '{}', 1) ON CONFLICT(id) DO NOTHING",
     ).run();
     await env.CORPUS_DB.prepare(
       `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, allowed_departments, status,
          token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
-       VALUES ('conn-gh-race', 'github', 'src-gh-race', 'northwind-synthetic', 'handbook', 'main', 'docs', 'department',
+       VALUES ('conn-gh-race', 'github', 'src-gh-race', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'department',
          '["engineering"]', 'connected', 'c', 'i', 'w', 'k', 'admin-test', 'admin-test', 1, 1) ON CONFLICT(id) DO NOTHING`,
     ).run();
     await env.CORPUS_DB.prepare("DELETE FROM connector_syncs").run();
@@ -309,7 +309,7 @@ describe("a connector sync and its draft", () => {
     await env.CORPUS_DB.prepare(
       `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
          allowed_departments, requested_by, deadline_at, created_at, updated_at)
-       VALUES (?, 'conn-gh-race', ?, 'queued', 'northwind-synthetic', 'handbook', 'main', 'docs', 'department', '["engineering"]',
+       VALUES (?, 'conn-gh-race', ?, 'queued', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'department', '["engineering"]',
          'admin-test', ?, 1, 1)`,
     )
       .bind(id, id, Date.now() + 3_600_000)

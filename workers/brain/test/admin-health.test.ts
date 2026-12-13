@@ -85,19 +85,19 @@ describe("GET /admin/health", () => {
 
   it("reports the latest connector sync, and a failed one as a warning", async () => {
     await env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-health', 'github', 'northwind-synthetic/handbook', '{}', 1)",
+      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-health', 'github', 'brightwell-synthetic/handbook', '{}', 1)",
     ).run();
     await env.CORPUS_DB.prepare(
       `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
          token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
-       VALUES ('conn-health', 'github', 'src-health', 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
+       VALUES ('conn-health', 'github', 'src-health', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
          'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1)`,
     ).run();
     const sync = (id: string, status: string, errorCode: string | null, at: number) =>
       env.CORPUS_DB.prepare(
         `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
            generation_id, error_code, requested_by, deadline_at, created_at, updated_at, finished_at)
-         VALUES (?, 'conn-health', ?, ?, 'northwind-synthetic', 'handbook', 'main', 'docs', 'public', NULL, ?, 'member-jordan', ?, ?, ?, ?)`,
+         VALUES (?, 'conn-health', ?, ?, 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', NULL, ?, 'member-jordan', ?, ?, ?, ?)`,
       )
         .bind(id, id, status, errorCode, at + 1000, at, at, status === "queued" ? null : at + 10)
         .run();

@@ -20,7 +20,7 @@ async function ask(cookie: string, question: string, requestId: string): Promise
   return (await res.json()) as Turn;
 }
 
-const GROUNDED_Q = "How does leave work at Northwind?";
+const GROUNDED_Q = "How does leave work at Brightwell?";
 const NOTHING_Q = "Zyxwv quasar plimsoll?";
 
 async function feedbackRows(messageId: string) {

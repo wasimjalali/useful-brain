@@ -453,7 +453,7 @@ describe("salvageVerbatimQuotes", () => {
   it("keeps quoted verbatim spans and drops labels, attributions and refusal asides", () => {
     const ledger = twinLedger();
     const draft = [
-      '**Dispute escalation:** "Billing disputes open more than 30 days move to ESC-3." [1] — from northwind/finance/invoicing.md, section "Billing Disputes".',
+      '**Dispute escalation:** "Billing disputes open more than 30 days move to ESC-3." [1] — from brightwell/finance/invoicing.md, section "Billing Disputes".',
       "**Who owns it:** I do not have enough retrieved evidence to answer that question.",
     ].join("\n\n");
     const salvaged = salvageVerbatimQuotes(draft, ledger);

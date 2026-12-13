@@ -1,28 +1,29 @@
 // The admin flows on the public demo's model-free stack (scripts/e2e-stack.sh): Overview, Sources, People and View as,
 // Evals and an Activity trace, plus the demo's refusal of every shared write. Each check is on what an admin sees
-// (roles, names and text), never on layout, and the counts come from the corpus in content/northwind/, not from the app.
+// (roles, names and text), never on layout, and the counts come from the corpus in content/brightwell/, not from the app.
 // The screens run on the shared demo visitor and change nothing it sees (View as stores no chat, and every refused
 // write leaves the data as it was), so the visual suite's shots after this file are unaffected. The Activity flow asks
 // questions, so it signs in a visitor of its own: each demo visitor sees only their own questions.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { VISITOR } from "./support";
 
-const CORPUS = "content/northwind";
-/** Documents in the demo corpus: every Markdown file under content/northwind/. */
-const DOCUMENTS = readdirSync(CORPUS, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md")).length;
-/** Questions in the locked eval battery. */
-const EVAL_QUESTIONS = (JSON.parse(readFileSync(`${CORPUS}/questions.json`, "utf8")) as { questions: unknown[] }).questions
+/** Documents in the demo corpus: every document in content/brightwell/manifest.json, whatever its format. */
+const DOCUMENTS = (JSON.parse(readFileSync("content/brightwell/manifest.json", "utf8")) as { documents: unknown[] }).documents
   .length;
+/** Questions in the frozen Northwind battery the Evals screen keeps as a historical benchmark. */
+const EVAL_QUESTIONS = (JSON.parse(readFileSync("content/northwind/questions.json", "utf8")) as { questions: unknown[] })
+  .questions.length;
 
 const READ_ONLY = "Changes are turned off in this demo.";
 const NO_EVIDENCE = "I couldn't find this in the documents you can read, so I won't guess.";
-// A starter question (src/lib/demo/demo-script.ts) whose only source, the System Log Retention Policy, Engineering alone
-// can read (content/northwind/engineering/system-log-retention-policy.md).
+// A starter question (src/lib/demo/demo-script.ts) whose only source, the Log Retention Policy, Engineering alone can
+// read (content/brightwell/engineering/log-retention-policy.md).
 const ENGINEERING_ONLY = "How long are system logs kept?";
-const LOG_QUOTE = "Raw logs (unaggregated application and access logs) are kept for 90 days.";
+const LOG_QUOTE =
+  "The retention job removes application logs older than 30 days, debug logs older than 7 days, access logs older than 1 year and security logs older than 6 years.";
 
 const heading = (page: Page, name: string) =>
   expect(page.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible();
@@ -242,7 +243,7 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "People");
     await page.getByRole("button", { name: "Invite people" }).click();
     const invite = page.getByRole("dialog", { name: "Invite people" });
-    await invite.getByLabel("Email").fill("new.hire@northwind.example");
+    await invite.getByLabel("Email").fill("new.hire@brightwell.example");
     await invite.getByRole("button", { name: "Create invite" }).click();
     await expect(invite.getByRole("alert")).toHaveText(READ_ONLY);
     await expect(invite.getByLabel("Invite link")).toHaveCount(0);
@@ -265,10 +266,10 @@ test.describe("on a visitor of its own", () => {
 
   test("Activity traces each question, offers no approval, and Overview counts them", async ({ page }) => {
     const answered = "How much parental leave do I get, and when am I eligible?";
-    const action = "Open a ticket to reset the VPN for the Atlas team";
+    const action = "Open a ticket to reset the VPN for the Relay team";
 
     await page.goto("/chat");
-    await expect(page.getByRole("heading", { name: "Ask about Northwind", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
     await ask(page, answered, page.getByRole("button", { name: "Copy" }));
     await expect(page.getByRole("button", { name: "Citation 1" }).first()).toBeVisible();
     // The demo binds no action tools, so an action request is refused like any other unsupported question and never
@@ -304,7 +305,7 @@ test.describe("on a visitor of its own", () => {
     const steps = trace.getByRole("listitem");
     await expect(steps.filter({ hasText: "Search" }).first()).toBeVisible();
     await expect(steps.filter({ hasText: "Result" }).first()).toBeVisible();
-    await expect(trace).not.toContainText("sixteen weeks");
+    await expect(trace).not.toContainText("18 weeks");
 
     // The filter narrows the list to one outcome.
     await outcomes.getByRole("radio", { name: /^No evidence\s*1$/ }).click();

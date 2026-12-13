@@ -1,5 +1,5 @@
 /**
- * Builds the demo corpus (the 65 Northwind documents, keyword-only, promoted)
+ * Builds the demo corpus (the 91 Brightwell documents, keyword-only, promoted)
  * in a LOCAL demo D1 with the app's own seeding code and no model, so its
  * rows can be loaded into the remote demo database. See
  * docs/runbooks/demo.md for the full sequence.
@@ -24,9 +24,9 @@ const replace = flag === "--replace";
 
 // The seeding code is the app's TypeScript; wrangler stays a native import.
 const jiti = createJiti(import.meta.url);
-const { northwindSeedDocuments } = await jiti.import("../src/lib/eval/northwind-seed.ts");
+const { brightwellSeedDocuments } = await jiti.import("../src/lib/eval/brightwell-seed.ts");
 const { activeGenerationId, promoteGeneration } = await jiti.import("../src/lib/store/corpus-d1.ts");
-const { seedNorthwindCorpus } = await jiti.import("../src/lib/store/corpus-seed.ts");
+const { seedCorpusDocuments } = await jiti.import("../src/lib/store/corpus-seed.ts");
 
 const { env, dispose } = await getPlatformProxy({
   configPath: "workers/brain/wrangler.jsonc",
@@ -40,7 +40,7 @@ try {
   if (await activeGenerationId(env.CORPUS_DB)) {
     throw new Error("this local demo corpus already has an active generation; use a fresh persist dir");
   }
-  const seeded = await seedNorthwindCorpus({ db: env.CORPUS_DB, documents: northwindSeedDocuments() });
+  const seeded = await seedCorpusDocuments({ db: env.CORPUS_DB, documents: brightwellSeedDocuments() });
   if (seeded.vectorize !== "skipped") {
     throw new Error("the demo corpus must be keyword-only");
   }

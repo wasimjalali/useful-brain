@@ -8,7 +8,7 @@ import type { SettingsModelConfig } from "@/lib/contracts/settings-view";
 
 const account = {
   name: "Maya Chen",
-  email: "maya.chen@northwind.example",
+  email: "maya.chen@brightwell.example",
   role: "Member",
   department: "Engineering",
   readableDocuments: 34,
@@ -76,7 +76,7 @@ describe("SettingsDialog", () => {
     });
     expect(screen.getByText("MC")).toBeInTheDocument();
     expect(screen.getByText("Maya Chen")).toBeInTheDocument();
-    expect(screen.getByText("maya.chen@northwind.example")).toBeInTheDocument();
+    expect(screen.getByText("maya.chen@brightwell.example")).toBeInTheDocument();
     expect(screen.getByText("Role")).toBeInTheDocument();
     expect(screen.getByText("Department")).toBeInTheDocument();
     expect(screen.getByText("31 of 62")).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe("SettingsDialog", () => {
     const save = screen.getByRole("button", { name: "Save names" });
     expect(save).toBeDisabled();
     const company = screen.getByLabelText("Company name");
-    expect(company).toHaveValue("Northwind");
+    expect(company).toHaveValue("Brightwell");
 
     fireEvent.change(company, { target: { value: "   " } });
     expect(company).toHaveAccessibleDescription("Company name is required.");

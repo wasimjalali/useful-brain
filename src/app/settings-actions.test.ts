@@ -10,11 +10,11 @@ vi.mock("@opennextjs/cloudflare", () => ({
   getCloudflareContext: async () => ({ env: { BRAIN: { fetch: (request: Request) => brainFetch(request) } } }),
 }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ cookie: "ub_session=northwind-admin", "x-request-id": "req-github-1" }),
+  headers: async () => new Headers({ cookie: "ub_session=brightwell-admin", "x-request-id": "req-github-1" }),
 }));
 
 const FORM: GithubConnectInput = {
-  repository: "northwind-synthetic/handbook",
+  repository: "brightwell-synthetic/handbook",
   branch: "",
   pathPrefix: "docs",
   readers: { kind: "departments", names: ["engineering"] },
@@ -24,7 +24,7 @@ const FORM: GithubConnectInput = {
 const STATUS = {
   status: "connected",
   hasToken: true,
-  repository: "northwind-synthetic/handbook",
+  repository: "brightwell-synthetic/handbook",
   branch: "main",
   pathPrefix: "docs",
   readers: { kind: "departments", names: ["engineering"] },

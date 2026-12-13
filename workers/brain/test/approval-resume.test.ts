@@ -298,7 +298,7 @@ describe("approval resume queue", () => {
     const { runId, binding } = await approvedRun("removed", "create_draft", expiresAt);
     await env.OPERATIONS_DB.prepare(
       `INSERT OR IGNORE INTO auth_users (id, email, name, password_hash, created_at, updated_at)
-       VALUES ('principal-alice', 'alice-removed@northwind.example', 'Alice', 'x', 0, 0)`,
+       VALUES ('principal-alice', 'alice-removed@brightwell.example', 'Alice', 'x', 0, 0)`,
     ).run();
     await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = 1 WHERE id = 'principal-alice'").run();
     const result = await resumeApprovedAgentRun(

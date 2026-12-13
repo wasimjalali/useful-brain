@@ -17,7 +17,7 @@ describe("AuthForm", () => {
   it("hides the signup code field on login", () => {
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} mode="login" />);
     expect(screen.queryByLabelText("Signup code")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Sign in to Northwind" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to Brightwell" })).toBeInTheDocument();
   });
 
   it("names the workspace's saved company and product", () => {

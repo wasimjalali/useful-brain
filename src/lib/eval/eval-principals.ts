@@ -1,15 +1,15 @@
-// Named Northwind principals for loopback-only ACL demos. Mirrors the
-// `principals` block in content/northwind/questions.json; a test keeps the
-// two in sync because this module must stay importable in the browser,
-// where the questions file cannot be read.
-export type NorthwindPrincipal = {
+// Named eval principals for loopback-only ACL demos. Mirrors the
+// `principals` block in content/brightwell/questions.json (the frozen
+// Northwind set uses the same fifteen); a test keeps them in sync because this
+// module must stay importable in the browser, where the questions file cannot be read.
+export type EvalPrincipal = {
   key: string;
   userId: string;
   roles: string[];
   departments: string[];
 };
 
-export const NORTHWIND_PRINCIPALS: NorthwindPrincipal[] = [
+export const EVAL_PRINCIPALS: EvalPrincipal[] = [
   { key: "eng_ic", userId: "eng_ic", roles: ["standard"], departments: ["engineering"] },
   { key: "eng_lead", userId: "eng_lead", roles: ["manager"], departments: ["engineering"] },
   { key: "eng_dir", userId: "eng_dir", roles: ["director"], departments: ["engineering"] },

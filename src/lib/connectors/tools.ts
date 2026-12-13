@@ -176,11 +176,11 @@ export function createMcpLookupTool(input: {
         return { ...untrusted({ error: "denied" }), details: { hit: false } };
       }
       try {
-        input.registry.assertUsable("mcp-northwind", "mcp.read");
+        input.registry.assertUsable("mcp-tickets", "mcp.read");
         const result = await callMcpTool(
           input.client,
           {
-            name: "northwind_lookup",
+            name: "ticket_lookup",
             arguments: { ticketId: params.ticketId },
           },
           signal,
@@ -241,7 +241,7 @@ export function createMcpCreateTicketTool(input: {
         return { ...untrusted({ error: decision.reason }), details: {}, terminate: true };
       }
       try {
-        input.registry.assertUsable("mcp-northwind", "mcp.write");
+        input.registry.assertUsable("mcp-tickets", "mcp.write");
         const created = await input.executor.run(idempotencyKey, async () => {
           const result = await callMcpTool(
             input.client,

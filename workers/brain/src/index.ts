@@ -74,7 +74,7 @@ import {
   loadSeedDocumentsFromGeneration,
   mergeSeedDocuments,
   removeSeedDocument,
-  seedNorthwindCorpus,
+  seedCorpusDocuments,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
 import { interruptStaleEvalRuns, listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
@@ -1086,7 +1086,7 @@ const brainWorker = {
         if (documents.length === 0) {
           throw new WorkerValidationError();
         }
-        const seeded = await seedNorthwindCorpus({
+        const seeded = await seedCorpusDocuments({
           db: env.CORPUS_DB as SqlExecutor,
           documents,
           ai: env.AI,
@@ -1121,7 +1121,7 @@ const brainWorker = {
         if (documents.length === 0) {
           throw new WorkerValidationError();
         }
-        const reindexed = await seedNorthwindCorpus({
+        const reindexed = await seedCorpusDocuments({
           db: env.CORPUS_DB as SqlExecutor,
           documents,
           ai: env.AI,
@@ -1166,7 +1166,7 @@ const brainWorker = {
         if (remaining.length === documents.length || remaining.length === 0) {
           throw new WorkerValidationError();
         }
-        const rebuilt = await seedNorthwindCorpus({
+        const rebuilt = await seedCorpusDocuments({
           db: env.CORPUS_DB as SqlExecutor,
           documents: remaining,
           ai: env.AI,

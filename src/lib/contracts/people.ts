@@ -2,7 +2,7 @@
  * The one access vocabulary: every department and read role a person or a document
  * can hold. People, invites, uploads and the loopback operator all read these lists.
  */
-export const NORTHWIND_DEPARTMENTS = [
+export const ACCESS_DEPARTMENTS = [
   "engineering",
   "executive",
   "finance",
@@ -14,7 +14,7 @@ export const NORTHWIND_DEPARTMENTS = [
 ] as const;
 
 /** Read roles a person can hold. `admin` is deliberately absent: it grants no read rights and isn't granted by invite (D11). */
-export const NORTHWIND_ROLES = [
+export const ACCESS_ROLES = [
   "standard",
   "manager",
   "director",
@@ -26,11 +26,11 @@ export const NORTHWIND_ROLES = [
   "it_admin",
 ] as const;
 
-export type Department = (typeof NORTHWIND_DEPARTMENTS)[number];
-export type ReadRole = (typeof NORTHWIND_ROLES)[number];
+export type Department = (typeof ACCESS_DEPARTMENTS)[number];
+export type ReadRole = (typeof ACCESS_ROLES)[number];
 
 /** Roles a document can be limited to. Everyone holds `standard`, so it never limits a document. */
-export const DOCUMENT_READER_ROLES = NORTHWIND_ROLES.filter((role) => role !== "standard");
+export const DOCUMENT_READER_ROLES = ACCESS_ROLES.filter((role) => role !== "standard");
 
 /** One person's read role as the People screen names it. */
 export const READ_ROLE_NAMES: Record<ReadRole, string> = {
@@ -46,11 +46,11 @@ export const READ_ROLE_NAMES: Record<ReadRole, string> = {
 };
 
 export function isDepartment(value: unknown): value is Department {
-  return typeof value === "string" && (NORTHWIND_DEPARTMENTS as readonly string[]).includes(value);
+  return typeof value === "string" && (ACCESS_DEPARTMENTS as readonly string[]).includes(value);
 }
 
 export function isReadRole(value: unknown): value is ReadRole {
-  return typeof value === "string" && (NORTHWIND_ROLES as readonly string[]).includes(value);
+  return typeof value === "string" && (ACCESS_ROLES as readonly string[]).includes(value);
 }
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;

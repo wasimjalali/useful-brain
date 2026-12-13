@@ -10,6 +10,7 @@ import {
   highlightRanges,
   labelNumber,
   paragraphViews,
+  withTableHeader,
   readerFromDocument,
   readersPhrase,
   retrievedPassages,
@@ -168,7 +169,7 @@ describe("readersPhrase", () => {
 
 describe("readerFromDocument", () => {
   const doc: DocumentResponse = {
-    id: "nw_hr_parental_leave",
+    id: "bw_hr_parental_leave_policy",
     title: "Parental Leave Policy",
     version: "2.0",
     effectiveDate: "2026-02-01",
@@ -196,13 +197,16 @@ describe("readerFromDocument", () => {
     expect(activeN).toBe(1);
   });
 
-  it("splits paragraphs and highlights spans in place", () => {
+  it("keeps each section's text whole and marks its spans in place", () => {
     const { view } = readerFromDocument(doc);
-    expect(view.sections[0].paragraphs).toEqual([
-      [{ text: "Intro line." }],
-      [{ text: "Sixteen weeks of paid leave." , citation: 1 }, { text: " Second sentence." }],
-    ]);
-    expect(view.sections[1].paragraphs).toEqual([[{ text: "After six months.", citation: 2 }]]);
+    expect(view.sections[0]).toEqual({
+      heading: "Paid Leave",
+      text: "Intro line.\n\nSixteen weeks of paid leave. Second sentence.",
+      marks: [{ start: 13, end: 41, citation: 1 }],
+    });
+    const { text, marks } = view.sections[0];
+    expect(text.slice(marks[0].start, marks[0].end)).toBe("Sixteen weeks of paid leave.");
+    expect(view.sections[1].marks).toEqual([{ start: 0, end: 17, citation: 2 }]);
   });
 
   it("shows the whole body when there are no spans and tolerates missing metadata", () => {
@@ -219,7 +223,8 @@ describe("readerFromDocument", () => {
     expect(view.effective).toBe("Not set");
     expect(view.owner).toBe("Not set");
     expect(view.readableBy).toEqual({ label: "HR, Finance", everyone: false });
-    expect(view.sections[0].paragraphs[1]).toEqual([{ text: "Sixteen weeks of paid leave. Second sentence." }]);
+    expect(view.sections[0].text).toBe("Intro line.\n\nSixteen weeks of paid leave. Second sentence.");
+    expect(view.sections[0].marks).toEqual([]);
   });
 
   it("clamps a span that runs past the section text", () => {
@@ -228,7 +233,7 @@ describe("readerFromDocument", () => {
       sections: [{ heading: "H", text: "Short." }],
       spans: [{ section: 0, start: 2, end: 999, citation: "[1]", active: true }],
     });
-    expect(view.sections[0].paragraphs).toEqual([[{ text: "Sh" }, { text: "ort.", citation: 1 }]]);
+    expect(view.sections[0].marks).toEqual([{ start: 2, end: 6, citation: 1 }]);
   });
 });
 
@@ -299,7 +304,26 @@ describe("display numbers", () => {
       } as never,
       displayNumbers(sparse),
     );
-    expect(view.sections[0].paragraphs[0][0]).toMatchObject({ citation: 3, display: 1 });
+    expect(view.sections[0].marks[0]).toMatchObject({ citation: 3, display: 1 });
     expect(view.owner).toBe("HR");
+  });
+});
+
+describe("withTableHeader", () => {
+  const passage = ["Prices for 2027.", "", "| Plan | Seats | CAD |", "|---|---:|---:|", "| Basic | 10 | 1,632 |", "| Premium | 25 | 3,264 |"].join("\n");
+
+  it("puts the cited table's header above a copied row", () => {
+    expect(withTableHeader("| Premium | 25 | 3,264 | [1]", [passage])).toBe(
+      "| Plan | Seats | CAD |\n|---|---:|---:|\n| Premium | 25 | 3,264 | [1]",
+    );
+  });
+
+  it("leaves prose, a whole table and a row no passage holds as they are", () => {
+    expect(withTableHeader("Premium costs 3,264 CAD [1].", [passage])).toBe("Premium costs 3,264 CAD [1].");
+    const whole = "| A | B |\n|---|---|\n| 1 | 2 |";
+    expect(withTableHeader(whole, [passage])).toBe(whole);
+    expect(withTableHeader("| Enterprise | 99 | 9 |", [passage])).toBe("| Enterprise | 99 | 9 |");
+    // The header row itself is not a body row: nothing to add.
+    expect(withTableHeader("| Plan | Seats | CAD |", [passage])).toBe("| Plan | Seats | CAD |");
   });
 });

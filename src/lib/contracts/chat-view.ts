@@ -54,17 +54,20 @@ export type RetrievedPassageView = {
 
 export type EvidenceTab = "cited" | "retrieved";
 
-export type ReaderSegmentView = {
-  text: string;
-  /** Present when this span is the passage a citation relied on. */
-  citation?: number;
+/** A span of a section's text a citation relied on, as offsets into `text`. */
+export type ReaderMarkView = {
+  start: number;
+  end: number;
+  citation: number;
   /** Shown number for `citation`. */
   display?: number;
 };
 
+/** A document section: its Markdown text and the spans the answer relied on. */
 export type ReaderSectionView = {
   heading: string;
-  paragraphs: ReaderSegmentView[][];
+  text: string;
+  marks: ReaderMarkView[];
 };
 
 export type ReaderDocumentView = {

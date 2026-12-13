@@ -5,8 +5,10 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
   Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", citation links, buttons "Source 1: <document>, <section>"
-  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a chip per source whose name holds its visible words; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows a few words at a time in place (all within about a second, chips with their words); reduced motion and stored answers show it at once. The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn. The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
+  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a chip per source whose name holds its visible words; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows a few words at a time in place (all within about a second, chips with their words); reduced motion and stored answers show it at once. Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; a table row the answer copied shows under its table's header from the cited passage. The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
+            The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
+            src/components/markdown/markdown.test.tsx, src/components/markdown/marks.property.test.tsx,
             src/components/chat/chat-workspace.test.tsx, src/components/chat/reveal.test.tsx,
             src/components/chat/answer/answer.test.tsx, src/components/chat/post-turn.test.ts,
             src/app/api/turns/route.test.ts, src/lib/cf/same-origin.test.ts, src/lib/chat/ask-input.test.ts,
@@ -75,14 +77,14 @@ Chat: approve an action
 Chat: evidence inspector
   Path:     an answer, then "Evidence" or a citation
   Selector: button "Evidence", complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
-  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage; an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
+  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage, drawn as Markdown with the relied-on sentences highlighted in place (a table stays a table); an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
             src/lib/retrieve/trace-leak.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: document reader
   Path:     evidence, Open document
   Selector: complementary "Document", buttons "Back to evidence", "Open in Library" and "Close"
-  Expected: the full readable document with the cited spans highlighted; unreadable ids are not found.
+  Expected: the full readable document, each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), with the cited spans highlighted in place and the active one's chip scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts,
             e2e/workspace-member-flows.spec.ts
 

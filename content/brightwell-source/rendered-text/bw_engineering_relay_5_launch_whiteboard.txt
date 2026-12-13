@@ -1,0 +1,9 @@
+RELAY 5 LAUNCH PLAN
+GA date: Mon Mar 8, 2027
+Beta: 14 customers, starts Jan 11
+Owner: Saoirse K. (Relay eng)
+Launch webinar: Wed Mar 10
+Relay Premium price: NO change
+Blockers: SOC 2 bridge letter, docs
+Q1 2027
+priority #1

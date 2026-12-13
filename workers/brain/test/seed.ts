@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { seedNorthwindCorpus, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 
 export async function seedPrincipals(): Promise<void> {
   await env.OPERATIONS_DB.batch([
@@ -37,19 +37,19 @@ const PERSONAS: Record<
   { email: string; name: string; role: string; department: string }
 > = {
   "member-maya": {
-    email: "maya.chen@northwind.example",
+    email: "maya.chen@brightwell.example",
     name: "Maya Chen",
     role: "standard",
     department: "engineering",
   },
   "member-priya": {
-    email: "priya.shah@northwind.example",
+    email: "priya.shah@brightwell.example",
     name: "Priya Shah",
     role: "standard",
     department: "support",
   },
   "member-jordan": {
-    email: "jordan.ellis@northwind.example",
+    email: "jordan.ellis@brightwell.example",
     name: "Jordan Ellis",
     role: "admin",
     department: "operations",
@@ -94,7 +94,7 @@ export async function seedSessionUser(input: {
   return `usefulbrain.session=${token}`;
 }
 
-/** Inserts the three Northwind personas with sessions and returns their cookies. */
+/** Inserts the three Brightwell personas with sessions and returns their cookies. */
 export async function seedPersonas(): Promise<Record<PersonaId, string>> {
   const cookies = {} as Record<PersonaId, string>;
   for (const [id, persona] of Object.entries(PERSONAS) as Array<
@@ -139,8 +139,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-public-handbook",
     title: "Employee Handbook",
-    sourceName: "Northwind Handbook",
-    sourcePath: "northwind/company/employee-handbook.md",
+    sourceName: "Brightwell Handbook",
+    sourcePath: "brightwell/company/employee-handbook.md",
     accessScope: "public",
     allowedRoles: [],
     allowedDepartments: [],
@@ -150,8 +150,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-public-security",
     title: "Security Basics",
-    sourceName: "Northwind Security",
-    sourcePath: "northwind/company/security-basics.md",
+    sourceName: "Brightwell Security",
+    sourcePath: "brightwell/company/security-basics.md",
     accessScope: "public",
     allowedRoles: [],
     allowedDepartments: [],
@@ -160,8 +160,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-eng-runbook",
     title: "Incident Runbook",
-    sourceName: "Northwind Engineering",
-    sourcePath: "northwind/engineering/incident-runbook.md",
+    sourceName: "Brightwell Engineering",
+    sourcePath: "brightwell/engineering/incident-runbook.md",
     accessScope: "department",
     allowedRoles: [],
     allowedDepartments: ["engineering"],
@@ -171,8 +171,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-support-playbook",
     title: "Support Playbook",
-    sourceName: "Northwind Support",
-    sourcePath: "northwind/support/support-playbook.md",
+    sourceName: "Brightwell Support",
+    sourcePath: "brightwell/support/support-playbook.md",
     accessScope: "department",
     allowedRoles: [],
     allowedDepartments: ["support"],
@@ -182,8 +182,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-ops-vendors",
     title: "Vendor List",
-    sourceName: "Northwind Operations",
-    sourcePath: "northwind/operations/vendor-list.md",
+    sourceName: "Brightwell Operations",
+    sourcePath: "brightwell/operations/vendor-list.md",
     accessScope: "department",
     allowedRoles: [],
     allowedDepartments: ["operations"],
@@ -193,8 +193,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-finance-policy",
     title: "Budget Approval Policy",
-    sourceName: "Northwind Finance",
-    sourcePath: "northwind/finance/budget-approval.md",
+    sourceName: "Brightwell Finance",
+    sourcePath: "brightwell/finance/budget-approval.md",
     accessScope: "role",
     allowedRoles: ["finance_manager"],
     allowedDepartments: [],
@@ -204,8 +204,8 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
   {
     documentId: "doc-manager-comp",
     title: "Manager Compensation Bands",
-    sourceName: "Northwind HR",
-    sourcePath: "northwind/hr/manager-compensation.md",
+    sourceName: "Brightwell HR",
+    sourcePath: "brightwell/hr/manager-compensation.md",
     accessScope: "role",
     allowedRoles: ["manager"],
     allowedDepartments: [],
@@ -234,7 +234,7 @@ export const EXPECTED_READABLE: Record<PersonaId, number> = {
 
 /** Seeds CORPUS_DOCUMENTS keyword-only (no AI, no Vectorize) and marks it active. */
 export async function seedCorpus(): Promise<{ generationId: string; chunkCount: number }> {
-  const result = await seedNorthwindCorpus({ db: env.CORPUS_DB, documents: CORPUS_DOCUMENTS });
+  const result = await seedCorpusDocuments({ db: env.CORPUS_DB, documents: CORPUS_DOCUMENTS });
   await promoteGeneration(env.CORPUS_DB, result.generationId);
   return { generationId: result.generationId, chunkCount: result.chunkCount };
 }

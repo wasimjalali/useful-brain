@@ -38,7 +38,7 @@ describe("GET /whoami name and email", () => {
       email: string | null;
     };
     expect(body.name).toBe("Maya Chen");
-    expect(body.email).toBe("maya.chen@northwind.example");
+    expect(body.email).toBe("maya.chen@brightwell.example");
   });
 
   it("returns null name and email for a loopback operator", async () => {

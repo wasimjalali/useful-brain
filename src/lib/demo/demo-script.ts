@@ -1,6 +1,6 @@
 /**
  * The public demo's scripted questions. The demo has no model: each question
- * runs the real search over the Northwind corpus, then answers with sentences
+ * runs the real search over the Brightwell corpus, then answers with sentences
  * copied verbatim from the document that states them, each cited with the
  * evidence label search returned. Any other question gets the app's own
  * not-enough-evidence answer.
@@ -8,7 +8,7 @@
 export type DemoQuestion = {
   question: string;
   department: string;
-  /** The Northwind document that answers it, and the only one quoted. */
+  /** The Brightwell document that answers it, and the only one quoted. */
   documentId: string;
   /** The query the scripted model passes to search_knowledge. */
   searchQuery: string;
@@ -20,61 +20,60 @@ export const DEMO_QUESTIONS: readonly DemoQuestion[] = [
   {
     question: "How much parental leave do I get, and when am I eligible?",
     department: "HR",
-    documentId: "nw_hr_parental_leave",
+    documentId: "bw_hr_parental_leave_policy",
     searchQuery: "parental leave weeks eligibility",
     quotes: [
-      "Every eligible parent receives sixteen weeks of fully paid parental leave per child.",
-      "Eligibility requires six months of continuous service before the leave starts.",
+      "Each eligible parent receives 18 weeks of parental leave at full base pay.",
+      "Eligibility requires 6 months of service before the leave starts.",
     ],
   },
   {
     question: "What is the first-response target for a P1 ticket?",
     department: "Support",
-    documentId: "nw_support_sla_policy",
+    documentId: "bw_support_support_sla_policy",
     searchQuery: "P1 ticket first response target",
     quotes: [
-      "P1 tickets are major features down or performance degradation affecting a significant portion of a customer's users; they get a 1-hour response and 24-hour resolution.",
+      "A P1 has a first response target of 2 hours and a resolution target of 1 business day, around the clock.",
     ],
   },
   {
     question: "How long are system logs kept?",
     department: "Engineering",
-    documentId: "nw_engineering_log_retention",
-    searchQuery: "system log retention raw aggregated security logs kept",
+    documentId: "bw_engineering_log_retention_policy",
+    searchQuery: "retention job removes application debug access security logs older than",
     quotes: [
-      "Raw logs (unaggregated application and access logs) are kept for 90 days.",
-      "Aggregated logs (metrics, dashboards, rollups) are kept for 1 year.",
-      "Security and audit logs (authentication events, admin actions, permission changes, incident logs) are kept for 7 years.",
+      "The retention job removes application logs older than 30 days, debug logs older than 7 days, access logs older than 1 year and security logs older than 6 years.",
     ],
   },
   {
-    question: "Can I keep my laptop when I leave Northwind?",
+    question: "Can I keep my laptop when I leave the company?",
     department: "Operations",
-    documentId: "nw_operations_equipment_return",
-    searchQuery: "equipment return window departing employees book value final pay",
+    documentId: "bw_operations_equipment_return_policy",
+    searchQuery: "leaver return box equipment not returned last working day",
     quotes: [
-      "Equipment must be returned within 30 calendar days of the event that triggers the return: the last working day for departures, the role change date for transfers that change equipment, and the loan end date for loaner equipment.",
-      "Departing employees who do not return equipment within the window have the equipment's book value deducted from final pay under the Termination and Offboarding Policy.",
+      "IT sends a prepaid return box to the leaver's home address before the last working day.",
+      "Equipment that is not returned within 30 days of the leaver's last working day is referred to Finance for recovery.",
     ],
   },
   {
     question: "What expenses can I claim, and by when?",
     department: "Finance",
-    documentId: "nw_finance_employee_expense",
-    searchQuery: "reimbursable expenses submission deadline",
+    documentId: "bw_finance_employee_expense_policy",
+    searchQuery: "reimbursable expenses submit expense report within days",
     quotes: [
-      "Reimbursable expenses are ordinary and necessary business costs: office supplies bought out of pocket, client meals, software subscriptions used for work, books, parking, and work-related mileage.",
-      "Expense reports must be submitted within 30 days of the expense date, or within 30 days of the trip's end for travel.",
+      "Reimbursable expenses are ordinary, necessary costs of doing your job.",
+      "Submit each expense report within 45 days of the expense date.",
     ],
   },
   {
     question: "How does the on-call rotation work?",
     department: "Engineering",
-    documentId: "nw_engineering_on_call",
-    searchQuery: "on-call rotation weekly primary backup handoff",
+    documentId: "bw_engineering_on_call_rotation",
+    searchQuery: "on-call rotation weekly primary secondary handoff",
     quotes: [
-      "The rotation is weekly: an engineer is on primary call for one week, from Wednesday 10:00 CT to the following Wednesday 10:00 CT.",
-      "Every primary slot has a backup on-call engineer, who covers when the primary is unavailable or is already engaged on an incident.",
+      "The primary takes the first page.",
+      "The secondary takes over when the primary does not acknowledge a page, or when the primary is already working an incident.",
+      "The rotation is weekly.",
     ],
   },
 ];

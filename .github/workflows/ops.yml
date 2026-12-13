@@ -228,6 +228,6 @@ jobs:
           echo "::add-mask::$password"
           DEMO_PASSWORD="$password" npm run seed:demo -- --remote --env "$TARGET"
           people=$(npx wrangler d1 execute "$OPERATIONS" --remote --env "$TARGET" -c "$CONFIG" --json \
-            --command "SELECT COUNT(*) AS people FROM auth_users WHERE email LIKE '%@northwind.example'" | jq '.[0].results[0].people')
+            --command "SELECT COUNT(*) AS people FROM auth_users WHERE email LIKE '%@brightwell.example'" | jq '.[0].results[0].people')
           [ "$people" = 148 ] || { echo "::error::Expected 148 synthetic people on the demo, found $people."; exit 1; }
           echo "The demo holds the corpus and 148 people."

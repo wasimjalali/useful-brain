@@ -27,17 +27,17 @@ describe("GET /suggestions", () => {
     expect((await call("/suggestions")).status).toBe(401);
   });
 
-  it("has at least four curated questions, each tied to a Northwind document id", () => {
+  it("has at least four curated questions, each tied to a Brightwell document id", () => {
     expect(CURATED_SUGGESTIONS.length).toBeGreaterThanOrEqual(8);
     for (const item of CURATED_SUGGESTIONS) {
-      expect(item.documentId).toMatch(/^nw_/);
+      expect(item.documentId).toMatch(/^bw_/);
       expect(item.text.length).toBeGreaterThan(10);
     }
     expect(CURATED_SUGGESTIONS.slice(0, 4).map((s) => s.text)).toEqual([
       "How much parental leave do I get, and when am I eligible?",
       "What is the first-response target for a P1 ticket?",
       "How long are system logs kept?",
-      "Can I keep my laptop when I leave Northwind?",
+      "Can I keep my laptop when I leave the company?",
     ]);
   });
 
@@ -86,19 +86,19 @@ describe("GET /suggestions", () => {
   it("a member with no roles or departments only sees public targets", async () => {
     const cookie = await seedSessionUser({
       id: "member-suggest-nobody",
-      email: "suggest.nobody@northwind.example",
+      email: "suggest.nobody@brightwell.example",
       name: "Nobody",
       roles: [],
       departments: [],
     });
     const texts = (await suggestionsFor(cookie)).map((s) => s.text);
     expect(texts).not.toContain("How long are system logs kept?");
-    expect(texts).not.toContain("Can I keep my laptop when I leave Northwind?");
+    expect(texts).not.toContain("Can I keep my laptop when I leave the company?");
     expect(texts).toContain("How much parental leave do I get, and when am I eligible?");
   });
 
   it("returns an empty list when the target documents are not in the active generation", async () => {
-    await env.CORPUS_DB.prepare(`DELETE FROM document_catalog WHERE document_id LIKE 'nw_%'`).run();
+    await env.CORPUS_DB.prepare(`DELETE FROM document_catalog WHERE document_id LIKE 'bw_%'`).run();
     expect(await suggestionsFor(cookies["member-maya"])).toEqual([]);
   });
 });

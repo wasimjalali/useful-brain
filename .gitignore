@@ -38,3 +38,6 @@ eval-output/
 /test-results/
 /playwright-report/
 /playwright/.auth/
+
+# Python bytecode from scripts/corpus
+__pycache__/

@@ -52,7 +52,7 @@ function renderRail(props: Partial<RailProps> = {}) {
 
 describe("Rail", () => {
   it("shows the account name in the profile row, and the subject when there is none", () => {
-    renderRail({ identity: { ...member, subject: "maya.chen@northwind.example", name: "Maya R. Chen" } });
+    renderRail({ identity: { ...member, subject: "maya.chen@brightwell.example", name: "Maya R. Chen" } });
     expect(screen.getByText("Maya R. Chen")).toBeInTheDocument();
     cleanup();
     renderRail({ identity: { ...member, subject: "dev@localhost", name: null } });

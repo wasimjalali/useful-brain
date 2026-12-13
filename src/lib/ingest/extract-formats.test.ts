@@ -1,0 +1,436 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { deflateSync } from "node:zlib";
+
+import { describe, expect, it } from "vitest";
+
+import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { UploadFailure } from "./error-codes";
+import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
+import { csvRecords, parseCsv } from "./tabular";
+import { encodePng, VISION_MODEL } from "./vision";
+import { imagePdf } from "../../test/pdf-fixtures";
+import { seededRandom } from "../../test/seeded-random";
+
+const CORPUS = path.join(process.cwd(), "content/brightwell");
+const corpusFile = (file: string) => new Uint8Array(readFileSync(path.join(CORPUS, file)));
+const enc = (text: string) => new TextEncoder().encode(text);
+
+async function failureOf(run: () => Promise<unknown>): Promise<string> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof UploadFailure) {
+      return error.code;
+    }
+    throw error;
+  }
+  return "none";
+}
+
+/** A stand-in vision model that records what it was sent. */
+function fakeVision(reply: unknown = { response: "TRANSCRIBED", usage: { completion_tokens: 3 } }) {
+  const calls: Array<{ model: string; image: string }> = [];
+  const ai: WorkersAiRunner = {
+    async run(model, input) {
+      const messages = input.messages as Array<{ content: Array<{ type: string; image_url?: { url: string } }> }>;
+      calls.push({ model, image: messages[0]!.content.find((part) => part.type === "image_url")!.image_url!.url });
+      return reply;
+    },
+  };
+  return { ai, calls };
+}
+
+/** A zip of stored (uncompressed) entries, enough for hand-written XLSX parts. */
+function storedZip(entries: Record<string, string>): Uint8Array {
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(entries)) {
+    const nameBytes = enc(name);
+    const data = enc(text);
+    const local = new Uint8Array(30 + nameBytes.length + data.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(data, 30 + nameBytes.length);
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    locals.push(local);
+    centrals.push(central);
+    offset += local.length;
+  }
+  const directorySize = centrals.reduce((total, part) => total + part.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centrals.length, true);
+  ev.setUint16(10, centrals.length, true);
+  ev.setUint32(12, directorySize, true);
+  ev.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + directorySize + 22);
+  let at = 0;
+  for (const part of [...locals, ...centrals, end]) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="r"';
+
+function xlsx(sheets: Array<{ name: string; xml: string; state?: string }>, extra: Record<string, string> = {}, date1904 = false) {
+  const parts: Record<string, string> = {
+    "xl/workbook.xml": `<workbook ${NS}>${date1904 ? '<workbookPr date1904="1"/>' : "<workbookPr/>"}<sheets>${sheets
+      .map((sheet, index) => `<sheet name="${sheet.name}" sheetId="${index + 1}"${sheet.state ? ` state="${sheet.state}"` : ""} r:id="rId${index + 1}"/>`)
+      .join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships>${sheets
+      .map((_, index) => `<Relationship Id="rId${index + 1}" Type="sheet" Target="${index === 0 ? "/xl/" : ""}worksheets/sheet${index + 1}.xml"/>`)
+      .join("")}</Relationships>`,
+    ...extra,
+  };
+  sheets.forEach((sheet, index) => {
+    parts[`xl/worksheets/sheet${index + 1}.xml`] = `<worksheet ${NS}><sheetData>${sheet.xml}</sheetData></worksheet>`;
+  });
+  return storedZip(parts);
+}
+
+describe("spreadsheets become row records", () => {
+  it("reads the Brightwell price list and budget, one record per row with its headers", async () => {
+    const prices = (await extractUploadText("price-list-2027.xlsx", corpusFile("sales/price-list-2027.xlsx"), null)).text;
+    expect(prices).toContain("## Price list");
+    expect(prices).toContain(
+      "SKU: RLY-PRM; Product: Relay Premium (unlimited connectors); Unit: per organization per month; List price USD (annual billing): 2400; EUR: 2232; CAD: 3264; Minimum: none",
+    );
+    const budget = (await extractUploadText("fy2027-budget.xlsx", corpusFile("finance/fy2027-budget.xlsx"), null)).text;
+    expect(budget).toContain("## Department budgets");
+    expect(budget).toContain("## Assumptions");
+    expect(budget).toMatch(/Department: Engineering; .*FY2027 budget \(USD thousands\): 38400/);
+  });
+
+  it("reads the Brightwell headcount CSV", async () => {
+    const { text, title } = await extractUploadText("headcount-2026-11.csv", corpusFile("hr/headcount-2026-11.csv"), null);
+    expect(title).toBe("headcount-2026-11");
+    expect(text.split("\n")).toContain("department: support; office: Toronto; headcount: 33; open_roles: 4");
+  });
+
+  it("shows dates, times, percentages, booleans and rich text as a person sees them, and skips hidden sheets", async () => {
+    const styles = `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="&quot;Qty&quot; 0"/><numFmt numFmtId="166" formatCode="hh:mm"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="10"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs></styleSheet>`;
+    const shared = `<sst ${NS}><si><t>Office</t></si><si><r><t>Den</t></r><r><t xml:space="preserve">ver &amp; co</t></r><rPh><t>デンバー</t></rPh></si></sst>`;
+    const bytes = xlsx(
+      [
+        {
+          name: "Plan",
+          xml:
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>Closures 2027</t></is></c></row>' +
+            '<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" t="inlineStr"><is><t>Day</t></is></c><c r="C3" t="inlineStr"><is><t>Also</t></is></c><c r="D3" t="inlineStr"><is><t>Rate</t></is></c><c r="E3" t="inlineStr"><is><t>Open</t></is></c><c r="F3" t="inlineStr"><is><t>Qty</t></is></c><c r="G3" t="inlineStr"><is><t>At</t></is></c></row>' +
+            '<row r="4"><c r="A4" t="s"><v>1</v></c><c r="B4" s="1"><v>46388</v></c><c r="C4" s="2"><v>46549</v></c><c r="D4" s="3"><v>0.025</v></c><c r="E4" t="b"><v>0</v></c><c r="F4" s="4"><v>7</v></c><c r="G4" s="5"><v>0.395833333333333</v></c><c r="I4"><v>0.30000000000000004</v></c></row>',
+        },
+        { name: "Secret", xml: '<row r="1"><c r="A1" t="inlineStr"><is><t>hidden fact</t></is></c><c r="B1" t="inlineStr"><is><t>x</t></is></c></row>', state: "hidden" },
+      ],
+      { "xl/styles.xml": styles, "xl/sharedStrings.xml": shared },
+    );
+    const { text } = await extractUploadText("plan.xlsx", bytes, null);
+    expect(text).toBe(
+      "## Plan\n\nClosures 2027\nOffice: Denver & co; Day: 2027-01-01; Also: 2027-06-11; Rate: 2.5%; Open: FALSE; Qty: 7; At: 09:30; Column I: 0.3",
+    );
+  });
+
+  it("counts dates from 1904 when the workbook says so", async () => {
+    const styles = `<styleSheet ${NS}><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>`;
+    const row = '<row r="1"><c r="A1" t="inlineStr"><is><t>When</t></is></c><c r="B1" t="inlineStr"><is><t>What</t></is></c></row><row r="2"><c r="A2" s="1"><v>0</v></c><c r="B2" t="inlineStr"><is><t>start</t></is></c></row>';
+    const { text } = await extractUploadText("old.xlsx", xlsx([{ name: "S", xml: row }], { "xl/styles.xml": styles }, true), null);
+    expect(text).toContain("When: 1904-01-01; What: start");
+  });
+
+  it("rejects an xlsx missing its workbook, and a sheet that points at a missing part", async () => {
+    expect(await failureOf(() => extractUploadText("a.xlsx", storedZip({ "x.xml": "<a/>" }), null))).toBe("CORRUPT_FILE");
+    const broken = storedZip({
+      "xl/workbook.xml": `<workbook ${NS}><sheets><sheet name="S" sheetId="1" r:id="rId9"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": "<Relationships/>",
+    });
+    expect(await failureOf(() => extractUploadText("a.xlsx", broken, null))).toBe("CORRUPT_FILE");
+    expect(await failureOf(() => extractUploadText("a.xlsx", enc("not a zip"), null))).toBe("CORRUPT_FILE");
+  });
+
+  it("parses any RFC 4180 CSV back to the rows that wrote it", () => {
+    // Seeded so a failure replays: fields with quotes, delimiters, line breaks and unicode.
+    const random = seededRandom(20261212);
+    const alphabet = ["a", "Z", "7", " ", ",", ";", "\t", '"', "\n", "\r\n", "é", "₹", "😀", ""];
+    for (let run = 0; run < 300; run += 1) {
+      const width = random.int(1, 5);
+      const rows = Array.from({ length: random.int(1, 6) }, () =>
+        Array.from({ length: width }, () => Array.from({ length: random.int(0, 5) }, () => random.pick(alphabet)).join("")),
+      );
+      // A header with two plain fields fixes the delimiter, as real exports do.
+      rows.unshift(Array.from({ length: width }, (_, index) => `h${index}`));
+      const csv = rows.map((row) => row.map((field) => `"${field.replace(/"/g, '""')}"`).join(",")).join("\r\n");
+      expect(parseCsv(csv), csv).toEqual(rows);
+    }
+  });
+
+  it("picks semicolon or tab delimiters, and rejects an unclosed quote", async () => {
+    expect(parseCsv("a;b\n1;2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(parseCsv("a\tb\r\n1\t2\r\n")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(await failureOf(() => extractUploadText("a.csv", enc('a,b\n"1,2'), null))).toBe("CORRUPT_FILE");
+    expect(await failureOf(() => extractUploadText("a.csv", enc("﻿\n\n"), null))).toBe("EMPTY_FILE");
+    expect(csvRecords("Name,,Age\nAna,x,3,extra", 1_000)).toBe("Name: Ana; Column B: x; Age: 3; Column D: extra");
+    // A lone header row is still content.
+    expect(csvRecords("Rate,2.5%", 1_000)).toBe("Rate; 2.5%");
+    // A delimiter inside a quoted header doesn't count.
+    expect(parseCsv('"Name, full";"Age"\n"Ana, B";3')).toEqual([["Name, full", "Age"], ["Ana, B", "3"]]);
+  });
+
+  it("refuses a binary file renamed .csv", async () => {
+    expect(await failureOf(() => extractUploadText("sheet.csv", corpusFile("sales/price-list-2027.xlsx"), null))).toBe("CORRUPT_FILE");
+  });
+
+  it("reads Excel's Windows CSV export (Windows-1252) and UTF-16 with a BOM", async () => {
+    const windows = Uint8Array.from([...enc("City,Price\nZ"), 0xfc, ...enc("rich,"), 0x80, ...enc("5")]);
+    expect((await extractUploadText("w.csv", windows, null)).text).toBe("City: Zürich; Price: €5");
+    const utf16 = new Uint8Array([0xff, 0xfe, ...Array.from("a,b\n1,é", (char) => [char.charCodeAt(0), 0]).flat()]);
+    expect((await extractUploadText("u.csv", utf16, null)).text).toBe("a: 1; b: é");
+  });
+
+  it("stops at the text limit while writing, not after (a long header repeated per row)", async () => {
+    const csv = `${"H".repeat(64_000)},b\n${"x,1\n".repeat(100)}`;
+    expect(await failureOf(() => extractUploadText("wide.csv", enc(csv), null))).toBe("TEXT_TOO_LARGE");
+    expect(await failureOf(() => extractUploadText("big.csv", new Uint8Array(2_000_001).fill(97), null))).toBe("TEXT_TOO_LARGE");
+  });
+
+  it("refuses cell references past Excel's grid and keeps far-right cells sparse", async () => {
+    const far = '<row><c r="ZZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row>';
+    expect(await failureOf(() => extractUploadText("far.xlsx", xlsx([{ name: "S", xml: far }]), null))).toBe("CORRUPT_FILE");
+    const wide = Array.from({ length: 3_000 }, (_, index) => `<row r="${index + 1}"><c r="A${index + 1}"><v>${index}</v></c><c r="XFD${index + 1}"><v>1</v></c></row>`).join("");
+    const { text } = await extractUploadText("wide.xlsx", xlsx([{ name: "S", xml: wide }]), null);
+    expect(text.split("\n").at(-1)).toBe("0: 2999; 1: 1");
+  });
+
+  it("stops one enormous row at the budget, and refuses unclosed rows in linear time", async () => {
+    const label = "L".repeat(30_000);
+    const header = Array.from({ length: 16_384 }, () => '<c t="s"><v>0</v></c>').join("");
+    const wide = xlsx([{ name: "S", xml: `<row>${header}</row><row>${header}</row>` }], {
+      "xl/sharedStrings.xml": `<sst ${NS}><si><t>${label}</t></si></sst>`,
+    });
+    expect(await failureOf(() => extractUploadText("wide.xlsx", wide, null))).toBe("TEXT_TOO_LARGE");
+    const unclosed = xlsx([{ name: "S", xml: '<row r="1"><c><v>1</v></c>'.repeat(160_000) }]);
+    expect(await failureOf(() => extractUploadText("open.xlsx", unclosed, null))).toBe("CORRUPT_FILE");
+    // Opening tags with no ">" left in the row can't make each scan run to the end either.
+    const cells = xlsx([{ name: "S", xml: `<row>${"<c ".repeat(80_000)}</row>` }]);
+    expect(await failureOf(() => extractUploadText("cells.xlsx", cells, null))).toBe("NO_TEXT");
+  });
+
+  it("refuses unclosed phonetic guides, inline strings and cell styles in linear time", async () => {
+    const row = '<row r="1"><c r="A1" t="s"><v>0</v></c></row>';
+    const cases = [
+      xlsx([{ name: "S", xml: row }], { "xl/sharedStrings.xml": `<sst ${NS}><si>${"<rPh>x".repeat(50_000)}<t>a</t></si></sst>` }),
+      xlsx([{ name: "S", xml: `<row r="1"><c r="A1" t="inlineStr">${"<is>x".repeat(50_000)}</c></row>` }]),
+      xlsx([{ name: "S", xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }], { "xl/styles.xml": `<styleSheet ${NS}>${"<cellXfs>".repeat(50_000)}</styleSheet>` }),
+    ];
+    for (const file of cases) {
+      expect(await failureOf(() => extractUploadText("guides.xlsx", file, null))).toBe("CORRUPT_FILE");
+    }
+  });
+
+  it("reads each sheet part once however often the workbook lists it", async () => {
+    const parts = {
+      "xl/workbook.xml": `<workbook ${NS}><sheets>${'<sheet name="S" sheetId="1" r:id="rId1"/>'.repeat(2_000)}</sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": `<worksheet ${NS}><sheetData><row><c t="inlineStr"><is><t>a</t></is></c><c t="inlineStr"><is><t>b</t></is></c></row><row><c><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>`,
+    };
+    expect((await extractUploadText("dup.xlsx", storedZip(parts), null)).text).toBe("## S\n\na: 1; b: 2");
+  });
+
+  it("reads workbooks written with namespace prefixes and relative part paths", async () => {
+    const parts = {
+      "xl/workbook.xml": '<x:workbook xmlns:x="m" xmlns:rel="r"><x:sheets><x:sheet name="Data" sheetId="1" rel:id="rId1"/></x:sheets></x:workbook>',
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="./worksheets/../worksheets/data.xml"/></Relationships>',
+      "xl/worksheets/data.xml": '<ns0:worksheet xmlns:ns0="m"><ns0:sheetData><ns0:row><ns0:c t="inlineStr"><ns0:is><ns0:t>k</ns0:t></ns0:is></ns0:c><ns0:c t="inlineStr"><ns0:is><ns0:t>v</ns0:t></ns0:is></ns0:c></ns0:row><ns0:row><ns0:c r="A2" t="inlineStr"><ns0:is><ns0:t>x</ns0:t></ns0:is></ns0:c><ns0:c r="B2"><ns0:v>3</ns0:v></ns0:c></ns0:row></ns0:sheetData></ns0:worksheet>',
+    };
+    expect((await extractUploadText("sdk.xlsx", storedZip(parts), null)).text).toBe("## Data\n\nk: x; v: 3");
+  });
+});
+
+describe("Word files from any writer", () => {
+  it("reads a python-docx file whose unread style parts compress 30x", async () => {
+    const { text, title } = await extractUploadText("nda-policy.docx", corpusFile("legal/nda-policy.docx"), null);
+    expect(title).toBe("NDA Policy");
+    expect(text).toContain("A sales director can sign a standard mutual NDA with a prospect");
+  });
+});
+
+describe("images and scanned pages go through the vision model", () => {
+  it("reads each Brightwell image with the model, sending its real type", async () => {
+    const { ai, calls } = fakeVision();
+    const png = await extractUploadText("org-chart.png", corpusFile("hr/org-chart.png"), ai);
+    expect(png).toEqual({ text: "TRANSCRIBED", title: "org-chart" });
+    // A JPEG named .png is still sent as a JPEG.
+    await extractUploadText("whiteboard.png", corpusFile("engineering/relay-5-launch-whiteboard.jpg"), ai);
+    expect(calls.map((call) => [call.model, call.image.slice(0, 23)])).toEqual([
+      [VISION_MODEL, "data:image/png;base64,i"],
+      [VISION_MODEL, "data:image/jpeg;base64,"],
+    ]);
+  });
+
+  it("OCRs only the pages of a PDF that have no text layer", async () => {
+    const { ai, calls } = fakeVision();
+    const scan = await extractUploadText("vendor.pdf", corpusFile("finance/vendor-exception-ex-2026-0147.pdf"), ai);
+    expect(scan.text).toBe("TRANSCRIBED");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.image.startsWith("data:image/png;base64,")).toBe(true);
+    calls.length = 0;
+    const text = await extractUploadText("calendar.pdf", corpusFile("executive/board-reporting-calendar.pdf"), ai);
+    expect(text.text).toContain("Board Reporting Calendar");
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a scan with more pages than the cap before any model call", async () => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("two.pdf", imagePdf(2), ai)).text).toBe("TRANSCRIBED\n\nTRANSCRIBED");
+    calls.length = 0;
+    expect(await failureOf(() => extractUploadText("many.pdf", imagePdf(MAX_SCANNED_PAGES + 1), ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
+  });
+
+  it("adds a transcription to a page's short text, and keeps a long photo deck's text layer as it is", async () => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("deck.pdf", imagePdf(2, { caption: "Q1 plan" }), ai)).text).toBe(
+      "Q1 plan\n\nTRANSCRIBED\n\nQ1 plan\n\nTRANSCRIBED",
+    );
+    calls.length = 0;
+    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough" }), ai);
+    expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
+    expect(calls).toEqual([]);
+    // Past the cap, pages with no text at all (scans among titled photo slides) are still read.
+    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "A slide title", captionPages: 10 });
+    expect((await extractUploadText("mixed.pdf", mixed, ai)).text.match(/TRANSCRIBED/g)).toHaveLength(15);
+    expect(calls).toHaveLength(15);
+    calls.length = 0;
+    // A long scan behind one typed cover sheet is refused, not indexed as the cover alone.
+    const fax = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "Fax cover sheet for the lease file", captionPages: 1 });
+    expect(await failureOf(() => extractUploadText("fax.pdf", fax, ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
+  });
+
+  it("doesn't count blank filler pages as scanned pages", async () => {
+    const { ai, calls } = fakeVision();
+    const caption = "A typed page with enough text on it";
+    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1 });
+    expect((await extractUploadText("report.pdf", pdf, ai)).text).toContain(caption);
+    expect(calls).toEqual([]);
+  });
+
+  /** Pages that each may paint one deflated grey image of `side` pixels and a line of text; small next to their pixel count. */
+  function photoPdf(pages: { side?: number; text?: string }[]): Uint8Array {
+    const parts: Buffer[] = [];
+    const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
+    const kids: string[] = [];
+    for (const { side, text } of pages) {
+      const id = objects.length + 1;
+      kids.push(`${id} 0 R`);
+      const content = [side ? "q 612 0 0 792 0 0 cm /Im0 Do Q" : "", text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
+      const image = side ? `/XObject<</Im0 ${id + 2} 0 R>>` : "";
+      objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${id + 1} 0 R/Resources<</Font<</F1 3 0 R>>${image}>>>>`);
+      objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
+      if (side) {
+        const pixels = deflateSync(Buffer.alloc(side * side, 0x80));
+        objects.push([`<</Type/XObject/Subtype/Image/Width ${side}/Height ${side}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
+      }
+    }
+    objects[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${pages.length}>>`;
+    parts.push(Buffer.from("%PDF-1.4\n", "latin1"));
+    objects.forEach((object, index) => {
+      const [head, pixels] = typeof object === "string" ? [object, null] : object;
+      parts.push(Buffer.from(`${index + 1} 0 obj\n${head}`, "latin1"));
+      if (pixels) parts.push(pixels, Buffer.from("\nendstream", "latin1"));
+      parts.push(Buffer.from("\nendobj\n", "latin1"));
+    });
+    parts.push(Buffer.from(`trailer<</Root 1 0 R/Size ${objects.length + 1}>>\n%%EOF`, "latin1"));
+    return new Uint8Array(Buffer.concat(parts));
+  }
+  const PAST_CAP = 4_000;
+  const TYPED = "Quarterly report with typed text on this page";
+
+  it.each([
+    ["a scanned page", [{ side: PAST_CAP }]],
+    ["a scanned page after a blank one", [{}, { side: PAST_CAP }]],
+  ])("refuses %s whose image is past the pixel cap when the file has no other text, never decoding it", async (_, pages) => {
+    const { ai, calls } = fakeVision();
+    const bomb = photoPdf(pages);
+    expect(bomb.byteLength).toBeLessThan(100_000);
+    expect(await failureOf(() => extractUploadText("bomb.pdf", bomb, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["an empty page", [{ side: PAST_CAP, text: TYPED }, {}], [TYPED]],
+    ["a page with a small logo", [{ side: PAST_CAP, text: TYPED }, { side: 50, text: "Appendix" }], [TYPED, "Appendix"]],
+    ["a readable scan", [{ side: PAST_CAP, text: TYPED }, { side: 220 }], [TYPED, "TRANSCRIBED"]],
+  ])("keeps a typed page with a photo past the cap when another page is %s", async (_, pages, expected) => {
+    const { ai } = fakeVision();
+    const { text } = await extractUploadText("report.pdf", photoPdf(pages), ai);
+    for (const part of expected) expect(text).toContain(part);
+  });
+
+  it("reads a 1-bit black-and-white scan as grey pixels", async () => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("bw.pdf", imagePdf(1, { bits: 1 }), ai)).text).toBe("TRANSCRIBED");
+    const png = Uint8Array.from(atob(calls[0]!.image.slice("data:image/png;base64,".length)), (char) => char.charCodeAt(0));
+    const view = new DataView(png.buffer);
+    expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([220, 220, 0]);
+    const idat = png.subarray(41, 41 + view.getUint32(33));
+    const raw = new Uint8Array(await new Response(new Blob([idat]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    // Filter byte, then the first pixels: the page is black.
+    expect([...raw.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("refuses an image over 10 MB before calling the model", async () => {
+    const { ai, calls } = fakeVision();
+    const big = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(await failureOf(() => extractUploadText("big.png", big, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps the old answer for a scan when no model is bound, and fails images without one", async () => {
+    expect(await failureOf(() => extractUploadText("vendor.pdf", corpusFile("finance/vendor-exception-ex-2026-0147.pdf"), null))).toBe("NO_TEXT");
+    expect(await failureOf(() => extractUploadText("org.png", corpusFile("hr/org-chart.png"), null))).toBe("INTERNAL");
+  });
+
+  it("rejects bytes that are no image, before calling the model", async () => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("x.webp", enc("RIFF....WAVEfmt "), ai))).toBe("CORRUPT_FILE");
+    expect(await failureOf(() => extractUploadText("x.jpg", corpusFile("hr/headcount-2026-11.csv"), ai))).toBe("CORRUPT_FILE");
+    expect(calls).toEqual([]);
+  });
+
+  it("fails a cut-off transcription, maps an empty one to NO_TEXT and lets a malformed reply retry", async () => {
+    const image = corpusFile("hr/org-chart.png");
+    const cut = fakeVision({ response: "partial", usage: { completion_tokens: 4_096 } });
+    expect(await failureOf(() => extractUploadText("o.png", image, cut.ai))).toBe("TEXT_TOO_LARGE");
+    const empty = fakeVision({ response: "  ", usage: { completion_tokens: 1 } });
+    expect(await failureOf(() => extractUploadText("o.png", image, empty.ai))).toBe("NO_TEXT");
+    const fenced = fakeVision({ response: "```markdown\n| a | b |\n```" });
+    expect((await extractUploadText("o.png", image, fenced.ai)).text).toBe("| a | b |");
+    const broken = fakeVision({ result: "?" });
+    await expect(extractUploadText("o.png", image, broken.ai)).rejects.not.toBeInstanceOf(UploadFailure);
+  });
+
+  it("encodes page pixels as a PNG scaled to a 2,048 px long side", async () => {
+    const rgba = { data: new Uint8ClampedArray(4100 * 10 * 4).fill(200), width: 4100, height: 10, channels: 4 };
+    const png = await encodePng(rgba);
+    const view = new DataView(png.buffer, png.byteOffset);
+    expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([1366, 3, 2]);
+    await expect(encodePng({ ...rgba, channels: 2 })).rejects.toBeInstanceOf(UploadFailure);
+  });
+});

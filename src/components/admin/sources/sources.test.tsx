@@ -90,7 +90,7 @@ describe("GenerationCard", () => {
 
 const rows: SourceRowView[] = [
   { id: "a", title: "Anti-Harassment Policy", fileName: "anti-harassment-policy.md", errorMessage: null, department: "HR", readers: "Everyone", chunks: 5, updatedLabel: "6 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
-  { id: "b", title: "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed", changeableReaders: null, pendingLabel: null },
+  { id: "b", title: "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed", changeableReaders: null, pendingLabel: null },
   { id: "c", title: null, fileName: "salary-bands.pdf", errorMessage: null, department: "HR", readers: "Owner only", chunks: 9, updatedLabel: "1 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
   { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, pendingLabel: null },
 ];
@@ -114,7 +114,7 @@ describe("SourcesTable", () => {
     render(<SourcesTable actions={rowActions} rows={rows} />);
     expect(screen.getByText("Could not read page 14: scanned image with no text layer")).toBeInTheDocument();
     expect(screen.queryByText("x.pdf")).not.toBeInTheDocument();
-    const long = "northwind-core-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
+    const long = "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
     fireEvent.focus(screen.getByText(long));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(long);
   });
