@@ -293,13 +293,13 @@ function seedDocumentFromUpload(title: string, body: string): SeedDocumentInput 
     throw new AppError("VALIDATION_FAILED", "Use a title that contains letters or numbers.", false);
   }
 
-  const documentId = `nw_upload_${slug}`;
+  const documentId = `upload_${slug}`;
   const markdown = body.startsWith("# ") ? body : `# ${title}\n\n${body}`;
   return {
     documentId,
     title,
     sourceName: title,
-    sourcePath: `northwind/uploads/${slug}.md`,
+    sourcePath: `uploads/${slug}.md`,
     accessScope: "public",
     allowedRoles: [],
     allowedDepartments: [],
@@ -308,7 +308,7 @@ function seedDocumentFromUpload(title: string, body: string): SeedDocumentInput 
       document_id: documentId,
       title,
       source_name: title,
-      source_path: `northwind/uploads/${slug}.md`,
+      source_path: `uploads/${slug}.md`,
       department: "support",
       access_scope: "public",
       allowed_roles: [],

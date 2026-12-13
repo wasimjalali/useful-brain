@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 import type { AccessScope } from "../acl/acl-group";
-import { DOCUMENT_READER_ROLES, NORTHWIND_DEPARTMENTS } from "../contracts/people";
+import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
 import { EvalCorpusError, parseFrontmatter } from "./northwind-loader";
 
 /** How a Brightwell document is stored. `pdf-scan` is a PDF with page images and no text layer. */
@@ -68,7 +68,7 @@ function checkAcl(entry: ManifestEntry): void {
     throw new EvalCorpusError(`${id} has invalid access_scope ${entry.access_scope}`);
   }
   for (const department of entry.allowed_departments) {
-    if (!(NORTHWIND_DEPARTMENTS as readonly string[]).includes(department)) {
+    if (!(ACCESS_DEPARTMENTS as readonly string[]).includes(department)) {
       throw new EvalCorpusError(`${id} names unknown department ${department}`);
     }
   }

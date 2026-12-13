@@ -6,7 +6,7 @@ import type { DirectoryRecord } from "../../../src/lib/auth/principal";
 import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { completeTurn, createPendingTurn } from "../../../src/lib/store/conversations";
-import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { CORPUS_DOCUMENTS } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -40,7 +40,7 @@ export async function call(
 
 export const MAYA: DirectoryRecord = {
   id: "member-maya",
-  subject: "maya.chen@northwind.example",
+  subject: "maya.chen@brightwell.example",
   kind: "user",
   roles: ["standard"],
   departments: ["engineering"],
@@ -48,7 +48,7 @@ export const MAYA: DirectoryRecord = {
 
 export const PRIYA: DirectoryRecord = {
   id: "member-priya",
-  subject: "priya.shah@northwind.example",
+  subject: "priya.shah@brightwell.example",
   kind: "user",
   roles: ["standard"],
   departments: ["support"],
@@ -56,19 +56,19 @@ export const PRIYA: DirectoryRecord = {
 
 // ACLs here are test ACLs: equipment return is department-scoped on purpose so
 // the suggestion filter has a restricted target for some personas.
-const NW_DOCUMENTS = [
-  nw("nw_hr_parental_leave", "Parental Leave Policy", "public", [], "hr"),
-  nw("nw_support_sla_policy", "Support SLA Policy", "public", [], "support"),
-  nw("nw_engineering_log_retention", "System Log Retention Policy", "department", ["engineering"], "engineering"),
-  nw("nw_operations_equipment_return", "Equipment Return Policy", "department", ["operations"], "operations"),
-  nw("nw_hr_leave_policy", "Leave and Time Off Policy", "public", [], "hr"),
-  nw("nw_hr_remote_work", "Remote Work and Flexible Hours", "public", [], "hr"),
-  nw("nw_finance_employee_expense", "Employee Expense Policy", "public", [], "finance"),
-  nw("nw_engineering_on_call", "On-call Rotation", "public", [], "engineering"),
-  nw("nw_legal_data_retention", "Data Retention Policy", "public", [], "legal"),
+const BW_DOCUMENTS = [
+  bw("bw_hr_parental_leave_policy", "Parental Leave Policy", "public", [], "hr"),
+  bw("bw_support_support_sla_policy", "Support SLA Policy", "public", [], "support"),
+  bw("bw_engineering_log_retention_policy", "System Log Retention Policy", "department", ["engineering"], "engineering"),
+  bw("bw_operations_equipment_return_policy", "Equipment Return Policy", "department", ["operations"], "operations"),
+  bw("bw_hr_leave_and_time_off_policy", "Leave and Time Off Policy", "public", [], "hr"),
+  bw("bw_hr_hybrid_and_remote_work_policy", "Remote Work and Flexible Hours", "public", [], "hr"),
+  bw("bw_finance_employee_expense_policy", "Employee Expense Policy", "public", [], "finance"),
+  bw("bw_engineering_on_call_rotation", "On-call Rotation", "public", [], "engineering"),
+  bw("bw_legal_data_retention_policy", "Data Retention Policy", "public", [], "legal"),
 ];
 
-function nw(
+function bw(
   documentId: string,
   title: string,
   accessScope: "public" | "department",
@@ -79,7 +79,7 @@ function nw(
     documentId,
     title,
     sourceName: title,
-    sourcePath: `northwind/${department}/${documentId}.md`,
+    sourcePath: `brightwell/${department}/${documentId}.md`,
     accessScope,
     allowedRoles: [],
     allowedDepartments: departments,
@@ -88,13 +88,13 @@ function nw(
   };
 }
 
-export const CHAT_CORPUS_TOTAL = CORPUS_DOCUMENTS.length + NW_DOCUMENTS.length;
+export const CHAT_CORPUS_TOTAL = CORPUS_DOCUMENTS.length + BW_DOCUMENTS.length;
 
-/** Seeds the Phase 1 corpus plus Northwind-id documents, keyword-only, and promotes it. */
+/** Seeds the Phase 1 corpus plus Brightwell-id documents, keyword-only, and promotes it. */
 export async function seedChatCorpus(): Promise<{ generationId: string }> {
-  const result = await seedNorthwindCorpus({
+  const result = await seedCorpusDocuments({
     db: env.CORPUS_DB,
-    documents: [...CORPUS_DOCUMENTS, ...NW_DOCUMENTS],
+    documents: [...CORPUS_DOCUMENTS, ...BW_DOCUMENTS],
   });
   await promoteGeneration(env.CORPUS_DB, result.generationId);
   return { generationId: result.generationId };
@@ -131,7 +131,7 @@ export async function seedGroundedAnswer(input: {
     ownerPrincipalId: input.owner,
     conversationId: input.conversationId,
     requestId: input.requestId,
-    question: input.question ?? "How does leave work at Northwind?",
+    question: input.question ?? "How does leave work at Brightwell?",
     now: 2_000,
   });
   await completeTurn(env.OPERATIONS_DB, {

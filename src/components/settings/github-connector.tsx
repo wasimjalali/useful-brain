@@ -308,7 +308,7 @@ function TargetForm({
         autoComplete="off"
         label="Repository"
         onChange={(event) => setRepository(event.target.value)}
-        placeholder="northwind/handbook"
+        placeholder="your-org/handbook"
         required
         value={repository}
       />

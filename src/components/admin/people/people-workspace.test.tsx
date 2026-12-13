@@ -14,9 +14,9 @@ const people: PeopleResponse = {
   enabledTotal: 2,
   activeDocuments: 62,
   people: [
-    { id: "p1", name: "Priya Shah", email: "priya@northwind.example", role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 31, lastActive: null, removedAt: null, self: false },
-    { id: "p/2", name: "Jordan Ellis", email: "jordan@northwind.example", role: "admin", roles: [], departments: ["operations"], readableDocuments: 62, lastActive: null, removedAt: null, self: false },
-    { id: "p3", name: "Sam Ortiz", email: "sam@northwind.example", role: "member", roles: ["director"], departments: ["finance"], readableDocuments: 40, lastActive: null, removedAt: 1, self: false },
+    { id: "p1", name: "Priya Shah", email: "priya@brightwell.example", role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 31, lastActive: null, removedAt: null, self: false },
+    { id: "p/2", name: "Jordan Ellis", email: "jordan@brightwell.example", role: "admin", roles: [], departments: ["operations"], readableDocuments: 62, lastActive: null, removedAt: null, self: false },
+    { id: "p3", name: "Sam Ortiz", email: "sam@brightwell.example", role: "member", roles: ["director"], departments: ["finance"], readableDocuments: 40, lastActive: null, removedAt: 1, self: false },
   ],
 };
 const groups: GroupsResponse = {
@@ -24,7 +24,7 @@ const groups: GroupsResponse = {
 };
 const invites: OpenInvitesResponse = {
   invites: [
-    { id: "i1", email: "new.hire@northwind.example", role: "manager", department: "finance", expiresAt: Date.UTC(2026, 9, 15), createdAt: 1, createdBy: "Jordan Ellis" },
+    { id: "i1", email: "new.hire@brightwell.example", role: "manager", department: "finance", expiresAt: Date.UTC(2026, 9, 15), createdAt: 1, createdBy: "Jordan Ellis" },
   ],
 };
 
@@ -78,7 +78,7 @@ describe("PeopleWorkspace", () => {
   it("counts people and open invites together", () => {
     mount();
     expect(screen.getByRole("tab", { name: /People\s*4/ })).toBeInTheDocument();
-    expect(screen.getByText("new.hire@northwind.example")).toBeInTheDocument();
+    expect(screen.getByText("new.hire@brightwell.example")).toBeInTheDocument();
   });
 
   it("says how many people the capped list leaves out", () => {
@@ -212,8 +212,8 @@ describe("PeopleWorkspace", () => {
 
   it("Revoke asks first, then revokes the invite", async () => {
     const actions = mountWith();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@northwind.example" }));
-    expect(screen.getByRole("alertdialog", { name: "Revoke the invite for new.hire@northwind.example?" })).toHaveTextContent("The link stops working.");
+    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@brightwell.example" }));
+    expect(screen.getByRole("alertdialog", { name: "Revoke the invite for new.hire@brightwell.example?" })).toHaveTextContent("The link stops working.");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Revoke invite" }));
     });
@@ -223,7 +223,7 @@ describe("PeopleWorkspace", () => {
   it("New link shows the fresh link once and says the old one stopped working", async () => {
     mountWith({ renewInvite: vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/fresh", expiresAt: Date.UTC(2026, 9, 22) } }) });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@northwind.example" }));
+      fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@brightwell.example" }));
     });
     expect(screen.getByRole("dialog", { name: "New invite link" })).toBeInTheDocument();
     expect((screen.getByLabelText("Invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/fresh`);
@@ -246,11 +246,11 @@ describe("PeopleWorkspace", () => {
     const create = vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/abc", expiresAt: Date.UTC(2026, 9, 15) } });
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     });
-    expect(create).toHaveBeenCalledWith({ email: "new@northwind.example", role: "standard", department: "engineering" });
+    expect(create).toHaveBeenCalledWith({ email: "new@brightwell.example", role: "standard", department: "engineering" });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const field = (await screen.findByLabelText("Invite link")) as HTMLInputElement;
     expect(field.value).toBe(`${window.location.origin}/invite/abc`);
@@ -268,7 +268,7 @@ describe("PeopleWorkspace", () => {
     });
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     await waitFor(() => expect(screen.getByText(shown)).toBeInTheDocument());
   });
@@ -280,7 +280,7 @@ describe("PeopleWorkspace", () => {
     });
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
   });
@@ -290,7 +290,7 @@ describe("PeopleWorkspace", () => {
     const create = vi.fn().mockRejectedValue(new Error("network down"));
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't create the invite.");
     expect(screen.getByRole("button", { name: "Create invite" })).toBeEnabled();
@@ -303,7 +303,7 @@ describe("PeopleWorkspace", () => {
     });
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Changes are turned off in this demo.");
   });
@@ -318,7 +318,7 @@ describe("PeopleWorkspace", () => {
     expect(roles).toContain("Finance manager");
     expect(roles).not.toContain("Admin");
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ role: "standard" })));
   });
@@ -336,7 +336,7 @@ describe("PeopleWorkspace", () => {
     const create = vi.fn().mockReturnValue(new Promise((r) => { resolve = r; }));
     mount(create);
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@northwind.example" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await act(async () => {

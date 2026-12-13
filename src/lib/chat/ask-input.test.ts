@@ -10,7 +10,7 @@ describe("parseAskInput", () => {
       conversationId: "conv-1",
       requestId: "req-1",
       assumePrincipal: { userId: "u", roles: ["standard"], departments: ["hr"] },
-      scopeDocumentId: "nw_hr_leave_policy",
+      scopeDocumentId: "bw_hr_leave_and_time_off_policy",
       assumePrincipalId: "member-maya",
       retryOfMessageId: "m-1",
     };

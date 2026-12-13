@@ -19,25 +19,25 @@ import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-val
 import { CloudflareKnowledgePipeline, type CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { WorkersAiReranker } from "../../../src/lib/retrieve/workers-ai-reranker";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { seedNorthwindCorpus } from "../../../src/lib/store/corpus-seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { endSyncNothingChanged, linkSyncToDraft, syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
 import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
 import { ACTIVE_DOCUMENTS, db, fakeAi, resetPipeline } from "./helpers";
 
-// A synthetic canary token for the made-up Northwind repository. The key pair is generated per run, never committed.
-const CANARY = "github_pat_CANARYnorthwindSYNC0000000000000000000000000001";
+// A synthetic canary token for the made-up Brightwell repository. The key pair is generated per run, never committed.
+const CANARY = "github_pat_CANARYbrightwellSYNC000000000000000000000000001";
 const CONNECTOR = "conn-gh-sync";
 const SOURCE = "source-gh-sync";
-const OWNER = "northwind-synthetic";
+const OWNER = "brightwell-synthetic";
 const REPO = "handbook";
 const COMMIT = "0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5";
 const ENGINEERING = readersToAcl({ kind: "departments", names: ["engineering"] });
 const HR = readersToAcl({ kind: "departments", names: ["hr"] });
 
 type RepoFile = { path: string; content: string; mode?: string; size?: number };
-const NORTHWIND: RepoFile[] = [
+const REPOSITORY: RepoFile[] = [
   { path: "README.md", content: "# Handbook repo\n\nOutside the synced prefix." },
   { path: "docs/engineering/onboarding.md", content: "# Engineering Onboarding\n\nNew engineers pair with a buddy for two weeks." },
   { path: "docs/engineering/deploys.md", content: "# Deploys\n\nDeploys go out on Tuesdays after the change review." },
@@ -52,7 +52,7 @@ let publicJwk: JsonWebKey;
 let privateKey: string;
 
 /** What the fake GitHub serves. `override` answers a request before the recorded routes do. */
-let repoFiles: RepoFile[] = NORTHWIND;
+let repoFiles: RepoFile[] = REPOSITORY;
 let truncated = false;
 let override: ((url: URL) => Response | null) | null = null;
 let fetchSpy: ReturnType<typeof vi.spyOn>;
@@ -129,7 +129,7 @@ beforeEach(async () => {
     .bind(sealed.ciphertext, sealed.iv, sealed.wrappedKey, sealed.keyId, CONNECTOR)
     .run();
   (env as unknown as Record<string, unknown>).CONNECTOR_TOKEN_PRIVATE_KEY = privateKey;
-  repoFiles = NORTHWIND;
+  repoFiles = REPOSITORY;
   truncated = false;
   override = null;
   fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(fakeGithub);
@@ -293,7 +293,7 @@ async function draftCatalog(generationId: string) {
   return rows.results;
 }
 
-/** An active generation holding the Northwind base plus these synced documents, as an earlier promoted sync left them. */
+/** An active generation holding the Brightwell base plus these synced documents, as an earlier promoted sync left them. */
 async function seedSynced(files: Array<{ path: string; content: string; acl: UploadAcl; sha?: string }>) {
   const synced = await Promise.all(
     files.map(async (file) => ({
@@ -308,7 +308,7 @@ async function seedSynced(files: Array<{ path: string; content: string; acl: Upl
       metadata: { source_path: file.path, source_sha: file.sha ?? (await shaOf(file.content)) },
     })),
   );
-  const result = await seedNorthwindCorpus({ db: db(), documents: [...ACTIVE_DOCUMENTS, ...synced] });
+  const result = await seedCorpusDocuments({ db: db(), documents: [...ACTIVE_DOCUMENTS, ...synced] });
   for (const doc of synced) {
     await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = ?").bind(SOURCE, doc.documentId).run();
     await env.CORPUS_DB.prepare("UPDATE document_catalog SET file_name = ? WHERE document_id = ? AND generation_id = ?")
@@ -320,7 +320,7 @@ async function seedSynced(files: Array<{ path: string; content: string; acl: Upl
 }
 
 async function seedBase() {
-  const result = await seedNorthwindCorpus({ db: db(), documents: ACTIVE_DOCUMENTS });
+  const result = await seedCorpusDocuments({ db: db(), documents: ACTIVE_DOCUMENTS });
   await promoteGeneration(db(), result.generationId);
   return result.generationId;
 }
@@ -345,7 +345,7 @@ describe("a sync into its own draft", () => {
       expect(row.document_id).toBe(await syncDocumentId(SOURCE, path));
       expect(row.path).toBe(`${OWNER}/${REPO}/${path}`);
       expect(JSON.parse(row.allowed_departments)).toEqual(["engineering"]);
-      const content = NORTHWIND.find((file) => file.path === path)!.content;
+      const content = REPOSITORY.find((file) => file.path === path)!.content;
       expect(JSON.parse(row.metadata)).toMatchObject({ source_path: path, source_sha: await shaOf(content) });
       const chunkAcl = await env.CORPUS_DB.prepare(
         "SELECT DISTINCT access_scope, allowed_departments FROM chunks WHERE generation_id = ? AND document_id = ?",
@@ -378,7 +378,7 @@ describe("a sync into its own draft", () => {
   });
 
   it("ends no_changes without opening a draft when the active generation already holds every file", async () => {
-    const content = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const content = REPOSITORY.filter((file) => file.path.startsWith("docs/") && !file.mode);
     await seedSynced(content.map((file) => ({ ...file, acl: ENGINEERING })));
     const id = await queueSync();
     expect(await runSync(id)).toMatchObject({ sync: "no_changes" });
@@ -389,7 +389,7 @@ describe("a sync into its own draft", () => {
 
 describe("resync, removal and failures", () => {
   it("re-ingests a changed file, keeps an unchanged one and removes a stale one, all after a complete listing", async () => {
-    const onboarding = NORTHWIND[1];
+    const onboarding = REPOSITORY[1];
     await seedSynced([
       { ...onboarding, acl: ENGINEERING },
       { path: "docs/engineering/deploys.md", content: "# Deploys\n\nOld deploy day was Friday.", acl: ENGINEERING },
@@ -414,8 +414,8 @@ describe("resync, removal and failures", () => {
 
   it.each([
     ["a truncated tree", "TREE_TRUNCATED", () => (truncated = true)],
-    ["a listing over the file cap", "SYNC_TOO_LARGE", () => (repoFiles = [...NORTHWIND, { path: "docs/huge.txt", content: "x", size: 26 * 1024 * 1024 }])],
-    ["a matching blob without a size", "LISTING_INVALID", () => (repoFiles = [...NORTHWIND, { path: "docs/odd.md", content: "x", size: Number.NaN }])],
+    ["a listing over the file cap", "SYNC_TOO_LARGE", () => (repoFiles = [...REPOSITORY, { path: "docs/huge.txt", content: "x", size: 26 * 1024 * 1024 }])],
+    ["a matching blob without a size", "LISTING_INVALID", () => (repoFiles = [...REPOSITORY, { path: "docs/odd.md", content: "x", size: Number.NaN }])],
   ])("fails %s without opening a draft or removing anything", async (_name, code, arrange) => {
     await seedSynced([{ path: "docs/retired.md", content: "# Retired\n\nStill here.", acl: ENGINEERING }]);
     arrange();
@@ -440,9 +440,9 @@ describe("resync, removal and failures", () => {
 
   it("ends no_changes and discards its draft when every fetched file failed permanently and nothing goes", async () => {
     // An empty file is fetched and fails EMPTY_FILE on every sync.
-    const content = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const content = REPOSITORY.filter((file) => file.path.startsWith("docs/") && !file.mode);
     await seedSynced(content.map((file) => ({ ...file, acl: ENGINEERING })));
-    repoFiles = [...NORTHWIND, { path: "docs/engineering/blank.md", content: "" }];
+    repoFiles = [...REPOSITORY, { path: "docs/engineering/blank.md", content: "" }];
     const id = await queueSync({ acl: ENGINEERING });
     expect(await runSync(id)).toMatchObject({ sync: "no_changes" });
     const row = await syncRow(id);
@@ -610,7 +610,7 @@ describe("a sync writes only into a draft it opened", () => {
   it("fails BASE_CHANGED before opening anything when a promotion landed after the listing", async () => {
     await seedBase();
     const id = await queueSync();
-    const file = { path: "docs/notes.txt", sha: await shaOf(NORTHWIND[3].content), size: 10 };
+    const file = { path: "docs/notes.txt", sha: await shaOf(REPOSITORY[3].content), size: 10 };
     const plan = { ok: true, files: [], add: [file], change: [], unchanged: [], remove: [], fetch: [file], tooLarge: [] };
     await runSync(id, {
       modify: async (m) => {
@@ -628,7 +628,7 @@ describe("a sync writes only into a draft it opened", () => {
   it("fails BASE_CHANGED with nothing written when a promotion lands while it opens the draft, and that draft still gets its job", async () => {
     await seedBase();
     const created = recordCreates();
-    const next = await seedNorthwindCorpus({ db: db(), documents: ACTIVE_DOCUMENTS });
+    const next = await seedCorpusDocuments({ db: db(), documents: ACTIVE_DOCUMENTS });
     // Reads of the active pointer: the listing's, the open step's check, then the draft's own base.
     let reads = 0;
     const restore = interleave(
@@ -670,7 +670,7 @@ describe("a sync writes only into a draft it opened", () => {
     }
     expect(await syncRow(id)).toMatchObject({ status: "failed", error_code: "DISCARDED" });
     expect(await count("SELECT COUNT(*) AS n FROM upload_files")).toBe(0);
-    const fileIds = await Promise.all(NORTHWIND.map((file) => syncFileId(id, file.path)));
+    const fileIds = await Promise.all(REPOSITORY.map((file) => syncFileId(id, file.path)));
     expect(created.filter((instance) => fileIds.includes(instance))).toEqual([]);
   });
 });
@@ -757,7 +757,7 @@ describe("no token outside the four encrypted columns", () => {
     for (const text of haystack) {
       expect(text).not.toContain(CANARY);
       expect(text).not.toContain(base64);
-      expect(text).not.toContain("CANARYnorthwind");
+      expect(text).not.toContain("CANARYbrightwell");
     }
     // The token did reach GitHub, only there.
     const sent = fetchSpy.mock.calls.map(([request]) => (request as Request).headers.get("authorization"));
@@ -782,7 +782,7 @@ describe("ACL over synced documents", () => {
 
   function randomPrincipal(random: SeededRandom, id: number): Principal {
     return {
-      userId: `northwind-user-${id}`,
+      userId: `brightwell-user-${id}`,
       roles: ["standard", ...ROLES.filter(() => random.chance(0.3)), ...(random.chance(0.3) ? ["admin"] : [])],
       departments: DEPARTMENTS.filter(() => random.chance(0.3)),
     };
@@ -797,7 +797,7 @@ describe("ACL over synced documents", () => {
 
   /** Writes one document into the draft as a synced file job (or an upload) does. */
   async function writeDoc(generationId: string, input: { path: string; acl: UploadAcl; sourceId: string; body?: string }) {
-    const body = input.body ?? `# ${input.path}\n\nSynthetic Northwind notes about ${input.path}.`;
+    const body = input.body ?? `# ${input.path}\n\nSynthetic Brightwell notes about ${input.path}.`;
     const sha = await shaOf(body);
     const doc: DocumentToIndex = {
       documentId: input.sourceId === SOURCE ? await syncDocumentId(SOURCE, input.path) : `upl-${sha.slice(0, 12)}`,
@@ -931,7 +931,7 @@ describe("ACL over synced documents", () => {
   });
 
   it("checks only a sync's draft: an upload-only draft keeps base ACLs, a sync's draft holds copied documents to its snapshot", async () => {
-    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const files = REPOSITORY.filter((file) => file.path.startsWith("docs/") && !file.mode);
     const active = await seedSynced(files.map((file) => ({ ...file, acl: ENGINEERING })));
     const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
     await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active });
@@ -944,7 +944,7 @@ describe("ACL over synced documents", () => {
   });
 
   it("a reader change applies only after the next promoted sync", async () => {
-    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const files = REPOSITORY.filter((file) => file.path.startsWith("docs/") && !file.mode);
     const active = await seedSynced(files.map((file) => ({ ...file, acl: ENGINEERING })));
     const deploys = await syncDocumentId(SOURCE, "docs/engineering/deploys.md");
     const engineer: Principal = { userId: "eng-user", roles: ["standard"], departments: ["engineering"] };
@@ -984,7 +984,7 @@ describe("ACL over synced documents", () => {
   });
 
   it("a sync that only removes files counts its removals, so its draft isn't NOTHING_ADDED", async () => {
-    const files = NORTHWIND.filter((file) => file.path.startsWith("docs/") && !file.mode);
+    const files = REPOSITORY.filter((file) => file.path.startsWith("docs/") && !file.mode);
     const active = await seedSynced([
       ...files.map((file) => ({ ...file, acl: ENGINEERING })),
       { path: "docs/retired.md", content: "# Retired\n\nDeleted upstream.", acl: ENGINEERING },

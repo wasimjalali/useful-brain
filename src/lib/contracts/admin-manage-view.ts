@@ -2,7 +2,7 @@
 // Components are presentational; pages map Brain responses into these shapes.
 
 import { departmentLabel } from "../labels";
-import { NORTHWIND_DEPARTMENTS, type ReadRole } from "./people";
+import { ACCESS_DEPARTMENTS, type ReadRole } from "./people";
 import type { UploadReaders } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
@@ -93,7 +93,7 @@ export type UploadFileView = {
 export type UploadScope = "everyone" | "departments" | "roles";
 
 /** Department chips, from the one access vocabulary (contracts/people). */
-export const UPLOAD_DEPARTMENTS: readonly string[] = NORTHWIND_DEPARTMENTS.map(departmentLabel);
+export const UPLOAD_DEPARTMENTS: readonly string[] = ACCESS_DEPARTMENTS.map(departmentLabel);
 
 export const UPLOAD_ROLES = [
   "Managers",

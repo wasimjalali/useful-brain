@@ -27,7 +27,7 @@ import worker from "../src";
 import { seedPersonas, seedPrincipals } from "./seed";
 import { pendingTicketRun } from "./ticket-helpers";
 
-const SEEDED = ["support-desk", "action-sink", "mcp-northwind"];
+const SEEDED = ["support-desk", "action-sink", "mcp-tickets"];
 type TitleTool = "create_draft" | "mcp_create_ticket" | "action_sink_write";
 
 afterEach(async () => {
@@ -180,7 +180,7 @@ describe("tool policy connectors", () => {
 describe("approval resume with live connector state", () => {
   it("a connector revoked before resume rejects, denies and fails in one batch, and is acked", async () => {
     const { runId, binding } = await approvedRun("revoked", "mcp_create_ticket");
-    await setState("mcp-northwind", "revoked");
+    await setState("mcp-tickets", "revoked");
     const { db, seen } = hookedDb();
     expect(await resumeApprovedAgentRun(db, { runId, idempotencyKey: binding.idempotencyKey })).toEqual({
       resumed: false,
@@ -192,7 +192,7 @@ describe("approval resume with live connector state", () => {
     expect((await deliver(runId, binding.idempotencyKey, "revoked-again")).explicitAcks).toEqual(["revoked-again"]);
     expect(await outcome(runId, binding.idempotencyKey)).toEqual(REVOKED);
     // Restoring the connector doesn't revive a failed run.
-    await setState("mcp-northwind", "active");
+    await setState("mcp-tickets", "active");
     expect((await deliver(runId, binding.idempotencyKey, "revoked-restored")).explicitAcks).toEqual(["revoked-restored"]);
     expect(await outcome(runId, binding.idempotencyKey)).toEqual(REVOKED);
     const recoverable = await listRecoverableApprovalResumes(env.OPERATIONS_DB);
@@ -227,7 +227,7 @@ describe("approval resume with live connector state", () => {
 
   it("a revoke that lands between the checks and the batch still blocks the effect", async () => {
     const { runId, binding } = await approvedRun("race-revoke", "mcp_create_ticket");
-    const { db, seen } = hookedDb(() => setState("mcp-northwind", "revoked"));
+    const { db, seen } = hookedDb(() => setState("mcp-tickets", "revoked"));
     expect(await resumeApprovedAgentRun(db, { runId, idempotencyKey: binding.idempotencyKey })).toEqual({
       resumed: false,
       rejected: true,
@@ -238,8 +238,8 @@ describe("approval resume with live connector state", () => {
 
   it("a restore that lands between the checks and the batch completes once", async () => {
     const { runId, binding } = await approvedRun("race-restore", "mcp_create_ticket");
-    await setState("mcp-northwind", "revoked");
-    const { db, seen } = hookedDb(() => setState("mcp-northwind", "active"));
+    await setState("mcp-tickets", "revoked");
+    const { db, seen } = hookedDb(() => setState("mcp-tickets", "active"));
     expect(await resumeApprovedAgentRun(db, { runId, idempotencyKey: binding.idempotencyKey })).toEqual({
       resumed: true,
     });
@@ -261,7 +261,7 @@ describe("approval resume with live connector state", () => {
 describe("approval event with live connector state", () => {
   it("approving through a revoked connector rejects the approval the same way", async () => {
     const { runId, binding } = await pendingRun("event-revoked", "mcp_create_ticket");
-    await setState("mcp-northwind", "revoked");
+    await setState("mcp-tickets", "revoked");
     expect(await approve(runId, binding)).toEqual({ resume: false, reason: "connector revoked" });
     expect(await outcome(runId, binding.idempotencyKey)).toEqual(REVOKED);
     // A repeated event changes nothing.
@@ -279,7 +279,7 @@ describe("approval event with live connector state", () => {
         new Request("https://brain.internal/admin/connectors/state", {
           method: "POST",
           headers: { "content-type": "application/json", cookie: admin },
-          body: JSON.stringify({ connectorId: "mcp-northwind", status }),
+          body: JSON.stringify({ connectorId: "mcp-tickets", status }),
         }),
         sessionEnv,
         ctx,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The UI suite's stack (playwright.config.ts starts it): the public demo's model-free setup, local on 127.0.0.1:8787.
 # Builds the web app with /design-check on, then in a fresh state folder applies the demo migrations, seeds the demo
-# corpus (65 Northwind documents, keyword-only, promoted) and the 148 synthetic people, and serves web and Brain with
+# corpus (91 Brightwell documents, keyword-only, promoted) and the 148 synthetic people, and serves web and Brain with
 # `--env demo`. No secrets, no Cloudflare account and no paid calls: the demo binds no Workers AI or Vectorize, and
 # every binding it has (D1, the Durable Object, the rate limiter) runs locally.
 #   bash scripts/e2e-stack.sh            build, seed and serve

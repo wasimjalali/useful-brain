@@ -5,7 +5,7 @@ import type { SqlExecutor } from "./corpus-d1";
 const MAX_SUGGESTIONS = 4;
 
 /**
- * Curated starter questions, each tied to the Northwind document that answers
+ * Curated starter questions, each tied to the Brightwell document that answers
  * it. The first four are the redesign handoff's questions; the rest are
  * fallbacks so a member who cannot read some targets still sees four. Only the
  * text and department label ever leave the server.
@@ -18,47 +18,47 @@ export const CURATED_SUGGESTIONS: ReadonlyArray<{
   {
     text: "How much parental leave do I get, and when am I eligible?",
     department: "HR",
-    documentId: "nw_hr_parental_leave",
+    documentId: "bw_hr_parental_leave_policy",
   },
   {
     text: "What is the first-response target for a P1 ticket?",
     department: "Support",
-    documentId: "nw_support_sla_policy",
+    documentId: "bw_support_support_sla_policy",
   },
   {
     text: "How long are system logs kept?",
     department: "Engineering",
-    documentId: "nw_engineering_log_retention",
+    documentId: "bw_engineering_log_retention_policy",
   },
   {
-    text: "Can I keep my laptop when I leave Northwind?",
+    text: "Can I keep my laptop when I leave the company?",
     department: "Operations",
-    documentId: "nw_operations_equipment_return",
+    documentId: "bw_operations_equipment_return_policy",
   },
   {
-    text: "How many days of annual leave do I accrue each year?",
+    text: "How many days of annual leave do I get each year?",
     department: "HR",
-    documentId: "nw_hr_leave_policy",
+    documentId: "bw_hr_leave_and_time_off_policy",
   },
   {
     text: "Can I work remotely, and what are the core hours?",
     department: "HR",
-    documentId: "nw_hr_remote_work",
+    documentId: "bw_hr_hybrid_and_remote_work_policy",
   },
   {
     text: "What expenses can I claim, and by when?",
     department: "Finance",
-    documentId: "nw_finance_employee_expense",
+    documentId: "bw_finance_employee_expense_policy",
   },
   {
     text: "How does the on-call rotation work?",
     department: "Engineering",
-    documentId: "nw_engineering_on_call",
+    documentId: "bw_engineering_on_call_rotation",
   },
   {
-    text: "How long does Northwind keep customer data?",
+    text: "How long is customer data kept after a contract ends?",
     department: "Legal",
-    documentId: "nw_legal_data_retention",
+    documentId: "bw_legal_data_retention_policy",
   },
 ];
 

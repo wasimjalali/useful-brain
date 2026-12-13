@@ -6,9 +6,9 @@ import { mapAccount, mapAdminSettings, type BrainConfig } from "@/components/set
 const member: WorkspaceIdentity = {
   id: "u1",
   kind: "user",
-  subject: "maya.chen@northwind.example",
+  subject: "maya.chen@brightwell.example",
   name: "Maya R. Chen",
-  email: "maya.chen@northwind.example",
+  email: "maya.chen@brightwell.example",
   roles: ["standard"],
   departments: ["engineering"],
   isAdmin: false,
@@ -36,7 +36,7 @@ describe("mapAccount", () => {
     const account = mapAccount(member, 62);
     expect(account).toMatchObject({
       name: "Maya R. Chen",
-      email: "maya.chen@northwind.example",
+      email: "maya.chen@brightwell.example",
       role: "Member",
       department: "Engineering",
       readableDocuments: 34,

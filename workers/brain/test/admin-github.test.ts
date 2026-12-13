@@ -12,7 +12,7 @@ const CANARY_2 = `github_pat_${"D".repeat(22)}_canary${"8".repeat(53)}`;
 const COMMIT = "4f6c2a9e0b1d3c5e7f9a1b3c5d7e9f0a2b4c6d8e";
 const BASE = "/admin/connectors/github";
 const CONNECT = {
-  repository: "northwind-synthetic/handbook",
+  repository: "brightwell-synthetic/handbook",
   branch: "",
   pathPrefix: "docs/",
   readers: { kind: "departments", names: ["engineering"] },
@@ -66,7 +66,7 @@ async function call(path: string, body?: unknown, cookie = cookies["member-jorda
 function github(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
 }
-const REPO_OK = () => github(200, { full_name: "northwind-synthetic/handbook", default_branch: "main" });
+const REPO_OK = () => github(200, { full_name: "brightwell-synthetic/handbook", default_branch: "main" });
 const BRANCH_OK = () => github(200, { name: "main", commit: { sha: COMMIT } });
 
 async function connectorRow() {
@@ -139,7 +139,7 @@ describe("connect", () => {
       connector: {
         status: "connected",
         hasToken: true,
-        repository: "northwind-synthetic/handbook",
+        repository: "brightwell-synthetic/handbook",
         branch: "main",
         pathPrefix: "docs",
         readers: { kind: "departments", names: ["engineering"] },
@@ -148,8 +148,8 @@ describe("connect", () => {
       },
     });
     expect(fetchSpy.mock.calls.map(([request]) => (request as Request).url)).toEqual([
-      "https://api.github.com/repos/northwind-synthetic/handbook",
-      "https://api.github.com/repos/northwind-synthetic/handbook/branches/main",
+      "https://api.github.com/repos/brightwell-synthetic/handbook",
+      "https://api.github.com/repos/brightwell-synthetic/handbook/branches/main",
     ]);
     const row = await connectorRow();
     expect(row).toMatchObject({ status: "connected", branch: "main", path_prefix: "docs", created_by: "member-jordan" });
@@ -212,7 +212,7 @@ describe("connect", () => {
 });
 
 describe("edit, replace token and disconnect", () => {
-  const EDIT = { repository: "northwind-synthetic/handbook", branch: "release", pathPrefix: "", readers: { kind: "everyone" } };
+  const EDIT = { repository: "brightwell-synthetic/handbook", branch: "release", pathPrefix: "", readers: { kind: "everyone" } };
 
   it("edits at the revision the admin saw, and a stale edit changes nothing", async () => {
     const { revision } = await connected();
@@ -231,7 +231,7 @@ describe("edit, replace token and disconnect", () => {
     await env.CORPUS_DB.prepare(
       `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix,
          access_scope, requested_by, deadline_at, created_at, updated_at)
-       VALUES ('sync-1', ?, 'key-1', 'queued', 'northwind-synthetic', 'handbook', 'main', 'docs', 'department', 'member-jordan', 9, 1, 1)`,
+       VALUES ('sync-1', ?, 'key-1', 'queued', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'department', 'member-jordan', 9, 1, 1)`,
     )
       .bind(row?.id)
       .run();
@@ -303,7 +303,7 @@ describe("sync now", () => {
       connector_id: (await connectorRow())?.id,
       idempotency_key: "sync-key-1",
       status: "queued",
-      owner: "northwind-synthetic",
+      owner: "brightwell-synthetic",
       repo: "handbook",
       branch: "main",
       path_prefix: "docs",
@@ -325,7 +325,7 @@ describe("sync now", () => {
 
     const second = await call(SYNC, { idempotencyKey: "sync-key-2" });
     expect([second.status, second.body.code, second.body.message]).toEqual([409, "CONFLICT", "Wait for the running sync to finish."]);
-    const edit = await call(`${BASE}/edit`, { repository: "northwind-synthetic/handbook", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
+    const edit = await call(`${BASE}/edit`, { repository: "brightwell-synthetic/handbook", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
     expect(edit.status).toBe(409);
     expect(await syncRows()).toHaveLength(1);
     // The sync never calls GitHub from Brain: only the connect check did.
@@ -380,12 +380,12 @@ describe("the Sources name", () => {
 
   it("follows the repository through an edit and a reconnect", async () => {
     const { revision } = await connected();
-    expect(await displayName()).toBe("northwind-synthetic/handbook");
-    await call(`${BASE}/edit`, { repository: "northwind-synthetic/runbooks", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
-    expect(await displayName()).toBe("northwind-synthetic/runbooks");
+    expect(await displayName()).toBe("brightwell-synthetic/handbook");
+    await call(`${BASE}/edit`, { repository: "brightwell-synthetic/runbooks", branch: "main", pathPrefix: "", readers: { kind: "everyone" }, revision });
+    expect(await displayName()).toBe("brightwell-synthetic/runbooks");
     const { body } = await call(`${BASE}/disconnect`, {});
-    githubAnswers.push(github(200, { full_name: "northwind-synthetic/wiki", default_branch: "main" }), BRANCH_OK());
-    await call(BASE, { ...CONNECT, repository: "northwind-synthetic/wiki", token: CANARY_2, revision: body.connector.revision });
-    expect(await displayName()).toBe("northwind-synthetic/wiki");
+    githubAnswers.push(github(200, { full_name: "brightwell-synthetic/wiki", default_branch: "main" }), BRANCH_OK());
+    await call(BASE, { ...CONNECT, repository: "brightwell-synthetic/wiki", token: CANARY_2, revision: body.connector.revision });
+    expect(await displayName()).toBe("brightwell-synthetic/wiki");
   });
 });

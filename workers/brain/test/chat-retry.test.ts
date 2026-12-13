@@ -13,7 +13,7 @@ beforeAll(async () => {
   await seedChatCorpus();
 });
 
-const QUESTION = "How does leave work at Northwind?";
+const QUESTION = "How does leave work at Brightwell?";
 
 async function failedTurn(owner: string, requestId: string, errorCode = "CANCELLED") {
   const pending = await createPendingTurn(env.OPERATIONS_DB, {

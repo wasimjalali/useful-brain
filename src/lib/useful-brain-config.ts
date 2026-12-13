@@ -9,7 +9,7 @@ export type UsefulBrainClientConfig = {
 
 export const DEFAULT_USEFUL_BRAIN_CONFIG: UsefulBrainClientConfig = {
   productName: "Useful Brain",
-  companyName: "Northwind",
+  companyName: "Brightwell",
   productSubtitle: "Company knowledge",
   supportRoleLabel: "Knowledge agent",
   knowledgeLabel: "Sources",

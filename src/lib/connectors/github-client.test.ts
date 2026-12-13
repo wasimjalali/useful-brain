@@ -21,8 +21,8 @@ import {
 const CANARY = `github_pat_${"C".repeat(22)}_canary${"9".repeat(53)}`;
 const COMMIT = "4f6c2a9e0b1d3c5e7f9a1b3c5d7e9f0a2b4c6d8e";
 
-// Recorded shapes of GitHub's answers, for the made-up Northwind handbook repository.
-const REPOSITORY = { id: 1, full_name: "northwind-synthetic/handbook", private: true, default_branch: "main" };
+// Recorded shapes of GitHub's answers, for the made-up Brightwell handbook repository.
+const REPOSITORY = { id: 1, full_name: "brightwell-synthetic/handbook", private: true, default_branch: "main" };
 const BRANCH = { name: "main", commit: { sha: COMMIT, url: "https://api.github.com/x" }, protected: false };
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -54,11 +54,11 @@ async function failure(work: Promise<unknown>): Promise<GithubClientError> {
 }
 
 describe("input validation", () => {
-  it.each(["northwind-synthetic/handbook", "northwind/handbook.docs"])("accepts repository %s", (value) => {
+  it.each(["brightwell-synthetic/handbook", "brightwell/handbook.docs"])("accepts repository %s", (value) => {
     expect(parseRepository(value)).toEqual({ owner: value.split("/")[0], repo: value.split("/")[1] });
   });
 
-  it.each(["northwind", "northwind/handbook/extra", "northwind/..", "northwind/.", "../handbook", "-northwind/handbook", "northwind/hand book", "northwind/%2e%2e"])(
+  it.each(["brightwell", "brightwell/handbook/extra", "brightwell/..", "brightwell/.", "../handbook", "-brightwell/handbook", "brightwell/hand book", "brightwell/%2e%2e"])(
     "refuses repository %s",
     (value) => {
       expect(() => parseRepository(value)).toThrow(GithubInputError);
@@ -97,35 +97,35 @@ describe("input validation", () => {
 describe("the allowlist", () => {
   const SHA64 = "a".repeat(64);
   it.each<[GithubRequest, string]>([
-    [{ resource: "repository", owner: "northwind", repo: "handbook" }, "/repos/northwind/handbook"],
-    [{ resource: "branch", owner: "northwind", repo: "handbook", branch: "release/1" }, "/repos/northwind/handbook/branches/release%2F1"],
-    [{ resource: "tree", owner: "northwind", repo: "handbook", sha: COMMIT }, `/repos/northwind/handbook/git/trees/${COMMIT}?recursive=1`],
-    [{ resource: "blob", owner: "northwind", repo: "handbook", sha: SHA64 }, `/repos/northwind/handbook/git/blobs/${SHA64}`],
+    [{ resource: "repository", owner: "brightwell", repo: "handbook" }, "/repos/brightwell/handbook"],
+    [{ resource: "branch", owner: "brightwell", repo: "handbook", branch: "release/1" }, "/repos/brightwell/handbook/branches/release%2F1"],
+    [{ resource: "tree", owner: "brightwell", repo: "handbook", sha: COMMIT }, `/repos/brightwell/handbook/git/trees/${COMMIT}?recursive=1`],
+    [{ resource: "blob", owner: "brightwell", repo: "handbook", sha: SHA64 }, `/repos/brightwell/handbook/git/blobs/${SHA64}`],
   ])("builds %j on the API host", (request, path) => {
     expect(githubRequestUrl(request).href).toBe(`https://api.github.com${path}`);
   });
 
   it("refuses values that would collapse or change the path", () => {
-    expect(() => githubRequestUrl({ resource: "repository", owner: "northwind", repo: ".." })).toThrow(GithubInputError);
-    expect(() => githubRequestUrl({ resource: "branch", owner: "northwind", repo: "handbook", branch: "../../x" })).toThrow(
+    expect(() => githubRequestUrl({ resource: "repository", owner: "brightwell", repo: ".." })).toThrow(GithubInputError);
+    expect(() => githubRequestUrl({ resource: "branch", owner: "brightwell", repo: "handbook", branch: "../../x" })).toThrow(
       GithubInputError,
     );
     for (const sha of ["ABC", COMMIT.toUpperCase(), `${COMMIT}0`, "../x"]) {
-      expect(() => githubRequestUrl({ resource: "blob", owner: "northwind", repo: "handbook", sha })).toThrow(
+      expect(() => githubRequestUrl({ resource: "blob", owner: "brightwell", repo: "handbook", sha })).toThrow(
         GithubClientError,
       );
     }
   });
 
   it.each([
-    ["POST", "https://api.github.com/repos/northwind/handbook"],
-    ["GET", "https://github.com/repos/northwind/handbook"],
-    ["GET", "http://api.github.com/repos/northwind/handbook"],
-    ["GET", "https://api.github.com:8443/repos/northwind/handbook"],
-    ["GET", "https://user:pass@api.github.com/repos/northwind/handbook"],
-    ["GET", "https://api.github.com/repos/northwind/handbook/issues"],
-    ["GET", "https://api.github.com/repos/northwind/handbook?per_page=1"],
-    ["GET", `https://api.github.com/repos/northwind/handbook/git/trees/${COMMIT}`],
+    ["POST", "https://api.github.com/repos/brightwell/handbook"],
+    ["GET", "https://github.com/repos/brightwell/handbook"],
+    ["GET", "http://api.github.com/repos/brightwell/handbook"],
+    ["GET", "https://api.github.com:8443/repos/brightwell/handbook"],
+    ["GET", "https://user:pass@api.github.com/repos/brightwell/handbook"],
+    ["GET", "https://api.github.com/repos/brightwell/handbook/issues"],
+    ["GET", "https://api.github.com/repos/brightwell/handbook?per_page=1"],
+    ["GET", `https://api.github.com/repos/brightwell/handbook/git/trees/${COMMIT}`],
     ["GET", "https://api.github.com/user"],
   ])("refuses %s %s", (method, href) => {
     expect(isAllowedGithubUrl(method, new URL(href))).toBe(false);
@@ -135,13 +135,13 @@ describe("the allowlist", () => {
 describe("GithubClient", () => {
   it("sends one authenticated GET per call, refusing redirects", async () => {
     const { client, sent } = recorder([jsonResponse(REPOSITORY), jsonResponse(BRANCH)]);
-    await expect(checkGithubAccess(client, { owner: "northwind-synthetic", repo: "handbook", branch: "" })).resolves.toEqual({
+    await expect(checkGithubAccess(client, { owner: "brightwell-synthetic", repo: "handbook", branch: "" })).resolves.toEqual({
       branch: "main",
       commitSha: COMMIT,
     });
     expect(sent.map((request) => [request.method, request.url, request.redirect])).toEqual([
-      ["GET", "https://api.github.com/repos/northwind-synthetic/handbook", "manual"],
-      ["GET", "https://api.github.com/repos/northwind-synthetic/handbook/branches/main", "manual"],
+      ["GET", "https://api.github.com/repos/brightwell-synthetic/handbook", "manual"],
+      ["GET", "https://api.github.com/repos/brightwell-synthetic/handbook/branches/main", "manual"],
     ]);
     expect(sent[0].headers.get("authorization")).toBe(`Bearer ${CANARY}`);
   });
@@ -149,7 +149,7 @@ describe("GithubClient", () => {
   it("refuses a redirect, such as a renamed repository, without following it", async () => {
     const moved = new Response(null, { status: 301, headers: { location: "https://api.github.com/repositories/9" } });
     const { client, sent } = recorder([moved]);
-    const error = await failure(client.getRepository("northwind-synthetic", "handbook"));
+    const error = await failure(client.getRepository("brightwell-synthetic", "handbook"));
     expect([error.code, error.status, sent.length]).toEqual(["REDIRECT_REFUSED", 301, 1]);
   });
 
@@ -167,7 +167,7 @@ describe("GithubClient", () => {
     const answer = new Response(body, { status, headers });
     const { client } = recorder([answer]);
     const call =
-      resource === "branch" ? client.getBranch("northwind-synthetic", "handbook", "main") : client.getRepository("northwind-synthetic", "handbook");
+      resource === "branch" ? client.getBranch("brightwell-synthetic", "handbook", "main") : client.getRepository("brightwell-synthetic", "handbook");
     const error = await failure(call);
     expect([error.code, error.status]).toEqual([code, status]);
     const visible = JSON.stringify({ ...error, message: error.message, stack: error.stack });
@@ -178,41 +178,41 @@ describe("GithubClient", () => {
 
   it("validates values taken from a response before using them", async () => {
     const badSha = recorder([jsonResponse({ commit: { sha: "../../x" } })]);
-    expect((await failure(badSha.client.getBranch("northwind-synthetic", "handbook", "main"))).code).toBe("RESPONSE_INVALID");
+    expect((await failure(badSha.client.getBranch("brightwell-synthetic", "handbook", "main"))).code).toBe("RESPONSE_INVALID");
     const badDefault = recorder([jsonResponse({ default_branch: "../main" })]);
-    expect((await failure(badDefault.client.getRepository("northwind-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
+    expect((await failure(badDefault.client.getRepository("brightwell-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
     const tooBig = recorder([new Response(`{"default_branch":"main","pad":"${"x".repeat(1024 * 1024)}"}`)]);
-    expect((await failure(tooBig.client.getRepository("northwind-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
+    expect((await failure(tooBig.client.getRepository("brightwell-synthetic", "handbook"))).code).toBe("RESPONSE_INVALID");
   });
 
   it("lists the tree at a pinned commit through an 8 MiB bound and reads the rate-limit headers", async () => {
     const tree = { sha: COMMIT, truncated: false, tree: [{ path: "docs/a.md", mode: "100644", type: "blob", sha: COMMIT, size: 3 }] };
     const { client, sent } = recorder([jsonResponse(tree, 200, { "x-ratelimit-remaining": "41", "x-ratelimit-reset": "1700000000" })]);
-    expect(await client.getTree("northwind-synthetic", "handbook", COMMIT)).toEqual(tree);
-    expect(sent[0].url).toBe(`https://api.github.com/repos/northwind-synthetic/handbook/git/trees/${COMMIT}?recursive=1`);
+    expect(await client.getTree("brightwell-synthetic", "handbook", COMMIT)).toEqual(tree);
+    expect(sent[0].url).toBe(`https://api.github.com/repos/brightwell-synthetic/handbook/git/trees/${COMMIT}?recursive=1`);
     expect(client.lastRateLimit).toEqual({ remaining: 41, resetAtMs: 1_700_000_000_000 });
     const huge = recorder([new Response(`{"tree":[],"pad":"${"x".repeat(MAX_TREE_BYTES)}"}`)]);
-    expect((await failure(huge.client.getTree("northwind-synthetic", "handbook", COMMIT))).code).toBe("RESPONSE_INVALID");
+    expect((await failure(huge.client.getTree("brightwell-synthetic", "handbook", COMMIT))).code).toBe("RESPONSE_INVALID");
   });
 
   it("fetches a blob raw by its SHA and returns null past 1 MiB instead of buffering it", async () => {
     const { client, sent } = recorder([new Response("# Onboarding"), new Response(new Uint8Array(MAX_BLOB_BYTES + 1))]);
-    expect(new TextDecoder().decode((await client.getBlob("northwind-synthetic", "handbook", COMMIT))!)).toBe("# Onboarding");
+    expect(new TextDecoder().decode((await client.getBlob("brightwell-synthetic", "handbook", COMMIT))!)).toBe("# Onboarding");
     expect(sent[0].headers.get("accept")).toBe("application/vnd.github.raw+json");
-    expect(await client.getBlob("northwind-synthetic", "handbook", COMMIT)).toBeNull();
+    expect(await client.getBlob("brightwell-synthetic", "handbook", COMMIT)).toBeNull();
     const limited = recorder([new Response("", { status: 429 })]);
-    expect((await failure(limited.client.getBlob("northwind-synthetic", "handbook", COMMIT))).code).toBe("RATE_LIMITED");
+    expect((await failure(limited.client.getBlob("brightwell-synthetic", "handbook", COMMIT))).code).toBe("RATE_LIMITED");
   });
 
   it("turns a network failure or timeout into a fixed code", async () => {
     const timeout = new GithubClient(CANARY, async () => {
       throw new DOMException(`timed out ${CANARY}`, "TimeoutError");
     });
-    expect((await failure(timeout.getRepository("northwind-synthetic", "handbook"))).code).toBe("TIMEOUT");
+    expect((await failure(timeout.getRepository("brightwell-synthetic", "handbook"))).code).toBe("TIMEOUT");
     const offline = new GithubClient(CANARY, async () => {
       throw new TypeError(`network ${CANARY}`);
     });
-    const error = await failure(offline.getRepository("northwind-synthetic", "handbook"));
+    const error = await failure(offline.getRepository("brightwell-synthetic", "handbook"));
     expect([error.code, error.message.includes(CANARY)]).toEqual(["UNAVAILABLE", false]);
   });
 });

@@ -249,7 +249,7 @@ describe("scopeDocumentId", () => {
 describe("admin-only evidence fields", () => {
   const ADMIN = {
     id: "member-jordan",
-    subject: "jordan.ellis@northwind.example",
+    subject: "jordan.ellis@brightwell.example",
     kind: "user" as const,
     roles: ["admin"],
     departments: ["operations"],

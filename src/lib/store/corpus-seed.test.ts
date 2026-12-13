@@ -6,7 +6,7 @@ import {
   loadSeedDocumentsFromGeneration,
   mergeSeedDocuments,
   removeSeedDocument,
-  seedNorthwindCorpus,
+  seedCorpusDocuments,
   type SeedDocumentInput,
 } from "./corpus-seed";
 
@@ -14,7 +14,7 @@ const publicDoc = (id: string, body: string): SeedDocumentInput => ({
   documentId: id,
   title: id,
   sourceName: id,
-  sourcePath: `northwind/${id}.md`,
+  sourcePath: `brightwell/${id}.md`,
   accessScope: "public",
   allowedRoles: [],
   allowedDepartments: [],
@@ -100,7 +100,7 @@ describe("corpus seed merge", () => {
       },
     } as unknown as SqlExecutor;
 
-    const result = await seedNorthwindCorpus({
+    const result = await seedCorpusDocuments({
       db,
       documents: [publicDoc("nw_a", "# Hello\n\nWorld.")],
       ai: {
@@ -159,7 +159,7 @@ describe("corpus seed merge", () => {
     } as unknown as SqlExecutor;
 
     await expect(
-      seedNorthwindCorpus({
+      seedCorpusDocuments({
         db,
         documents: [publicDoc("nw_a", "# Refunds\n\nAnnual plans have a refund window.")],
         ai: {
@@ -189,7 +189,7 @@ describe("corpus seed merge", () => {
                   results: [
                     {
                       document_id: "nw_a",
-                      path: "northwind/a.md",
+                      path: "brightwell/a.md",
                       content: "First.",
                       chunk_index: 0,
                       access_scope: "department",
@@ -199,7 +199,7 @@ describe("corpus seed merge", () => {
                     },
                     {
                       document_id: "nw_a",
-                      path: "northwind/a.md",
+                      path: "brightwell/a.md",
                       content: "Second.",
                       chunk_index: 1,
                       access_scope: "department",
@@ -222,7 +222,7 @@ describe("corpus seed merge", () => {
         documentId: "nw_a",
         title: "Finance note",
         sourceName: "Finance",
-        sourcePath: "northwind/a.md",
+        sourcePath: "brightwell/a.md",
         accessScope: "department",
         allowedRoles: [],
         allowedDepartments: ["finance"],

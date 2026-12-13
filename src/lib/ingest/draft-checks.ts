@@ -22,8 +22,11 @@ import type { VectorInventory } from "./vector-inventory";
 
 /** Draft checks per UTC day. Above it a draft waits as "paused". */
 export const DRAFT_CHECKS_PER_DAY = 10;
-/** Recorded live retrieved recall is 0.995 (campaign snapshot); a draft may not drop far below it. */
-export const DRAFT_LIVE_RECALL_FLOOR = 0.95;
+/**
+ * The guard's own recall on the seeded Brightwell corpus is 0.872 (decision 0010, measured twice on the real stack,
+ * same misses both times); a draft may drop at most 0.02 below it, the margin Northwind had (0.969 against 0.95).
+ */
+export const DRAFT_LIVE_RECALL_FLOOR = 0.85;
 export const RETRIEVAL_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
 /** Rows per keyset page when subtracting known ids from the listing. */
@@ -472,7 +475,8 @@ export type EvalFixture = {
 };
 
 const ABSTENTION = new Set(["permission", "unanswerable"]);
-const REQUIRE_ALL = new Set(["multi_hop", "multi_hop_expanded"]);
+/** Questions answered only across several documents: each one must be retrieved (Brightwell's cross_doc, Northwind's multi-hop). */
+const REQUIRE_ALL = new Set(["cross_doc", "multi_hop", "multi_hop_expanded"]);
 const RETRIEVAL_TOP_K = 8;
 
 export type RetrievalBatchResult = {
@@ -483,7 +487,7 @@ export type RetrievalBatchResult = {
 };
 
 /**
- * Retrieval and ACL guard over questions [from, to) of the locked Northwind
+ * Retrieval and ACL guard over questions [from, to) of the locked Brightwell
  * set, run against the draft generation. Retrieval only: no answer model.
  */
 export async function runRetrievalBatch(input: {

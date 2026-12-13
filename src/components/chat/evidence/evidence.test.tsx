@@ -24,7 +24,7 @@ const sources: SourceRefView[] = [
 const cited: CitedPassageView[] = [
   {
     n: 1,
-    chunkId: "nw_hr_parental_leave:c02",
+    chunkId: "bw_hr_parental_leave_policy:c02",
     document: "Parental Leave Policy",
     section: "Paid Leave Duration",
     text: "Eligible employees receive sixteen weeks of fully paid leave.",
@@ -36,7 +36,7 @@ const cited: CitedPassageView[] = [
   },
   {
     n: 2,
-    chunkId: "nw_hr_parental_leave:c01",
+    chunkId: "bw_hr_parental_leave_policy:c01",
     document: "Parental Leave Policy",
     section: "Overview and Eligibility",
     text: "Eligibility starts after six months of continuous service.",
@@ -152,7 +152,7 @@ describe("EvidencePanel", () => {
 
   it("hides diagnostics from members", () => {
     render(<Harness />);
-    expect(screen.queryByText("nw_hr_parental_leave:c02")).not.toBeInTheDocument();
+    expect(screen.queryByText("bw_hr_parental_leave_policy:c02")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retrieval details" })).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
     expect(screen.queryByText(/Rerank score · floor/)).not.toBeInTheDocument();
@@ -164,15 +164,15 @@ describe("EvidencePanel", () => {
     render(<Harness isAdmin />);
     const toggle = screen.getAllByRole("button", { name: "Retrieval details" })[0];
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("nw_hr_parental_leave:c02")).not.toBeInTheDocument();
+    expect(screen.queryByText("bw_hr_parental_leave_policy:c02")).not.toBeInTheDocument();
     const open = screen.getAllByRole("button", { name: /Open document/ })[0];
     expect(open.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const chunk = screen.getByText("nw_hr_parental_leave:c02");
+    const chunk = screen.getByText("bw_hr_parental_leave_policy:c02");
     expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toContainElement(chunk);
     fireEvent.focus(chunk);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("nw_hr_parental_leave:c02");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("bw_hr_parental_leave_policy:c02");
     fireEvent.blur(chunk);
     expect(screen.getAllByText("0.868")[0]).toBeInTheDocument();
     expect(screen.getAllByText("0.840")[0]).toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("EvidencePanel", () => {
     render(<Harness isAdmin />);
     fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
     fireEvent.click(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]);
-    expect(writeText).toHaveBeenCalledWith("nw_hr_parental_leave:c02");
+    expect(writeText).toHaveBeenCalledWith("bw_hr_parental_leave_policy:c02");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
     window.localStorage.clear();
   });
@@ -295,7 +295,7 @@ const doc: ReaderDocumentView = {
   sections: [
     {
       heading: "Overview and Eligibility",
-      paragraphs: [[{ text: "Northwind offers paid leave. " }, { text: "Eligible after six months.", citation: 2 }]],
+      paragraphs: [[{ text: "Brightwell offers paid leave. " }, { text: "Eligible after six months.", citation: 2 }]],
     },
     {
       heading: "Paid Leave Duration",

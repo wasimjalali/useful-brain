@@ -6,14 +6,14 @@ import { XIcon } from "@/components/icons";
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { departmentLabel } from "@/lib/labels";
-import { NORTHWIND_DEPARTMENTS, NORTHWIND_ROLES, READ_ROLE_NAMES, type SetAccessRequest } from "@/lib/contracts/people";
+import { ACCESS_DEPARTMENTS, ACCESS_ROLES, READ_ROLE_NAMES, type SetAccessRequest } from "@/lib/contracts/people";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { FilterChipGroup } from "@/ui/filter-chip";
 import { InlineAlert } from "@/ui/inline-alert";
 
-const DEPARTMENTS = NORTHWIND_DEPARTMENTS.map((id) => ({ id, label: departmentLabel(id) }));
-const ROLES = NORTHWIND_ROLES.map((id) => ({ id, label: READ_ROLE_NAMES[id] }));
+const DEPARTMENTS = ACCESS_DEPARTMENTS.map((id) => ({ id, label: departmentLabel(id) }));
+const ROLES = ACCESS_ROLES.map((id) => ({ id, label: READ_ROLE_NAMES[id] }));
 
 function toggle(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];

@@ -5,7 +5,7 @@ import {
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 
-import questionFixture from "../../../content/northwind/questions.json";
+import questionFixture from "../../../content/brightwell/questions.json";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
 import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import type { UploadErrorCode } from "../../../src/lib/contracts/sources";

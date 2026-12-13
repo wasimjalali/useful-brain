@@ -33,7 +33,7 @@ const DSAR_ARRIVE = item(
   "nw_support_dsar_process",
   "customer-data-access-requests.md",
   "How Requests Arrive",
-  "Requests arrive through privacy@northwind.example, the portal, or a support ticket. A request is not a ticket: it does not run on the Support SLA Policy clock, it runs on the 30-day response window.",
+  "Requests arrive through privacy@brightwell.example, the portal, or a support ticket. A request is not a ticket: it does not run on the Support SLA Policy clock, it runs on the 30-day response window.",
 );
 
 const PRIVACY_RIGHTS = item(
@@ -41,7 +41,7 @@ const PRIVACY_RIGHTS = item(
   "nw_legal_privacy_policy",
   "privacy-policy.md",
   "Individual Rights",
-  "Northwind responds within 30 days; where a request is complex or the volume is large, the response can be extended by up to 60 days, with notice to the requester. Deletion requests are completed within 30 days.",
+  "Brightwell responds within 30 days; where a request is complex or the volume is large, the response can be extended by up to 60 days, with notice to the requester. Deletion requests are completed within 30 days.",
 );
 
 const HIRING_BONUS = item(
@@ -57,7 +57,7 @@ const REFERRAL_PURPOSE = item(
   "nw_sales_referral_program",
   "referral-program.md",
   "Purpose",
-  "The referral program pays Northwind employees for introducing new customers. The payout is a flat $2,000 per new customer, and the program is open to all employees.",
+  "The referral program pays Brightwell employees for introducing new customers. The payout is a flat $2,000 per new customer, and the program is open to all employees.",
 );
 
 const REFERRAL_RELATIONSHIP = item(
@@ -86,7 +86,7 @@ const DSAR_RESPONSE = item(
 
 const SICK_LEAVE = item(
   "[2]",
-  "nw_hr_leave_policy",
+  "bw_hr_leave_and_time_off_policy",
   "leave-and-time-off-policy.md",
   "Sick Leave",
   "Employees receive ten paid sick days per calendar year, renewed on January 1. Sick days do not roll over.",

@@ -26,7 +26,7 @@ const size = (field: Locator): Promise<Size> =>
 
 async function openComposer(page: Page): Promise<Locator> {
   await page.goto("/chat");
-  await expect(page.getByRole("heading", { name: "Ask about Northwind", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
   const field = page.getByRole("textbox", { name: "Question" });
   await field.click();
   return field;

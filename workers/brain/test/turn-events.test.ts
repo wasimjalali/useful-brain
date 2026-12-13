@@ -14,13 +14,13 @@ import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 const JORDAN: DirectoryRecord = {
   id: "member-jordan",
-  subject: "jordan.ellis@northwind.example",
+  subject: "jordan.ellis@brightwell.example",
   kind: "user",
   roles: ["admin"],
   departments: ["operations"],
 };
 
-/** Matches every Northwind test document's text, so only the ACL decides what comes back. */
+/** Matches every Brightwell test document's text, so only the ACL decides what comes back. */
 const QUESTION = "Equipment Return Policy refund escalation retention";
 const RESTRICTED_TITLE = "Equipment Return Policy";
 
@@ -158,7 +158,7 @@ describe("a live turn's steps", () => {
     expect(await titlesOf(JORDAN.id, "ev-acl-jordan")).toContain(RESTRICTED_TITLE);
     const maya = await channel(MAYA.id, "ev-acl-maya").turnEvents();
     expect(JSON.stringify(maya)).not.toContain(RESTRICTED_TITLE);
-    expect(JSON.stringify(maya)).not.toContain("nw_operations_equipment_return");
+    expect(JSON.stringify(maya)).not.toContain("bw_operations_equipment_return_policy");
   });
 
   it("View as sends the assumed person's steps: the admin's own grants add no title", async () => {

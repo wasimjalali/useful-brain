@@ -17,7 +17,7 @@ Test rules (every test is code someone reads, runs and fixes):
 - Name a test after the behaviour, never a review round or issue number.
 - No wall-clock assertions or fixed sleeps; use a fake clock or an operation count.
 - A bug fix shows its regression test failing on the old code (say how in the PR body or the `Verified:` trailer), then passing with the fix.
-- Test data is synthetic Northwind only.
+- Test data is synthetic Brightwell only.
 - Playwright: desktop only, 1440px. Linux baselines change only through CI's `update-baselines` job (`docs/ci.md`), never from a Mac. `KNOWN_AXE` only shrinks. Specs run by file name on one worker: one that adds chats or activity sorts after `visual.spec.ts` or signs in its own visitor.
 
 **The test map.** Catch each bug at the lowest group that can.
@@ -31,7 +31,7 @@ Test rules (every test is code someone reads, runs and fixes):
 ## 3. Booting and driving
 
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
-- Corpus: upload `content/northwind/` in Sources as an admin and promote the draft once its checks pass.
+- Corpus: upload `content/brightwell/` in Sources as an admin and promote the draft once its checks pass.
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
 - Deployed: only CI deploys (`docs/ci.md`): `main` to staging (synthetic data), the demo by a manual job. Fleet branches don't deploy (decision 0005).
 

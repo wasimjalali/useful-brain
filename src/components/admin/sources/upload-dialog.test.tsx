@@ -114,13 +114,13 @@ describe("UploadDialog", () => {
 
   it("Everyone hides the chips and states the head count", () => {
     setup({ scope: "everyone", selectedGroups: [] });
-    expect(screen.getByText("All 148 people at Northwind.")).toBeInTheDocument();
+    expect(screen.getByText("All 148 people at Brightwell.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Engineering" })).not.toBeInTheDocument();
   });
 
   it("Everyone names no number when the head count couldn't be loaded", () => {
     setup({ scope: "everyone", selectedGroups: [], peopleCount: null });
-    expect(screen.getByText("Everyone at Northwind.")).toBeInTheDocument();
+    expect(screen.getByText("Everyone at Brightwell.")).toBeInTheDocument();
     expect(screen.queryByText(/All \d+ people/)).not.toBeInTheDocument();
   });
 

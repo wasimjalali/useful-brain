@@ -8,11 +8,11 @@ import { PeopleView } from "./people-view";
 
 const base = { roles: ["standard"], departments: [], removed: false, self: false };
 const people: PersonRowView[] = [
-  { ...base, id: "p1", name: "Priya Shah", email: "priya.shah@northwind.example", role: "Member", department: "Support", readableCount: 31, lastActiveLabel: "Today, 09:31" },
-  { ...base, id: "p2", name: "Jordan Ellis", email: "jordan.ellis@northwind.example", role: "Admin", department: "Operations", readableCount: 62, lastActiveLabel: "Now" },
+  { ...base, id: "p1", name: "Priya Shah", email: "priya.shah@brightwell.example", role: "Member", department: "Support", readableCount: 31, lastActiveLabel: "Today, 09:31" },
+  { ...base, id: "p2", name: "Jordan Ellis", email: "jordan.ellis@brightwell.example", role: "Admin", department: "Operations", readableCount: 62, lastActiveLabel: "Now" },
 ];
 const invites: InvitedRowView[] = [
-  { id: "i1", email: "new.hire@northwind.example", role: "Manager", department: "Finance", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
+  { id: "i1", email: "new.hire@brightwell.example", role: "Manager", department: "Finance", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
 ];
 
 function rowActions() {
@@ -70,7 +70,7 @@ describe("PeopleView", () => {
   it("people rows: initials avatar, email, role, department and View as", () => {
     const p = view();
     expect(screen.getByText("PS")).toBeInTheDocument();
-    expect(screen.getByText("priya.shah@northwind.example")).toBeInTheDocument();
+    expect(screen.getByText("priya.shah@brightwell.example")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View as Priya Shah" }));
     expect(p.actions.onViewAs).toHaveBeenCalledWith(people[0]);
   });
@@ -109,12 +109,12 @@ describe("PeopleView", () => {
   it("an Invited row shows its role, department and expiry with New link and Revoke", () => {
     const p = view({ invites });
     expect(screen.getByText("Invited")).toBeInTheDocument();
-    expect(screen.getByText("new.hire@northwind.example")).toBeInTheDocument();
+    expect(screen.getByText("new.hire@brightwell.example")).toBeInTheDocument();
     expect(screen.getByText("Invited by Jordan Ellis")).toBeInTheDocument();
     expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@northwind.example" }));
+    fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@brightwell.example" }));
     expect(p.actions.onRenewInvite).toHaveBeenCalledWith(invites[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@northwind.example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke invite for new.hire@brightwell.example" }));
     expect(p.actions.onRevokeInvite).toHaveBeenCalledWith(invites[0]);
   });
 
@@ -193,14 +193,14 @@ describe("InviteDialog", () => {
 
   it("submits trimmed email with role and department", async () => {
     const p = invite({ status: "form" });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "  new.hire@northwind.example " } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "  new.hire@brightwell.example " } });
     fireEvent.click(screen.getByRole("combobox", { name: "Role" }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Standard" })));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Manager" })));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
-    expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@northwind.example", role: "manager", department: "support" });
+    expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@brightwell.example", role: "manager", department: "support" });
   });
 
   it("a replaced link says the old one stopped working", () => {
