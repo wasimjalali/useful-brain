@@ -9,7 +9,7 @@ import { sha256Hex } from "./digests";
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_FILES = 25;
 const MAX_FILE_NAME_LENGTH = 200;
-const UPLOAD_EXTENSIONS = ["pdf", "docx", "md", "markdown", "txt"] as const;
+const UPLOAD_EXTENSIONS = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg", "webp", "md", "markdown", "txt"] as const;
 export type UploadExtension = (typeof UPLOAD_EXTENSIONS)[number];
 
 /** Department ids and reader roles come from the one access vocabulary. `admin` is never a read grant. */

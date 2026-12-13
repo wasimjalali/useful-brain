@@ -11,6 +11,12 @@ Sources: upload into a draft
             src/lib/ingest/upload-validation.test.ts, workers/ingestion/test/workflow.test.ts, e2e/admin.spec.ts,
             src/app/(app)/admin/sources/page.test.tsx
 
+Sources: what an upload can be
+  Path:     /admin/sources, Upload
+  Selector: the upload dialog's file input (its accept list and the "PDF, Word, Excel, CSV, images or Markdown" note)
+  Expected: PDF, Word (DOCX), Excel (XLSX), CSV, PNG, JPEG, WebP, Markdown and plain text, up to 25 MB each. A spreadsheet is indexed as one line per row that names each column ("SKU: HUB-PRO; Product: Hub Professional; ..."), one section per visible sheet, with dates and percentages as Excel shows them; hidden sheets are left out. An image, and any PDF page with no text layer (a scan), is read by the vision model (decision 0009): the text exactly, tables as tables and an org chart's reporting lines. Images can be up to 10 MB ("Images can be up to 10 MB"). A PDF with more than 20 pages without a text layer fails with "This PDF has more than 20 scanned pages", unless it has text elsewhere (a photo slide deck), which is then indexed from its text alone. CSV can be UTF-8, UTF-16 or Excel's Windows export. A file whose bytes aren't the type its name says fails as damaged, before any model call.
+  Covered:  src/lib/ingest/extract-formats.test.ts, workers/ingestion/test/extract.test.ts, src/components/admin/sources/upload-dialog.test.tsx
+
 Sources: draft checks and promote
   Selector: buttons "Promote draft" and "Discard", progressbar "Embedding progress", radio group "Filter by status"
   Expected: a building draft shows the base Spinner (named "Building draft") and its embedding bar. The draft shows reconciliation and the retrieval and ACL guard; Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged. Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing. In a draft a GitHub sync opened, every document from that repository must carry the readers the sync started with, or the draft fails with an ACL leak; uploads in the same draft and drafts with no sync aren't held to them. A sync that only removes files still counts as a change, so its draft doesn't fail as adding nothing. Reconciliation waits up to about 20 minutes for the index (backoff 15 s to 4 min); if it's still behind, "Re-run checks" reruns reconciliation and the ACL guard without embedding (re-applying new readers the index missed).

@@ -605,7 +605,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       if (object.size > MAX_UPLOAD_BYTES) {
         throw new UploadFailure("FILE_TOO_LARGE");
       }
-      const extracted = await extractUploadText(file.file_name, new Uint8Array(await object.arrayBuffer()));
+      const extracted = await extractUploadText(
+        file.file_name,
+        new Uint8Array(await object.arrayBuffer()),
+        this.context().ai,
+      );
       await advanceStage(db, job.fileId, "chunking");
       const acl = batchAcl(batch);
       const synced = job.synced;

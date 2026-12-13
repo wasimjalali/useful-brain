@@ -1,0 +1,152 @@
+import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { UploadFailure } from "./error-codes";
+
+/**
+ * Reads images and scanned pages. Chosen on measured accuracy over the Brightwell images and
+ * scans (decision 0009): exact tables, every org-chart name and its reporting lines.
+ */
+export const VISION_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+const VISION_MAX_TOKENS = 4_096;
+/** Pages are scaled down by whole steps until their long side fits; the model downsizes larger images itself. */
+const PAGE_MAX_SIDE = 2_048;
+
+export const VISION_PROMPT =
+  "Read this image for a company search index. First transcribe every piece of text exactly as written. " +
+  "If it contains a table, write it as a markdown table with every row and every column, copying each cell exactly. " +
+  'If it is a diagram or organization chart, then also list every connection between boxes as one line each, in the form "<person or box> reports to <person or box>" for org charts or "<from> -> <to>" for other diagrams. ' +
+  "Output only this content.";
+
+export type ImageMime = "image/png" | "image/jpeg" | "image/webp";
+
+/** The image type its bytes say, or null. The extension alone is never trusted. */
+export function sniffImage(bytes: Uint8Array): ImageMime | null {
+  const at = (offset: number, ...values: number[]) => values.every((value, index) => bytes[offset + index] === value);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) {
+    return "image/png";
+  }
+  if (at(0, 0xff, 0xd8, 0xff)) {
+    return "image/jpeg";
+  }
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) {
+    return "image/webp";
+  }
+  return null;
+}
+
+/** Base64 in slices of whole 3-byte groups, so no binary string of the full image is ever built. */
+function base64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  for (let index = 0; index < bytes.length; index += 0x6000) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(index, index + 0x6000))));
+  }
+  return parts.join("");
+}
+
+/** The model's transcription of one image. A malformed reply throws so the step retries. */
+export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes: Uint8Array): Promise<string> {
+  const reply = (await ai.run(VISION_MODEL, {
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: VISION_PROMPT },
+          { type: "image_url", image_url: { url: `data:${mime};base64,${base64(bytes)}` } },
+        ],
+      },
+    ],
+    max_tokens: VISION_MAX_TOKENS,
+  })) as { response?: unknown; usage?: { completion_tokens?: unknown } } | null;
+  if (typeof reply?.response !== "string") {
+    throw new Error("vision model returned no text");
+  }
+  // A reply that used every token was cut off; indexing half a page would hide that.
+  if (typeof reply.usage?.completion_tokens === "number" && reply.usage.completion_tokens >= VISION_MAX_TOKENS) {
+    throw new UploadFailure("TEXT_TOO_LARGE");
+  }
+  return reply.response
+    .trim()
+    .replace(/^```[a-z]*\n([\s\S]*?)\n```$/, "$1")
+    .trim();
+}
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(parts: Uint8Array[]): number {
+  let c = 0xffffffff;
+  for (const part of parts) {
+    for (const byte of part) {
+      c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function u32(value: number): Uint8Array {
+  return new Uint8Array([value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255]);
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array[] {
+  const name = new TextEncoder().encode(type);
+  return [u32(data.length), name, data, u32(crc32([name, data]))];
+}
+
+export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; height: number; channels: number };
+
+/**
+ * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
+ * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque.
+ */
+export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
+  const { data, width, height, channels } = pixels;
+  if (![1, 3, 4].includes(channels) || data.length < width * height * channels || width < 1 || height < 1) {
+    throw new UploadFailure("CORRUPT_FILE");
+  }
+  const step = Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
+  const outWidth = Math.floor(width / step);
+  const outHeight = Math.floor(height / step);
+  const outChannels = channels === 1 ? 1 : 3;
+  const stride = outWidth * outChannels + 1;
+  const raw = new Uint8Array(outHeight * stride);
+  const area = step * step;
+  for (let y = 0; y < outHeight; y += 1) {
+    for (let x = 0; x < outWidth; x += 1) {
+      for (let c = 0; c < outChannels; c += 1) {
+        let sum = 0;
+        for (let dy = 0; dy < step; dy += 1) {
+          const row = (y * step + dy) * width;
+          for (let dx = 0; dx < step; dx += 1) {
+            sum += data[(row + x * step + dx) * channels + c]!;
+          }
+        }
+        raw[y * stride + 1 + x * outChannels + c] = Math.round(sum / area);
+      }
+    }
+  }
+  const compressed = new Uint8Array(
+    await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer(),
+  );
+  const header = new Uint8Array([...u32(outWidth), ...u32(outHeight), 8, outChannels === 3 ? 2 : 0, 0, 0, 0]);
+  const parts = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    ...pngChunk("IHDR", header),
+    ...pngChunk("IDAT", compressed),
+    ...pngChunk("IEND", new Uint8Array()),
+  ];
+  const png = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    png.set(part, offset);
+    offset += part.length;
+  }
+  return png;
+}
