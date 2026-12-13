@@ -256,6 +256,12 @@ describe("Markdown", () => {
     expect(hrefs(container)).toEqual(hrefs(plain));
   });
 
+  it("keeps a chip on an indented line that only looks like HTML", () => {
+    const text = "- item\n\n    <b>bold</b> text here";
+    const container = cited(text, text.length);
+    expect(container.querySelectorAll("p")[1]?.querySelector("button")).toHaveTextContent("chip 1");
+  });
+
   it.each([
     ["a long indent", " ".repeat(100_000) + "Leave"],
     ["a list item with a long gap", "- " + " ".repeat(100_000) + "Leave"],

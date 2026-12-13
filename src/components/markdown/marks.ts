@@ -19,17 +19,17 @@ export type TextMark =
 
 /**
  * Lines that are structure, not text: a mark placed on one would break it (a blank line, a table's delimiter row, a
- * fence, a rule, a setext underline, a link reference definition).
+ * fence, a rule, a setext underline, a link reference definition) or an HTML block's first line.
  */
 const STRUCTURE = new RegExp(
   [
     /^(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+)?$/.source,
     // A link reference definition, also inside a quote or a list item.
     /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t]?)*)*\[[^\]]+\]:.*$/.source,
-    // An HTML block's first line: a mark before it would make it a paragraph.
-    /^[ \t]{0,3}<(?:[a-zA-Z][a-zA-Z0-9-]*(?:[\s/>]|$)|\/[a-zA-Z]|[!?])/.source,
   ].join("|"),
 );
+/** An HTML block's first line: a mark before it would make it a paragraph. Indented 4 or more, it's code. */
+const HTML_BLOCK = /^[ \t]{0,3}<(?:[a-zA-Z][a-zA-Z0-9-]*(?:[\s/>]|$)|\/[a-zA-Z]|[!?])/;
 /** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box), a heading, a table's pipe. */
 const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
 /** A heading's opening, after any quote marks, up to and including the space after its hashes. */
@@ -40,7 +40,7 @@ const isSpace = (char: string | undefined) => char === " " || char === "\t";
  * A structure line, tested without its surrounding spaces: patterns that read them next to other spaces would
  * backtrack over a long run of them, once per space.
  */
-const isStructure = (content: string) => STRUCTURE.test(content.trim());
+const isStructure = (content: string) => STRUCTURE.test(content.trim()) || HTML_BLOCK.test(content);
 /**
  * How many characters a heading's optional closing hashes take at the end of the line (with the spaces around them),
  * or 0. Scanned back from the end: a regex for it backtracks over long runs of spaces.

@@ -28,7 +28,7 @@ type PdfPage = {
 };
 type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage> };
 type Unpdf = {
-  getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
+  getDocumentProxy(data: Uint8Array, options: { maxImageSize: number; stopAtErrors?: boolean }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
   getResolvedPDFJS(): Promise<{ OPS: { paintImageXObject: number } }>;
 };
@@ -68,11 +68,11 @@ async function largestPageImage(pdf: PdfDocument, number: number, paintImage: nu
   }
 }
 
-/** Whether a page paints an image at all, from its operator list (which pdf.js builds by decoding the page's images). */
-async function paintsImage(pdf: PdfDocument, number: number, paintImage: number): Promise<boolean> {
+/** A page's operators (pdf.js builds the list by decoding the page's images). */
+async function operators(pdf: PdfDocument, number: number): Promise<number[]> {
   const page = await pdf.getPage(number);
   try {
-    return (await page.getOperatorList()).fnArray.includes(paintImage);
+    return (await page.getOperatorList()).fnArray;
   } finally {
     page.cleanup();
   }
@@ -122,7 +122,7 @@ function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, heigh
  * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
  * pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), so a small file can't make it decode a
- * huge one; a scan page left with no image in a file holding such an image fails it (IMAGE_TOO_LARGE), not unread.
+ * huge one; a scan page whose own image was dropped that way fails the file (IMAGE_TOO_LARGE) rather than going unread.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
@@ -155,9 +155,16 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       throw new UploadFailure("CORRUPT_FILE");
     }
   };
-  // A scan page that shows no image may be one whose image pdf.js dropped for its size: then the file fails.
-  const noImage = () => {
-    if (hasOversizeImage(bytes)) throw new UploadFailure("IMAGE_TOO_LARGE");
+  // A scan page that shows no image may be one whose image pdf.js dropped for its size. pdf.js reports that drop only
+  // as a warning, but a strict copy of the document ends the page's operator list at it: so a page that comes out
+  // shorter there, in a file holding an image past the cap, had its own image dropped and fails the file.
+  const oversize = hasOversizeImage(bytes);
+  let strict: Promise<PdfDocument> | undefined;
+  const noImage = async (index: number) => {
+    if (!oversize) return;
+    strict ??= getDocumentProxy(new Uint8Array(bytes), { maxImageSize: MAX_IMAGE_PIXELS, stopAtErrors: true });
+    const cut = await onPage(async (doc) => (await operators(await strict!, index + 1)).length < (await operators(doc, index + 1)).length);
+    if (cut) throw new UploadFailure("IMAGE_TOO_LARGE");
   };
   let toRead = blank;
   if (blank.length > MAX_SCANNED_PAGES) {
@@ -166,8 +173,8 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
     toRead = [];
     for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
-      if (await onPage((doc) => paintsImage(doc, index + 1, OPS.paintImageXObject))) toRead.push(index);
-      else noImage();
+      if ((await onPage((doc) => operators(doc, index + 1))).includes(OPS.paintImageXObject)) toRead.push(index);
+      else await noImage(index);
       if (toRead.length > MAX_SCANNED_PAGES) {
         throw new UploadFailure("TOO_MANY_PAGES");
       }
@@ -175,7 +182,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   }
   for (const index of toRead) {
     const image = await onPage((doc) => largestPageImage(doc, index + 1, OPS.paintImageXObject));
-    if (!image) noImage();
+    if (!image) await noImage(index);
     if (image) {
       const read = await readImageText(ai, "image/png", await encodePng(image));
       pages[index] = [pages[index]!.trim(), read].filter(Boolean).join("\n\n");

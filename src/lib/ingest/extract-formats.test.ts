@@ -330,23 +330,55 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses a scanned page whose image is past the pixel cap, never decoding it, however small the file", async () => {
+  /** Pages that each may paint one deflated grey image of `side` pixels and a line of text; small next to their pixel count. */
+  function photoPdf(pages: { side?: number; text?: string }[]): Uint8Array {
+    const parts: Buffer[] = [];
+    const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
+    const kids: string[] = [];
+    for (const { side, text } of pages) {
+      const id = objects.length + 1;
+      kids.push(`${id} 0 R`);
+      const content = [side ? "q 612 0 0 792 0 0 cm /Im0 Do Q" : "", text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
+      const image = side ? `/XObject<</Im0 ${id + 2} 0 R>>` : "";
+      objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${id + 1} 0 R/Resources<</Font<</F1 3 0 R>>${image}>>>>`);
+      objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
+      if (side) {
+        const pixels = deflateSync(Buffer.alloc(side * side, 0x80));
+        objects.push([`<</Type/XObject/Subtype/Image/Width ${side}/Height ${side}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
+      }
+    }
+    objects[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${pages.length}>>`;
+    parts.push(Buffer.from("%PDF-1.4\n", "latin1"));
+    objects.forEach((object, index) => {
+      const [head, pixels] = typeof object === "string" ? [object, null] : object;
+      parts.push(Buffer.from(`${index + 1} 0 obj\n${head}`, "latin1"));
+      if (pixels) parts.push(pixels, Buffer.from("\nendstream", "latin1"));
+      parts.push(Buffer.from("\nendobj\n", "latin1"));
+    });
+    parts.push(Buffer.from(`trailer<</Root 1 0 R/Size ${objects.length + 1}>>\n%%EOF`, "latin1"));
+    return new Uint8Array(Buffer.concat(parts));
+  }
+  const PAST_CAP = 4_000;
+  const TYPED = "Quarterly report with typed text on this page";
+
+  it.each([
+    ["a scanned page", [{ side: PAST_CAP }]],
+    ["a scanned page after a readable one", [{ side: 220 }, { side: PAST_CAP }]],
+  ])("refuses %s whose image is past the pixel cap, never decoding it, however small the file", async (_, pages) => {
     const { ai, calls } = fakeVision();
-    const side = 4_000;
-    const pixels = deflateSync(Buffer.alloc(side * side, 0x80));
-    const head = [
-      "%PDF-1.4",
-      "1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj",
-      "2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj",
-      `3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</XObject<</Im0 5 0 R>>>>>>\nendobj`,
-      "4 0 obj\n<</Length 31>>stream\nq 612 0 0 792 0 0 cm /Im0 Do Q\nendstream\nendobj",
-      `5 0 obj\n<</Type/XObject/Subtype/Image/Width ${side}/Height ${side}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`,
-    ].join("\n");
-    const tail = "\nendstream\nendobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF";
-    const bomb = new Uint8Array(Buffer.concat([Buffer.from(head, "latin1"), pixels, Buffer.from(tail, "latin1")]));
+    const bomb = photoPdf(pages);
     expect(bomb.byteLength).toBeLessThan(100_000);
     expect(await failureOf(() => extractUploadText("bomb.pdf", bomb, ai))).toBe("IMAGE_TOO_LARGE");
-    expect(calls).toEqual([]);
+    expect(calls.length).toBeLessThan(pages.length);
+  });
+
+  it.each([
+    ["an empty page", [{ side: PAST_CAP, text: TYPED }, {}], [TYPED]],
+    ["a page with a small logo", [{ side: PAST_CAP, text: TYPED }, { side: 50, text: "Appendix" }], [TYPED, "Appendix"]],
+  ])("keeps a typed page with a photo past the cap when another page is %s", async (_, pages, expected) => {
+    const { ai } = fakeVision();
+    const { text } = await extractUploadText("report.pdf", photoPdf(pages), ai);
+    for (const part of expected) expect(text).toContain(part);
   });
 
   it("reads a 1-bit black-and-white scan as grey pixels", async () => {
