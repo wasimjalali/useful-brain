@@ -104,6 +104,12 @@ Two questions changed. bw016 went from pass to fail (refused), and it failed on 
 The other failures are the same as before. The p50 rose 0.8 s. The Mac was running another heavy job's lock window
 during this run, and the p95 didn't move, so this one run isn't evidence of a slowdown.
 
+After round 2 of the review (`3257570`: stricter header and label rules, no prompt change), the battery ran
+once more on a fresh Brain (generation `g-ba1f6416…`). It scored **115/120**, with tables 10/10, 0 leaks, recall
+1.0, 19 refused with evidence, and p50 / p95 4.1 s / 8.6 s. Five questions changed against the `15a8aba` run:
+bw016, bw060 and bw081 now pass, and bw042 and bw063 now fail. That's the same churn seen between every run
+today, with no table answer among them.
+
 The three QA questions, asked on the same local Brain after the run (DeepSeek), each came back as one cited table
 with its header:
 - leave by office, plus the carry-over sentence;
@@ -120,3 +126,4 @@ for it.
 - `deepseek-main/`: baseline findings, checkpoint and summary.
 - `deepseek-grounded-tables/`: the same three files for the #202 run.
 - `deepseek-table-rows/`: the same three files for the #208 run (v15, `15a8aba`).
+- `deepseek-table-rows-final/`: the run on #208's final code (`3257570`).
