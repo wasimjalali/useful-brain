@@ -1,8 +1,7 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
-
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Markdown, type TextMark } from "@/components/markdown/markdown";
 import { CitationChip } from "@/ui/citation-chip";
 import type { AnswerParagraphView } from "@/lib/contracts/chat-view";
 
@@ -18,65 +17,53 @@ function LinkedChip({ n, display }: { n: number; display: number }) {
 
 const MARKER = /\[(\d+)\]/g;
 
-/** The words of a paragraph, markers left out: what the reveal counts. */
-function plainText(paragraph: AnswerParagraphView): string {
-  return paragraph.text
-    .split(MARKER)
-    .filter((_, index) => index % 2 === 0)
-    .join("");
+/**
+ * A paragraph's words with its [n] markers taken out: a chip where each
+ * validated one stood, or, with none inline, its citations after its last
+ * words. A marker for a citation that isn't validated shows nothing.
+ */
+function paragraphMarks(paragraph: AnswerParagraphView): { text: string; marks: TextMark[]; trailing: number[] } {
+  const valid = new Set(paragraph.citations);
+  const marks: TextMark[] = [];
+  let text = "";
+  let cursor = 0;
+  for (const match of paragraph.text.matchAll(MARKER)) {
+    text += paragraph.text.slice(cursor, match.index);
+    cursor = match.index + match[0].length;
+    const n = Number(match[1]);
+    if (valid.has(n)) marks.push({ kind: "cite", at: text.length, n });
+  }
+  text += paragraph.text.slice(cursor);
+  return { text, marks, trailing: marks.length > 0 ? [] : paragraph.citations };
 }
 
 /**
- * One paragraph. `shown` is how many of its plain-text characters to show
- * (all of them unless the answer is revealing); a chip shows once the words
- * before it have.
+ * One paragraph, as Markdown (tables, lists, bold). `shown` is how many of
+ * its characters to show while the answer reveals; a chip shows once the
+ * words before it have, trailing chips once all of them have.
  */
-function Paragraph({
-  paragraph,
-  muted,
-  shown = Number.POSITIVE_INFINITY,
-}: {
-  paragraph: AnswerParagraphView;
-  muted: boolean;
-  shown?: number;
-}) {
-  const valid = new Set(paragraph.citations);
-  const parts = paragraph.text.split(MARKER);
-  // split with one capture group alternates: text, number, text, number, ...
-  const hasInline = parts.some((part, index) => index % 2 === 1 && valid.has(Number(part)));
-  const nodes: ReactNode[] = [];
-  let left = shown;
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index];
-    if (index % 2 === 0) {
-      nodes.push(<Fragment key={index}>{part.slice(0, Math.max(0, left))}</Fragment>);
-      left -= part.length;
-      continue;
-    }
-    const n = Number(part);
-    if (valid.has(n) && left >= 0) nodes.push(<LinkedChip display={paragraph.display?.[n] ?? n} key={index} n={n} />);
-  }
-
+function Paragraph({ paragraph, muted, shown }: { paragraph: AnswerParagraphView; muted: boolean; shown?: number }) {
+  const { text, marks, trailing } = paragraphMarks(paragraph);
+  const whole = shown === undefined || shown >= text.length;
   return (
-    <p className={`m-0 text-[15px] leading-6 ${muted ? "text-foreground-3" : "text-foreground"}`}>
-      {nodes}
-      {hasInline || left < 0
-        ? null
-        : paragraph.citations.map((n) => (
-            <Fragment key={n}>
-              {" "}
-              <LinkedChip display={paragraph.display?.[n] ?? n} n={n} />
-            </Fragment>
-          ))}
-    </p>
+    <Markdown
+      className={muted ? "text-foreground-3" : "text-foreground"}
+      look="answer"
+      marks={marks}
+      // Only a validated citation draws a chip.
+      renderers={{ cite: (n) => (paragraph.citations.includes(n) ? <LinkedChip display={paragraph.display?.[n] ?? n} n={n} /> : null) }}
+      shown={whole ? undefined : shown}
+      text={text}
+      trailing={whole ? trailing : []}
+    />
   );
 }
 
 /**
- * Paragraphs with inline citation chips at validated [n] markers, else at
- * paragraph end. With `reveal` (an answer that just arrived) the words show a
- * few at a time in place, chips with them; reduced motion and stored answers
- * show all at once.
+ * The answer's paragraphs, each drawn as Markdown with inline citation chips
+ * at validated [n] markers, else at its end. With `reveal` (an answer that
+ * just arrived) the words show a few at a time in place, chips with them;
+ * reduced motion and stored answers show all at once.
  */
 export function AnswerText({
   paragraphs,
@@ -87,7 +74,7 @@ export function AnswerText({
   muted?: boolean;
   reveal?: boolean;
 }) {
-  const texts = paragraphs.map(plainText);
+  const texts = paragraphs.map((paragraph) => paragraphMarks(paragraph).text);
   const { shown, done } = useRevealed(texts.join("\n\n"), reveal);
   // Where each paragraph's words start in the joined text (paragraphs are joined by a blank line).
   const starts = texts.map((_, index) =>
@@ -100,7 +87,7 @@ export function AnswerText({
         {paragraphs.map((paragraph, index) => {
           const own = shown - starts[index];
           if (own <= 0 && index > 0) return null;
-          return <Paragraph key={index} muted={muted} paragraph={paragraph} shown={own} />;
+          return <Paragraph key={index} muted={muted} paragraph={paragraph} shown={done ? undefined : Math.max(0, own)} />;
         })}
       </BubbleContent>
     </Bubble>

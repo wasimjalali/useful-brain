@@ -17,7 +17,7 @@ import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
 
-import { EmptyState, StatusLine, SuggestionList, UserBubble } from "./answer";
+import { EmptyState, StatusLine, UserBubble } from "./answer";
 import { ChatComposer } from "./chat-composer";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
@@ -34,8 +34,8 @@ type ChatWorkspaceProps = {
   ready: boolean;
   onOpenKnowledge?: () => void;
   placeholder: string;
+  /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
-  suggestionsAfterAnswers?: boolean;
   onSubmit: (value: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
@@ -57,7 +57,6 @@ export function ChatWorkspace({
   onOpenKnowledge = () => {},
   placeholder,
   suggestions,
-  suggestionsAfterAnswers = false,
   onSubmit,
   onStop,
   pendingQuestion,
@@ -165,11 +164,6 @@ export function ChatWorkspace({
                         {stopError}
                       </p>
                     ) : null}
-                  </MessageScrollerItem>
-                ) : null}
-                {suggestionsAfterAnswers && !pendingQuestion && suggestions.length > 0 ? (
-                  <MessageScrollerItem>
-                    <SuggestionList onPick={pick} suggestions={suggestions} />
                   </MessageScrollerItem>
                 ) : null}
               </MessageScrollerContent>

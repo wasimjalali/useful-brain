@@ -93,10 +93,11 @@ test.describe("ask and cite", () => {
     test(`the starter "${item.question}" gets a cited answer from ${item.documentId}`, async ({ page }) => {
       await askStarter(page, item);
       const thread = page.getByRole("log");
-      // The chat takes the question as its title, and the thread shows it above the answer (the first match: the
-      // demo keeps its starters under the answers too).
+      // The chat takes the question as its title, and the thread shows it once, above the answer: starter questions
+      // show only in a new chat, never under answers.
       await expect(page.getByRole("heading", { level: 1, name: item.question, exact: true })).toBeVisible();
-      await expect(thread.getByText(item.question, { exact: true }).first()).toBeVisible();
+      await expect(thread.getByText(item.question, { exact: true })).toHaveCount(1);
+      await expect(page.getByRole("button", { name: new RegExp(`^${escape(item.question)}`) })).toHaveCount(0);
       // Each quoted sentence is its own paragraph, ending in its citation.
       for (const quote of item.quotes) {
         await expect(thread.getByText(quote)).toBeVisible();

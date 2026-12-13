@@ -4,7 +4,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Demo: visit the public demo
   Path:     the demo host (`--env demo`, runbook `docs/runbooks/demo.md`)
-  Expected: a page visit signs the visitor in as their own demo admin; six starter questions answer with verbatim cited sentences, others get the not-enough-evidence answer; every shared write returns 403 (renaming the workspace in Settings included, which shows the read-only message); no model or vector index is bound. The workspace names read like anywhere else; `/open` stays static and doesn't read them.
+  Expected: a page visit signs the visitor in as their own demo admin; six starter questions answer with verbatim cited sentences (they show in a new chat, never under answers), others get the not-enough-evidence answer; every shared write returns 403 (renaming the workspace in Settings included, which shows the read-only message); no model or vector index is bound. The workspace names read like anywhere else; `/open` stays static and doesn't read them.
   Covered:  src/lib/demo/demo.test.ts, workers/brain/test/demo-mode.test.ts, workers/brain/test/workspace.test.ts,
             src/lib/cf/wrangler-config.test.ts, e2e/admin.spec.ts
 

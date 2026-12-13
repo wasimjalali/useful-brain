@@ -295,11 +295,13 @@ const doc: ReaderDocumentView = {
   sections: [
     {
       heading: "Overview and Eligibility",
-      paragraphs: [[{ text: "Brightwell offers paid leave. " }, { text: "Eligible after six months.", citation: 2 }]],
+      text: "Brightwell offers paid leave. Eligible after six months.",
+      marks: [{ start: 30, end: 56, citation: 2 }],
     },
     {
       heading: "Paid Leave Duration",
-      paragraphs: [[{ text: "You get " }, { text: "sixteen weeks", citation: 1 }, { text: " of leave." }]],
+      text: "You get sixteen weeks of leave.",
+      marks: [{ start: 8, end: 21, citation: 1 }],
     },
   ],
 };
@@ -334,6 +336,41 @@ describe("DocumentReader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open in Library" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect([onBack, onLib, onClose].every((f) => f.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("draws a section's Markdown, with a span inside a table row highlighted and chipped", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const text = ["Prices for 2027:", "", "| Plan | CAD |", "|---|---|", "| Relay Premium | 3,264 |", "| Relay Basic | 1,200 |"].join("\n");
+    const start = text.indexOf("| Relay Premium");
+    const table: ReaderDocumentView = {
+      ...doc,
+      sections: [{ heading: "Price List", text, marks: [{ start, end: text.indexOf("\n", start), citation: 1 }] }],
+    };
+    const { container } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={1} doc={table} onClose={() => {}} onOpenInLibrary={() => {}} />
+      </CitationLinkProvider>,
+    );
+    const cells = [...container.querySelectorAll("td")];
+    expect(cells.map((td) => td.textContent)).toEqual(["1Relay Premium", "3,264", "Relay Basic", "1,200"]);
+    expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Relay Premium", "3,264"]);
+    expect(cells[0].querySelector("button")).toHaveAccessibleName("Citation 1");
+    expect(container).not.toHaveTextContent("|");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlights a span that crosses bold text in every piece, with one chip", () => {
+    const text = "Leave is **18 weeks** at full pay. Other text.";
+    const end = text.indexOf("Other") - 1;
+    const bold: ReaderDocumentView = { ...doc, sections: [{ heading: "Leave", text, marks: [{ start: 0, end, citation: 2 }] }] };
+    const { container } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={bold} onClose={() => {}} onOpenInLibrary={() => {}} />
+      </CitationLinkProvider>,
+    );
+    expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Leave is ", "18 weeks", " at full pay."]);
+    expect(container.querySelector("strong mark")).toHaveTextContent("18 weeks");
+    expect(screen.getAllByRole("button", { name: "Citation 2" })).toHaveLength(1);
   });
 });
 

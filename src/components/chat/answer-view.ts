@@ -3,8 +3,8 @@ import type {
   CitedPassageView,
   HighlightRange,
   ReaderDocumentView,
+  ReaderMarkView,
   ReaderSectionView,
-  ReaderSegmentView,
   RetrievedPassageView,
   SourceRefView,
 } from "@/lib/contracts/chat-view";
@@ -55,10 +55,41 @@ export function paragraphViews(answer: GroundedAnswerResponse): AnswerParagraphV
   });
 }
 
-/** Paragraphs for display: the same validated citations, plus the number each chip shows. */
+const MARKERS = /\[\d+\]/g;
+const ROW = /^\s*\|.*\|\s*$/;
+const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/**
+ * A paragraph that is only table rows copied from a cited passage has no
+ * header, so no Markdown engine can draw it as a table. When a cited passage
+ * holds that row inside a table, the table's header goes above it.
+ */
+export function withTableHeader(text: string, passages: string[]): string {
+  const rows = text.split("\n").filter((line) => line.trim() !== "");
+  const bare = (line: string) => line.replace(MARKERS, "").trim();
+  if (rows.length === 0 || !rows.every((row) => ROW.test(bare(row)) && !DELIMITER_ROW.test(bare(row)))) return text;
+  for (const passage of passages) {
+    const lines = passage.split("\n");
+    const at = lines.findIndex((line) => line.trim() === bare(rows[0]));
+    if (at < 0) continue;
+    let start = at;
+    while (start > 0 && ROW.test(lines[start - 1])) start -= 1;
+    if (at > start + 1 && DELIMITER_ROW.test(lines[start + 1])) return `${lines[start].trim()}\n${lines[start + 1].trim()}\n${text}`;
+  }
+  return text;
+}
+
+/**
+ * Paragraphs for display: the same validated citations, plus the number each
+ * chip shows, and a copied table row under its table's header.
+ */
 export function paragraphDisplayViews(answer: GroundedAnswerResponse): AnswerParagraphView[] {
   const display = Object.fromEntries(displayNumbers(answer));
-  return paragraphViews(answer).map((paragraph) => ({ ...paragraph, display }));
+  const byNumber = resultByNumber(answer.retrieval.results);
+  return paragraphViews(answer).map((paragraph) => {
+    const passages = paragraph.citations.flatMap((n) => byNumber.get(n)?.text ?? []);
+    return { ...paragraph, text: withTableHeader(paragraph.text, passages), display };
+  });
 }
 
 /** Citation numbers the answer relied on, in order of first citation. */
@@ -217,55 +248,19 @@ function formatEffective(date: string | null): string {
 
 type SpanInput = NonNullable<DocumentResponse["spans"]>[number];
 
-function segmentsFor(
-  text: string,
-  offset: number,
-  spans: SpanInput[],
-  display: Map<number, number>,
-): ReaderSegmentView[] {
-  const end = offset + text.length;
-  const inside = spans
-    .map((span) => ({
-      start: Math.max(span.start, offset),
-      end: Math.min(span.end, end),
-      n: labelNumber(span.citation),
-    }))
-    .filter((span) => span.end > span.start && span.n !== null)
-    .sort((a, b) => a.start - b.start);
-  const segments: ReaderSegmentView[] = [];
-  let cursor = offset;
-  for (const span of inside) {
-    const start = Math.max(span.start, cursor);
-    if (span.end <= start) continue;
-    if (start > cursor) {
-      segments.push({ text: text.slice(cursor - offset, start - offset) });
-    }
-    const n = span.n as number;
-    segments.push({ text: text.slice(start - offset, span.end - offset), citation: n, ...(display.has(n) ? { display: display.get(n) } : {}) });
-    cursor = span.end;
-  }
-  if (cursor < end) {
-    segments.push({ text: text.slice(cursor - offset) });
-  }
-  return segments;
-}
-
+/** A section's text, whole (it is drawn as Markdown), with its relied-on spans clamped to it, in order. */
 function sectionView(
   heading: string,
   text: string,
   spans: SpanInput[],
   display: Map<number, number>,
 ): ReaderSectionView {
-  const paragraphs: ReaderSegmentView[][] = [];
-  let cursor = 0;
-  for (const part of text.split(/\n{2,}/)) {
-    const start = text.indexOf(part, cursor);
-    cursor = start + part.length;
-    if (part.trim()) {
-      paragraphs.push(segmentsFor(part, start, spans, display));
-    }
-  }
-  return { heading, paragraphs };
+  const marks: ReaderMarkView[] = spans
+    .map((span) => ({ start: Math.max(0, span.start), end: Math.min(text.length, span.end), n: labelNumber(span.citation) }))
+    .filter((span): span is { start: number; end: number; n: number } => span.end > span.start && span.n !== null)
+    .sort((a, b) => a.start - b.start)
+    .map(({ start, end, n }) => ({ start, end, citation: n, ...(display.has(n) ? { display: display.get(n) } : {}) }));
+  return { heading, text, marks };
 }
 
 /** Reader view of a stored document, with the relied-on spans marked in place. */

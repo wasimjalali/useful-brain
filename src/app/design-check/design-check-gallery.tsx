@@ -127,21 +127,13 @@ const READER_DOC: ReaderDocumentView = {
   sections: [
     {
       heading: "Paid Leave Duration",
-      paragraphs: [
-        [
-          { text: "Every eligible parent receives " },
-          { text: "sixteen weeks of fully paid parental leave per child, at 100% of base salary.", citation: 1 },
-        ],
-        [{ text: "Leave starts on the date of birth or placement and can be taken in one block or in two parts within the first year." }],
-      ],
+      text: "Every eligible parent receives sixteen weeks of fully paid parental leave per child, at 100% of base salary.\n\nLeave starts on the date of birth or placement and can be taken in one block or in two parts within the first year.",
+      marks: [{ start: 31, end: 108, citation: 1 }],
     },
     {
       heading: "Eligibility",
-      paragraphs: [
-        [
-          { text: "Employees become eligible after six months of continuous service. Leave is in addition to annual leave and sick leave.", citation: 2 },
-        ],
-      ],
+      text: "Employees become eligible after six months of continuous service. Leave is in addition to annual leave and sick leave.",
+      marks: [{ start: 0, end: 118, citation: 2 }],
     },
   ],
 };
@@ -411,6 +403,25 @@ function Sample({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+/** An answer that uses Markdown: bold, a list, a table with numbers, inline code and a quote, chips in place. */
+const MARKDOWN_ANSWER = [
+  { text: "Relay Premium is billed **per seat, per year** [1]:", citations: [1] },
+  {
+    text: [
+      "| Plan | Seats | USD | CAD |",
+      "|---|---:|---:|---:|",
+      "| Relay Basic | 10 | 1,200 | 1,632 |",
+      "| Relay Premium | 25 | 2,400 | 3,264 |",
+    ].join("\n"),
+    citations: [1],
+  },
+  {
+    text: "- Discounts above 15% need Finance approval [2].\n- Quote the SKU as `RLY-PRM` on the order form.",
+    citations: [2],
+  },
+  { text: "> Prices are fixed for the 2027 calendar year.", citations: [1] },
+];
+
 function AnswerAndEvidence() {
   const [tab, setTab] = useState<"cited" | "retrieved">("cited");
   const [reader, setReader] = useState<number | null>(null);
@@ -556,6 +567,14 @@ export function DesignCheckGallery() {
 
       <Group title="Answer and evidence">
         <AnswerAndEvidence />
+      </Group>
+
+      <Group title="Markdown in an answer">
+        <CitationLinkProvider>
+          <div className="max-w-[720px]">
+            <AnswerText paragraphs={MARKDOWN_ANSWER} />
+          </div>
+        </CitationLinkProvider>
       </Group>
 
       <Group title="Status line">
