@@ -1,6 +1,9 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
+  claimSupported,
   normalizeSupportText,
+  paragraphClaims,
+  previousChunkPassages,
   textSupportedByPassages,
 } from "../answer/contract";
 
@@ -128,9 +131,11 @@ export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger):
       if (cited.some((item) => !item)) {
         return false;
       }
+      const items = cited.filter((item): item is EvidenceIdentity => Boolean(item));
       return textSupportedByPassages(
         paragraph.replace(MARKER_RE, "").trim(),
-        cited.flatMap((item) => [item?.section ?? "", item?.text ?? ""]),
+        items.flatMap((item) => [item.section, item.text]),
+        previousChunkPassages(items, ledger.identities),
       );
     });
 }
@@ -219,21 +224,15 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
         return paragraph;
       }
       const cited = new Set(citedMarkerIndexes(trimmed));
-      const sentences = trimmed
-        .replace(markerMatcher, "")
-        .split(/(?<=[.!?])\s+/u)
-        .map((sentence) => sentence.trim())
-        .filter(Boolean);
+      // Sentences, and a table's rows: a table is one paragraph, cited as a block.
+      const claims = paragraphClaims(trimmed.replace(markerMatcher, ""));
       const additions: number[] = [];
       for (const [label, identity] of [...ledger.byLabel.entries()].sort((a, b) => a[0] - b[0])) {
         if (cited.has(label)) {
           continue;
         }
-        if (
-          sentences.some((sentence) =>
-            textSupportedByPassages(sentence, [identity.section, identity.text]),
-          )
-        ) {
+        const context = previousChunkPassages([identity], ledger.identities);
+        if (claims.some((claim) => claimSupported(claim, [identity.section, identity.text], context))) {
           cited.add(label);
           additions.push(label);
         }
@@ -303,7 +302,8 @@ export function salvageVerbatimQuotes(
         .replace(/^["“'‘*\s]+/u, "")
         .replace(/["”'’*\s]+$/u, "")
         .trim();
-      if (!clean || clean.split(/\s+/u).length < 3) {
+      // A piece of a table line is no sentence: quoted alone, its cells lose their columns.
+      if (!clean || clean.split(/\s+/u).length < 3 || clean.includes("|")) {
         continue;
       }
       // Support requires the evidence body text: a span that matches only a

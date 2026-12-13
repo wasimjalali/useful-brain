@@ -214,25 +214,267 @@ function paragraphSupportedByCitations(
   return textSupportedByPassages(
     paragraph.text,
     cited.flatMap((item) => [item.section, item.text]),
+    previousChunkPassages(cited, evidence),
   );
 }
 
-export function textSupportedByPassages(text: string, passages: string[]): boolean {
-  const supportPassages = passages.map(normalizeSupportText).filter(Boolean);
-  const claims = claimSentences(text);
-  return (
-    claims.length > 0 &&
-    claims.every(
-      (claim) => claim.split(" ").length >= 3 && supportPassages.some((passage) => passage.includes(claim)),
-    )
+/**
+ * `context`: for a cited passage, the passage right before it in its document, when retrieved this turn. It may only
+ * lend a table header to a cited chunk that starts inside that table (see `sourceTables`).
+ */
+export function textSupportedByPassages(text: string, passages: string[], context: PreviousPassages = new Map()): boolean {
+  const claims = paragraphClaims(text);
+  return claims.length > 0 && claims.every((claim) => claimSupported(claim, passages, context));
+}
+
+/** A chunk's text -> the text of the chunk right before it. */
+export type PreviousPassages = Map<string, string>;
+
+/**
+ * Chunk ids end in the chunk's index in its document (`chunkDocument`), and a stored chunk adds its generation
+ * (`draft-index`): "<document>__<section>__007--<generation>".
+ */
+const CHUNK_ID = /^(.+)__(\d+)(?:--(.+))?$/u;
+
+function directlyBefore(earlier: string, later: string): boolean {
+  const a = CHUNK_ID.exec(earlier);
+  const b = CHUNK_ID.exec(later);
+  return Boolean(a && b && a[1] === b[1] && (a[3] ?? "") === (b[3] ?? "") && Number(b[2]) === Number(a[2]) + 1);
+}
+
+/**
+ * For each cited item, the chunk right before it in the same document and section, when this turn retrieved it: the
+ * only place a split table's header can sit. Any other chunk of the document could hold another table's header.
+ */
+export function previousChunkPassages(
+  cited: Array<{ chunkId: string; documentId?: string | null; text: string }>,
+  all: Array<{ chunkId: string; documentId?: string | null; text: string }>,
+): PreviousPassages {
+  const previous: PreviousPassages = new Map();
+  for (const item of cited) {
+    const before = all.find(
+      (other) => Boolean(item.documentId) && other.documentId === item.documentId && directlyBefore(other.chunkId, item.chunkId),
+    );
+    if (before) previous.set(item.text, before.text);
+  }
+  return previous;
+}
+
+/**
+ * What a paragraph claims: each prose sentence, word-normalized, and each Markdown table in it as one claim (its
+ * header and body rows, cell by cell).
+ */
+export type Claim = { kind: "sentence"; text: string } | { kind: "table"; header: string[]; rows: string[][] };
+
+const MARKERS = /\[\d{1,2}\]|〔\d{1,2}〕/gu;
+const DELIMITER_CELL = /^:?-+:?$/u;
+/** Headers a model gives the column it puts its citation labels in; such a column holds nothing else. */
+const CITATION_HEADERS = new Set(["", "source", "sources", "citation", "citations", "ref", "refs", "reference", "references"]);
+
+/** A table line's raw cells: outer pipes dropped, split on unescaped pipes, each trimmed. */
+export function tableRowCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/u, "")
+    .replace(/(?<!\\)\|$/u, "")
+    .split(/(?<!\\)\|/u)
+    .map((cell) => cell.trim());
+}
+
+/**
+ * A cell as compared with the evidence: markers gone, paired emphasis and code ticks unwrapped, case and spacing
+ * folded. Signs, symbols, punctuation and a lone footnote star stay, so "-24", "24%", "20*" or "✅" never match a
+ * bare value or an empty cell.
+ */
+function cellKey(cell: string): string {
+  return cell
+    .replace(MARKERS, "")
+    .replace(/\\\|/gu, "|")
+    .replace(/(\*\*|__|\*|_|`)(.+?)\1/gu, "$2")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function isDelimiterRow(line: string, columns: number): boolean {
+  if (!line.includes("|")) return false;
+  const cells = tableRowCells(line.replace(MARKERS, ""));
+  return cells.length === columns && cells.every((cell) => DELIMITER_CELL.test(cell));
+}
+
+/**
+ * Line ranges [header, end) of the Markdown tables in a text, as GFM draws them: a line with a pipe, a delimiter row
+ * with as many cells, then every line up to the next blank one (a line without pipes is still a row there, so it
+ * fails the cell count instead of passing as prose).
+ */
+export function tableRanges(lines: string[]): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let index = 0;
+  while (index < lines.length - 1) {
+    if (lines[index].includes("|") && isDelimiterRow(lines[index + 1], tableRowCells(lines[index]).length)) {
+      let end = index + 2;
+      while (end < lines.length && lines[end].trim() !== "") end += 1;
+      ranges.push([index, end]);
+      index = end;
+    } else {
+      index += 1;
+    }
+  }
+  return ranges;
+}
+
+/** True when the text holds a Markdown table (header, delimiter, rows), which must keep its line breaks. */
+export function hasMarkdownTable(text: string): boolean {
+  return tableRanges(text.split("\n")).length > 0;
+}
+
+function isCitationColumn(header: string, cells: string[]): boolean {
+  return CITATION_HEADERS.has(header) && cells.every((cell) => cell === "");
+}
+
+/**
+ * The text with each table's citation column dropped (headed like "Source", empty in every body row once markers are
+ * gone): the labels it held are the paragraph's citations, and the column would only show as blank cells.
+ */
+export function withoutEmptyTableColumns(text: string): string {
+  const lines = text.split("\n");
+  for (const [start, end] of tableRanges(lines)) {
+    const rows = lines.slice(start, end).map(tableRowCells);
+    const body = rows.slice(2);
+    const keep = rows[0]
+      .map((_, column) => column)
+      .filter((column) => !isCitationColumn(cellKey(rows[0][column]), body.map((row) => cellKey(row[column] ?? ""))));
+    if (body.length === 0 || keep.length === rows[0].length || keep.length < 2) continue;
+    rows.forEach((row, at) => {
+      lines[start + at] = `| ${keep.map((column) => row[column] ?? "").join(" | ")} |`;
+    });
+  }
+  return lines.join("\n");
+}
+
+export function paragraphClaims(text: string): Claim[] {
+  const lines = text.split("\n");
+  const claims: Claim[] = [];
+  const prose: string[] = [];
+  let cursor = 0;
+  const flushProse = () => {
+    for (const sentence of prose.join(" ").split(/(?<=[.!?])\s+/u)) {
+      const normalized = normalizeSupportText(sentence);
+      if (normalized) claims.push({ kind: "sentence", text: normalized });
+    }
+    prose.length = 0;
+  };
+  for (const [start, end] of tableRanges(lines)) {
+    prose.push(...lines.slice(cursor, start));
+    flushProse();
+    claims.push({
+      kind: "table",
+      header: tableRowCells(lines[start]).map(cellKey),
+      rows: lines.slice(start + 2, end).map((row) => tableRowCells(row).map(cellKey)),
+    });
+    cursor = end;
+  }
+  prose.push(...lines.slice(cursor));
+  flushProse();
+  return claims;
+}
+
+type SourceTable = { header: string[]; rows: string[][] };
+/** `headed`: a delimiter row sits under the first line, so that line is a header for certain. */
+type PipeBlock = { lines: string[][]; atStart: boolean; atEnd: boolean; headed: boolean };
+
+/** Runs of pipe-separated lines (delimiter rows skipped), and whether each opens or closes the passage. */
+function pipeBlocks(passage: string): PipeBlock[] {
+  const lines = passage.trim().split("\n");
+  const blocks: PipeBlock[] = [];
+  let current: PipeBlock | null = null;
+  lines.forEach((line, index) => {
+    if (!line.includes("|")) {
+      current = null;
+      return;
+    }
+    if (!current) {
+      current = { lines: [], atStart: index === 0, atEnd: false, headed: false };
+      blocks.push(current);
+    }
+    current.atEnd = index === lines.length - 1;
+    const cells = tableRowCells(line);
+    if (!cells.every((cell) => DELIMITER_CELL.test(cell))) {
+      current.lines.push(cells.map(cellKey));
+    } else if (current.lines.length === 1) {
+      current.headed = true;
+    } else if (current.lines.length > 1) {
+      // A delimiter under a later line makes that line the header of a new table.
+      const header = current.lines.pop() as string[];
+      current = { lines: [header], atStart: false, atEnd: current.atEnd, headed: true };
+      blocks.push(current);
+    }
+  });
+  return blocks.filter((block) => block.lines.length > 0);
+}
+
+/**
+ * The tables in a passage: each run of pipe-separated lines, its first line the header. OCR'd tables come without
+ * the leading pipe or the delimiter row, so neither is required. Chunking can split a table: a passage that opens
+ * inside one (no header of its own) reads its whole rows under the header of the table its previous chunk
+ * (`context`) ends in. When that chunk is cited too, the two halves are one table.
+ */
+function sourceTables(passage: string, passages: string[], context: PreviousPassages): SourceTable[] {
+  const blocks = pipeBlocks(passage);
+  const tables = blocks.filter((block) => block.lines.length >= 2).map((block) => ({ header: block.lines[0], rows: block.lines.slice(1) }));
+  const opening = blocks[0];
+  const before = context.get(passage);
+  if (opening?.atStart && !opening.headed && before !== undefined) {
+    // The lending table must run off the end of its passage, and its first line must be a header: under a delimiter,
+    // or at least not the passage's own first line (which could be a row of a table that began earlier still).
+    const closing = pipeBlocks(before).at(-1);
+    if (closing?.atEnd && (closing.headed || !closing.atStart)) {
+      const header = closing.lines[0];
+      // A row the chunk boundary cut in two has too few cells in each half; the overlap repeats it whole.
+      const whole = (rows: string[][]) => rows.filter((row) => row.length === header.length);
+      const rows = whole(opening.lines);
+      if (rows.length > 0) tables.push({ header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
+    }
+  }
+  return tables;
+}
+
+/**
+ * Binds every answer column to the one source column whose header it repeats exactly, each source column at most
+ * once, so that each answer row is one source row read through those columns. A renamed or shortened header binds
+ * nothing ("Days" could be annual or sick days), and neither does a header two source columns share. A citation
+ * column (headed like "Source", empty in every row) is left out.
+ */
+function tableBound(claim: Extract<Claim, { kind: "table" }>, source: SourceTable): boolean {
+  const columns = claim.header
+    .map((_, column) => column)
+    .filter((column) => !isCitationColumn(claim.header[column], claim.rows.map((row) => row[column])));
+  if (columns.length < 2) return false;
+  const binding = columns.map((column) => {
+    const matches = source.header.flatMap((name, index) => (name === claim.header[column] ? [index] : []));
+    return matches.length === 1 ? matches[0] : -1;
+  });
+  if (binding.includes(-1) || new Set(binding).size !== binding.length) return false;
+  return claim.rows.every((row) =>
+    source.rows.some((sourceRow) => columns.every((column, at) => row[column] === (sourceRow[binding[at]] ?? ""))),
   );
 }
 
-function claimSentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?])\s+/u)
-    .map(normalizeSupportText)
-    .filter(Boolean);
+/**
+ * A sentence of three or more words is supported when a passage holds it verbatim (word-normalized). A table is
+ * supported when one table in a passage carries it: each answer column (two or more) bound to the source column with
+ * the same header, and each answer row one source row read through those columns, cells compared whole. So a value
+ * is never paired with another row's label or shown under another column's name.
+ */
+export function claimSupported(claim: Claim, passages: string[], context: PreviousPassages = new Map()): boolean {
+  if (claim.kind === "sentence") {
+    return (
+      claim.text.split(" ").length >= 3 &&
+      passages.some((passage) => normalizeSupportText(passage).includes(claim.text))
+    );
+  }
+  if (claim.rows.length === 0 || claim.rows.some((row) => row.length !== claim.header.length)) return false;
+  return passages.some((passage) => sourceTables(passage, passages, context).some((source) => tableBound(claim, source)));
 }
 
 /**
@@ -247,9 +489,7 @@ export function addSupportedCitations(
   evidence: CitedRetrievalResult[],
 ): GroundedAnswerParagraph[] {
   return paragraphs.map((paragraph) => {
-    const claims = claimSentences(paragraph.text).filter(
-      (claim) => claim.split(" ").length >= 3,
-    );
+    const claims = paragraphClaims(paragraph.text);
     if (claims.length === 0) {
       return paragraph;
     }
@@ -259,8 +499,7 @@ export function addSupportedCitations(
       if (cited.has(item.citationLabel)) {
         continue;
       }
-      const passages = [item.section, item.text].map(normalizeSupportText).filter(Boolean);
-      if (claims.some((claim) => passages.some((passage) => passage.includes(claim)))) {
+      if (claims.some((claim) => claimSupported(claim, [item.section, item.text], previousChunkPassages([item], evidence)))) {
         cited.add(item.citationLabel);
         citations.push(item.citationLabel);
       }
@@ -279,7 +518,10 @@ export function normalizeSupportText(text: string): string {
 export function structuredAnswerToText(answer: StructuredGroundedAnswer) {
   return answer.paragraphs
     .map((paragraph) =>
-      [paragraph.text, paragraph.citations.join(" ")].filter(Boolean).join(" "),
+      // A label right under a table's last row would read as one more row.
+      [paragraph.text, paragraph.citations.join(" ")]
+        .filter(Boolean)
+        .join(hasMarkdownTable(paragraph.text) ? "\n\n" : " "),
     )
     .join("\n\n");
 }
