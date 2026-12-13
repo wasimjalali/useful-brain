@@ -43,7 +43,7 @@ const CHECK_FAILURES: Record<string, string> = {
   NOTHING_ADDED: "No file in this draft could be added.",
 };
 
-/** Two decimals, rounded down so a score just under the floor never reads as the floor itself. */
+/** Two decimals, rounded down (never shown better than it is); the epsilon only absorbs float noise like 0.29 * 100. */
 function recallLabel(recall: number): string {
   const shown = (Math.floor(recall * 100 + 1e-9) / 100).toFixed(2);
   return `${shown} (floor ${DRAFT_LIVE_RECALL_FLOOR.toFixed(2)})`;

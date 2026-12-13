@@ -117,7 +117,8 @@ describe("mapSources", () => {
 
   it.each([
     [0.8723404255319149, "0.87"],
-    [0.8499, "0.84"],
+    [0.85, "0.85"],
+    [0.29, "0.29"],
     [0.86, "0.86"],
     [1, "1.00"],
   ])("shows live recall %s as %s, rounded down, beside the floor", (liveRecall, shown) => {
