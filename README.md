@@ -46,7 +46,7 @@ These screenshots are the CI suite's own Linux baselines (`e2e/visual.spec.ts-sn
 
 ## The eval story: 72% to 98.3% without touching the scorer
 
-The battery is 120 locked questions over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop. The scoring rules are harsh and were never loosened. A multi-hop answer must cite every gold document. Permission and unanswerable questions must return `insufficient_evidence`. Retrieving any forbidden document is a fail, whatever the answer.
+The battery behind these numbers (history: the demo company is Brightwell now) is 120 locked questions over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop. The scoring rules are harsh and were never loosened. A multi-hop answer must cite every gold document. Permission and unanswerable questions must return `insufficient_evidence`. Retrieving any forbidden document is a fail, whatever the answer.
 
 | Run | Score | Notes |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ npm install
 npm run preview:cf
 ```
 
-That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, upload the Northwind Markdown files from `content/northwind/` in Sources, promote the draft once its checks pass, then ask a question and open the evidence panel.
+That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, upload the Brightwell files from `content/brightwell/` in Sources, promote the draft once its checks pass, then ask a question and open the evidence panel.
 
 To seed demo people into the local database:
 

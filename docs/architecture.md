@@ -51,6 +51,7 @@ Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIE
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
 - Connectors: `@modelcontextprotocol/sdk@1.30.0`.
 - Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
+- Corpus build, dev only (Python, never shipped): `reportlab`, `python-docx`, `openpyxl` and `Pillow`, pinned in `scripts/corpus/requirements.txt`. To rebuild the Brightwell renders, run `python3 scripts/corpus/build_brightwell.py` on macOS (its fonts make the output byte-stable).
 - Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.
 
 Not allowed: Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare Agents SDK or any other agent framework, broad Pi provider bundles, Pi coding-agent packages, and OAuth or SQLite Pi session backends.

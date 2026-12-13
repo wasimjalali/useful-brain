@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
@@ -235,6 +236,20 @@ describe("spreadsheets become row records", () => {
     expect(Date.now() - open).toBeLessThan(2_000);
   });
 
+  it("refuses unclosed phonetic guides, inline strings and cell styles in linear time", async () => {
+    const row = '<row r="1"><c r="A1" t="s"><v>0</v></c></row>';
+    const cases = [
+      xlsx([{ name: "S", xml: row }], { "xl/sharedStrings.xml": `<sst ${NS}><si>${"<rPh>x".repeat(50_000)}<t>a</t></si></sst>` }),
+      xlsx([{ name: "S", xml: `<row r="1"><c r="A1" t="inlineStr">${"<is>x".repeat(50_000)}</c></row>` }]),
+      xlsx([{ name: "S", xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }], { "xl/styles.xml": `<styleSheet ${NS}>${"<cellXfs>".repeat(50_000)}</styleSheet>` }),
+    ];
+    for (const file of cases) {
+      const started = Date.now();
+      expect(await failureOf(() => extractUploadText("guides.xlsx", file, null))).toBe("CORRUPT_FILE");
+      expect(Date.now() - started).toBeLessThan(2_000);
+    }
+  });
+
   it("reads each sheet part once however often the workbook lists it", async () => {
     const parts = {
       "xl/workbook.xml": `<workbook ${NS}><sheets>${'<sheet name="S" sheetId="1" r:id="rId1"/>'.repeat(2_000)}</sheets></workbook>`,
@@ -312,6 +327,33 @@ describe("images and scanned pages go through the vision model", () => {
     // A long scan behind one typed cover sheet is refused, not indexed as the cover alone.
     const fax = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "Fax cover sheet for the lease file", captionPages: 1 });
     expect(await failureOf(() => extractUploadText("fax.pdf", fax, ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
+  });
+
+  it("doesn't count blank filler pages as scanned pages", async () => {
+    const { ai, calls } = fakeVision();
+    const caption = "A typed page with enough text on it";
+    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1 });
+    expect((await extractUploadText("report.pdf", pdf, ai)).text).toContain(caption);
+    expect(calls).toEqual([]);
+  });
+
+  it("never decodes a page image past the pixel cap, however small the file", async () => {
+    const { ai, calls } = fakeVision();
+    const side = 4_000;
+    const pixels = deflateSync(Buffer.alloc(side * side, 0x80));
+    const head = [
+      "%PDF-1.4",
+      "1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj",
+      "2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj",
+      `3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</XObject<</Im0 5 0 R>>>>>>\nendobj`,
+      "4 0 obj\n<</Length 31>>stream\nq 612 0 0 792 0 0 cm /Im0 Do Q\nendstream\nendobj",
+      `5 0 obj\n<</Type/XObject/Subtype/Image/Width ${side}/Height ${side}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`,
+    ].join("\n");
+    const tail = "\nendstream\nendobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF";
+    const bomb = new Uint8Array(Buffer.concat([Buffer.from(head, "latin1"), pixels, Buffer.from(tail, "latin1")]));
+    expect(bomb.byteLength).toBeLessThan(100_000);
+    expect(await failureOf(() => extractUploadText("bomb.pdf", bomb, ai))).toBe("NO_TEXT");
     expect(calls).toEqual([]);
   });
 

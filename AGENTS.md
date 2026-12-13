@@ -31,7 +31,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`
 - Local stack (only when Wasim asks): `npm run preview:cf` on 127.0.0.1:8787
 - CI only: `npm run build`, the `wrangler deploy --dry-run` runs, `npm audit --omit=dev --audit-level=high`
-- Paid: `npm run eval:northwind` (Workers AI). Needs Wasim's OK on the cap.
+- Paid: `npm run eval:northwind` (Workers AI), valid only against a Northwind-seeded stack; the Brightwell harness isn't built yet. Needs Wasim's OK on the cap.
 
 ## 5. How work lands here
 

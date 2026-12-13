@@ -27,7 +27,7 @@ CI rebuilds the demo data, never a laptop. From the Actions tab, run **Ops** on 
 1. Checks both databases exist and neither records a migration the commit lacks (`scripts/deploy-preflight.mjs demo`), then applies the migrations to both.
 2. Seeds the corpus locally with the app's own code and no model (`npm run build:demo-corpus -- <dir> <dir>/demo-corpus.sql --replace`). The SQL deletes every corpus row, children first, then inserts the new rows; the remote's FTS triggers rebuild both search indexes as rows land.
 3. Loads the file into `useful-brain-corpus-demo`. D1 runs it as one transaction, so a failure leaves the old corpus in place.
-4. Fails unless the remote's chunk, FTS, catalog and active-generation numbers equal the local build's (808 chunks today), with the FTS indexes in step.
+4. Fails unless the remote's chunk, FTS, catalog and active-generation numbers equal the local build's (the build prints its chunk count), with the FTS indexes in step.
 5. Seeds the 148 synthetic people with a random password that's masked and thrown away (nobody signs in with it), then checks all 148 are there. The seed upserts, so a rerun is safe, and a rerun on a demo that still holds the Northwind people moves them to their `@brightwell.example` emails.
 
 Chats visitors already have may cite chunks the rebuild replaced; the hourly cleanup removes those visitors within a day.

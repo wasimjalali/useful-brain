@@ -15,6 +15,8 @@ export const MAX_SCANNED_PAGES = 20;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** Smaller embedded images are logos and rules, not scanned pages. */
 const MIN_SCAN_PIXELS = 200 * 200;
+/** The largest image pdf.js will decode: a 300 dpi A4 or Letter scan is about 8.7 million pixels. */
+const MAX_IMAGE_PIXELS = 12_000_000;
 
 type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
 type PdfPage = {
@@ -25,7 +27,7 @@ type PdfPage = {
 };
 type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage> };
 type Unpdf = {
-  getDocumentProxy(data: Uint8Array): Promise<PdfDocument>;
+  getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
   getResolvedPDFJS(): Promise<{ OPS: { paintImageXObject: number } }>;
 };
@@ -65,6 +67,16 @@ async function largestPageImage(pdf: PdfDocument, number: number, paintImage: nu
   }
 }
 
+/** Whether a page paints an image at all (its operator list only; nothing is decoded here). */
+async function paintsImage(pdf: PdfDocument, number: number, paintImage: number): Promise<boolean> {
+  const page = await pdf.getPage(number);
+  try {
+    return (await page.getOperatorList()).fnArray.includes(paintImage);
+  } finally {
+    page.cleanup();
+  }
+}
+
 function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
   const rowBytes = Math.ceil(width / 8);
   const grey = new Uint8Array(width * height);
@@ -80,8 +92,9 @@ function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, heigh
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
  * their largest image by the vision model and the transcription is added to whatever text the
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
- * text layer alone; one with no text layer at all is refused before any model call. Without the
- * model nothing is read from images.
+ * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
+ * before any model call, and blank pages don't count. Without the model nothing is read from images.
+ * pdf.js skips any image over MAX_IMAGE_PIXELS, so a small file can't make it decode a huge one.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
@@ -96,7 +109,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   let pdf: PdfDocument;
   let pages: string[];
   try {
-    pdf = await getDocumentProxy(new Uint8Array(bytes));
+    pdf = await getDocumentProxy(new Uint8Array(bytes), { maxImageSize: MAX_IMAGE_PIXELS });
     pages = (await extractText(pdf, { mergePages: false })).text;
   } catch {
     throw new UploadFailure("CORRUPT_FILE");
@@ -106,17 +119,26 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   if (!ai || blank.length === 0) {
     return pages.join("\n\n");
   }
+  const { OPS } = await getResolvedPDFJS();
   let toRead = blank;
   if (blank.length > MAX_SCANNED_PAGES) {
     // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
-    // pages with no text are read, and too many of those (a long scan, even behind a typed cover
-    // sheet) is refused rather than half indexed.
-    toRead = blank.filter((index) => visible(pages[index]!) === 0);
-    if (toRead.length > MAX_SCANNED_PAGES) {
-      throw new UploadFailure("TOO_MANY_PAGES");
+    // pages with no text are read, and too many of those that paint an image (a long scan, even behind
+    // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
+    toRead = [];
+    for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
+      let image: boolean;
+      try {
+        image = await paintsImage(pdf, index + 1, OPS.paintImageXObject);
+      } catch {
+        throw new UploadFailure("CORRUPT_FILE");
+      }
+      if (image) toRead.push(index);
+      if (toRead.length > MAX_SCANNED_PAGES) {
+        throw new UploadFailure("TOO_MANY_PAGES");
+      }
     }
   }
-  const { OPS } = await getResolvedPDFJS();
   for (const index of toRead) {
     let image: Pixels | null;
     try {

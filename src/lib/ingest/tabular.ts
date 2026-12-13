@@ -146,12 +146,12 @@ const P = "(?:[\\w.-]+:)?";
  * tag is found by a regex that can't run past the next "<" or ">", the closing tag by indexOf. An element that is never
  * closed makes the file damaged (a lazy regex would rescan the rest of the XML for each one).
  */
-function* elements(xml: string, name: string): Generator<{ attributes: string; body: string }> {
+function* elements(xml: string, name: string): Generator<{ attributes: string; body: string; start: number; end: number }> {
   const open = new RegExp(`<((?:[\\w.-]+:)?)${name}(?=[\\s/>])([^<>]*)>`, "g");
   for (let match = open.exec(xml); match; match = open.exec(xml)) {
     const attributes = match[2]!;
     if (attributes.endsWith("/")) {
-      yield { attributes: attributes.slice(0, -1), body: "" };
+      yield { attributes: attributes.slice(0, -1), body: "", start: match.index, end: open.lastIndex };
       continue;
     }
     const closing = `</${match[1]}${name}>`;
@@ -159,7 +159,7 @@ function* elements(xml: string, name: string): Generator<{ attributes: string; b
     if (end < 0) {
       return corrupt();
     }
-    yield { attributes, body: xml.slice(open.lastIndex, end) };
+    yield { attributes, body: xml.slice(open.lastIndex, end), start: match.index, end: end + closing.length };
     open.lastIndex = end + closing.length;
   }
 }
@@ -167,11 +167,8 @@ const SHEET = new RegExp(`<${P}sheet\\b[^<>]*>`, "g");
 const RELATIONSHIP = new RegExp(`<${P}Relationship\\b[^<>]*>`, "g");
 const NUM_FMT = new RegExp(`<${P}numFmt\\b[^<>]*>`, "g");
 const XF = new RegExp(`<${P}xf\\b[^<>]*>`, "g");
-const CELL_XFS = new RegExp(`<${P}cellXfs\\b[^<>]*>([\\s\\S]*?)<\\/${P}cellXfs>`);
 const TEXT_RUN = new RegExp(`<${P}t(?:\\s[^<>]*)?>([^<]*)<\\/${P}t>`, "g");
-const PHONETIC = new RegExp(`<${P}rPh\\b[\\s\\S]*?<\\/${P}rPh>`, "g");
 const VALUE = new RegExp(`<${P}v>([^<]*)<\\/${P}v>`);
-const INLINE = new RegExp(`<${P}is>([\\s\\S]*?)<\\/${P}is>`);
 const DATE_1904 = new RegExp(`<${P}workbookPr\\b[^<>]*\\sdate1904="(1|true)"`);
 
 /** An attribute's value; `name` may carry any namespace prefix when written as `*:id`. */
@@ -181,10 +178,20 @@ function attribute(tag: string, name: string): string | undefined {
   return match ? decodeEntities(match[1] ?? match[2]!) : undefined;
 }
 
+/** The body of the first <name> element, or "" (found in one linear pass, like every element here). */
+const firstBody = (xml: string, name: string) => elements(xml, name).next().value?.body ?? "";
+
 /** Text of every <t> run, leaving out phonetic guides (<rPh>). */
 function runText(xml: string): string {
+  let shown = "";
+  let at = 0;
+  for (const guide of elements(xml, "rPh")) {
+    shown += xml.slice(at, guide.start);
+    at = guide.end;
+  }
+  shown += xml.slice(at);
   let text = "";
-  for (const match of xml.replace(PHONETIC, "").matchAll(TEXT_RUN)) {
+  for (const match of shown.matchAll(TEXT_RUN)) {
     text += decodeEntities(match[1]!);
   }
   return text;
@@ -204,7 +211,7 @@ function numberKinds(stylesXml: string | null): NumberKind[] {
   for (const match of stylesXml.matchAll(NUM_FMT)) {
     custom.set(Number(attribute(match[0], "numFmtId")), attribute(match[0], "formatCode") ?? "");
   }
-  const cellXfs = stylesXml.match(CELL_XFS)?.[1] ?? "";
+  const cellXfs = firstBody(stylesXml, "cellXfs");
   return [...cellXfs.matchAll(XF)].map((match): NumberKind => {
     const id = Number(attribute(match[0], "numFmtId") ?? "0");
     if (BUILT_IN_DATE_FORMATS.has(id)) {
@@ -269,7 +276,7 @@ function sheetRows(xml: string, shared: string[], kinds: NumberKind[], date1904:
       const type = attribute(tag, "t") ?? "n";
       let value = "";
       if (type === "inlineStr") {
-        value = runText(body.match(INLINE)?.[1] ?? "");
+        value = runText(firstBody(body, "is"));
       } else if (raw === undefined) {
         value = "";
       } else if (type === "s") {
