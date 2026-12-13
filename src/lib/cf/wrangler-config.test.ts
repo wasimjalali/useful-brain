@@ -339,15 +339,15 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("runs the answer model on Gemini through AI Gateway on staging and Workers AI elsewhere, and keeps gateway ids out", () => {
+  it("runs the answer model on Workers AI in every environment but the demo, and keeps gateway ids out", () => {
     for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
       const vars = block.vars as Record<string, string>;
       if (name === "demo") {
         expect(vars, name).not.toHaveProperty("CHAT_BACKEND");
         expect(vars, name).not.toHaveProperty("VERTEX_LOCATION");
       } else {
-        // Staging since #184 (decision 0008); other environments flip in their own config PR.
-        expect(vars.CHAT_BACKEND, name).toBe(name === "staging" ? "vertex-gateway" : "workers-ai");
+        // Staging ran Gemini from #184 until Wasim moved it back to DeepSeek (2026-12-13, decision 0008).
+        expect(vars.CHAT_BACKEND, name).toBe("workers-ai");
         expect(VERTEX_LOCATIONS, name).toContain(vars.VERTEX_LOCATION);
       }
       // Account, gateway and project ids and the gateway token reach Brain
