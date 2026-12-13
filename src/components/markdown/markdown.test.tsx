@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import type { TextMark } from "./marks";
 import { Markdown } from "./markdown";
 
 describe("Markdown", () => {
@@ -223,5 +224,35 @@ describe("Markdown", () => {
     };
     render(<Markdown look="reader" marks={marks} renderers={renderers} text={text} />);
     expect(seen).toEqual([0, 1]);
+  });
+
+  const marked = (text: string, marks: TextMark[]) =>
+    render(<Markdown look="passage" marks={marks} renderers={chip} text={text} />).container;
+  const hrefs = (root: HTMLElement) => [...root.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+  it.each<[string, TextMark[]]>([
+    ["Source: [https://brightwell.example/p] today.", [{ kind: "cite", at: 28, n: 1 }]],
+    ["Source: [https://brightwell.example/p] today.", [{ kind: "highlight", start: 9, end: 36, id: 0 }]],
+    ["Sources [1, https://brightwell.example/p today.", [{ kind: "highlight", start: 12, end: 38, id: 0 }]],
+    ["See https://brightwell.example/p<br> now", [{ kind: "highlight", start: 6, end: 31, id: 0 }]],
+    ["https://brightwell.example/p<br> now", [{ kind: "cite", at: 3, n: 1 }]],
+    ["See [the policy](https://brightwell.example/l)https://brightwell.example/p now", [{ kind: "cite", at: 66, n: 1 }]],
+    ["Visit www.brightwell.example/a&amp;b now", [{ kind: "cite", at: 9, n: 1 }]],
+  ])("keeps the links in %j as they were", (text, marks) => {
+    const plain = render(<Markdown look="passage" text={text} />).container;
+    const container = marked(text, marks);
+    expect(hrefs(container)).toEqual(hrefs(plain));
+    expect(container.textContent?.replace("chip 1", "")).toBe(plain.textContent);
+  });
+
+  it.each<[string, TextMark[]]>([
+    ["<div>\n**bold**\n</div>", [{ kind: "cite", at: 0, n: 1 }]],
+    ["> [r]: https://brightwell.example/r\n> see [r]", [{ kind: "cite", at: 5, n: 1 }]],
+    ["- [r]: https://brightwell.example/r\n- see [r]", [{ kind: "cite", at: 5, n: 1 }]],
+  ])("keeps the block syntax of %j", (text, marks) => {
+    const plain = render(<Markdown look="passage" text={text} />).container;
+    const container = marked(text, marks);
+    const tags = (root: HTMLElement) => [...root.querySelectorAll("*")].map((el) => el.tagName).filter((tag) => tag !== "BUTTON" && tag !== "SPAN");
+    expect(tags(container)).toEqual(tags(plain));
+    expect(hrefs(container)).toEqual(hrefs(plain));
   });
 });

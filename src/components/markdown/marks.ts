@@ -21,7 +21,15 @@ export type TextMark =
  * Lines that are structure, not text: a mark placed on one would break it (a blank line, a table's delimiter row, a
  * fence, a rule, a setext underline, a link reference definition).
  */
-const STRUCTURE = /^\s*(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+|\[[^\]]+\]:.*)?\s*$/;
+const STRUCTURE = new RegExp(
+  [
+    /^\s*(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+)?\s*$/.source,
+    // A link reference definition, also inside a quote or a list item.
+    /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t]?)*)*\[[^\]]+\]:.*$/.source,
+    // An HTML block's first line: a mark before it would make it a paragraph.
+    /^[ \t]{0,3}<(?:[a-zA-Z][a-zA-Z0-9-]*(?:[\s/>]|$)|\/[a-zA-Z]|[!?])/.source,
+  ].join("|"),
+);
 /** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box), a heading, a table's pipe. */
 const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
 /** A heading's optional closing hashes, which are syntax after its text. */
@@ -40,7 +48,7 @@ const ATOM_KINDS = [
   /&#?[a-z0-9]+;/gi,
 ];
 /** A bare web address. GFM reads one up to the next space, so a mark anywhere in it or right after it joins the link. */
-const BARE_URL = /https?:\/\/[^\s<|]*/gi;
+const BARE_URL = /(?:https?:\/\/|www\.)[^\s<|]*/gi;
 /** A link reference definition's label, and a bracketed label that may use one (`[label]`, a shortcut reference). */
 const DEFINITION = /^[ \t>]*\[([^\]\n]+)\]:/gm;
 const BRACKETED = /\[([^[\]\n]+)\]/g;
@@ -163,7 +171,7 @@ interface Layout {
   fenced: Set<number>;
 }
 /** The bare web address `pos` is inside or right after, if any. */
-const urlAt = (urls: readonly Span[], pos: number) => urls.find(([start, end]) => start < pos && pos <= end);
+const urlAt = (urls: readonly Span[], pos: number) => urls.find(([start, end]) => start <= pos && pos <= end);
 
 /**
  * Where a mark that starts at `pos` can start: on text, never on a blank, structure or code line, never inside a
@@ -185,6 +193,8 @@ function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | n
         // After a bare web address: past the spaces that end it.
         const url = urlAt(urls, pos);
         if (url) for (pos = url[1]; pos < line.end && SPACE.includes(text[pos]); ) pos += 1;
+        // Still against its end (no space after it): one on, so the mark doesn't join it.
+        if (url && pos === url[1] && pos < line.end) pos += 1;
         const atom = atoms.find(([start, end]) => start < pos && pos < end);
         if (atom) pos = atom[1];
       }
@@ -217,6 +227,8 @@ function endAt({ text, atoms, urls, fenced }: Layout, pos: number): number | nul
         // In or right after a bare web address: before it, and before the spaces that start it.
         const url = urlAt(urls, pos);
         if (url) for (pos = url[0]; pos > line.start && SPACE.includes(text[pos - 1]); ) pos -= 1;
+        // Still against its start (no space before it): one back, so the mark can't make or unmake the link.
+        if (url && pos === url[0] && pos > line.start) pos -= 1;
         const atom = atoms.find(([start, end]) => start < pos && pos < end);
         if (atom) pos = atom[0];
       }
@@ -241,8 +253,10 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
     .replace(HEX_REFERENCE, (_, x: string, zeros: string) => `&#${x}${zeros}FFFD;`)
     .replace(DECIMAL_REFERENCE, (_, zeros: string) => `&#${zeros}65533;`);
   const atoms = atomsOf(text);
-  // A web address inside a link's target or an autolink is part of that, not a bare one.
-  const urls = spansOf(text, BARE_URL).filter(([start]) => !inside(atoms, start));
+  // A web address inside a link's target or an autolink is part of that, not a bare one: those are blanked first.
+  const blanked = text.split("");
+  for (const [start, end] of ATOM_KINDS.slice(0, 3).flatMap((kind) => spansOf(text, kind))) blanked.fill(" ", start, end);
+  const urls = spansOf(blanked.join(""), BARE_URL);
   const layout: Layout = { text, atoms, urls, fenced: fencedLines(text) };
   const at = (pos: number) => settle(text, layout.atoms, Math.min(text.length, Math.max(0, pos)));
   // Inserted back to front; at one place a close comes first, then chips, then opens (each in the order given).

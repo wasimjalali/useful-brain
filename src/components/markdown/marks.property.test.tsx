@@ -46,6 +46,7 @@ function documentFrom(seed: number): string {
       () => `Path C:\\\\![${words(1)}](https://brightwell.example/p.png) and **C:\\\\** and a \\\\**${words(1)}** end.`,
       () => `**"${words(1)}"**, ${words(2)} (https://brightwell.example/d). Source: https://brightwell.example/e.`,
       () => `See [1][${words(1)}](https://brightwell.example/f) and **https://brightwell.example/g** now.`,
+      () => `Source: [https://brightwell.example/h] and https://brightwell.example/i<br> or www.brightwell.example/j&amp;k now.`,
     ])();
   const block = () =>
     pick([
@@ -61,6 +62,8 @@ function documentFrom(seed: number): string {
       () => `## ${words(2)} ##`,
       () => `${words(3)}\n===`,
       () => `[ref]: https://brightwell.example/${pick(WORDS)}`,
+      () => `> [ref]: https://brightwell.example/q\n> see [ref]`,
+      () => `<div>\n**${words(2)}**\n</div>`,
       () => {
         const rows = Array.from({ length: 1 + int(3) }, () => `| ${words(2)} | ${pick([pick(WORDS), "cost \\| tax"])} |`);
         return ["| Plan | Value |", "|---|---:|", ...rows].join("\n");
