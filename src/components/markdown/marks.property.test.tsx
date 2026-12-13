@@ -43,6 +43,9 @@ function documentFrom(seed: number): string {
       () => `**${words(3)}.** ~~${words(2)}~~ *"${words(1)}"*`,
       () => `${words(2)} \\_${words(1)}\\_ and \\![${words(1)}](https://brightwell.example/x) end.`,
       () => `See [${words(1)}](https://brightwell.example/a_(b) "${words(2)}") or https://brightwell.example/c_ ok.`,
+      () => `Path C:\\\\![${words(1)}](https://brightwell.example/p.png) and **C:\\\\** and a \\\\**${words(1)}** end.`,
+      () => `**"${words(1)}"**, ${words(2)} (https://brightwell.example/d). Source: https://brightwell.example/e.`,
+      () => `See [1][${words(1)}](https://brightwell.example/f) and **https://brightwell.example/g** now.`,
     ])();
   const block = () =>
     pick([
@@ -59,7 +62,7 @@ function documentFrom(seed: number): string {
       () => `${words(3)}\n===`,
       () => `[ref]: https://brightwell.example/${pick(WORDS)}`,
       () => {
-        const rows = Array.from({ length: 1 + int(3) }, () => `| ${words(2)} | ${pick(WORDS)} |`);
+        const rows = Array.from({ length: 1 + int(3) }, () => `| ${words(2)} | ${pick([pick(WORDS), "cost \\| tax"])} |`);
         return ["| Plan | Value |", "|---|---:|", ...rows].join("\n");
       },
     ])();
@@ -85,7 +88,8 @@ function marksFor(seed: number, length: number): TextMark[] {
 }
 
 const STRUCTURE = "p,h4,h5,h6,ul,ol,li,input,table,thead,tbody,tr,th,td,blockquote,pre,strong,em,code,a,hr,br,del";
-const shape = (root: HTMLElement) => [...root.querySelectorAll(STRUCTURE)].map((el) => el.tagName.toLowerCase()).join(" ");
+const shape = (root: HTMLElement) =>
+  [...root.querySelectorAll(STRUCTURE)].map((el) => el.tagName.toLowerCase() + (el.getAttribute("href") ?? "")).join(" ");
 
 const START = Number(process.env.MARKS_SEED ?? 1);
 const CASES = Number(process.env.MARKS_CASES ?? 150);

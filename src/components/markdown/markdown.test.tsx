@@ -158,4 +158,70 @@ describe("Markdown", () => {
     expect(withTitle).not.toHaveTextContent("Policy");
     expect(withTitle.querySelector("button")).toHaveTextContent("chip 1");
   });
+
+  it.each([
+    ["Paid leave applies.\n\nSource: https://brightwell.example/policy.", 54],
+    ["Read https://brightwell.example/a today", 31],
+    ["Read https://brightwell.example/c_ today", 32],
+  ])("keeps a chip out of the bare web address in %j", (text, at) => {
+    const container = render(<Markdown look="passage" marks={[{ kind: "cite", at, n: 1 }]} renderers={chip} text={text} />).container;
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("href")).toMatch(/^https:\/\/brightwell\.example\/[a-z]+_?\.?$/);
+    expect(link?.querySelector("button")).toBeNull();
+    expect(container.querySelector("button")).toHaveTextContent("chip 1");
+  });
+
+  it("ends a highlight before a bare web address, so the link stays whole", () => {
+    const text = "Read https://brightwell.example/a today";
+    const { container } = render(<Markdown look="reader" marks={[{ kind: "highlight", start: 0, end: 31, id: 0 }]} text={text} />);
+    expect(container.querySelector("a")).toHaveAttribute("href", "https://brightwell.example/a");
+  });
+
+  it.each([
+    ["Paths: C:\\\\![logo](/p.png) end", 10, "img"],
+    ["Root is **C:\\\\**. Done.", 16, "strong"],
+    ["a \\\\**b** c", 4, "strong"],
+  ])("reads a doubled backslash as text in %j", (text, at, tag) => {
+    const plain = render(<Markdown look="passage" text={text} />).container;
+    const marked = render(<Markdown look="passage" marks={[{ kind: "cite", at, n: 1 }]} renderers={chip} text={text} />).container;
+    expect(marked.querySelectorAll(tag)).toHaveLength(plain.querySelectorAll(tag).length);
+    expect(marked.textContent?.replace("chip 1", "")).toBe(plain.textContent);
+  });
+
+  it("keeps a chip beside an escaped pipe inside its cell", () => {
+    const text = "| Plan | Note |\n|---|---|\n| A | cost \\| tax |";
+    const container = cited(text, text.indexOf("\\|") + 2);
+    expect(container.querySelectorAll("tbody td")).toHaveLength(2);
+    expect(container.querySelector("tbody td:last-child")).toHaveTextContent(/^cost \|chip 1 tax$/);
+  });
+
+  it("keeps a link whole when its text follows a bracket pair", () => {
+    const text = "See [1][Policy](https://brightwell.example/p) now";
+    const container = render(<Markdown look="passage" marks={[{ kind: "cite", at: 7, n: 1 }]} renderers={chip} text={text} />).container;
+    expect(container.querySelector("a")).toHaveTextContent(/^Policy$/);
+  });
+
+  it("keeps bold whole when a highlight starts right after it", () => {
+    const text = '**"Relay"**, the plan';
+    const { container } = render(<Markdown look="reader" marks={[{ kind: "highlight", start: 11, end: 21, id: 0 }]} text={text} />);
+    expect(container.querySelector("strong")).toHaveTextContent('"Relay"');
+    expect(container).not.toHaveTextContent("*");
+  });
+
+  it("keeps the chip of an empty span with no place of its own", () => {
+    const text = "Leave is 18 weeks.";
+    const marks = [
+      { kind: "highlight" as const, start: 0, end: 18, id: 0 },
+      { kind: "highlight" as const, start: 0, end: 0, id: 1 },
+    ];
+    const seen: number[] = [];
+    const renderers = {
+      highlight: (id: number, first: boolean, children: React.ReactNode) => {
+        if (first) seen.push(id);
+        return <mark>{children}</mark>;
+      },
+    };
+    render(<Markdown look="reader" marks={marks} renderers={renderers} text={text} />);
+    expect(seen).toEqual([0, 1]);
+  });
 });

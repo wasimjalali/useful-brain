@@ -23,17 +23,24 @@ export type TextMark =
  */
 const STRUCTURE = /^\s*(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+|\[[^\]]+\]:.*)?\s*$/;
 /** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box), a heading, a table's pipe. */
-const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}[ \t]+|\|[ \t]*)?/;
+const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
 /** A heading's optional closing hashes, which are syntax after its text. */
 const HEADING_CLOSE = /^[ \t]*(?:>[ \t]?)*[ \t]*#{1,6}[ \t].*?([ \t]+#+[ \t]*)$/;
 const FENCE = /^[ \t>]*(`{3,}|~{3,})/;
 const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/;
 
 /**
- * Spans a mark can't sit inside: a link's address and title (`](...)`) or reference label (`][ref]`), an autolink, a
- * bare web address, an entity.
+ * Spans a mark can't sit inside, each kind found on its own (they may overlap): a link's address and title
+ * (`](...)`), a reference label (`][ref]`), an autolink, a bare web address, an entity.
  */
-const ATOMS = /\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]]*\]|<[a-z][a-z0-9+.-]*:[^>\s]*>|https?:\/\/[^\s<>|]+|&#?[a-z0-9]+;/gi;
+const ATOM_KINDS = [
+  /\]\((?:[^()\n]|\([^()\n]*\))*\)/g,
+  /\]\[[^\]\n]*\]/g,
+  /<[a-z][a-z0-9+.-]*:[^>\s]*>/gi,
+  /&#?[a-z0-9]+;/gi,
+];
+/** A bare web address. GFM reads one up to the next space, so a mark anywhere in it or right after it joins the link. */
+const BARE_URL = /https?:\/\/[^\s<|]*/gi;
 /** A link reference definition's label, and a bracketed label that may use one (`[label]`, a shortcut reference). */
 const DEFINITION = /^[ \t>]*\[([^\]\n]+)\]:/gm;
 const BRACKETED = /\[([^[\]\n]+)\]/g;
@@ -45,10 +52,12 @@ const HEX_REFERENCE = /&#([xX])(0*)[eE]00[0-3];/g;
 const DECIMAL_REFERENCE = /&#(0*)5734[4-7];/g;
 
 type Span = readonly [start: number, end: number];
+const spansOf = (text: string, pattern: RegExp): Span[] =>
+  [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]);
 
 /** The text's atoms, in order: the fixed kinds, plus a shortcut reference whose label is defined (a mark would undefine it). */
 function atomsOf(text: string): Span[] {
-  const atoms: Span[] = [...text.matchAll(ATOMS)].map((atom) => [atom.index, atom.index + atom[0].length]);
+  const atoms = [...ATOM_KINDS, BARE_URL].flatMap((pattern) => spansOf(text, pattern));
   const defined = new Set([...text.matchAll(DEFINITION)].map((definition) => label(definition[1])));
   for (const bracketed of defined.size > 0 ? text.matchAll(BRACKETED) : []) {
     if (defined.has(label(bracketed[1]))) atoms.push([bracketed.index, bracketed.index + bracketed[0].length]);
@@ -56,39 +65,70 @@ function atomsOf(text: string): Span[] {
   return atoms.sort((a, b) => a[0] - b[0]);
 }
 
+/** Whether the character at `i` is escaped: an odd number of backslashes right before it. */
+function escaped(text: string, i: number): boolean {
+  let count = 0;
+  while (text[i - 1 - count] === "\\") count += 1;
+  return count % 2 === 1;
+}
+
 /** The nearest place at or after `pos` that splits no syntax: out of an atom, a delimiter run, an escape. */
 function settle(text: string, atoms: readonly Span[], pos: number): number {
-  for (const [start, end] of atoms) {
-    if (start >= pos) break;
-    if (pos < end) pos = end;
+  for (let before = -1; before !== pos; ) {
+    before = pos;
+    for (const [start, end] of atoms) {
+      if (start >= pos) break;
+      if (pos < end) pos = end;
+    }
+    while (pos > 0 && pos < text.length && DELIMITERS.includes(text[pos]) && text[pos - 1] === text[pos]) pos += 1;
+    if (pos < text.length && escaped(text, pos)) pos += 1;
   }
-  while (pos > 0 && pos < text.length && DELIMITERS.includes(text[pos]) && text[pos - 1] === text[pos]) pos += 1;
-  if (pos > 0 && pos < text.length && text[pos - 1] === "\\") pos += 1;
   // Between an image's `!` and its `[`: before the `!`, so the picture stays a picture (an escaped `\!` is text).
-  if (pos > 0 && text[pos - 1] === "!" && text[pos] === "[" && text[pos - 2] !== "\\") pos -= 1;
+  if (pos > 0 && text[pos - 1] === "!" && text[pos] === "[" && !escaped(text, pos - 1)) pos -= 1;
   return pos;
 }
 
 /**
- * `*`, `_` and `~` open emphasis only when what follows isn't a space (and, by punctuation, what comes before allows
- * it), and close by the mirror rule; a mark reads as a letter. So a mark never touches the outside of a run: a start
- * moves past a run it would precede, and off the spaces after a run it would follow; an end or chip moves back before a
- * run it would follow, and onto the spaces before a run it would precede. A run character a backslash escapes is text,
- * and one inside an atom (the end of a bare web address) belongs to the atom.
+ * `*`, `_` and `~` runs open or close emphasis by what touches them (CommonMark's flanking rules), and a mark reads as
+ * a letter. So a mark goes only where every run beside it can still open and close just as before: a start moves on
+ * and an end moves back until it is there (never splitting a run). A run character a backslash escapes is text.
  */
 const RUNS = "*_~";
 const SPACE = " \t";
-const isRun = (text: string, i: number) => i >= 0 && i < text.length && RUNS.includes(text[i]) && text[i - 1] !== "\\";
+const isRun = (text: string, i: number) => i >= 0 && i < text.length && RUNS.includes(text[i]) && !escaped(text, i);
 const inside = (atoms: readonly Span[], i: number) => atoms.some(([start, end]) => start < i && i < end);
-function startClear(text: string, pos: number): number {
-  while (isRun(text, pos)) pos += 1;
-  if (isRun(text, pos - 1)) while (pos < text.length && SPACE.includes(text[pos])) pos += 1;
-  return pos;
+const WHITESPACE = /\s/;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const LETTER = "a";
+/** Whether a run of `char` between `before` and `after` can open and close emphasis (CommonMark 6.2). */
+function roles(char: string, before: string, after: string): string {
+  const left = !WHITESPACE.test(after) && (!PUNCTUATION.test(after) || WHITESPACE.test(before) || PUNCTUATION.test(before));
+  const right = !WHITESPACE.test(before) && (!PUNCTUATION.test(before) || WHITESPACE.test(after) || PUNCTUATION.test(after));
+  const opens = char === "_" ? left && (!right || PUNCTUATION.test(before)) : left;
+  const closes = char === "_" ? right && (!left || PUNCTUATION.test(after)) : right;
+  return `${opens}${closes}`;
 }
-function endClear(text: string, atoms: readonly Span[], pos: number): number {
-  while (isRun(text, pos - 1) && !inside(atoms, pos - 1)) pos -= 1;
-  if (isRun(text, pos)) while (pos > 0 && SPACE.includes(text[pos - 1])) pos -= 1;
-  return pos;
+/**
+ * Whether a mark at `pos` leaves the syntax beside it as it was: it splits no delimiter run, escape or image's `![`,
+ * and each emphasis run beside it keeps its roles.
+ */
+function fits(text: string, pos: number): boolean {
+  if (pos > 0 && DELIMITERS.includes(text[pos]) && text[pos - 1] === text[pos]) return false;
+  if (escaped(text, pos) || (text[pos - 1] === "!" && text[pos] === "[" && !escaped(text, pos - 1))) return false;
+  const runEdge = (from: number, step: number) => {
+    let at = from;
+    while (isRun(text, at + step) && text[at + step] === text[from]) at += step;
+    return at;
+  };
+  if (isRun(text, pos - 1)) {
+    const before = text[runEdge(pos - 1, -1) - 1] ?? "\n";
+    if (roles(text[pos - 1], before, text[pos] ?? "\n") !== roles(text[pos - 1], before, LETTER)) return false;
+  }
+  if (isRun(text, pos)) {
+    const after = text[runEdge(pos, 1) + 1] ?? "\n";
+    if (roles(text[pos], text[pos - 1] ?? "\n", after) !== roles(text[pos], LETTER, after)) return false;
+  }
+  return true;
 }
 
 function lineAt(text: string, pos: number): { start: number; end: number } {
@@ -114,30 +154,39 @@ function fencedLines(text: string): Set<number> {
 
 /** A table row: its pipes and cell padding are syntax, and a mark among them would move text between cells. */
 const isRow = (line: string) => line.includes("|");
-const CELL_GAP = " \t|";
+const isCellGap = (text: string, i: number) => text[i] === " " || text[i] === "\t" || (text[i] === "|" && !escaped(text, i));
 
 interface Layout {
   text: string;
   atoms: readonly Span[];
+  urls: readonly Span[];
   fenced: Set<number>;
 }
+/** The bare web address `pos` is inside or right after, if any. */
+const urlAt = (urls: readonly Span[], pos: number) => urls.find(([start, end]) => start < pos && pos <= end);
 
 /**
  * Where a mark that starts at `pos` can start: on text, never on a blank, structure or code line, never inside a
  * line's opening syntax or touching a run's outside, and in a table row on a cell's text (a line with no text left goes
  * on to the next).
  */
-function startAt({ text, fenced }: Layout, pos: number): number | null {
+function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | null {
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
     if (!STRUCTURE.test(content) && !fenced.has(line.start)) {
-      pos = Math.max(pos, line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0));
+      const opening = line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0);
+      pos = Math.max(pos, opening);
       const row = isRow(content);
       for (let before = -1; before !== pos; ) {
         before = pos;
-        pos = startClear(text, pos);
-        if (row) while (pos < line.end && CELL_GAP.includes(text[pos])) pos += 1;
+        while (pos < line.end && !fits(text, pos)) pos += 1;
+        if (row) while (pos < line.end && isCellGap(text, pos)) pos += 1;
+        // After a bare web address: past the spaces that end it.
+        const url = urlAt(urls, pos);
+        if (url) for (pos = url[1]; pos < line.end && SPACE.includes(text[pos]); ) pos += 1;
+        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        if (atom) pos = atom[1];
       }
       // Some of this line's text after `pos` (not only its end, or a heading's closing hashes): here.
       if (pos < line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0)) return pos;
@@ -152,7 +201,7 @@ function startAt({ text, fenced }: Layout, pos: number): number | null {
  * line's opening syntax or a heading's closing hashes or touching a run's outside, and in a table row right after a
  * cell's text (a line with no text before it goes back to the line before).
  */
-function endAt({ text, atoms, fenced }: Layout, pos: number): number | null {
+function endAt({ text, atoms, urls, fenced }: Layout, pos: number): number | null {
   // An end just past a newline belongs to the line before it.
   if (pos > 0 && text[pos - 1] === "\n") pos -= 1;
   for (;;) {
@@ -163,8 +212,13 @@ function endAt({ text, atoms, fenced }: Layout, pos: number): number | null {
       const row = isRow(content);
       for (let before = -1; before !== pos; ) {
         before = pos;
-        pos = endClear(text, atoms, pos);
-        if (row) while (pos > line.start && CELL_GAP.includes(text[pos - 1])) pos -= 1;
+        while (pos > line.start && !fits(text, pos)) pos -= 1;
+        if (row) while (pos > line.start && isCellGap(text, pos - 1)) pos -= 1;
+        // In or right after a bare web address: before it, and before the spaces that start it.
+        const url = urlAt(urls, pos);
+        if (url) for (pos = url[0]; pos > line.start && SPACE.includes(text[pos - 1]); ) pos -= 1;
+        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        if (atom) pos = atom[0];
       }
       // Some of this line's text before `pos` (past its opening syntax): here.
       if (pos > line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0)) return pos;
@@ -186,17 +240,20 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
     .replace(SENTINEL, "\uFFFD")
     .replace(HEX_REFERENCE, (_, x: string, zeros: string) => `&#${x}${zeros}FFFD;`)
     .replace(DECIMAL_REFERENCE, (_, zeros: string) => `&#${zeros}65533;`);
-  const layout: Layout = { text, atoms: atomsOf(text), fenced: fencedLines(text) };
+  const atoms = atomsOf(text);
+  // A web address inside a link's target or an autolink is part of that, not a bare one.
+  const urls = spansOf(text, BARE_URL).filter(([start]) => !inside(atoms, start));
+  const layout: Layout = { text, atoms, urls, fenced: fencedLines(text) };
   const at = (pos: number) => settle(text, layout.atoms, Math.min(text.length, Math.max(0, pos)));
   // Inserted back to front; at one place a close comes first, then chips, then opens (each in the order given).
   const inserts: Array<{ at: number; order: number; value: string }> = [];
   const insert = (place: number, order: number, value: string) => inserts.push({ at: place, order, value });
-  let lastEnd = 0;
+  let lastEnd: number | null = null;
   const highlights = marks
     .filter((mark): mark is Extract<TextMark, { kind: "highlight" }> => mark.kind === "highlight")
     .sort((a, b) => a.start - b.start);
   for (const mark of highlights) {
-    const start = startAt(layout, at(Math.max(mark.start, lastEnd)));
+    const start = startAt(layout, at(Math.max(mark.start, lastEnd ?? 0)));
     const end = endAt(layout, at(mark.end));
     if (start !== null && end !== null && end > start) {
       lastEnd = end;
@@ -204,7 +261,7 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
       insert(end, 0, CLOSE);
       continue;
     }
-    const empty = start ?? (end === null ? null : Math.max(end, lastEnd));
+    const empty = start ?? (end === null ? lastEnd : Math.max(end, lastEnd ?? end));
     if (empty !== null) insert(empty, 2, `${OPEN}${mark.id}${END}${CLOSE}`);
   }
   for (const mark of marks) {
