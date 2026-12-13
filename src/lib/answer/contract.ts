@@ -1,7 +1,7 @@
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "I do not have enough retrieved evidence to answer that question.";
 
-export const PROMPT_VERSION = "grounded-answer.v14";
+export const PROMPT_VERSION = "grounded-answer.v15";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -379,34 +379,38 @@ export function paragraphClaims(text: string): Claim[] {
   return claims;
 }
 
-type SourceTable = { header: string[]; rows: string[][] };
-/** `headed`: a delimiter row sits under the first line, so that line is a header for certain. */
-type PipeBlock = { lines: string[][]; atStart: boolean; atEnd: boolean; headed: boolean };
+/** `label`: the header's cells as the source writes them; `header` and `rows` hold compared cells (`cellKey`). */
+type SourceTable = { label: string[]; header: string[]; rows: string[][] };
+/** `headed`: a delimiter row sits under the first line, so that line is a header for certain. `raw`: the first line's cells as written. */
+type PipeBlock = { lines: string[][]; raw: string[]; atStart: boolean; atEnd: boolean; headed: boolean };
 
 /** Runs of pipe-separated lines (delimiter rows skipped), and whether each opens or closes the passage. */
 function pipeBlocks(passage: string): PipeBlock[] {
   const lines = passage.trim().split("\n");
   const blocks: PipeBlock[] = [];
   let current: PipeBlock | null = null;
+  let previousRaw: string[] = [];
   lines.forEach((line, index) => {
     if (!line.includes("|")) {
       current = null;
       return;
     }
     if (!current) {
-      current = { lines: [], atStart: index === 0, atEnd: false, headed: false };
+      current = { lines: [], raw: [], atStart: index === 0, atEnd: false, headed: false };
       blocks.push(current);
     }
     current.atEnd = index === lines.length - 1;
     const cells = tableRowCells(line);
     if (!cells.every((cell) => DELIMITER_CELL.test(cell))) {
+      if (current.lines.length === 0) current.raw = cells;
       current.lines.push(cells.map(cellKey));
+      previousRaw = cells;
     } else if (current.lines.length === 1) {
       current.headed = true;
     } else if (current.lines.length > 1) {
       // A delimiter under a later line makes that line the header of a new table.
       const header = current.lines.pop() as string[];
-      current = { lines: [header], atStart: false, atEnd: current.atEnd, headed: true };
+      current = { lines: [header], raw: previousRaw, atStart: false, atEnd: current.atEnd, headed: true };
       blocks.push(current);
     }
   });
@@ -421,7 +425,9 @@ function pipeBlocks(passage: string): PipeBlock[] {
  */
 function sourceTables(passage: string, passages: string[], context: PreviousPassages): SourceTable[] {
   const blocks = pipeBlocks(passage);
-  const tables = blocks.filter((block) => block.lines.length >= 2).map((block) => ({ header: block.lines[0], rows: block.lines.slice(1) }));
+  const tables = blocks
+    .filter((block) => block.lines.length >= 2)
+    .map((block) => ({ label: block.raw, header: block.lines[0], rows: block.lines.slice(1) }));
   const opening = blocks[0];
   const before = context.get(passage);
   if (opening?.atStart && !opening.headed && before !== undefined) {
@@ -433,10 +439,50 @@ function sourceTables(passage: string, passages: string[], context: PreviousPass
       // A row the chunk boundary cut in two has too few cells in each half; the overlap repeats it whole.
       const whole = (rows: string[][]) => rows.filter((row) => row.length === header.length);
       const rows = whole(opening.lines);
-      if (rows.length > 0) tables.push({ header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
+      if (rows.length > 0) {
+        tables.push({ label: closing.raw, header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
+      }
     }
   }
   return tables;
+}
+
+const sameCells = (left: string[], right: string[]) => left.length === right.length && left.every((cell, at) => cell === right[at]);
+
+/**
+ * A paragraph of pipe-separated lines copied from one cited table, rewritten as that Markdown table: the source's
+ * header, a delimiter row, then the copied rows in their order. The lines may be the header line, whole rows or
+ * both, with or without outer pipes (OCR'd tables have none). A first line that is the passage's own tail of a row
+ * the chunk boundary cut is left out. Null when the lines are not that, or when the table would not validate as a table claim, so the
+ * paragraph keeps the text it was grounded with.
+ */
+export function asMarkdownTable(text: string, passages: string[], context: PreviousPassages = new Map()): string | null {
+  if (hasMarkdownTable(text)) return null;
+  const lines = text
+    .split("\n")
+    .map((line) => line.replace(MARKERS, "").trim())
+    .filter(Boolean);
+  if (lines.length === 0 || !lines.every((line) => line.includes("|"))) return null;
+  const cells = lines.map(tableRowCells);
+  const keys = cells.map((row) => row.map(cellKey));
+  for (const passage of passages) {
+    for (const source of sourceTables(passage, passages, context)) {
+      // The tail of a row the chunk boundary cut: a line of this passage, shorter than a whole row.
+      const cut = keys[0].length < source.header.length && passage.split("\n").some((line) => line.trim() === lines[0]);
+      const first = cut ? 1 : 0;
+      const body: string[][] = [];
+      const fits = keys.slice(first).every((row, at) => {
+        if (at === 0 && sameCells(row, source.header)) return true;
+        if (!source.rows.some((sourceRow) => sameCells(sourceRow, row))) return false;
+        body.push(cells[first + at]);
+        return true;
+      });
+      if (!fits || body.length === 0) continue;
+      const table = [source.label, source.label.map(() => "---"), ...body].map((row) => `| ${row.join(" | ")} |`).join("\n");
+      if (textSupportedByPassages(table, passages, context)) return table;
+    }
+  }
+  return null;
 }
 
 /**
