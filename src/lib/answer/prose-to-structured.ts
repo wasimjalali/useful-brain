@@ -9,6 +9,7 @@ import {
   addSupportedCitations,
   buildInsufficientEvidenceAnswer,
   hasMarkdownTable,
+  withoutEmptyTableColumns,
   type CitedRetrievalResult,
   type StructuredGroundedAnswer,
 } from "./contract";
@@ -53,7 +54,7 @@ export function structuredAnswerFromGroundedProse(
           .filter((label) => valid.has(label));
         // A table keeps its rows on their own lines; any other paragraph is one line.
         const cleaned = hasMarkdownTable(paragraph)
-          ? paragraph
+          ? withoutEmptyTableColumns(paragraph)
               .split("\n")
               .map((line) => line.replace(MARKER_RE, "").replace(/[ \t]+/g, " ").trim())
               .filter(Boolean)

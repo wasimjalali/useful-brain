@@ -223,34 +223,53 @@ export function textSupportedByPassages(text: string, passages: string[]): boole
 }
 
 /**
- * What a paragraph claims: each prose sentence, word-normalized, and each body row of a Markdown table in it, as its
- * normalized cells. A table's header and delimiter rows claim nothing, unless a header cell holds a number.
+ * What a paragraph claims: each prose sentence, word-normalized, and each Markdown table in it as one claim (its
+ * header and body rows, cell by cell).
  */
-export type Claim =
-  | { kind: "sentence"; text: string }
-  | { kind: "header"; text: string }
-  | { kind: "row"; cells: string[] };
+export type Claim = { kind: "sentence"; text: string } | { kind: "table"; header: string[]; rows: string[][] };
 
 const MARKERS = /\[\d{1,2}\]|〔\d{1,2}〕/gu;
 const TABLE_LINE = /^\s*\|/u;
-const DELIMITER_LINE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/u;
+const DELIMITER_CELL = /^:?-+:?$/u;
+/** Headers a model gives the column it puts its citation labels in; such a column holds nothing else. */
+const CITATION_HEADERS = new Set(["", "source", "sources", "citation", "citations", "ref", "refs", "reference", "references"]);
 
-function tableCells(line: string): string[] {
+/** A table line's raw cells: outer pipes dropped, split on unescaped pipes, each trimmed. */
+export function tableRowCells(line: string): string[] {
   return line
-    .replace(MARKERS, "")
     .trim()
     .replace(/^\|/u, "")
     .replace(/(?<!\\)\|$/u, "")
     .split(/(?<!\\)\|/u)
-    .map(normalizeSupportText);
+    .map((cell) => cell.trim());
 }
 
-/** Line ranges [header, end) of the Markdown tables in a text: a pipe header row, a delimiter row, then pipe rows. */
-function tableRanges(lines: string[]): Array<[number, number]> {
+/**
+ * A cell as compared with the evidence: markers, emphasis and code ticks gone, case and spacing folded. Signs,
+ * symbols and punctuation stay, so "-24", "24%" or "✅" never match a bare "24" or an empty cell.
+ */
+function cellKey(cell: string): string {
+  return cell
+    .replace(MARKERS, "")
+    .replace(/\\\|/gu, "|")
+    .replace(/[*_`]/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function isDelimiterRow(line: string, columns: number): boolean {
+  if (!line.includes("|")) return false;
+  const cells = tableRowCells(line.replace(MARKERS, ""));
+  return cells.length === columns && cells.every((cell) => DELIMITER_CELL.test(cell));
+}
+
+/** Line ranges [header, end) of the Markdown tables in a text: a pipe header row, its delimiter row, then pipe rows. */
+export function tableRanges(lines: string[]): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   let index = 0;
   while (index < lines.length - 1) {
-    if (TABLE_LINE.test(lines[index]) && DELIMITER_LINE.test(lines[index + 1].replace(MARKERS, ""))) {
+    if (TABLE_LINE.test(lines[index]) && isDelimiterRow(lines[index + 1], tableRowCells(lines[index]).length)) {
       let end = index + 2;
       while (end < lines.length && TABLE_LINE.test(lines[end])) end += 1;
       ranges.push([index, end]);
@@ -265,6 +284,24 @@ function tableRanges(lines: string[]): Array<[number, number]> {
 /** True when the text holds a Markdown table (header, delimiter, rows), which must keep its line breaks. */
 export function hasMarkdownTable(text: string): boolean {
   return tableRanges(text.split("\n")).length > 0;
+}
+
+/**
+ * The text with each table's citation column dropped (a column empty in every body row once markers are gone): the
+ * labels it held are the paragraph's citations, and an empty column would only show as blank cells.
+ */
+export function withoutEmptyTableColumns(text: string): string {
+  const lines = text.split("\n");
+  for (const [start, end] of tableRanges(lines)) {
+    const rows = lines.slice(start, end).map(tableRowCells);
+    const body = rows.slice(2);
+    const keep = rows[0].map((_, column) => column).filter((column) => body.some((row) => cellKey(row[column] ?? "") !== ""));
+    if (body.length === 0 || keep.length === rows[0].length || keep.length === 0) continue;
+    rows.forEach((row, at) => {
+      lines[start + at] = `| ${keep.map((column) => row[column] ?? "").join(" | ")} |`;
+    });
+  }
+  return lines.join("\n");
 }
 
 export function paragraphClaims(text: string): Claim[] {
@@ -282,13 +319,11 @@ export function paragraphClaims(text: string): Claim[] {
   for (const [start, end] of tableRanges(lines)) {
     prose.push(...lines.slice(cursor, start));
     flushProse();
-    // A number in a header cell is a claim; a header of plain labels is not.
-    for (const cell of tableCells(lines[start]).filter((cell) => /\p{N}/u.test(cell))) {
-      claims.push({ kind: "header", text: cell });
-    }
-    for (const row of lines.slice(start + 2, end)) {
-      claims.push({ kind: "row", cells: tableCells(row).filter(Boolean) });
-    }
+    claims.push({
+      kind: "table",
+      header: tableRowCells(lines[start]).map(cellKey),
+      rows: lines.slice(start + 2, end).map((row) => tableRowCells(row).map(cellKey)),
+    });
     cursor = end;
   }
   prose.push(...lines.slice(cursor));
@@ -296,11 +331,66 @@ export function paragraphClaims(text: string): Claim[] {
   return claims;
 }
 
+type SourceTable = { header: string[]; rows: string[][] };
+
 /**
- * A sentence of three or more words is supported when a passage holds it verbatim (word-normalized). A header cell
- * with a number is supported when a passage holds it as whole words. A table row is supported when one row of a table
- * in a passage has every one of its cells (two or more, compared whole), so a value can never be paired with another
- * row's label.
+ * The tables in a passage: each run of pipe-separated lines, its first line the header. OCR'd tables come without
+ * the leading pipe or the delimiter row, so neither is required.
+ */
+function sourceTables(passage: string): SourceTable[] {
+  const tables: SourceTable[] = [];
+  let run: string[][] = [];
+  const flush = () => {
+    if (run.length >= 2) tables.push({ header: run[0], rows: run.slice(1) });
+    run = [];
+  };
+  for (const line of passage.split("\n")) {
+    if (!line.includes("|")) {
+      flush();
+      continue;
+    }
+    const cells = tableRowCells(line);
+    if (cells.every((cell) => DELIMITER_CELL.test(cell))) continue;
+    run.push(cells.map(cellKey));
+  }
+  flush();
+  return tables;
+}
+
+/** An answer header names a source column when it is that header, or a run of its words ("days" for "annual leave days"). */
+function headerNames(answer: string, source: string): boolean {
+  const words = normalizeSupportText(answer);
+  return answer === source || (words !== "" && ` ${normalizeSupportText(source)} `.includes(` ${words} `));
+}
+
+/**
+ * Binds every answer column to its own source column, named by its header, so that each answer row is one source row
+ * read through those columns. A citation column (empty in every row, headed like "Source") is left out.
+ */
+function tableBound(claim: Extract<Claim, { kind: "table" }>, source: SourceTable): boolean {
+  const columns = claim.header
+    .map((_, column) => column)
+    .filter((column) => !(CITATION_HEADERS.has(claim.header[column]) && claim.rows.every((row) => row[column] === "")));
+  if (columns.length < 2) return false;
+  const candidates = columns.map((column) =>
+    source.header.flatMap((name, index) => (headerNames(claim.header[column], name) ? [index] : [])),
+  );
+  const rowsMatch = (binding: number[]) =>
+    claim.rows.every((row) =>
+      source.rows.some((sourceRow) => columns.every((column, at) => row[column] === (sourceRow[binding[at]] ?? ""))),
+    );
+  const bind = (at: number, binding: number[]): boolean => {
+    if (at === columns.length) return rowsMatch(binding);
+    return candidates[at].some((index) => !binding.includes(index) && bind(at + 1, [...binding, index]));
+  };
+  return bind(0, []);
+}
+
+/**
+ * A sentence of three or more words is supported when a passage holds it verbatim (word-normalized). A table is
+ * supported when one table in a passage carries it: each answer column (two or more) bound to its own source column,
+ * named by its header, and each answer row one source row read through those columns, cells compared whole. So a
+ * value is never paired with another row's label or shown under another column's name.
  */
 export function claimSupported(claim: Claim, passages: string[]): boolean {
   if (claim.kind === "sentence") {
@@ -309,20 +399,8 @@ export function claimSupported(claim: Claim, passages: string[]): boolean {
       passages.some((passage) => normalizeSupportText(passage).includes(claim.text))
     );
   }
-  if (claim.kind === "header") {
-    return passages.some((passage) => ` ${normalizeSupportText(passage)} `.includes(` ${claim.text} `));
-  }
-  if (claim.cells.length < 2) return false;
-  return passages.some((passage) =>
-    passage
-      .split("\n")
-      // Any pipe-separated line counts as a source row: OCR'd tables come without the leading pipe or delimiter.
-      .filter((line) => line.includes("|") && !DELIMITER_LINE.test(line))
-      .some((line) => {
-        const source = new Set(tableCells(line).filter(Boolean));
-        return claim.cells.every((cell) => source.has(cell));
-      }),
-  );
+  if (claim.rows.length === 0 || claim.rows.some((row) => row.length !== claim.header.length)) return false;
+  return passages.some((passage) => sourceTables(passage).some((source) => tableBound(claim, source)));
 }
 
 /**

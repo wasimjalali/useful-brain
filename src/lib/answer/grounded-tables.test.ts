@@ -47,41 +47,56 @@ const ANSWER_TABLE = [
 ].join("\n");
 
 describe("Markdown tables in grounding", () => {
-  it("reads a table's body rows as claims, and its header and delimiter as none", () => {
-    expect(paragraphClaims(`Leave by office:\n${ANSWER_TABLE.replaceAll("[1]", "")}`)).toEqual([
+  it("reads a table as one claim: its header and its rows, cell by cell", () => {
+    expect(paragraphClaims(`Leave by office:\n${ANSWER_TABLE}`)).toEqual([
       { kind: "sentence", text: "leave by office" },
-      { kind: "row", cells: ["dublin ireland eur", "24"] },
-      { kind: "row", cells: ["denver colorado usd", "18"] },
+      {
+        kind: "table",
+        header: ["office", "days", "source"],
+        rows: [
+          ["dublin, ireland (eur)", "24", ""],
+          ["denver, colorado (usd)", "18", ""],
+        ],
+      },
     ]);
   });
 
-  it("supports a table whose rows each match one source row, in any order, with columns dropped or renamed", () => {
-    expect(textSupportedByPassages(ANSWER_TABLE.replaceAll("[1]", ""), [LEAVE])).toBe(true);
-    const closures = "| Date | Holiday |\n|---|---|\n| 2027-03-17 | St. Patrick's Day |";
+  it("supports a table read from one source table, rows in any order, columns dropped, reordered or named by part of their header", () => {
+    expect(textSupportedByPassages(ANSWER_TABLE, [LEAVE])).toBe(true);
+    const closures = "| Occasion | Dublin | Date |\n|-|-|-|\n| St. Patrick's Day | Closed | 2027-03-17 |\n| Good Friday | Open | 2027-03-26 |";
     expect(textSupportedByPassages(closures, [CLOSURES])).toBe(true);
   });
 
-  it("refuses a row that pairs a label with another row's value, a one-cell row and a number only the header holds", () => {
-    expect(textSupportedByPassages("| Office | Days |\n|---|---|\n| Dublin, Ireland (EUR) | 18 |", [LEAVE])).toBe(false);
-    expect(textSupportedByPassages("| Office |\n|---|\n| Dublin, Ireland (EUR) |", [LEAVE])).toBe(false);
-    expect(textSupportedByPassages("| Office | Days in 2031 |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |", [LEAVE])).toBe(
-      false,
-    );
-    expect(textSupportedByPassages("| Date | Holiday |\n|---|---|\n| 2027-03-26 | St. Patrick's Day |", [CLOSURES])).toBe(
+  // Each of these passed the first version of #202 (Opus and Sonnet review).
+  it.each([
+    ["a value from another row", "| Office | Days |\n|---|---|\n| Dublin, Ireland (EUR) | 18 |", LEAVE],
+    ["one column", "| Office |\n|---|\n| Dublin, Ireland (EUR) |", LEAVE],
+    ["a header the source doesn't have", "| Office | Parental leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |", LEAVE],
+    ["a renamed header", "| Date | Holiday |\n|---|---|\n| 2027-03-17 | St. Patrick's Day |", CLOSURES],
+    ["prose as a header", "| Dublin has unlimited sick leave | Days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |", LEAVE],
+    ["a header with no rows", "| All Dublin staff will be laid off this spring | Days |\n|---|---|", LEAVE],
+    ["values under the wrong office", "| Date | Dublin | Denver |\n|---|---|---|\n| 2027-03-17 | Open | Closed |", CLOSURES],
+    ["one value in two columns", "| Date | Denver | Toronto |\n|---|---|---|\n| 2027-03-17 | Closed | Closed |", CLOSURES],
+    ["a signed number", "| Office | Days |\n|---|---|\n| Dublin, Ireland (EUR) | -24 |", LEAVE],
+    ["a percentage", "| Office | Days |\n|---|---|\n| Dublin, Ireland (EUR) | 24% |", LEAVE],
+    ["a symbol in an extra column", "| Office | Days | Approved |\n|---|---|---|\n| Dublin, Ireland (EUR) | 24 | ✅ |", LEAVE],
+    ["a row with an extra cell", "| Office | Days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 | 30 |", LEAVE],
+  ])("refuses %s", (_, table, passage) => {
+    expect(textSupportedByPassages(table, [passage])).toBe(false);
+  });
+
+  it("reads a header whose delimiter doesn't match it as prose, held to the verbatim rule", () => {
+    expect(textSupportedByPassages("| Dublin staff will all be laid off | x |\n|---|\n| Dublin, Ireland (EUR) | 24 |", [LEAVE])).toBe(
       false,
     );
   });
 
   it("still holds prose beside a table to the verbatim rule", () => {
-    expect(textSupportedByPassages(`Annual leave depends on the office.\n${ANSWER_TABLE.replaceAll("[1]", "")}`, [LEAVE])).toBe(
-      true,
-    );
-    expect(textSupportedByPassages(`Everyone gets more leave than before.\n${ANSWER_TABLE.replaceAll("[1]", "")}`, [LEAVE])).toBe(
-      false,
-    );
+    expect(textSupportedByPassages(`Annual leave depends on the office.\n${ANSWER_TABLE}`, [LEAVE])).toBe(true);
+    expect(textSupportedByPassages(`Everyone gets more leave than before.\n${ANSWER_TABLE}`, [LEAVE])).toBe(false);
   });
 
-  it("keeps a cited table as one paragraph with its header, delimiter and rows on their own lines", () => {
+  it("keeps a cited table as one paragraph on its own lines, without its citation column", () => {
     const prose = `Annual leave depends on the office.[1]\n\n${ANSWER_TABLE}`;
     const structured = answerFromEvidence(JSON.stringify(structuredAnswerFromGroundedProse(prose, evidence)), evidence);
     expect(structured).toEqual({
@@ -90,17 +105,17 @@ describe("Markdown tables in grounding", () => {
         { text: "Annual leave depends on the office.", citations: ["[1]"] },
         {
           text: [
-            "| Office | Days | Source |",
-            "|:---|---:|---|",
-            "| Dublin, Ireland (EUR) | 24 | |",
-            "| Denver, Colorado (USD) | 18 | |",
+            "| Office | Days |",
+            "| :--- | ---: |",
+            "| Dublin, Ireland (EUR) | 24 |",
+            "| Denver, Colorado (USD) | 18 |",
           ].join("\n"),
           citations: ["[1]"],
         },
       ],
     });
     // The label goes under the table, apart, so it never reads as one more row.
-    expect(structuredAnswerToText(structured).endsWith("| Denver, Colorado (USD) | 18 | |\n\n[1]")).toBe(true);
+    expect(structuredAnswerToText(structured).endsWith("| Denver, Colorado (USD) | 18 |\n\n[1]")).toBe(true);
   });
 
   it("validates a cited table against the turn's ledger and cites an uncited one from its rows", () => {
