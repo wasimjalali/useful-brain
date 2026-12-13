@@ -379,8 +379,12 @@ export function paragraphClaims(text: string): Claim[] {
   return claims;
 }
 
-/** `label`: the header's cells as the source writes them; `header` and `rows` hold compared cells (`cellKey`). */
-type SourceTable = { label: string[]; header: string[]; rows: string[][] };
+/**
+ * `label`: the header's cells as the source writes them; `header` and `rows` hold compared cells (`cellKey`).
+ * `certain`: the header is known to be one. A pipe block that opens its passage without a delimiter row may be the
+ * middle of a table the chunk boundary cut, its first line a data row; only checking may read it as a header.
+ */
+type SourceTable = { label: string[]; header: string[]; rows: string[][]; certain: boolean };
 /** `headed`: a delimiter row sits under the first line, so that line is a header for certain. `raw`: the first line's cells as written. */
 type PipeBlock = { lines: string[][]; raw: string[]; atStart: boolean; atEnd: boolean; headed: boolean };
 
@@ -427,7 +431,7 @@ function sourceTables(passage: string, passages: string[], context: PreviousPass
   const blocks = pipeBlocks(passage);
   const tables = blocks
     .filter((block) => block.lines.length >= 2)
-    .map((block) => ({ label: block.raw, header: block.lines[0], rows: block.lines.slice(1) }));
+    .map((block) => ({ label: block.raw, header: block.lines[0], rows: block.lines.slice(1), certain: block.headed || !block.atStart }));
   const opening = blocks[0];
   const before = context.get(passage);
   if (opening?.atStart && !opening.headed && before !== undefined) {
@@ -440,7 +444,7 @@ function sourceTables(passage: string, passages: string[], context: PreviousPass
       const whole = (rows: string[][]) => rows.filter((row) => row.length === header.length);
       const rows = whole(opening.lines);
       if (rows.length > 0) {
-        tables.push({ label: closing.raw, header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
+        tables.push({ certain: true, label: closing.raw, header, rows: passages.includes(before) ? [...whole(closing.lines.slice(1)), ...rows] : rows });
       }
     }
   }
@@ -453,8 +457,9 @@ const sameCells = (left: string[], right: string[]) => left.length === right.len
  * A paragraph of pipe-separated lines copied from one cited table, rewritten as that Markdown table: the source's
  * header, a delimiter row, then the copied rows in their order. The lines may be the header line, whole rows or
  * both, with or without outer pipes (OCR'd tables have none). A first line that is the passage's own tail of a row
- * the chunk boundary cut is left out. Null when the lines are not that, or when the table would not validate as a table claim, so the
- * paragraph keeps the text it was grounded with.
+ * the chunk boundary cut is left out. Null when the lines are not that, when the table would not validate as a table
+ * claim, or when they fit more than one cited table (the header would be a guess), so the paragraph keeps the text
+ * it was grounded with.
  */
 export function asMarkdownTable(text: string, passages: string[], context: PreviousPassages = new Map()): string | null {
   if (hasMarkdownTable(text)) return null;
@@ -465,10 +470,13 @@ export function asMarkdownTable(text: string, passages: string[], context: Previ
   if (lines.length === 0 || !lines.every((line) => line.includes("|"))) return null;
   const cells = lines.map(tableRowCells);
   const keys = cells.map((row) => row.map(cellKey));
+  const found = new Set<string>();
   for (const passage of passages) {
     for (const source of sourceTables(passage, passages, context)) {
-      // The tail of a row the chunk boundary cut: a line of this passage, shorter than a whole row.
-      const cut = keys[0].length < source.header.length && passage.split("\n").some((line) => line.trim() === lines[0]);
+      // Only a header known to be one is written above the rows.
+      if (!source.certain) continue;
+      // The tail of a row the chunk boundary cut: the passage's own first line, shorter than a whole row.
+      const cut = keys[0].length < source.header.length && passage.trim().split("\n")[0].trim() === lines[0];
       const first = cut ? 1 : 0;
       const body: string[][] = [];
       const fits = keys.slice(first).every((row, at) => {
@@ -479,10 +487,10 @@ export function asMarkdownTable(text: string, passages: string[], context: Previ
       });
       if (!fits || body.length === 0) continue;
       const table = [source.label, source.label.map(() => "---"), ...body].map((row) => `| ${row.join(" | ")} |`).join("\n");
-      if (textSupportedByPassages(table, passages, context)) return table;
+      if (textSupportedByPassages(table, passages, context)) found.add(table);
     }
   }
-  return null;
+  return found.size === 1 ? [...found][0] : null;
 }
 
 /**

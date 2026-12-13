@@ -3,6 +3,7 @@ import {
   BRAIN_KNOWLEDGE_UNAVAILABLE,
   BRAIN_MUST_RETRIEVE,
   BRAIN_NOT_ENOUGH_EVIDENCE,
+  attachLabelParagraphs,
   citedMarkerIndexes,
 } from "../agent/host-grounding";
 import {
@@ -51,10 +52,7 @@ export function structuredAnswerFromGroundedProse(
   const valid = new Set(evidence.map((item) => item.citationLabel));
   const paragraphs = addSupportedCitations(
     joinSplitTables(
-      trimmed
-        .split(/\n\s*\n/u)
-        .map((paragraph) => paragraph.trim())
-        .filter(Boolean)
+      attachLabelParagraphs(trimmed.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean))
         .map((paragraph) => {
           const citations = [...new Set(citedMarkerIndexes(paragraph))]
             .map((label) => `[${label}]`)

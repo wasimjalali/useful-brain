@@ -111,6 +111,16 @@ export function citedMarkerIndexes(text: string): number[] {
   return out;
 }
 
+/** A paragraph of labels alone cites the paragraph above it: stored answers show a table's labels under a blank line. */
+export function attachLabelParagraphs(paragraphs: string[]): string[] {
+  const out: string[] = [];
+  for (const paragraph of paragraphs) {
+    if (out.length > 0 && paragraph.replace(MARKER_RE, "").trim() === "") out[out.length - 1] += `\n${paragraph}`;
+    else out.push(paragraph);
+  }
+  return out;
+}
+
 export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger): boolean {
   if (!text) {
     return true;
@@ -118,10 +128,7 @@ export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger):
   if (ledger.labelConflict) {
     return false;
   }
-  return text
-    .split(/\n\s*\n/u)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
+  return attachLabelParagraphs(text.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean))
     .every((paragraph) => {
       const markers = citedMarkerIndexes(paragraph);
       if (markers.length === 0) {

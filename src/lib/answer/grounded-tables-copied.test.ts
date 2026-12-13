@@ -111,6 +111,34 @@ describe("table rows copied without a whole table", () => {
     expect(asMarkdownTable("2027-10-25 | Mon | October Bank Holiday | Open | Closed | Open", [CLOSURES_TAIL])).toBeNull();
   });
 
+  // Review of #208 (Opus 5.5 and Sonnet 5.5).
+  it("never writes a data row as the header of a chunk that opens mid-table", () => {
+    const middle = "| Dublin | 24 |\n| Toronto | 20 |\n| London | 18 |";
+    expect(asMarkdownTable("| Toronto | 20 |\n| London | 18 |", [middle])).toBeNull();
+    const head = "Leave by office\n| Office | Annual | Sick |\n|---|---|---|";
+    const tail = "| Dublin | 24 | 8 |\n| Toronto | 20 | 9 |\n| London | 18 | 7 |";
+    expect(asMarkdownTable("| Toronto | 20 | 9 |\n| London | 18 | 7 |", [tail], new Map([[tail, head]]))).toBe(
+      "| Office | Annual | Sick |\n| --- | --- | --- |\n| Toronto | 20 | 9 |\n| London | 18 | 7 |",
+    );
+  });
+
+  it("writes no header when the copied rows fit two cited tables", () => {
+    const both = "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland | 20 |\n\n| Office | Sick days |\n|---|---|\n| Dublin, Ireland | 20 |";
+    expect(asMarkdownTable("| Dublin, Ireland | 20 |", [both])).toBeNull();
+  });
+
+  it("leaves out only the passage's own opening tail of a cut row", () => {
+    const passage = "Office | A | B\nTotal | 5\nDenver | 1 | 2\nDublin | 3 | 4";
+    expect(asMarkdownTable("Total | 5\nDenver | 1 | 2", [`Intro\n${passage}`])).toBeNull();
+  });
+
+  it("reads labels after a blank line under a table as that table's", () => {
+    const draft = "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |\n\n[1]";
+    expect(stored(draft).paragraphs).toEqual([
+      { text: "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |", citations: ["[1]"] },
+    ]);
+  });
+
   it("keeps apart one-row tables whose joined rows no cited passage supports", () => {
     const leave = "| Office | Annual leave days |\n| --- | --- |\n| Dublin, Ireland (EUR) | 24 |";
     const other = "| Office | Annual leave days |\n| --- | --- |\n| Lisbon, Portugal (EUR) | 22 |";
