@@ -21,7 +21,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 - `src/app/` routes (member in `(app)/`, admin in `(app)/admin/`), `src/components/` UI, `src/lib/` shared logic Brain imports (`acl`, `auth`, `agent`, `answer`, `retrieve`, `store`, `ingest`, `eval`). Product terms: `src/lib/useful-brain-config.ts`.
 - `workers/brain/`, `workers/ingestion/` with workerd tests; `migrations/corpus/` and `migrations/operations/` (D1).
-- `content/brightwell/` synthetic corpus (91 documents in eight formats, 120 locked questions, a tuning set); demo, local and e2e seed from it (`npm run build:brightwell-seed` rebuilds `src/lib/eval/brightwell-seed-documents.json`). `content/northwind/` is the frozen earlier corpus behind the historical benchmark. `evals/` write-ups and frozen results.
+- `content/brightwell/` synthetic corpus (91 documents, 120 questions), `evals/` write-ups and frozen results.
 
 ## 4. Commands
 
