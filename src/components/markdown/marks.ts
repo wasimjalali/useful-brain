@@ -23,7 +23,7 @@ export type TextMark =
  */
 const STRUCTURE = new RegExp(
   [
-    /^\s*(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+)?\s*$/.source,
+    /^(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?|`{3,}.*|~{3,}.*|(?:[-*_]\s*){3,}|=+)?$/.source,
     // A link reference definition, also inside a quote or a list item.
     /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t]?)*)*\[[^\]]+\]:.*$/.source,
     // An HTML block's first line: a mark before it would make it a paragraph.
@@ -32,9 +32,34 @@ const STRUCTURE = new RegExp(
 );
 /** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box), a heading, a table's pipe. */
 const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
-/** A heading's optional closing hashes, which are syntax after its text. */
-const HEADING_CLOSE = /^[ \t]*(?:>[ \t]?)*[ \t]*#{1,6}[ \t].*?([ \t]+#+[ \t]*)$/;
+/** A heading's opening, after any quote marks, up to and including the space after its hashes. */
+const HEADING_OPEN = /^(?:>[ \t]?)*[ \t]*#{1,6}[ \t]/;
 const FENCE = /^[ \t>]*(`{3,}|~{3,})/;
+const isSpace = (char: string | undefined) => char === " " || char === "\t";
+/**
+ * A structure line, tested without its surrounding spaces: patterns that read them next to other spaces would
+ * backtrack over a long run of them, once per space.
+ */
+const isStructure = (content: string) => STRUCTURE.test(content.trim());
+/**
+ * How many characters a heading's optional closing hashes take at the end of the line (with the spaces around them),
+ * or 0. Scanned back from the end: a regex for it backtracks over long runs of spaces.
+ */
+function headingClose(content: string): number {
+  const indent = content.length - content.trimStart().length;
+  const open = HEADING_OPEN.exec(content.slice(indent));
+  if (!open) {
+    return 0;
+  }
+  let end = content.length;
+  while (end > 0 && isSpace(content[end - 1])) end -= 1;
+  let hashes = end;
+  while (hashes > 0 && content[hashes - 1] === "#") hashes -= 1;
+  let start = hashes;
+  while (start > 0 && isSpace(content[start - 1])) start -= 1;
+  // Closing hashes need a space before them, past the opening hashes' own space.
+  return hashes < end && start < hashes && start >= indent + open[0].length ? content.length - start : 0;
+}
 const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/;
 
 /**
@@ -182,7 +207,7 @@ function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | n
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    if (!STRUCTURE.test(content) && !fenced.has(line.start)) {
+    if (!isStructure(content) && !fenced.has(line.start)) {
       const opening = line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0);
       pos = Math.max(pos, opening);
       const row = isRow(content);
@@ -199,7 +224,7 @@ function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | n
         if (atom) pos = atom[1];
       }
       // Some of this line's text after `pos` (not only its end, or a heading's closing hashes): here.
-      if (pos < line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0)) return pos;
+      if (pos < line.end - headingClose(content)) return pos;
     }
     if (line.end + 1 >= text.length) return null;
     pos = line.end + 1;
@@ -217,8 +242,8 @@ function endAt({ text, atoms, urls, fenced }: Layout, pos: number): number | nul
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    if (!STRUCTURE.test(content) && !fenced.has(line.start)) {
-      pos = Math.min(pos, line.end - (HEADING_CLOSE.exec(content)?.[1].length ?? 0));
+    if (!isStructure(content) && !fenced.has(line.start)) {
+      pos = Math.min(pos, line.end - headingClose(content));
       const row = isRow(content);
       for (let before = -1; before !== pos; ) {
         before = pos;

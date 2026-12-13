@@ -255,4 +255,11 @@ describe("Markdown", () => {
     expect(tags(container)).toEqual(tags(plain));
     expect(hrefs(container)).toEqual(hrefs(plain));
   });
+
+  it.each([
+    ["a long indent", " ".repeat(100_000) + "Leave"],
+    ["a list item with a long gap", "- " + " ".repeat(100_000) + "Leave"],
+  ])("renders %s with a mark without slowing down (the old scan took 25 s and timed out)", (_, text) => {
+    expect(cited(text, text.length).querySelector("code")).toHaveTextContent("Leave");
+  });
 });

@@ -31,7 +31,7 @@ Test rules (every test is code someone reads, runs and fixes):
 ## 3. Booting and driving
 
 - Local stack (laptop only when Wasim asks, heavy lock): `npm run preview:cf` serves web, Brain and Ingestion on 127.0.0.1:8787 as the loopback admin. Applies local D1 migrations first (`npm run db:local`).
-- Corpus: upload `content/brightwell/` in Sources as an admin and promote the draft once its checks pass.
+- Corpus: seed Brightwell, don't upload it: the promote guard matches seeded `bw_*` ids (#195).
 - People: `DEMO_PASSWORD=<pw> npm run seed:demo` seeds demo people into the local database.
 - Deployed: only CI deploys (`docs/ci.md`): `main` to staging (synthetic data), the demo by a manual job. Fleet branches don't deploy (decision 0005).
 
