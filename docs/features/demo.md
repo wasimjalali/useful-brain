@@ -13,3 +13,8 @@ Demo: landing page
   Selector: role "banner", headings "Chat", "Sources" and "Evals"
   Expected: the product story with the latest eval score and a link to the code. The header's maker link is named by its visible words, "by Useful Build".
   Covered:  src/components/open/open-landing.test.tsx, e2e/visual.spec.ts
+
+Demo: search engines
+  Path:     the demo host's /robots.txt and /sitemap.xml
+  Expected: crawlers may fetch every demo page but the API; the sitemap lists only `/open`, and every other demo response carries `X-Robots-Tag: noindex`, so only the landing page shows in search. Crawlers never get a demo session. The private app keeps the static `public/robots.txt` that blocks every crawler.
+  Covered:  src/lib/demo/demo-crawl.test.ts

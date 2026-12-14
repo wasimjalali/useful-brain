@@ -2,6 +2,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
+import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
 
 /**
@@ -14,11 +15,25 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (!hostAllowedForRuntime(env as { LOOPBACK_RUNTIME?: string }, host)) {
     return new NextResponse("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
   }
-  const demoSignIn = await demoSignInRedirect(request, env as Parameters<typeof demoSignInRedirect>[1]);
-  if (demoSignIn) {
-    return new NextResponse(demoSignIn.body, { status: demoSignIn.status, headers: demoSignIn.headers });
+  const demoEnv = env as Parameters<typeof demoSignInRedirect>[1];
+  const demoCrawl = demoCrawlResponse(request, demoEnv);
+  if (demoCrawl) {
+    return new NextResponse(demoCrawl.body, { status: demoCrawl.status, headers: demoCrawl.headers });
   }
-  return NextResponse.next();
+  const robotsTag = demoRobotsTag(request.nextUrl.pathname, demoEnv);
+  const demoSignIn = await demoSignInRedirect(request, demoEnv);
+  if (demoSignIn) {
+    const response = new NextResponse(demoSignIn.body, { status: demoSignIn.status, headers: demoSignIn.headers });
+    if (robotsTag) {
+      response.headers.set("x-robots-tag", robotsTag);
+    }
+    return response;
+  }
+  const response = NextResponse.next();
+  if (robotsTag) {
+    response.headers.set("x-robots-tag", robotsTag);
+  }
+  return response;
 }
 
 export const config = {
