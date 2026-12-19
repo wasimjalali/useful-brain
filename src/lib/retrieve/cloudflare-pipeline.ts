@@ -135,10 +135,6 @@ export class CloudflareKnowledgePipeline {
     const query = input.query.slice(0, 4096);
     const acl = aclFilterFor(input.principal);
     const generationId = this.input.generationId;
-    const aclKeys = await enumerateAllowedAclGroups(
-      acl,
-      await memoizedAclShapes(this.input.db, generationId, this.aclShapes),
-    );
     // The two channels run concurrently: the keyword FTS query carries its
     // own ACL predicate in SQL and never depends on vector results. Vector
     // hits still go through the same post-load authorization (filterChunks)
@@ -171,24 +167,40 @@ export class CloudflareKnowledgePipeline {
       )
       .all<{ chunk_id: string }>()
       .catch((error) => ({ keywordError: error }));
-    if (this.input.vectorize && aclKeys.length > 0) {
+    // The vector channel's query embedding (the embedder check, then a model
+    // call) runs alongside the ACL-key scan below: neither depends on the
+    // other, and the keyword query above needs neither. A generation made by
+    // another embedder never reaches the model. The promise is settled into
+    // a value so a failure is never left unhandled while the scan is awaited;
+    // it is re-raised or degraded below exactly as before.
+    const embeddingSettled = this.input.vectorize
+      ? this.generationEmbedderMatches()
+          .then(async (embedderMatches) => ({
+            embedderMatches,
+            queryEmbedding: embedderMatches
+              ? await embedWithWorkersAi(this.input.ai, EMBEDDING_MODEL, { kind: "query", text: query }, input.signal)
+              : [],
+          }))
+          .catch((embeddingError: unknown) => ({ embeddingError }))
+      : null;
+    const aclKeys = await enumerateAllowedAclGroups(
+      acl,
+      await memoizedAclShapes(this.input.db, generationId, this.aclShapes),
+    );
+    if (embeddingSettled && this.input.vectorize && aclKeys.length > 0) {
       const vectorQuery = await buildVectorizeQuery({ generationId, aclGroupKeys: aclKeys });
       try {
+        const embedding = await embeddingSettled;
+        if ("embeddingError" in embedding) {
+          throw embedding.embeddingError;
+        }
         // Vectors of another embedder are meaningless against this query
         // vector: skip the channel (recorded as degraded below), never query
         // the index.
-        if (!(await this.generationEmbedderMatches())) {
+        if (!embedding.embedderMatches) {
           throw new Error("generation was embedded with another model");
         }
-        const queryEmbedding = await embedWithWorkersAi(
-          this.input.ai,
-          EMBEDDING_MODEL,
-          {
-            kind: "query",
-            text: query,
-          },
-          input.signal,
-        );
+        const queryEmbedding = embedding.queryEmbedding;
         // An aborted search never reaches Vectorize and never degrades to
         // keyword-only: the cancellation propagates instead.
         input.signal?.throwIfAborted();

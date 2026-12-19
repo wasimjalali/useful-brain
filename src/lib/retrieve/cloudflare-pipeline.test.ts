@@ -386,3 +386,83 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
     expect(seenSignals[0]).toBe(controller.signal);
   });
 });
+
+describe("CloudflareKnowledgePipeline channel start order", () => {
+  /** keywordDatabase, with the ACL-shape scan held until `release` is called (or failed with `fail`). */
+  function heldShapeScan(embeddingModel = "@cf/baai/bge-m3") {
+    const base = keywordDatabase(embeddingModel);
+    const started: string[] = [];
+    let release!: () => void;
+    let fail!: (error: Error) => void;
+    const gate = new Promise<void>((resolve, reject) => {
+      release = resolve;
+      fail = reject;
+    });
+    const db: CorpusSql = {
+      prepare(sql) {
+        const statement = base.prepare(sql);
+        return {
+          bind(...params: unknown[]) {
+            const bound = statement.bind(...params);
+            return {
+              async all<T>() {
+                if (sql.includes("SELECT DISTINCT access_scope")) {
+                  started.push("acl-shapes");
+                  await gate;
+                } else if (sql.includes("chunks_fts MATCH")) {
+                  started.push("keyword");
+                }
+                return bound.all<T>();
+              },
+              first: bound.first.bind(bound),
+            };
+          },
+        };
+      },
+    };
+    return { db, started, release, fail };
+  }
+
+  it("starts the keyword query and the query embedding before the ACL-shape scan returns", async () => {
+    const held = heldShapeScan();
+    const aiRun = vi.fn(async () => {
+      held.started.push("embed");
+      return { data: [Array.from({ length: 1024 }, () => 0.1)] };
+    });
+    const pipeline = new CloudflareKnowledgePipeline({
+      db: held.db,
+      vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.8 }] }) },
+      ai: { run: aiRun },
+      reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+      generationId: "g-1",
+    });
+
+    const search = pipeline.search({ query: "refund window", principal });
+    await vi.waitFor(() => expect(held.started).toEqual(expect.arrayContaining(["keyword", "acl-shapes", "embed"])));
+    held.release();
+    const result = await search;
+    expect(result.trace.vectorChannelError).not.toBe(true);
+    expect(aiRun).toHaveBeenCalledTimes(1);
+    expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
+  });
+
+  it("still fails closed when the ACL-shape scan fails, even with the embedding already in flight or failed", async () => {
+    const held = heldShapeScan();
+    const pipeline = new CloudflareKnowledgePipeline({
+      db: held.db,
+      vectorize: { query: async () => ({ matches: [] }) },
+      ai: {
+        run: async () => {
+          throw new Error("embedding unavailable");
+        },
+      },
+      reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+      generationId: "g-1",
+    });
+
+    const search = pipeline.search({ query: "refund window", principal });
+    await vi.waitFor(() => expect(held.started).toContain("acl-shapes"));
+    held.fail(new Error("corpus unavailable"));
+    await expect(search).rejects.toThrow("corpus unavailable");
+  });
+});
