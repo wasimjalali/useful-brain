@@ -95,9 +95,21 @@ const rows: SourceRowView[] = [
   { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, pendingLabel: null },
 ];
 
-const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn() };
+const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn(), onOpen: vi.fn(), openId: null };
 
 describe("SourcesTable", () => {
+  it("opens an active document's title in the reader; a private, failed or draft one has no button", () => {
+    const onOpen = vi.fn();
+    render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
+    const open = screen.getByRole("button", { name: "Anti-Harassment Policy" });
+    expect(open).toHaveAttribute("aria-current", "true");
+    fireEvent.click(open);
+    expect(onOpen).toHaveBeenCalledWith(rows[0]);
+    for (const name of ["Private document", "Holiday Calendar 2027", rows[1].title!]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
   it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
     render(<SourcesTable actions={rowActions} rows={rows} />);
     const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;
@@ -149,6 +161,8 @@ describe("SourcesView", () => {
       onChangeReaders: vi.fn(),
       onRemove: vi.fn(),
       onRollback: vi.fn(),
+      onOpen: vi.fn(),
+      openId: null,
       ...over,
     };
     render(<SourcesView {...props} />);

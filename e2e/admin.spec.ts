@@ -130,6 +130,13 @@ test.describe("on the shared demo visitor", () => {
     await page.getByRole("searchbox", { name: "Search documents and file names" }).fill("parental-leave-policy.md");
     await expect(dataRows(documents)).toHaveCount(1);
     await expect(dataRows(documents)).toContainText("Parental Leave Policy");
+
+    // An active document's title opens it in the reader beside the table, read with the admin's own rights.
+    await documents.getByRole("button", { name: "Parental Leave Policy", exact: true }).click();
+    const reader = page.getByRole("complementary", { name: "Document" });
+    await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();
+    await reader.getByRole("button", { name: "Close document" }).click();
+    await expect(reader).toHaveCount(0);
   });
 
   test("People lists everyone with what they can read, and View as answers with that person's grants", async ({

@@ -22,7 +22,7 @@ const STATUS_LABEL: Record<SourceStatus, string> = {
   failed: "Failed",
 };
 
-function DocumentCell({ row }: { row: SourceRowView }) {
+function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean; onOpen: () => void }) {
   const isPrivate = row.title === null;
   const title = isPrivate ? "Private document" : row.title;
   // A private document's file name would reveal its title, so it is never shown.
@@ -35,9 +35,21 @@ function DocumentCell({ row }: { row: SourceRowView }) {
   return (
     <PlainTableCell className="flex min-w-0 flex-col gap-0.5 py-1.5">
       <Tip text={isPrivate ? undefined : title}>
-        <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
-          {title}
-        </span>
+        {/* An active document opens in the reader, read with the admin's own rights (admin grants none). */}
+        {!isPrivate && row.status === "active" ? (
+          <button
+            aria-current={open ? "true" : undefined}
+            className="ub-ring block max-w-full truncate rounded-sm text-left text-[13px] leading-[18px] font-medium text-foreground hover:underline"
+            onClick={onOpen}
+            type="button"
+          >
+            {title}
+          </button>
+        ) : (
+          <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
+            {title}
+          </span>
+        )}
       </Tip>
       {sub ? (
         <Tip text={sub}>
@@ -52,6 +64,10 @@ function DocumentCell({ row }: { row: SourceRowView }) {
 
 export type SourceRowActions = {
   busy: boolean;
+  /** Opens an active document in the reader beside the table. */
+  onOpen: (row: SourceRowView) => void;
+  /** The document open in the reader, if any. */
+  openId: string | null;
   onChangeReaders: (row: SourceRowView) => void;
   onRemove: (row: SourceRowView) => void;
 };
@@ -74,8 +90,8 @@ export function SourcesTable({ rows, actions }: { rows: SourceRowView[]; actions
       </TableHeaderRow>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} tall>
-            <DocumentCell row={row} />
+          <TableRow data-state={row.id === actions.openId ? "selected" : undefined} key={row.id} tall>
+            <DocumentCell onOpen={() => actions.onOpen(row)} open={row.id === actions.openId} row={row} />
             <TableCell>{row.department}</TableCell>
             <TableCell>{row.readers}</TableCell>
             <PlainTableCell className="text-right text-[13px]">{row.chunks ?? 0}</PlainTableCell>
