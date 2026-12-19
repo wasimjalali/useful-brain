@@ -177,6 +177,54 @@ test.describe("on the shared demo visitor", () => {
     await expect(page.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask a question");
   });
 
+  test("a role control opens by click, Enter or a letter on the list, changes nothing, and Escape hands focus back", async ({
+    page,
+  }) => {
+    await page.goto("/admin/people");
+    await heading(page, "People");
+    const members = page
+      .getByRole("table", { name: "People" })
+      .getByRole("combobox", { name: /^Role for / })
+      .filter({ hasText: /^Member$/ });
+    // Each control is pinned by its name before it opens: an open list hides the rest of the page from the
+    // accessibility tree, and a member's row would leave the filter if their role changed.
+    const roleFor = async (index: number) =>
+      page.getByRole("combobox", { name: (await members.nth(index).getAttribute("aria-label")) ?? "", exact: true });
+    const [first, second, third] = [await roleFor(0), await roleFor(1), await roleFor(2)];
+    const list = page.getByRole("listbox");
+
+    // The list offers both roles with the current one selected, and focus lands on `focused`.
+    async function expectOpen(focused: "Admin" | "Member") {
+      await expect(list.getByRole("option")).toHaveText(["Admin", "Member"]);
+      await expect(list.getByRole("option", { name: "Member", selected: true })).toBeVisible();
+      await expect(list.getByRole("option", { name: focused, exact: true })).toBeFocused();
+    }
+    async function escapeTo(control: Locator) {
+      await page.keyboard.press("Escape");
+      await expect(list).toHaveCount(0);
+      await expect(control).toBeFocused();
+      await expect(control).toHaveText("Member");
+    }
+
+    await first.click();
+    await expectOpen("Member");
+    await escapeTo(first);
+    // Once opened, a letter on the closed control still opens the list rather than picking the role unseen.
+    await page.keyboard.press("a");
+    await expectOpen("Admin");
+    await escapeTo(first);
+
+    await second.focus();
+    await page.keyboard.press("Enter");
+    await expectOpen("Member");
+    await escapeTo(second);
+
+    await third.focus();
+    await page.keyboard.press("a");
+    await expectOpen("Admin");
+    await escapeTo(third);
+  });
+
   test("Evals keeps the frozen Northwind campaign as a labelled benchmark, with each failure's detail", async ({ page }) => {
     await page.goto("/admin/evals");
     await heading(page, "Evals");

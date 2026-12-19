@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { RoleSelect } from "./role-select";
+import { Select, SelectTrigger } from "@/components/ui/select";
+
+import { RoleSelect, ROLE_TRIGGER_CLASS } from "./role-select";
 
 function mount(disabled = false) {
   const onChange = vi.fn();
@@ -9,10 +11,20 @@ function mount(disabled = false) {
   return onChange;
 }
 
-const trigger = () => screen.getByRole("combobox", { name: "Role for Priya Shah" });
+// Hidden too: an open list hides the rest of the page from the accessibility tree.
+const trigger = () => screen.getByRole("combobox", { hidden: true, name: "Role for Priya Shah" });
 
-async function expectOpenOn(option: string) {
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: option })));
+/**
+ * Waits for the open list's focus on `option`. From a focused control, focus must never sit on the page body on the
+ * way; a mouse press opens it from wherever focus was.
+ */
+async function expectOpenOn(option: string, fromFocus = true) {
+  const seen = [document.activeElement];
+  await waitFor(() => {
+    seen.push(document.activeElement);
+    expect(document.activeElement).toBe(screen.getByRole("option", { name: option }));
+  });
+  if (fromFocus) expect(seen).not.toContain(document.body);
 }
 
 describe("RoleSelect", () => {
@@ -24,17 +36,55 @@ describe("RoleSelect", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it.each(["Enter", " ", "ArrowDown", "ArrowUp"])("opens from the keyboard with %j on the current role", async (key) => {
+  it("rests drawn with the base select trigger's own classes", () => {
     mount();
+    render(
+      <Select>
+        <SelectTrigger aria-label="Base" className={ROLE_TRIGGER_CLASS} size="sm" />
+      </Select>,
+    );
+    const base = screen.getByRole("combobox", { name: "Base" });
+    expect(trigger().className).toBe(base.className);
+    expect(trigger()).toHaveAttribute("data-size", base.getAttribute("data-size"));
+  });
+
+  // A letter opens the list on the role it starts, like Radix's typeahead in an open list, and changes nothing.
+  it.each([
+    ["Enter", "Admin"],
+    [" ", "Admin"],
+    ["ArrowDown", "Admin"],
+    ["ArrowUp", "Admin"],
+    ["m", "Member"],
+    ["M", "Member"],
+    ["a", "Admin"],
+  ])("opens from the keyboard with %j on %s, with focus kept off the page body", async (key, option) => {
+    const onChange = mount();
     trigger().focus();
     fireEvent.keyDown(trigger(), { key });
+    await expectOpenOn(option);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(trigger()).toHaveTextContent("Admin");
+  });
+
+  it("opens on a letter once the select is mounted too, instead of changing the role while closed", async () => {
+    const onChange = mount();
+    trigger().focus();
+    fireEvent.keyDown(trigger(), { key: "Enter" });
     await expectOpenOn("Admin");
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(trigger()));
+    expect(trigger()).toHaveAttribute("data-slot", "select-trigger");
+
+    fireEvent.keyDown(trigger(), { key: "m" });
+    await expectOpenOn("Member");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(trigger()).toHaveTextContent("Admin");
   });
 
   it("opens on a mouse press, picks a role and hands focus back to the select", async () => {
     const onChange = mount();
     fireEvent.pointerDown(trigger(), { button: 0, ctrlKey: false, pointerType: "mouse" });
-    await expectOpenOn("Admin");
+    await expectOpenOn("Admin", false);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
     await expectOpenOn("Member");
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
@@ -47,6 +97,7 @@ describe("RoleSelect", () => {
     mount(true);
     expect(trigger()).toBeDisabled();
     fireEvent.keyDown(trigger(), { key: "Enter" });
+    fireEvent.keyDown(trigger(), { key: "m" });
     fireEvent.click(trigger());
     expect(screen.queryByRole("listbox")).toBeNull();
   });

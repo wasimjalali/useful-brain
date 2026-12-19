@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useState,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -15,11 +16,14 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 // its own, so a test render of a single part needs no setup.
 const SharedProvider = createContext(false);
 
-/** One tooltip provider for every Tip and TextTip inside it. */
+/**
+ * One tooltip provider for every Tip and TextTip inside it. Each hint keeps its own delay: Radix's skip delay would
+ * open every hint at once as the pointer sweeps down a column after the first.
+ */
 export function TipProvider({ children }: { children: ReactNode }) {
   return (
     <SharedProvider.Provider value>
-      <TooltipProvider>{children}</TooltipProvider>
+      <TooltipProvider skipDelayDuration={0}>{children}</TooltipProvider>
     </SharedProvider.Provider>
   );
 }
@@ -45,7 +49,7 @@ export function Tip({ children, text }: { children: ReactElement; text: string |
   return <Hint text={text}>{children}</Hint>;
 }
 
-type HoverProps = { onPointerEnter?: () => void };
+type HoverProps = { onPointerEnter?: (event: PointerEvent<Element>) => void };
 
 /**
  * The full text of a line that may be cut off, as a hover hint. A long table has one on most cells, so the Radix
@@ -59,8 +63,8 @@ export function TextTip({ children, text }: { children: ReactElement<HoverProps>
   if (armed) return <Hint text={text}>{children}</Hint>;
   const own = children.props;
   return cloneElement(children, {
-    onPointerEnter: () => {
-      own.onPointerEnter?.();
+    onPointerEnter: (event: PointerEvent<Element>) => {
+      own.onPointerEnter?.(event);
       setArmed(true);
     },
   });

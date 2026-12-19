@@ -13,9 +13,9 @@ People: list people and groups
 
 People: change someone's role
   Selector: combobox "Role for <name>"
-  Expected: Admin or Member on every row but your own and removed people's. It opens like any select (a click, Enter, Space or the arrow keys) and starts on the current role. Removing admin asks first ("Remove <first>'s admin role?"); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
+  Expected: Admin or Member on every row but your own and removed people's. It opens like any select (a click, Enter, Space or the arrow keys) and starts on the current role; a letter opens it on the role that letter starts, and only picking an option changes the role. Escape closes it and returns focus to it. Removing admin asks first ("Remove <first>'s admin role?"); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/role-select.test.tsx,
-            workers/brain/test/admin-people.test.ts
+            workers/brain/test/admin-people.test.ts, e2e/admin.spec.ts
 
 People: edit access
   Selector: button "Edit access for <name>", groups "Departments" and "Roles", button "Save access"
