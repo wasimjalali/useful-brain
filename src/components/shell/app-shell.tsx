@@ -130,7 +130,9 @@ export function AppShell({
   const openSearch = useCallback(() => setSearchOpen(true), []);
   // ⌘K has no hover to prefetch on, so search's chunk loads once the shell is up: typing right after ⌘K must reach
   // the search field, not the page underneath.
-  useEffect(prefetchSearch, []);
+  useEffect(() => {
+    void prefetchSearch();
+  }, []);
 
   const withSettings = useCallback(
     (open: boolean) => {
