@@ -243,7 +243,13 @@ describe("evidence url state", () => {
       evidence: "retrieved",
       doc: "nw_x",
       c: 2,
+      section: null,
     });
+    expect(parseEvidenceUrl(new URLSearchParams("doc=nw_x&section=%20Leave%20Entitlement%20"))).toMatchObject({
+      doc: "nw_x",
+      section: "Leave Entitlement",
+    });
+    expect(parseEvidenceUrl(new URLSearchParams(`doc=nw_x&section=${"x".repeat(201)}`))).toMatchObject({ section: null });
   });
 
   it("rejects unknown tabs and bad citation numbers", () => {
@@ -251,6 +257,7 @@ describe("evidence url state", () => {
       evidence: null,
       doc: null,
       c: null,
+      section: null,
     });
     expect(parseEvidenceUrl(new URLSearchParams("c=abc"))).toMatchObject({ c: null });
   });
@@ -259,8 +266,11 @@ describe("evidence url state", () => {
     expect(applyEvidenceUrl("?settings=1", { evidence: "cited", doc: "nw_x", c: 1 })).toBe(
       "settings=1&evidence=cited&doc=nw_x&c=1",
     );
-    expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2", { evidence: null, doc: null, c: null })).toBe(
+    expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2&section=x", { evidence: null, doc: null, c: null })).toBe(
       "settings=1",
+    );
+    expect(applyEvidenceUrl("", { evidence: "cited", doc: "nw_x", c: null, section: "Leave Entitlement" })).toBe(
+      "evidence=cited&doc=nw_x&section=Leave+Entitlement",
     );
   });
 });

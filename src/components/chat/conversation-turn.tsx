@@ -36,6 +36,8 @@ export type AssistantTurnProps = {
   onDeny: () => void;
   onOpenTicket: (ticketId: string) => void;
   onSignIn: () => void;
+  /** The Evidence button after the sources: how many passages the search read, and whether its panel is open. */
+  evidence?: { count: number; open: boolean; onToggle: () => void };
   className?: string;
 };
 
@@ -68,6 +70,7 @@ function AssistantBody({
   onDeny,
   onOpenTicket,
   onSignIn,
+  evidence,
 }: Omit<AssistantTurnProps, "className">) {
   const answer = turn.answer;
   if (!answer) {
@@ -115,7 +118,7 @@ function AssistantBody({
           onOpenTicket={card.status === "done" ? () => onOpenTicket(card.ticketId) : undefined}
         />
       ) : null}
-      {sources.length > 0 ? <SourcesRow sources={sources} /> : null}
+      {sources.length > 0 ? <SourcesRow evidence={evidence} sources={sources} /> : null}
       <AnswerActions
         feedback={turn.feedback ?? null}
         latencyMs={turn.latencyMs ?? undefined}

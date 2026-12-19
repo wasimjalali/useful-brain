@@ -1,52 +1,90 @@
 "use client";
 
-import { Source, Sources, SourcesContent } from "@/components/ai-elements/sources";
+import { FileTextIcon } from "@/components/icons";
 import type { SourceRefView } from "@/lib/contracts/chat-view";
-import { cn } from "@/lib/utils";
 
-import { useCitationBinding } from "../evidence/citation-link";
+import { useAnyCitationActive, useCitationBinding } from "../evidence/citation-link";
 
-function SourceChip({ source }: { source: SourceRefView }) {
+/** The cited sources grouped by document, in the order the answer first cites each. */
+export function groupSources(sources: SourceRefView[]): { document: string; refs: SourceRefView[] }[] {
+  const groups: { document: string; refs: SourceRefView[] }[] = [];
+  for (const source of sources) {
+    const group = groups.find((candidate) => candidate.document === source.document);
+    if (group) group.refs.push(source);
+    else groups.push({ document: source.document, refs: [source] });
+  }
+  for (const group of groups) group.refs.sort((a, b) => (a.display ?? a.n) - (b.display ?? b.n));
+  return groups;
+}
+
+function MiniCitation({ source }: { source: SourceRefView }) {
   const { active, onHover, onClick } = useCitationBinding(source.n);
   const n = source.display ?? source.n;
-  // The spaces between the parts aren't drawn (the chip is a flex row), but they keep the visible words apart, so
-  // the label contains them in order.
   return (
-    <Source
-      aria-label={`Source ${n}: ${source.document}, ${source.section}`}
-      className="ub-ring inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-lg bg-fill px-2.5 shadow-[inset_0_0_0_1px_var(--app-edge)]"
+    <button
+      aria-label={`Open citation ${n}: ${source.section}`}
+      className="ub-source-n ub-ring"
       data-active={active ? "true" : undefined}
-      data-opens-evidence="true"
       onBlur={() => onHover(false)}
       onClick={onClick}
       onFocus={() => onHover(true)}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
+      type="button"
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-sm px-[5px] font-mono text-[11px] font-medium leading-none transition-colors duration-[160ms]",
-          active ? "bg-primary text-primary-foreground" : "bg-fill-picked text-foreground-3",
-        )}
-      >
-        {n}
-      </span>{" "}
-      <span className="truncate text-[13px] font-medium text-foreground">{source.document}</span>{" "}
-      <span className="truncate text-xs leading-4 text-muted-foreground">{source.section}</span>
-    </Source>
+      {n}
+    </button>
   );
 }
 
-/** The answer's sources: one chip per cited passage, linked to the evidence inspector. */
-export function SourcesRow({ sources }: { sources: SourceRefView[] }) {
+function SourcePill({ document, refs }: { document: string; refs: SourceRefView[] }) {
+  // The document's name opens the reader at its first citation.
+  const first = useCitationBinding(refs[0].n);
+  const active = useAnyCitationActive(refs.map((ref) => ref.n));
   return (
-    <Sources className="mb-0 text-inherit">
-      <SourcesContent className="mt-0 w-auto flex-row flex-wrap">
-        {sources.map((source) => (
-          <SourceChip key={source.n} source={source} />
-        ))}
-      </SourcesContent>
-    </Sources>
+    <div aria-label={`Source: ${document}`} className="ub-source" data-active={active ? "true" : undefined} role="group">
+      <button className="ub-source-name ub-ring" onClick={first.onClick} type="button">
+        <FileTextIcon className="size-[13px] shrink-0 text-muted-foreground" />
+        <span className="truncate">{document}</span>
+      </button>
+      <span aria-hidden="true" className="ub-source-rule" />
+      {refs.map((ref) => (
+        <MiniCitation key={ref.n} source={ref} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The answer's sources: one compact pill per cited document with a button per citation in it, then "Evidence" with
+ * how many passages the search read, which opens the evidence panel.
+ */
+export function SourcesRow({
+  sources,
+  evidence,
+}: {
+  sources: SourceRefView[];
+  evidence?: { count: number; open: boolean; onToggle: () => void };
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {groupSources(sources).map((group) => (
+        <SourcePill document={group.document} key={group.document} refs={group.refs} />
+      ))}
+      {evidence ? (
+        <button
+          aria-label={`Evidence, ${evidence.count} ${evidence.count === 1 ? "passage" : "passages"}`}
+          aria-pressed={evidence.open}
+          className="ub-source-evidence ub-ring"
+          onClick={evidence.onToggle}
+          type="button"
+        >
+          Evidence{" "}
+          <span aria-hidden="true" className="font-mono text-[10.5px] text-muted-foreground">
+            {evidence.count}
+          </span>
+        </button>
+      ) : null}
+    </div>
   );
 }

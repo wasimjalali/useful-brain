@@ -24,6 +24,7 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
+import { QUOTE_OPEN_MS } from "./answer/cited-number";
 import { ChatSession, type ChatActions } from "./chat-view";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
@@ -251,8 +252,8 @@ describe("answer", () => {
     expect(await screen.findByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Citation 1" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Citation 3" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Source 1: Parental Leave Policy, Paid Leave Duration" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Source 3/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open citation 1: Paid Leave Duration" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Open citation 3/ })).toBeNull();
     expect(screen.getByPlaceholderText("Ask a follow-up")).toBeInTheDocument();
   });
 
@@ -299,7 +300,7 @@ describe("answer", () => {
     askQuestion("Open a P1 ticket");
     expect(await screen.findByText("I've prepared the ticket for the Support desk.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Citation/ })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: /^Source/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Open citation/ })).toHaveLength(1);
   });
 
   it("keeps the transcript, then clears it on New chat even though the URL stays /chat", async () => {
@@ -459,7 +460,7 @@ describe("no evidence", () => {
     renderChat({ initialTurns: [refusalTurn] });
     expect(screen.getByText(/I couldn't find this in the documents you can read, so I won't guess\./)).toBeInTheDocument();
     expect(screen.getByText("Searched 34 documents · 1.4 s")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Evidence" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Evidence/ })).toBeNull();
   });
 
   it("requests the document once and ends in a disabled Requested state", async () => {
@@ -494,7 +495,7 @@ describe("evidence panel", () => {
   it("opens Cited and Retrieved tabs from the stored snapshot and keeps the state in the URL", () => {
     renderChat({ initialTurns: [turn()] });
     expect(panel()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     expect(panel()).toHaveTextContent("Parental Leave Policy");
     expect(within(panel()).getByRole("tab", { name: /Cited/ })).toHaveTextContent("2");
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveTextContent("3");
@@ -517,7 +518,7 @@ describe("evidence panel", () => {
 
   it("links a hovered chip to its passage", () => {
     renderChat({ initialTurns: [turn()] });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     fireEvent.mouseEnter(screen.getAllByRole("button", { name: "Citation 2" })[0]);
     const passage = panel().querySelector('[data-passage="2"]') as HTMLElement;
     expect(passage).toHaveAttribute("data-active", "true");
@@ -526,13 +527,13 @@ describe("evidence panel", () => {
 
   it("shows chunk, generation and scores to admins only", () => {
     const { unmount } = renderChat({ initialTurns: [turn()], identity: member });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     expect(panel()).not.toHaveTextContent("g-c305cf57");
     expect(panel()).not.toHaveTextContent("chunk_1");
     unmount();
 
     renderChat({ initialTurns: [turn()], identity: admin });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     fireEvent.click(within(panel()).getAllByRole("button", { name: "Retrieval details" })[0]);
     expect(panel()).toHaveTextContent("chunk_1");
     expect(panel()).toHaveTextContent("g-c305cf57");
@@ -544,7 +545,7 @@ describe("evidence panel", () => {
   it("opens the document with the message and citation, then goes back to evidence", async () => {
     const actions = makeActions();
     renderChat({ actions, initialTurns: [turn()] });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     fireEvent.click(within(panel()).getAllByRole("button", { name: /Open document/ })[0]);
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(actions.loadDocument).toHaveBeenCalledWith({
@@ -552,7 +553,13 @@ describe("evidence panel", () => {
       messageId: "msg-1",
       citation: "[1]",
     });
-    expect(panel()).toHaveTextContent("1 Feb 2026");
+    // Beside the chat the reader is quiet; its details show expanded.
+    expect(panel()).not.toHaveTextContent("1 Feb 2026");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Expand" }));
+    expect(within(panel()).getByRole("complementary", { name: "About this document" })).toHaveTextContent("1 Feb 2026");
+    expect(window.document.querySelector(".ub-shell")).toHaveAttribute("data-panel", "expanded");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Collapse" }));
+    expect(window.document.querySelector(".ub-shell")).toHaveAttribute("data-panel", "docked");
     expect(window.location.search).toContain("doc=bw_hr_parental_leave_policy");
     expect(window.location.search).toContain("c=1");
 
@@ -566,7 +573,7 @@ describe("evidence panel", () => {
       loadDocument: vi.fn(async () => actionFailure(new AppError("NOT_FOUND", "x", false))),
     });
     renderChat({ actions, initialTurns: [turn()] });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     fireEvent.click(within(panel()).getAllByRole("button", { name: /Open document/ })[0]);
     expect(await within(panel()).findByText("This document isn't available")).toBeInTheDocument();
     expect(panel()).not.toHaveTextContent("Version");
@@ -605,11 +612,94 @@ describe("evidence panel", () => {
     expect(within(panel()).queryByRole("button", { name: "Back to evidence" })).toBeNull();
   });
 
+  it("a citation number opens the reader at its passage, and the reader's citation stays dark", async () => {
+    const actions = makeActions();
+    renderChat({ actions, initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    expect(await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
+    expect(actions.loadDocument).toHaveBeenCalledWith({
+      documentId: "bw_hr_parental_leave_policy",
+      messageId: "msg-1",
+      citation: "[1]",
+    });
+    expect(window.location.search).toContain("c=1");
+    expect(within(panel()).getByRole("toolbar", { name: "Citations" })).toHaveTextContent("Paid Leave Duration");
+    const number = screen.getAllByRole("button", { name: "Citation 1" })[0];
+    fireEvent.mouseLeave(number);
+    expect(number).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("group", { name: "Source: Parental Leave Policy" })).toHaveAttribute("data-active", "true");
+  });
+
+  it("hovering a number shows its quote card, and Open at passage opens the reader there", async () => {
+    vi.useFakeTimers();
+    const actions = makeActions();
+    try {
+      renderChat({ actions, initialTurns: [turn()] });
+      fireEvent.mouseEnter(screen.getAllByRole("button", { name: "Citation 2" })[0]);
+      expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
+      act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS));
+      const card = screen.getByRole("dialog", { name: "Citation 2" });
+      expect(card).toHaveTextContent("Employee HandbookEligibility");
+      expect(card.querySelector("mark")).not.toBeNull();
+      fireEvent.click(within(card).getByRole("button", { name: "Open at passage" }));
+      expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
+      expect(actions.loadDocument).toHaveBeenCalledWith(expect.objectContaining({ citation: "[2]" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("each answer's Evidence button opens and closes the evidence on that answer", () => {
+    renderChat({ initialTurns: [turn()] });
+    const button = screen.getByRole("button", { name: "Evidence, 3 passages" });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(within(panel()).getByRole("heading", { name: "Evidence" })).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(panel()).toBeNull();
+  });
+
+  it("opens the reader at a section from a search link", async () => {
+    nav.search = "doc=bw_hr_parental_leave_policy&section=Paid%20Leave%20Duration";
+    window.history.replaceState(null, "", "/chat?doc=bw_hr_parental_leave_policy&section=Paid%20Leave%20Duration");
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    renderChat({ actions: makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, spans: undefined })) }) });
+    expect(await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
+    expect(scroll.mock.contexts.some((element) => (element as HTMLElement).dataset?.section === "0")).toBe(true);
+    expect(window.location.search).toContain("section=Paid+Leave+Duration");
+  });
+
+  it("resizes the docked panel from its grip with the arrow keys, between its bounds, and hides the chat expanded", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+    renderChat({ initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
+    const grip = screen.getByRole("separator", { name: "Resize panel" });
+    expect(grip).toHaveAttribute("aria-valuenow", "560");
+    fireEvent.keyDown(grip, { key: "ArrowLeft" });
+    expect(grip).toHaveAttribute("aria-valuenow", "584");
+    expect(panel().style.flexBasis).toBe("584px");
+    for (let i = 0; i < 20; i += 1) fireEvent.keyDown(grip, { key: "ArrowRight" });
+    expect(grip).toHaveAttribute("aria-valuenow", "380");
+    for (let i = 0; i < 40; i += 1) fireEvent.keyDown(grip, { key: "ArrowLeft" });
+    // 62% of the space beside the rail.
+    expect(grip).toHaveAttribute("aria-valuenow", String(Math.floor((1440 - 258) * 0.62)));
+
+    const stage = screen.getByRole("log").closest("main") as HTMLElement;
+    fireEvent.click(within(panel()).getByRole("button", { name: "Expand" }));
+    expect(stage).toHaveAttribute("aria-hidden", "true");
+    expect(stage).toHaveAttribute("inert");
+    expect(screen.queryByRole("separator", { name: "Resize panel" })).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Collapse" }));
+    expect(stage).not.toHaveAttribute("aria-hidden");
+  });
+
   it("shows the chat's title as its heading below 1200px too, with no width-hiding classes", () => {
     setViewport(1100);
     renderChat({ initialTurns: [turn()] });
-    const header = screen.getByRole("button", { name: "Evidence" }).closest("header") as HTMLElement;
-    const heading = within(header).getByRole("heading", { level: 1 });
+    const heading = screen.getByRole("heading", { level: 1 });
+    const header = heading.closest("header") as HTMLElement;
     expect(heading).toHaveTextContent(/\S/);
     for (const element of [header, heading]) {
       expect(element.className).not.toMatch(/(min|max)-\[\d+px\]:hidden/);
@@ -619,8 +709,10 @@ describe("evidence panel", () => {
   it("uses the right sheet below 1200px", () => {
     setViewport(1100);
     renderChat({ initialTurns: [turn()] });
-    fireEvent.click(screen.getByRole("button", { name: /^Source 1/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
     expect(screen.getByRole("dialog", { name: "Evidence" })).toHaveTextContent("Parental Leave Policy");
+    // The sheet can't expand over the page.
+    expect(within(screen.getByRole("dialog", { name: "Evidence" })).queryByRole("button", { name: "Expand" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Evidence" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
   });
@@ -876,14 +968,14 @@ describe("review fixes", () => {
     expect(panel()).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
     expect(panel()).not.toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Close evidence" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close document" }));
     fireEvent.click(screen.getByRole("button", { name: "Bad" }));
     expect(panel()).toBeNull();
   });
 
   it("keeps the tab when a click lands in the turn the open panel already shows", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     fireEvent.click(screen.getByRole("button", { name: "Good" }));
     expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveAttribute("aria-selected", "true");
@@ -941,7 +1033,7 @@ describe("review fixes", () => {
   it("keeps a pinned citation when a chip click retargets the open panel to its own turn", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "one"), turnOf("msg-2", "two")] });
     const chips = () => screen.getAllByRole("button", { name: "Citation 1" });
-    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Evidence/ })[1]);
     // The panel opened on the latest turn; a chip in turn 1 retargets it.
     fireEvent.click(chips()[0]);
     fireEvent.mouseLeave(chips()[0]);

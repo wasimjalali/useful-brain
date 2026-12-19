@@ -28,6 +28,7 @@ import {
 import { ChatWorkspace } from "./chat-workspace";
 import { AssistantTurn } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
+import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
@@ -132,6 +133,10 @@ type ReaderState = {
   status: "loading" | "ready" | "missing" | "failed";
   view: ReaderDocumentView | null;
   activeN: number | null;
+  /** A section heading to open at (search). */
+  section: string | null;
+  /** Filling the stage up to the rail. */
+  expanded: boolean;
 };
 
 function loadingReader(
@@ -139,8 +144,9 @@ function loadingReader(
   n: number | null,
   turnId: string | null,
   title: string,
+  section: string | null = null,
 ): ReaderState {
-  return { documentId, n, turnId, title, status: "loading", view: null, activeN: n };
+  return { documentId, n, turnId, title, status: "loading", view: null, activeN: n, section, expanded: false };
 }
 
 const EMPTY_READER: ReaderDocumentView = {
@@ -245,7 +251,7 @@ function ChatView({
     turnId: null,
   }));
   const [reader, setReader] = useState<ReaderState | null>(() =>
-    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "") : null,
+    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "", initialUrl.section ?? null) : null,
   );
   const readerSeq = useRef(0);
 
@@ -326,31 +332,44 @@ function ChatView({
   // those out.
   const urlDoc = searchParams?.get("doc") || null;
   const urlC = searchParams?.get("c") || null;
-  const handledDoc = useRef<string | null>(initialUrl.doc ? `${initialUrl.doc}|${initialUrl.c ?? ""}` : null);
+  const urlSection = searchParams?.get("section") || null;
+  const handledDoc = useRef<string | null>(
+    initialUrl.doc ? `${initialUrl.doc}|${initialUrl.c ?? ""}|${initialUrl.section ?? ""}` : null,
+  );
   const readerDocumentId = reader?.documentId ?? null;
+  const readerSection = reader?.section ?? null;
   useEffect(() => {
-    const key = urlDoc ? `${urlDoc}|${urlC ?? ""}` : null;
+    const key = urlDoc ? `${urlDoc}|${urlC ?? ""}|${urlSection ?? ""}` : null;
     if (key === handledDoc.current) return;
     handledDoc.current = key;
-    if (!urlDoc || urlDoc === readerDocumentId) return;
-    const parsed = parseEvidenceUrl(new URLSearchParams({ doc: urlDoc, ...(urlC ? { c: urlC } : {}) }));
+    if (!urlDoc) return;
+    const parsed = parseEvidenceUrl(
+      new URLSearchParams({ doc: urlDoc, ...(urlC ? { c: urlC } : {}), ...(urlSection ? { section: urlSection } : {}) }),
+    );
+    if (urlDoc === readerDocumentId) {
+      // The same document at another section (search): move the open reader there.
+      if (parsed.section && parsed.section !== readerSection) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setReader((current) => (current ? { ...current, n: null, activeN: null, section: parsed.section ?? null } : current));
+      }
+      return;
+    }
     if (!parsed.doc) return;
     const linkedTurn = parsed.c !== null ? panelTurn : null;
     readerSeq.current += 1;
     // Follows the URL, an external system, once per change of the doc link.
-    /* eslint-disable react-hooks/set-state-in-effect */
     setPanel((current) => ({ ...current, open: true }));
-    setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, ""));
-    /* eslint-enable react-hooks/set-state-in-effect */
+    setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, "", parsed.section ?? null));
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
-  }, [urlDoc, urlC, readerDocumentId, fetchReader, panelTurn]);
+  }, [urlDoc, urlC, urlSection, readerDocumentId, readerSection, fetchReader, panelTurn]);
 
   // The panel state lives in the URL without navigating.
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open ? panel.tab : null,
       doc: panel.open && reader ? reader.documentId : null,
-      c: panel.open && reader?.n ? reader.n : null,
+      c: panel.open && reader?.activeN ? reader.activeN : null,
+      section: panel.open && reader && reader.activeN === null ? reader.section : null,
     });
     const target = `${window.location.pathname}${next ? `?${next}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) {
@@ -382,11 +401,53 @@ function ChatView({
     setReader((current) => (current && current.turnId !== null && current.turnId !== turnId ? null : current));
   }
 
-  function togglePanel() {
-    if (panel.open) {
+  /** A turn's Evidence button: opens the evidence panel on that turn, or closes it when it's already showing it. */
+  function toggleEvidence(turnId: string) {
+    if (panel.open && !reader && panelTurn?.id === turnId) {
       closePanel();
-    } else {
-      setPanel({ open: true, tab: "cited", turnId: evidenceTurns[evidenceTurns.length - 1]?.id ?? null });
+      return;
+    }
+    setPanel((current) => ({ open: true, tab: current.open ? current.tab : "cited", turnId }));
+    setReader(null);
+  }
+
+  /** Any citation (the answer's numbers, its sources, the evidence cards, the reader's margin) opens the reader there. */
+  const openCitation = useCallback(
+    (key: CitationKey) => {
+      const turn = key.turnId ? turns.find((candidate) => candidate.id === key.turnId) : null;
+      const answer = turn && hasEvidence(turn) ? turn.answer : null;
+      if (!turn || !answer) return;
+      const documentId = documentIdForCitation(answer, key.n);
+      if (!documentId) return;
+      setPanel((current) => ({ open: true, tab: current.open ? current.tab : "cited", turnId: turn.id }));
+      if (reader && reader.turnId === turn.id && reader.documentId === documentId) {
+        setReader({ ...reader, n: key.n, activeN: key.n, section: null });
+        return;
+      }
+      const title = citedPassages(answer, { isAdmin: false }).find((passage) => passage.n === key.n)?.document ?? "";
+      openDocument(documentId, key.n, turn, title);
+    },
+    [turns, reader, openDocument],
+  );
+
+  const previewCitation = useCallback(
+    (key: CitationKey): CitationPreview | null => {
+      const turn = key.turnId ? turns.find((candidate) => candidate.id === key.turnId) : null;
+      const answer = turn && hasEvidence(turn) ? turn.answer : null;
+      const passage = answer ? citedPassages(answer, { isAdmin: false }).find((candidate) => candidate.n === key.n) : null;
+      return passage
+        ? { document: passage.document, section: passage.section, text: passage.text, highlights: passage.highlights }
+        : null;
+    },
+    [turns],
+  );
+
+  async function copyReaderLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      shell.showToast({ key: "reader-link", text: "Link copied." });
+    } catch {
+      shell.showToast({ key: "reader-link", text: "Couldn't copy the link." });
     }
   }
 
@@ -535,7 +596,11 @@ function ChatView({
   const readerBody: ReaderDocumentView = reader?.view ?? { ...EMPTY_READER, title: reader?.title ?? "" };
 
   return (
-    <CitationLinkProvider resetKey={panel.open ? `${panelTurn?.id ?? ""}|${reader?.documentId ?? ""}` : null}>
+    <CitationLinkProvider
+      current={reader && reader.activeN !== null ? { turnId: reader.turnId, n: reader.activeN } : null}
+      onOpen={openCitation}
+      preview={previewCitation}
+    >
       <ChatWorkspace
         banner={
           echo ? (
@@ -551,7 +616,6 @@ function ChatView({
         onOpenKnowledge={() => router.push("/admin/sources")}
         onStop={cancelAction ? () => void chat.stop() : undefined}
         onSubmit={(value) => void chat.submit(value)}
-        panelToggle={evidenceTurns.length > 0 ? { open: panel.open, onToggle: togglePanel } : undefined}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
         live={chat.live}
@@ -584,6 +648,15 @@ function ChatView({
                 approvalBusy={busyApprovals.has(turn.id)}
                 className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}
                 documentsSearched={turn.assumedPerson?.readableDocuments ?? readable}
+                evidence={
+                  hasEvidence(turn) && turn.answer
+                    ? {
+                        count: turn.answer.retrieval.results.length,
+                        open: panel.open && !reader && panelTurn?.id === turn.id,
+                        onToggle: () => toggleEvidence(turn.id),
+                      }
+                    : undefined
+                }
                 now={now}
                 onApprove={() => void decide(turn, "approve")}
                 onCopy={() => void copy(turn)}
@@ -602,16 +675,25 @@ function ChatView({
         ))}
       </ChatWorkspace>
 
-      <ShellPanel label="Evidence" onClose={closePanel} open={panel.open}>
+      <ShellPanel expanded={reader?.expanded ?? false} label="Evidence" onClose={closePanel} open={panel.open}>
         <CitationScope turnId={reader ? reader.turnId : (panelTurn?.id ?? null)}>
           {reader ? (
             <DocumentReader
               activeN={reader.activeN}
               doc={readerBody}
+              expanded={reader.expanded}
               loading={reader.status === "loading"}
+              onActiveChange={(n) => setReader((current) => (current ? { ...current, n, activeN: n, section: null } : current))}
+              onAsk={() => router.push(`/chat?scope=${encodeURIComponent(reader.documentId)}`)}
               onBack={panelTurn ? () => setReader(null) : undefined}
               onClose={closePanel}
-              onOpenInLibrary={() => router.push("/library")}
+              onCopyLink={() => void copyReaderLink()}
+              onExpandedChange={
+                shell.panelDocked
+                  ? (expanded) => setReader((current) => (current ? { ...current, expanded } : current))
+                  : undefined
+              }
+              section={reader.section}
               unavailable={
                 reader.status === "missing"
                   ? "This document isn't available"
