@@ -154,6 +154,28 @@ describe("GET /admin/overview", () => {
     expect(body.daily.reduce((sum, day) => sum + day.errors, 0)).toBe(body.current.errors);
   });
 
+  it("puts a 30-day window's edges on UTC days: the first day's midnight in, a millisecond before it the window before", () => {
+    const at = Date.UTC(2026, 11, 19, 15, 30);
+    const start = Date.UTC(2026, 10, 20); // 29 days before today's midnight.
+    const row = (createdAt: number) => ({
+      created_at: createdAt,
+      status: "completed" as const,
+      answer_type: "grounded",
+      latency_ms: 10,
+      feedback: null,
+      retrieve_mode: null,
+    });
+    const body = computeOverview(
+      [row(start), row(at), row(start - 1), row(start - 30 * DAY), row(start - 30 * DAY - 1), row(at + 1)],
+      at,
+      "30d",
+    );
+    expect(body.daily[0].day).toBe("2026-11-20");
+    expect(body.daily.at(-1)!.day).toBe("2026-12-19");
+    expect(body.current.questions).toBe(2);
+    expect(body.previous.questions).toBe(2);
+  });
+
   it("counts an unavailable answer as an error", () => {
     const rows = [
       { created_at: now, status: "completed" as const, answer_type: "unavailable", latency_ms: 10, feedback: null, retrieve_mode: null },
