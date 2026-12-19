@@ -23,19 +23,9 @@ import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 
 const MAX_QUESTION_LENGTH = 2000;
 
-export type WorkspaceIdentity = {
-  id: string;
-  kind: "user" | "service_token";
-  subject?: string;
-  /** Session accounts only; null for loopback and service tokens. */
-  name?: string | null;
-  email?: string | null;
-  roles: string[];
-  departments: string[];
-  isAdmin: boolean;
-  department: string | null;
-  readableDocumentCount: number;
-};
+import type { WorkspaceIdentity } from "@/lib/contracts/shell";
+
+export type { WorkspaceIdentity };
 
 function revalidateWorkspace() {
   revalidatePath("/", "layout");

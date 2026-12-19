@@ -1,4 +1,5 @@
-import { countReadableDocuments } from "../acl/access";
+import { activeGenerationWithPrivateOwners, countReadableDocumentsForEach } from "../acl/access";
+import { activeGenerationId } from "./corpus-d1";
 import {
   ACCESS_DEPARTMENTS,
   isReadRole,
@@ -18,7 +19,10 @@ function notDemoVisitor(column: string): string {
   return `${column} NOT LIKE '${DEMO_VISITOR_ID_PREFIX}%'`;
 }
 
-type CorpusCounter = Parameters<typeof countReadableDocuments>[0];
+type CorpusCounter = Parameters<typeof countReadableDocumentsForEach>[0] &
+  Parameters<typeof activeGenerationId>[0] &
+  Parameters<typeof activeGenerationWithPrivateOwners>[0] &
+  Parameters<typeof countActiveDocuments>[0];
 
 type PersonRow = {
   id: string;
@@ -33,10 +37,11 @@ type PersonRow = {
 export async function listPeople(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
-  generationId: string | null,
   viewerId: string,
-): Promise<{ people: PersonView[]; total: number; enabledTotal: number }> {
-  const [rows, totalRow] = await Promise.all([
+): Promise<{ people: PersonView[]; total: number; enabledTotal: number; activeDocuments: number }> {
+  // Three round trips whatever the head count: the people, their totals and the corpus snapshot together,
+  // then every readable count and the document total in one more.
+  const [rows, totalRow, snapshot] = await Promise.all([
     operations
       .prepare(
         `SELECT p.id AS id, u.email AS email, u.name AS name,
@@ -56,38 +61,54 @@ export async function listPeople(
       )
       .bind(PEOPLE_LIST_CAP)
       .all<PersonRow>(),
-    operations
-      .prepare(
-        `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled
-         FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
-      )
-      .first<{ n: number; enabled: number }>(),
+    countPeople(operations),
+    corpus ? activeGenerationWithPrivateOwners(corpus) : null,
   ]);
-  const people: PersonView[] = [];
-  for (const row of rows.results) {
-    const roles = JSON.parse(row.roles) as string[];
-    const departments = (JSON.parse(row.departments) as string[]).sort();
-    const readable =
-      corpus && generationId
-        ? await countReadableDocuments(corpus, generationId, { userId: row.id, roles, departments })
-        : 0;
-    people.push({
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      role: roles.includes(ADMIN_ROLE) ? "admin" : "member",
-      roles: roles.filter(isReadRole).sort(),
-      departments,
-      readableDocuments: readable,
-      lastActive: row.last_active && row.last_active > 0 ? row.last_active : null,
-      removedAt: row.disabled_at ?? null,
-      self: row.id === viewerId,
-    });
-  }
-  if (!totalRow) {
+  const parsed = rows.results.map((row) => ({
+    row,
+    roles: JSON.parse(row.roles) as string[],
+    departments: (JSON.parse(row.departments) as string[]).sort(),
+  }));
+  const generationId = snapshot?.generationId ?? null;
+  const [readable, activeDocuments] =
+    corpus && snapshot && generationId
+      ? await Promise.all([
+          countReadableDocumentsForEach(
+            corpus,
+            generationId,
+            snapshot.privateOwners,
+            parsed.map(({ row, roles, departments }) => ({ userId: row.id, roles, departments })),
+          ),
+          countActiveDocuments(corpus, generationId),
+        ])
+      : [parsed.map(() => 0), 0];
+  const people: PersonView[] = parsed.map(({ row, roles, departments }, index) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: roles.includes(ADMIN_ROLE) ? "admin" : "member",
+    roles: roles.filter(isReadRole).sort(),
+    departments,
+    readableDocuments: readable[index]!,
+    lastActive: row.last_active && row.last_active > 0 ? row.last_active : null,
+    removedAt: row.disabled_at ?? null,
+    self: row.id === viewerId,
+  }));
+  return { people, total: totalRow.total, enabledTotal: totalRow.enabled, activeDocuments };
+}
+
+/** How many people the workspace has, and how many can sign in. Demo visitors aren't people. */
+export async function countPeople(operations: OperationsDatabase): Promise<{ total: number; enabled: number }> {
+  const row = await operations
+    .prepare(
+      `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled
+       FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
+    )
+    .first<{ n: number; enabled: number }>();
+  if (!row) {
     throw new Error("people count returned no row");
   }
-  return { people, total: Number(totalRow.n), enabledTotal: Number(totalRow.enabled) };
+  return { total: Number(row.n), enabled: Number(row.enabled) };
 }
 
 export async function countActiveDocuments(
@@ -105,14 +126,16 @@ export async function countActiveDocuments(
 export async function listGroups(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
-  generationId: string | null,
 ): Promise<GroupView[]> {
-  const probe = async (roles: string[], departments: string[]) =>
-    corpus && generationId
-      ? countReadableDocuments(corpus, generationId, { userId: "", roles, departments })
-      : 0;
-  const everyone = await probe([], []);
-  const [totalRow, departmentRows, roleRows] = await Promise.all([
+  const roles = ACCESS_ROLES.filter((role) => role !== "standard");
+  // Each probe asks with no user id, so no private row can match: every probe is one shape in one batch.
+  const probes = [
+    { roles: [], departments: [] },
+    ...ACCESS_DEPARTMENTS.map((department) => ({ roles: [], departments: [department] })),
+    ...roles.map((role) => ({ roles: [role], departments: [] })),
+  ].map((shape) => ({ userId: "", ...shape }));
+  const [generationId, totalRow, departmentRows, roleRows] = await Promise.all([
+    corpus ? activeGenerationId(corpus) : null,
     operations
       .prepare(
         `SELECT COUNT(*) AS n FROM principals p JOIN auth_users u ON u.id = p.id
@@ -134,9 +157,14 @@ export async function listGroups(
       )
       .all<{ key: string; n: number }>(),
   ]);
+  const counts =
+    corpus && generationId
+      ? await countReadableDocumentsForEach(corpus, generationId, new Set(), probes)
+      : probes.map(() => 0);
+  const everyone = counts[0]!;
   const deptCount = new Map(departmentRows.results.map((row) => [row.key, Number(row.n)]));
   const roleCount = new Map(roleRows.results.map((row) => [row.key, Number(row.n)]));
-  const groups: GroupView[] = [
+  return [
     {
       id: "everyone",
       name: "Everyone",
@@ -145,31 +173,27 @@ export async function listGroups(
       addsDocuments: everyone,
       rule: "all members",
     },
+    ...ACCESS_DEPARTMENTS.map(
+      (department, index): GroupView => ({
+        id: `department:${department}`,
+        name: department,
+        type: "department",
+        people: deptCount.get(department) ?? 0,
+        addsDocuments: counts[1 + index]! - everyone,
+        rule: `department = ${department}`,
+      }),
+    ),
+    ...roles.map(
+      (role, index): GroupView => ({
+        id: `role:${role}`,
+        name: role,
+        type: "role",
+        people: roleCount.get(role) ?? 0,
+        addsDocuments: counts[1 + ACCESS_DEPARTMENTS.length + index]! - everyone,
+        rule: `role = ${role}`,
+      }),
+    ),
   ];
-  for (const department of ACCESS_DEPARTMENTS) {
-    groups.push({
-      id: `department:${department}`,
-      name: department,
-      type: "department",
-      people: deptCount.get(department) ?? 0,
-      addsDocuments: (await probe([], [department])) - everyone,
-      rule: `department = ${department}`,
-    });
-  }
-  for (const role of ACCESS_ROLES) {
-    if (role === "standard") {
-      continue;
-    }
-    groups.push({
-      id: `role:${role}`,
-      name: role,
-      type: "role",
-      people: roleCount.get(role) ?? 0,
-      addsDocuments: (await probe([role], [])) - everyone,
-      rule: `role = ${role}`,
-    });
-  }
-  return groups;
 }
 
 /**

@@ -99,7 +99,7 @@ beforeAll(async () => {
 });
 
 describe("authz", () => {
-  for (const path of ["/admin/people", "/admin/groups", "/admin/invites"]) {
+  for (const path of ["/admin/people", "/admin/people/count", "/admin/groups", "/admin/invites"]) {
     it(`${path}: 401 without a session, 403 for members`, async () => {
       expect((await get(path)).status).toBe(401);
       expect((await get(path, cookies["member-maya"])).status).toBe(403);
@@ -183,6 +183,42 @@ describe("GET /admin/people", () => {
     const jordan = body.people.find((p) => p.id === "member-jordan")!;
     const direct = await countReadableDocuments(env.CORPUS_DB, generationId, { userId: "member-jordan", roles: ["admin"], departments: ["operations"] });
     expect(jordan.readableDocuments).toBe(direct);
+  });
+
+  it("every person's count equals the per-person oracle, whoever shares roles and departments", async () => {
+    // Shapes repeat on purpose (the list counts each shape once) and one shares Maya's shape but not her
+    // private document, so a shared count that leaked an owner's private row would show here.
+    const shapes: Array<[string[], string[]]> = [
+      [["standard"], ["engineering"]],
+      [["standard"], ["engineering"]],
+      [["manager"], ["support", "hr"]],
+      [["admin", "standard"], ["finance"]],
+      [["operator"], []],
+      [["standard", "manager"], ["hr", "support"]],
+      [[], []],
+    ];
+    for (const [roles, departments] of shapes) {
+      await newMember(roles, departments);
+    }
+    const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
+    expect(body.people.length).toBeGreaterThan(shapes.length);
+    for (const listed of body.people) {
+      const row = await env.OPERATIONS_DB.prepare(
+        `SELECT (SELECT json_group_array(role) FROM roles WHERE principal_id = ?) AS roles,
+                (SELECT json_group_array(department) FROM departments WHERE principal_id = ?) AS departments`,
+      )
+        .bind(listed.id, listed.id)
+        .first<{ roles: string; departments: string }>();
+      const oracle = await countReadableDocuments(env.CORPUS_DB, generationId, {
+        userId: listed.id,
+        roles: JSON.parse(row!.roles) as string[],
+        departments: JSON.parse(row!.departments) as string[],
+      });
+      expect(listed.readableDocuments, listed.id).toBe(oracle);
+    }
+    const maya = body.people.find((p) => p.id === "member-maya")!;
+    const mayaShape = body.people.find((p) => p.id !== "member-maya" && p.name.startsWith("Pat Admin") && p.departments.join() === "engineering" && p.roles.join() === "standard")!;
+    expect(maya.readableDocuments).toBe(mayaShape.readableDocuments + 1);
   });
 });
 

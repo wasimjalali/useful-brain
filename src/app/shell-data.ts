@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 
-import type { WorkspaceIdentity } from "@/app/actions";
+import type { ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
 import { brainJson } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
 import type { Conversation } from "@/lib/rag/chat-history";
@@ -30,12 +30,18 @@ function rethrowAuth(error: unknown): void {
 }
 
 /**
+ * The one Brain call behind the shell: identity, chats, workspace names and (admins only) corpus status.
+ * Cached per request, so the layout, its tab title, the admin gate and the home redirect share one sign-in check.
+ */
+const loadShell = cache((): Promise<ShellResponse> => brainJson<ShellResponse>("/shell"));
+
+/**
  * Who is asking. Redirects to /login when there is no session. Any other
  * failure returns null, which every caller treats as "not allowed".
  */
 export const loadIdentity = cache(async (): Promise<WorkspaceIdentity | null> => {
   try {
-    return await brainJson<WorkspaceIdentity>("/whoami");
+    return (await loadShell()).identity;
   } catch (error) {
     rethrowAuth(error);
     return null;
@@ -56,50 +62,28 @@ export function homeDestination(input: {
   return input.isAdmin && !input.retrievalReady ? "/admin/sources" : "/chat";
 }
 
-/**
- * Admins only: the corpus status behind the setup notice and Settings.
- * Members never call Brain `/knowledge`, because it ships the whole inventory.
- */
-async function loadCorpusStatus(): Promise<{
-  embeddingStorageStatus: EmbeddingStorageStatus;
-  retrievalMode: KnowledgeInventory["retrievalMode"];
-}> {
-  const inventory = await brainJson<KnowledgeInventory>("/knowledge");
-  return {
-    embeddingStorageStatus: inventory.embeddingStorageStatus,
-    retrievalMode: inventory.retrievalMode,
-  };
-}
-
 export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources"> {
-  const identity = await loadIdentity();
-  if (!identity?.isAdmin) {
-    return "/chat";
-  }
+  let shell: ShellResponse;
   try {
-    const { embeddingStorageStatus } = await loadCorpusStatus();
-    return homeDestination({
-      isAdmin: true,
-      retrievalReady: isRetrievalReady(embeddingStorageStatus),
-    });
+    shell = await loadShell();
   } catch (error) {
     rethrowAuth(error);
+    // Any failure, even an admin's corpus status alone, lands in chat, whose shell shows the load error.
+    return "/chat";
+  }
+  if (!shell.identity.isAdmin) {
+    return "/chat";
+  }
+  if (!shell.corpus) {
     return "/admin/sources";
   }
+  return homeDestination({ isAdmin: true, retrievalReady: isRetrievalReady(shell.corpus.embeddingStorageStatus) });
 }
 
 /** Everything the shell layout needs, loaded once per full page load (the layout and its tab title share it). */
 export const loadShellData = cache(async (): Promise<ShellData> => {
   try {
-    const [identity, conversations, workspace] = await Promise.all([
-      brainJson<WorkspaceIdentity>("/whoami"),
-      brainJson<ShellData["conversations"]>("/conversations"),
-      loadWorkspaceBranding(),
-    ]);
-    let corpus: Awaited<ReturnType<typeof loadCorpusStatus>> | null = null;
-    if (identity.isAdmin) {
-      corpus = await loadCorpusStatus();
-    }
+    const { identity, conversations, workspace, corpus } = await loadShell();
     return {
       identity,
       conversations,

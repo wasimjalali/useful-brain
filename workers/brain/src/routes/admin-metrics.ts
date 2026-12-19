@@ -117,23 +117,26 @@ type GenerationRow = { state: string; updated_at: number; error_code: string | n
  * discarded draft is an admin's choice, not a failure.
  */
 async function indexRow(corpus: SqlExecutor, generationId: string): Promise<HealthRow> {
-  const active = await corpus
-    .prepare(`SELECT state, updated_at, error_code FROM corpus_generations WHERE id = ?`)
-    .bind(generationId)
-    .first<GenerationRow>();
+  // Both reads at once: the newer-draft query reads the active generation's time itself.
+  const [active, newer] = await Promise.all([
+    corpus
+      .prepare(`SELECT state, updated_at, error_code FROM corpus_generations WHERE id = ?`)
+      .bind(generationId)
+      .first<GenerationRow>(),
+    corpus
+      .prepare(
+        `SELECT state, updated_at, error_code FROM corpus_generations
+         WHERE id <> ? AND updated_at >= (SELECT updated_at FROM corpus_generations WHERE id = ?)
+           AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')
+           AND NOT (state = 'failed' AND error_code = 'DISCARDED')
+         ORDER BY updated_at DESC LIMIT 1`,
+      )
+      .bind(generationId, generationId)
+      .first<GenerationRow>(),
+  ]);
   if (!active) {
     throw new Error("active generation is missing from corpus_generations");
   }
-  const newer = await corpus
-    .prepare(
-      `SELECT state, updated_at, error_code FROM corpus_generations
-       WHERE id <> ? AND updated_at >= ?
-         AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')
-         AND NOT (state = 'failed' AND error_code = 'DISCARDED')
-       ORDER BY updated_at DESC LIMIT 1`,
-    )
-    .bind(generationId, active.updated_at)
-    .first<GenerationRow>();
   if (newer?.state === "failed") {
     return { service: "index", status: "warning", detail: "draft_failed", at: newer.updated_at };
   }
@@ -177,7 +180,7 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
   }
   let generationId: string | null;
   try {
-    await corpus.prepare("SELECT 1").first();
+    // Reading the active generation is the reachability probe: a failure here marks the database unreachable.
     generationId = await activeGenerationId(corpus);
   } catch {
     return UNREACHABLE;
@@ -205,8 +208,9 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
 
 async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse> {
   const operations = env.OPERATIONS_DB as OperationsDatabase;
-  const corpusRows = await corpusHealth(env.CORPUS_DB as SqlExecutor | undefined, now);
+  const corpusRowsLoad = corpusHealth(env.CORPUS_DB as SqlExecutor | undefined, now);
   if (isDemoMode(env)) {
+    const corpusRows = await corpusRowsLoad;
     // The demo has no model or vector index: it reports only what it runs.
     return { services: corpusRows.filter((row) => row.service !== "vector_index"), checkedAt: now };
   }
@@ -216,10 +220,12 @@ async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse>
       ? { service, status: event.status, detail: event.code, at: event.at }
       : { service, status: "warning", detail: "no_calls_yet" };
   };
-  const models = [await modelRow(WORKERS_AI_SERVICE)];
-  if (env.CHAT_BACKEND === "vertex-gateway") {
-    models.push(await modelRow(AI_GATEWAY_SERVICE));
-  }
+  // The model rows read the operations database, so they run beside the corpus checks.
+  const [corpusRows, ...models] = await Promise.all([
+    corpusRowsLoad,
+    modelRow(WORKERS_AI_SERVICE),
+    ...(env.CHAT_BACKEND === "vertex-gateway" ? [modelRow(AI_GATEWAY_SERVICE)] : []),
+  ]);
   return { services: [...corpusRows, ...models], checkedAt: now };
 }
 

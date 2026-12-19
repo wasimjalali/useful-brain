@@ -13,9 +13,10 @@ import {
   type OpenInvitesResponse,
   type PeopleChangeReason,
   type PeopleChangeResponse,
+  type PeopleCountResponse,
   type PeopleResponse,
 } from "../../../../src/lib/contracts/people";
-import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import type { SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import {
   createInvite,
@@ -27,7 +28,7 @@ import {
   type InviteChangeOutcome,
 } from "../../../../src/lib/store/invites";
 import {
-  countActiveDocuments,
+  countPeople,
   listGroups,
   listPeople,
   reenablePerson,
@@ -138,7 +139,11 @@ export async function handleAdminPeopleRoute(input: {
   const inviteItem = method === "DELETE" ? INVITE_ITEM.exec(path) : null;
   const inviteRenew = method === "POST" ? INVITE_RENEW.exec(path) : null;
   const owned =
-    (method === "GET" && (path === "/admin/people" || path === "/admin/groups" || path === "/admin/invites")) ||
+    (method === "GET" &&
+      (path === "/admin/people" ||
+        path === "/admin/people/count" ||
+        path === "/admin/groups" ||
+        path === "/admin/invites")) ||
     (method === "POST" && path === "/admin/invites") ||
     (personChange !== null &&
       (method === (personChange[2] === "role" || personChange[2] === "access" ? "PUT" : "POST"))) ||
@@ -250,14 +255,17 @@ export async function handleAdminPeopleRoute(input: {
     }
   }
 
-  const generationId = corpus ? await activeGenerationId(corpus) : null;
-  if (path === "/admin/people") {
-    const { people, total, enabledTotal } = await listPeople(operations, corpus, generationId, principal.id);
-    const activeDocuments = corpus && generationId ? await countActiveDocuments(corpus, generationId) : 0;
-    done("admin-people");
-    return json({ people, total, enabledTotal, activeDocuments } satisfies PeopleResponse, requestId);
+  if (path === "/admin/people/count") {
+    const counts = await countPeople(operations);
+    done("admin-people-count");
+    return json({ total: counts.total, enabledTotal: counts.enabled } satisfies PeopleCountResponse, requestId);
   }
-  const groups = await listGroups(operations, corpus, generationId);
+  if (path === "/admin/people") {
+    const view = await listPeople(operations, corpus, principal.id);
+    done("admin-people");
+    return json(view satisfies PeopleResponse, requestId);
+  }
+  const groups = await listGroups(operations, corpus);
   done("admin-groups");
   return json({ groups } satisfies GroupsResponse, requestId);
 }

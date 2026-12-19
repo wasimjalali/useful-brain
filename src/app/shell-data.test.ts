@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { WorkspaceIdentity } from "@/lib/contracts/shell";
 import { AppError } from "@/lib/rag/app-errors";
 
 const brainJson = vi.fn();
@@ -12,7 +13,7 @@ vi.mock("next/navigation", () => ({ redirect: (target: string) => redirect(targe
 
 import { homeDestination, loadHomeDestination, loadIdentity, loadShellData } from "./shell-data";
 
-const member = {
+const member: WorkspaceIdentity = {
   id: "p1",
   kind: "user",
   roles: ["standard"],
@@ -22,11 +23,16 @@ const member = {
   readableDocumentCount: 34,
 };
 const admin = { ...member, id: "p2", roles: ["admin"], isAdmin: true, department: null };
-const inventory = (corpusStatus: string, activeVersionId: string | null) => ({
+const workspace = { companyName: "Acme Corp", productName: "Acme Brain" };
+const corpus = (corpusStatus: string, activeVersionId: string | null) => ({
   embeddingStorageStatus: { corpusStatus, activeVersionId },
   retrievalMode: "hybrid",
-  documents: [],
-  chunks: [],
+});
+const shell = (identity: WorkspaceIdentity, corpusState: ReturnType<typeof corpus> | null = null) => ({
+  identity,
+  conversations: [],
+  workspace,
+  corpus: corpusState,
 });
 
 beforeEach(() => {
@@ -55,23 +61,17 @@ describe("shell data", () => {
     expect(data.identity).toBeNull();
   });
 
-  it("never calls /knowledge for a member, and carries the workspace names", async () => {
-    const workspace = { companyName: "Acme Corp", productName: "Acme Brain" };
-    brainJson.mockImplementation(async (path: string) =>
-      path === "/whoami" ? member : path === "/workspace" ? workspace : [],
-    );
+  it("loads the whole shell in one Brain call and carries the workspace names", async () => {
+    brainJson.mockResolvedValue(shell(member));
     const data = await loadShellData();
-    expect(brainJson.mock.calls.map((call) => call[0])).toEqual(["/whoami", "/conversations", "/workspace"]);
+    expect(brainJson.mock.calls.map((call) => call[0])).toEqual(["/shell"]);
+    expect(data.identity).toEqual(member);
     expect(data.retrievalReady).toBe(true);
     expect(data.workspace).toEqual(workspace);
   });
 
   it("reads corpus status for an admin", async () => {
-    brainJson.mockImplementation(async (path: string) => {
-      if (path === "/whoami") return admin;
-      if (path === "/knowledge") return inventory("ready", null);
-      return [];
-    });
+    brainJson.mockResolvedValue(shell(admin, corpus("ready", null)));
     const data = await loadShellData();
     expect(data.retrievalReady).toBe(false);
   });
@@ -83,20 +83,16 @@ describe("shell data", () => {
     await expect(loadIdentity()).rejects.toThrow("REDIRECT:/login");
   });
 
-  it("resolves / for a member without touching /knowledge", async () => {
-    brainJson.mockImplementation(async () => member);
+  it("resolves / for a member to chat", async () => {
+    brainJson.mockResolvedValue(shell(member));
     await expect(loadHomeDestination()).resolves.toBe("/chat");
-    expect(brainJson).not.toHaveBeenCalledWith("/knowledge");
+    expect(brainJson.mock.calls.map((call) => call[0])).toEqual(["/shell"]);
   });
 
   it("resolves / for an admin by corpus readiness", async () => {
-    brainJson.mockImplementation(async (path: string) =>
-      path === "/whoami" ? admin : inventory("ready", null),
-    );
+    brainJson.mockResolvedValue(shell(admin, corpus("ready", null)));
     await expect(loadHomeDestination()).resolves.toBe("/admin/sources");
-    brainJson.mockImplementation(async (path: string) =>
-      path === "/whoami" ? admin : inventory("active", "g1"),
-    );
+    brainJson.mockResolvedValue(shell(admin, corpus("active", "g1")));
     await expect(loadHomeDestination()).resolves.toBe("/chat");
   });
 });

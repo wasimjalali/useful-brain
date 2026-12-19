@@ -99,6 +99,18 @@ const ANSWER_TYPES: readonly string[] = [
 
 const IN_LIST_BATCH = 90;
 
+/** Runs one query per IN-list chunk of `ids`, all side by side, and returns every row in chunk order. */
+async function inChunks<Row>(
+  ids: string[],
+  query: (batch: string[]) => Promise<{ results: Row[] }>,
+): Promise<Row[]> {
+  const chunks: string[][] = [];
+  for (let start = 0; start < ids.length; start += IN_LIST_BATCH) {
+    chunks.push(ids.slice(start, start + IN_LIST_BATCH));
+  }
+  return (await Promise.all(chunks.map(query))).flatMap((result) => result.results);
+}
+
 /**
  * Titles from the document catalog for the documents an answer cited, keyed
  * `generation|document`. Titles only: evidence text always comes from the
@@ -120,22 +132,22 @@ async function loadDocumentTitles(
       idsByGeneration.set(row.generation_id, ids);
     }
   }
-  for (const [generationId, idSet] of idsByGeneration) {
-    const ids = [...idSet];
-    for (let start = 0; start < ids.length; start += IN_LIST_BATCH) {
-      const batch = ids.slice(start, start + IN_LIST_BATCH);
-      const rows = await corpus
-        .prepare(
-          `SELECT document_id, title FROM document_catalog
-           WHERE generation_id = ? AND document_id IN (${batch.map(() => "?").join(",")})`,
-        )
-        .bind(generationId, ...batch)
-        .all<{ document_id: string; title: string }>();
-      for (const row of rows.results) {
+  await Promise.all(
+    [...idsByGeneration].map(async ([generationId, idSet]) => {
+      const rows = await inChunks([...idSet], (batch) =>
+        corpus
+          .prepare(
+            `SELECT document_id, title FROM document_catalog
+             WHERE generation_id = ? AND document_id IN (${batch.map(() => "?").join(",")})`,
+          )
+          .bind(generationId, ...batch)
+          .all<{ document_id: string; title: string }>(),
+      );
+      for (const row of rows) {
         titles.set(`${generationId}|${row.document_id}`, row.title);
       }
-    }
-  }
+    }),
+  );
   return titles;
 }
 
@@ -148,124 +160,39 @@ export async function loadConversationForUi(
   options: { diagnostics?: boolean; now?: number } = {},
 ): Promise<ConversationView> {
   const diagnostics = options.diagnostics === true;
-  await assertConversationOwner(db, conversationId, ownerPrincipalId);
-  const header = await db
-    .prepare(
-      `SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?`,
-    )
-    .bind(conversationId)
-    .first<ConversationRow>();
+  // Three waves of reads. The owner check runs beside the first and must pass before anything is returned: a
+  // failed check rejects the whole wave, so another person's rows never leave this function.
+  const [, header, messages, assistants] = await Promise.all([
+    assertConversationOwner(db, conversationId, ownerPrincipalId),
+    db
+      .prepare(`SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?`)
+      .bind(conversationId)
+      .first<ConversationRow>(),
+    db
+      .prepare(
+        `SELECT id, role, content, status, parent_user_message_id, created_at
+         FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
+      )
+      .bind(conversationId)
+      .all<HistoryMessageRow & { created_at: number }>(),
+    db
+      .prepare(
+        `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
+                structured_paragraphs_json, error_code, parent_user_message_id, corpus_generation_id,
+                retrieval_config_version, latency_ms, passages_retrieved, request_id, created_at
+         FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY created_at ASC, id ASC`,
+      )
+      .bind(conversationId)
+      .all<AssistantRow>(),
+  ]);
   if (!header) {
     throw new ConversationStoreError("FORBIDDEN");
   }
-  const messages = await db
-    .prepare(
-      `SELECT id, role, content, status, parent_user_message_id, created_at
-       FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
-    )
-    .bind(conversationId)
-    .all<HistoryMessageRow & { created_at: number }>();
-  const assistants = await db
-    .prepare(
-      `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
-              structured_paragraphs_json, error_code, parent_user_message_id, corpus_generation_id,
-              retrieval_config_version, latency_ms, passages_retrieved, request_id, created_at
-       FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY created_at ASC, id ASC`,
-    )
-    .bind(conversationId)
-    .all<AssistantRow>();
   const completed = assistants.results.filter(
     (assistant) => assistant.status === "completed" && assistant.parent_user_message_id,
   );
-  // One batched evidence read for all completed turns replaces the previous
-  // per-turn evidence_snapshots query (N+1). SQL keeps the 100-variable
-  // D1 bound-parameter budget intact through chunked IN lists; rank ordering
-  // within each message is preserved for the UI.
-  const evidenceByMessage = new Map<string, EvidenceRow[]>();
-  const EVIDENCE_BATCH = 90;
-  for (let start = 0; start < completed.length; start += EVIDENCE_BATCH) {
-    const batch = completed.slice(start, start + EVIDENCE_BATCH);
-    const placeholders = batch.map(() => "?").join(",");
-    const evidenceRows = await db
-      .prepare(
-        `SELECT message_id, rank, score, chunk_id, source, section, text, token_estimate,
-                citation_label, document_id, generation_id, vector_score, keyword_score, fused_score, rerank_score
-         FROM evidence_snapshots WHERE message_id IN (${placeholders})
-         ORDER BY message_id ASC, rank ASC`,
-      )
-      .bind(...batch.map((assistant) => assistant.id))
-      .all<EvidenceRow & { message_id: string }>();
-    for (const row of evidenceRows.results) {
-      const list = evidenceByMessage.get(row.message_id) ?? [];
-      list.push(row);
-      evidenceByMessage.set(row.message_id, list);
-    }
-  }
-  const documentTitles = await loadDocumentTitles(
-    corpus,
-    [...evidenceByMessage.values()].flat(),
-  );
   const byId = new Map(messages.results.map((row) => [row.id, row]));
-  // The caller's own feedback, and whether a document was already requested
-  // for the same normalized question (a request covers every ask of it).
-  const feedbackByMessage = new Map<string, FeedbackValue>();
-  const requestedQuestions = new Set<string>();
   const completedIds = completed.map((assistant) => assistant.id);
-  for (let start = 0; start < completedIds.length; start += IN_LIST_BATCH) {
-    const batch = completedIds.slice(start, start + IN_LIST_BATCH);
-    const feedbackRows = await db
-      .prepare(
-        `SELECT message_id, value FROM message_feedback
-         WHERE principal_id = ? AND message_id IN (${batch.map(() => "?").join(",")})`,
-      )
-      .bind(ownerPrincipalId, ...batch)
-      .all<{ message_id: string; value: FeedbackValue }>();
-    for (const row of feedbackRows.results) {
-      feedbackByMessage.set(row.message_id, row.value);
-    }
-  }
-  // Proposed actions of the caller's own assistant messages. One indexed read
-  // finds the messages that have a run; the owner-only view is loaded for those.
-  const approvalByMessage = new Map<string, ApprovalView>();
-  for (let start = 0; start < completedIds.length; start += IN_LIST_BATCH) {
-    const batch = completedIds.slice(start, start + IN_LIST_BATCH);
-    const withRuns = await db
-      .prepare(
-        `SELECT DISTINCT r.evidence_message_id AS id FROM agent_runs r
-         JOIN approvals a ON a.run_id = r.id
-         WHERE r.principal_id = ? AND r.evidence_message_id IN (${batch.map(() => "?").join(",")})`,
-      )
-      .bind(ownerPrincipalId, ...batch)
-      .all<{ id: string }>();
-    for (const row of withRuns.results) {
-      const view = await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId });
-      if (view) {
-        approvalByMessage.set(row.id, view);
-      }
-    }
-  }
-  // Each completed turn's stored trace, reduced to step names, durations and
-  // the search count: ids, scores and chunk ids stay in turn_steps.
-  const stepsByMessage = new Map<string, NonNullable<ChatTurnView["steps"]>>();
-  for (let start = 0; start < completedIds.length; start += IN_LIST_BATCH) {
-    const batch = completedIds.slice(start, start + IN_LIST_BATCH);
-    const stepRows = await db
-      .prepare(
-        `SELECT message_id, step, duration_ms, detail_json FROM turn_steps
-         WHERE message_id IN (${batch.map(() => "?").join(",")})
-         ORDER BY message_id ASC, seq ASC`,
-      )
-      .bind(...batch)
-      .all<{ message_id: string; step: TurnStepName; duration_ms: number | null; detail_json: string }>();
-    for (const row of stepRows.results) {
-      const view = stepsByMessage.get(row.message_id) ?? { searches: 0, steps: [] };
-      view.steps.push({ step: row.step, durationMs: row.duration_ms });
-      if (row.step === "retrieve") {
-        view.searches = retrieveSearchCount(row.detail_json);
-      }
-      stepsByMessage.set(row.message_id, view);
-    }
-  }
   const insufficientQuestions = [
     ...new Set(
       completed
@@ -276,17 +203,92 @@ export async function loadConversationForUi(
         .filter(Boolean),
     ),
   ];
-  for (let start = 0; start < insufficientQuestions.length; start += IN_LIST_BATCH) {
-    const batch = insufficientQuestions.slice(start, start + IN_LIST_BATCH);
-    const requestRows = await db
-      .prepare(
-        `SELECT question_normalized FROM document_requests
-         WHERE principal_id = ? AND question_normalized IN (${batch.map(() => "?").join(",")})`,
-      )
-      .bind(ownerPrincipalId, ...batch)
-      .all<{ question_normalized: string }>();
-    for (const row of requestRows.results) {
-      requestedQuestions.add(row.question_normalized);
+  // Second wave: everything keyed by the completed answers, side by side. Each IN list stays within D1's
+  // 100-variable budget; evidence keeps its rank order within each message for the UI.
+  const [evidenceRows, feedbackRows, runRows, stepRows, requestRows] = await Promise.all([
+    inChunks(completedIds, (batch) =>
+      db
+        .prepare(
+          `SELECT message_id, rank, score, chunk_id, source, section, text, token_estimate,
+                  citation_label, document_id, generation_id, vector_score, keyword_score, fused_score, rerank_score
+           FROM evidence_snapshots WHERE message_id IN (${batch.map(() => "?").join(",")})
+           ORDER BY message_id ASC, rank ASC`,
+        )
+        .bind(...batch)
+        .all<EvidenceRow & { message_id: string }>(),
+    ),
+    // The caller's own feedback.
+    inChunks(completedIds, (batch) =>
+      db
+        .prepare(
+          `SELECT message_id, value FROM message_feedback
+           WHERE principal_id = ? AND message_id IN (${batch.map(() => "?").join(",")})`,
+        )
+        .bind(ownerPrincipalId, ...batch)
+        .all<{ message_id: string; value: FeedbackValue }>(),
+    ),
+    // Which of the caller's own answers proposed an action.
+    inChunks(completedIds, (batch) =>
+      db
+        .prepare(
+          `SELECT DISTINCT r.evidence_message_id AS id FROM agent_runs r
+           JOIN approvals a ON a.run_id = r.id
+           WHERE r.principal_id = ? AND r.evidence_message_id IN (${batch.map(() => "?").join(",")})`,
+        )
+        .bind(ownerPrincipalId, ...batch)
+        .all<{ id: string }>(),
+    ),
+    // Each completed turn's stored trace, reduced to step names, durations and the search count: ids, scores
+    // and chunk ids stay in turn_steps.
+    inChunks(completedIds, (batch) =>
+      db
+        .prepare(
+          `SELECT message_id, step, duration_ms, detail_json FROM turn_steps
+           WHERE message_id IN (${batch.map(() => "?").join(",")})
+           ORDER BY message_id ASC, seq ASC`,
+        )
+        .bind(...batch)
+        .all<{ message_id: string; step: TurnStepName; duration_ms: number | null; detail_json: string }>(),
+    ),
+    // Whether a document was already requested for the same normalized question (a request covers every ask).
+    inChunks(insufficientQuestions, (batch) =>
+      db
+        .prepare(
+          `SELECT question_normalized FROM document_requests
+           WHERE principal_id = ? AND question_normalized IN (${batch.map(() => "?").join(",")})`,
+        )
+        .bind(ownerPrincipalId, ...batch)
+        .all<{ question_normalized: string }>(),
+    ),
+  ]);
+  const evidenceByMessage = new Map<string, EvidenceRow[]>();
+  for (const row of evidenceRows) {
+    const list = evidenceByMessage.get(row.message_id) ?? [];
+    list.push(row);
+    evidenceByMessage.set(row.message_id, list);
+  }
+  const feedbackByMessage = new Map<string, FeedbackValue>(feedbackRows.map((row) => [row.message_id, row.value]));
+  const stepsByMessage = new Map<string, NonNullable<ChatTurnView["steps"]>>();
+  for (const row of stepRows) {
+    const view = stepsByMessage.get(row.message_id) ?? { searches: 0, steps: [] };
+    view.steps.push({ step: row.step, durationMs: row.duration_ms });
+    if (row.step === "retrieve") {
+      view.searches = retrieveSearchCount(row.detail_json);
+    }
+    stepsByMessage.set(row.message_id, view);
+  }
+  const requestedQuestions = new Set(requestRows.map((row) => row.question_normalized));
+  // Third wave: cited documents' titles and the owner-only view of each proposed action.
+  const [documentTitles, approvals] = await Promise.all([
+    loadDocumentTitles(corpus, [...evidenceByMessage.values()].flat()),
+    Promise.all(
+      runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
+    ),
+  ]);
+  const approvalByMessage = new Map<string, ApprovalView>();
+  for (const [messageId, view] of approvals) {
+    if (view) {
+      approvalByMessage.set(messageId, view);
     }
   }
   // Attempts at one saved user message collapse to one: the newest completed
