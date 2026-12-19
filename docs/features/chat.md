@@ -110,5 +110,5 @@ Chat: document reader
 
 Chat: View as banner
   Path:     an admin using View as from People
-  Expected: a banner names the person; answers use their grants; nothing is stored.
+  Expected: a banner names the person; answers use their grants; nothing is stored. New chat (the rail, Cmd+N, Search) and Exit end it.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts

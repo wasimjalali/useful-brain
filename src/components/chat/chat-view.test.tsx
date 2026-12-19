@@ -999,18 +999,16 @@ describe("view as", () => {
     expect(screen.queryByRole("button", { name: "Good" })).toBeNull();
   });
 
-  it("New chat from the rail keeps asking as the person", async () => {
+  it("New chat ends View as", async () => {
     nav.search = null;
     window.history.replaceState(null, "", "/chat?viewAs=p1");
-    const askAction = vi.fn<AskAction>(async () => actionSuccess(viewed));
-    renderChat({ askAction, identity: admin });
+    renderChat({ askAction: async () => actionSuccess(viewed), identity: admin });
     askQuestion("What can you see?");
     await screen.findByText(/Priya sees this/);
+    expect(screen.getByText("Viewing as Priya Shah")).toBeInTheDocument();
     fireEvent.click(within(document_.querySelector("#app-rail") as HTMLElement).getByRole("link", { name: /New chat/ }));
-    expect(window.location.pathname + window.location.search).toBe("/chat?viewAs=p1");
-    askQuestion("And now?");
-    await vi.waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
-    expect(askAction.mock.calls[1][0]).toEqual(expect.objectContaining({ assumePrincipalId: "p1" }));
+    expect(window.location.pathname + window.location.search).toBe("/chat");
+    expect(screen.queryByText("Viewing as Priya Shah")).toBeNull();
   });
 
   it("exits View as and starts a clean chat", async () => {

@@ -125,15 +125,11 @@ export function AppShell({
     // The URL must say /chat too, so a reload or a shared link opens the blank
     // chat rather than the conversation that was on screen. pushState keeps
     // that conversation one Back away; Next syncs usePathname without a navigation. A blank chat's query (a scope,
-    // an open reader) belongs to the chat being left, so it goes too, replaced in place: a blank chat has nothing
-    // to go Back to. View as carries over: the new chat still asks as that person.
-    if (options?.pushUrl !== false) {
-      const viewAs = new URLSearchParams(window.location.search).get("viewAs");
-      const target = viewAs ? `/chat?viewAs=${encodeURIComponent(viewAs)}` : "/chat";
-      if (`${window.location.pathname}${window.location.search}` !== target) {
-        if (window.location.pathname === "/chat") window.history.replaceState(null, "", target);
-        else window.history.pushState(null, "", target);
-      }
+    // an open reader, View as) belongs to the chat being left, so it goes too, replaced in place: a blank chat has
+    // nothing to go Back to. The rail's New chat link and Cmd+N then navigate to the same bare /chat.
+    if (options?.pushUrl !== false && `${window.location.pathname}${window.location.search}` !== "/chat") {
+      if (window.location.pathname === "/chat") window.history.replaceState(null, "", "/chat");
+      else window.history.pushState(null, "", "/chat");
     }
   }, [pathname]);
   const openSearch = useCallback(() => setSearchOpen(true), []);
