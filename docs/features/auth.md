@@ -14,7 +14,7 @@ Auth: sign in
 Auth: invite only
   Path:     /login
   Selector: text "No account yet? Ask your admin for an invite."
-  Expected: there is no public signup. Sign-in has no "Create account" link, `/signup` doesn't exist and Brain's `POST /auth/signup` is refused (401) without creating an account. Accounts come only from admin invites.
+  Expected: there is no public signup. Sign-in has no "Create account" link, `/signup` doesn't exist and Brain has no signup route: `POST /auth/signup` is refused (401 in session mode) and creates no account. Accounts come only from admin invites.
   Covered:  src/components/auth/auth-form.test.tsx, workers/brain/test/session-auth.test.ts
 
 Auth: accept an invite

@@ -11,7 +11,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
 - Invites never grant admin. To make someone an admin, grant the role once with `wrangler d1 execute useful-brain-operations-<env> --remote --env <env> -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`.
-- First admin in a new environment: `npm run seed:demo` creates Jordan Ellis as an admin. Sign in as Jordan, invite yourself, accept the invite, then grant yourself admin as above. Staging's admins already exist.
+- First admin in a new environment: `DEMO_PASSWORD=... npm run seed:demo -- --remote --env <env>` creates Jordan Ellis (`jordan.ellis@brightwell.example`) as an admin who can sign in with that password. Sign in as Jordan, invite yourself from People, accept the invite, then grant yourself admin as above. Staging already has its admins (checked 2026-12-19).
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## Staging surfaces

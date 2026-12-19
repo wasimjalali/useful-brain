@@ -313,7 +313,7 @@ const brainWorker = {
       }
 
       // Demo visitors are signed in by /auth/demo only: password sign-in,
-      // sign-up and invites are closed. Sign out stays open.
+      // and invite accept are closed. Sign out stays open.
       if (demo && isPublicAuthPath(request.method, path) && path !== "/auth/logout") {
         writeOperationalLog({
           requestId,
