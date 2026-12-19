@@ -15,6 +15,8 @@ import type {
 } from "@/lib/contracts/sources";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
+import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+
 import { ConfirmDialog } from "./confirm-dialog";
 import { ReadersDialog } from "./readers-dialog";
 import { filterRows, mapSources } from "./sources-mappers";
@@ -62,6 +64,8 @@ export function SourcesWorkspace({
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
+  // The document open in the reader beside the table.
+  const [openDoc, setOpenDoc] = useState<{ id: string; title: string } | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -185,6 +189,9 @@ export function SourcesWorkspace({
 
   return (
     <>
+      {openDoc ? (
+        <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
+      ) : null}
       {error ? (
         <div className="px-12 pt-6">
           <InlineAlert
@@ -226,7 +233,9 @@ export function SourcesWorkspace({
           const id = data.draft?.id;
           if (id) void run(() => actions.rerunChecks(id));
         }}
+        onOpen={(row) => setOpenDoc({ id: row.id, title: row.title ?? "" })}
         onRollback={(generation) => setConfirm({ kind: "rollback", generation })}
+        openId={openDoc?.id ?? null}
         onUpload={() => setUploadOpen(true)}
         pastGenerations={model.pastGenerations}
         query={query}

@@ -226,7 +226,8 @@ describe("SearchHost searching", () => {
     expect(newChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(push).toHaveBeenLastCalledWith("/chat?doc=d1");
+    // The reader opens at the section the match is in.
+    expect(push).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(push).toHaveBeenLastCalledWith("/chat?scope=d1");
     // A fresh chat, so the scope applies to the first turn, and push follows, so no extra /chat history entry.

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import { Tip } from "./tip";
+import { TextTip, TipProvider } from "./tip";
 
 // The base table parts with the app look. Each row is a CSS grid on the table's shared `columns` template (the
 // --table-cols variable), so every column lines up the same as the grid rows did before, to the pixel. The table and
@@ -18,34 +18,57 @@ import { Tip } from "./tip";
 // of a table whose parts aren't laid out as a table, and VoiceOver then reads a flat list. Text keeps the size it
 // inherits, not the base's.
 
+/** Hides a column's head and cells while a Table with `compactColumns` is under 64rem wide (and so under 42rem). */
+export const HIDDEN_UNDER_64REM = "@max-5xl:hidden";
+/** Hides a column's head and cells while a Table with `compactColumns` is under 42rem wide. */
+export const HIDDEN_UNDER_42REM = "@max-2xl:hidden";
+
 /**
  * `columns` is a CSS grid-template-columns value shared by the header and every row. Rows wider than the table spill
  * past it, as the grid rows always did; `scroll` keeps them inside the base's sideways scroller instead.
+ *
+ * `compactColumns` lets a table narrowed by its surroundings (a docked side panel beside it) give up its secondary
+ * columns before its main one: the table becomes a size container, and under 64rem or 42rem of its own width the rows
+ * lay out on the matching set instead (globals.css). Mark the columns each set leaves out with HIDDEN_UNDER_64REM or
+ * HIDDEN_UNDER_42REM on their head and cells.
  */
 export function Table({
   columns,
+  compactColumns,
   label,
   scroll = false,
   className,
   children,
 }: {
   columns: string;
+  compactColumns?: { under64rem: string; under42rem: string };
   label: string;
   scroll?: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  const style = compactColumns
+    ? {
+        "--table-cols": columns,
+        "--table-cols-under-64rem": compactColumns.under64rem,
+        "--table-cols-under-42rem": compactColumns.under42rem,
+      }
+    : { "--table-cols": columns };
+  // One tooltip provider for every hint in the table, not one per cell.
   return (
-    <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
-      <BaseTable
-        aria-label={label}
-        role="table"
-        className={cn("block text-[length:inherit]", className)}
-        style={{ "--table-cols": columns } as CSSProperties}
-      >
-        {children}
-      </BaseTable>
-    </div>
+    <TipProvider>
+      <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
+        <BaseTable
+          aria-label={label}
+          role="table"
+          className={cn("block text-[length:inherit]", compactColumns && "@container", className)}
+          data-table-compact={compactColumns ? "" : undefined}
+          style={style as CSSProperties}
+        >
+          {children}
+        </BaseTable>
+      </div>
+    </TipProvider>
   );
 }
 
@@ -65,10 +88,10 @@ export function TableHeaderRow({ className, children }: { className?: string; ch
   );
 }
 
-export function TableHead({ children }: { children?: ReactNode }) {
+export function TableHead({ className, children }: { className?: string; children?: ReactNode }) {
   return (
     <BaseTableHead
-      className="h-auto px-0 text-[length:inherit] font-medium whitespace-normal text-inherit"
+      className={cn("h-auto px-0 text-[length:inherit] font-medium whitespace-normal text-inherit", className)}
       role="columnheader"
     >
       {children}
@@ -103,11 +126,11 @@ export function TableCell({
   ...rest
 }: ComponentProps<"td"> & { title?: string }) {
   return (
-    <Tip text={title ?? (typeof children === "string" ? children : undefined)}>
+    <TextTip text={title ?? (typeof children === "string" ? children : undefined)}>
       <BaseTableCell className={cn("min-w-0 truncate p-0 text-[13px] leading-5", className)} role="cell" {...rest}>
         {children}
       </BaseTableCell>
-    </Tip>
+    </TextTip>
   );
 }
 

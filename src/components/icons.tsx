@@ -1,5 +1,5 @@
 // Lucide icons (lucide-static 0.460.0, ISC), ported from docs/history/design/handoff-2026-10-08/ub-icon.js.
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -581,5 +581,31 @@ export function ChevronDownIcon(props: IconProps) {
     <Icon {...props}>
       <path d="m6 9 6 6 6-6" />
     </Icon>
+  );
+}
+
+/**
+ * Icons a long list repeats on every row, drawn once. Render one IconSprite beside the list, then a SpriteIcon per
+ * use: a short reference to the shared drawing instead of a copy of its paths in every row. The keys of `icons` are
+ * the drawings' element ids, so keep them unique on the page.
+ */
+export function IconSprite({ icons }: { icons: Record<string, (props: IconProps) => ReactNode> }) {
+  return (
+    <svg aria-hidden="true" className="hidden">
+      <defs>
+        {Object.entries(icons).map(([id, Glyph]) => (
+          <Glyph id={id} key={id} />
+        ))}
+      </defs>
+    </svg>
+  );
+}
+
+/** One use of an IconSprite drawing, sized by `className` like any icon here. */
+export function SpriteIcon({ id, className }: { id: string; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className}>
+      <use height="100%" href={`#${id}`} width="100%" />
+    </svg>
   );
 }

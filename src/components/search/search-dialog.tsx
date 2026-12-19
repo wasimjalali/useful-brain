@@ -17,6 +17,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd } from "@/ui/kbd";
@@ -56,12 +57,20 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
 /** A chat row; `count` is how many chats share its title (set when more than one). */
 export type SearchChatRow = SearchChatRowView & { count?: number };
-export type PaletteActionRow = { id: string; label: string; icon: Icon; shortcut?: string };
-export type PalettePageRow = { id: string; label: string; href: string; icon: Icon };
+export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string };
+export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
 
 const ROW =
-  "group w-full px-3 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
-const ICON = "size-4 shrink-0 text-foreground-3";
+  "app-search-row group w-full gap-2.5 px-2.5 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
+
+/** A row's kind, as its icon in a small tile. */
+function KindIcon({ icon: Glyph }: { icon: Icon }) {
+  return (
+    <span aria-hidden="true" className="app-search-kind">
+      <Glyph className="size-3.5" />
+    </span>
+  );
+}
 
 /**
  * Cmd+K: the base Command parts (cmdk) in the app's window, with its filter off: the host filters and the server
@@ -101,7 +110,8 @@ export function SearchDialog({
   onRunAction: (id: string) => void;
   onOpenPage: (href: string) => void;
   onOpenChat: (chatId: string) => void;
-  onOpenDocument: (documentId: string) => void;
+  /** Opens the reader at the matched section, or at the top when the match is before the first heading. */
+  onOpenDocument: (documentId: string, section: string | null) => void;
   onAskDocument: (documentId: string) => void;
   onClose: () => void;
 }) {
@@ -115,6 +125,8 @@ export function SearchDialog({
     documents: documents.length,
   };
   const shown = groups.some((group) => rowsOf[group.kind] > 0);
+  // Every row the list shows, whatever its kind.
+  const results = groups.reduce((sum, group) => sum + rowsOf[group.kind], 0);
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
@@ -160,7 +172,7 @@ export function SearchDialog({
         return group(
           actions.map((action) => (
             <CommandItem className={`${ROW} h-10`} key={action.id} onSelect={() => onRunAction(action.id)} value={`action:${action.id}`}>
-              <action.icon aria-hidden="true" className={ICON} />
+              <KindIcon icon={action.icon} />
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
               {action.shortcut ? (
                 <span className="group-data-[selected=true]:hidden">
@@ -175,7 +187,7 @@ export function SearchDialog({
         return group(
           pages.map((page) => (
             <CommandItem className={`${ROW} h-10`} key={page.id} onSelect={() => onOpenPage(page.href)} value={`page:${page.id}`}>
-              <page.icon aria-hidden="true" className={ICON} />
+              <KindIcon icon={page.icon} />
               <span className="min-w-0 flex-1 truncate">{page.label}</span>
               {ret}
             </CommandItem>
@@ -190,7 +202,7 @@ export function SearchDialog({
               onSelect={() => onOpenChat(row.id)}
               value={`chat:${row.id}`}
             >
-              <MessageSquareIcon aria-hidden="true" className={ICON} />
+              <KindIcon icon={MessageSquareIcon} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">
                   <Marked ranges={row.titleMatches} text={row.title} />
@@ -210,8 +222,8 @@ export function SearchDialog({
       case "documents":
         return group(
           documents.map((row) => (
-            <CommandItem className={`${ROW} h-14`} key={row.id} onSelect={() => onOpenDocument(row.id)} value={`document:${row.id}`}>
-              <FileTextIcon aria-hidden="true" className={ICON} />
+            <CommandItem className={`${ROW} h-14`} key={row.id} onSelect={() => onOpenDocument(row.id, row.section)} value={`document:${row.id}`}>
+              <KindIcon icon={FileTextIcon} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">
                   <Marked ranges={row.titleMatches} text={row.title} />
@@ -228,6 +240,7 @@ export function SearchDialog({
 
   const empty = emptyText(tab, query);
   const typed = query.trim() !== "";
+  const preview = previewOf(selected, { documents, chats, pages, actions });
 
   return (
     <Dialog ariaLabel="Search" onClose={onClose} top={SEARCH_WINDOW.top} width={SEARCH_WINDOW.width}>
@@ -301,10 +314,20 @@ export function SearchDialog({
               )}
             </CommandEmpty>
           ) : null}
-          <CommandList className="max-h-[420px] p-2" hidden={!shown} label="Results">
-            {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is picked. */}
-            <Fragment key={tab}>{groups.map((group) => draw(group.kind, group.heading))}</Fragment>
-          </CommandList>
+          <div className="app-search-body" hidden={!shown}>
+            <CommandList className="app-search-list" label="Results">
+              {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is picked. */}
+              <Fragment key={tab}>{groups.map((group) => draw(group.kind, group.heading))}</Fragment>
+            </CommandList>
+            <PreviewPane
+              onAskDocument={onAskDocument}
+              onOpenChat={onOpenChat}
+              onOpenDocument={onOpenDocument}
+              onOpenPage={onOpenPage}
+              onRunAction={onRunAction}
+              preview={preview}
+            />
+          </div>
         </div>
         <div className="flex h-10 items-center gap-4 border-t border-border px-4 text-xs leading-4 text-muted-foreground">
           <span className="flex items-center gap-1.5">
@@ -320,10 +343,147 @@ export function SearchDialog({
             <Kbd>tab</Kbd> Filter
           </span>
           {typed ? (
-            <span className="ml-auto tabular-nums">{`${chats.length} ${chats.length === 1 ? "chat" : "chats"} · ${documents.length} ${documents.length === 1 ? "document" : "documents"}`}</span>
+            <span className="ml-auto tabular-nums">{`${results} ${results === 1 ? "result" : "results"}`}</span>
           ) : null}
         </div>
       </Command>
     </Dialog>
+  );
+}
+
+type Preview =
+  | { kind: "document"; row: SearchDocumentRowView }
+  | { kind: "chat"; row: SearchChatRow }
+  | { kind: "page"; row: PalettePageRow }
+  | { kind: "action"; row: PaletteActionRow };
+
+/** The preview for cmdk's selected value (`<kind>:<id>`), or null when nothing is selected. */
+function previewOf(
+  selected: string,
+  rows: { documents: SearchDocumentRowView[]; chats: SearchChatRow[]; pages: PalettePageRow[]; actions: PaletteActionRow[] },
+): Preview | null {
+  const at = selected.indexOf(":");
+  const kind = selected.slice(0, at);
+  const id = selected.slice(at + 1);
+  const find = <T extends { id: string }>(list: T[]) => list.find((row) => row.id === id);
+  switch (kind) {
+    case "document": {
+      const row = find(rows.documents);
+      return row ? { kind, row } : null;
+    }
+    case "chat": {
+      const row = find(rows.chats);
+      return row ? { kind, row } : null;
+    }
+    case "page": {
+      const row = find(rows.pages);
+      return row ? { kind, row } : null;
+    }
+    case "action": {
+      const row = find(rows.actions);
+      return row ? { kind, row } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The active row, larger, beside the list: a document's matched section and passage with Open at this section and
+ * Ask about this; a chat's matching message; what a page or an action is for. Its buttons do what Enter and Cmd+Enter
+ * do from the field, for the pointer.
+ */
+function PreviewPane({
+  preview,
+  onOpenDocument,
+  onAskDocument,
+  onOpenChat,
+  onOpenPage,
+  onRunAction,
+}: {
+  preview: Preview | null;
+  onOpenDocument: (documentId: string, section: string | null) => void;
+  onAskDocument: (documentId: string) => void;
+  onOpenChat: (chatId: string) => void;
+  onOpenPage: (href: string) => void;
+  onRunAction: (id: string) => void;
+}) {
+  if (!preview) return <div aria-hidden="true" className="app-search-preview" />;
+  let kicker: string;
+  let title: ReactNode;
+  let body: ReactNode = null;
+  let actions: ReactNode;
+  switch (preview.kind) {
+    case "document": {
+      const { row } = preview;
+      // The section under the document's name; a match before the first heading shows the name alone.
+      kicker = row.section ? row.title : "Document";
+      title = row.section ?? row.title;
+      body = row.snippet ? <Marked ranges={row.snippet.matches} text={row.snippet.text} /> : null;
+      actions = (
+        <>
+          <Button onClick={() => onOpenDocument(row.id, row.section)} size={32} variant="primary">
+            {row.section ? "Open at this section" : "Open document"}
+          </Button>
+          <Button onClick={() => onAskDocument(row.id)} size={32}>
+            Ask about this
+            <Kbd>⌘↵</Kbd>
+          </Button>
+        </>
+      );
+      break;
+    }
+    case "chat": {
+      const { row } = preview;
+      kicker = row.dateLabel ? `Chat · ${row.dateLabel}` : "Chat";
+      title = row.title;
+      body = row.snippet ? <Marked ranges={row.snippet.matches} text={row.snippet.text} /> : null;
+      actions = (
+        <Button onClick={() => onOpenChat(row.id)} size={32} variant="primary">
+          Open chat
+        </Button>
+      );
+      break;
+    }
+    case "page": {
+      const { row } = preview;
+      kicker = "Page";
+      title = row.label;
+      body = row.description;
+      actions = (
+        <Button onClick={() => onOpenPage(row.href)} size={32} variant="primary">
+          {`Go to ${row.label}`}
+        </Button>
+      );
+      break;
+    }
+    case "action": {
+      const { row } = preview;
+      kicker = "Action";
+      title = row.label;
+      body = row.description;
+      actions = (
+        <Button onClick={() => onRunAction(row.id)} size={32} variant="primary">
+          {row.label}
+        </Button>
+      );
+      break;
+    }
+  }
+  return (
+    // Enter on a focused preview button belongs to that button: without this, cmdk's root key handler would take it
+    // and run the active row instead (a screen reader's focus mode can put focus on these buttons).
+    <section
+      aria-label="Preview"
+      className="app-search-preview"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target !== event.currentTarget) event.stopPropagation();
+      }}
+    >
+      <span className="truncate text-xs leading-4 text-muted-foreground">{kicker}</span>
+      <h3 className="app-search-preview-title">{title}</h3>
+      {body ? <p className="app-search-preview-body">{body}</p> : null}
+      <div className="mt-2 flex flex-wrap gap-2">{actions}</div>
+    </section>
   );
 }

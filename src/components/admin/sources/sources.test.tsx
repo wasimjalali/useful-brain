@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { hover } from "@/test/hover";
+
 import type {
   ActiveGenerationView,
   DraftGenerationView,
@@ -95,9 +97,49 @@ const rows: SourceRowView[] = [
   { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, pendingLabel: null },
 ];
 
-const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn() };
+const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn(), onOpen: vi.fn(), openId: null };
 
 describe("SourcesTable", () => {
+  it("opens an active document's title in the reader; a private, failed or draft one has no button", () => {
+    const onOpen = vi.fn();
+    render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
+    const open = screen.getByRole("button", { name: "Anti-Harassment Policy" });
+    expect(open).toHaveAttribute("aria-current", "true");
+    fireEvent.click(open);
+    expect(onOpen).toHaveBeenCalledWith(rows[0]);
+    for (const name of ["Private document", "Holiday Calendar 2027", rows[1].title!]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("keeps focus on a title button while the pointer arms its hint", () => {
+    render(<SourcesTable actions={rowActions} rows={rows} />);
+    const button = screen.getByRole("button", { name: "Anti-Harassment Policy" });
+    button.focus();
+    hover(() => screen.getByText("Anti-Harassment Policy"));
+    expect(screen.getByRole("button", { name: "Anti-Harassment Policy" })).toBe(button);
+    expect(button).toHaveFocus();
+  });
+
+  it("gives up Department, Chunks and Updated, then Who can read, as the table narrows", () => {
+    render(<SourcesTable actions={rowActions} rows={rows} />);
+    const table = screen.getByRole("table", { name: "Documents" });
+    expect(table).toHaveClass("@container");
+    // Each compact column set has a track for exactly the columns left in view, header and rows alike.
+    const left = (cells: HTMLElement[], ...hidden: string[]) =>
+      cells.filter((cell) => !hidden.some((name) => cell.classList.contains(name)));
+    const head = within(table).getAllByRole("columnheader");
+    const row = within(screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement).getAllByRole("cell");
+    for (const cells of [head, row]) {
+      expect(cells).toHaveLength(7);
+      expect(left(cells, "@max-5xl:hidden")).toHaveLength(4);
+      expect(left(cells, "@max-5xl:hidden", "@max-2xl:hidden")).toHaveLength(3);
+    }
+    expect(table.style.getPropertyValue("--table-cols-under-64rem").split(" ")).toHaveLength(4);
+    expect(table.style.getPropertyValue("--table-cols-under-42rem").split(" ")).toHaveLength(3);
+    expect(within(table).getByRole("columnheader", { name: "Who can read" })).toHaveClass("@max-2xl:hidden");
+  });
+
   it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
     render(<SourcesTable actions={rowActions} rows={rows} />);
     const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;
@@ -115,7 +157,7 @@ describe("SourcesTable", () => {
     expect(screen.getByText("Could not read page 14: scanned image with no text layer")).toBeInTheDocument();
     expect(screen.queryByText("x.pdf")).not.toBeInTheDocument();
     const long = "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
-    fireEvent.focus(screen.getByText(long));
+    hover(() => screen.getByText(long));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(long);
   });
 
@@ -149,6 +191,8 @@ describe("SourcesView", () => {
       onChangeReaders: vi.fn(),
       onRemove: vi.fn(),
       onRollback: vi.fn(),
+      onOpen: vi.fn(),
+      openId: null,
       ...over,
     };
     render(<SourcesView {...props} />);
