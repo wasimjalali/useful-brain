@@ -128,8 +128,8 @@ test.describe("on the shared demo visitor", () => {
     const member = (department: string) =>
       dataRows(people)
         .filter({ has: page.getByRole("cell", { name: department, exact: true }) })
-        // The role is a select on each row the admin may change.
-        .filter({ has: page.getByRole("combobox", { name: /^Role for / }).filter({ hasText: /^Member$/ }) })
+        // The role reads as text; it changes from the row's More menu.
+        .filter({ has: page.getByRole("cell", { name: "Member", exact: true }) })
         .first();
 
     // Picks a member of a department from the list and reads their name and readable count off their row.

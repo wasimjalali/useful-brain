@@ -1,4 +1,11 @@
-import { EyeIcon, RotateCcwIcon, SquarePenIcon, TrashIcon } from "@/components/icons";
+import { EllipsisIcon, EyeIcon, RotateCcwIcon } from "@/components/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/ui/button";
 import { Meter } from "@/ui/meter";
@@ -14,8 +21,6 @@ import {
 } from "@/ui/table";
 import type { InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage-view";
 import { Tip } from "@/ui/tip";
-
-import { RoleSelect } from "./role-select";
 
 const COLUMNS = "minmax(0,1fr) 112px 140px 150px 110px 168px";
 
@@ -66,6 +71,49 @@ function Identity({ initials, title, subtitle, tag }: { initials: string; title:
   );
 }
 
+/** A person's rarer actions: the role change (not on your own row), Edit access and Remove (not on your own row). */
+function PersonMenu({
+  person,
+  busy,
+  onRoleChange,
+  onEditAccess,
+  onRemove,
+}: {
+  person: PersonRowView;
+  busy: boolean;
+  onRoleChange: (role: "Admin" | "Member") => void;
+  onEditAccess: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <DropdownMenu modal={false}>
+      <Tip text="More">
+        <DropdownMenuTrigger asChild disabled={busy}>
+          <IconButton aria-label={`More for ${person.name}`} disabled={busy}>
+            <EllipsisIcon className="size-4" />
+          </IconButton>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end">
+        {person.self ? null : (
+          <DropdownMenuItem onSelect={() => onRoleChange(person.role === "Admin" ? "Member" : "Admin")}>
+            {person.role === "Admin" ? "Remove admin role" : "Make admin"}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={onEditAccess}>Edit access</DropdownMenuItem>
+        {person.self ? null : (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onRemove} variant="destructive">
+              Remove
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function PeopleTable({
   people,
   invites,
@@ -106,18 +154,7 @@ export function PeopleTable({
                 tag={person.removed ? "Removed" : person.self ? "You" : undefined}
                 title={person.name}
               />
-              {person.removed || person.self ? (
-                <TableCell>{person.role}</TableCell>
-              ) : (
-                <PlainTableCell>
-                  <RoleSelect
-                    disabled={busy}
-                    name={person.name}
-                    onChange={(role) => actions.onRoleChange(person, role)}
-                    value={person.role}
-                  />
-                </PlainTableCell>
-              )}
+              <TableCell className="text-foreground-3">{person.role}</TableCell>
               <TableCell>{person.department}</TableCell>
               <PlainTableCell className="flex items-center gap-2.5">
                 <span className="min-w-[22px] text-[13px]">{person.readableCount}</span>
@@ -155,18 +192,7 @@ export function PeopleTable({
                     >
                       View as
                     </Button>
-                    <Tip text="Edit access">
-                      <IconButton aria-label={`Edit access for ${person.name}`} disabled={busy} onClick={() => actions.onEditAccess(person)}>
-                        <SquarePenIcon className="size-4" />
-                      </IconButton>
-                    </Tip>
-                    {person.self ? null : (
-                      <Tip text="Remove">
-                        <IconButton aria-label={`Remove ${person.name}`} disabled={busy} onClick={() => actions.onRemove(person)}>
-                          <TrashIcon className="size-4" />
-                        </IconButton>
-                      </Tip>
-                    )}
+                    <PersonMenu busy={busy} onEditAccess={() => actions.onEditAccess(person)} onRemove={() => actions.onRemove(person)} onRoleChange={(role) => actions.onRoleChange(person, role)} person={person} />
                   </>
                 )}
               </TableRowActions>

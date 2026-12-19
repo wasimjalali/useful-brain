@@ -1,10 +1,15 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { GroupRowView, InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage-view";
 
 import { InviteDialog } from "./invite-dialog";
 import { PeopleView } from "./people-view";
+
+/** Opens a row's More menu (the base dropdown opens on pointer down). */
+function openMore(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `More for ${name}` }), { button: 0, ctrlKey: false });
+}
 
 const base = { roles: ["standard"], departments: [], removed: false, self: false };
 const people: PersonRowView[] = [
@@ -75,33 +80,42 @@ describe("PeopleView", () => {
     expect(p.actions.onViewAs).toHaveBeenCalledWith(people[0]);
   });
 
-  it("each row offers a role choice, Edit access and Remove", async () => {
+  it("each row shows its role as text; its More menu changes the role, edits access and removes", () => {
     const p = view();
-    fireEvent.click(screen.getByRole("combobox", { name: "Role for Priya Shah" }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Member" })));
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "Admin" })));
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+    const row = screen.getByRole("row", { name: /Priya Shah/ });
+    expect(within(row).getByRole("cell", { name: "Member" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    openMore("Priya Shah");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Make admin", "Edit access", "Remove"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Make admin" }));
     expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[0], "Admin");
-    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     expect(p.actions.onEditAccess).toHaveBeenCalledWith(people[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(p.actions.onRemove).toHaveBeenCalledWith(people[0]);
   });
 
-  it("your own row has no role choice and no Remove", () => {
+  it("an admin's menu offers to remove the admin role", () => {
+    const p = view();
+    openMore("Jordan Ellis");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove admin role" }));
+    expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[1], "Member");
+  });
+
+  it("your own row has no role change and no Remove", () => {
     view({ people: [{ ...people[1]!, self: true }] });
     expect(screen.getByText("You")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Role for Jordan Ellis" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Remove Jordan Ellis" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit access for Jordan Ellis" })).toBeInTheDocument();
+    openMore("Jordan Ellis");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit access"]);
   });
 
   it("a removed row is marked and offers only Re-enable", () => {
     const p = view({ people: [{ ...people[0]!, removed: true }] });
     expect(screen.getByText("Removed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View as Priya Shah" })).toBeNull();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for Priya Shah" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Re-enable Priya Shah" }));
     expect(p.actions.onReenable).toHaveBeenCalledWith({ ...people[0], removed: true });
   });
@@ -121,8 +135,7 @@ describe("PeopleView", () => {
   it("a row with a change in flight waits", () => {
     const actions = { ...rowActions(), pending: new Set(["p1"]) };
     view({ actions });
-    expect(screen.getByRole("combobox", { name: "Role for Priya Shah" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Remove Priya Shah" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "More for Priya Shah" })).toBeDisabled();
   });
 
   it("shows the readable bar only when a denominator is given", () => {
