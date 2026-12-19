@@ -22,7 +22,15 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
-- Corpus D1: `useful-brain-corpus-staging` in the config. Since 2026-12-19 that label points at the D1 database named `useful-brain-corpus-staging-fra`, an exact copy moved to Frankfurt beside the operations database. The first one sat in Bucharest, about 40 ms a round trip from Frankfurt against 10. Commands that name `useful-brain-corpus-staging` with `-c workers/brain/wrangler.jsonc --env staging` resolve to it through `database_id`. Check where a database is served with `wrangler d1 execute <name> --remote --json --command "SELECT 1"` (`meta.served_by_colo`). Create a new environment's two databases so they land in the same data center.
+- **Corpus D1:** the config label `useful-brain-corpus-staging`.
+  - **Since 2026-12-19** that label points at the D1 database named `useful-brain-corpus-staging-fra`: an exact copy, served from Frankfurt beside the operations database. The first copy sat in Bucharest, about 40 ms a round trip from Frankfurt against 10.
+  - **Use the config.** Always name it with `--env staging -c workers/brain/wrangler.jsonc`, which resolves through `database_id`. Without the config, Wrangler looks the name up through the API and reaches the old Bucharest database while it still exists.
+  - **Deleting the old one.** Run `wrangler d1 delete` with the old database's id, from a folder with no Wrangler config, and check the id in the confirmation. The config-qualified name would delete the new one.
+  - **After it's gone,** rolling a Worker back to a version from before 2026-12-19, or reverting #220, binds a deleted database: fix forward.
+- **Placing a database.** `--jurisdiction eu` doesn't choose the data center (staging's first two databases, created 3 seconds apart, landed in Bucharest and Frankfurt).
+  - Create it with `--jurisdiction eu` from a Frankfurt-served machine; the Frankfurt copy was made that way.
+  - Then check where it's served with `wrangler d1 execute <real name> --remote --json --command "SELECT 1"` (`meta.served_by_colo`).
+  - Recreate it until both of an environment's databases share a data center.
 - Operations D1: `useful-brain-operations-staging`
 - Vectorize: `useful-brain-staging-bge-m3` 1024 cosine (embedder `@cf/baai/bge-m3`)
 - R2: `useful-brain-sources-staging` (`eu`)
