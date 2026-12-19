@@ -2,18 +2,10 @@
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Markdown, type TextMark } from "@/components/markdown/markdown";
-import { CitationChip } from "@/ui/citation-chip";
 import type { AnswerParagraphView } from "@/lib/contracts/chat-view";
 
-import { useCitationBinding } from "../evidence/citation-link";
 import { useRevealed } from "../reveal";
-
-function LinkedChip({ n, display }: { n: number; display: number }) {
-  const { active, onHover, onClick } = useCitationBinding(n);
-  return (
-    <CitationChip active={active} data-opens-evidence="true" n={display} onClick={onClick} onHover={onHover} />
-  );
-}
+import { CitedNumber } from "./cited-number";
 
 const MARKER = /\[(\d+)\]/g;
 
@@ -51,7 +43,7 @@ function Paragraph({ paragraph, muted, shown }: { paragraph: AnswerParagraphView
       look="answer"
       marks={marks}
       // Only a validated citation draws a chip.
-      renderers={{ cite: (n) => (paragraph.citations.includes(n) ? <LinkedChip display={paragraph.display?.[n] ?? n} n={n} /> : null) }}
+      renderers={{ cite: (n) => (paragraph.citations.includes(n) ? <CitedNumber display={paragraph.display?.[n] ?? n} n={n} /> : null) }}
       shown={whole ? undefined : shown}
       text={text}
       trailing={whole ? trailing : []}

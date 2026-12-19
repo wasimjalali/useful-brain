@@ -92,6 +92,7 @@
   --app-dur-tone: 120ms;
   --app-dur-color: 160ms;
   --app-dur-rise: 260ms;
+  --app-dur-panel: 320ms;         /* the side panel expanding over the stage, and back */
 }
 
 .dark {
@@ -386,6 +387,47 @@
   color: var(--primary-foreground);
 }
 .ub-cite:focus-visible:not([data-active="true"]):not(:hover) { color: var(--foreground); }
+/* In an answer's running text: a small quiet outlined superscript, filled ink when active. */
+.ub-cite[data-variant="sup"] {
+  position: relative;
+  top: -0.45em;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  margin-left: 1px;
+  vertical-align: baseline;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--muted-foreground);
+  font-size: 9.5px;
+}
+.ub-cite[data-variant="sup"][data-active="true"],
+.ub-cite[data-variant="sup"]:hover {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--primary-foreground);
+}
+/* In the reader's left margin, level with the first line of its span (an absolute box keeps its static top). */
+.ub-cite[data-variant="margin"] {
+  position: absolute;
+  left: 24px;
+  margin-top: 4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  vertical-align: baseline;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.ub-cite[data-variant="margin"][data-active="true"],
+.ub-cite[data-variant="margin"]:hover {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--primary-foreground);
+}
 
 .ub-mark {
   background: var(--app-highlight);
@@ -448,4 +490,97 @@
 body:has(.open-scope) {
   background: var(--app-open-canvas);
   color-scheme: light;
+}
+
+/* An answer citation's quote card (src/components/chat/answer/cited-number.tsx): the passage, scrolled to the
+   relied-on sentence, at most about eight lines tall. */
+.ub-quote-text {
+  max-height: 184px;
+  margin: 0 14px;
+  padding: 12px 14px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+/* The answer's sources row (src/components/chat/answer/sources-row.tsx): a pill per cited document, its citation
+   numbers after a hairline, and the Evidence button. */
+.ub-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 4px 0 2px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: box-shadow var(--app-dur-color) var(--ease-out);
+}
+.ub-source[data-active="true"] {
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+.ub-source-name,
+.ub-source-evidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--app-dur-tone) var(--ease-out);
+}
+.ub-source-name:hover {
+  background: var(--app-hover);
+}
+.ub-source-rule {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--border-strong);
+}
+.ub-source-n {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--foreground-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: background-color var(--app-dur-color) var(--ease-out), color var(--app-dur-color) var(--ease-out);
+}
+.ub-source-n:hover,
+.ub-source-n[data-active="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.ub-source-evidence {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--foreground-3);
+  font-weight: 400;
+}
+.ub-source-evidence:hover {
+  background: var(--app-hover);
+  color: var(--foreground);
+}
+.ub-source-evidence[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--foreground);
 }
