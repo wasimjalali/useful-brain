@@ -28,8 +28,8 @@ const documents = [
   },
   { id: "d2", title: "Leave and Time Off", titleMatches: [], department: "HR", section: null, snippet: null },
 ];
-const actions = [{ id: "settings", label: "Settings", icon: SettingsIcon }];
-const pages = [{ id: "library", label: "Library", href: "/library", icon: LibraryIcon }];
+const actions = [{ id: "settings", label: "Settings", description: "Theme, account and workspace.", icon: SettingsIcon }];
+const pages = [{ id: "library", label: "Library", description: "Browse every document you can read.", href: "/library", icon: LibraryIcon }];
 
 function setup(over: Partial<React.ComponentProps<typeof SearchDialog>> = {}) {
   const props: React.ComponentProps<typeof SearchDialog> = {
@@ -66,7 +66,7 @@ describe("SearchDialog", () => {
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
-    expect(screen.getByText("1 chat · 2 documents")).toBeTruthy();
+    expect(screen.getByText("3 results")).toBeTruthy();
     expect(marked(screen.getAllByRole("option")[0])).toEqual(["Parental", "parental"]);
   });
 
@@ -98,7 +98,7 @@ describe("SearchDialog", () => {
     expect(screen.getAllByRole("option")[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(p.onOpenDocument).toHaveBeenCalledWith("d1");
+    expect(p.onOpenDocument).toHaveBeenCalledWith("d1", "Eligibility");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(screen.getAllByRole("option")[2].getAttribute("aria-selected")).toBe("true");
@@ -128,6 +128,58 @@ describe("SearchDialog", () => {
     fireEvent.keyDown(input, { key: "Tab", keyCode: 229 });
     expect(p.onOpenChat).not.toHaveBeenCalled();
     expect(p.onTabChange).not.toHaveBeenCalled();
+  });
+
+  it("previews the active row beside the list: a document's section and passage, opened there or asked about", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    // The first row is a chat: its matching message.
+    let preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("Chat · 2d");
+    expect(within(preview).getByRole("heading", { name: "Parental leave question" })).toBeInTheDocument();
+    fireEvent.click(within(preview).getByRole("button", { name: "Open chat" }));
+    expect(p.onOpenChat).toHaveBeenCalledWith("c1");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    preview = screen.getByRole("region", { name: "Preview" });
+    expect(within(preview).getByRole("heading", { name: "Eligibility" })).toBeInTheDocument();
+    expect(preview).toHaveTextContent("Parental Leave Policy");
+    expect(marked(preview)).toEqual(["parental"]);
+    fireEvent.click(within(preview).getByRole("button", { name: "Open at this section" }));
+    expect(p.onOpenDocument).toHaveBeenCalledWith("d1", "Eligibility");
+    fireEvent.click(within(preview).getByRole("button", { name: /^Ask about this/ }));
+    expect(p.onAskDocument).toHaveBeenCalledWith("d1");
+
+    // A match before the first heading opens the document at its top.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    preview = screen.getByRole("region", { name: "Preview" });
+    // Its name shows once, as the heading, under the kind.
+    expect(preview).toHaveTextContent(/^Document/);
+    expect(within(preview).getAllByText(documents[1].title)).toHaveLength(1);
+    fireEvent.click(within(preview).getByRole("button", { name: "Open document" }));
+    expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
+  });
+
+  it("leaves Enter on a focused preview button to that button, not the active row", () => {
+    const p = setup();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    const preview = screen.getByRole("region", { name: "Preview" });
+    const ask = within(preview).getByRole("button", { name: /^Ask about this/ });
+    ask.focus();
+    fireEvent.keyDown(ask, { key: "Enter" });
+    expect(p.onOpenDocument).not.toHaveBeenCalled();
+    expect(p.onAskDocument).not.toHaveBeenCalled();
+  });
+
+  it("previews a page or an action with what it's for", () => {
+    const p = setup({ query: "", actions, pages, chats: [], documents: [] });
+    let preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("ActionSettingsTheme, account and workspace.");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("PageLibraryBrowse every document you can read.");
+    fireEvent.click(within(preview).getByRole("button", { name: "Go to Library" }));
+    expect(p.onOpenPage).toHaveBeenCalledWith("/library");
   });
 
   it("runs an action and opens a page", () => {
@@ -219,13 +271,23 @@ describe("SearchDialog", () => {
     expect(screen.queryByText(/\d chats$/)).toBeNull();
   });
 
+  it("counts every result in the footer, pages and actions included, and says one result", () => {
+    setup({ actions, pages });
+    const rows = within(screen.getByRole("listbox")).getAllByRole("option").length;
+    expect(rows).toBeGreaterThan(3);
+    expect(screen.getByText(`${rows} results`)).toBeTruthy();
+    cleanup();
+    setup({ chats: [], documents: documents.slice(1) });
+    expect(screen.getByText("1 result")).toBeTruthy();
+  });
+
   it("counts grouped rows in the footer and keeps keyboard order and actions on them", () => {
     const grouped = [
       { id: "c9", title: "Refund window", titleMatches: [] as [number, number][], dateLabel: "1d", snippet: null, count: 5 },
       { id: "c2", title: "Other", titleMatches: [] as [number, number][], dateLabel: "3d", snippet: null },
     ];
     const p = setup({ chats: grouped });
-    expect(screen.getByText("2 chats · 2 documents")).toBeTruthy();
+    expect(screen.getByText("4 results")).toBeTruthy();
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(input, { key: "Enter" });
     expect(p.onOpenChat).toHaveBeenLastCalledWith("c9");

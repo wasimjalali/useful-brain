@@ -21,3 +21,59 @@
   color: var(--foreground);
   border-radius: 2px;
 }
+/* Two panes: the results on the left, the active row's preview on the right. */
+.app-search-body {
+  display: flex;
+  height: min(440px, calc(100dvh - 300px));
+  min-height: 0;
+}
+.app-search-body[hidden] {
+  display: none;
+}
+.app-search .app-search-list {
+  flex: 0 0 390px;
+  max-height: none;
+  padding: 4px 8px 8px;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.app-search-preview {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 28px;
+  overflow: auto;
+}
+/* A row's kind: its icon in a small tile, white on the active row. */
+.app-search-kind {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--foreground-3);
+}
+.app-search [data-selected="true"] .app-search-kind {
+  background: var(--card);
+}
+.app-search .app-search-row {
+  border-radius: 10px;
+}
+.app-search-preview-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+.app-search-preview-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 23px;
+  color: var(--foreground-2);
+}
