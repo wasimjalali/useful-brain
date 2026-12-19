@@ -31,7 +31,7 @@ export function nextShown(text: string, shown: number): number {
   if (shown >= text.length) return text.length;
   const total = text.match(WORD)?.length ?? 0;
   if (total === 0) return text.length;
-  const take = Math.max(MIN_WORDS, Math.ceil(total / Math.max(1, MAX_STEPS - 1)));
+  const take = Math.max(MIN_WORDS, Math.ceil(total / MAX_STEPS));
   let n = shown;
   for (let i = 0; i < take && n < text.length; i += 1) n = wordEnd(text, n);
   return n;
@@ -43,7 +43,7 @@ export function prefersReducedMotion(): boolean {
 
 /**
  * The part of `total` characters to show. An answer that arrives while the
- * person watches (`animate`) shows word by word, the first words at once; a
+ * person watches (`animate`) shows in a few quick steps, the first words at once; a
  * stored answer, a reopened chat and anyone who asks for reduced motion get
  * all of it at once. Decided once, when the answer first shows; once started
  * it runs to the end. `text` is the plain text the words are counted in.
