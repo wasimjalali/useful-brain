@@ -441,6 +441,15 @@
 .ub-mark[data-active="true"] { background: var(--app-highlight-strong); }
 }
 
+/* Table with compactColumns (src/ui/table.tsx): the table is its own size container, so its column set follows its
+   width, not the window's. The widths match HIDDEN_UNDER_64REM (@max-5xl) and HIDDEN_UNDER_42REM (@max-2xl). */
+@container (width < 64rem) {
+  [data-table-compact] > * { --table-cols: var(--table-cols-under-64rem); }
+}
+@container (width < 42rem) {
+  [data-table-compact] > * { --table-cols: var(--table-cols-under-42rem); }
+}
+
 /* ScrollPane (src/ui/scroll-pane.tsx), unlayered so it wins over the base scroll area's utilities. Radix's content
    wrapper stays a plain block, as in a plain scroller. The scrollbar is a 5px knob with no track, lighter than faint
    so it reads as chrome, a step darker while hovered. Radix shows it while scrolling or hovered. */

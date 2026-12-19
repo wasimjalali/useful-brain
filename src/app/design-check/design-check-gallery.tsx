@@ -774,8 +774,10 @@ export function DesignCheckGallery() {
           onReindex={noop}
           onRemove={noop}
           onRerunChecks={noop}
+          onOpen={noop}
           onRollback={noop}
           onUpload={noop}
+          openId={null}
           draftHistory={[]}
           pastGenerations={[]}
           query=""
