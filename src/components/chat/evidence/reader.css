@@ -231,3 +231,118 @@
   position: static;
   margin: 0 4px 0 0;
 }
+
+/* The evidence panel (evidence-panel.tsx): cited passages as cards, then disclosures. */
+.ub-evidence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border);
+  transition: box-shadow var(--app-dur-color) var(--ease-out);
+}
+.ub-evidence-card[data-active="true"] {
+  box-shadow: 0 0 0 1px var(--border-strong), var(--elevation-float);
+}
+.ub-evidence-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground-3);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--app-dur-tone) var(--ease-out);
+}
+.ub-evidence-open:hover {
+  color: var(--foreground);
+}
+.ub-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground-3);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ub-disclosure:hover {
+  color: var(--foreground);
+}
+.ub-disclosure-strong {
+  margin-top: 0;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ub-evidence-also {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+.ub-evidence-also:hover:enabled {
+  background: var(--app-hover);
+}
+.ub-evidence-also > span {
+  max-width: 100%;
+}
+.ub-evidence-admin {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.ub-retrieval {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.ub-retrieval-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 40px 44px 26px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 6px 6px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.ub-retrieval-row:first-child {
+  border-top: 0;
+}
+.ub-retrieval-head {
+  min-height: 32px;
+  background: var(--fill);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.ub-tag {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--foreground-3);
+  font-size: 10.5px;
+  font-weight: 500;
+}

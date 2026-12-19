@@ -56,6 +56,7 @@ export function AppShell({
   deleteConversationAction,
   identity,
   initialConversations,
+  retrievalMode,
   retrievalReady,
   workspace: initialWorkspace,
 }: AppShellProps) {
@@ -256,10 +257,12 @@ export function AppShell({
       panelHost,
       panelDocked: !narrow,
       registerPanel,
+      retrievalMode,
       showToast,
     }),
     [
       narrow,
+      retrievalMode,
       conversationError,
       conversations,
       identity,

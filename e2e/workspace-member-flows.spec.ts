@@ -175,17 +175,22 @@ test("a citation opens the reader at its passage, and the evidence lists what th
   await page.keyboard.press("ArrowLeft");
   await expect(grip).toHaveAttribute("aria-valuenow", String(before + 24));
 
-  // Back to evidence: the cited passages, then what the search read, the cited document marked as cited.
+  // Back to evidence: the cited passages, then what the search also read, collapsed.
   await reader.getByRole("button", { name: "Back to evidence" }).click();
   const evidence = page.getByRole("complementary", { name: "Evidence" });
-  await expect(evidence.getByRole("tab", { name: /^Cited/ })).toHaveAttribute("aria-selected", "true");
+  await expect(evidence.getByRole("heading", { name: "Cited in this answer" })).toBeVisible();
   for (const quote of item.quotes) {
-    await expect(evidence.getByRole("tabpanel").getByText(quote)).toBeVisible();
+    await expect(evidence.getByText(quote)).toBeVisible();
   }
-  await evidence.getByRole("tab", { name: /^Retrieved/ }).click();
-  const retrieved = evidence.getByRole("tabpanel");
-  await expect(retrieved.getByText(title, { exact: true }).first()).toBeVisible();
-  await expect(retrieved.getByText("Cited", { exact: true }).first()).toBeVisible();
+  const also = evidence.getByRole("button", { name: /^Also read, not cited/ });
+  await expect(also).toHaveAttribute("aria-expanded", "false");
+  // The demo visitor is an admin: retrieval details are there, collapsed, and list the cited document as Cited.
+  const details = evidence.getByRole("button", { name: /Retrieval details/ });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await details.click();
+  const table = evidence.getByRole("table", { name: "Retrieved passages" });
+  await expect(table.getByText(title, { exact: true }).first()).toBeVisible();
+  await expect(table.getByText("Cited", { exact: true }).first()).toBeVisible();
 
   // The answer's Evidence button closes it, and opens it again.
   const button = thread.getByRole("button", { name: /^Evidence, \d+ passages?$/ });
