@@ -48,6 +48,13 @@ Chat: composer
   Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
+Chat: ask about one document
+  Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
+  Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
+  Expected: a new chat with the document open in the reader beside it and a chip above the field naming it; the field says "Ask about this document". The first question is about that document only; the chip goes once it's asked. Dropping the chip asks about every document instead and takes the scope out of the URL. A document the person can't read isn't found.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
   Selector: button "Request this document"
@@ -92,11 +99,11 @@ Chat: evidence inspector
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: document reader
-  Path:     a citation, a source button, or evidence, Open document
+  Path:     a citation, a source button, or evidence, Open document (also a Library row, see library.md)
   Selector: complementary "Document", buttons "Back to evidence", "Contents", "Expand" and "Collapse", "More" (menu item "Copy link" or "Copy link to passage"), "Close document", toolbar "Citations" (buttons "Previous citation" and "Next citation"), navigation "Contents", separator "Resize panel", complementary "About this document", button "Ask about this"
   Expected: the full readable document's extracted text, each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), no format badges. Only the answer's stored spans are highlighted, each with its number in the left margin (inline inside a table), and the current citation's span is strong and scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Beside the chat it stays quiet: the title, the text and, when the document holds cited spans, a stepper pill that moves through them in reading order and wraps at the ends (a margin number moves it too). The URL holds the document and its citation (or the section it opened at), so Copy link gives a link to that passage. The link opens the document; its passage is marked when it belongs to the chat's latest answer (the URL doesn't name the turn).
             Contents is collapsed to a strip of short bars on the left edge, one per section (the current section's longest and darkest, a cited one's a step lighter). Resting the pointer on it for 140 ms, clicking it or the header's Contents button opens the list of sections beside it, which follows the scroll; picking one goes there. Escape or a click outside closes it, and so does moving the pointer away when the pointer opened it.
-            Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version and effective date, and Ask about this starts a chat scoped to the document. Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
+            Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version and effective date, and Ask about this starts a new chat scoped to the document (see "Chat: ask about one document"). Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/chat-view.test.tsx,
             workers/brain/test/documents.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 

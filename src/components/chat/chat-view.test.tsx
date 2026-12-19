@@ -241,6 +241,33 @@ describe("empty chat", () => {
     expect(askAction.mock.calls[0][0].scopeDocumentId).toBe("bw_hr_parental_leave_policy");
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
   });
+
+  it("a scoped new chat opens the document beside it and says what it asks about", async () => {
+    nav.search = "scope=bw_hr_parental_leave_policy";
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    expect(await within(reader).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
+    const chip = screen.getByRole("group", { name: "Asking about Parental Leave Policy" });
+    expect(chip).toHaveTextContent("Asking about Parental Leave Policy");
+    expect(screen.getByLabelText("Question")).toHaveAttribute("placeholder", "Ask about this document");
+
+    // Dropping the scope asks about every document, and the link forgets it.
+    fireEvent.click(within(chip).getByRole("button", { name: "Ask about every document instead" }));
+    expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
+    expect(new URLSearchParams(window.location.search).has("scope")).toBe(false);
+    askQuestion("one");
+    await screen.findByText(/You get sixteen weeks/);
+    expect(askAction.mock.calls[0][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("the chip goes once the scoped question is asked", async () => {
+    renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    askQuestion("one");
+    await screen.findByText(/You get sixteen weeks/);
+    expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
+  });
 });
 
 describe("answer", () => {
@@ -550,6 +577,9 @@ describe("evidence panel", () => {
     // The answer's own search mode: its passages carry vector scores, so it searched both ways.
     expect(within(panel()).getByText("Hybrid search")).toBeInTheDocument();
     expect(within(panel()).getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
+    // Asking about it starts a new chat scoped to it, with the document still open beside it.
+    fireEvent.click(within(panel()).getByRole("button", { name: "Ask about this" }));
+    expect(nav.push).toHaveBeenCalledWith(expect.stringMatching(/^\/chat\?scope=[^&]+$/));
   });
 
   it("reopens from an older link that named the Retrieved tab", () => {

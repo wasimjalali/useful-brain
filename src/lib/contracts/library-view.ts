@@ -4,9 +4,10 @@ import type { MatchRange, SearchSnippet } from "@/lib/contracts/library";
 export type LibraryRowView = {
   id: string;
   title: string;
-  department: string;
   /** Already formatted, e.g. "Everyone" or "Support, Engineering". */
   readers: string;
+  /** Already formatted, e.g. "9 Jan 2026" or "Not set". */
+  effective: string;
 };
 
 export type LibraryChipView = { label: string; count: number };

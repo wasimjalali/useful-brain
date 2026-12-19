@@ -11,6 +11,7 @@ import type {
 import type { ChatEvidenceRow } from "@/lib/contracts/chat";
 import type { DocumentReaders, DocumentResponse } from "@/lib/contracts/library";
 import { departmentLabel, roleLabel } from "@/lib/labels";
+import { effectiveLabel } from "@/lib/library/mappers";
 import type { CitedRetrievalResult, GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 /** "[3]" becomes 3. Anything else is not a citation label. */
@@ -235,14 +236,7 @@ function readersLabel(readers: DocumentReaders): { label: string; everyone: bool
   return { label: readerNames(readers).join(", "), everyone: false };
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const NOT_SET = "Not set";
-
-function formatEffective(date: string | null): string {
-  const match = date ? /^(\d{4})-(\d{2})-(\d{2})/.exec(date) : null;
-  if (!match) return date ?? NOT_SET;
-  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}`;
-}
 
 type SpanInput = NonNullable<DocumentResponse["spans"]>[number];
 
@@ -272,7 +266,7 @@ export function readerFromDocument(
     view: {
       title: doc.title,
       version: doc.version ?? NOT_SET,
-      effective: formatEffective(doc.effectiveDate),
+      effective: effectiveLabel(doc.effectiveDate),
       readableBy: readersLabel(doc.readers),
       owner: doc.ownerDepartment ? departmentLabel(doc.ownerDepartment) : NOT_SET,
       sections: doc.sections.map((section, index) =>

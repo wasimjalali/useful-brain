@@ -212,6 +212,9 @@ function ChatView({
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
+  // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
+  const [droppedScope, setDroppedScope] = useState<string | null>(null);
+  const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
 
   const chat = useChatTurn({
     askAction,
@@ -219,7 +222,7 @@ function ChatView({
     loadConversation: actions.loadConversation,
     initialTurns: initialConversation?.turns ?? [],
     initialConversationId: initialConversation?.id ?? null,
-    scopeDocumentId,
+    scopeDocumentId: scoped,
     initialRunning: viewAsId ? null : (initialConversation?.running ?? null),
     assumePrincipalId: viewAsId,
     getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
@@ -253,6 +256,8 @@ function ChatView({
     seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "", initialUrl.section ?? null) : null,
   );
   const readerSeq = useRef(0);
+  // Titles of documents the reader has loaded: the scope chip keeps its title after the reader closes.
+  const [titles, setTitles] = useState<Record<string, string>>({});
 
   const evidenceTurns = useMemo(() => turns.filter(hasEvidence), [turns]);
   const panelTurn =
@@ -291,6 +296,7 @@ function ChatView({
         return;
       }
       const { view, activeN } = readerFromDocument(result.data, display);
+      setTitles((current) => (current[documentId] === view.title ? current : { ...current, [documentId]: view.title }));
       setReader((current) =>
         current ? { ...current, status: "ready", view, title: view.title, activeN: current.activeN ?? activeN ?? current.n } : current,
       );
@@ -358,6 +364,27 @@ function ChatView({
     setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, "", parsed.section ?? null));
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
   }, [urlDoc, urlC, urlSection, readerDocumentId, readerSection, fetchReader, panelTurn]);
+
+  // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
+  // reader starts a new chat, then navigates), so this follows the prop, once per document.
+  const openedScope = useRef<string | null>(null);
+  const hasTurns = turns.length > 0;
+  useEffect(() => {
+    if (!scoped || openedScope.current === scoped || hasTurns) return;
+    openedScope.current = scoped;
+    if (readerDocumentId === scoped) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPanel((current) => ({ ...current, open: true }));
+    openDocument(scoped, null, null, "");
+  }, [scoped, hasTurns, readerDocumentId, openDocument]);
+
+  function dropScope() {
+    setDroppedScope(scopeDocumentId);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("scope");
+    const next = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+  }
 
   // The panel state lives in the URL without navigating.
   useEffect(() => {
@@ -578,11 +605,14 @@ function ChatView({
     ? (shell.conversations.find((conversation) => conversation.id === chat.conversationId)?.title ??
       deriveConversationTitle(turns[0].question))
     : "";
+  const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;
   const placeholder = echo
     ? `Ask as ${echo.displayName}`
     : turns.length > 0 || chat.pendingQuestion
       ? "Ask a follow-up"
-      : "Ask a question";
+      : showScope
+        ? "Ask about this document"
+        : "Ask a question";
 
   if (loadError) {
     return <WorkspaceLoadError message={loadError} />;
@@ -619,6 +649,14 @@ function ChatView({
         onSubmit={(value) => void chat.submit(value)}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
+        scope={
+          showScope && scoped
+            ? {
+                title: titles[scoped] || (reader?.documentId === scoped ? reader.title : "") || "this document",
+                onDrop: dropScope,
+              }
+            : undefined
+        }
         live={chat.live}
         ready={shell.retrievalReady}
         stopError={chat.stopError}

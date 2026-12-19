@@ -209,7 +209,8 @@ test("Library filters by department and by title, and says when nothing matches"
   await page.goto("/library");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   const table = page.getByRole("table", { name: "Documents" });
-  const rows = table.getByRole("row").filter({ has: page.getByRole("button", { name: "Ask about this" }) });
+  // Every document row is one button, its title; the header row has none.
+  const rows = table.getByRole("row").filter({ has: page.getByRole("button") });
   const filters = page.getByRole("radiogroup", { name: "Filter by department" });
 
   // Every document the visitor may read, and none it may not.
@@ -258,6 +259,33 @@ test("Library filters by department and by title, and says when nothing matches"
   await expect(search).toHaveValue("");
   await expect(all).toHaveAttribute("aria-checked", "true");
   await expect(rows).toHaveCount(READABLE.length);
+});
+
+test("a Library row opens the document beside the list, and Ask about this scopes a new chat to it", async ({ page }) => {
+  const id = "bw_hr_parental_leave_policy";
+  const title = titleOf(id);
+  await page.goto("/library");
+  const table = page.getByRole("table", { name: "Documents" });
+  await table.getByRole("button", { name: title, exact: true }).click();
+  const reader = page.getByRole("complementary", { name: "Document" });
+  await expect(reader.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await expect(table.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page).toHaveURL((url) => url.pathname === "/library" && url.searchParams.get("doc") === id);
+
+  await reader.getByRole("button", { name: "Expand" }).click();
+  await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
+  await expect(table).toBeHidden();
+  await reader.getByRole("button", { name: "Ask about this" }).click();
+
+  // A new chat about that document, with the document open beside it.
+  await expect(page).toHaveURL((url) => url.pathname === "/chat" && url.searchParams.get("scope") === id);
+  const chip = page.getByRole("group", { name: `Asking about ${title}` });
+  await expect(chip).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask about this document");
+  await expect(page.getByRole("complementary", { name: "Document" }).getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await chip.getByRole("button", { name: "Ask about every document instead" }).click();
+  await expect(chip).toHaveCount(0);
+  await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
 });
 
 test("Cmd+K finds a document and opens it in the reader, and Escape gives focus back", async ({ page }) => {

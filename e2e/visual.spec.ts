@@ -44,6 +44,17 @@ const SCREENS: Screen[] = [
   { name: "chat-empty", path: "/chat", ready: (page) => heading(page, "Ask about Brightwell") },
   { name: "library", path: "/library", ready: (page) => heading(page, "Library") },
   {
+    name: "library-reader",
+    path: "/library?doc=bw_hr_parental_leave_policy",
+    ready: (page) =>
+      expect(page.getByRole("complementary", { name: "Document" }).getByRole("heading", { level: 2 })).toBeVisible(),
+  },
+  {
+    name: "chat-scoped",
+    path: "/chat?scope=bw_hr_parental_leave_policy",
+    ready: (page) => expect(page.getByRole("group", { name: /^Asking about / })).toContainText("Parental Leave Policy"),
+  },
+  {
     name: "search",
     path: "/chat",
     ready: async (page) => {

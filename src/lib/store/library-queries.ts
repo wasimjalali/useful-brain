@@ -70,6 +70,7 @@ export async function listLibrary(
     title: row.title,
     department: row.department,
     readers: readersOf(row),
+    effectiveDate: row.effective_date,
     headings: parseList(row.headings_json),
   }));
 }
