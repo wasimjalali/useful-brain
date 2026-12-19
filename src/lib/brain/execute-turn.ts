@@ -50,6 +50,7 @@ import {
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
 import { meteredChatRunner, TokenMeter } from "../models/token-usage";
 import {
@@ -116,6 +117,8 @@ export type ExecuteTurnInput = {
   evalModelOverride?: string;
   /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
   chatBackend?: ChatBackendConfig;
+  /** Who makes a first turn's first search (Brain's FIRST_SEARCH). Unset is the model. */
+  firstSearch?: FirstSearchMode;
   /**
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
@@ -247,6 +250,7 @@ async function executeTurnFull(
           searched = true;
         },
         onCheckingCitations: () => events.emit({ kind: "checking" }),
+        firstSearch: input.firstSearch,
       });
       // No caller can cancel an ephemeral turn, so an aborted run is a model
       // error or an exhausted wall-time budget. Like a failed search, it is
@@ -446,6 +450,7 @@ async function executeTurnFull(
         readingMarked = true;
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),
+      firstSearch: input.firstSearch,
     });
     if (cancellationWatchError) {
       throw cancellationWatchError;

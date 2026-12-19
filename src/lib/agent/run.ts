@@ -47,6 +47,7 @@ import {
 } from "./host-grounding";
 import type { PolicyPrincipal } from "./policy";
 import { createSearchKnowledgeTool } from "./search-knowledge";
+import { hostFirstSearchStream, type FirstSearchMode } from "./first-search";
 import type { StoredToolCall } from "../store/agent-runs";
 
 export type KnowledgeRunResult = {
@@ -326,6 +327,14 @@ export async function runKnowledgeAgent(input: {
    * payload and its outcome changes nothing in the run.
    */
   onCheckingCitations?: () => void | Promise<void>;
+  /**
+   * Who makes the first search_knowledge call. "host" applies only to the
+   * first turn of a conversation: the host writes the first assistant message
+   * itself, a search for the question as asked, and the model's first call
+   * reads its result. A follow-up keeps "model", because only the model can
+   * turn "and in Dublin?" into a query. Defaults to "model".
+   */
+  firstSearch?: FirstSearchMode;
 }): Promise<KnowledgeRunResult> {
   const budgets = new BudgetTracker();
   const evidenceLedger = createLedger();
@@ -365,21 +374,30 @@ export async function runKnowledgeAgent(input: {
       }),
       ...(input.extraTools ?? []),
     ];
+  const priorMessageCount = input.priorMessages?.length ?? 0;
+  const allowed = new Set(tools.map((tool) => tool.name));
+  if (input.firstSearch === "host" && !allowed.has(SEARCH_KNOWLEDGE_TOOL)) {
+    throw new Error("firstSearch host needs the search_knowledge tool");
+  }
+  // Set until the agent's first stream call, which the host then answers.
+  let hostSearchPending = input.firstSearch === "host" && priorMessageCount === 0;
   const faux = fauxProvider({ provider: "useful-brain-phase5-faux" });
   const query = input.searchQuery ?? input.question;
   const defaultTool = tools[0]?.name ?? SEARCH_KNOWLEDGE_TOOL;
   if (!input.runtime) {
     faux.setResponses([
-      fauxAssistantMessage([fauxText("Searching."), fauxToolCall(defaultTool, { query })], {
-        stopReason: "toolUse",
-      }),
+      ...(hostSearchPending
+        ? []
+        : [
+            fauxAssistantMessage([fauxText("Searching."), fauxToolCall(defaultTool, { query })], {
+              stopReason: "toolUse",
+            }),
+          ]),
       fauxAssistantMessage([fauxText("Employees accrue 1.5 days of leave per month.[1]")], {
         stopReason: "stop",
       }),
     ]);
   }
-  const priorMessageCount = input.priorMessages?.length ?? 0;
-  const allowed = new Set(tools.map((tool) => tool.name));
   // Calls in one assistant message run at the same time only when every one
   // is a registered read tool: pi runs a whole message one call at a time
   // when any called tool is sequential, and any other tool is made sequential
@@ -490,14 +508,17 @@ export async function runKnowledgeAgent(input: {
       tools: agentTools,
       messages: input.priorMessages ?? [],
     },
-    streamFn: (nextModel, context, streamOptions) =>
-      streamFn(nextModel, context, {
-        ...streamOptions,
-        signal: toolDeadlineSignal(
-          Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
-          streamOptions?.signal,
-        ),
-      }),
+    streamFn: (nextModel, context, streamOptions) => {
+      const signal = toolDeadlineSignal(
+        Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
+        streamOptions?.signal,
+      );
+      if (hostSearchPending) {
+        hostSearchPending = false;
+        return hostFirstSearchStream(nextModel, input.question, signal);
+      }
+      return streamFn(nextModel, context, { ...streamOptions, signal });
+    },
     toolExecution: "parallel",
     beforeToolCall: async (context, signal) => {
       const decision = await decideToolCall(context, signal);
