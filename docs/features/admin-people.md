@@ -12,17 +12,17 @@ People: list people and groups
             e2e/admin.spec.ts, e2e/visual.spec.ts
 
 People: change someone's role
-  Selector: combobox "Role for <name>"
-  Expected: Admin or Member on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?"); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
+  Selector: button "More for <name>", menu item "Make admin" or "Remove admin role"
+  Expected: the role reads as text on each row; a row's actions (View as and More) show while it's hovered or has focus. More changes the role on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?"); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/admin-people.test.ts
 
 People: edit access
-  Selector: button "Edit access for <name>", groups "Departments" and "Roles", button "Save access"
+  Selector: button "More for <name>", menu item "Edit access", groups "Departments" and "Roles", button "Save access"
   Expected: pick any departments and read roles from the one access vocabulary (`src/lib/contracts/people.ts`); saving replaces both lists and keeps admin as it is. Their whoami, readable count and answers change on their next request. Admin and unknown names are refused.
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/admin-people.test.ts
 
 People: remove and re-enable
-  Selector: button "Remove <name>", then "Remove"; button "Re-enable <name>"
+  Selector: button "More for <name>", menu item "Remove", then "Remove"; button "Re-enable <name>"
   Expected: Remove asks first ("<first> loses access. Past chats and activity stay."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. Their grants, chats and activity stay, so Re-enable restores them as they were.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             workers/brain/test/admin-people.test.ts, workers/brain/test/session-auth.test.ts
