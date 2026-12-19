@@ -695,6 +695,18 @@ describe("evidence panel", () => {
     expect(stage).not.toHaveAttribute("aria-hidden");
   });
 
+  it("asking about the open document starts a new chat scoped to it", async () => {
+    // A chat begun on /chat stays on that page (the URL moves by replaceState), so only the query would change.
+    renderChat();
+    askQuestion("How much parental leave do I get?");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Citation 1" }))[0]);
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Expand" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Ask about this" }));
+    // Only the query changes on /chat, so the old conversation must not stay on screen and take the next question.
+    expect(screen.queryByText(/You get sixteen weeks/)).toBeNull();
+    expect(nav.push).toHaveBeenCalledWith("/chat?scope=bw_hr_parental_leave_policy");
+  });
+
   it("shows the chat's title as its heading below 1200px too, with no width-hiding classes", () => {
     setViewport(1100);
     renderChat({ initialTurns: [turn()] });

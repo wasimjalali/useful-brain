@@ -6,12 +6,13 @@ import type { SourceRefView } from "@/lib/contracts/chat-view";
 import { useAnyCitationActive, useCitationBinding } from "../evidence/citation-link";
 
 /** The cited sources grouped by document, in the order the answer first cites each. */
-export function groupSources(sources: SourceRefView[]): { document: string; refs: SourceRefView[] }[] {
-  const groups: { document: string; refs: SourceRefView[] }[] = [];
+export function groupSources(sources: SourceRefView[]): { key: string; document: string; refs: SourceRefView[] }[] {
+  const groups: { key: string; document: string; refs: SourceRefView[] }[] = [];
   for (const source of sources) {
-    const group = groups.find((candidate) => candidate.document === source.document);
+    const key = source.documentId ?? source.document;
+    const group = groups.find((candidate) => candidate.key === key);
     if (group) group.refs.push(source);
-    else groups.push({ document: source.document, refs: [source] });
+    else groups.push({ key, document: source.document, refs: [source] });
   }
   for (const group of groups) group.refs.sort((a, b) => (a.display ?? a.n) - (b.display ?? b.n));
   return groups;
@@ -69,7 +70,7 @@ export function SourcesRow({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {groupSources(sources).map((group) => (
-        <SourcePill document={group.document} key={group.document} refs={group.refs} />
+        <SourcePill document={group.document} key={group.key} refs={group.refs} />
       ))}
       {evidence ? (
         <button

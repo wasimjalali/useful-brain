@@ -296,7 +296,7 @@ function ChatView({
       }
       const { view, activeN } = readerFromDocument(result.data, display);
       setReader((current) =>
-        current ? { ...current, status: "ready", view, title: view.title, activeN: activeN ?? current.n } : current,
+        current ? { ...current, status: "ready", view, title: view.title, activeN: current.activeN ?? activeN ?? current.n } : current,
       );
     },
     [actions.loadDocument],
@@ -593,6 +593,8 @@ function ChatView({
     (turn) => !(chat.pendingQuestion && turn.id === chat.retryingTurnId),
   );
 
+  // Expanded only while the panel is docked: a sheet on a narrow window has no room for the details column.
+  const readerExpanded = (reader?.expanded ?? false) && shell.panelDocked;
   const readerBody: ReaderDocumentView = reader?.view ?? { ...EMPTY_READER, title: reader?.title ?? "" };
 
   return (
@@ -675,16 +677,20 @@ function ChatView({
         ))}
       </ChatWorkspace>
 
-      <ShellPanel expanded={reader?.expanded ?? false} label="Evidence" onClose={closePanel} open={panel.open}>
+      <ShellPanel expanded={readerExpanded} label="Evidence" onClose={closePanel} open={panel.open}>
         <CitationScope turnId={reader ? reader.turnId : (panelTurn?.id ?? null)}>
           {reader ? (
             <DocumentReader
               activeN={reader.activeN}
               doc={readerBody}
-              expanded={reader.expanded}
+              expanded={readerExpanded}
               loading={reader.status === "loading"}
               onActiveChange={(n) => setReader((current) => (current ? { ...current, n, activeN: n, section: null } : current))}
-              onAsk={() => router.push(`/chat?scope=${encodeURIComponent(reader.documentId)}`)}
+              onAsk={() => {
+                // Only the query changes on /chat, which keeps this chat mounted: start a new one first.
+                shell.newChat({ pushUrl: false });
+                router.push(`/chat?scope=${encodeURIComponent(reader.documentId)}`);
+              }}
               onBack={panelTurn ? () => setReader(null) : undefined}
               onClose={closePanel}
               onCopyLink={() => void copyReaderLink()}
