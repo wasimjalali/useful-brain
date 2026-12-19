@@ -3,8 +3,8 @@
  * whatever order their work finishes in. Each call takes its place in line
  * synchronously when it starts; its commit runs only after every earlier
  * call settled. A call whose work or commit fails still gives up its place,
- * and only once every earlier call settled, so a later commit never
- * overtakes an earlier one.
+ * and reports its failure only once every earlier call settled, so neither a
+ * later commit nor a later failure overtakes an earlier call.
  *
  * Parallel search_knowledge calls use this so citation labels, the evidence
  * ledger and the search trace come out exactly as in a one-at-a-time run.
@@ -19,9 +19,17 @@ export function createCallOrder(): <R, T>(work: Promise<R>, commit: (result: R) 
     });
     tail = earlier.then(() => settled);
     try {
-      const result = await work;
+      let result: Awaited<typeof work>;
+      try {
+        result = await work;
+      } catch (error) {
+        // A failed call reports its failure only after every earlier call settled too,
+        // as it would in a one-at-a-time run.
+        await earlier;
+        throw error;
+      }
       await earlier;
-      return commit(result);
+      return await commit(result);
     } finally {
       settle();
     }

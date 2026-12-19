@@ -203,6 +203,8 @@ async function executeTurnFull(
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
         .then((result) => ({ result, durationMs: Date.now() - searchStartedAt }));
       return inCallOrder(timed, ({ result, durationMs }) => {
+        // A Stop that lands while this search waits its turn records nothing, as the ledger does.
+        args.signal?.throwIfAborted();
         searches.push({
           query: args.query,
           durationMs,

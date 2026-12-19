@@ -36,14 +36,21 @@ describe("createCallOrder", () => {
         for (let failing = 0; failing < 1 << size; failing += 1) {
           const inCallOrder = createCallOrder();
           const committed: number[] = [];
+          const settledOrder: number[] = [];
           const works = calls.map(deferred);
           const outcomes = calls.map((call) =>
             inCallOrder(works[call]!.promise, (value) => {
               committed.push(value);
               return value;
             }).then(
-              () => "ok",
-              () => "failed",
+              () => {
+                settledOrder.push(call);
+                return "ok";
+              },
+              () => {
+                settledOrder.push(call);
+                return "failed";
+              },
             ),
           );
           for (const call of finishOrder) {
@@ -55,6 +62,8 @@ describe("createCallOrder", () => {
             calls.map((call) => (failing & (1 << call) ? "failed" : "ok")),
           );
           expect(committed).toEqual(calls.filter((call) => !(failing & (1 << call))));
+          // Successes and failures alike settle in call order, as in a one-at-a-time run.
+          expect(settledOrder).toEqual(calls);
         }
       }
     }
@@ -75,6 +84,51 @@ describe("createCallOrder", () => {
     first.resolve();
     await later;
     expect(committed).toEqual([0, 1]);
+  });
+
+  it("holds a failed call's rejection until every earlier call settled", async () => {
+    const inCallOrder = createCallOrder();
+    const first = deferred(0);
+    const second = deferred(1);
+    let firstCommitted = false;
+    void inCallOrder(first.promise, () => {
+      firstCommitted = true;
+    });
+    let laterRejected = false;
+    const later = inCallOrder(second.promise, () => undefined).catch(() => {
+      laterRejected = true;
+    });
+
+    second.reject();
+    await flush();
+    expect(laterRejected).toBe(false);
+
+    first.resolve();
+    await later;
+    expect(firstCommitted).toBe(true);
+    expect(laterRejected).toBe(true);
+  });
+
+  it("holds the next commit until an asynchronous commit has finished", async () => {
+    const inCallOrder = createCallOrder();
+    const order: string[] = [];
+    let finishFirst!: () => void;
+    const firstCommit = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    const first = inCallOrder(Promise.resolve(0), async () => {
+      order.push("first started");
+      await firstCommit;
+      order.push("first done");
+    });
+    const second = inCallOrder(Promise.resolve(1), () => {
+      order.push("second");
+    });
+    await flush();
+    expect(order).toEqual(["first started"]);
+    finishFirst();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["first started", "first done", "second"]);
   });
 
   it("gives up a place in line when the commit itself throws", async () => {
