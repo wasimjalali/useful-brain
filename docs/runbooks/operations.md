@@ -22,7 +22,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
-- Corpus D1: `useful-brain-corpus-staging`
+- Corpus D1: `useful-brain-corpus-staging` in the config. Since 2026-12-19 that label points at the D1 database named `useful-brain-corpus-staging-fra`, an exact copy moved to Frankfurt beside the operations database. The first one sat in Bucharest, about 40 ms a round trip from Frankfurt against 10. Commands that name `useful-brain-corpus-staging` with `-c workers/brain/wrangler.jsonc --env staging` resolve to it through `database_id`. Check where a database is served with `wrangler d1 execute <name> --remote --json --command "SELECT 1"` (`meta.served_by_colo`). Create a new environment's two databases so they land in the same data center.
 - Operations D1: `useful-brain-operations-staging`
 - Vectorize: `useful-brain-staging-bge-m3` 1024 cosine (embedder `@cf/baai/bge-m3`)
 - R2: `useful-brain-sources-staging` (`eu`)

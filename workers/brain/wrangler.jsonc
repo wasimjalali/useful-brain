@@ -210,7 +210,7 @@
         {
           "binding": "CORPUS_DB",
           "database_name": "useful-brain-corpus-staging",
-          "database_id": "f1bcda59-228b-46df-a3af-9b89bb2cb7bb",
+          "database_id": "2c654caa-057b-4deb-9385-1814063cb750",
           "migrations_dir": "../../migrations/corpus"
         },
         {
