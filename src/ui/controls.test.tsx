@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { hover } from "@/test/hover";
+
 import { CitationChip } from "./citation-chip";
 import { Field, PasswordField, SearchField } from "./field";
 import { Segmented } from "./segmented";
@@ -208,11 +210,13 @@ describe("TableCell", () => {
         </TableRow>
       </Table>,
     );
-    const cells = screen.getAllByRole("cell");
-    fireEvent.focus(cells[0]);
+    // No tooltip is mounted until the pointer comes in: a long table carries no tooltip state per cell.
+    expect(document.querySelector("[data-slot=tooltip-trigger]")).toBeNull();
+    hover(() => screen.getByRole("cell", { name: "Long text" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Long text");
-    fireEvent.blur(cells[0]);
-    fireEvent.focus(cells[1]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    hover(() => screen.getByRole("cell", { name: "short" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Full");
   });
 });
