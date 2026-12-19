@@ -18,7 +18,9 @@ Shell: fast first paint and chat switching
   Path:     open any workspace page cold, or switch chats in the rail
   Selector: the busy skeletons ([aria-busy="true"]) that the real page replaces
   Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Any other page shows a quiet skeleton, never a blank screen. A saved chat shows a thread skeleton (question, answer lines, composer dock) at once, and its conversation loads without waiting on the starter questions, which join when Brain answers.
-  Covered:  src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts
+            The whole shell (identity, chats, workspace names and, for admins, the corpus status without its inventory) is one Brain call with one sign-in check, shared by the layout, the tab title, the admin gate and the home redirect. Every page-load route takes at most 3 sequential database round trips, whatever the workspace's size: People takes the same number for 10 people or 200.
+  Covered:  src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts, src/app/shell-data.test.ts,
+            workers/brain/test/shell.test.ts, workers/brain/test/page-round-trips.test.ts
 
 Shell: chats still answering
   Path:     rail, while a chat's answer runs (here or after leaving it)

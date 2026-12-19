@@ -66,7 +66,10 @@ import {
   listRecentConversations,
   loadConversationForUi,
 } from "../../../src/lib/store/conversation-queries";
-import { loadKnowledgeInventory } from "../../../src/lib/store/knowledge-inventory";
+import { loadCorpusStatus, loadKnowledgeInventory } from "../../../src/lib/store/knowledge-inventory";
+import type { CorpusStatus, ShellResponse, WorkspaceIdentity } from "../../../src/lib/contracts/shell";
+import type { EmbeddingStorageStatus } from "../../../src/lib/rag/storage-records";
+import { loadWorkspaceBranding } from "../../../src/lib/store/workspace-settings";
 import { seedDocumentOwnerId, stampPrivateOwner } from "../../../src/lib/store/owned-seed";
 import { mayPromoteGeneration } from "../../../src/lib/store/promote-auth";
 import {
@@ -266,6 +269,56 @@ async function demoVisitorResponse(env: BrainEnv, requestId: string): Promise<Re
   return json({ user: result.user, sessionToken: result.sessionToken }, requestId, 201);
 }
 
+/** What `/knowledge` and `/shell` report when no corpus database is bound. */
+const NO_CORPUS_STATUS: EmbeddingStorageStatus = {
+  storedDocuments: 0,
+  storedChunks: 0,
+  embeddedChunks: 0,
+  lastRunStatus: "not_started",
+  lastRunMessage: null,
+  lastEmbeddedAt: null,
+  activeVersionId: null,
+  readyVersionId: null,
+  corpusStatus: "not_started",
+};
+
+/** The `/whoami` body: the readable count and the account's name run beside each other. */
+async function identityBody(env: BrainEnv, principal: DirectoryRecord): Promise<WorkspaceIdentity> {
+  const corpus = env.CORPUS_DB as SqlExecutor | undefined;
+  const [readableDocumentCount, account] = await Promise.all([
+    corpus
+      ? activeGenerationId(corpus).then((activeId) =>
+          activeId
+            ? countReadableDocuments(corpus, activeId, {
+                userId: principal.id,
+                roles: principal.roles,
+                departments: principal.departments,
+              })
+            : 0,
+        )
+      : 0,
+    // Only session accounts have a name and email; loopback and service tokens get null.
+    principal.kind === "user" && env.OPERATIONS_DB
+      ? (env.OPERATIONS_DB as OperationsDatabase)
+          .prepare(`SELECT name, email FROM auth_users WHERE id = ?`)
+          .bind(principal.id)
+          .first<{ name: string; email: string }>()
+      : null,
+  ]);
+  return {
+    id: principal.id,
+    kind: principal.kind,
+    subject: principal.subject,
+    name: account?.name ?? null,
+    email: account?.email ?? null,
+    roles: principal.roles,
+    departments: principal.departments,
+    isAdmin: isAdminPrincipal(principal),
+    department: principal.departments[0] ?? null,
+    readableDocumentCount,
+  };
+}
+
 const SERVICE_HEALTH_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const brainWorker = {
@@ -349,8 +402,8 @@ const brainWorker = {
           env.LOOPBACK_SUBJECT ?? "dev@localhost",
         );
       }
-      await env.OPERATIONS_DB.prepare("PRAGMA foreign_keys = ON").run();
-
+      // No PRAGMA foreign_keys here: D1 enforces foreign keys on every query and a query can't turn that off
+      // (developers.cloudflare.com/d1/sql-api/foreign-keys), so it was a wasted round trip on every request.
       const principal = await authenticateWorkerRequest({
         identityMode,
         headers: request.headers,
@@ -535,26 +588,7 @@ const brainWorker = {
 
       if (path === "/whoami") {
         operation = "whoami";
-        let readableDocumentCount = 0;
-        if (env.CORPUS_DB) {
-          const corpus = env.CORPUS_DB as SqlExecutor;
-          const activeId = await activeGenerationId(corpus);
-          if (activeId) {
-            readableDocumentCount = await countReadableDocuments(corpus, activeId, {
-              userId: principal.id,
-              roles: principal.roles,
-              departments: principal.departments,
-            });
-          }
-        }
-        // Only session accounts have a name and email; loopback and service tokens get null.
-        const account =
-          principal.kind === "user" && env.OPERATIONS_DB
-            ? await (env.OPERATIONS_DB as OperationsDatabase)
-                .prepare(`SELECT name, email FROM auth_users WHERE id = ?`)
-                .bind(principal.id)
-                .first<{ name: string; email: string }>()
-            : null;
+        const identity = await identityBody(env, principal);
         writeOperationalLog({
           requestId,
           principalKind: principal.kind,
@@ -562,21 +596,32 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return json(
-          {
-            id: principal.id,
-            kind: principal.kind,
-            subject: principal.subject,
-            name: account?.name ?? null,
-            email: account?.email ?? null,
-            roles: principal.roles,
-            departments: principal.departments,
-            isAdmin: isAdminPrincipal(principal),
-            department: principal.departments[0] ?? null,
-            readableDocumentCount,
-          },
+        return json(identity, requestId);
+      }
+
+      if (path === "/shell" && request.method === "GET") {
+        operation = "shell";
+        // One sign-in check for the whole app shell; every read below runs side by side.
+        const retrievalMode: CorpusStatus["retrievalMode"] = env.VECTORIZE ? "hybrid" : "keyword";
+        const [identity, conversations, workspace, corpus] = await Promise.all([
+          identityBody(env, principal),
+          listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
+          loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase),
+          // Admins only: the setup notice and the home redirect. Members never get corpus state.
+          !isAdminPrincipal(principal)
+            ? null
+            : env.CORPUS_DB
+              ? loadCorpusStatus(env.CORPUS_DB as SqlExecutor, retrievalMode)
+              : { embeddingStorageStatus: NO_CORPUS_STATUS, retrievalMode },
+        ]);
+        writeOperationalLog({
           requestId,
-        );
+          principalKind: principal.kind,
+          operation,
+          status: "ok",
+          durationMs: Date.now() - started,
+        });
+        return json({ identity, conversations, workspace, corpus } satisfies ShellResponse, requestId);
       }
 
       if (path === "/stream") {
@@ -1017,17 +1062,7 @@ const brainWorker = {
             {
               documents: [],
               chunks: [],
-              embeddingStorageStatus: {
-                storedDocuments: 0,
-                storedChunks: 0,
-                embeddedChunks: 0,
-                lastRunStatus: "not_started",
-                lastRunMessage: null,
-                lastEmbeddedAt: null,
-                activeVersionId: null,
-                readyVersionId: null,
-                corpusStatus: "not_started",
-              },
+              embeddingStorageStatus: NO_CORPUS_STATUS,
               retrievalMode: env.VECTORIZE ? "hybrid" : "keyword",
             },
             requestId,

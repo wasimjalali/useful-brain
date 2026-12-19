@@ -91,22 +91,24 @@ function draftState(generationState: string, check: CheckRow | null): DraftState
 }
 
 async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesActive | null> {
-  const generation = await db
-    .prepare(`SELECT COALESCE(promoted_at, updated_at) AS promoted_at FROM corpus_generations WHERE id = ?`)
-    .bind(activeId)
-    .first<{ promoted_at: number }>();
-  if (!generation) {
-    return null;
-  }
-  const counts = await db
-    .prepare(
+  const [generation, counts] = await Promise.all([
+    db
+      .prepare(`SELECT COALESCE(promoted_at, updated_at) AS promoted_at FROM corpus_generations WHERE id = ?`)
+      .bind(activeId)
+      .first<{ promoted_at: number }>(),
+    db
+      .prepare(
       `SELECT (SELECT COUNT(*) FROM document_catalog WHERE generation_id = ?) AS documents,
               (SELECT COUNT(*) FROM chunks WHERE generation_id = ?) AS chunks,
               (SELECT COUNT(*) FROM vector_mutations
                 WHERE generation_id = ? AND mutation_id NOT LIKE 'seed-%') AS mutations`,
     )
-    .bind(activeId, activeId, activeId)
-    .first<{ documents: number; chunks: number; mutations: number }>();
+      .bind(activeId, activeId, activeId)
+      .first<{ documents: number; chunks: number; mutations: number }>(),
+  ]);
+  if (!generation) {
+    return null;
+  }
   return {
     id: activeId,
     promotedAt: generation.promoted_at,
@@ -130,43 +132,47 @@ async function loadVisibleDraft(db: SqlExecutor): Promise<DraftRow | null> {
 }
 
 async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<SourcesDraft> {
-  const check = await db
-    .prepare(
-      `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
-    )
-    .bind(draft.generation_id)
-    .first<CheckRow>();
-  const files = await db
-    .prepare(
+  const [check, files, reindexCounts, pendingRecheck] = await Promise.all([
+    db
+      .prepare(
+        `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
+      )
+      .bind(draft.generation_id)
+      .first<CheckRow>(),
+    db
+      .prepare(
       `SELECT COALESCE(SUM(CASE WHEN f.stage <> 'failed' THEN COALESCE(f.chunks_embedded, 0) END), 0) AS embedded,
               COALESCE(SUM(CASE WHEN f.stage <> 'failed' THEN COALESCE(f.chunks_total, 0) END), 0) AS total,
               COALESCE(SUM(CASE WHEN f.stage <> 'failed' THEN 1 ELSE 0 END), 0) AS documents,
               COALESCE(SUM(CASE WHEN f.stage = 'failed' THEN 1 ELSE 0 END), 0) AS failed
        FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id WHERE b.generation_id = ?`,
     )
-    .bind(draft.generation_id)
-    .first<{ embedded: number; total: number; documents: number; failed: number }>();
-  let embedded = files?.embedded ?? 0;
-  let total = files?.total ?? 0;
-  let documents = files?.documents ?? 0;
-  if (draft.kind === "reindex") {
-    const counts = await db
-      .prepare(
+      .bind(draft.generation_id)
+      .first<{ embedded: number; total: number; documents: number; failed: number }>(),
+    draft.kind === "reindex"
+      ? db
+          .prepare(
         `SELECT (SELECT COUNT(*) FROM chunks WHERE generation_id = ?) AS embedded,
                 (SELECT COUNT(*) FROM chunks WHERE generation_id = ?) AS total,
                 (SELECT COUNT(*) FROM document_catalog WHERE generation_id = ?) AS documents`,
       )
-      .bind(draft.generation_id, draft.base_generation_id ?? "", draft.base_generation_id ?? "")
-      .first<{ embedded: number; total: number; documents: number }>();
-    embedded = counts?.embedded ?? 0;
-    total = counts?.total ?? 0;
-    documents = counts?.documents ?? 0;
+          .bind(draft.generation_id, draft.base_generation_id ?? "", draft.base_generation_id ?? "")
+          .first<{ embedded: number; total: number; documents: number }>()
+      : null,
+    db
+      .prepare(`SELECT 1 AS n FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
+      .bind(draft.generation_id)
+      .first<{ n: number }>(),
+  ]);
+  let embedded = files?.embedded ?? 0;
+  let total = files?.total ?? 0;
+  let documents = files?.documents ?? 0;
+  if (draft.kind === "reindex") {
+    embedded = reindexCounts?.embedded ?? 0;
+    total = reindexCounts?.total ?? 0;
+    documents = reindexCounts?.documents ?? 0;
   }
   const finished = check && (check.status === "passed" || check.status === "failed");
-  const pendingRecheck = await db
-    .prepare(`SELECT 1 AS n FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
-    .bind(draft.generation_id)
-    .first<{ n: number }>();
   return {
     id: draft.generation_id,
     kind: draft.kind,
@@ -212,26 +218,41 @@ async function loadDocuments(
   activeId: string | null,
   draft: DraftRow | null,
 ): Promise<SourcesDocument[]> {
+  const draftOpen = draft !== null && draft.state !== "failed";
+  const [activeRows, uploads, catalog, actions] = await Promise.all([
+    activeId ? db.prepare(CATALOG_SELECT).bind(activeId).all<CatalogRow>() : null,
+    draft
+      ? db
+          .prepare(
+            `SELECT f.id, f.file_name, f.document_id, f.stage, f.error_code, f.chunks_total, f.updated_at,
+                    b.access_scope, b.allowed_roles, b.allowed_departments,
+                    ${sourceName("b.source_id")} AS source_name
+             FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
+             WHERE b.generation_id = ? ORDER BY f.created_at, f.rowid`,
+          )
+          .bind(draft.generation_id)
+          .all<UploadRow>()
+      : null,
+    draft ? db.prepare(CATALOG_SELECT).bind(draft.generation_id).all<CatalogRow>() : null,
+    // An admin's removal or reader change shows on the active document it changes.
+    draftOpen
+      ? db
+          .prepare(
+            `SELECT document_id, kind FROM draft_actions
+             WHERE generation_id = ? AND document_id IS NOT NULL AND status <> 'failed'`,
+          )
+          .bind(draft.generation_id)
+          .all<{ document_id: string; kind: "remove" | "readers" }>()
+      : null,
+  ]);
   const byId = new Map<string, SourcesDocument>();
-  if (activeId) {
-    const rows = await db.prepare(CATALOG_SELECT).bind(activeId).all<CatalogRow>();
-    for (const row of rows.results) {
+  if (activeRows) {
+    for (const row of activeRows.results) {
       byId.set(row.document_id, toDocument(row, "active"));
     }
   }
   const failed: SourcesDocument[] = [];
-  if (draft) {
-    const uploads = await db
-      .prepare(
-        `SELECT f.id, f.file_name, f.document_id, f.stage, f.error_code, f.chunks_total, f.updated_at,
-                b.access_scope, b.allowed_roles, b.allowed_departments,
-                ${sourceName("b.source_id")} AS source_name
-         FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
-         WHERE b.generation_id = ? ORDER BY f.created_at, f.rowid`,
-      )
-      .bind(draft.generation_id)
-      .all<UploadRow>();
-    const catalog = await db.prepare(CATALOG_SELECT).bind(draft.generation_id).all<CatalogRow>();
+  if (uploads && catalog) {
     const draftRows = new Map(catalog.results.map((row) => [row.document_id, row]));
     for (const file of uploads.results) {
       if (file.stage === "failed") {
@@ -268,15 +289,7 @@ async function loadDocuments(
       );
     }
   }
-  if (draft && draft.state !== "failed") {
-    // An admin's removal or reader change shows on the active document it changes.
-    const actions = await db
-      .prepare(
-        `SELECT document_id, kind FROM draft_actions
-         WHERE generation_id = ? AND document_id IS NOT NULL AND status <> 'failed'`,
-      )
-      .bind(draft.generation_id)
-      .all<{ document_id: string; kind: "remove" | "readers" }>();
+  if (actions) {
     for (const action of actions.results) {
       const document = byId.get(action.document_id);
       if (document?.status === "active") {
@@ -379,13 +392,18 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
 }
 
 export async function buildSourcesView(db: SqlExecutor): Promise<SourcesResponse> {
-  const activeId = await activeGenerationId(db);
-  const draftRow = await loadVisibleDraft(db);
-  return {
-    active: activeId ? await loadActive(db, activeId) : null,
-    draft: draftRow ? await loadDraftSummary(db, draftRow) : null,
-    documents: await loadDocuments(db, activeId, draftRow),
-    pastGenerations: await loadPastGenerations(db),
-    history: { drafts: await loadDraftHistory(db), syncs: await loadSyncHistory(db) },
-  };
+  // Two waves of reads: what doesn't depend on the active generation or the draft, then what does.
+  const [activeId, draftRow, pastGenerations, drafts, syncs] = await Promise.all([
+    activeGenerationId(db),
+    loadVisibleDraft(db),
+    loadPastGenerations(db),
+    loadDraftHistory(db),
+    loadSyncHistory(db),
+  ]);
+  const [active, draft, documents] = await Promise.all([
+    activeId ? loadActive(db, activeId) : null,
+    draftRow ? loadDraftSummary(db, draftRow) : null,
+    loadDocuments(db, activeId, draftRow),
+  ]);
+  return { active, draft, documents, pastGenerations, history: { drafts, syncs } };
 }

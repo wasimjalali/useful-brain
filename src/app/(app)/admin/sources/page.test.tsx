@@ -13,7 +13,7 @@ import { SourcesPageClient } from "@/components/admin/sources/sources-page-clien
 import SourcesPage from "./page";
 
 const SOURCES = { active: null, draft: null };
-const PEOPLE = { people: [], total: 9, enabledTotal: 7, activeDocuments: 0 };
+const PEOPLE = { total: 9, enabledTotal: 7 };
 
 function respond(people: "ok" | "fail", sources: "ok" | "fail" = "ok") {
   brainJson.mockImplementation(async (path: string) => {
@@ -21,7 +21,7 @@ function respond(people: "ok" | "fail", sources: "ok" | "fail" = "ok") {
       if (sources === "fail") throw new Error("sources down");
       return SOURCES;
     }
-    if (path === "/admin/people") {
+    if (path === "/admin/people/count") {
       if (people === "fail") throw new Error("people down");
       return PEOPLE;
     }

@@ -1,7 +1,7 @@
 import { SourcesLoadError } from "@/components/admin/sources/sources-load-error";
 import { SourcesPageClient } from "@/components/admin/sources/sources-page-client";
 import { brainJson } from "@/lib/cf/brain-client";
-import type { PeopleResponse } from "@/lib/contracts/people";
+import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SourcesResponse } from "@/lib/contracts/sources";
 import { ScrollPane } from "@/ui/scroll-pane";
 
@@ -19,7 +19,7 @@ export default async function SourcesPage({
   // readers dialogs just don't claim a number.
   const [sources, people] = await Promise.allSettled([
     brainJson<SourcesResponse>("/admin/sources"),
-    brainJson<PeopleResponse>("/admin/people"),
+    brainJson<PeopleCountResponse>("/admin/people/count"),
   ]);
   if (people.status === "rejected") {
     console.error("sources_people_count_failed", people.reason instanceof Error ? people.reason.name : "unknown");

@@ -1,0 +1,95 @@
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import worker from "../src";
+import { seedTurn } from "./admin-helpers";
+import { createRoundTripMeter } from "./round-trips";
+import { seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
+
+const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
+const meter = createRoundTripMeter();
+const meteredEnv = {
+  ...env,
+  IDENTITY_MODE: "session",
+  LOOPBACK_RUNTIME: "false",
+  LOOPBACK_SUBJECT: "",
+  OPERATIONS_DB: meter.wrap(env.OPERATIONS_DB),
+  CORPUS_DB: meter.wrap(env.CORPUS_DB),
+} as typeof env;
+
+/** How many extra people the workspace has: enough that a per-person query would show. */
+const EXTRA_PEOPLE = 24;
+
+let cookies: Record<PersonaId, string>;
+
+async function depthOf(path: string, cookie: string): Promise<{ depth: number; calls: number }> {
+  meter.reset();
+  const ctx = createExecutionContext();
+  const response = await worker.fetch(new IncomingRequest(`https://brain.internal${path}`, { headers: { cookie } }), meteredEnv, ctx);
+  await waitOnExecutionContext(ctx);
+  expect(response.status, `${path}: ${await response.clone().text()}`).toBe(200);
+  await response.arrayBuffer();
+  return { depth: meter.depth, calls: meter.calls };
+}
+
+beforeAll(async () => {
+  await seedPrincipals();
+  cookies = await seedPersonas();
+  await seedCorpus();
+  for (let index = 0; index < EXTRA_PEOPLE; index += 1) {
+    await seedSessionUser({
+      id: `rt-person-${index}`,
+      email: `rt${index}@brightwell.example`,
+      name: `Round Trip ${index}`,
+      roles: [index % 3 === 0 ? "manager" : "standard"],
+      departments: [index % 2 === 0 ? "engineering" : "support"],
+    });
+  }
+  await seedTurn({ id: "rt-turn", owner: "member-jordan", question: "What is the leave policy?", at: Date.now() - 1000 });
+});
+
+/**
+ * The most sequential D1 round trips each page-load route may take. One wave is the sign-in check; the rest are
+ * the route's own reads. Each wave costs a network hop to the database, so a new wave is a slower page: raise a
+ * budget only with a measured reason in the PR.
+ */
+const BUDGETS: Record<string, number> = {
+  "/shell": 3,
+  "/admin/people/count": 2,
+  "/whoami": 3,
+  "/conversations": 2,
+  "/admin/sources": 3,
+  "/admin/people": 3,
+  "/admin/groups": 3,
+  "/admin/invites": 2,
+  "/admin/overview?range=7d": 3,
+  "/admin/unanswered?range=7d": 2,
+  "/admin/health": 3,
+  "/admin/evals/runs": 2,
+  "/admin/activity": 3,
+  "/library": 3,
+  "/conversations/conv-rt-turn": 3,
+};
+
+describe("D1 round trips on each page's critical path", () => {
+  it.each(Object.entries(BUDGETS))("%s takes at most %i waves", async (path, budget) => {
+    expect((await depthOf(path, cookies["member-jordan"])).depth).toBeLessThanOrEqual(budget);
+  });
+
+  it("People takes the same waves whatever the head count", async () => {
+    const before = await depthOf("/admin/people", cookies["member-jordan"]);
+    for (let index = 0; index < 10; index += 1) {
+      await seedSessionUser({
+        id: `rt-more-${index}`,
+        email: `rt-more${index}@brightwell.example`,
+        name: `More ${index}`,
+        roles: ["standard"],
+        departments: [index % 2 === 0 ? "hr" : "finance"],
+      });
+    }
+    const after = await depthOf("/admin/people", cookies["member-jordan"]);
+    expect(after.depth).toBe(before.depth);
+    expect(after.calls).toBe(before.calls);
+  });
+});

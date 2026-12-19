@@ -308,6 +308,76 @@ export async function countReadableDocuments(
   return Number(row.n);
 }
 
+type CountStatement = {
+  bind(...values: Array<string | number>): CountStatement & { first<T>(): Promise<T | null> };
+};
+
+/**
+ * The active generation and every user id that owns a private catalog row or chunk in it, read in one statement
+ * so both come from the same snapshot. These are exactly the ids the private branch of the ACL predicate can
+ * match: it needs `access_scope = 'private'` and a non-empty text `owner_user_id` equal to the asker.
+ */
+export async function activeGenerationWithPrivateOwners(db: {
+  prepare(query: string): { first<T>(): Promise<T | null> };
+}): Promise<{ generationId: string | null; privateOwners: Set<string> }> {
+  const owners = (table: string) => `SELECT json_extract(metadata, '$.owner_user_id') AS owner FROM ${table}
+      WHERE generation_id = s.active_generation_id AND access_scope = 'private'
+        AND json_type(metadata, '$.owner_user_id') = 'text' AND json_extract(metadata, '$.owner_user_id') <> ''`;
+  const row = await db
+    .prepare(
+      `SELECT s.active_generation_id AS generation_id,
+              (SELECT json_group_array(owner) FROM (${owners("document_catalog")} UNION ${owners("chunks")})) AS owners
+       FROM corpus_state s WHERE s.singleton = 1`,
+    )
+    .first<{ generation_id: string | null; owners: string | null }>();
+  return {
+    generationId: row?.generation_id ?? null,
+    privateOwners: new Set(row?.owners ? (JSON.parse(row.owners) as string[]) : []),
+  };
+}
+
+/**
+ * `countReadableDocuments` for many principals in one round trip. The predicate reads the asker's id only in its
+ * private branch, so a principal who owns no private row in the generation reads exactly what the same roles and
+ * departments read with no id: those principals share one count. Each distinct case runs the unchanged predicate,
+ * all in one D1 batch. `privateOwners` must come from `activeGenerationWithPrivateOwners` for the same generation.
+ */
+export async function countReadableDocumentsForEach(
+  db: { prepare(query: string): CountStatement; batch(statements: unknown[]): Promise<unknown[]> },
+  generationId: string,
+  privateOwners: ReadonlySet<string>,
+  principals: Principal[],
+): Promise<number[]> {
+  const keyed = principals.map((principal) => {
+    const filter = aclFilterFor(principal);
+    const asker: Principal = {
+      userId: privateOwners.has(principal.userId) ? principal.userId : "",
+      roles: [...filter.roles].sort(),
+      departments: [...filter.departments].sort(),
+    };
+    return { key: JSON.stringify(asker), asker };
+  });
+  const distinct = [...new Map(keyed.map((entry) => [entry.key, entry.asker])).entries()];
+  if (distinct.length === 0) {
+    return [];
+  }
+  const results = (await db.batch(
+    distinct.map(([, asker]) => {
+      const { sql, params } = readableDocumentPredicate(generationId, asker);
+      return db.prepare(`SELECT COUNT(*) AS n FROM document_catalog c WHERE ${sql}`).bind(...params);
+    }),
+  )) as Array<{ results?: Array<{ n: number }> }>;
+  const counts = new Map<string, number>();
+  distinct.forEach(([key], index) => {
+    const row = results[index]?.results?.[0];
+    if (!row) {
+      throw new Error("readable document count returned no row");
+    }
+    counts.set(key, Number(row.n));
+  });
+  return keyed.map((entry) => counts.get(entry.key)!);
+}
+
 function quoteFtsTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`;
 }
