@@ -1,6 +1,15 @@
 /** Wire contracts for the admin Overview, Unanswered, Health, Activity and Evals read-outs. */
 
-export type AdminRange = "7d";
+/** Overview and Unanswered read the last 7 or 30 days; Activity reads 7. */
+export type AdminRange = "7d" | "30d";
+
+export const ADMIN_RANGE_DAYS: Record<AdminRange, number> = { "7d": 7, "30d": 30 };
+
+/** The range a query string names, or null for one Brain doesn't serve. Absent means 7 days. */
+export function parseAdminRange(value: string | null): AdminRange | null {
+  if (value === null) return "7d";
+  return value === "7d" || value === "30d" ? value : null;
+}
 
 export type OverviewTotals = {
   questions: number;
@@ -34,9 +43,9 @@ export type OverviewResponse = {
   generatedAt: number;
   current: OverviewTotals;
   previous: OverviewTotals;
-  /** Seven points, oldest first, the last one is today (UTC). */
+  /** One point a day (7 or 30), oldest first, the last one is today (UTC). */
   daily: OverviewDay[];
-  /** Tokens answers spent this week. Absent from a Brain older than migration 0020. */
+  /** Tokens answers spent this week, whatever the range. Absent from a Brain older than migration 0020. */
   tokenUsage?: OverviewTokenUsage;
 };
 
@@ -158,7 +167,7 @@ export type ActivityRow = {
 };
 
 export type ActivityResponse = {
-  range: AdminRange;
+  range: "7d";
   /** Outcome counts honour the feedback filter; feedback counts honour the outcome filter. */
   total: number;
   counts: Record<ActivityOutcome, number>;

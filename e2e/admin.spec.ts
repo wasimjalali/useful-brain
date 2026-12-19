@@ -63,6 +63,21 @@ test.describe("on the shared demo visitor", () => {
       await expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
 
+    // The knowledge base at a glance: the active generation is live, with its documents and how it's searched.
+    const facts = page.getByRole("list", { name: "Knowledge base" });
+    await expect(facts.getByRole("listitem").filter({ hasText: "Active generation" })).toContainText("Live");
+    await expect(facts.getByRole("listitem").filter({ hasText: "Documents" })).toContainText(/\d/);
+    await expect(facts.getByRole("listitem").filter({ hasText: "Retrieval" })).toContainText("Keyword");
+
+    // The period switches to 30 days through the URL, and back.
+    const period = page.getByRole("radiogroup", { name: "Period" });
+    await period.getByRole("radio", { name: "30 days" }).click();
+    await expect(page).toHaveURL(/\/admin\/overview\?range=30d$/);
+    await expect(page.getByText(/^Last 30 days · /)).toBeVisible();
+    await expect(kpis).toContainText("the 30 days before");
+    await period.getByRole("radio", { name: "7 days" }).click();
+    await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
+
     // The demo runs only the corpus database and its index: no model or vector index to report, and no row that is
     // always healthy.
     await expect(page.getByRole("listitem").filter({ hasText: "Corpus database" })).toContainText("Healthy");

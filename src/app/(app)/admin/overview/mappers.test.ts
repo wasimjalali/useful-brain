@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals, UnansweredQuestion } from "@/lib/contracts/admin-metrics";
 
-import { mapEvalsSummary, mapHealth, mapKpis, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
+import type { SourcesResponse } from "@/lib/contracts/sources";
+
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -39,9 +41,21 @@ describe("rangeSubtitle", () => {
   it("fails loud on empty data", () => {
     expect(() => rangeSubtitle([])).toThrow();
   });
+  it("names the 30-day range", () => {
+    expect(rangeSubtitle([day("2026-09-09"), day("2026-10-08")], "30d")).toBe("Last 30 days · 9 Sep to 8 Oct 2026");
+  });
 });
 
 describe("mapKpis", () => {
+  it("compares a 30-day range with the 30 days before", () => {
+    const [q, g] = mapKpis({ ...overview(), range: "30d" });
+    expect(q.delta).toBe("+12% on the 30 days before");
+    expect(mapKpis({ ...overview(totals(), totals({ questions: 0, groundedPercent: null })), range: "30d" })[1].delta).toBe(
+      "No data the 30 days before",
+    );
+    expect(g.value).toBe("91.6%");
+  });
+
   it("builds eight cells with deltas and weekday labels from the data", () => {
     const [q, g, n, m, p95, e, down, kw] = mapKpis(overview());
     expect(q).toMatchObject({ label: "Questions", value: "214", delta: "+12% on the 7 days before", startLabel: "Fri", endLabel: "Thu" });
@@ -172,5 +186,30 @@ describe("mapEvalsSummary", () => {
   it("is empty before the first run completes", () => {
     expect(mapEvalsSummary([])).toEqual({ running: false, latest: null });
     expect(mapEvalsSummary([run({ status: "interrupted" })]).latest).toBeNull();
+  });
+});
+
+describe("mapFacts", () => {
+  const sources = (active: SourcesResponse["active"]): SourcesResponse => ({
+    active,
+    draft: null,
+    documents: [],
+    pastGenerations: [],
+    history: { drafts: [], syncs: [] },
+  });
+  it("reads the active generation's documents, chunks and retrieval", () => {
+    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 91, chunks: 988, retrieval: "keyword" }))).toEqual([
+      { label: "Active generation", value: "Live", live: true },
+      { label: "Documents", value: "91" },
+      { label: "Chunks", value: "988" },
+      { label: "Retrieval", value: "Keyword" },
+    ]);
+    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 1200, chunks: 15400, retrieval: "hybrid" }))[3]).toEqual({
+      label: "Retrieval",
+      value: "Hybrid",
+    });
+  });
+  it("says so when nothing is live", () => {
+    expect(mapFacts(sources(null))).toEqual([{ label: "Active generation", value: "None yet", live: false }]);
   });
 });

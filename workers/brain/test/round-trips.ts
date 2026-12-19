@@ -4,9 +4,10 @@
  * how many queries run side by side, so each call is placed in a "wave": one after
  * the deepest call that had finished when it started. Queries started together share
  * a wave; a query that waits on another lands one wave deeper. `depth` is the number
- * of waves, `calls` the total statements sent (a batch counts once).
+ * of waves, `calls` the requests sent (a batch counts once) and `statements` the SQL statements they carried (a
+ * batch counts each of its statements), which is where D1's own query time goes.
  */
-export type RoundTripMeter = { depth: number; calls: number; reset(): void };
+export type RoundTripMeter = { depth: number; calls: number; statements: number; reset(): void };
 
 type AnyStatement = {
   bind(...values: unknown[]): AnyStatement;
@@ -24,12 +25,13 @@ export function createRoundTripMeter(): RoundTripMeter & {
   wrap<T>(db: T): T;
 } {
   let finishedDepth = 0;
-  const state = { depth: 0, calls: 0 };
+  const state = { depth: 0, calls: 0, statements: 0 };
   const originals = new WeakMap<object, AnyStatement>();
 
-  async function track<R>(send: () => Promise<R>): Promise<R> {
+  async function track<R>(send: () => Promise<R>, statements = 1): Promise<R> {
     const wave = finishedDepth + 1;
     state.calls += 1;
+    state.statements += statements;
     try {
       return await send();
     } finally {
@@ -57,17 +59,24 @@ export function createRoundTripMeter(): RoundTripMeter & {
     get calls() {
       return state.calls;
     },
+    get statements() {
+      return state.statements;
+    },
     reset() {
       finishedDepth = 0;
       state.depth = 0;
       state.calls = 0;
+      state.statements = 0;
     },
     wrap<T>(db: T): T {
       const database = db as unknown as AnyDatabase;
       const wrapped: AnyDatabase = {
         prepare: (query) => wrapStatement(database.prepare(query)),
         batch: (statements) =>
-          track(() => database.batch(statements.map((statement) => originals.get(statement) ?? statement))),
+          track(
+            () => database.batch(statements.map((statement) => originals.get(statement) ?? statement)),
+            statements.length,
+          ),
       };
       return wrapped as unknown as T;
     },

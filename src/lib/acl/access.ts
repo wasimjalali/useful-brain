@@ -209,15 +209,21 @@ export function readableDocumentPredicate(
   generationId: string,
   principal: Principal,
 ): { sql: string; params: string[] } {
+  const readable = readableCatalogRow(principal);
+  return { sql: `c.generation_id = ? AND ${readable.sql}`, params: [generationId, ...readable.params] };
+}
+
+/** `readableDocumentPredicate` without its generation term, for a caller that joins `c` to its generation. */
+function readableCatalogRow(principal: Principal): { sql: string; params: string[] } {
   const filter = aclFilterFor(principal);
   const catalogAcl = aclSqlAndParams(filter, "c");
   const chunkAcl = aclSqlAndParams(filter, "k");
   return {
-    sql: `c.generation_id = ? AND ${catalogAcl.sql}
+    sql: `${catalogAcl.sql}
       AND EXISTS (SELECT 1 FROM document_bodies b0 WHERE b0.generation_id = c.generation_id AND b0.document_id = c.document_id)
       AND EXISTS (SELECT 1 FROM chunks k0 WHERE k0.generation_id = c.generation_id AND k0.document_id = c.document_id)
       AND NOT EXISTS (SELECT 1 FROM chunks k WHERE k.generation_id = c.generation_id AND k.document_id = c.document_id AND (${chunkAcl.sql}) IS NOT 1)`,
-    params: [generationId, ...catalogAcl.params, ...chunkAcl.params],
+    params: [...catalogAcl.params, ...chunkAcl.params],
   };
 }
 
@@ -308,74 +314,163 @@ export async function countReadableDocuments(
   return Number(row.n);
 }
 
-type CountStatement = {
-  bind(...values: Array<string | number>): CountStatement & { first<T>(): Promise<T | null> };
-};
-
 /**
- * The active generation and every user id that owns a private catalog row or chunk in it, read in one statement
- * so both come from the same snapshot. These are exactly the ids the private branch of the ACL predicate can
- * match: it needs `access_scope = 'private'` and a non-empty text `owner_user_id` equal to the asker.
+ * `countReadableDocuments` for the active generation in one statement: the generation is joined, not read first.
+ * No active generation reads as 0.
  */
-export async function activeGenerationWithPrivateOwners(db: {
-  prepare(query: string): { first<T>(): Promise<T | null> };
-}): Promise<{ generationId: string | null; privateOwners: Set<string> }> {
-  const owners = (table: string) => `SELECT json_extract(metadata, '$.owner_user_id') AS owner FROM ${table}
-      WHERE generation_id = s.active_generation_id AND access_scope = 'private'
-        AND json_type(metadata, '$.owner_user_id') = 'text' AND json_extract(metadata, '$.owner_user_id') <> ''`;
+export async function countReadableActiveDocuments(
+  db: { prepare(query: string): { bind(...values: Array<string | number>): { first<T>(): Promise<T | null> } } },
+  principal: Principal,
+): Promise<number> {
+  const { sql, params } = readableCatalogRow(principal);
   const row = await db
     .prepare(
-      `SELECT s.active_generation_id AS generation_id,
-              (SELECT json_group_array(owner) FROM (${owners("document_catalog")} UNION ${owners("chunks")})) AS owners
-       FROM corpus_state s WHERE s.singleton = 1`,
+      `SELECT COUNT(*) AS n FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
+       WHERE s.singleton = 1 AND ${sql}`,
     )
-    .first<{ generation_id: string | null; owners: string | null }>();
-  return {
-    generationId: row?.generation_id ?? null,
-    privateOwners: new Set(row?.owners ? (JSON.parse(row.owners) as string[]) : []),
-  };
+    .bind(...params)
+    .first<{ n: number }>();
+  if (!row) {
+    throw new Error("readable document count returned no row");
+  }
+  return Number(row.n);
 }
 
 /**
- * `countReadableDocuments` for many principals in one round trip. The predicate reads the asker's id only in its
- * private branch, so a principal who owns no private row in the generation reads exactly what the same roles and
- * departments read with no id: those principals share one count. Each distinct case runs the unchanged predicate,
- * all in one D1 batch. `privateOwners` must come from `activeGenerationWithPrivateOwners` for the same generation.
+ * One row's ACL as the predicate tests it: its scope, the values that scope tests (allowed departments, allowed
+ * roles, or the private owner, empty when the owner isn't non-empty text), and whether each JSON field parses.
  */
-export async function countReadableDocumentsForEach(
-  db: { prepare(query: string): CountStatement; batch(statements: unknown[]): Promise<unknown[]> },
-  generationId: string,
-  privateOwners: ReadonlySet<string>,
-  principals: Principal[],
-): Promise<number[]> {
-  const keyed = principals.map((principal) => {
-    const filter = aclFilterFor(principal);
-    const asker: Principal = {
-      userId: privateOwners.has(principal.userId) ? principal.userId : "",
-      roles: [...filter.roles].sort(),
-      departments: [...filter.departments].sort(),
-    };
-    return { key: JSON.stringify(asker), asker };
-  });
-  const distinct = [...new Map(keyed.map((entry) => [entry.key, entry.asker])).entries()];
-  if (distinct.length === 0) {
-    return [];
+type RowAcl = {
+  scope: string;
+  grants: string[];
+  valid: { roles: boolean; departments: boolean; metadata: boolean };
+};
+
+/**
+ * Everything the readable-document predicate reads in the active generation, without any text: each catalog
+ * document's ACL and whether it has a body, the distinct ACLs of its chunks, and how many documents have chunks.
+ * Read live on every request, so an in-place catalog backfill or a promotion shows on the next read.
+ */
+export type ReadableCorpus = {
+  /** Distinct documents with chunks in the active generation: the corpus total, never shown to a member. */
+  activeDocuments: number;
+  documents: Array<RowAcl & { hasBody: boolean; chunkShapes: RowAcl[] }>;
+};
+
+/**
+ * The values `aclSqlAndParams` compares in a row of `alias`, parsed by SQLite's own JSON functions so they match it
+ * exactly: text elements of the department or role list (json_each yields an array or object element as its JSON
+ * text, and a number or null never equals a bound text), or the owner when `json_type` says text. `json_valid`
+ * guards each parse inside a CASE (the one form SQLite promises to evaluate lazily), so a malformed field reads as
+ * invalid instead of failing the statement. It accepts only canonical JSON, which every writer produces with
+ * JSON.stringify; a JSON5 field reads as invalid, so it fails loud.
+ */
+function aclColumns(alias: string): string {
+  const scope = `${alias}.access_scope`;
+  const texts = (field: string) => `CASE WHEN json_valid(${field})
+      THEN (SELECT json_group_array(j.value || '') FROM json_each(${field}) AS j WHERE j.type IN ('text', 'array', 'object'))
+      ELSE '[]' END`;
+  const metadata = `${alias}.metadata`;
+  return `${scope} AS scope,
+    CASE ${scope} WHEN 'department' THEN ${texts(`${alias}.allowed_departments`)}
+      WHEN 'role' THEN ${texts(`${alias}.allowed_roles`)}
+      WHEN 'private' THEN CASE WHEN json_valid(${metadata})
+        THEN CASE WHEN json_type(${metadata}, '$.owner_user_id') = 'text' THEN json_array(json_extract(${metadata}, '$.owner_user_id')) ELSE '[]' END
+        ELSE '[]' END
+      ELSE '[]' END AS grants,
+    json_valid(${alias}.allowed_roles) AS roles_valid,
+    json_valid(${alias}.allowed_departments) AS departments_valid,
+    json_valid(${metadata}) AS metadata_valid`;
+}
+
+const READABLE_CORPUS_SQL = `WITH active AS (SELECT active_generation_id AS id FROM corpus_state WHERE singleton = 1)
+SELECT 'document' AS kind, c.document_id,
+       EXISTS (SELECT 1 FROM document_bodies b WHERE b.generation_id = c.generation_id AND b.document_id = c.document_id) AS has_body,
+       ${aclColumns("c")}
+FROM document_catalog c WHERE c.generation_id = (SELECT id FROM active)
+UNION ALL
+SELECT DISTINCT 'chunk' AS kind, k.document_id, NULL AS has_body, ${aclColumns("k")}
+FROM chunks k WHERE k.generation_id = (SELECT id FROM active)`;
+
+type ReadableCorpusRow = {
+  kind: "document" | "chunk";
+  document_id: string;
+  has_body: number | null;
+  scope: string;
+  grants: string;
+  roles_valid: number;
+  departments_valid: number;
+  metadata_valid: number;
+};
+
+function rowAcl(row: ReadableCorpusRow): RowAcl {
+  const grants: unknown = JSON.parse(row.grants);
+  if (!Array.isArray(grants) || !grants.every((value) => typeof value === "string")) {
+    throw new Error("readable corpus grants are not a list of text");
   }
-  const results = (await db.batch(
-    distinct.map(([, asker]) => {
-      const { sql, params } = readableDocumentPredicate(generationId, asker);
-      return db.prepare(`SELECT COUNT(*) AS n FROM document_catalog c WHERE ${sql}`).bind(...params);
-    }),
-  )) as Array<{ results?: Array<{ n: number }> }>;
-  const counts = new Map<string, number>();
-  distinct.forEach(([key], index) => {
-    const row = results[index]?.results?.[0];
-    if (!row) {
-      throw new Error("readable document count returned no row");
+  return {
+    scope: String(row.scope),
+    grants,
+    valid: { roles: row.roles_valid === 1, departments: row.departments_valid === 1, metadata: row.metadata_valid === 1 },
+  };
+}
+
+/** Reads the active generation's `ReadableCorpus` in one statement. */
+export async function loadReadableCorpus(db: {
+  prepare(query: string): { all<T>(): Promise<{ results: T[] }> };
+}): Promise<ReadableCorpus> {
+  const { results } = await db.prepare(READABLE_CORPUS_SQL).all<ReadableCorpusRow>();
+  const documents = new Map<string, ReadableCorpus["documents"][number]>();
+  const shapes = new Map<string, RowAcl[]>();
+  for (const row of results) {
+    if (row.kind === "document") {
+      documents.set(row.document_id, { ...rowAcl(row), hasBody: row.has_body === 1, chunkShapes: [] });
+    } else {
+      shapes.set(row.document_id, [...(shapes.get(row.document_id) ?? []), rowAcl(row)]);
     }
-    counts.set(key, Number(row.n));
+  }
+  for (const [documentId, document] of documents) {
+    document.chunkShapes = shapes.get(documentId) ?? [];
+  }
+  return { activeDocuments: shapes.size, documents: [...documents.values()] };
+}
+
+function rowReadable(filter: AclFilter, row: RowAcl): boolean {
+  // SQLite may parse every ACL field the predicate names in any row it reaches, whatever that row's scope, and
+  // fails the statement on a malformed one. The predicate always names metadata (the private branch) and names
+  // departments or roles when the asker has some, so those fail loud here in every row.
+  if (
+    !row.valid.metadata ||
+    (filter.departments.length > 0 && !row.valid.departments) ||
+    (filter.roles.length > 0 && !row.valid.roles)
+  ) {
+    throw new Error("an ACL field in the active generation is not valid JSON");
+  }
+  return chunkMatchesFilter(filter, {
+    accessScope: row.scope,
+    allowedDepartments: row.scope === "department" ? row.grants : [],
+    allowedRoles: row.scope === "role" ? row.grants : [],
+    ownerUserId: row.scope === "private" ? (row.grants[0] ?? "") : "",
   });
-  return keyed.map((entry) => counts.get(entry.key)!);
+}
+
+/**
+ * `countReadableDocuments` evaluated in memory over a `ReadableCorpus`, so any number of principals cost one read.
+ * It applies the same rule: the catalog row passes, there is a body and at least one chunk, and every chunk passes.
+ * Every row of every document is tested with no early exit, so a malformed ACL field the SQL could reach in any
+ * order throws here too.
+ */
+export function countReadable(corpus: ReadableCorpus, principal: Principal): number {
+  const filter = aclFilterFor(principal);
+  let readable = 0;
+  for (const document of corpus.documents) {
+    const catalog = rowReadable(filter, document);
+    const chunks = document.chunkShapes.map((shape) => rowReadable(filter, shape));
+    if (catalog && document.hasBody && chunks.length > 0 && chunks.every(Boolean)) {
+      readable += 1;
+    }
+  }
+  return readable;
 }
 
 function quoteFtsTerm(term: string): string {
