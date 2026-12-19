@@ -28,7 +28,11 @@ const row = (
 describe("ActivityFilters", () => {
   const filters = [
     { value: "all" as const, label: "All", count: 214 },
+    { value: "answered" as const, label: "Answered", count: 200 },
+    { value: "no_evidence" as const, label: "No evidence", count: 12 },
+    { value: "invalid_citation" as const, label: "Invalid citation", count: 0 },
     { value: "denied" as const, label: "Denied", count: 1 },
+    { value: "error" as const, label: "Error", count: 1 },
   ];
   const feedbackFilters = [
     { value: "any" as const, label: "Any feedback" },
@@ -51,12 +55,59 @@ describe("ActivityFilters", () => {
     const outcome = screen.getByRole("radiogroup", { name: "Filter by outcome" });
     expect(within(outcome).getByRole("radio", { name: /All/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("214")).toBeInTheDocument();
-    fireEvent.click(within(outcome).getByRole("radio", { name: /Denied/ }));
-    expect(onChange).toHaveBeenCalledWith("denied");
+    fireEvent.click(within(outcome).getByRole("radio", { name: /Error/ }));
+    expect(onChange).toHaveBeenCalledWith("error");
     const feedback = screen.getByRole("radiogroup", { name: "Filter by feedback" });
     expect(within(feedback).getByRole("radio", { name: "Any feedback" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(feedback).getByRole("radio", { name: /Thumbs down/ }));
     expect(onFeedbackChange).toHaveBeenCalledWith("down");
+  });
+
+  it("keeps the rare outcomes under More outcomes, with their counts", () => {
+    const onChange = vi.fn();
+    const props = { feedback: "any" as const, feedbackFilters, filters, onChange, onFeedbackChange: vi.fn() };
+    const { rerender } = render(<ActivityFilters {...props} value="all" />);
+    const outcome = screen.getByRole("radiogroup", { name: "Filter by outcome" });
+    expect(within(outcome).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "All214",
+      "Answered200",
+      "No evidence12",
+      "Error1",
+    ]);
+    const more = screen.getByRole("button", { name: "More outcomes" });
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    const menu = screen.getByRole("menu", { name: "More outcomes" });
+    expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual([
+      "Invalid citation0",
+      "Denied1",
+    ]);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Denied/ }));
+    expect(onChange).toHaveBeenCalledWith("denied");
+
+    // A rare outcome picked: the menu's button names it and is pressed; no chip is.
+    rerender(<ActivityFilters {...props} value="denied" />);
+    const picked = screen.getByRole("button", { name: "Outcome: Denied" });
+    expect(picked).toHaveAttribute("data-picked", "true");
+    expect(within(outcome).queryAllByRole("radio", { checked: true })).toHaveLength(0);
+  });
+
+  it("keeps a rare outcome when focus passes through the chips, and ignores picking it again", () => {
+    const onChange = vi.fn();
+    render(
+      <ActivityFilters
+        feedback="any"
+        feedbackFilters={feedbackFilters}
+        filters={filters}
+        onChange={onChange}
+        onFeedbackChange={vi.fn()}
+        value="denied"
+      />,
+    );
+    // Tab into the group lands on a chip while none is picked: that must not pick it.
+    fireEvent.focus(within(screen.getByRole("radiogroup", { name: "Filter by outcome" })).getByRole("radio", { name: /^All/ }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Outcome: Denied" }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Denied/ }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

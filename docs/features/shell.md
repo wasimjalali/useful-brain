@@ -7,12 +7,18 @@ Shell: open the workspace
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
   Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name; members land in chat, an admin with no ready corpus lands in Sources.
             Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
-            every rail control is a native link or button in reading order. From 1200px the evidence panel is a second
-            stage beside the page; narrower, it's a right sheet (the base Sheet) that takes focus and closes on Escape.
+            every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
+            document) is a second stage beside the page, 560px wide to start; its grip (separator "Resize panel") resizes
+            it by pointer or by the arrow keys (Left widens, Right narrows, 24px a press) between 380px and 900px, never
+            past 62% of the space beside the rail. Expanded, it takes the page's place up to the rail and the page is
+            hidden and inert, with a 320 ms move each way (none with reduced motion). Narrower, it's a right sheet (the
+            base Sheet) that takes focus and closes on Escape.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
-            working. A crash anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
+            working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
+            anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
-            src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, e2e/visual.spec.ts
+            src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Shell: fast first paint and chat switching
   Path:     open any workspace page cold, or switch chats in the rail
@@ -35,8 +41,11 @@ Shell: shortcuts and layers
             the composer but not from other text fields. Ctrl replaces Cmd off the Mac; both work on a non-Latin
             keyboard layout and act once for a held key. Neither opens while a dialog or sheet is open. Escape closes
             the top layer first (search, then the side panel), and closing search gives focus back to what opened it.
+            If search's or Settings' code is still loading, a quiet "Loading" window opens at once in its place and
+            acts the same (it holds focus, so typing can't reach the page; Escape, and Cmd+K for search, close it),
+            then turns into the real one.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/shortcuts.test.tsx,
-            e2e/workspace-member-flows.spec.ts
+            src/components/shell/lazy-overlays.test.tsx, e2e/workspace-member-flows.spec.ts
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu

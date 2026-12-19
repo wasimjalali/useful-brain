@@ -302,19 +302,14 @@ describe("whoami", () => {
   });
 
   it("reports 0 when there is no active generation", async () => {
-    const empty = {
-      ...sessionEnv,
-      CORPUS_DB: {
-        prepare() {
-          const statement = {
-            bind: () => statement,
-            first: async () => ({ active_generation_id: null }),
-          };
-          return statement;
-        },
-      },
-    } as unknown as typeof env;
-    const whoami = (await (await call("/whoami", cookies["member-maya"], empty)).json()) as Whoami;
-    expect(whoami.readableDocumentCount).toBe(0);
+    const active = await env.CORPUS_DB.prepare(`SELECT active_generation_id AS id FROM corpus_state WHERE singleton = 1`).first<{ id: string }>();
+    expect(active?.id).toBeTruthy();
+    await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = NULL WHERE singleton = 1`).run();
+    try {
+      const whoami = (await (await call("/whoami", cookies["member-maya"])).json()) as Whoami;
+      expect(whoami.readableDocumentCount).toBe(0);
+    } finally {
+      await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1`).bind(active!.id).run();
+    }
   });
 });

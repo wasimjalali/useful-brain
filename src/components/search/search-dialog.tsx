@@ -7,6 +7,7 @@ import {
   FileTextIcon,
   MessageSquareIcon,
 } from "@/components/icons";
+import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
 import { isShortcut } from "@/components/shell/shortcuts";
 import {
   Command,
@@ -229,7 +230,7 @@ export function SearchDialog({
   const typed = query.trim() !== "";
 
   return (
-    <Dialog ariaLabel="Search" onClose={onClose} top={112} width={640}>
+    <Dialog ariaLabel="Search" onClose={onClose} top={SEARCH_WINDOW.top} width={SEARCH_WINDOW.width}>
       <Command
         className="app-search h-auto overflow-visible rounded-none bg-transparent text-foreground"
         label="Search chats, documents and pages"

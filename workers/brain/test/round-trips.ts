@@ -4,7 +4,8 @@
  * how many queries run side by side, so each call is placed in a "wave": one after
  * the deepest call that had finished when it started. Queries started together share
  * a wave; a query that waits on another lands one wave deeper. `depth` is the number
- * of waves, `calls` the total statements sent (a batch counts once). `track` meters any
+ * of waves, `calls` the requests sent (a batch counts once) and `statements` the SQL statements they carried (a
+ * batch counts each of its statements), which is where D1's own query time goes. `track` meters any
  * other round trip (a Durable Object call) the same way. `reset` starts a fresh count:
  * a call still in flight from before it is ignored when it finishes. `settled` resolves
  * once no metered call is in flight.
@@ -12,6 +13,7 @@
 export type RoundTripMeter = {
   depth: number;
   calls: number;
+  statements: number;
   reset(): void;
   track<R>(send: () => Promise<R>): Promise<R>;
   settled(): Promise<void>;
@@ -34,14 +36,15 @@ export function createRoundTripMeter(): RoundTripMeter & {
 } {
   let finishedDepth = 0;
   let epoch = 0;
-  const state = { depth: 0, calls: 0 };
+  const state = { depth: 0, calls: 0, statements: 0 };
   const originals = new WeakMap<object, AnyStatement>();
   const inFlight = new Set<Promise<unknown>>();
 
-  async function track<R>(send: () => Promise<R>): Promise<R> {
+  async function track<R>(send: () => Promise<R>, statements = 1): Promise<R> {
     const wave = finishedDepth + 1;
     const startedIn = epoch;
     state.calls += 1;
+    state.statements += statements;
     const sent = send();
     inFlight.add(sent);
     try {
@@ -74,11 +77,15 @@ export function createRoundTripMeter(): RoundTripMeter & {
     get calls() {
       return state.calls;
     },
+    get statements() {
+      return state.statements;
+    },
     reset() {
       epoch += 1;
       finishedDepth = 0;
       state.depth = 0;
       state.calls = 0;
+      state.statements = 0;
     },
     track,
     async settled() {
@@ -91,7 +98,10 @@ export function createRoundTripMeter(): RoundTripMeter & {
       const wrapped: AnyDatabase = {
         prepare: (query) => wrapStatement(database.prepare(query)),
         batch: (statements) =>
-          track(() => database.batch(statements.map((statement) => originals.get(statement) ?? statement))),
+          track(
+            () => database.batch(statements.map((statement) => originals.get(statement) ?? statement)),
+            statements.length,
+          ),
       };
       return wrapped as unknown as T;
     },
