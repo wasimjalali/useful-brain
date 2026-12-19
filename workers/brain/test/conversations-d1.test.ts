@@ -744,4 +744,213 @@ describe("operations conversation snapshots", () => {
     expect(history[5]?.answer).toContain("Kept answer 5 is stored.");
     expect(history[0]?.question).toBe("kept question 0");
   });
+
+  it("refuses a turn in another principal's conversation and claims nothing", async () => {
+    await seedPrincipals();
+    const alice = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-guard-owner-1",
+      question: "Private question",
+      now: 200,
+    });
+    await expect(
+      createPendingTurn(env.OPERATIONS_DB, {
+        ownerPrincipalId: "principal-dev",
+        conversationId: alice.conversationId,
+        requestId: "req-guard-owner-2",
+        question: "Let me in",
+        now: 201,
+      }),
+    ).rejects.toThrow(/FORBIDDEN/);
+    expect(await claimCount("req-guard-owner-2")).toBe(0);
+    expect(await messageCount(alice.conversationId)).toBe(2);
+  });
+
+  it("refuses to answer again a user message from another conversation and claims nothing", async () => {
+    await seedPrincipals();
+    const first = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-guard-reuse-1",
+      question: "First chat",
+      now: 210,
+    });
+    const second = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-guard-reuse-2",
+      question: "Second chat",
+      now: 211,
+    });
+    const firstUser = await env.OPERATIONS_DB.prepare(
+      `SELECT id FROM messages WHERE conversation_id = ? AND role = 'user'`,
+    )
+      .bind(first.conversationId)
+      .first<{ id: string }>();
+    await expect(
+      createPendingTurn(env.OPERATIONS_DB, {
+        ownerPrincipalId: "principal-alice",
+        conversationId: second.conversationId,
+        reuseUserMessageId: firstUser!.id,
+        requestId: "req-guard-reuse-3",
+        question: "First chat",
+        now: 212,
+      }),
+    ).rejects.toThrow(/FORBIDDEN/);
+    expect(await claimCount("req-guard-reuse-3")).toBe(0);
+    expect(await messageCount(second.conversationId)).toBe(2);
+  });
+
+  it("answers a retry against the same user message without a second user row", async () => {
+    await seedPrincipals();
+    const first = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-guard-retry-1",
+      question: "Retry me",
+      now: 220,
+    });
+    await failTurn(env.OPERATIONS_DB, {
+      assistantMessageId: first.assistantMessageId,
+      ownerPrincipalId: "principal-alice",
+      errorCode: "PROVIDER_TEMPORARY",
+      now: 221,
+    });
+    const user = await env.OPERATIONS_DB.prepare(
+      `SELECT id FROM messages WHERE conversation_id = ? AND role = 'user'`,
+    )
+      .bind(first.conversationId)
+      .first<{ id: string }>();
+    const retry = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      conversationId: first.conversationId,
+      reuseUserMessageId: user!.id,
+      requestId: "req-guard-retry-2",
+      question: "Retry me",
+      now: 222,
+    });
+    expect(retry).toMatchObject({ conversationId: first.conversationId, duplicate: false });
+    const parent = await env.OPERATIONS_DB.prepare(
+      `SELECT parent_user_message_id, status FROM messages WHERE id = ?`,
+    )
+      .bind(retry.assistantMessageId)
+      .first<{ parent_user_message_id: string; status: string }>();
+    expect(parent).toEqual({ parent_user_message_id: user!.id, status: "pending" });
+    expect(await messageCount(first.conversationId)).toBe(3);
+  });
+
+  it("replays an identical completion without writing it again", async () => {
+    await seedPrincipals();
+    const pending = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-complete-twice",
+      question: "Leave policy?",
+      now: 230,
+    });
+    const complete = (now: number) =>
+      completeTurn(env.OPERATIONS_DB, {
+        ownerPrincipalId: "principal-alice",
+        assistantMessageId: pending.assistantMessageId,
+        requestId: "req-complete-twice",
+        rawModelJson: JSON.stringify({
+          answerType: "grounded",
+          paragraphs: [{ text: "Leave accrues monthly.", citations: ["[1]"] }],
+        }),
+        evidence: addCitationLabels([
+          {
+            rank: 1,
+            score: 0.8,
+            chunkId: "leave__chunk_001",
+            source: "leave.md",
+            section: "Accrual",
+            text: "Leave accrues monthly.",
+            tokenEstimate: 4,
+          },
+        ]),
+        answerModel: "test-model",
+        embeddingModel: "fake-embed",
+        embeddingDimensions: 8,
+        promptVersion: PROMPT_VERSION,
+        retrievalConfigVersion: "fake-provider",
+        corpusGenerationId: "gen-1",
+        now,
+      });
+    const first = await complete(231);
+    const again = await complete(999);
+    expect(again).toEqual(first);
+    const stored = await env.OPERATIONS_DB.prepare(
+      `SELECT c.updated_at AS conversation_updated, m.updated_at AS message_updated,
+              (SELECT COUNT(*) FROM evidence_snapshots WHERE message_id = m.id) AS evidence
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ?`,
+    )
+      .bind(pending.assistantMessageId)
+      .first();
+    expect(stored).toEqual({ conversation_updated: 231, message_updated: 231, evidence: 1 });
+  });
+
+  it("refuses to complete a failed turn or another principal's turn", async () => {
+    await seedPrincipals();
+    const pending = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-complete-refused",
+      question: "Leave policy?",
+      now: 240,
+    });
+    const complete = (owner: string) =>
+      completeTurn(env.OPERATIONS_DB, {
+        ownerPrincipalId: owner,
+        assistantMessageId: pending.assistantMessageId,
+        requestId: "req-complete-refused",
+        rawModelJson: JSON.stringify({ answerType: "insufficient_evidence", paragraphs: [] }),
+        evidence: [],
+        answerModel: "test-model",
+        embeddingModel: "fake-embed",
+        embeddingDimensions: 8,
+        promptVersion: PROMPT_VERSION,
+        retrievalConfigVersion: "fake-provider",
+        corpusGenerationId: "gen-1",
+        now: 241,
+      });
+    await expect(complete("principal-dev")).rejects.toThrow(/assistant turn is not pending/);
+    expect(await claimCount("req-complete-refused", "turn_completion_claims")).toBe(0);
+    await failTurn(env.OPERATIONS_DB, {
+      assistantMessageId: pending.assistantMessageId,
+      ownerPrincipalId: "principal-alice",
+      errorCode: "CANCELLED",
+      now: 242,
+    });
+    await expect(complete("principal-alice")).rejects.toThrow(/assistant turn is not pending/);
+    expect(await claimCount("req-complete-refused", "turn_completion_claims")).toBe(0);
+  });
+
+  it("refuses another principal's history", async () => {
+    await seedPrincipals();
+    const pending = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "principal-alice",
+      requestId: "req-history-owner",
+      question: "Private question",
+      now: 250,
+    });
+    await expect(
+      loadBoundedHistory(env.OPERATIONS_DB, pending.conversationId, "principal-dev"),
+    ).rejects.toThrow(/FORBIDDEN/);
+    await expect(loadBoundedHistory(env.OPERATIONS_DB, "c-missing", "principal-alice")).rejects.toThrow(/FORBIDDEN/);
+  });
 });
+
+/** Claims for a request id, or (with turn_completion_claims) completion claims of its assistant message. */
+async function claimCount(requestId: string, table: "request_id_claims" | "turn_completion_claims" = "request_id_claims") {
+  const row = await env.OPERATIONS_DB.prepare(
+    table === "request_id_claims"
+      ? `SELECT COUNT(*) AS count FROM request_id_claims WHERE request_id = ?`
+      : `SELECT COUNT(*) AS count FROM turn_completion_claims k
+         JOIN messages m ON m.id = k.message_id WHERE m.request_id = ?`,
+  )
+    .bind(requestId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+async function messageCount(conversationId: string) {
+  const row = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS count FROM messages WHERE conversation_id = ?`)
+    .bind(conversationId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
