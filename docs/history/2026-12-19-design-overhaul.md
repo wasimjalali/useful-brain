@@ -29,3 +29,6 @@ Each PR updates its `docs/features/` files and covering tests and refreshes the 
 ## Status
 
 - Planned 2026-12-19.
+- **Shipped 2026-12-19:** the reader (#221), the evidence pane (#226), Activity outcomes (#227), People rows (#228), the Overview range (#232), Search (#237), the Sources reader (#235), the spec update (#236) and Library rows with the chat scope chip (#238). The collapsed-rail item didn't apply: there is no collapsed rail.
+- **Live QA on staging (2026-12-20, `4a9ecf4`):** every listed check that runs under 1200px passed. It found three bugs (Search's active row after a new query, a citation on an answer table opening without its highlight, the Evidence sheet opening by itself after a scoped question) and a hydration error, fixed or recorded in the follow-up PR `fix/design-qa`. The docked reader at 1200px and up was checked by the e2e visual suite, not live.
+- **Not done, in `docs/backlog.md`:** Download original, the admin Index's chunk count, a copied passage link naming its turn, Overview's own sources summary route, and People's server-side search for the "Showing N of M" footer.
