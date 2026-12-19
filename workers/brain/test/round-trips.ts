@@ -4,9 +4,18 @@
  * how many queries run side by side, so each call is placed in a "wave": one after
  * the deepest call that had finished when it started. Queries started together share
  * a wave; a query that waits on another lands one wave deeper. `depth` is the number
- * of waves, `calls` the total statements sent (a batch counts once).
+ * of waves, `calls` the total statements sent (a batch counts once). `track` meters any
+ * other round trip (a Durable Object call) the same way. `reset` starts a fresh count:
+ * a call still in flight from before it is ignored when it finishes. `settled` resolves
+ * once no metered call is in flight.
  */
-export type RoundTripMeter = { depth: number; calls: number; reset(): void };
+export type RoundTripMeter = {
+  depth: number;
+  calls: number;
+  reset(): void;
+  track<R>(send: () => Promise<R>): Promise<R>;
+  settled(): Promise<void>;
+};
 
 type AnyStatement = {
   bind(...values: unknown[]): AnyStatement;
@@ -24,17 +33,25 @@ export function createRoundTripMeter(): RoundTripMeter & {
   wrap<T>(db: T): T;
 } {
   let finishedDepth = 0;
+  let epoch = 0;
   const state = { depth: 0, calls: 0 };
   const originals = new WeakMap<object, AnyStatement>();
+  const inFlight = new Set<Promise<unknown>>();
 
   async function track<R>(send: () => Promise<R>): Promise<R> {
     const wave = finishedDepth + 1;
+    const startedIn = epoch;
     state.calls += 1;
+    const sent = send();
+    inFlight.add(sent);
     try {
-      return await send();
+      return await sent;
     } finally {
-      finishedDepth = Math.max(finishedDepth, wave);
-      state.depth = Math.max(state.depth, wave);
+      inFlight.delete(sent);
+      if (startedIn === epoch) {
+        finishedDepth = Math.max(finishedDepth, wave);
+        state.depth = Math.max(state.depth, wave);
+      }
     }
   }
 
@@ -58,9 +75,16 @@ export function createRoundTripMeter(): RoundTripMeter & {
       return state.calls;
     },
     reset() {
+      epoch += 1;
       finishedDepth = 0;
       state.depth = 0;
       state.calls = 0;
+    },
+    track,
+    async settled() {
+      while (inFlight.size > 0) {
+        await Promise.allSettled([...inFlight]);
+      }
     },
     wrap<T>(db: T): T {
       const database = db as unknown as AnyDatabase;
