@@ -28,6 +28,15 @@ describe("groupConversations", () => {
     expect(groups.map((group) => group.label)).toEqual(["Previous 7 days"]);
   });
 
+  it("groups by the UTC day when asked, whatever the local time zone", () => {
+    const now = Date.UTC(2026, 11, 19, 23, 27);
+    const items = [row("night", Date.UTC(2026, 11, 19, 0, 30)), row("before", Date.UTC(2026, 11, 18, 23, 59))];
+    expect(groupConversations(items, now, "utc").map((group) => [group.label, group.items.map((item) => item.id)])).toEqual([
+      ["Today", ["night"]],
+      ["Previous 7 days", ["before"]],
+    ]);
+  });
+
   it("keeps the seven calendar days before today and sends older chats to Older", () => {
     const groups = groupConversations(
       [row("edge", at(1, 0)), row("old", at(1) - 5 * 86_400_000)],

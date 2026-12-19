@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -54,6 +56,50 @@ function renderRail(props: Partial<RailProps> = {}) {
 }
 
 describe("Rail", () => {
+  it("hydrates over the server's HTML when the browser's calendar day isn't the server's", async () => {
+    // 00:27 in Berlin is 23:27 UTC the day before: a chat from that UTC afternoon is Today on the server (UTC) and
+    // Previous 7 days in the browser. The first client render must match the server's, or React throws away the HTML.
+    const now = Date.UTC(2026, 11, 19, 23, 27);
+    const conversations = [
+      chat("c1", "Asked just now", Date.UTC(2026, 11, 19, 23, 10)),
+      chat("c2", "Asked this afternoon", Date.UTC(2026, 11, 19, 14, 0)),
+      chat("c3", "Asked last month", Date.UTC(2026, 10, 2, 9, 0)),
+    ];
+    const tree = (
+      <Provider>
+        <Rail
+          conversations={conversations}
+          identity={member}
+          now={now}
+          onDeleteConversation={vi.fn()}
+          onNewChat={vi.fn()}
+          onSearch={vi.fn()}
+          onSettings={vi.fn()}
+          pathname="/chat"
+        />
+      </Provider>
+    );
+    const zone = process.env.TZ;
+    const container = document.createElement("div");
+    const errors: unknown[] = [];
+    try {
+      process.env.TZ = "UTC";
+      container.innerHTML = renderToString(tree);
+      document.body.append(container);
+      process.env.TZ = "Europe/Berlin";
+      await act(async () => {
+        hydrateRoot(container, tree, { onRecoverableError: (error) => errors.push(error) });
+      });
+      expect(errors).toEqual([]);
+      // Once hydrated, the groups follow the browser's own day.
+      const previous = within(container).getByRole("region", { name: "Previous 7 days" });
+      expect(within(previous).getByText("Asked this afternoon")).toBeInTheDocument();
+    } finally {
+      process.env.TZ = zone;
+      container.remove();
+    }
+  });
+
   it("shows the account name in the profile row, and the subject when there is none", () => {
     renderRail({ identity: { ...member, subject: "maya.chen@brightwell.example", name: "Maya R. Chen" } });
     expect(screen.getByText("Maya R. Chen")).toBeInTheDocument();
