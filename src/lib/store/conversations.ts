@@ -1179,9 +1179,17 @@ export async function persistThenRelease<T>(input: {
   besideRelease?: (result: T) => Promise<unknown>;
 }): Promise<T> {
   const result = await input.persist();
-  const [released] = await Promise.all([input.release(), input.besideRelease?.(result)]);
-  if (!released.ok) {
+  // Both settle before either outcome is read, so a failing besideRelease can't hide a failed release or send the
+  // caller into a second release while this one is still running.
+  const [released, beside] = await Promise.allSettled([input.release(), input.besideRelease?.(result)]);
+  if (released.status === "rejected") {
+    throw released.reason;
+  }
+  if (!released.value.ok) {
     throw new ConversationStoreError("run lock could not be released after persist");
+  }
+  if (beside.status === "rejected") {
+    throw beside.reason;
   }
   return result;
 }

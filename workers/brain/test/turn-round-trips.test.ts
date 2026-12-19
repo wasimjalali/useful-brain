@@ -120,6 +120,8 @@ async function meteredTurn(requestId: string, conversationId?: string) {
  * the post-lock status check beside history. Completion: the stop check; the completion
  * batch beside the last progress write; the release beside the turn's steps.
  */
+// For a grounded answer. An insufficient_evidence answer adds the best-candidate-department
+// read and update beside the release, so its completion takes about 5 (main took more).
 const BUDGETS = { firstSetup: 4, followUpSetup: 4, completion: 3 };
 
 describe("round trips around a stored chat answer", () => {

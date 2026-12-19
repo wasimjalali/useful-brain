@@ -203,6 +203,45 @@ describe("conversation helpers", () => {
     expect(calls).toEqual([]);
   });
 
+  it("waits for the release before reporting a failure beside it, and a failed release wins", async () => {
+    let releaseDone!: () => void;
+    const releasing = new Promise<void>((resolve) => {
+      releaseDone = resolve;
+    });
+    let released = false;
+    const pending = persistThenRelease({
+      persist: async () => "stored",
+      release: async () => {
+        await releasing;
+        released = true;
+        return { ok: true };
+      },
+      besideRelease: async () => {
+        throw new Error("side data failed");
+      },
+    });
+    let settled = false;
+    void pending.catch(() => {}).finally(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    releaseDone();
+    await expect(pending).rejects.toThrow(/side data failed/);
+    expect(released).toBe(true);
+
+    await expect(
+      persistThenRelease({
+        persist: async () => "stored",
+        release: async () => ({ ok: false }),
+        besideRelease: async () => {
+          throw new Error("side data failed");
+        },
+      }),
+    ).rejects.toThrow(/run lock could not be released/);
+  });
+
   it("does not release the lock when persist throws", async () => {
     const order: string[] = [];
     await expect(
