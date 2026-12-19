@@ -61,7 +61,7 @@ export type PaletteActionRow = { id: string; label: string; description: string;
 export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
 
 const ROW =
-  "group w-full gap-2.5 rounded-[10px] px-2.5 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
+  "app-search-row group w-full gap-2.5 px-2.5 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
 
 /** A row's kind, as its icon in a small tile. */
 function KindIcon({ icon: Glyph }: { icon: Icon }) {
@@ -240,30 +240,7 @@ export function SearchDialog({
 
   const empty = emptyText(tab, query);
   const typed = query.trim() !== "";
-  const [kind, ...rest] = selected.split(":");
-  const id = rest.join(":");
-  const preview: Preview | null =
-    kind === "document"
-      ? (() => {
-          const row = documents.find((each) => each.id === id);
-          return row ? { kind: "document", row } : null;
-        })()
-      : kind === "chat"
-        ? (() => {
-            const row = chats.find((each) => each.id === id);
-            return row ? { kind: "chat", row } : null;
-          })()
-        : kind === "page"
-          ? (() => {
-              const row = pages.find((each) => each.id === id);
-              return row ? { kind: "page", row } : null;
-            })()
-          : kind === "action"
-            ? (() => {
-                const row = actions.find((each) => each.id === id);
-                return row ? { kind: "action", row } : null;
-              })()
-            : null;
+  const preview = previewOf(selected, { documents, chats, pages, actions });
 
   return (
     <Dialog ariaLabel="Search" onClose={onClose} top={SEARCH_WINDOW.top} width={SEARCH_WINDOW.width}>
@@ -380,6 +357,37 @@ type Preview =
   | { kind: "page"; row: PalettePageRow }
   | { kind: "action"; row: PaletteActionRow };
 
+/** The preview for cmdk's selected value (`<kind>:<id>`), or null when nothing is selected. */
+function previewOf(
+  selected: string,
+  rows: { documents: SearchDocumentRowView[]; chats: SearchChatRow[]; pages: PalettePageRow[]; actions: PaletteActionRow[] },
+): Preview | null {
+  const at = selected.indexOf(":");
+  const kind = selected.slice(0, at);
+  const id = selected.slice(at + 1);
+  const find = <T extends { id: string }>(list: T[]) => list.find((row) => row.id === id);
+  switch (kind) {
+    case "document": {
+      const row = find(rows.documents);
+      return row ? { kind, row } : null;
+    }
+    case "chat": {
+      const row = find(rows.chats);
+      return row ? { kind, row } : null;
+    }
+    case "page": {
+      const row = find(rows.pages);
+      return row ? { kind, row } : null;
+    }
+    case "action": {
+      const row = find(rows.actions);
+      return row ? { kind, row } : null;
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * The active row, larger, beside the list: a document's matched section and passage with Open at this section and
  * Ask about this; a chat's matching message; what a page or an action is for. Its buttons do what Enter and Cmd+Enter
@@ -408,7 +416,8 @@ function PreviewPane({
   switch (preview.kind) {
     case "document": {
       const { row } = preview;
-      kicker = row.title;
+      // The section under the document's name; a match before the first heading shows the name alone.
+      kicker = row.section ? row.title : "Document";
       title = row.section ?? row.title;
       body = row.snippet ? <Marked ranges={row.snippet.matches} text={row.snippet.text} /> : null;
       actions = (
@@ -464,8 +473,8 @@ function PreviewPane({
   return (
     <section aria-label="Preview" className="app-search-preview">
       <span className="truncate text-xs leading-4 text-muted-foreground">{kicker}</span>
-      <h3 className="m-0 text-lg leading-6 font-semibold tracking-[-0.01em] text-foreground">{title}</h3>
-      {body ? <p className="m-0 text-sm leading-[23px] text-foreground-2">{body}</p> : null}
+      <h3 className="app-search-preview-title">{title}</h3>
+      {body ? <p className="app-search-preview-body">{body}</p> : null}
       <div className="mt-2 flex flex-wrap gap-2">{actions}</div>
     </section>
   );

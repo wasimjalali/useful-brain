@@ -15,9 +15,9 @@ Search: open, browse and filter
             The dialog and its scrim cover the whole window, rail included. Once typed, the footer counts every result
             the list shows, whatever its kind ("12 results").
             Each row shows its kind as an icon in a small tile (action, page, chat, document). Beside the list a preview
-            (region "Preview") shows the active row larger: a document's matched section and passage, words marked,
-            with "Open at this section" ("Open document" when the match is before the first heading) and "Ask about
-            this"; a chat's matching message with "Open chat"; what a page or an action is for with its button. Enter
+            (region "Preview") shows the active row larger: a document's matched section under its name and the passage,
+            words marked, with "Open at this section" and "Ask about this" (a match before the first heading shows
+            the name under "Document", with "Open document"); a chat's matching message with "Open chat"; what a page or an action is for with its button. Enter
             and a document row's click open the reader at the matched section (/chat?doc=<id>&section=<heading>).
   Covered:  src/components/search/search-dialog.test.tsx, src/components/search/search-host.test.tsx,
             src/components/search/palette-view.test.ts, src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts

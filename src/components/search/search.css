@@ -60,3 +60,20 @@
 .app-search [data-selected="true"] .app-search-kind {
   background: var(--card);
 }
+.app-search .app-search-row {
+  border-radius: 10px;
+}
+.app-search-preview-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+.app-search-preview-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 23px;
+  color: var(--foreground-2);
+}

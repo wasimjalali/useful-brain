@@ -153,6 +153,9 @@ describe("SearchDialog", () => {
     // A match before the first heading opens the document at its top.
     fireEvent.keyDown(input, { key: "ArrowDown" });
     preview = screen.getByRole("region", { name: "Preview" });
+    // Its name shows once, as the heading, under the kind.
+    expect(preview).toHaveTextContent(/^Document/);
+    expect(within(preview).getAllByText(documents[1].title)).toHaveLength(1);
     fireEvent.click(within(preview).getByRole("button", { name: "Open document" }));
     expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
   });
