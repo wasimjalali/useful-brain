@@ -20,7 +20,12 @@ export type ConversationSummary = Pick<
   "id" | "title" | "createdAt" | "updatedAt"
 >;
 
-export type PanelRegistration = { label: string; onClose: () => void };
+export type PanelRegistration = {
+  label: string;
+  onClose: () => void;
+  /** The panel fills the stage's place up to the rail (docked only); the page beside it is hidden. */
+  expanded?: boolean;
+};
 
 export type ShellContextValue = {
   identity: WorkspaceIdentity | null;
@@ -38,6 +43,8 @@ export type ShellContextValue = {
   openSearch: () => void;
   openSettings: () => void;
   panelHost: HTMLElement | null;
+  /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */
+  panelDocked: boolean;
   registerPanel: (registration: PanelRegistration | null) => void;
   showToast: ShowToast;
 };
@@ -53,17 +60,19 @@ export function useShell(): ShellContextValue {
 }
 
 /**
- * Fills the shell's evidence slot. The shell decides where it lives: a 380px
- * second stage from 1200px, a right sheet below that.
- * Later phases render their panel through this component.
+ * Fills the shell's side panel slot. The shell decides where it lives: a
+ * resizable second stage from 1200px (or, `expanded`, the whole stage up to
+ * the rail), a right sheet below that.
  */
 export function ShellPanel({
   children,
+  expanded = false,
   label,
   onClose,
   open,
 }: {
   children: ReactNode;
+  expanded?: boolean;
   label: string;
   onClose: () => void;
   open: boolean;
@@ -78,9 +87,9 @@ export function ShellPanel({
     if (!open) {
       return;
     }
-    registerPanel({ label, onClose: () => onCloseRef.current() });
+    registerPanel({ label, onClose: () => onCloseRef.current(), expanded });
     return () => registerPanel(null);
-  }, [label, open, registerPanel]);
+  }, [expanded, label, open, registerPanel]);
 
   if (!open || !panelHost) {
     return null;

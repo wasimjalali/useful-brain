@@ -1,33 +1,34 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+
+import type { HighlightRange } from "@/lib/contracts/chat-view";
 
 /** A citation is identified by its turn and its number: every turn has a [1]. */
-type CitationKey = { turnId: string | null; n: number };
+export type CitationKey = { turnId: string | null; n: number };
+
+/** What a citation's quote card shows: the passage it points at, with the sentences relied on. */
+export type CitationPreview = {
+  document: string;
+  section: string;
+  text: string;
+  highlights?: HighlightRange[];
+};
 
 type CitationLinkStore = {
   hovered: CitationKey | null;
-  pinned: CitationKey | null;
+  current: CitationKey | null;
   setHovered: (key: CitationKey | null) => void;
-  togglePin: (key: CitationKey) => void;
-  isActive: (key: CitationKey) => boolean;
+  open: (key: CitationKey) => void;
+  preview: (key: CitationKey) => CitationPreview | null;
 };
 
 const INERT: CitationLinkStore = {
   hovered: null,
-  pinned: null,
+  current: null,
   setHovered: () => {},
-  togglePin: () => {},
-  isActive: () => false,
+  open: () => {},
+  preview: () => null,
 };
 
 const CitationLinkContext = createContext<CitationLinkStore>(INERT);
@@ -38,44 +39,26 @@ function same(a: CitationKey | null, b: CitationKey): boolean {
 }
 
 /**
- * Holds the hovered and pinned citation so chips, sources and passages darken
- * together. The pin is dropped when `resetKey` moves from one value to another
- * (the open panel switched to another turn, or to a document of a turn the pin
- * is not in). Null means no panel is open, and
- * opening or closing it keeps the pin.
+ * Links every place a citation shows (the number in the answer, its source pill, its evidence card and its span in
+ * the reader) so they darken together: the hovered citation, and `current`, the one the reader is on. A click on
+ * any of them calls `onOpen`, which opens the reader at that passage. `preview` gives a citation's quote card.
  */
 export function CitationLinkProvider({
   children,
-  resetKey,
+  current = null,
+  onOpen,
+  preview,
 }: {
   children: ReactNode;
-  resetKey?: string | null;
+  current?: CitationKey | null;
+  onOpen?: (key: CitationKey) => void;
+  preview?: (key: CitationKey) => CitationPreview | null;
 }) {
   const [hovered, setHovered] = useState<CitationKey | null>(null);
-  const [pinned, setPinned] = useState<CitationKey | null>(null);
-  const previousKey = useRef<string | null>(resetKey ?? null);
-  useEffect(() => {
-    const previous = previousKey.current;
-    previousKey.current = resetKey ?? null;
-    if (previous && resetKey && previous !== resetKey) {
-      // A chip click that retargets the panel to its own turn keeps its pin.
-      const turn = resetKey.split("|")[0];
-      setPinned((current) => (current && current.turnId === turn ? current : null));
-    }
-  }, [resetKey]);
-  const togglePin = useCallback(
-    (key: CitationKey) => setPinned((current) => (same(current, key) ? null : key)),
-    [],
-  );
+  const open = useCallback((key: CitationKey) => onOpen?.(key), [onOpen]);
   const store = useMemo<CitationLinkStore>(
-    () => ({
-      hovered,
-      pinned,
-      setHovered,
-      togglePin,
-      isActive: (key) => same(hovered, key) || same(pinned, key),
-    }),
-    [hovered, pinned, togglePin],
+    () => ({ hovered, current, setHovered, open, preview: preview ?? (() => null) }),
+    [hovered, current, open, preview],
   );
   return <CitationLinkContext.Provider value={store}>{children}</CitationLinkContext.Provider>;
 }
@@ -85,25 +68,28 @@ export function CitationScope({ turnId, children }: { turnId: string | null; chi
   return <CitationScopeContext.Provider value={turnId}>{children}</CitationScopeContext.Provider>;
 }
 
-function useCitationLink() {
-  return useContext(CitationLinkContext);
-}
-
-/** Props for one citation number: active flag plus hover and click handlers. */
+/** Props for one citation number: whether it's active (hovered or the reader's), hover and open handlers. */
 export function useCitationBinding(n: number) {
-  const store = useCitationLink();
+  const store = useContext(CitationLinkContext);
   const turnId = useContext(CitationScopeContext);
-  const { setHovered, togglePin } = store;
   const key: CitationKey = { turnId, n };
   return {
-    active: store.isActive(key),
+    active: same(store.hovered, key) || same(store.current, key),
     onHover: (hovered: boolean) => {
       if (hovered) {
-        setHovered(key);
+        store.setHovered(key);
       } else if (same(store.hovered, key)) {
-        setHovered(null);
+        store.setHovered(null);
       }
     },
-    onClick: () => togglePin(key),
+    onClick: () => store.open(key),
+    preview: () => store.preview(key),
   };
+}
+
+/** Whether any of these citations of the current turn is active (hovered or the reader's). */
+export function useAnyCitationActive(ns: number[]): boolean {
+  const store = useContext(CitationLinkContext);
+  const turnId = useContext(CitationScopeContext);
+  return ns.some((n) => same(store.hovered, { turnId, n }) || same(store.current, { turnId, n }));
 }

@@ -233,18 +233,65 @@
   overflow: hidden;
 }
 .ub-stage {
-  flex: 1;
+  flex: 1 1 0%;
   display: flex;
   flex-direction: column;
   margin: 10px 10px 10px 0;
   border: 0;
+  transition:
+    flex-grow var(--app-dur-panel) var(--ease-out),
+    opacity 180ms var(--ease-out),
+    visibility 0s linear 0s;
 }
+/* The panel's width is its flex basis, set from the grip (app-shell.tsx). Expanded, it grows over the stage's
+   place while the stage shrinks to nothing and fades; collapsing plays the same in reverse. */
 .ub-panel {
-  flex: none;
-  width: 380px;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   margin: 10px 10px 10px 0;
+  transition: flex-grow var(--app-dur-panel) var(--ease-out);
+}
+.ub-shell[data-panel] .ub-stage {
+  margin-right: 0;
+}
+.ub-shell[data-panel="expanded"] .ub-stage {
+  flex-grow: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    flex-grow var(--app-dur-panel) var(--ease-out),
+    opacity 180ms var(--ease-out),
+    visibility 0s linear var(--app-dur-panel);
+}
+.ub-shell[data-panel="expanded"] .ub-panel {
+  flex-grow: 1;
+}
+
+/* The grip between the stage and the docked panel: a 10px gap with a bar that shows on hover and focus. */
+.ub-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  margin: 10px 0;
+  border-radius: var(--radius);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.ub-grip > span {
+  width: 4px;
+  height: 44px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color var(--app-dur-tone) var(--ease-out);
+}
+.ub-grip:hover > span,
+.ub-grip:focus-visible > span,
+.ub-grip:active > span {
+  background: var(--muted-foreground);
 }
 .ub-panel-body {
   display: flex;
@@ -327,6 +374,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ub-stage,
+  .ub-panel,
+  .ub-shell[data-panel="expanded"] .ub-stage {
+    transition: none;
+  }
   .ub-page,
   .ub-sheet-right {
     animation: none;

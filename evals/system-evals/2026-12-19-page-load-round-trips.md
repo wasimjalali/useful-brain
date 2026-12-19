@@ -1,6 +1,6 @@
-# Page load: from 7.5 s to under 0.3 s by counting database round trips
+# Page load: from 7.5 s to under 0.2 s by counting database round trips
 
-**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2.1 to 3.4x faster, now 176 to 249 ms. Shipped in #218.
+**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2.1 to 3.4x faster, now 176 to 249 ms. Shipped in #218. Moving the corpus database from Bucharest to Frankfurt, beside the operations one (#220), then took Sources to 155 ms (48x overall), People to 296 ms (27x overall) and every other page to 89 to 117 ms (5 to 6x overall).
 
 ## The question
 
@@ -105,11 +105,31 @@ Measured by `workers/brain/test/page-round-trips.test.ts` on a 29-person test wo
 - **The 4th wave.** Opening a chat with citations takes 4 waves, because cited titles need the evidence's document ids first.
 - **Different users.** Numbers come from one admin, in one country, on synthetic data.
 
+## Phase B: the corpus database moved to Frankfurt (#220)
+
+- **What changed.** Staging's corpus database was copied exactly into a new D1 database served from Frankfurt, beside the operations one. Both Workers now bind it, and the Bucharest one is deleted. No code changed.
+- **Copy check.** Every table's data export matched the old database byte for byte, and so did the schema, the autoincrement counters and full-text search counts on 5 terms. Before the delete, a fresh export of the old database still matched the backup (14 of 14 tables), so no write landed there after the copy.
+- **When.** About 19:20 UTC on 2026-12-19, 5 minutes after the deploy (`63e606f`). Same harness, account, page order and 20 runs per page. Raw: `results/2026-12-19-page-load/after-corpus-move-staging.txt`.
+
+| Page | Original p50 | After #218 p50 | After #220 p50 | After #220 p90 | #220 alone | Overall |
+|---|---|---|---|---|---|---|
+| Sources | 7,502 | 279 | 155 | 175 | 1.8x | 48x |
+| People | ~7,900 | 474 | 296 | 413 | 1.6x | 27x |
+| Chat | 609 | 180 | 117 | 151 | 1.5x | 5.2x |
+| Library | 547 | 200 | 106 | 171 | 1.9x | 5.2x |
+| Overview | 520 | 188 | 102 | 122 | 1.8x | 5.1x |
+| Evals | 535 | 176 | 89 | 132 | 2.0x | 6.0x |
+| Activity | 519 | 249 | 102 | 120 | 2.4x | 5.1x |
+
+- **Errors.** All 140 runs returned 200 on their own path, none hit the sign-in page, and sizes match the earlier runs.
+- **Cold starts.** 1 run in 140 (Chat, 851 ms). People's 2 runs over 400 ms are its normal spread, not cold starts.
+- **Against the plan's targets.** Sources (155 ms) and every page under 200 ms meet them. People (296 ms) misses its 250 ms target: its Groups call still runs 17 readable-count statements, and it renders a 1.2 MB table.
+- **Same caveat as above.** Before and after ran about an hour apart, not interleaved.
+
 ## Next
 
-- **Proposed (waits on Wasim): replace Phase B (Worker placement) with moving the corpus database next to the operations one, in Frankfurt.** Each corpus wave would then cost what an operations wave does: about 10 ms instead of 40. That needs recreating staging's corpus database.
-- **Why replace Phase B.** The databases sit in different data centers, so we expect placement near one to move Brain away from the other. That is reasoning; placement wasn't measured.
-- **A 30-second client router cache** needs a chat-specific refresh first. Without one, a revisited chat can show without its newest answer.
+- **People.** Count every reader from one query of the generation's access rules instead of one statement per access case, and slim the table's markup. Two audits (DeepSeek V4.1 Flash, Muse Ember 1.1) proposed both.
+- **A 30-second client router cache** needs a chat-specific refresh first. Without one, a revisited chat can show without its newest answer. Access-dependent pages need a way to drop it when someone's access changes.
 
 ## Reproduce
 
@@ -126,4 +146,4 @@ Round trips:
 npx vitest run --config workers/brain/vitest.config.mts test/page-round-trips.test.ts
 ```
 
-Raw results: `results/2026-12-19-page-load/baseline-staging.txt` and `after-phase-a-staging.txt` (page timings). `brain-routes-and-colos.txt` holds the Brain log extracts and each database's serving data center.
+Raw results: `results/2026-12-19-page-load/baseline-staging.txt`, `after-phase-a-staging.txt` and `after-corpus-move-staging.txt` (page timings). `brain-routes-and-colos.txt` holds the Brain log extracts and each database's serving data center.

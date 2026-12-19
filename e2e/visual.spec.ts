@@ -106,9 +106,19 @@ for (const theme of THEMES) {
       await expect(page.getByRole("button", { name: "Citation 1" }).first()).toBeVisible();
       await check(page, "chat-answer", theme, { networkIdle: false });
 
-      await page.getByRole("button", { name: "Evidence" }).click();
+      await page.getByRole("button", { name: /^Evidence/ }).click();
       await expect(page.getByRole("tab", { name: "Cited" })).toBeVisible();
       await check(page, "evidence", theme, { networkIdle: false });
+
+      // The reader beside the chat, then expanded over it.
+      await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().click();
+      const reader = page.getByRole("complementary", { name: "Document" });
+      await expect(reader.getByRole("toolbar", { name: "Citations" })).toBeVisible();
+      await page.mouse.move(0, 0);
+      await check(page, "reader", theme, { networkIdle: false });
+      await reader.getByRole("button", { name: "Expand" }).click();
+      await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
+      await check(page, "reader-expanded", theme, { networkIdle: false });
     });
   });
 }

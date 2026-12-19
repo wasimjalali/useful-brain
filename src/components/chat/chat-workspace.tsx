@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { LayersIcon, PanelRightIcon } from "@/components/icons";
+import { LayersIcon } from "@/components/icons";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -12,7 +12,7 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@/components/ui/message-scroller";
-import { Button, IconButton } from "@/ui/button";
+import { Button } from "@/ui/button";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
@@ -26,8 +26,6 @@ type ChatWorkspaceProps = {
   /** Banner above the head (View as). */
   banner?: ReactNode;
   title: string;
-  /** Evidence panel toggle in the head. Omitted when no answer has evidence. */
-  panelToggle?: { open: boolean; onToggle: () => void };
   /** The rendered turns, in order. */
   children: ReactNode;
   hasTurns: boolean;
@@ -50,7 +48,6 @@ type ChatWorkspaceProps = {
 export function ChatWorkspace({
   banner,
   title,
-  panelToggle,
   children,
   hasTurns,
   ready,
@@ -122,19 +119,7 @@ export function ChatWorkspace({
         ) : (
           <span className="min-w-0 flex-1" />
         )}
-        {panelToggle ? (
-          <span
-            className={`rounded-lg ${panelToggle.open ? "bg-fill" : ""}`}
-          >
-            <IconButton
-              aria-label="Evidence"
-              aria-pressed={panelToggle.open}
-              onClick={panelToggle.onToggle}
-            >
-              <PanelRightIcon className="size-4" />
-            </IconButton>
-          </span>
-        ) : null}
+
         </header>
 
       {!ready ? (
