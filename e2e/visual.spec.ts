@@ -107,7 +107,7 @@ for (const theme of THEMES) {
       await check(page, "chat-answer", theme, { networkIdle: false });
 
       await page.getByRole("button", { name: /^Evidence/ }).click();
-      await expect(page.getByRole("tab", { name: "Cited" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Cited in this answer" })).toBeVisible();
       await check(page, "evidence", theme, { networkIdle: false });
 
       // The reader beside the chat, then expanded over it.

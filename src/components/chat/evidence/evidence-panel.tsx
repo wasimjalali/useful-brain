@@ -1,38 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { ArrowRightIcon, CheckIcon, ChevronRightIcon, CopyIcon } from "@/components/icons";
+import { ArrowRightIcon, ChevronRightIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown/markdown";
-import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { SegmentedTabsList } from "@/ui/segmented";
 import { PassageSkeleton } from "@/ui/skeleton";
-import type {
-  CitedPassageView,
-  EvidenceTab,
-  HighlightRange,
-  RetrievedPassageView,
-} from "@/lib/contracts/chat-view";
+import type { CitedPassageView, HighlightRange, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import { Highlight } from "@/ui/highlight";
 import { CitationChip } from "@/ui/citation-chip";
+import { Tip } from "@/ui/tip";
 
 import { shortGenerationId } from "@/lib/labels";
 import { useCitationBinding } from "./citation-link";
+import { CopyIdButton } from "./copy-id-button";
 import { Inspector, InspectorActions, InspectorBody, InspectorClose, InspectorHeader, InspectorTitle } from "./inspector";
 import { useScrollWhenActive } from "./use-scroll-when-active";
-import { Tip } from "@/ui/tip";
 
-function score(value: number | null | undefined): string {
-  return value === null || value === undefined ? "n/a" : value.toFixed(3);
-}
+import "./reader.css";
 
 /** A cited passage as Markdown (a table stays a table), the sentences the answer relied on highlighted in place. */
 function PassageText({ text, highlights, active }: { text: string; highlights?: HighlightRange[]; active: boolean }) {
   return (
     <Markdown
-      className="ml-[26px] text-foreground-3"
+      className="text-foreground-3"
       look="passage"
       marks={(highlights ?? []).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
       renderers={{ highlight: (_id, _first, children) => <Highlight active={active}>{children}</Highlight> }}
@@ -41,185 +32,182 @@ function PassageText({ text, highlights, active }: { text: string; highlights?: 
   );
 }
 
-const DETAILS_KEY = "ub:retrieval-details-open";
+function score(value: number | null | undefined): string {
+  return value === null || value === undefined ? "n/a" : value.toFixed(3);
+}
 
-function CopyChunkButton({ value }: { value: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  useEffect(() => {
-    if (state === "idle") {
-      return;
-    }
-    const timer = window.setTimeout(() => setState("idle"), 1500);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-  function copy() {
-    try {
-      const write = navigator.clipboard?.writeText(value);
-      if (!write) {
-        setState("failed");
-        return;
-      }
-      write.then(
-        () => setState("copied"),
-        () => setState("failed"),
-      );
-    } catch {
-      setState("failed");
-    }
-  }
-  // The base ghost Button, shrunk to the glyph (and its word while it shows), with a 32px hit area around it.
+/** A disclosure line: its label, an optional count, and a chevron that turns when open. */
+function DisclosureTrigger({
+  label,
+  count,
+  open,
+  admin = false,
+}: {
+  label: string;
+  count?: number;
+  open: boolean;
+  /** An admin-only section: a stronger line with an Admin tag. */
+  admin?: boolean;
+}) {
   return (
-    <Button
-      aria-label="Copy chunk ID"
-      className="relative h-auto gap-1 rounded-xs p-0.5 font-normal text-muted-foreground duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
-      onClick={copy}
-      variant="ghost"
-    >
-      {state === "copied" ? <span className="text-[11px]">Copied</span> : null}
-      {state === "failed" ? <span className="text-[11px]">Copy failed</span> : null}
-      {state === "copied" ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-    </Button>
+    <CollapsibleTrigger className={`ub-disclosure ub-ring ${admin ? "ub-disclosure-strong" : ""}`}>
+      <span className={`min-w-0 truncate text-left ${admin ? "flex-1" : ""}`}>{label}</span>
+      {count !== undefined ? <span className="font-mono text-[11px] text-muted-foreground">{count}</span> : null}
+      {admin ? <span className="ub-tag">Admin</span> : null}
+      <ChevronRightIcon aria-hidden="true" className={`size-3.5 transition-transform duration-[160ms] ${open ? "rotate-90" : ""}`} />
+    </CollapsibleTrigger>
   );
 }
 
-function RetrievalDetails({ passage }: { passage: CitedPassageView }) {
-  const [open, setOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(DETAILS_KEY) === "1";
-    } catch {
-      // Storage can be blocked. The disclosure then starts closed.
-      return false;
-    }
-  });
-  function change(next: boolean) {
-    setOpen(next);
-    try {
-      window.localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
-    } catch {
-      // Not remembering is fine.
-    }
-  }
-  const scores = [
-    ["Keyword", passage.keywordScore],
-    ["Vector", passage.vectorScore],
-    ["Rerank", passage.rerankScore],
-  ] as const;
+function CitedCard({ passage, onOpenDocument }: { passage: CitedPassageView; onOpenDocument: (n: number) => void }) {
+  const { active, onHover, onClick } = useCitationBinding(passage.n);
+  const ref = useScrollWhenActive<HTMLDivElement>(active);
   return (
-    <Collapsible className="ml-[26px] rounded-lg bg-fill" onOpenChange={change} open={open}>
-      <CollapsibleTrigger className="ub-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs leading-4 text-foreground-3">
-        Retrieval details
-        <ChevronRightIcon
-          aria-hidden="true"
-          className={`size-3.5 transition-transform duration-[160ms] ${open ? "rotate-90" : ""}`}
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-2 px-2.5 pb-2.5">
-        <div className="grid grid-cols-3 rounded-md bg-card shadow-[0_0_0_1px_var(--app-edge)]">
-          {scores.map(([label, value]) => (
-            <div className="flex flex-col gap-px border-l border-border px-[9px] py-[7px] first:border-l-0" key={label}>
-              <span className="text-[10.5px] text-muted-foreground">{label}</span>
-              <span className="font-mono text-[13px] tabular-nums text-foreground">{score(value)}</span>
-            </div>
-          ))}
-        </div>
-        <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
-          <dt>Chunk</dt>
-          <Tip text={passage.chunkId}>
-            <dd className="m-0 truncate font-mono text-foreground-3">{passage.chunkId}</dd>
-          </Tip>
-          <CopyChunkButton value={passage.chunkId} />
-          {passage.generation ? (
-            <>
-              <dt>Generation</dt>
-              <Tip text={passage.generation}>
-                <dd className="m-0 truncate font-mono text-foreground-3">{shortGenerationId(passage.generation)}</dd>
-              </Tip>
-              <span />
-            </>
-          ) : null}
-        </dl>
+    <div className="ub-evidence-card" data-active={active ? "true" : undefined} data-passage={passage.n} ref={ref}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <CitationChip active={active} n={passage.display ?? passage.n} onClick={onClick} onHover={onHover} />
+        <span className="flex min-w-0 flex-1 flex-col leading-[17px]">
+          <span className="truncate text-[13px] font-medium text-foreground">{passage.section}</span>
+          <span className="truncate text-xs text-muted-foreground">{passage.document}</span>
+        </span>
+      </div>
+      <PassageText active={active} highlights={passage.highlights} text={passage.text} />
+      <button className="ub-evidence-open ub-ring" onClick={() => onOpenDocument(passage.n)} type="button">
+        Open document
+        <ArrowRightIcon className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+/** Passages the search read that the answer didn't cite, one line each; a line opens its document. */
+function AlsoRead({ rows, onOpen }: { rows: RetrievedPassageView[]; onOpen: (row: RetrievedPassageView) => void }) {
+  const [open, setOpen] = useState(false);
+  if (rows.length === 0) return null;
+  return (
+    <Collapsible onOpenChange={setOpen} open={open}>
+      <DisclosureTrigger count={rows.length} label="Also read, not cited" open={open} />
+      <CollapsibleContent className="flex flex-col gap-px pt-1">
+        {rows.map((row) => (
+          <button
+            className="ub-evidence-also ub-ring"
+            disabled={!row.documentId}
+            key={row.chunkId}
+            onClick={() => onOpen(row)}
+            type="button"
+          >
+            <span className="truncate text-[13px] text-foreground">{row.document}</span>
+            <span className="truncate text-xs text-muted-foreground">{row.section}</span>
+          </button>
+        ))}
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function CitedRow({
-  passage,
-  isAdmin,
-  onOpenDocument,
+/**
+ * Admins only, collapsed by default: what the search returned, in rank order, with its rerank score, whether the
+ * answer cited it, and its chunk id to copy.
+ */
+function RetrievalDetails({
+  rows,
+  mode,
+  generation,
 }: {
-  passage: CitedPassageView;
-  isAdmin: boolean;
-  onOpenDocument: (n: number) => void;
+  rows: RetrievedPassageView[];
+  mode: string;
+  generation?: string;
 }) {
-  const { active, onHover, onClick } = useCitationBinding(passage.n);
-  const ref = useScrollWhenActive<HTMLDivElement>(active);
+  const [open, setOpen] = useState(false);
+  const documents = new Set(rows.map((row) => row.documentId ?? row.document)).size;
   return (
-    <div
-      className="flex flex-col gap-2.5 px-5 py-5 first:pt-4"
-      data-active={active ? "true" : undefined}
-      data-passage={passage.n}
-      ref={ref}
-    >
-      <div className="flex items-center gap-2">
-        <CitationChip active={active} n={passage.display ?? passage.n} onClick={onClick} onHover={onHover} />
-        <span className="truncate text-[13px] font-medium text-foreground">{passage.document}</span>
-        <span className="truncate text-xs leading-4 text-muted-foreground">{passage.section}</span>
-      </div>
-      <PassageText active={active} highlights={passage.highlights} text={passage.text} />
-      <button
-        className="ub-ring ml-[26px] inline-flex w-max items-center gap-1 rounded-sm text-xs leading-4 font-medium text-foreground-3 transition-colors duration-[120ms] hover:text-foreground"
-        onClick={() => onOpenDocument(passage.n)}
-        type="button"
-      >
-        Open document
-        <ArrowRightIcon className="size-3.5" />
-      </button>
-      {isAdmin ? <RetrievalDetails passage={passage} /> : null}
-    </div>
+    <Collapsible className="ub-evidence-admin" onOpenChange={setOpen} open={open}>
+      <DisclosureTrigger admin label="Retrieval details" open={open} />
+      <CollapsibleContent className="flex flex-col gap-2.5 pt-2">
+        <p className="m-0 flex flex-wrap gap-x-3.5 text-xs text-foreground-3">
+          <span>{mode}</span>
+          <span>
+            {rows.length} {rows.length === 1 ? "passage" : "passages"}
+          </span>
+          <span>
+            {documents} {documents === 1 ? "document" : "documents"}
+          </span>
+        </p>
+        <div aria-label="Retrieved passages" className="ub-retrieval" role="table">
+          <div className="ub-retrieval-row ub-retrieval-head" role="row">
+            <span role="columnheader">#</span>
+            <span role="columnheader">Passage</span>
+            <span className="text-right" role="columnheader">
+              Score
+            </span>
+            <span role="columnheader">Used</span>
+            <span role="columnheader">
+              <span className="sr-only">Copy chunk ID</span>
+            </span>
+          </div>
+          {rows.map((row) => (
+            <div className="ub-retrieval-row" key={row.chunkId} role="row">
+              <span className="font-mono text-muted-foreground" role="cell">
+                {row.rank}
+              </span>
+              <span className="flex min-w-0 flex-col leading-4" role="cell">
+                <span className="truncate">{row.section}</span>
+                <span className="truncate text-[11.5px] text-muted-foreground">{row.document}</span>
+              </span>
+              <span className="text-right font-mono text-[11px] text-foreground-3" role="cell">
+                {score(row.rerankScore)}
+              </span>
+              <span className={row.cited ? "font-medium text-foreground" : "text-muted-foreground"} role="cell">
+                {row.cited ? "Cited" : "Read"}
+              </span>
+              <span role="cell">
+                <CopyIdButton label="Copy chunk ID" value={row.chunkId} />
+              </span>
+            </div>
+          ))}
+        </div>
+        {generation ? (
+          <span className="text-[11.5px] text-muted-foreground">
+            Generation{" "}
+            <Tip text={generation}>
+              <span className="font-mono">{shortGenerationId(generation)}</span>
+            </Tip>
+          </span>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
-function RetrievedRow({ row, isAdmin }: { row: RetrievedPassageView; isAdmin: boolean }) {
-  return (
-    <div className="grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 px-5 py-2.5 transition-colors duration-[120ms] hover:bg-fill">
-      <span className="font-mono text-[11px] leading-[18px] text-muted-foreground">{row.rank}</span>
-      <div className="flex min-w-0 flex-col gap-px">
-        <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">{row.document}</span>
-        <span className="truncate text-xs leading-4 text-muted-foreground">{row.section}</span>
-      </div>
-      <div className="flex h-[18px] items-center gap-2">
-        {row.cited ? <span className="text-xs leading-4 text-foreground-3">Cited</span> : null}
-        {isAdmin ? <span className="font-mono text-[11px] text-foreground-3">{score(row.rerankScore)}</span> : null}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * The evidence behind one answer: the cited passages, then what the search also read, collapsed. Admins also get
+ * the retrieval details, collapsed too; members never see scores or ids.
+ */
 export function EvidencePanel({
   cited,
   retrieved,
-  tab,
-  onTabChange,
   isAdmin,
+  retrievalMode,
   generation,
-  rerankFloor,
   loading = false,
   onClose,
   onOpenDocument,
+  onOpenRetrieved,
 }: {
   cited: CitedPassageView[];
   retrieved: RetrievedPassageView[];
-  tab: EvidenceTab;
-  onTabChange: (tab: EvidenceTab) => void;
   isAdmin: boolean;
+  /** The retrieval mode's name for the admin summary, e.g. "Keyword search". */
+  retrievalMode?: string;
   generation?: string;
-  rerankFloor?: number;
   loading?: boolean;
   onClose: () => void;
   /** Receives the citation number of the passage whose document should open. */
   onOpenDocument: (n: number) => void;
+  /** Opens the document of a passage the answer didn't cite. */
+  onOpenRetrieved: (row: RetrievedPassageView) => void;
 }) {
+  const also = retrieved.filter((row) => !row.cited);
   return (
     <Inspector label="Evidence">
       <InspectorHeader>
@@ -228,51 +216,27 @@ export function EvidencePanel({
           <InspectorClose label="Close evidence" onClick={onClose} />
         </InspectorActions>
       </InspectorHeader>
-      <Tabs className="min-h-0 flex-1 gap-0" onValueChange={(value) => onTabChange(value as EvidenceTab)} value={tab}>
-        <div className="px-5 pb-2">
-          <SegmentedTabsList
-            label="Evidence view"
-            options={[
-              { value: "cited", label: "Cited", count: cited.length },
-              { value: "retrieved", label: "Retrieved", count: retrieved.length },
-            ]}
-          />
-        </div>
-        <TabsContent asChild value="cited">
-          <InspectorBody>
-            {loading ? (
-              <div className="flex flex-col gap-6 px-5 py-4">
-                <PassageSkeleton />
-                <PassageSkeleton />
-              </div>
-            ) : (
-              cited.map((passage, index) => (
-                <div className={index > 0 ? "mx-5 border-t border-border" : undefined} key={passage.n}>
-                  <div className={index > 0 ? "-mx-5" : undefined}>
-                    <CitedRow isAdmin={isAdmin} onOpenDocument={onOpenDocument} passage={passage} />
-                  </div>
-                </div>
-              ))
-            )}
-          </InspectorBody>
-        </TabsContent>
-        <TabsContent asChild value="retrieved">
-          <InspectorBody>
-            <div className="py-2">
-              {retrieved.map((row) => (
-                <RetrievedRow isAdmin={isAdmin} key={row.chunkId} row={row} />
-              ))}
-              {isAdmin && generation ? (
-                <div className="mx-5 mt-2.5 border-t border-border pt-3 font-mono text-[11px] leading-[17px] text-muted-foreground">
-                  Rerank score · floor {rerankFloor ?? "n/a"} · <Tip text={generation}>
-                    <span>{shortGenerationId(generation)}</span>
-                  </Tip>
-                </div>
-              ) : null}
+      <InspectorBody>
+        <div className="flex flex-col gap-2.5 px-4 pb-5">
+          {loading ? (
+            <div className="flex flex-col gap-6 px-1 py-2">
+              <PassageSkeleton />
+              <PassageSkeleton />
             </div>
-          </InspectorBody>
-        </TabsContent>
-      </Tabs>
+          ) : (
+            <>
+              <h3 className="m-0 px-0.5 text-xs leading-4 font-normal text-muted-foreground">Cited in this answer</h3>
+              {cited.map((passage) => (
+                <CitedCard key={passage.n} onOpenDocument={onOpenDocument} passage={passage} />
+              ))}
+              <AlsoRead onOpen={onOpenRetrieved} rows={also} />
+              {isAdmin ? (
+                <RetrievalDetails generation={generation} mode={retrievalMode ?? "Search"} rows={retrieved} />
+              ) : null}
+            </>
+          )}
+        </div>
+      </InspectorBody>
     </Inspector>
   );
 }

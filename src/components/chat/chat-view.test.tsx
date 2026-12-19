@@ -492,30 +492,71 @@ describe("no evidence", () => {
 describe("evidence panel", () => {
   const turn = () => stored("msg-1", "How much parental leave do I get?", grounded);
 
-  it("opens Cited and Retrieved tabs from the stored snapshot and keeps the state in the URL", () => {
+  it("opens the cited passages and what the search also read from the stored snapshot, and keeps it in the URL", () => {
     renderChat({ initialTurns: [turn()] });
     expect(panel()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
     expect(panel()).toHaveTextContent("Parental Leave Policy");
-    expect(within(panel()).getByRole("tab", { name: /Cited/ })).toHaveTextContent("2");
-    expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveTextContent("3");
+    expect(panel().querySelectorAll("[data-passage]")).toHaveLength(2);
     expect(window.location.search).toBe("?evidence=cited");
-
-    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
-    expect(window.location.search).toBe("?evidence=retrieved");
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Also read, not cited/ }));
     expect(panel()).toHaveTextContent("Travel Policy");
 
     fireEvent.click(within(panel()).getByRole("button", { name: "Close evidence" }));
     expect(panel()).toBeNull();
     expect(window.location.search).toBe("");
   });
-
-  it("reopens on the tab the URL names", () => {
-    nav.search = "evidence=retrieved";
-    renderChat({ initialTurns: [turn()] });
-    expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveAttribute("aria-selected", "true");
+  it("a citation reloads its spans when the reader shows that document opened from Also read", async () => {
+    const sameDocument = answerFor("You get sixteen weeks of paid leave", {
+      retrieval: {
+        ...grounded.retrieval,
+        results: [
+          ...grounded.retrieval.results.slice(0, 2),
+          result(3, "[3]", "Parental Leave Policy", "Booking", "Book leave in PeopleDesk.", "bw_hr_parental_leave_policy"),
+        ],
+      },
+    });
+    // Brain returns spans only for a message's citation.
+    const actions = makeActions({
+      loadDocument: vi.fn(async (input: { messageId?: string }) =>
+        actionSuccess(input.messageId ? document : { ...document, spans: undefined }),
+      ),
+    });
+    renderChat({ actions, initialTurns: [stored("msg-1", "How much parental leave do I get?", sameDocument)] });
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Also read, not cited/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /Booking/ }));
+    await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
+    expect(actions.loadDocument).toHaveBeenLastCalledWith({ documentId: "bw_hr_parental_leave_policy" });
+    // The same document, but now for a citation: its spans have to come.
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    expect(actions.loadDocument).toHaveBeenLastCalledWith({
+      documentId: "bw_hr_parental_leave_policy",
+      messageId: "msg-1",
+      citation: "[1]",
+    });
   });
 
+  it("opens a passage the answer didn't cite without spans, and gives admins the Index (collapsed)", async () => {
+    const actions = makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, spans: undefined })) });
+    renderChat({ actions, initialTurns: [turn()], identity: admin });
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Also read, not cited/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /Travel Policy/ }));
+    await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
+    expect(actions.loadDocument).toHaveBeenLastCalledWith({ documentId: expect.any(String) });
+    fireEvent.click(within(panel()).getByRole("button", { name: "Expand" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Index/ }));
+    // The answer's own search mode: its passages carry vector scores, so it searched both ways.
+    expect(within(panel()).getByText("Hybrid search")).toBeInTheDocument();
+    expect(within(panel()).getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
+  });
+
+  it("reopens from an older link that named the Retrieved tab", () => {
+    nav.search = "evidence=retrieved";
+    renderChat({ initialTurns: [turn()] });
+    expect(within(panel()).getByRole("heading", { name: "Evidence" })).toBeInTheDocument();
+  });
   it("links a hovered chip to its passage", () => {
     renderChat({ initialTurns: [turn()] });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
@@ -525,23 +566,23 @@ describe("evidence panel", () => {
     expect(panel().querySelector('[data-passage="1"]')).not.toHaveAttribute("data-active");
   });
 
-  it("shows chunk, generation and scores to admins only", () => {
+  it("shows retrieval details (scores, chunk ids, generation) to admins only, collapsed", () => {
     const { unmount } = renderChat({ initialTurns: [turn()], identity: member });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
+    expect(within(panel()).queryByRole("button", { name: /Retrieval details/ })).toBeNull();
     expect(panel()).not.toHaveTextContent("g-c305cf57");
-    expect(panel()).not.toHaveTextContent("chunk_1");
     unmount();
 
     renderChat({ initialTurns: [turn()], identity: admin });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
-    fireEvent.click(within(panel()).getAllByRole("button", { name: "Retrieval details" })[0]);
-    expect(panel()).toHaveTextContent("chunk_1");
+    const toggle = within(panel()).getByRole("button", { name: /Retrieval details/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    const table = within(panel()).getByRole("table", { name: "Retrieved passages" });
+    expect(table).toHaveTextContent("0.99");
+    expect(within(table).getAllByRole("button", { name: "Copy chunk ID" })).toHaveLength(3);
     expect(panel()).toHaveTextContent("g-c305cf57");
-    expect(panel()).toHaveTextContent("0.868");
-    expect(panel()).toHaveTextContent("0.840");
-    expect(panel()).toHaveTextContent("0.991");
   });
-
   it("opens the document with the message and citation, then goes back to evidence", async () => {
     const actions = makeActions();
     renderChat({ actions, initialTurns: [turn()] });
@@ -564,7 +605,7 @@ describe("evidence panel", () => {
     expect(window.location.search).toContain("c=1");
 
     fireEvent.click(within(panel()).getByRole("button", { name: "Back to evidence" }));
-    expect(within(panel()).getByRole("tab", { name: /Cited/ })).toBeInTheDocument();
+    expect(within(panel()).getByRole("heading", { name: "Evidence" })).toBeInTheDocument();
     expect(window.location.search).toBe("?evidence=cited");
   });
 
@@ -985,14 +1026,12 @@ describe("review fixes", () => {
     expect(panel()).toBeNull();
   });
 
-  it("keeps the tab when a click lands in the turn the open panel already shows", () => {
+  it("keeps the evidence open when a click lands in the turn the open panel already shows", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
-    fireEvent.mouseDown(within(panel()).getByRole("tab", { name: /Retrieved/ }));
     fireEvent.click(screen.getByRole("button", { name: "Good" }));
-    expect(within(panel()).getByRole("tab", { name: /Retrieved/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(panel()).getByRole("heading", { name: "Evidence" })).toBeInTheDocument();
   });
-
   it("opens a document from search while the chat is already mounted", async () => {
     const actions = makeActions();
     const { rerenderChat } = renderChat({ actions });

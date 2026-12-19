@@ -32,6 +32,8 @@ export type ShellContextValue = {
   conversations: ConversationSummary[];
   /** False only for an admin whose corpus has no active generation. */
   retrievalReady: boolean;
+  /** How the active generation is searched: keyword and vector, or keyword alone. */
+  retrievalMode: "hybrid" | "keyword";
   upsertConversation: (id: string, title: string) => void;
   /** Takes the chat off the rail at once; Brain deletes it when its Undo toast ends. */
   removeConversation: (id: string) => void;

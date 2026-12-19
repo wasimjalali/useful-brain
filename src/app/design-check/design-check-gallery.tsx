@@ -92,10 +92,6 @@ const CITED: CitedPassageView[] = [
     section: "Paid Leave Duration",
     text: "Every eligible parent receives sixteen weeks of fully paid parental leave per child, at 100% of base salary.",
     highlights: [{ start: 0, end: 103 }],
-    generation: "g-c305cf57",
-    keywordScore: 0.868,
-    vectorScore: 0.84,
-    rerankScore: 0.991,
   },
   {
     n: 2,
@@ -104,18 +100,14 @@ const CITED: CitedPassageView[] = [
     section: "Eligibility",
     text: "Employees become eligible after six months of continuous service. Leave is in addition to annual leave and sick leave.",
     highlights: [{ start: 0, end: 52 }],
-    generation: "g-c305cf57",
-    keywordScore: 0.712,
-    vectorScore: 0.803,
-    rerankScore: 0.962,
   },
 ];
 
 const RETRIEVED: RetrievedPassageView[] = [
-  { rank: 1, chunkId: "bw_hr_parental_leave:c02", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true, rerankScore: 0.991 },
-  { rank: 2, chunkId: "bw_hr_parental_leave:c05", document: "Parental Leave Policy", section: "Eligibility", cited: true, rerankScore: 0.962 },
-  { rank: 3, chunkId: "bw_hr_leave_overview:c01", document: "Leave Overview", section: "Types of leave", cited: false, rerankScore: 0.418 },
-  { rank: 4, chunkId: "bw_hr_holidays:c03", document: "Public Holidays", section: "Calendar", cited: false, rerankScore: 0.116 },
+  { rank: 1, chunkId: "bw_hr_parental_leave:c02", documentId: "bw_hr_parental_leave", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true, rerankScore: 0.991 },
+  { rank: 2, chunkId: "bw_hr_parental_leave:c05", documentId: "bw_hr_parental_leave", document: "Parental Leave Policy", section: "Eligibility", cited: true, rerankScore: 0.962 },
+  { rank: 3, chunkId: "bw_hr_leave_overview:c01", documentId: "bw_hr_leave_overview", document: "Leave Overview", section: "Types of leave", cited: false, rerankScore: 0.418 },
+  { rank: 4, chunkId: "bw_hr_holidays:c03", documentId: "bw_hr_holidays", document: "Public Holidays", section: "Calendar", cited: false, rerankScore: 0.116 },
 ];
 
 const READER_DOC: ReaderDocumentView = {
@@ -423,7 +415,6 @@ const MARKDOWN_ANSWER = [
 ];
 
 function AnswerAndEvidence() {
-  const [tab, setTab] = useState<"cited" | "retrieved">("cited");
   const [reader, setReader] = useState<number | null>(null);
   const [answerFeedback, setAnswerFeedback] = useState<"up" | "down" | null>(null);
   return (
@@ -462,10 +453,9 @@ function AnswerAndEvidence() {
               loading={false}
               onClose={noop}
               onOpenDocument={setReader}
-              onTabChange={setTab}
-              rerankFloor={0.05}
+              onOpenRetrieved={noop}
+              retrievalMode="Keyword search"
               retrieved={RETRIEVED}
-              tab={tab}
             />
           ) : (
             <DocumentReader
@@ -690,9 +680,8 @@ export function DesignCheckGallery() {
               loading
               onClose={noop}
               onOpenDocument={noop}
-              onTabChange={noop}
+              onOpenRetrieved={noop}
               retrieved={[]}
-              tab="cited"
             />
           </div>
           <div className="h-[420px]">
@@ -702,9 +691,8 @@ export function DesignCheckGallery() {
                 isAdmin={false}
                 onClose={noop}
                 onOpenDocument={noop}
-                onTabChange={noop}
+                onOpenRetrieved={noop}
                 retrieved={RETRIEVED}
-                tab="retrieved"
               />
             </CitationLinkProvider>
           </div>
