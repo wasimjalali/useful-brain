@@ -97,12 +97,30 @@ describe("GET /documents/:id content", () => {
       version: "2.0",
       effectiveDate: null,
       ownerDepartment: "engineering",
+      fileName: "incident-runbook.md",
       readers: { kind: "departments", names: ["engineering"] },
     });
     expect(doc.sections.map((s) => s.heading)).toEqual(["Paging", "Rollback", "Postmortem"]);
     expect(doc.sections[1].text).toContain("Incident Runbook Rollback note 1-0 covers");
     expect(doc.sections[1].text).not.toContain("##");
     expect(doc.spans).toBeUndefined();
+  });
+
+  it("names a synced document's file without its repository folders", async () => {
+    // A GitHub-synced document's catalog file_name is its repository path.
+    const rename = (fileName: string) =>
+      env.CORPUS_DB.prepare(
+        `UPDATE document_catalog SET file_name = ? WHERE generation_id = ? AND document_id = 'doc-eng-runbook'`,
+      )
+        .bind(fileName, generationId)
+        .run();
+    await rename("docs/runbooks/incident-runbook.md");
+    try {
+      const doc = (await (await call("/documents/doc-eng-runbook", cookies["member-maya"])).json()) as DocumentResponse;
+      expect(doc.fileName).toBe("incident-runbook.md");
+    } finally {
+      await rename("incident-runbook.md");
+    }
   });
 
   it("labels a private document without leaking the owner id", async () => {

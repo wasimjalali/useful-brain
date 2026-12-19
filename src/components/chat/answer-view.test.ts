@@ -166,6 +166,7 @@ describe("readerFromDocument", () => {
     version: "2.0",
     effectiveDate: "2026-02-01",
     ownerDepartment: "HR",
+    fileName: "parental-leave-policy.md",
     readers: { kind: "everyone", names: [] },
     sections: [
       { heading: "Paid Leave", text: "Intro line.\n\nSixteen weeks of paid leave. Second sentence." },
@@ -184,6 +185,7 @@ describe("readerFromDocument", () => {
       version: "2.0",
       effective: "1 Feb 2026",
       owner: "HR",
+      fileName: "parental-leave-policy.md",
       readableBy: { label: "Everyone", everyone: true },
     });
     expect(activeN).toBe(1);

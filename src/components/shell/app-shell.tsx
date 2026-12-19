@@ -80,8 +80,8 @@ export function AppShell({
 
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
-  // The docked panel's width, set by its grip. It never passes 62% of the space beside the rail, so it follows the
-  // window: a narrower window shows it narrower without forgetting the width that was picked.
+  // The docked panel's width, set by its grip. It never passes 62% of the space beside the rail nor leaves the page
+  // under 400px, so it follows the window: a narrower window shows it narrower without forgetting the picked width.
   const [panelWidth, setPanelWidth] = useState(PANEL_DEFAULT);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
   useEffect(() => {

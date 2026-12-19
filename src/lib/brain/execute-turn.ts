@@ -50,6 +50,7 @@ import {
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
 import { meteredChatRunner, TokenMeter } from "../models/token-usage";
 import {
@@ -69,6 +70,7 @@ import {
   ConversationStoreError,
   createPendingTurn,
   failTurn,
+  isFirstQuestion,
   loadBoundedHistory,
   loadOwnedTurnHandleByRequestId,
   loadReplay,
@@ -116,6 +118,13 @@ export type ExecuteTurnInput = {
   evalModelOverride?: string;
   /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
   chatBackend?: ChatBackendConfig;
+  /**
+   * Who makes the first search of a conversation's first question (Brain's
+   * FIRST_SEARCH). Unset is the model. "host" applies only to a stored turn
+   * whose conversation holds no earlier question; every other turn, View as
+   * included, keeps the model's search.
+   */
+  firstSearch?: FirstSearchMode;
   /**
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
@@ -247,6 +256,9 @@ async function executeTurnFull(
           searched = true;
         },
         onCheckingCitations: () => events.emit({ kind: "checking" }),
+        // An ephemeral turn (View as, an unsaved eval turn) has no stored
+        // conversation to show it is a first question, so the model searches.
+        firstSearch: "model",
       });
       // No caller can cancel an ephemeral turn, so an aborted run is a model
       // error or an exhausted wall-time budget. Like a failed search, it is
@@ -336,6 +348,17 @@ async function executeTurnFull(
   // A history failure surfaces where it is awaited, inside the turn below; this
   // handler only keeps a refused turn from leaving it unobserved.
   historyRead.catch(() => undefined);
+  // Host mode searches the question as asked, which only a conversation's first
+  // question can stand on. That is read from the stored conversation: the model
+  // history above is also empty for an assumed principal's turn and for a
+  // follow-up whose earlier turns all failed.
+  const firstSearchRead: Promise<FirstSearchMode> =
+    input.firstSearch === "host"
+      ? isFirstQuestion(input.operations, pending.conversationId, input.principal.id).then((first) =>
+          first ? "host" : "model",
+        )
+      : Promise.resolve("model");
+  firstSearchRead.catch(() => undefined);
   const claimedTurn = await loadOwnedTurnHandleByRequestId(
     input.operations,
     input.requestId,
@@ -417,6 +440,7 @@ async function executeTurnFull(
       markStage("searching", readableDocuments);
     }
     const history = await historyRead;
+    const firstSearch = await firstSearchRead;
     const result = await runKnowledgeAgent({
       question: input.question,
       pipeline,
@@ -446,6 +470,7 @@ async function executeTurnFull(
         readingMarked = true;
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),
+      firstSearch,
     });
     if (cancellationWatchError) {
       throw cancellationWatchError;

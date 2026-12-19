@@ -71,21 +71,107 @@ export function termCounts(text: string, terms: string[], mode: MatchMode): numb
   return terms.map((term) => [...text.matchAll(termPattern(term, mode))].length);
 }
 
+/** A table row on its own: a line that starts and ends with a pipe (a passage can begin part-way down a table). */
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+/** A pipe that separates cells: one not escaped as `\|`. */
+const CELL_PIPE = /(?<!\\)\|/;
+/** A delimiter row's cell: dashes with optional colons. */
+const RULE_CELL = /^:?-+:?$/;
+
+/** A row's cells, trimmed, outer pipes dropped and `\|` read as a pipe. Empty cells keep their place. */
+function tableCells(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(CELL_PIPE).map((cell) => cell.trim().replaceAll("\\|", "|"));
+}
+
+/** A table's delimiter row: has a pipe, and every cell is dashes with optional colons. */
+function isTableRule(line: string): boolean {
+  return CELL_PIPE.test(line) && tableCells(line).every((cell) => RULE_CELL.test(cell));
+}
+
+/** A header row: has a pipe, and the next line is a delimiter row with as many cells. */
+function isTableHeader(line: string, next: string | undefined): boolean {
+  return (
+    CELL_PIPE.test(line) &&
+    next !== undefined &&
+    isTableRule(next) &&
+    tableCells(next).length === tableCells(line).length
+  );
+}
+
+/** A body row read aloud: each non-empty cell, as `Header: value` when its column has a header. */
+function readRow(cells: string[], header: string[]): string {
+  return cells
+    .map((cell, index) => (cell && header[index] ? `${header[index]}: ${cell}` : cell))
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Text with each Markdown table flattened the way a person would read it aloud: a body row's cells joined by commas,
+ * each named by its column's header (`Plan: Basic, Price: 10`), rows joined by semicolons, and the delimiter row
+ * dropped. A table with no body rows reads as its header cells. Tables with or without outer pipes count; rows with
+ * outer pipes and no header in sight (a passage that starts part-way down a table) read as bare cells, and a stray
+ * delimiter row drops. An escaped `\|` reads as a pipe. Other lines stay.
+ */
+export function plainText(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    let header: string[] = [];
+    if (isTableHeader(line, lines[index + 1])) {
+      header = tableCells(line);
+      index += 2;
+    } else if (!TABLE_ROW.test(line)) {
+      out.push(line);
+      index += 1;
+      continue;
+    } else if (isTableRule(line)) {
+      // A delimiter row whose header is outside the passage.
+      index += 1;
+      continue;
+    }
+    const rows: string[] = [];
+    // Body rows run to the first line without a cell pipe (a blank line ends a table).
+    while (index < lines.length && CELL_PIPE.test(lines[index])) {
+      const row = readRow(tableCells(lines[index]), header);
+      if (row) rows.push(row);
+      index += 1;
+    }
+    if (rows.length === 0 && header.length > 0) rows.push(header.filter(Boolean).join(", "));
+    if (rows.length > 0) out.push(rows.join("; "));
+  }
+  return out.join("\n");
+}
+
 export const SNIPPET_LENGTH = 160;
 const SNIPPET_LEAD = 40;
 
+/** Where the word holding `at` starts, looking back at most `limit` characters (a long unspaced run is cut). */
+function wordStart(text: string, at: number, limit: number): number {
+  let start = at;
+  while (start > 0 && at - start < limit && /[\p{L}\p{N}_]/u.test(text[start - 1])) start -= 1;
+  return start;
+}
+
 /**
  * A one-line excerpt of `text` around its first match, cut at word edges, with an ellipsis on each cut side, and the
- * match ranges inside the excerpt. Starts at the beginning when nothing matches.
+ * match ranges inside the excerpt. Tables read as plain text (`plainText`). Starts at the beginning when nothing
+ * matches.
  */
 export function snippetAround(text: string, terms: string[], mode: MatchMode, length = SNIPPET_LENGTH): SearchSnippet {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = plainText(text).replace(/\s+/g, " ").trim();
   const first = findMatches(flat, terms, mode)[0];
   let from = 0;
   if (first && first[0] > SNIPPET_LEAD) {
-    // Start on the first whole word inside the lead, or at the match itself.
+    // Start on the first whole word inside the lead, or at the start of the word holding the match (a substring
+    // match can begin inside a word), never more than the lead before the match.
     const space = flat.indexOf(" ", first[0] - SNIPPET_LEAD);
-    from = space >= 0 && space < first[0] ? space + 1 : first[0];
+    from = space >= 0 && space < first[0] ? space + 1 : wordStart(flat, first[0], SNIPPET_LEAD);
   }
   let to = Math.min(flat.length, from + length);
   if (to < flat.length) {

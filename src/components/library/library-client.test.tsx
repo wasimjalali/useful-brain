@@ -66,6 +66,7 @@ afterEach(() => {
 const handbook: DocumentResponse = {
   id: "d1",
   title: "Employee Handbook",
+  fileName: "employee-handbook.md",
   version: "3.1",
   effectiveDate: "2026-01-01",
   ownerDepartment: "hr",

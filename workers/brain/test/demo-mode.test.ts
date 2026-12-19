@@ -195,6 +195,24 @@ describe("demo answers", () => {
     },
   );
 
+  it("keeps the scripted model's search when FIRST_SEARCH=host", async () => {
+    const script = DEMO_QUESTIONS[0];
+    const response = await call("/turns", visitor.cookie, {
+      json: { question: script.question, requestId: "demo-first-search-host" },
+      workerEnv: { ...demoEnv, FIRST_SEARCH: "host" } as typeof env,
+    });
+    expect(response.status).toBe(200);
+    const turn = (await response.json()) as TurnResponse;
+    expect(turn.structuredAnswer.answerType).toBe("grounded");
+    // A host search would be the question as asked, which leaves no rewrite step.
+    const rewrite = await env.OPERATIONS_DB.prepare(
+      `SELECT detail_json FROM turn_steps WHERE message_id = ? AND step = 'rewrite'`,
+    )
+      .bind(turn.assistantMessageId)
+      .first<{ detail_json: string }>();
+    expect(JSON.parse(rewrite!.detail_json)).toEqual({ queryTokens: script.searchQuery.split(" ").length });
+  });
+
   it("declines an off-script question with the not-enough-evidence answer", async () => {
     const turn = await ask(visitor.cookie, "What is the CEO's favourite colour?", "demo-off-script");
     expect(turn.structuredAnswer.answerType).toBe("insufficient_evidence");

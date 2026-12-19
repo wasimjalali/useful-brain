@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-19 | System | [Host-first search](system-evals/2026-12-19-host-first-search.md) | `FIRST_SEARCH=host` (#234) on Brightwell, 2 runs per mode: p50 3.73 s to 2.75 s and 1 fewer DeepSeek call per turn, but 116/114 to 114/113, the same 3 answerable questions lost in both host runs, tables and images down, 0 leaks; stays `model`; $0.67 |
 | 2026-12-19 | System | [Page load round trips](system-evals/2026-12-19-page-load-round-trips.md) | Sources 7.5 s to 279 ms (27x), People ~7.9 s to 474 ms (17x), every other page 2.1 to 3.4x faster: at most 3 sequential D1 round trips per page-load route, 4 to open a chat with citations (#218). Moving the corpus database to Frankfurt (#220): Sources 155 ms (48x overall), People 296 ms (27x), the rest 89 to 117 ms |
 | 2026-12-13 | Model | [Gemini 3.8 Flash vs DeepSeek V4.1 Flash on Brightwell](model-evals/2026-12-13-brightwell-gemini-vs-deepseek.md) | 113/120 vs 115/120, both 0 leaks and tables 10/10; Gemini refuses more (25 vs 19) and is far slower (p50 19 s vs 4 s); $0.91 on the Vertex key |
 | 2026-12-13 | System | [Grounded tables](system-evals/2026-12-13-grounded-tables.md) | Answers keep cited Markdown tables (#198, #206); Brightwell battery on DeepSeek V4.1 Flash 114/120 on main and #202, 114 and 115/120 on #208 (prompt v15), tables 10/10, 0 leaks |
@@ -47,6 +48,11 @@ results/2026-12-13-brightwell/
   deepseek-table-rows/         the same battery on #208 at 15a8aba, prompt v15
   deepseek-table-rows-final/   the same battery on #208's final code, 3257570
   gemini/                      the same battery on Gemini 3.8 Flash at 27beb5e (resumed once at q68)
+results/2026-12-19-host-first-search/
+  model-1/ host-1/ model-2/ host-2/   Brightwell battery on #234 (4056fad), FIRST_SEARCH model or host, run in that order
+  smoke/                       the 4-question smoke, one run per mode
+  workers-ai-usage.json        Workers AI calls, tokens and neurons per run window (cost, calls per turn)
+  run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
 results/2026-12-19-page-load/
   page-bench.js                the browser-side page timer (Aside REPL)
   baseline-staging.txt         staging before #218

@@ -1172,6 +1172,37 @@ export async function loadBoundedHistory(
   return trimStoredHistory(pairCompletedHistoryTurns(fullRows.results));
 }
 
+/**
+ * Whether the turn being answered is its conversation's first question: the
+ * conversation holds exactly one user message, the turn's own (a retry
+ * reuses it). Read from the stored conversation, not from model history,
+ * which is empty for an assumed principal's turn and for a follow-up whose
+ * earlier turns all failed. Call it with the turn's pending row stored.
+ */
+export async function isFirstQuestion(
+  db: OperationsDatabase,
+  conversationIdInput: string,
+  ownerPrincipalIdInput: string,
+): Promise<boolean> {
+  const conversationId = parseBoundedId(conversationIdInput, "conversation id");
+  const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
+  const row = await db
+    .prepare(
+      `SELECT c.owner_principal_id,
+              (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS user_messages
+       FROM conversations c WHERE c.id = ?`,
+    )
+    .bind(conversationId)
+    .first<{ owner_principal_id: string; user_messages: number }>();
+  if (!row || row.owner_principal_id !== ownerPrincipalId) {
+    throw new ConversationStoreError("FORBIDDEN");
+  }
+  if (row.user_messages < 1) {
+    throw new ConversationStoreError("a stored turn's conversation has no user message");
+  }
+  return row.user_messages === 1;
+}
+
 export async function persistThenRelease<T>(input: {
   persist: () => Promise<T>;
   release: () => Promise<{ ok: boolean }>;

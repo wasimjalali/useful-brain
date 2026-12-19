@@ -155,6 +155,7 @@ const EMPTY_READER: ReaderDocumentView = {
   effective: "",
   readableBy: { label: "", everyone: false },
   owner: "",
+  fileName: "",
   sections: [],
 };
 

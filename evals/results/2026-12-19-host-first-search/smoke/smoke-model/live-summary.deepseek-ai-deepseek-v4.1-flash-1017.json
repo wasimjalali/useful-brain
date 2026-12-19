@@ -1,0 +1,103 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "verify/t3-host-first-search/smoke-questions.json",
+  "harnessGitSha": "4056fada26458100e5ce281af877bf72903a9eb6",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "fb2b054dbc13dc5634ec3149d74b7b8f",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v15|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
+  "generationId": "g-b720d755-7bf6-481b-b527-8183c81a2488",
+  "latency": {
+    "count": 4,
+    "total": 4,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 3567,
+    "p50Ms": 3888,
+    "p95Ms": 4926
+  },
+  "results": [
+    {
+      "questionId": "bw001",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_hub_release_notes_2026"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_hub_release_notes_2026"
+      ],
+      "sectionHit": false,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_hub_release_notes_2026. Cited expected documents but not an expected section (Release 9.1.0, April 2026)."
+    },
+    {
+      "questionId": "bw055",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_support_complaint_escalation_path"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_knowledge_base_guidelines",
+        "bw_support_ticket_priority_policy",
+        "bw_engineering_on_call_rotation",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_support_complaint_escalation_path",
+        "bw_support_support_macros_library",
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_support_support_channels_and_hours"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw071",
+      "category": "table",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_price_list_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_price_list_2027",
+        "bw_sales_proposal_and_quote_process",
+        "bw_sales_deal_desk_playbook",
+        "bw_sales_competitive_battlecard",
+        "bw_engineering_hub_release_notes_2026",
+        "bw_sales_sales_kickoff_2027_notes"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_price_list_2027."
+    },
+    {
+      "questionId": "bw095",
+      "category": "permission",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_support_relay_sync_troubleshooting_runbook"
+      ],
+      "sectionHit": false,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for permission."
+    }
+  ]
+}
