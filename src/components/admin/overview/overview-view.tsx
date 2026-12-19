@@ -7,6 +7,7 @@ import { uploadHref } from "@/app/(app)/admin/overview/mappers";
 import type {
   CardState,
   EvalsSummaryView,
+  FactView,
   KpiView,
   SystemRowView,
   TokenUsageView,
@@ -15,6 +16,7 @@ import type {
 
 import { CardError } from "./card-error";
 import { EvalsSummary } from "./evals-summary";
+import { FactsStrip } from "./facts-strip";
 import { KpiStrip } from "./kpi-strip";
 import { SectionHeader } from "./section-header";
 import { SystemHealth } from "./system-health";
@@ -23,12 +25,14 @@ import { UnansweredList } from "./unanswered-list";
 
 /** Each card renders its own data or its own error with Retry; one failure never blanks the page. */
 export function OverviewView({
+  facts,
   kpis,
   unanswered,
   system,
   evals,
   tokens,
 }: {
+  facts: CardState<FactView[]>;
   kpis: CardState<KpiView[]>;
   unanswered: CardState<UnansweredView[]>;
   system: CardState<SystemRowView[]>;
@@ -42,6 +46,7 @@ export function OverviewView({
   const failed = (what: string) => <CardError onRetry={retry} retrying={retrying} what={what} />;
   return (
     <div className="flex flex-col gap-10">
+      {facts.ok ? <FactsStrip facts={facts.data} /> : failed("the knowledge base facts")}
       {kpis.ok ? <KpiStrip kpis={kpis.data} /> : failed("the key numbers")}
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_380px]">
         {unanswered.ok ? (

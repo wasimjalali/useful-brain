@@ -1,10 +1,12 @@
 import {
   ACTIVITY_FEEDBACK,
   ACTIVITY_OUTCOMES,
+  ADMIN_RANGE_DAYS,
   type ActivityFeedback,
   type ActivityOutcome,
   type ActivityResponse,
   type ActivityRow,
+  type AdminRange,
   type OverviewDay,
   type OverviewResponse,
   type OverviewTotals,
@@ -14,16 +16,16 @@ import type { OperationsDatabase } from "./conversations";
 import { normalizeRequestQuestion } from "./document-requests";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DAYS = 7;
+const ACTIVITY_DAYS = 7;
 const MAX_UNANSWERED = 20;
 const MAX_QUESTION_CHARS = 300;
 
 export const ACTIVITY_PAGE_DEFAULT = 25;
 export const ACTIVITY_PAGE_MAX = 50;
 
-/** Range start for the 7-day window: UTC midnight, six days before today's. */
-function windowStart(now: number): number {
-  return Math.floor(now / DAY_MS) * DAY_MS - (DAYS - 1) * DAY_MS;
+/** Range start for a window of `days` UTC days ending today: midnight, `days - 1` days before today's. */
+function windowStart(now: number, days = ACTIVITY_DAYS): number {
+  return Math.floor(now / DAY_MS) * DAY_MS - (days - 1) * DAY_MS;
 }
 
 export type TurnMetricRow = {
@@ -76,17 +78,18 @@ function totals(rows: TurnMetricRow[]): OverviewTotals {
 }
 
 /** Pure: rows may span both windows. Medians are computed here, SQLite has none. */
-export function computeOverview(rows: TurnMetricRow[], now: number): OverviewResponse {
-  const start = windowStart(now);
+export function computeOverview(rows: TurnMetricRow[], now: number, range: AdminRange = "7d"): OverviewResponse {
+  const days = ADMIN_RANGE_DAYS[range];
+  const start = windowStart(now, days);
   const current = rows.filter((row) => row.created_at >= start && row.created_at <= now);
-  const previous = rows.filter((row) => row.created_at >= start - DAYS * DAY_MS && row.created_at < start);
-  const daily: OverviewDay[] = Array.from({ length: DAYS }, (_, index) => {
+  const previous = rows.filter((row) => row.created_at >= start - days * DAY_MS && row.created_at < start);
+  const daily: OverviewDay[] = Array.from({ length: days }, (_, index) => {
     const dayStart = start + index * DAY_MS;
     const inDay = current.filter((row) => row.created_at >= dayStart && row.created_at < dayStart + DAY_MS);
     return { day: new Date(dayStart).toISOString().slice(0, 10), ...totals(inDay) };
   });
   return {
-    range: "7d",
+    range,
     generatedAt: now,
     current: totals(current),
     previous: totals(previous),
@@ -132,7 +135,9 @@ export async function loadOverview(
   db: OperationsDatabase,
   now: number,
   owner: string | null = null,
+  range: AdminRange = "7d",
 ): Promise<OverviewResponse> {
+  const days = ADMIN_RANGE_DAYS[range];
   const { results } = await db
     .prepare(
       `SELECT m.created_at AS created_at, m.status AS status, m.answer_type AS answer_type,
@@ -146,9 +151,9 @@ export async function loadOverview(
          AND ${latestAttempt("m")}
          AND ${OWNED_BY}`,
     )
-    .bind(windowStart(now) - DAYS * DAY_MS, now, owner, owner)
+    .bind(windowStart(now, days) - days * DAY_MS, now, owner, owner)
     .all<TurnMetricRow>();
-  return computeOverview(results, now);
+  return computeOverview(results, now, range);
 }
 
 type UnansweredRow = {
@@ -161,6 +166,7 @@ export async function loadUnanswered(
   db: OperationsDatabase,
   now: number,
   owner: string | null = null,
+  range: AdminRange = "7d",
 ): Promise<UnansweredQuestion[]> {
   const { results } = await db
     .prepare(
@@ -175,7 +181,7 @@ export async function loadUnanswered(
          AND ${OWNED_BY}
        ORDER BY m.created_at DESC, m.id DESC`,
     )
-    .bind(windowStart(now), now, owner, owner)
+    .bind(windowStart(now, ADMIN_RANGE_DAYS[range]), now, owner, owner)
     .all<UnansweredRow>();
 
   const groups = new Map<string, UnansweredQuestion>();

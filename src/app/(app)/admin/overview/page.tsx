@@ -9,8 +9,13 @@ import type {
   UnansweredResponse,
 } from "@/lib/contracts/admin-metrics";
 
+import { PeriodControl } from "@/components/admin/overview/period-control";
+import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
+import type { SourcesResponse } from "@/lib/contracts/sources";
+
 import {
   mapEvalsSummary,
+  mapFacts,
   mapHealth,
   mapKpis,
   mapUnanswered,
@@ -37,13 +42,20 @@ async function card<T, V>(
   }
 }
 
-export default async function OverviewPage() {
-  const overviewRead = brainJson<OverviewResponse>("/admin/overview?range=7d");
-  const [kpis, subtitle, unanswered, system, evals, tokens] = await Promise.all(
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string | string[] }>;
+}) {
+  // An unknown range reads as the default rather than failing the page.
+  const { range: rangeParam } = await searchParams;
+  const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
+  const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
+  const [kpis, subtitle, unanswered, system, evals, tokens, facts] = await Promise.all(
     [
       card(overviewRead, mapKpis),
-      card(overviewRead, (o) => rangeSubtitle(o.daily)),
-      card(brainJson<UnansweredResponse>("/admin/unanswered?range=7d"), (u) =>
+      card(overviewRead, (o) => rangeSubtitle(o.daily, o.range)),
+      card(brainJson<UnansweredResponse>(`/admin/unanswered?range=${range}`), (u) =>
         mapUnanswered(u.questions, u.generatedAt),
       ),
       card(brainJson<HealthResponse>("/admin/health"), mapHealth),
@@ -51,17 +63,20 @@ export default async function OverviewPage() {
         mapEvalsSummary(r.runs),
       ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage)),
+      card(brainJson<SourcesResponse>("/admin/sources"), mapFacts),
     ],
   );
   return (
     <ScrollPane className="flex-1">
       <PageHeader
-        subtitle={subtitle.ok ? subtitle.data : "Last 7 days"}
+        actions={<PeriodControl range={range} />}
+        subtitle={subtitle.ok ? subtitle.data : `Last ${ADMIN_RANGE_DAYS[range]} days`}
         title="Overview"
       />
       <div className="px-12 pt-6 pb-10">
         <OverviewView
           evals={evals}
+          facts={facts}
           kpis={kpis}
           system={system}
           tokens={tokens}

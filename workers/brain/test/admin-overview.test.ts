@@ -85,6 +85,21 @@ describe("GET /admin/overview", () => {
     expect(body.daily.reduce((sum, day) => sum + day.noEvidence, 0)).toBe(body.current.noEvidence);
   });
 
+  it("reads the last 30 days with range=30d, against the 30 days before", async () => {
+    const response = await call("/admin/overview?range=30d", cookies["member-jordan"]);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as OverviewResponse;
+    expect(body.range).toBe("30d");
+    // This week's 6 asks and the previous week's 2; the 40-day-old ask is the 30 days before.
+    expect(body.current.questions).toBe(8);
+    expect(body.current.noEvidence).toBe(2);
+    expect(body.previous.questions).toBe(1);
+    expect(body.daily).toHaveLength(30);
+    expect(body.daily.reduce((sum, day) => sum + day.questions, 0)).toBe(8);
+    // Tokens stay this week's.
+    expect(body.tokenUsage!.daily).toHaveLength(7);
+  });
+
   it("adds this week's tokens per day and per model, counting answers without usage apart", async () => {
     await env.OPERATIONS_DB.prepare(
       `UPDATE messages SET answer_model = 'google/gemini-3.8-flash', input_tokens = 1200, output_tokens = 90,
@@ -137,6 +152,28 @@ describe("GET /admin/overview", () => {
     expect(body.current.errors).toBe(1);
     expect(body.current).toMatchObject({ rated: 2, thumbsDown: 1, retrievals: 2, keywordOnly: 1 });
     expect(body.daily.reduce((sum, day) => sum + day.errors, 0)).toBe(body.current.errors);
+  });
+
+  it("puts a 30-day window's edges on UTC days: the first day's midnight in, a millisecond before it the window before", () => {
+    const at = Date.UTC(2026, 11, 19, 15, 30);
+    const start = Date.UTC(2026, 10, 20); // 29 days before today's midnight.
+    const row = (createdAt: number) => ({
+      created_at: createdAt,
+      status: "completed" as const,
+      answer_type: "grounded",
+      latency_ms: 10,
+      feedback: null,
+      retrieve_mode: null,
+    });
+    const body = computeOverview(
+      [row(start), row(at), row(start - 1), row(start - 30 * DAY), row(start - 30 * DAY - 1), row(at + 1)],
+      at,
+      "30d",
+    );
+    expect(body.daily[0].day).toBe("2026-11-20");
+    expect(body.daily.at(-1)!.day).toBe("2026-12-19");
+    expect(body.current.questions).toBe(2);
+    expect(body.previous.questions).toBe(2);
   });
 
   it("counts an unavailable answer as an error", () => {
