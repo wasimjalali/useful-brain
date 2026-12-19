@@ -24,14 +24,14 @@ const EXTRA_PEOPLE = 24;
 
 let cookies: Record<PersonaId, string>;
 
-async function depthOf(path: string, cookie: string): Promise<{ depth: number; calls: number }> {
+async function depthOf(path: string, cookie: string): Promise<{ depth: number; calls: number; statements: number }> {
   meter.reset();
   const ctx = createExecutionContext();
   const response = await worker.fetch(new IncomingRequest(`https://brain.internal${path}`, { headers: { cookie } }), meteredEnv, ctx);
   await waitOnExecutionContext(ctx);
   expect(response.status, `${path}: ${await response.clone().text()}`).toBe(200);
   await response.arrayBuffer();
-  return { depth: meter.depth, calls: meter.calls };
+  return { depth: meter.depth, calls: meter.calls, statements: meter.statements };
 }
 
 beforeAll(async () => {
@@ -74,13 +74,13 @@ beforeAll(async () => {
  * budget only with a measured reason in the PR.
  */
 const BUDGETS: Record<string, number> = {
-  "/shell": 3,
+  "/shell": 2,
   "/admin/people/count": 2,
-  "/whoami": 3,
+  "/whoami": 2,
   "/conversations": 2,
   "/admin/sources": 3,
-  "/admin/people": 3,
-  "/admin/groups": 3,
+  "/admin/people": 2,
+  "/admin/groups": 2,
   "/admin/invites": 2,
   "/admin/overview?range=7d": 3,
   "/admin/unanswered?range=7d": 2,
@@ -105,19 +105,27 @@ describe("D1 round trips on each page's critical path", () => {
     expect(body).toMatch(/"documentTitle":"[^"]+"/);
   });
 
-  it("People takes the same waves whatever the head count", async () => {
-    const before = await depthOf("/admin/people", cookies["member-jordan"]);
+  it("People and Groups take the same waves and statements whatever the head count", async () => {
+    const before = {
+      people: await depthOf("/admin/people", cookies["member-jordan"]),
+      groups: await depthOf("/admin/groups", cookies["member-jordan"]),
+    };
     for (let index = 0; index < 10; index += 1) {
       await seedSessionUser({
         id: `rt-more-${index}`,
         email: `rt-more${index}@brightwell.example`,
         name: `More ${index}`,
-        roles: ["standard"],
+        roles: [index % 3 === 0 ? "finance_manager" : "standard"],
         departments: [index % 2 === 0 ? "hr" : "finance"],
       });
     }
-    const after = await depthOf("/admin/people", cookies["member-jordan"]);
-    expect(after.depth).toBe(before.depth);
-    expect(after.calls).toBe(before.calls);
+    const after = {
+      people: await depthOf("/admin/people", cookies["member-jordan"]),
+      groups: await depthOf("/admin/groups", cookies["member-jordan"]),
+    };
+    expect(after).toEqual(before);
+    // Every readable count comes from one corpus statement, so neither page sends one per person or per group.
+    expect(after.people.statements).toBeLessThanOrEqual(4);
+    expect(after.groups.statements).toBeLessThanOrEqual(5);
   });
 });
