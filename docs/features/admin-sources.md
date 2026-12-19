@@ -39,7 +39,8 @@ Sources: delete a document or change its readers
   Selector: buttons "Delete <title>" and "Change readers of <title>", dialog "Change readers of <title>", button "Save readers"
   Expected: both show on hover for uploaded documents in the active generation; private and GitHub-synced documents have none (a synced one is changed in GitHub, then synced). Delete asks first. Each opens or joins the one upload draft and changes only the draft's rows: a deleted document leaves the draft, and new readers rewrite its chunks, their ACL group and its vectors' metadata, without embedding again (values come from the live vectors when the draft's copies aren't visible yet). Readers keep the active generation until the draft passes reconciliation and the ACL guard (0 leaks) and is promoted; a reader change that leaks blocks Promote. The row then reads "Removed in the draft" or "New readers in the draft". A second change to the same document in the same draft is refused with a readable reason, and so is one once the draft is past adding changes.
   Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
-            workers/brain/test/admin-sources.test.ts, workers/brain/test/demo-mode.test.ts, workers/ingestion/test/workflow.test.ts
+            src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-sources.test.ts,
+            workers/brain/test/demo-mode.test.ts, workers/ingestion/test/workflow.test.ts
 
 Sources: re-index, roll back and history
   Path:     /admin/sources, Re-index; Past generations, Roll back; Past drafts; Past syncs

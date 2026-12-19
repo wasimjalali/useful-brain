@@ -32,7 +32,7 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 
 1. Web resolves the session and calls Brain `/turns` over the Service Binding.
 2. Brain resolves the principal and its grants from operations D1 (never from the browser), takes the conversation's run lock and rehydrates history from D1.
-3. The Pi loop calls `search_knowledge`. Retrieval filters by ACL in the store (D1 FTS5 and Vectorize), then fuses, rescores, reranks and applies the relevance floor over allowed chunks only.
+3. The Pi loop calls `search_knowledge`. Retrieval filters by ACL in the store (D1 FTS5 and Vectorize), then fuses, rescores, reranks and applies the relevance floor over allowed chunks only. Several searches in one model message run at the same time, and their results join the evidence ledger and the turn trace in the message's call order; a message with any tool that isn't a registered read runs one call at a time.
 4. The host grounding finalizer validates every paragraph against current-turn evidence. Unsupported answers become `insufficient_evidence`.
 5. The answer and its exact evidence snapshot are stored before the lock is released.
 

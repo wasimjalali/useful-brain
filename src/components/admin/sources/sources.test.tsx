@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { hover } from "@/test/hover";
+
 import type {
   ActiveGenerationView,
   DraftGenerationView,
@@ -127,7 +129,7 @@ describe("SourcesTable", () => {
     expect(screen.getByText("Could not read page 14: scanned image with no text layer")).toBeInTheDocument();
     expect(screen.queryByText("x.pdf")).not.toBeInTheDocument();
     const long = "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf";
-    fireEvent.focus(screen.getByText(long));
+    hover(() => screen.getByText(long));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(long);
   });
 

@@ -9,6 +9,7 @@ import {
   structuredAnswerToText,
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
+import { createCallOrder } from "../agent/call-order";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { TurnResponseExtras } from "../contracts/turn";
 import { AI_GATEWAY_SERVICE } from "../models/ai-health";
@@ -192,21 +193,29 @@ async function executeTurnFull(
   );
   const basePipeline = knowledgePipelineFor(input, generationIdValue, ai);
   const searches: SearchRecord[] = [];
+  // Searches of one model message run at the same time; they are recorded in
+  // the message's call order, so the trace, the passage count and the live
+  // sources match a one-at-a-time run.
+  const inCallOrder = createCallOrder();
   const pipeline: Pick<KnowledgePipeline, "search"> = {
     search: async (args) => {
       const searchStartedAt = Date.now();
-      const result = await basePipeline.search(
-        input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId },
-      );
-      searches.push({
-        query: args.query,
-        durationMs: Date.now() - searchStartedAt,
-        hits: result.hits.length,
-        trace: result.trace,
+      const timed = basePipeline
+        .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
+        .then((result) => ({ result, durationMs: Date.now() - searchStartedAt }));
+      return inCallOrder(timed, ({ result, durationMs }) => {
+        // A Stop that lands while this search waits its turn records nothing, as the ledger does.
+        args.signal?.throwIfAborted();
+        searches.push({
+          query: args.query,
+          durationMs,
+          hits: result.hits.length,
+          trace: result.trace,
+        });
+        firstSearchPassages ??= result.hits.length;
+        events.noteSearch(result.hits);
+        return result;
       });
-      firstSearchPassages ??= result.hits.length;
-      events.noteSearch(result.hits);
-      return result;
     },
   };
   // Every chat call of the turn reports its tokens here; stored with the answer.
