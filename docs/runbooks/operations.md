@@ -7,7 +7,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 ## Operator identity
 
 - Local: `IDENTITY_MODE=loopback` on `127.0.0.1` with `LOOPBACK_RUNTIME=true`. A signed-in session cookie, if present, wins over the loopback operator.
-- Staging: `IDENTITY_MODE=session` behind Cloudflare Access (below). Never enable loopback on a deployed URL.
+- Staging: `IDENTITY_MODE=session` with the sign-in guard (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
 - Invites never grant admin. To make someone an admin, grant the role once with `wrangler d1 execute useful-brain-operations-<env> --remote --env <env> -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`.
@@ -17,7 +17,9 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 ## Staging surfaces
 
 - Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
-- Cloudflare Access: the self-hosted application `useful-brain-staging` on that host allows only the emails in its policy (one-time PIN login). A second application, `useful-brain-staging-health`, bypasses Access for `/api/health` alone, so the deploy's health check reaches it. Access is the outer gate; the app's own session sign-in still runs behind it.
+- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, 10 attempts a minute) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
+- Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
+- New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
 - Corpus D1: `useful-brain-corpus-staging`

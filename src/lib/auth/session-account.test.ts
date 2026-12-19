@@ -13,8 +13,8 @@ describe("account credentials", () => {
   });
 
   it("requires a bounded password", () => {
-    expect(normalizePassword("abcdefgh")).toBe("abcdefgh");
-    expect(() => normalizePassword("short")).toThrow(/at least 8/);
+    expect(normalizePassword("abcdefghijkl")).toBe("abcdefghijkl");
+    expect(() => normalizePassword("abcdefghijk")).toThrow(/at least 12/);
     expect(() => normalizePassword("x".repeat(129))).toThrow(/too long/);
   });
 

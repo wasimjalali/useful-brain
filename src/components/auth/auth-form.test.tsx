@@ -1,16 +1,27 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthForm } from "@/components/auth/auth-form";
+import { TURNSTILE_FAILED_MESSAGE } from "@/components/auth/use-turnstile";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const scriptProps: { onError?: () => void } = {};
+vi.mock("next/script", () => ({
+  default: (props: { onError?: () => void }) => {
+    scriptProps.onError = props.onError;
+    return null;
+  },
+}));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.turnstile;
+});
 
 describe("AuthForm", () => {
   it("signs in only: no signup link, and points people to an invite", () => {
-    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} />);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     expect(screen.getByRole("heading", { name: "Sign in to Brightwell" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create account" })).toBeNull();
     expect(screen.queryByLabelText("Signup code")).toBeNull();
@@ -18,14 +29,14 @@ describe("AuthForm", () => {
   });
 
   it("names the workspace's saved company and product", () => {
-    render(<AuthForm branding={{ companyName: "Acme Corp", productName: "Acme Brain" }} />);
+    render(<AuthForm branding={{ companyName: "Acme Corp", productName: "Acme Brain" }} turnstileSiteKey={null} />);
     expect(screen.getByRole("heading", { name: "Sign in to Acme Corp" })).toBeInTheDocument();
     expect(screen.getByLabelText("Acme Brain")).toHaveTextContent("Acme Brain");
     expect(screen.getByText("Acme Corp")).toBeInTheDocument();
   });
 
   it("toggles password visibility", () => {
-    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} />);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     const password = screen.getByLabelText("Password");
     expect(password).toHaveAttribute("type", "password");
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
@@ -37,7 +48,7 @@ describe("AuthForm", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ message: "Wrong email or password." }), { status: 401 })),
     );
-    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} />);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -52,7 +63,7 @@ describe("AuthForm", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ message: "Wrong email or password." }), { status: 401 })),
     );
-    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} />);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
@@ -60,5 +71,64 @@ describe("AuthForm", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Wrong email or password."),
     );
+  });
+
+  describe("with Turnstile", () => {
+    function stubTurnstile() {
+      const api = {
+        options: {} as Record<string, unknown>,
+        render: vi.fn((_el: HTMLElement, opts: Record<string, unknown>) => {
+          api.options = opts;
+          return "widget-1";
+        }),
+        reset: vi.fn(),
+        remove: vi.fn(),
+      };
+      window.turnstile = api;
+      return api;
+    }
+
+    function signIn() {
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+      fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    }
+
+    it("renders an invisible login widget and waits for its token before Sign in works", () => {
+      const api = stubTurnstile();
+      render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="site-key" />);
+      expect(api.options).toMatchObject({ sitekey: "site-key", action: "login", appearance: "interaction-only" });
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+      act(() => (api.options.callback as (token: string) => void)("tok"));
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    });
+
+    it("sends the token, then resets the single-use widget after a failed sign-in", async () => {
+      const api = stubTurnstile();
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ message: "Wrong email or password." }), { status: 401 }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="site-key" />);
+      act(() => (api.options.callback as (token: string) => void)("tok"));
+      signIn();
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Wrong email or password."));
+      const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(JSON.parse(init.body as string)).toEqual({ email: "a@b.co", password: "x", turnstileToken: "tok" });
+      expect(api.reset).toHaveBeenCalledWith("widget-1");
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    });
+
+    it("says so when the Turnstile script is blocked", () => {
+      render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="site-key" />);
+      act(() => scriptProps.onError?.());
+      expect(screen.getByRole("alert")).toHaveTextContent(TURNSTILE_FAILED_MESSAGE);
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    });
+
+    it("says so when Cloudflare can't run the check", () => {
+      const api = stubTurnstile();
+      render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="site-key" />);
+      act(() => (api.options["error-callback"] as () => void)());
+      expect(screen.getByRole("alert")).toHaveTextContent(TURNSTILE_FAILED_MESSAGE);
+    });
   });
 });
