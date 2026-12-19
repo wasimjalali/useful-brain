@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApprovalView } from "@/lib/contracts/chat-view";
@@ -10,6 +10,7 @@ import { ApprovalCard } from "./approval-card";
 import { EmptyState } from "./empty-state";
 import { ErrorAlert } from "./error-alert";
 import { NoEvidence } from "./no-evidence";
+import { MAX_STEPS } from "../reveal";
 import { RestrictedNote } from "./restricted-note";
 import { SourcesRow } from "./sources-row";
 import { StepsLine, stepsSummary } from "./steps-line";
@@ -173,28 +174,63 @@ describe("chat states copy", () => {
 });
 
 describe("SourcesRow and AnswerActions", () => {
-  it("SourcesRow renders document and section in one non-wrapping button", () => {
+  it("SourcesRow groups citations into one pill per document, in the order the answer first cites each", () => {
     render(
       <CitationLinkProvider>
-        <SourcesRow sources={[{ n: 1, document: "Parental Leave Policy", section: "Paid Leave Duration" }]} />
+        <SourcesRow
+          sources={[
+            { n: 2, display: 1, document: "Parental Leave Policy", section: "Leave Entitlement" },
+            { n: 1, display: 2, document: "Employee Handbook", section: "Time Away" },
+            { n: 3, display: 3, document: "Parental Leave Policy", section: "Overview" },
+          ]}
+        />
       </CitationLinkProvider>,
     );
-    const btn = screen.getByRole("button", { name: /Source 1/ });
-    expect(btn).toHaveTextContent("Parental Leave Policy");
-    expect(btn).toHaveTextContent("Paid Leave Duration");
-    expect(btn).toHaveClass("whitespace-nowrap");
+    const pills = screen.getAllByRole("group");
+    expect(pills.map((pill) => pill.getAttribute("aria-label"))).toEqual([
+      "Source: Parental Leave Policy",
+      "Source: Employee Handbook",
+    ]);
+    expect(within(pills[0]).getAllByRole("button").map((button) => button.textContent)).toEqual(["Parental Leave Policy", "1", "3"]);
+    expect(within(pills[0]).getByRole("button", { name: "Open citation 3: Overview" })).toBeInTheDocument();
   });
 
-  it("SourcesRow names each chip with words that contain its visible text, in order", () => {
-    // Speech input users say what they see; axe's label-content-name-mismatch compares the words the same way.
-    const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");
+  it("SourcesRow keeps two documents that share a title apart", () => {
     render(
       <CitationLinkProvider>
-        <SourcesRow sources={[{ n: 1, document: "Parental Leave Policy", section: "Paid Leave Duration" }]} />
+        <SourcesRow
+          sources={[
+            { n: 1, document: "Handbook", documentId: "hr_handbook", section: "Leave" },
+            { n: 2, document: "Handbook", documentId: "eng_handbook", section: "Paging" },
+          ]}
+        />
       </CitationLinkProvider>,
     );
-    const btn = screen.getByRole("button", { name: "Source 1: Parental Leave Policy, Paid Leave Duration" });
-    expect(words(btn.getAttribute("aria-label")!)).toContain(words(btn.textContent!));
+    const pills = screen.getAllByRole("group", { name: "Source: Handbook" });
+    expect(pills).toHaveLength(2);
+    expect(within(pills[1]).getByRole("button", { name: "Open citation 2: Paging" })).toBeInTheDocument();
+  });
+
+  it("SourcesRow names each button with words that contain its visible text, in order", () => {
+    // Speech input users say what they see; axe's label-content-name-mismatch compares the words the same way.
+    const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");
+    const onToggle = vi.fn();
+    render(
+      <CitationLinkProvider>
+        <SourcesRow
+          evidence={{ count: 8, open: false, onToggle }}
+          sources={[{ n: 1, document: "Parental Leave Policy", section: "Paid Leave Duration" }]}
+        />
+      </CitationLinkProvider>,
+    );
+    for (const button of screen.getAllByRole("button")) {
+      const label = button.getAttribute("aria-label");
+      if (label) expect(words(label)).toContain(words(button.textContent!));
+    }
+    const evidence = screen.getByRole("button", { name: "Evidence, 8 passages" });
+    expect(evidence).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(evidence);
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
   it("AnswerActions: meta, feedback pressed state and callbacks", () => {
@@ -369,7 +405,7 @@ describe("AnswerText reveal", () => {
   ];
   const words = (container: HTMLElement) => container.textContent?.trim().split(/\s+/).filter(Boolean).length ?? 0;
 
-  it("shows a fresh answer a few words at a time in the same place, chips with their words", () => {
+  it("shows a fresh answer in a few quick steps in the same place, chips with their words", () => {
     const { container } = render(<AnswerText paragraphs={paragraphs} reveal />);
     const bubble = container.firstElementChild as HTMLElement;
     expect(bubble).toHaveAttribute("aria-busy", "true");
@@ -382,7 +418,7 @@ describe("AnswerText reveal", () => {
       // The same element grows; nothing is swapped out.
       expect(container.firstElementChild).toBe(bubble);
     }
-    expect(steps).toBeLessThanOrEqual(20);
+    expect(steps).toBeLessThanOrEqual(MAX_STEPS - 1);
     expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(container).toHaveTextContent("with a receipt.");
     expect(container).toHaveTextContent("five working days.");

@@ -5,6 +5,9 @@ type CitationChipProps = Omit<
   "className" | "children" | "onClick"
 > & {
   n: number | string;
+  /** chip: a filled number (evidence). sup: a small outlined superscript in running text (answers). margin: a
+   * number in the reader's left margin, level with its span. */
+  variant?: "chip" | "sup" | "margin";
   /** Hovered or pinned. */
   active?: boolean;
   onHover?: (hovered: boolean) => void;
@@ -13,6 +16,7 @@ type CitationChipProps = Omit<
 
 export function CitationChip({
   n,
+  variant = "chip",
   active = false,
   onHover,
   onClick,
@@ -28,6 +32,7 @@ export function CitationChip({
       aria-label={`Citation ${n}`}
       className="ub-cite ub-ring"
       data-active={active ? "true" : undefined}
+      data-variant={variant === "chip" ? undefined : variant}
       {...props}
       onBlur={(event) => {
         onBlur?.(event);
