@@ -20,6 +20,10 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
+// The app router's next/dynamic (React.lazy), as Next aliases it for app/ code; plain `next/dynamic` in Vitest is
+// the pages-router loader, which never throws a failed load to an error boundary.
+vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
+
 // Search reads the theme for its theme action; jsdom has no matchMedia for the system theme.
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
@@ -61,6 +65,13 @@ function shellElement(options: ShellOptions = {}) {
 
 function renderShell(options: ShellOptions = {}) {
   return render(shellElement(options));
+}
+
+/** Search's field once its code has loaded: the loading window shown before it has the same name but no field. */
+async function searchField() {
+  const input = await screen.findByRole("combobox");
+  expect(screen.getByRole("dialog", { name: "Search" })).toContainElement(input);
+  return input;
 }
 
 function press(key: string, init: KeyboardEventInit = {}, target: Element = document.body) {
@@ -123,7 +134,7 @@ describe("global shortcuts", () => {
   it("closes search with Ctrl+K pressed again", async () => {
     renderShell();
     press("k", { ctrlKey: true });
-    const input = within(await screen.findByRole("dialog", { name: "Search" })).getByRole("combobox");
+    const input = await searchField();
     expect(press("k", { ctrlKey: true }, input).defaultPrevented).toBe(true);
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   });
@@ -181,7 +192,8 @@ describe("layers", () => {
     const trigger = screen.getByRole("button", { name: /Search/ });
     trigger.focus();
     fireEvent.click(trigger);
-    const search = await screen.findByRole("dialog", { name: "Search" });
+    await searchField();
+    const search = screen.getByRole("dialog", { name: "Search" });
     expect(search).toContainElement(document.activeElement as HTMLElement);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
@@ -220,7 +232,7 @@ describe("evidence slot", () => {
     setViewport(1440);
     renderShell({ children: <PanelPage /> });
     press("k", { ctrlKey: true });
-    const input = within(await screen.findByRole("dialog", { name: "Search" })).getByRole("combobox");
+    const input = await searchField();
     expect(input).toHaveFocus();
 
     fireEvent.keyDown(input, { key: "Escape" });
@@ -268,7 +280,7 @@ describe("settings and chats", () => {
     renderShell();
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
     const replaceState = vi.spyOn(window.history, "replaceState");
-    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close settings" }));
     expect(replaceState).toHaveBeenCalledWith(null, "", "/chat");
     expect(nav.replace).not.toHaveBeenCalled();
     replaceState.mockRestore();

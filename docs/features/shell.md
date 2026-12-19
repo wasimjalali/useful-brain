@@ -10,9 +10,10 @@ Shell: open the workspace
             every rail control is a native link or button in reading order. From 1200px the evidence panel is a second
             stage beside the page; narrower, it's a right sheet (the base Sheet) that takes focus and closes on Escape.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
-            working. A crash anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
+            working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
+            anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
-            src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, e2e/visual.spec.ts
+            src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, e2e/visual.spec.ts
 
 Shell: fast first paint and chat switching
   Path:     open any workspace page cold, or switch chats in the rail
@@ -35,8 +36,11 @@ Shell: shortcuts and layers
             the composer but not from other text fields. Ctrl replaces Cmd off the Mac; both work on a non-Latin
             keyboard layout and act once for a held key. Neither opens while a dialog or sheet is open. Escape closes
             the top layer first (search, then the side panel), and closing search gives focus back to what opened it.
+            If search's or Settings' code is still loading, a quiet "Loading" window opens at once in its place and
+            acts the same (it holds focus, so typing can't reach the page; Escape, and Cmd+K for search, close it),
+            then turns into the real one.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/shortcuts.test.tsx,
-            e2e/workspace-member-flows.spec.ts
+            src/components/shell/lazy-overlays.test.tsx, e2e/workspace-member-flows.spec.ts
 
 Shell: delete a chat from the rail
   Path:     rail, chat row menu
