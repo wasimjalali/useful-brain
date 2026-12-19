@@ -14,8 +14,9 @@ Library: browse readable documents
 Library: read a document
   Path:     /library?doc=<document id>
   Selector: a row's title button, complementary "Document"
-  Expected: a row opens its document in the reader beside the list (the same reader as in chat: contents strip, resizable, Expand from 1200px with the details and Ask about this, admins' Index); the open row is marked and the URL names the document, so a reload or a copied link opens it again. Close or Escape takes it away and out of the URL, and focus goes back to the row that opened it (the last row picked, when several were). A document that can't be loaded says so in the reader.
+  Expected: a row opens its document in the reader beside the list (the shared document panel, as on Sources, with Copy link because the URL reopens it; the same reader as in chat: contents strip, resizable, Expand from 1200px with the details and Ask about this, admins' Index); the open row is marked and the URL names the document, so a reload or a copied link opens it again. Close or Escape takes it away and out of the URL, and focus goes back to the row that opened it (the last row picked, when several were). A document that can't be loaded says so in the reader.
   Covered:  src/components/library/library-client.test.tsx, src/components/library/library-body.test.tsx,
+            src/components/chat/evidence/document-panel.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Library: no match

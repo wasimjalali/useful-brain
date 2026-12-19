@@ -23,18 +23,20 @@ function placeholder(title: string): ReaderDocumentView {
 
 /**
  * One document in the reader beside a page such as Sources: loads it with the viewer's own read rights, so a
- * document they can't read says it isn't available. Key it by the document id: a new id starts a new load. It has no
- * Copy link: the page beside it has no URL that reopens the document.
+ * document they can't read says it isn't available. Key it by the document id: a new id starts a new load. It offers
+ * Copy link only when given `onCopyLink`: a page whose URL reopens the document (the Library's ?doc=) passes one.
  */
 export function DocumentPanel({
   documentId,
   title,
   onClose,
+  onCopyLink,
 }: {
   documentId: string;
   /** Shown while the document loads. */
   title: string;
   onClose: () => void;
+  onCopyLink?: () => void;
 }) {
   const router = useRouter();
   const shell = useShell();
@@ -71,6 +73,7 @@ export function DocumentPanel({
         loading={loaded.status === "loading"}
         onAsk={() => router.push(`/chat?scope=${encodeURIComponent(documentId)}`)}
         onClose={onClose}
+        onCopyLink={onCopyLink}
         onExpandedChange={shell.panelDocked ? setExpanded : undefined}
         unavailable={
           loaded.status === "missing"

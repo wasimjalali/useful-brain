@@ -182,6 +182,20 @@ describe("LibraryClient", () => {
     expect(within(table).getByRole("columnheader", { name: "Document" }).className).not.toContain("hidden");
   });
 
+  it("copies a link that reopens the open document", async () => {
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderLibrary(<LibraryClient documents={documents} />);
+    fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    fireEvent.pointerDown(within(reader).getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library?doc=d1`));
+    expect(await screen.findByText("Link copied.")).toBeInTheDocument();
+  });
+
   it("opens the document a link names", async () => {
     nav.search = "doc=d1";
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
