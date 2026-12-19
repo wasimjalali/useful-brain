@@ -135,8 +135,44 @@ test.describe("on the shared demo visitor", () => {
     await documents.getByRole("button", { name: "Parental Leave Policy", exact: true }).click();
     const reader = page.getByRole("complementary", { name: "Document" });
     await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();
+
+    // With the reader docked, at its default width and at its narrowest, the table gives up secondary columns:
+    // every title stays readable and clickable, and Status stays clear of the reader.
+    await page.getByRole("searchbox", { name: "Search documents and file names" }).fill("");
+    await expect(dataRows(documents)).toHaveCount(DOCUMENTS);
+    const grip = page.getByRole("separator", { name: "Resize panel" });
+    await expect(grip).toHaveAttribute("aria-valuenow", "560");
+    const titleRoom = async (title: string) => {
+      const button = documents.getByRole("button", { name: title, exact: true });
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      const status = await dataRows(documents)
+        .filter({ has: button })
+        .getByRole("cell", { name: "Active", exact: true })
+        .boundingBox();
+      const panel = await reader.boundingBox();
+      expect(box!.width).toBeGreaterThan(120);
+      expect(status!.x + status!.width).toBeLessThanOrEqual(panel!.x);
+    };
+    await titleRoom("Parental Leave Policy");
+    await expect(documents.getByRole("columnheader", { name: "Department" })).toBeHidden();
+    await documents.getByRole("button", { name: "Equipment Return Policy", exact: true }).click();
+    await expect(reader.getByRole("heading", { level: 2, name: "Equipment Return Policy" })).toBeVisible();
+    await expect(documents.getByRole("button", { name: "Equipment Return Policy", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    await grip.focus();
+    for (let step = 0; step < 8; step++) await grip.press("ArrowRight");
+    await expect(grip).toHaveAttribute("aria-valuenow", "380");
+    await titleRoom("Equipment Return Policy");
+
+    // Closing hands focus back to the title that opened the document.
     await reader.getByRole("button", { name: "Close document" }).click();
     await expect(reader).toHaveCount(0);
+    await expect(documents.getByRole("button", { name: "Equipment Return Policy", exact: true })).toBeFocused();
+    await expect(documents.getByRole("columnheader", { name: "Department" })).toBeVisible();
   });
 
   test("People lists everyone with what they can read, and View as answers with that person's grants", async ({

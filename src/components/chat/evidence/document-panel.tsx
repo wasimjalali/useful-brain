@@ -23,7 +23,8 @@ function placeholder(title: string): ReaderDocumentView {
 
 /**
  * One document in the reader beside a page such as Sources: loads it with the viewer's own read rights, so a
- * document they can't read says it isn't available. Key it by the document id: a new id starts a new load.
+ * document they can't read says it isn't available. Key it by the document id: a new id starts a new load. It has no
+ * Copy link: the page beside it has no URL that reopens the document.
  */
 export function DocumentPanel({
   documentId,
@@ -54,15 +55,6 @@ export function DocumentPanel({
     };
   }, [documentId]);
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      shell.showToast({ key: "reader-link", text: "Link copied." });
-    } catch {
-      shell.showToast({ key: "reader-link", text: "Couldn't copy the link." });
-    }
-  }
-
   // Expanded only while the panel is docked: a sheet on a narrow window has no room for the details column.
   const isExpanded = expanded && shell.panelDocked;
   return (
@@ -79,7 +71,6 @@ export function DocumentPanel({
         loading={loaded.status === "loading"}
         onAsk={() => router.push(`/chat?scope=${encodeURIComponent(documentId)}`)}
         onClose={onClose}
-        onCopyLink={() => void copyLink()}
         onExpandedChange={shell.panelDocked ? setExpanded : undefined}
         unavailable={
           loaded.status === "missing"

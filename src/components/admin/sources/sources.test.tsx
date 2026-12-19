@@ -112,6 +112,34 @@ describe("SourcesTable", () => {
     }
   });
 
+  it("keeps focus on a title button while the pointer arms its hint", () => {
+    render(<SourcesTable actions={rowActions} rows={rows} />);
+    const button = screen.getByRole("button", { name: "Anti-Harassment Policy" });
+    button.focus();
+    hover(() => screen.getByText("Anti-Harassment Policy"));
+    expect(screen.getByRole("button", { name: "Anti-Harassment Policy" })).toBe(button);
+    expect(button).toHaveFocus();
+  });
+
+  it("gives up Department, Chunks and Updated, then Who can read, as the table narrows", () => {
+    render(<SourcesTable actions={rowActions} rows={rows} />);
+    const table = screen.getByRole("table", { name: "Documents" });
+    expect(table).toHaveClass("@container");
+    // Each compact column set has a track for exactly the columns left in view, header and rows alike.
+    const left = (cells: HTMLElement[], ...hidden: string[]) =>
+      cells.filter((cell) => !hidden.some((name) => cell.classList.contains(name)));
+    const head = within(table).getAllByRole("columnheader");
+    const row = within(screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement).getAllByRole("cell");
+    for (const cells of [head, row]) {
+      expect(cells).toHaveLength(7);
+      expect(left(cells, "@max-5xl:hidden")).toHaveLength(4);
+      expect(left(cells, "@max-5xl:hidden", "@max-2xl:hidden")).toHaveLength(3);
+    }
+    expect(table.style.getPropertyValue("--table-cols-under-64rem").split(" ")).toHaveLength(4);
+    expect(table.style.getPropertyValue("--table-cols-under-42rem").split(" ")).toHaveLength(3);
+    expect(within(table).getByRole("columnheader", { name: "Who can read" })).toHaveClass("@max-2xl:hidden");
+  });
+
   it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
     render(<SourcesTable actions={rowActions} rows={rows} />);
     const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;

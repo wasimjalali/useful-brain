@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentResponse } from "@/lib/contracts/library";
@@ -49,6 +50,39 @@ function renderPanel(identity = member, onClose = vi.fn()) {
     </AppShell>,
   );
   return { onClose, reader: () => screen.getByRole("complementary", { name: "Document" }) };
+}
+
+/** A page with a button that opens the panel, as a Sources row title does. */
+function Opener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} type="button">
+        Open handbook
+      </button>
+      {open ? <DocumentPanel documentId="d1" onClose={() => setOpen(false)} title="Employee Handbook" /> : null}
+    </>
+  );
+}
+
+function renderOpener() {
+  render(
+    <AppShell
+      deleteConversationAction={async () => actionSuccess(null)}
+      embeddingStorageStatus={emptyEmbeddingStorageStatus}
+      identity={member}
+      initialConversations={[]}
+      retrievalMode="keyword"
+      retrievalReady
+      workspace={DEFAULT_WORKSPACE_BRANDING}
+    >
+      <Opener />
+    </AppShell>,
+  );
+  const opener = screen.getByRole("button", { name: "Open handbook" });
+  opener.focus();
+  fireEvent.click(opener);
+  return opener;
 }
 
 beforeEach(() => setViewport(1440));
@@ -102,5 +136,28 @@ describe("DocumentPanel", () => {
     await within(reader()).findByText("Core hours run from ten to four.");
     fireEvent.click(within(reader()).getByRole("button", { name: "Expand" }));
     expect(within(reader()).getByRole("button", { name: /^Index/ })).toBeInTheDocument();
+  });
+
+  it("returns focus to its opener when Close takes the focused control away, docked or expanded", async () => {
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    const opener = renderOpener();
+    const reader = () => screen.getByRole("complementary", { name: "Document" });
+    await within(reader()).findByText("Core hours run from ten to four.");
+    const close = within(reader()).getByRole("button", { name: "Close document" });
+    close.focus();
+    fireEvent.click(close);
+    await waitFor(() => expect(opener).toHaveFocus());
+
+    fireEvent.click(opener);
+    await within(reader()).findByText("Core hours run from ten to four.");
+    // Expanding re-registers the panel from inside it: the opener stays the row's button.
+    const expand = within(reader()).getByRole("button", { name: "Expand" });
+    expand.focus();
+    fireEvent.click(expand);
+    await within(reader()).findByRole("complementary", { name: "About this document" });
+    within(reader()).getByRole("button", { name: "Close document" }).focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull());
+    expect(opener).toHaveFocus();
   });
 });
