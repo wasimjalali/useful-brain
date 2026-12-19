@@ -7,10 +7,10 @@ No Playwright spec yet. The CI stack signs everyone in through the demo, so thes
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in", role "alert"
-  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. A removed account gets the same error as an unknown one, and any session it still holds gets 401 The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`. On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. A removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`. On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
   Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts,
-            src/lib/auth/sign-in-guard.test.ts, src/lib/cf/wrangler-config.test.ts
+            src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts
 
 Auth: invite only
   Path:     /login

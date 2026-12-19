@@ -6,7 +6,13 @@ import { TURNSTILE_FAILED_MESSAGE } from "@/components/auth/use-turnstile";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("next/script", () => ({ default: () => null }));
+const scriptProps: { onError?: () => void } = {};
+vi.mock("next/script", () => ({
+  default: (props: { onError?: () => void }) => {
+    scriptProps.onError = props.onError;
+    return null;
+  },
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -108,6 +114,13 @@ describe("AuthForm", () => {
       const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
       expect(JSON.parse(init.body as string)).toEqual({ email: "a@b.co", password: "x", turnstileToken: "tok" });
       expect(api.reset).toHaveBeenCalledWith("widget-1");
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    });
+
+    it("says so when the Turnstile script is blocked", () => {
+      render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="site-key" />);
+      act(() => scriptProps.onError?.());
+      expect(screen.getByRole("alert")).toHaveTextContent(TURNSTILE_FAILED_MESSAGE);
       expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
     });
 

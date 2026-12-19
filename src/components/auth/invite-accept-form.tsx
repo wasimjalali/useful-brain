@@ -13,7 +13,6 @@ import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 const INVALID = "This invite link is no longer valid.";
 
-
 export function InviteAcceptForm({
   branding,
   token,

@@ -24,8 +24,10 @@ export const TURNSTILE_FAILED_MESSAGE = "We couldn't check that you're not a bot
 /**
  * Cloudflare Turnstile for a sign-in form. It stays invisible unless Cloudflare
  * needs the person to click, and its token is single use: call `reset` after
- * every submit that doesn't leave the page. With no site key (local dev) there
- * is no widget and `ready` is always true.
+ * every submit that doesn't leave the page. If the widget errors or its script
+ * can't load (an ad blocker, a network filter), `failed` turns true so the form
+ * can say why it won't submit. With no site key (local dev) there is no widget
+ * and `ready` is always true.
  */
 export function useTurnstile(siteKey: string | null, action: SignInAction): {
   widget: ReactNode;
@@ -80,7 +82,7 @@ export function useTurnstile(siteKey: string | null, action: SignInAction): {
 
   const widget = siteKey ? (
     <>
-      <Script onReady={render} src={SCRIPT_URL} strategy="afterInteractive" />
+      <Script onError={() => setFailed(true)} onReady={render} src={SCRIPT_URL} strategy="afterInteractive" />
       <div ref={container} />
     </>
   ) : null;
