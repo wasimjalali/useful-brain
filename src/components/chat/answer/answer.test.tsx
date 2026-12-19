@@ -10,6 +10,7 @@ import { ApprovalCard } from "./approval-card";
 import { EmptyState } from "./empty-state";
 import { ErrorAlert } from "./error-alert";
 import { NoEvidence } from "./no-evidence";
+import { MAX_STEPS } from "../reveal";
 import { RestrictedNote } from "./restricted-note";
 import { SourcesRow } from "./sources-row";
 import { StepsLine, stepsSummary } from "./steps-line";
@@ -404,7 +405,7 @@ describe("AnswerText reveal", () => {
   ];
   const words = (container: HTMLElement) => container.textContent?.trim().split(/\s+/).filter(Boolean).length ?? 0;
 
-  it("shows a fresh answer a few words at a time in the same place, chips with their words", () => {
+  it("shows a fresh answer in a few quick steps in the same place, chips with their words", () => {
     const { container } = render(<AnswerText paragraphs={paragraphs} reveal />);
     const bubble = container.firstElementChild as HTMLElement;
     expect(bubble).toHaveAttribute("aria-busy", "true");
@@ -417,7 +418,7 @@ describe("AnswerText reveal", () => {
       // The same element grows; nothing is swapped out.
       expect(container.firstElementChild).toBe(bubble);
     }
-    expect(steps).toBeLessThanOrEqual(20);
+    expect(steps).toBeLessThanOrEqual(MAX_STEPS - 1);
     expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(container).toHaveTextContent("with a receipt.");
     expect(container).toHaveTextContent("five working days.");
