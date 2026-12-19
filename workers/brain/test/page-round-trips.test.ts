@@ -3,9 +3,10 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import worker from "../src";
-import { seedTurn } from "./admin-helpers";
+import { call, seedTurn } from "./admin-helpers";
 import { createRoundTripMeter } from "./round-trips";
-import { seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
+import { TICKET_ARGS } from "./ticket-helpers";
+import { CORPUS_DOCUMENT_IDS, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const meter = createRoundTripMeter();
@@ -36,7 +37,7 @@ async function depthOf(path: string, cookie: string): Promise<{ depth: number; c
 beforeAll(async () => {
   await seedPrincipals();
   cookies = await seedPersonas();
-  await seedCorpus();
+  const { generationId } = await seedCorpus();
   for (let index = 0; index < EXTRA_PEOPLE; index += 1) {
     await seedSessionUser({
       id: `rt-person-${index}`,
@@ -46,7 +47,25 @@ beforeAll(async () => {
       departments: [index % 2 === 0 ? "engineering" : "support"],
     });
   }
-  await seedTurn({ id: "rt-turn", owner: "member-jordan", question: "What is the leave policy?", at: Date.now() - 1000 });
+  // A real answered chat: cited evidence (its titles come from the corpus) and an approved action.
+  await seedTurn({
+    id: "rt-turn",
+    owner: "member-jordan",
+    question: "What is the leave policy?",
+    at: Date.now() - 1000,
+    evidenceDocuments: [CORPUS_DOCUMENT_IDS[0]!],
+    approval: "approved",
+  });
+  await env.OPERATIONS_DB.batch([
+    env.OPERATIONS_DB.prepare(`UPDATE evidence_snapshots SET generation_id = ? WHERE message_id = 'rt-turn'`).bind(generationId),
+    env.OPERATIONS_DB.prepare(`UPDATE approvals SET display_arguments_json = ? WHERE run_id = 'run-rt-turn'`).bind(
+      JSON.stringify(TICKET_ARGS),
+    ),
+    env.OPERATIONS_DB.prepare(
+      `INSERT INTO tickets (idempotency_key, run_id, principal_id, desk, priority, customer, subject, created_at)
+       VALUES ('key-rt-turn', 'run-rt-turn', 'member-jordan', ?, ?, ?, ?, ?)`,
+    ).bind(TICKET_ARGS.desk, TICKET_ARGS.priority, TICKET_ARGS.customer, TICKET_ARGS.subject, Date.now()),
+  ]);
 });
 
 /**
@@ -69,12 +88,21 @@ const BUDGETS: Record<string, number> = {
   "/admin/evals/runs": 2,
   "/admin/activity": 3,
   "/library": 3,
-  "/conversations/conv-rt-turn": 3,
+  // Opening a chat with citations and an approved ticket: owner check and rows, then evidence and actions, then
+  // cited titles (corpus) beside each action's view, which reads its ticket in the same query.
+  "/conversations/conv-rt-turn": 4,
 };
 
 describe("D1 round trips on each page's critical path", () => {
   it.each(Object.entries(BUDGETS))("%s takes at most %i waves", async (path, budget) => {
     expect((await depthOf(path, cookies["member-jordan"])).depth).toBeLessThanOrEqual(budget);
+  });
+
+  it("opening the chat shows its cited title and its ticket, so every wave above did its work", async () => {
+    const response = await call("/conversations/conv-rt-turn", cookies["member-jordan"]);
+    const body = JSON.stringify(await response.json());
+    expect(body).toMatch(/"ticket":\{"id":"SUP-\d+"/);
+    expect(body).toMatch(/"documentTitle":"[^"]+"/);
   });
 
   it("People takes the same waves whatever the head count", async () => {

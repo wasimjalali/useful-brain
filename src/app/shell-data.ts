@@ -68,7 +68,7 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
     shell = await loadShell();
   } catch (error) {
     rethrowAuth(error);
-    // Same as before: a member (or an unknown asker) goes to chat; Brain's own checks still apply there.
+    // Any failure, even an admin's corpus status alone, lands in chat, whose shell shows the load error.
     return "/chat";
   }
   if (!shell.identity.isAdmin) {

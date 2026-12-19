@@ -2,13 +2,13 @@ import { redactJsonSecrets } from "../agent/redact-tool-result";
 import { argumentFingerprint, type ApprovalBinding, type PolicyPrincipal } from "../agent/policy";
 import { parseBoundedId } from "../cf/bounded-id";
 import {
+  formatTicketId,
   isCreateTicketArguments,
   type ApprovalView,
   type ApprovalViewState,
 } from "../contracts/approvals";
 import { completeAgentRun, createAgentRun, upsertApproval, type StoredToolCall } from "./agent-runs";
 import type { OperationsDatabase } from "./conversations";
-import { loadTicketByKey } from "./tickets";
 
 const MAX_DISPLAY_ARGUMENTS_BYTES = 4096;
 
@@ -89,6 +89,8 @@ type ViewRow = {
   status: "pending" | "approved" | "rejected" | "expired";
   expires_at: number;
   display_arguments_json: string | null;
+  ticket_seq: number | null;
+  ticket_created_at: number | null;
 };
 
 /** Owner-only. Returns null for a non-owner, an unknown message or a legacy approval. */
@@ -102,11 +104,14 @@ export async function loadApprovalViewForMessage(
     .prepare(
       `SELECT r.id AS run_id, a.idempotency_key AS idempotency_key, a.tool AS tool,
               a.status AS status, a.expires_at AS expires_at,
-              a.display_arguments_json AS display_arguments_json
+              a.display_arguments_json AS display_arguments_json,
+              t.seq AS ticket_seq, t.created_at AS ticket_created_at
        FROM messages m
        JOIN conversations c ON c.id = m.conversation_id AND c.owner_principal_id = ?
        JOIN agent_runs r ON r.evidence_message_id = m.id AND r.principal_id = ?
        JOIN approvals a ON a.run_id = r.id
+       -- The ticket an approval created, in the same read (tickets.idempotency_key is unique).
+       LEFT JOIN tickets t ON t.idempotency_key = a.idempotency_key
        WHERE m.id = ? AND m.role = 'assistant'
        ORDER BY r.created_at DESC
        LIMIT 1`,
@@ -135,7 +140,10 @@ export async function loadApprovalViewForMessage(
       : row.status === "pending" && now > row.expires_at
         ? "expired"
         : row.status;
-  const ticket = row.status === "approved" ? await loadTicketByKey(db, row.idempotency_key) : null;
+  const ticket =
+    row.status === "approved" && row.ticket_seq !== null && row.ticket_created_at !== null
+      ? { id: formatTicketId(row.ticket_seq), createdAt: row.ticket_created_at }
+      : null;
   return {
     runId: row.run_id,
     state,
