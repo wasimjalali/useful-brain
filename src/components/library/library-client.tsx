@@ -31,11 +31,21 @@ export function LibraryClient({
   const activeDepartment = chips.some((chip) => chip.label === department) ? department : "All";
   const rows = useMemo(() => toRows(matched, activeDepartment), [matched, activeDepartment]);
 
-  // The document open in the shared reader beside the list. A link that names one (?doc=<id>) opens it.
-  const [openId, setOpenId] = useState<string | null>(() => searchParams?.get("doc") || null);
+  // The document open in the shared reader beside the list. A link that names one (?doc=<id>) opens it, and so does
+  // any later change of the URL's document (the rail's Library link to a bare /library closes it). The loading
+  // skeleton opens nothing: the page that replaces it would load the document a second time.
+  const urlDoc = loading ? null : searchParams?.get("doc") || null;
+  const [openId, setOpenId] = useState<string | null>(urlDoc);
+  const [seenUrlDoc, setSeenUrlDoc] = useState(urlDoc);
+  if (urlDoc !== seenUrlDoc) {
+    setSeenUrlDoc(urlDoc);
+    setOpenId(urlDoc);
+  }
 
-  // The open document lives in the URL, so a reload or a copied link comes back to it.
+  // The open document lives in the URL, so a reload or a copied link comes back to it. The skeleton leaves the URL
+  // alone: it names the document the page will open.
   useEffect(() => {
+    if (loading) return;
     const params = new URLSearchParams(window.location.search);
     if (openId) params.set("doc", openId);
     else params.delete("doc");
@@ -44,7 +54,7 @@ export function LibraryClient({
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [openId]);
+  }, [loading, openId]);
 
   async function copyLink() {
     try {

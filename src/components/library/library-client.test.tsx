@@ -205,6 +205,27 @@ describe("LibraryClient", () => {
     expect(await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" })).toBeInTheDocument();
   });
 
+  it("closes the reader when the URL stops naming the document", async () => {
+    nav.search = "doc=d1";
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    const view = renderLibrary(<LibraryClient documents={documents} />);
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    // The rail's Library link goes to a bare /library on the same page.
+    nav.search = "";
+    view.rerender(inShell(<LibraryClient documents={documents} />));
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+  });
+
+  it("the loading skeleton neither opens the linked document nor drops it from the URL", () => {
+    nav.search = "doc=d1";
+    window.history.replaceState(null, "", "/library?doc=d1");
+    renderLibrary(<LibraryClient documents={[]} loading />);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+    expect(loadDocumentAction).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?doc=d1");
+  });
+
   it("expanded, the reader shows the details and asks about the document in a new chat beside it", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
     renderLibrary(<LibraryClient documents={documents} />);

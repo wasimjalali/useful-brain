@@ -124,8 +124,9 @@ export function AppShell({
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
     // chat rather than the conversation that was on screen. pushState keeps
-    // that conversation one Back away; Next syncs usePathname without a navigation.
-    if (options?.pushUrl !== false && window.location.pathname !== "/chat") {
+    // that conversation one Back away; Next syncs usePathname without a navigation. A blank chat's query (a scope,
+    // an open reader) belongs to the chat being left, so a bare /chat replaces it too.
+    if (options?.pushUrl !== false && `${window.location.pathname}${window.location.search}` !== "/chat") {
       window.history.pushState(null, "", "/chat");
     }
   }, [pathname]);

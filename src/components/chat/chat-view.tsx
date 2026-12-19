@@ -73,7 +73,6 @@ export type ChatViewProps = {
     running?: RunningTurnView | null;
   } | null;
   loadError?: string | null;
-  scopeDocumentId?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
 };
@@ -99,6 +98,10 @@ export function ChatSession(props: ChatViewProps) {
   const viewAsParam = searchParams?.get("viewAs") || null;
   const [dismissedViewAs, setDismissedViewAs] = useState<string | null>(null);
   const viewAsId = viewAsParam !== dismissedViewAs ? viewAsParam : null;
+  // /chat?scope=<documentId> scopes a new chat's first question. It's read from the URL, not the page's props, so
+  // New chat (which moves the URL to a bare /chat) and dropping the chip both end it: Next keeps
+  // useSearchParams in step with history.pushState and replaceState, but not the server page's props.
+  const scopeDocumentId = searchParams?.get("scope") || null;
 
   // A saved conversation keeps its own instance. A blank chat starts over
   // whenever New chat is chosen, even when the URL does not change.
@@ -116,6 +119,7 @@ export function ChatSession(props: ChatViewProps) {
         window.history.replaceState(null, "", window.location.pathname);
         newChat();
       }}
+      scopeDocumentId={scopeDocumentId}
       seedFromUrl={seedFromUrl}
       viewAsId={viewAsId}
     />
@@ -201,12 +205,17 @@ function ChatView({
   actions = {},
   initialConversation = null,
   loadError = null,
-  scopeDocumentId = null,
+  scopeDocumentId,
   suggestions: suggestionSource = NO_SUGGESTIONS,
   viewAsId,
   seedFromUrl,
   onExitViewAs,
-}: ChatViewProps & { viewAsId: string | null; seedFromUrl: boolean; onExitViewAs: () => void }) {
+}: ChatViewProps & {
+  scopeDocumentId: string | null;
+  viewAsId: string | null;
+  seedFromUrl: boolean;
+  onExitViewAs: () => void;
+}) {
   const router = useRouter();
   const shell = useShell();
   const searchParams = useSearchParams();
@@ -240,10 +249,13 @@ function ChatView({
   const { turns, patchTurn } = chat;
 
   function moveTo(id: string) {
-    // Keep the query string: it carries the open evidence panel.
+    // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
     const path = `/chat/${id}`;
     if (window.location.pathname !== path) {
-      window.history.replaceState(null, "", `${path}${window.location.search}`);
+      const params = new URLSearchParams(window.location.search);
+      params.delete("scope");
+      const query = params.toString();
+      window.history.replaceState(null, "", `${path}${query ? `?${query}` : ""}`);
     }
   }
 
@@ -371,13 +383,14 @@ function ChatView({
   const openedScope = useRef<string | null>(null);
   const hasTurns = turns.length > 0;
   useEffect(() => {
-    if (!scoped || openedScope.current === scoped || hasTurns) return;
+    // View as asks as someone else, but the reader would load with the admin's own rights: it isn't opened for them.
+    if (!scoped || viewAsId || openedScope.current === scoped || hasTurns) return;
     openedScope.current = scoped;
     if (readerDocumentId === scoped) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPanel((current) => ({ ...current, open: true }));
     openDocument(scoped, null, null, "");
-  }, [scoped, hasTurns, readerDocumentId, openDocument]);
+  }, [scoped, viewAsId, hasTurns, readerDocumentId, openDocument]);
 
   function dropScope() {
     setDroppedScope(scopeDocumentId);
@@ -663,7 +676,8 @@ function ChatView({
         stopError={chat.stopError}
         startedAt={chat.startedAt}
         stopping={chat.isStopping}
-        suggestions={suggestions}
+        // Starter questions are about every document: under a scope they would be asked of the one document.
+        suggestions={showScope ? NO_SUGGESTIONS : suggestions}
         title={title}
       >
         {visibleTurns.map((turn) => (

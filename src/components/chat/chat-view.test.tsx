@@ -3,14 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
-  search: "",
+  // null follows window.location, the way Next keeps useSearchParams in step with pushState and replaceState.
+  search: "" as string | null,
   push: vi.fn(),
   replace: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useSearchParams: () => new URLSearchParams(nav.search),
+  useSearchParams: () => new URLSearchParams(nav.search ?? window.location.search),
   useRouter: () => ({ push: nav.push, replace: nav.replace, refresh: vi.fn() }),
   useParams: () => ({}),
 }));
@@ -148,6 +149,11 @@ type RenderOptions = {
 };
 
 function renderChat(options: RenderOptions = {}) {
+  // The scope arrives in the URL, as /chat?scope=<id>.
+  if (options.scopeDocumentId) {
+    nav.search = null;
+    window.history.replaceState(null, "", `/chat?scope=${encodeURIComponent(options.scopeDocumentId)}`);
+  }
   const actions = options.actions ?? makeActions();
   const tree = () => (
     <AppShell
@@ -168,7 +174,6 @@ function renderChat(options: RenderOptions = {}) {
             ? { id: "conversation-1", title: "Saved chat", turns: options.initialTurns }
             : null
         }
-        scopeDocumentId={options.scopeDocumentId}
         suggestions={options.suggestions}
       />
     </AppShell>
@@ -244,7 +249,6 @@ describe("empty chat", () => {
   });
 
   it("a scoped new chat opens the document beside it and says what it asks about", async () => {
-    nav.search = "scope=bw_hr_parental_leave_policy";
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
     renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
     const reader = screen.getByRole("complementary", { name: "Document" });
@@ -260,6 +264,44 @@ describe("empty chat", () => {
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     expect(askAction.mock.calls[0][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("New chat after a scoped question starts an unscoped chat", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
+    askQuestion("one");
+    await screen.findByText(/You get sixteen weeks/);
+    expect(new URLSearchParams(window.location.search).has("scope")).toBe(false);
+    fireEvent.click(within(document_.querySelector("#app-rail") as HTMLElement).getByRole("link", { name: /New chat/ }));
+    expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
+    expect(screen.getByLabelText("Question")).toHaveAttribute("placeholder", "Ask a question");
+    askQuestion("two");
+    await vi.waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
+    expect(askAction.mock.calls[0][0].scopeDocumentId).toBe("bw_hr_parental_leave_policy");
+    expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("New chat on a scoped chat not yet asked drops the scope", () => {
+    renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
+    expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    fireEvent.click(within(document_.querySelector("#app-rail") as HTMLElement).getByRole("link", { name: /New chat/ }));
+    expect(window.location.pathname + window.location.search).toBe("/chat");
+    expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
+  });
+
+  it("a scoped chat offers no starter questions about other documents", () => {
+    renderChat({
+      scopeDocumentId: "bw_hr_parental_leave_policy",
+      suggestions: [{ question: "What is the P1 response target?", department: "support" }],
+    });
+    expect(screen.queryByText("What is the P1 response target?")).toBeNull();
+  });
+
+  it("View as with a scope doesn't open the reader with the admin's own rights", async () => {
+    nav.search = "viewAs=p1&scope=bw_hr_parental_leave_policy";
+    renderChat({ identity: admin });
+    await act(async () => {});
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
 
   it("the chip goes once the scoped question is asked", async () => {
