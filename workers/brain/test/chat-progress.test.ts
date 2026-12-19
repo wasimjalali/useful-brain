@@ -1,6 +1,6 @@
 import { evictDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { countReadableDocuments } from "../../../src/lib/acl/access";
@@ -221,6 +221,64 @@ describe("a real turn", () => {
     )!.n;
     expect(evidenceRows).toBeGreaterThan(0);
     expect(mayaCalls[1][1]).toBe(evidenceRows);
+  });
+
+  it("lands every stage write, in order, before the lock is released", async () => {
+    const order: string[] = [];
+    const lockFor = (conversationId: string) => {
+      const real = env.CONVERSATION.getByName(conversationId);
+      return {
+        acquire: (runId: string) => real.acquire(runId),
+        cancelled: () => real.cancelled(),
+        setStage: async (runId: string, stage: string, count?: number) => {
+          const result = await real.setStage(runId, stage, count);
+          order.push(`${stage}:${result.ok}`);
+          return result;
+        },
+        release: async (runId: string) => {
+          order.push("release");
+          return real.release(runId);
+        },
+      };
+    };
+    const answer = await executeTurn({
+      operations: env.OPERATIONS_DB,
+      corpus: env.CORPUS_DB,
+      lockFor,
+      principal: MAYA,
+      question,
+      requestId: "turn-prog-order",
+    });
+    expect(order).toEqual(["searching:true", "reading:true", "writing:true", "release"]);
+    expect(await env.CONVERSATION.getByName(answer.conversationId!).status()).toEqual({ runId: null });
+  });
+
+  it("logs a failed stage write and still answers", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const answer = await executeTurn({
+        operations: env.OPERATIONS_DB,
+        corpus: env.CORPUS_DB,
+        lockFor: (conversationId) => ({
+          ...recordingLock([])(conversationId),
+          setStage: async () => {
+            throw new Error("stage store unavailable");
+          },
+        }),
+        principal: MAYA,
+        question,
+        requestId: "turn-prog-stage-fails",
+      });
+      expect(answer.assistantMessageId).toBeDefined();
+      const stageFailures = log.mock.calls
+        .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+        .filter((entry) => entry.operation === "turn-stage");
+      expect(stageFailures.length).toBe(3);
+      expect(stageFailures[0]).toMatchObject({ status: "error", errorCode: "STAGE_WRITE_FAILED" });
+      expect(await env.CONVERSATION.getByName(answer.conversationId!).status()).toEqual({ runId: null });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("persists latency and passages once; a replay changes neither the row nor the response", async () => {

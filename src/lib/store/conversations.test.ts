@@ -163,6 +163,46 @@ describe("conversation helpers", () => {
     expect(order).toEqual(["persist", "release"]);
   });
 
+  it("runs work beside the release with the persisted result, and neither when persist throws", async () => {
+    const order: string[] = [];
+    let releaseDone!: () => void;
+    const releasing = new Promise<void>((resolve) => {
+      releaseDone = resolve;
+    });
+    const result = await persistThenRelease({
+      persist: async () => "stored",
+      release: async () => {
+        order.push("release started");
+        await releasing;
+        return { ok: true };
+      },
+      besideRelease: async (stored) => {
+        // Starts while the release is still in flight.
+        order.push(`beside ${stored}`);
+        releaseDone();
+      },
+    });
+    expect(result).toBe("stored");
+    expect(order).toEqual(["release started", "beside stored"]);
+
+    const calls: string[] = [];
+    await expect(
+      persistThenRelease({
+        persist: async () => {
+          throw new Error("d1 write failed");
+        },
+        release: async () => {
+          calls.push("release");
+          return { ok: true };
+        },
+        besideRelease: async () => {
+          calls.push("beside");
+        },
+      }),
+    ).rejects.toThrow(/d1 write failed/);
+    expect(calls).toEqual([]);
+  });
+
   it("does not release the lock when persist throws", async () => {
     const order: string[] = [];
     await expect(

@@ -115,9 +115,12 @@ async function meteredTurn(requestId: string, conversationId?: string) {
 
 /**
  * The most sequential round trips (D1 and the conversation's Durable Object) each stretch
- * may take. Raise one only with a measured reason in the PR.
+ * may take. Raise one only with a measured reason in the PR. Setup: the active
+ * generation; the turn's creation in one batch (the readable count beside it); the lock;
+ * the post-lock status check beside history. Completion: the stop check; the completion
+ * batch beside the last progress write; the release beside the turn's steps.
  */
-const BUDGETS = { firstSetup: 14, followUpSetup: 15, completion: 12 };
+const BUDGETS = { firstSetup: 4, followUpSetup: 4, completion: 3 };
 
 describe("round trips around a stored chat answer", () => {
   it("a first turn and a follow-up stay within their setup and completion budgets", async () => {
