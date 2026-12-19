@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -237,10 +238,25 @@ export function AppShell({
     [showToast],
   );
 
-  const registerPanel = useCallback(
-    (registration: PanelRegistration | null) => setPanel(registration),
-    [],
-  );
+  // Closing the side panel returns focus to what opened it, as a dialog does: the focused control leaves with the
+  // panel. The opener is the element focused outside the panel when one registers (a panel's own Expand re-registers
+  // from inside it, and keeps the opener). Focus moves only if it was lost, and only once the page is no longer inert.
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const registerPanel = useCallback((registration: PanelRegistration | null) => {
+    const active = document.activeElement;
+    if (registration && active instanceof HTMLElement && active !== document.body && !active.closest(".ub-panel-body")) {
+      panelOpener.current = active;
+    }
+    setPanel(registration);
+  }, []);
+  const panelOpen = panel !== null;
+  useEffect(() => {
+    if (panelOpen) return;
+    const opener = panelOpener.current;
+    panelOpener.current = null;
+    const active = document.activeElement;
+    if (opener?.isConnected && (active === null || active === document.body)) opener.focus();
+  }, [panelOpen]);
 
   const context = useMemo<ShellContextValue>(
     () => ({

@@ -47,6 +47,8 @@ export function SourcesView({
   onChangeReaders,
   onRemove,
   onRollback,
+  onOpen,
+  openId,
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
@@ -70,6 +72,8 @@ export function SourcesView({
   onChangeReaders: (row: SourceRowView) => void;
   onRemove: (row: SourceRowView) => void;
   onRollback: (generation: PastGenerationView) => void;
+  onOpen: (row: SourceRowView) => void;
+  openId: string | null;
 }) {
   return (
     <div className="flex flex-col">
@@ -116,7 +120,7 @@ export function SourcesView({
         />
       </div>
       <div className="px-9 pt-3.5 pb-6">
-        <SourcesTable actions={{ busy, onChangeReaders, onRemove }} rows={rows} />
+        <SourcesTable actions={{ busy, onChangeReaders, onRemove, onOpen, openId }} rows={rows} />
       </div>
       <div className="flex flex-col gap-8 px-12 pt-4 pb-12">
         <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />

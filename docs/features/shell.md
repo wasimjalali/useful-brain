@@ -12,12 +12,13 @@ Shell: open the workspace
             it by pointer or by the arrow keys (Left widens, Right narrows, 24px a press) between 380px and 900px, never
             past 62% of the space beside the rail nor so wide that the page beside it drops under 400px. Expanded, it takes the page's place up to the rail and the page is
             hidden and inert, with a 320 ms move each way (none with reduced motion). Narrower, it's a right sheet (the
-            base Sheet) that takes focus and closes on Escape.
+            base Sheet) that takes focus and closes on Escape. Closing the panel while focus is inside it (Close or
+            Escape) puts focus back on the control that opened it.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/panel-grip.test.ts,
-            src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx,
+            src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Shell: fast first paint and chat switching

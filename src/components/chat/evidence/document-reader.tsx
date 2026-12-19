@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   ArrowLeftIcon,
@@ -268,6 +268,7 @@ export function DocumentReader({
 }: DocumentReaderProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+  const titleId = useId();
   const ready = !loading && !unavailable;
   const citations = useMemo(() => readerCitations(doc), [doc]);
 
@@ -360,8 +361,11 @@ export function DocumentReader({
         <div className="ub-reader-body">
           <div className="ub-reader-text">
             <ScrollPane className="flex-1">
-              <article className="ub-reader-article">
-                <h2 className="ub-reader-title">{doc.title}</h2>
+              {/* Focusable so the keyboard can scroll the text: a document with no citations has nothing else to focus. */}
+              <article aria-labelledby={titleId} className="ub-reader-article focus-visible:-outline-offset-2" tabIndex={0}>
+                <h2 className="ub-reader-title" id={titleId}>
+                  {doc.title}
+                </h2>
                 {unavailable ? (
                   <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">
                     {unavailable}

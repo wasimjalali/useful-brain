@@ -308,11 +308,18 @@ test("Cmd+K finds a document and opens it in the reader, and Escape gives focus 
   // Anchored: other rows' snippets can quote this title.
   const option = search.getByRole("option", { name: new RegExp(`^${escape(title)}`) });
   await expect(option).toBeVisible();
+  await option.hover();
+  const preview = search.getByRole("region", { name: "Preview" });
+  await expect(preview.getByText(title, { exact: true })).toBeVisible();
+  const atSection = (await preview.getByRole("button", { name: "Open at this section" }).count()) > 0;
+  const section = atSection ? (await preview.getByRole("heading", { level: 3 }).textContent())! : null;
   await option.click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === section);
   await expect(search).toHaveCount(0);
+  // The reader opens at the section the match is in, as the preview named it.
   await expect(page).toHaveURL((url) => url.pathname === "/chat" && url.searchParams.get("doc") === "bw_hr_parental_leave_policy");
   const reader = page.getByRole("complementary", { name: "Document" });
-  await expect(reader.getByRole("heading", { name: title })).toBeVisible();
+  await expect(reader.getByRole("heading", { level: 2, name: title })).toBeVisible();
 });
 
 test("Cmd+K finds a chat by its question, and Enter opens it", async ({ page }) => {
