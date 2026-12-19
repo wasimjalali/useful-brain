@@ -54,7 +54,7 @@ const textOf = (node: { type: string; value?: string; children?: unknown[] } | u
 const ROOT: Record<MarkdownLook, string> = {
   answer: "gap-3 text-[15px] leading-6",
   passage: "gap-2 text-[13px] leading-[21px] [text-wrap:pretty]",
-  reader: "gap-2.5 text-[13px] leading-[22px] [text-wrap:pretty]",
+  reader: "gap-3.5 text-[15px] leading-[25px] [text-wrap:pretty]",
 };
 
 /** Heading tags by Markdown level: an answer sits under the chat's own headings, a passage or section under its title. */

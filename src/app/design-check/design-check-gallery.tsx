@@ -473,7 +473,7 @@ function AnswerAndEvidence() {
               doc={READER_DOC}
               onBack={() => setReader(null)}
               onClose={noop}
-              onOpenInLibrary={noop}
+             
             />
           )}
         </div>
@@ -713,10 +713,10 @@ export function DesignCheckGallery() {
 
       <Group title="Document reader">
         <div className="h-[460px] max-w-[380px]">
-          <DocumentReader activeN={2} doc={READER_DOC} loading={false} onBack={noop} onClose={noop} onOpenInLibrary={noop} />
+          <DocumentReader activeN={2} doc={READER_DOC} loading={false} onBack={noop} onClose={noop} />
         </div>
         <div className="h-[260px] max-w-[380px]">
-          <DocumentReader activeN={null} doc={READER_DOC} loading onBack={noop} onClose={noop} onOpenInLibrary={noop} />
+          <DocumentReader activeN={null} doc={READER_DOC} loading onBack={noop} onClose={noop} />
         </div>
       </Group>
 

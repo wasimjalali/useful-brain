@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,8 +12,9 @@ import type {
 
 import { AnswerText } from "../answer/answer-text";
 import { SourcesRow } from "../answer/sources-row";
-import { CitationLinkProvider } from "./citation-link";
-import { DocumentReader } from "./document-reader";
+import { CitationLinkProvider, type CitationKey } from "./citation-link";
+import { DocumentReader, readerCitations, sectionIndex } from "./document-reader";
+import { CONTENTS_HOVER_MS } from "./reader-contents";
 import { EvidencePanel } from "./evidence-panel";
 
 const sources: SourceRefView[] = [
@@ -50,10 +51,20 @@ const retrieved: RetrievedPassageView[] = [
   { rank: 3, chunkId: "c", document: "Employee Handbook", section: "Time Away from Work", cited: false, rerankScore: 0.388 },
 ];
 
-function Harness({ isAdmin = false, onOpen = vi.fn() }: { isAdmin?: boolean; onOpen?: (n: number) => void }) {
+function Harness({
+  isAdmin = false,
+  onOpen = vi.fn(),
+  onCite = vi.fn(),
+  current = null,
+}: {
+  isAdmin?: boolean;
+  onOpen?: (n: number) => void;
+  onCite?: (key: CitationKey) => void;
+  current?: CitationKey | null;
+}) {
   const [tab, setTab] = useState<EvidenceTab>("cited");
   return (
-    <CitationLinkProvider>
+    <CitationLinkProvider current={current} onOpen={onCite}>
       <AnswerText
         paragraphs={[{ text: "Sixteen weeks [1]. After six months [2].", citations: [1, 2] }]}
       />
@@ -78,36 +89,45 @@ function passageRow(n: number) {
 }
 
 describe("linked citation hover", () => {
-  it("hovering chip 2 activates source 2 and passage 2 only", () => {
+  it("hovering number 2 activates its source button and passage 2 only", () => {
     render(<Harness />);
     const chips = screen.getAllByRole("button", { name: "Citation 2" });
     fireEvent.mouseEnter(chips[0]);
     expect(chips[0]).toHaveAttribute("data-active", "true");
-    expect(screen.getByRole("button", { name: /^Source 2/ })).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("button", { name: /^Open citation 2/ })).toHaveAttribute("data-active", "true");
     expect(passageRow(2)).toHaveAttribute("data-active", "true");
     expect(passageRow(2).querySelector("mark")).toHaveAttribute("data-active", "true");
-    expect(screen.getByRole("button", { name: /^Source 1/ })).not.toHaveAttribute("data-active");
+    expect(screen.getByRole("button", { name: /^Open citation 1/ })).not.toHaveAttribute("data-active");
     expect(passageRow(1)).not.toHaveAttribute("data-active");
     fireEvent.mouseLeave(chips[0]);
     expect(passageRow(2)).not.toHaveAttribute("data-active");
   });
 
-  it("hovering a source button activates the chip and passage", () => {
+  it("hovering a source's citation button activates the number and passage", () => {
     render(<Harness />);
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /^Source 1/ }));
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /^Open citation 1/ }));
     expect(screen.getAllByRole("button", { name: "Citation 1" })[0]).toHaveAttribute("data-active", "true");
     expect(passageRow(1)).toHaveAttribute("data-active", "true");
   });
 
-  it("click pins, a second click unpins, pin survives mouse leave", () => {
-    render(<Harness />);
+  it("a click on a number, a source or a passage opens that citation", () => {
+    const onCite = vi.fn();
+    render(<Harness onCite={onCite} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Open citation 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Parental Leave Policy" }));
+    expect(onCite.mock.calls.map(([key]) => key.n)).toEqual([1, 2, 1]);
+  });
+
+  it("the reader's citation stays active after the pointer leaves", () => {
+    render(<Harness current={{ turnId: null, n: 1 }} />);
     const chip = screen.getAllByRole("button", { name: "Citation 1" })[0];
     fireEvent.mouseEnter(chip);
-    fireEvent.click(chip);
     fireEvent.mouseLeave(chip);
+    expect(chip).toHaveAttribute("data-active", "true");
     expect(passageRow(1)).toHaveAttribute("data-active", "true");
-    fireEvent.click(chip);
-    expect(passageRow(1)).not.toHaveAttribute("data-active");
+    expect(screen.getByRole("group", { name: "Source: Parental Leave Policy" })).toHaveAttribute("data-active", "true");
+    expect(passageRow(2)).not.toHaveAttribute("data-active");
   });
 
   it("scrolls the active passage into view", () => {
@@ -307,38 +327,161 @@ const doc: ReaderDocumentView = {
 };
 
 describe("DocumentReader", () => {
-  it("renders metadata, sections and highlights the active span strongly", () => {
+  it("is quiet beside the page: sections and the active span, no details", () => {
     Element.prototype.scrollIntoView = vi.fn();
     render(
       <CitationLinkProvider>
-        <DocumentReader activeN={1} doc={doc} onBack={() => {}} onClose={() => {}} onOpenInLibrary={() => {}} />
+        <DocumentReader activeN={1} doc={doc} onBack={() => {}} onClose={() => {}} />
       </CitationLinkProvider>,
     );
     expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
-    expect(screen.getByText("Version")).toBeInTheDocument();
-    expect(screen.getByText("2.0")).toBeInTheDocument();
-    expect(screen.getByText("Everyone")).toBeInTheDocument();
+    expect(screen.queryByText("Version")).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "About this document" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Paid Leave Duration" })).toBeInTheDocument();
     expect(screen.getByText("sixteen weeks").closest("mark")).toHaveAttribute("data-active", "true");
     expect(screen.getByText("Eligible after six months.").closest("mark")).not.toHaveAttribute("data-active");
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
-  it("wires back, open in Library and close", () => {
-    const [onBack, onClose, onLib] = [vi.fn(), vi.fn(), vi.fn()];
+  it("shows the details as a key-value list only when expanded, and Collapse brings it back", () => {
+    const onExpanded = vi.fn();
+    const { rerender } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={doc} onClose={() => {}} onExpandedChange={onExpanded} />
+      </CitationLinkProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    expect(onExpanded).toHaveBeenLastCalledWith(true);
+    rerender(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={doc} expanded onAsk={() => {}} onClose={() => {}} onExpandedChange={onExpanded} />
+      </CitationLinkProvider>,
+    );
+    const about = screen.getByRole("complementary", { name: "About this document" });
+    const terms = [...about.querySelectorAll("dt")].map((dt) => dt.textContent);
+    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective"]);
+    expect(within(about).getByText("2.0")).toBeInTheDocument();
+    expect(within(about).getByText("1 Feb 2026")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask about this" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(onExpanded).toHaveBeenLastCalledWith(false);
+  });
+
+  it("offers no Expand where the panel can't expand (the sheet)", () => {
     render(
       <CitationLinkProvider>
-        <DocumentReader activeN={null} doc={doc} onBack={onBack} onClose={onClose} onOpenInLibrary={onLib} />
+        <DocumentReader activeN={null} doc={doc} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Expand" })).not.toBeInTheDocument();
+  });
+
+  it("wires back, copy link and close", async () => {
+    const [onBack, onClose, onCopy] = [vi.fn(), vi.fn(), vi.fn()];
+    render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={1} doc={doc} onBack={onBack} onClose={onClose} onCopyLink={onCopy} />
       </CitationLinkProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back to evidence" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open in Library" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect([onBack, onLib, onClose].every((f) => f.mock.calls.length === 1)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close document" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link to passage" }));
+    expect([onBack, onClose, onCopy].every((f) => f.mock.calls.length === 1)).toBe(true);
   });
 
-  it("draws a section's Markdown, with a span inside a table row highlighted and chipped", () => {
+  it("steps through the document's citations in reading order, wrapping at the ends", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onActive = vi.fn();
+    render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={2} doc={doc} onActiveChange={onActive} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    const stepper = screen.getByRole("toolbar", { name: "Citations" });
+    expect(stepper).toHaveTextContent("Overview and Eligibility1/2");
+    fireEvent.click(within(stepper).getByRole("button", { name: "Next citation" }));
+    expect(onActive).toHaveBeenLastCalledWith(1);
+    fireEvent.click(within(stepper).getByRole("button", { name: "Previous citation" }));
+    expect(onActive).toHaveBeenLastCalledWith(1);
+    // The number in the margin moves the reader to its citation too.
+    fireEvent.click(screen.getByRole("button", { name: "Citation 1" }));
+    expect(onActive).toHaveBeenLastCalledWith(1);
+  });
+
+  it("shows no stepper for a document opened without citations", () => {
+    const plain: ReaderDocumentView = { ...doc, sections: doc.sections.map((section) => ({ ...section, marks: [] })) };
+    render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={plain} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    expect(screen.queryByRole("toolbar", { name: "Citations" })).not.toBeInTheDocument();
+  });
+
+  it("opens the contents list from the strip after a short rest, from a click or the header, and jumps to a section", () => {
+    vi.useFakeTimers();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(
+        <CitationLinkProvider>
+          <DocumentReader activeN={null} doc={doc} onClose={() => {}} />
+        </CitationLinkProvider>,
+      );
+      const [header, strip] = screen.getAllByRole("button", { name: "Contents" });
+      expect(strip.querySelectorAll("span")).toHaveLength(2);
+      expect(strip.querySelectorAll("[data-cited='true']")).toHaveLength(2);
+      // Passing over the strip does nothing; resting on it opens the list, leaving closes it.
+      const zone = strip.parentElement!;
+      fireEvent.mouseEnter(zone);
+      act(() => vi.advanceTimersByTime(CONTENTS_HOVER_MS - 1));
+      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole("navigation", { name: "Contents" })).toBeInTheDocument();
+      fireEvent.mouseLeave(zone);
+      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+      // The header button toggles it and Escape closes it.
+      fireEvent.click(header);
+      expect(header).toHaveAttribute("aria-expanded", "true");
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+      fireEvent.click(strip);
+      const list = screen.getByRole("navigation", { name: "Contents" });
+      expect(within(list).getByRole("button", { name: /Overview and Eligibility/ })).toHaveAttribute("aria-current", "location");
+      fireEvent.click(within(list).getByRole("button", { name: /Paid Leave Duration/ }));
+      expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+      expect(strip.querySelector("[data-current='true']")).toBe(strip.querySelectorAll("span")[1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens at a section when it isn't on a citation", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const plain: ReaderDocumentView = { ...doc, sections: doc.sections.map((section) => ({ ...section, marks: [] })) };
+    const { container } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={plain} onClose={() => {}} section="  paid leave   DURATION " />
+      </CitationLinkProvider>,
+    );
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(container.querySelector("[data-section='1']"));
+  });
+
+  it("lists citations in reading order and finds sections by heading", () => {
+    expect(readerCitations(doc).map((citation) => [citation.n, citation.heading])).toEqual([
+      [2, "Overview and Eligibility"],
+      [1, "Paid Leave Duration"],
+    ]);
+    expect(sectionIndex(doc, "overview and eligibility")).toBe(0);
+    expect(sectionIndex(doc, "Missing")).toBe(-1);
+  });
+
+  it("draws a section's Markdown, with a span inside a table row highlighted and numbered", () => {
     Element.prototype.scrollIntoView = vi.fn();
     const text = ["Prices for 2027:", "", "| Plan | CAD |", "|---|---|", "| Relay Premium | 3,264 |", "| Relay Basic | 1,200 |"].join("\n");
     const start = text.indexOf("| Relay Premium");
@@ -348,7 +491,7 @@ describe("DocumentReader", () => {
     };
     const { container } = render(
       <CitationLinkProvider>
-        <DocumentReader activeN={1} doc={table} onClose={() => {}} onOpenInLibrary={() => {}} />
+        <DocumentReader activeN={1} doc={table} onClose={() => {}} />
       </CitationLinkProvider>,
     );
     const cells = [...container.querySelectorAll("td")];
@@ -359,13 +502,13 @@ describe("DocumentReader", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
-  it("highlights a span that crosses bold text in every piece, with one chip", () => {
+  it("highlights a span that crosses bold text in every piece, with one number", () => {
     const text = "Leave is **18 weeks** at full pay. Other text.";
     const end = text.indexOf("Other") - 1;
     const bold: ReaderDocumentView = { ...doc, sections: [{ heading: "Leave", text, marks: [{ start: 0, end, citation: 2 }] }] };
     const { container } = render(
       <CitationLinkProvider>
-        <DocumentReader activeN={null} doc={bold} onClose={() => {}} onOpenInLibrary={() => {}} />
+        <DocumentReader activeN={null} doc={bold} onClose={() => {}} />
       </CitationLinkProvider>,
     );
     expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Leave is ", "18 weeks", " at full pay."]);
@@ -373,4 +516,3 @@ describe("DocumentReader", () => {
     expect(screen.getAllByRole("button", { name: "Citation 2" })).toHaveLength(1);
   });
 });
-

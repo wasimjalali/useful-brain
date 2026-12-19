@@ -4,8 +4,8 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
-  Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", citation links, buttons "Source 1: <document>, <section>"
-  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a chip per source whose name holds its visible words; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows a few words at a time in place (all within about a second, chips with their words); reduced motion and stored answers show it at once.
+  Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", buttons "Citation <n>", groups "Source: <document>" with buttons "Open citation <n>: <section>", button "Evidence, <n> passages"
+  Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a small outlined number per citation in the text and a sources row under it: one pill per cited document (its name, then a button per citation in it, each named with its visible words), then "Evidence" with how many passages the search read; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows in a few quick steps in place (all within about 150 ms, chips with their words); reduced motion and stored answers show it at once.
             Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header its document's previous chunk ends with, when retrieved), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
@@ -76,19 +76,28 @@ Chat: approve an action
             workers/brain/test/create-ticket.test.ts, workers/brain/test/tickets-route.test.ts,
             src/app/(app)/tickets/[id]/page.test.tsx
 
+Chat: citations and their quote cards
+  Path:     an answer's citation numbers and sources row
+  Selector: buttons "Citation <n>", dialog "Citation <n>" (the quote card) with button "Open at passage", buttons "Open citation <n>: <section>"
+  Expected: each number is a small quiet outlined superscript; hovered, focused from the keyboard or the reader's current citation, it turns ink, and so do its source button, its evidence card and its span in the reader. Resting the pointer on a number (180 ms) or tabbing to it opens a quote card placed under it from its own box (above when there's no room): the document, the section and the passage, scrolled to the relied-on sentences, which are highlighted. A click on a number, a source button, a document's name in the sources row or Open at passage opens the reader at that passage. The source pill is outlined in ink while the reader is on one of its citations.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/evidence/evidence.test.tsx,
+            src/components/chat/answer/answer.test.tsx, e2e/workspace-member-flows.spec.ts
+
 Chat: evidence inspector
-  Path:     an answer, then "Evidence" or a citation
-  Selector: button "Evidence", complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
-  Expected: cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage, drawn as Markdown with the relied-on sentences highlighted in place (a table stays a table); an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
+  Path:     an answer's "Evidence" button
+  Selector: button "Evidence, <n> passages" (pressed while its panel shows), complementary "Evidence", tabs "Cited" and "Retrieved" (each controls its tabpanel), button "Retrieval details" (admins), dialog "Evidence" (the sheet below 1200px)
+  Expected: each answer's Evidence button opens the panel on that answer and closes it again. Cited and retrieved chunks with source, section, chunk id, generation, channel and rerank scores; hovering a citation highlights the passage, drawn as Markdown with the relied-on sentences highlighted in place (a table stays a table); an admin's retrieval details open and close (remembered), with the ids in tooltips and a copy button that says Copied or Copy failed; denied chunks never appear.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/answer-view.test.ts,
             src/lib/retrieve/trace-leak.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: document reader
-  Path:     evidence, Open document
-  Selector: complementary "Document", buttons "Back to evidence", "Open in Library" and "Close"
-  Expected: the full readable document, each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), with the cited spans highlighted in place and the active one's chip scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Unreadable ids are not found.
-  Covered:  src/components/chat/evidence/evidence.test.tsx, workers/brain/test/documents.test.ts,
-            e2e/workspace-member-flows.spec.ts
+  Path:     a citation, a source button, or evidence, Open document
+  Selector: complementary "Document", buttons "Back to evidence", "Contents", "Expand" and "Collapse", "More" (menu item "Copy link" or "Copy link to passage"), "Close document", toolbar "Citations" (buttons "Previous citation" and "Next citation"), navigation "Contents", separator "Resize panel", complementary "About this document", button "Ask about this"
+  Expected: the full readable document's extracted text, each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), no format badges. Only the answer's stored spans are highlighted, each with its number in the left margin (inline inside a table), and the current citation's span is strong and scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Beside the chat it stays quiet: the title, the text and, when the document holds cited spans, a stepper pill that moves through them in reading order and wraps at the ends (a margin number moves it too). The URL holds the document and its citation (or the section it opened at), so Copy link gives a link to that passage. The link opens the document; its passage is marked when it belongs to the chat's latest answer (the URL doesn't name the turn).
+            Contents is collapsed to a strip of short bars on the left edge, one per section (the current section's longest and darkest, a cited one's a step lighter). Resting the pointer on it for 140 ms, clicking it or the header's Contents button opens the list of sections beside it, which follows the scroll; picking one goes there. Escape or a click outside closes it, and so does moving the pointer away when the pointer opened it.
+            Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version and effective date, and Ask about this starts a chat scoped to the document. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
+  Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/chat-view.test.tsx,
+            workers/brain/test/documents.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: View as banner
   Path:     an admin using View as from People

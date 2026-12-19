@@ -129,7 +129,7 @@ export function useChatTurn({
   );
   const [retryingTurnId, setRetryingTurnId] = useState<string | null>(null);
   const [live, setLive] = useState<{ requestId: string; view: LiveTurn } | null>(null);
-  /** The turn whose answer arrived while the person watched: it reveals word by word. */
+  /** The turn whose answer arrived while the person watched: it reveals in a few quick steps. */
   const [freshTurnId, setFreshTurnId] = useState<string | null>(null);
   const [isStopping, setIsStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
