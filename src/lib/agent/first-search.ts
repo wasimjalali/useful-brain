@@ -9,10 +9,11 @@ import { StartupConfigError } from "../cf/startup";
 import { SEARCH_KNOWLEDGE_TOOL } from "./host-grounding";
 
 /**
- * Who makes a turn's first search_knowledge call (Brain's FIRST_SEARCH var).
- * "model": the model's first call only asks for a search. "host": the host
- * writes that first assistant message itself, a search for the member's own
- * question, so the model's first call writes the answer.
+ * Who makes the first search_knowledge call of a conversation's first
+ * question (Brain's FIRST_SEARCH var). "model": the model's first call only
+ * asks for a search. "host": the host writes that first assistant message
+ * itself, a search for the member's own question, so the model's first call
+ * writes the answer. Every other turn (a follow-up, View as) keeps "model".
  */
 export const FIRST_SEARCH_MODES = ["model", "host"] as const;
 export type FirstSearchMode = (typeof FIRST_SEARCH_MODES)[number];

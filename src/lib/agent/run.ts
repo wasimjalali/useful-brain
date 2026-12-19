@@ -328,11 +328,12 @@ export async function runKnowledgeAgent(input: {
    */
   onCheckingCitations?: () => void | Promise<void>;
   /**
-   * Who makes the first search_knowledge call. "host" applies only to the
-   * first turn of a conversation: the host writes the first assistant message
-   * itself, a search for the question as asked, and the model's first call
-   * reads its result. A follow-up keeps "model", because only the model can
-   * turn "and in Dublin?" into a query. Defaults to "model".
+   * Who makes the first search_knowledge call. "host": the host writes the
+   * first assistant message itself, a search for the question as asked, and
+   * the model's first call reads its result. Pass it only for a conversation's
+   * first question, which the caller reads from the stored conversation: a
+   * follow-up keeps "model", because only the model can turn "and in Dublin?"
+   * into a query. Defaults to "model".
    */
   firstSearch?: FirstSearchMode;
 }): Promise<KnowledgeRunResult> {
@@ -379,8 +380,12 @@ export async function runKnowledgeAgent(input: {
   if (input.firstSearch === "host" && !allowed.has(SEARCH_KNOWLEDGE_TOOL)) {
     throw new Error("firstSearch host needs the search_knowledge tool");
   }
+  // A conversation's first question has no earlier turn to carry.
+  if (input.firstSearch === "host" && priorMessageCount > 0) {
+    throw new Error("firstSearch host is for a conversation's first question, which has no history");
+  }
   // Set until the agent's first stream call, which the host then answers.
-  let hostSearchPending = input.firstSearch === "host" && priorMessageCount === 0;
+  let hostSearchPending = input.firstSearch === "host";
   const faux = fauxProvider({ provider: "useful-brain-phase5-faux" });
   const query = input.searchQuery ?? input.question;
   const defaultTool = tools[0]?.name ?? SEARCH_KNOWLEDGE_TOOL;

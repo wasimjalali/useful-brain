@@ -323,18 +323,16 @@ describe("host-first search", () => {
     expect(host.result.toolCalls.every((call) => call.status !== "ok")).toBe(true);
   });
 
-  it("leaves a follow-up's first search to the model, which can read the conversation", async () => {
+  it("refuses host mode with history: the caller passes it only for a conversation's first question", async () => {
     const prior = await run({ mode: "model", script: [search("m1", [QUESTION]), answer(LEAVE_ANSWER)] });
-    const followUp = await run({
-      mode: "host",
-      question: "And how much carries over?",
-      priorMessages: prior.result.messages,
-      script: [search("m2", ["leave carry over"]), answer(`${SENTENCES.carry}[2]`)],
-    });
-
-    expect(followUp.queries).toEqual(["leave carry over"]);
-    expect(followUp.modelSaw).toHaveLength(2);
-    expect(followUp.result.finalResponse).toBe(`${SENTENCES.carry}[2]`);
+    await expect(
+      run({
+        mode: "host",
+        question: "And how much carries over?",
+        priorMessages: prior.result.messages,
+        script: [answer(`${SENTENCES.carry}[2]`)],
+      }),
+    ).rejects.toThrow("firstSearch host is for a conversation's first question");
   });
 
   it("needs the search tool in host mode", async () => {

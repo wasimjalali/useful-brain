@@ -9,7 +9,7 @@ import {
 } from "../../../src/lib/auth/worker-identity";
 import { hasOperatorAccess, isAdminPrincipal, requireAdmin } from "../../../src/lib/auth/admin";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
-import { resolveFirstSearch } from "../../../src/lib/agent/first-search";
+import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/agent/first-search";
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
@@ -117,7 +117,7 @@ import {
 export { ConversationRunLock, ApprovalWorkflow };
 
 export type BrainEnv = ChatBackendEnv & {
-  /** Who makes a first turn's first search: model (unset) or host. */
+  /** Who makes the first search of a conversation's first question: model (unset) or host. */
   FIRST_SEARCH?: string;
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
@@ -1331,6 +1331,9 @@ const brainWorker = {
       if (error instanceof ChatBackendConfigError) {
         // Names the missing or invalid settings, never their values.
         console.error(JSON.stringify({ event: "chat_backend_misconfigured", requestId, detail: error.message }));
+      }
+      if (error instanceof FirstSearchConfigError) {
+        console.error(JSON.stringify({ event: "first_search_misconfigured", requestId, detail: error.message }));
       }
       writeOperationalLog({
         requestId,
