@@ -116,7 +116,15 @@ export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
   return citedNumbers(answer).flatMap((n) => {
     const result = byNumber.get(n);
     return result
-      ? [{ n, display: display.get(n) ?? n, document: documentName(result), section: result.section }]
+      ? [
+          {
+            n,
+            display: display.get(n) ?? n,
+            document: documentName(result),
+            ...(result.documentId ? { documentId: result.documentId } : {}),
+            section: result.section,
+          },
+        ]
       : [];
   });
 }

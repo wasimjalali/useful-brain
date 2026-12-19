@@ -51,7 +51,8 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
     const mark = box?.querySelector<HTMLElement>("mark");
     if (!box || !mark) return;
     box.scrollTop = Math.max(0, mark.offsetTop - box.offsetTop - 24);
-  }, [passage]);
+    // Once per opening (and per passage), so a card the reader has scrolled stays where they put it.
+  }, [open, passage?.text]);
 
   function openReader() {
     clear();

@@ -91,8 +91,8 @@ describe("paragraphViews", () => {
 describe("sourceRefs and passages", () => {
   it("lists only cited sources, never the action note, using the catalog title", () => {
     expect(sourceRefs(answer())).toEqual([
-      { n: 1, display: 1, document: "Parental Leave Policy", section: "Section 1" },
-      { n: 2, display: 2, document: "doc_2.md", section: "Section 2" },
+      { n: 1, display: 1, document: "Parental Leave Policy", documentId: "doc_1", section: "Section 1" },
+      { n: 2, display: 2, document: "doc_2.md", documentId: "doc_2", section: "Section 2" },
     ]);
   });
 

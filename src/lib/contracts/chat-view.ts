@@ -13,6 +13,8 @@ export type SourceRefView = {
   /** Shown number. `n` stays the key. */
   display?: number;
   document: string;
+  /** Groups the sources row by document; two documents can share a title. */
+  documentId?: string;
   section: string;
 };
 

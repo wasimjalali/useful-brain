@@ -194,6 +194,22 @@ describe("SourcesRow and AnswerActions", () => {
     expect(within(pills[0]).getByRole("button", { name: "Open citation 3: Overview" })).toBeInTheDocument();
   });
 
+  it("SourcesRow keeps two documents that share a title apart", () => {
+    render(
+      <CitationLinkProvider>
+        <SourcesRow
+          sources={[
+            { n: 1, document: "Handbook", documentId: "hr_handbook", section: "Leave" },
+            { n: 2, document: "Handbook", documentId: "eng_handbook", section: "Paging" },
+          ]}
+        />
+      </CitationLinkProvider>,
+    );
+    const pills = screen.getAllByRole("group", { name: "Source: Handbook" });
+    expect(pills).toHaveLength(2);
+    expect(within(pills[1]).getByRole("button", { name: "Open citation 2: Paging" })).toBeInTheDocument();
+  });
+
   it("SourcesRow names each button with words that contain its visible text, in order", () => {
     // Speech input users say what they see; axe's label-content-name-mismatch compares the words the same way.
     const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");

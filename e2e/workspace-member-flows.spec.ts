@@ -102,12 +102,15 @@ test.describe("ask and cite", () => {
       for (const quote of item.quotes) {
         await expect(thread.getByText(quote)).toBeVisible();
       }
-      await expect(thread.getByRole("button", { name: /^Citation \d+$/ })).toHaveCount(item.quotes.length);
-      // The sources row has one pill, for the one document the script quotes, with a button per citation.
+      const citations = thread.getByRole("button", { name: /^Citation \d+$/ });
+      await expect(citations).toHaveCount(item.quotes.length);
+      // The sources row has one pill, for the one document the script quotes, with a button per distinct citation
+      // (two quotes can cite the same passage).
       const pills = thread.getByRole("group", { name: /^Source: / });
       await expect(pills).toHaveCount(1);
       const pill = thread.getByRole("group", { name: `Source: ${titleOf(item.documentId)}` });
-      await expect(pill.getByRole("button", { name: /^Open citation \d+: / })).toHaveCount(item.quotes.length);
+      const distinct = new Set(await citations.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))));
+      await expect(pill.getByRole("button", { name: /^Open citation \d+: / })).toHaveCount(distinct.size);
       await expect(thread.getByText(NOT_ENOUGH_EVIDENCE)).toHaveCount(0);
     });
   }
@@ -151,7 +154,8 @@ test("a citation opens the reader at its passage, and the evidence lists what th
     await expect(reader.getByText(quote)).toBeVisible();
   }
   await expect(reader.getByRole("toolbar", { name: "Citations" })).toBeVisible();
-  await expect(page).toHaveURL((url) => url.searchParams.get("doc") === item.documentId && url.searchParams.get("c") === "1");
+  // The link keeps the passage (its stored citation number, which the answer may show renumbered).
+  await expect(page).toHaveURL((url) => url.searchParams.get("doc") === item.documentId && url.searchParams.has("c"));
 
   // Contents opens from the header; Expand fills the stage, its details beside the text, and Collapse comes back.
   await reader.getByRole("button", { name: "Contents" }).first().click();
