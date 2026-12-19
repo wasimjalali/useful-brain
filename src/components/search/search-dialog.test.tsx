@@ -160,6 +160,17 @@ describe("SearchDialog", () => {
     expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
   });
 
+  it("leaves Enter on a focused preview button to that button, not the active row", () => {
+    const p = setup();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    const preview = screen.getByRole("region", { name: "Preview" });
+    const ask = within(preview).getByRole("button", { name: /^Ask about this/ });
+    ask.focus();
+    fireEvent.keyDown(ask, { key: "Enter" });
+    expect(p.onOpenDocument).not.toHaveBeenCalled();
+    expect(p.onAskDocument).not.toHaveBeenCalled();
+  });
+
   it("previews a page or an action with what it's for", () => {
     const p = setup({ query: "", actions, pages, chats: [], documents: [] });
     let preview = screen.getByRole("region", { name: "Preview" });

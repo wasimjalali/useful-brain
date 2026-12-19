@@ -471,7 +471,15 @@ function PreviewPane({
     }
   }
   return (
-    <section aria-label="Preview" className="app-search-preview">
+    // Enter on a focused preview button belongs to that button: without this, cmdk's root key handler would take it
+    // and run the active row instead (a screen reader's focus mode can put focus on these buttons).
+    <section
+      aria-label="Preview"
+      className="app-search-preview"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target !== event.currentTarget) event.stopPropagation();
+      }}
+    >
       <span className="truncate text-xs leading-4 text-muted-foreground">{kicker}</span>
       <h3 className="app-search-preview-title">{title}</h3>
       {body ? <p className="app-search-preview-body">{body}</p> : null}

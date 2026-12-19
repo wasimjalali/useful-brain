@@ -5,7 +5,10 @@
  */
 export type OverlayWindow = { top: number; width: number; height?: number };
 
-/** Search grows with its results, so it has no fixed height. Wide enough for the list and its preview side by side. */
+/**
+ * Search's height follows its body (a fixed list-and-preview height with results, shorter when empty), so the window
+ * sets only the width: wide enough for the list and its preview side by side.
+ */
 export const SEARCH_WINDOW: OverlayWindow = { top: 96, width: 900 };
 
 /** The settings window's one size for every section: the nav and header stay put and only the body scrolls. */
