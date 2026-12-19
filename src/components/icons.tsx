@@ -584,15 +584,6 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
-export function ChevronsUpDownIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m7 15 5 5 5-5" />
-      <path d="m7 9 5-5 5 5" />
-    </Icon>
-  );
-}
-
 /**
  * Icons a long list repeats on every row, drawn once. Render one IconSprite beside the list, then a SpriteIcon per
  * use: a short reference to the shared drawing instead of a copy of its paths in every row. The keys of `icons` are

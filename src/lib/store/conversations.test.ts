@@ -163,6 +163,85 @@ describe("conversation helpers", () => {
     expect(order).toEqual(["persist", "release"]);
   });
 
+  it("runs work beside the release with the persisted result, and neither when persist throws", async () => {
+    const order: string[] = [];
+    let releaseDone!: () => void;
+    const releasing = new Promise<void>((resolve) => {
+      releaseDone = resolve;
+    });
+    const result = await persistThenRelease({
+      persist: async () => "stored",
+      release: async () => {
+        order.push("release started");
+        await releasing;
+        return { ok: true };
+      },
+      besideRelease: async (stored) => {
+        // Starts while the release is still in flight.
+        order.push(`beside ${stored}`);
+        releaseDone();
+      },
+    });
+    expect(result).toBe("stored");
+    expect(order).toEqual(["release started", "beside stored"]);
+
+    const calls: string[] = [];
+    await expect(
+      persistThenRelease({
+        persist: async () => {
+          throw new Error("d1 write failed");
+        },
+        release: async () => {
+          calls.push("release");
+          return { ok: true };
+        },
+        besideRelease: async () => {
+          calls.push("beside");
+        },
+      }),
+    ).rejects.toThrow(/d1 write failed/);
+    expect(calls).toEqual([]);
+  });
+
+  it("waits for the release before reporting a failure beside it, and a failed release wins", async () => {
+    let releaseDone!: () => void;
+    const releasing = new Promise<void>((resolve) => {
+      releaseDone = resolve;
+    });
+    let released = false;
+    const pending = persistThenRelease({
+      persist: async () => "stored",
+      release: async () => {
+        await releasing;
+        released = true;
+        return { ok: true };
+      },
+      besideRelease: async () => {
+        throw new Error("side data failed");
+      },
+    });
+    let settled = false;
+    void pending.catch(() => {}).finally(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    releaseDone();
+    await expect(pending).rejects.toThrow(/side data failed/);
+    expect(released).toBe(true);
+
+    await expect(
+      persistThenRelease({
+        persist: async () => "stored",
+        release: async () => ({ ok: false }),
+        besideRelease: async () => {
+          throw new Error("side data failed");
+        },
+      }),
+    ).rejects.toThrow(/run lock could not be released/);
+  });
+
   it("does not release the lock when persist throws", async () => {
     const order: string[] = [];
     await expect(

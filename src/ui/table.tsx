@@ -123,7 +123,7 @@ export function PlainTableCell({ className, ...rest }: ComponentProps<"td">) {
 export function TableRowActions({ children }: { children: ReactNode }) {
   return (
     <BaseTableCell
-      className="flex items-center justify-end gap-1 p-0 opacity-0 transition-opacity duration-(--app-dur-tone) ease-out group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+      className="flex items-center justify-end gap-1 p-0 opacity-0 transition-opacity duration-(--app-dur-tone) ease-out group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-expanded=true]]:opacity-100"
       data-row-actions=""
       role="cell"
     >

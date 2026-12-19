@@ -122,28 +122,25 @@ const tooltips = (page: Page) => count(page.html, /data-slot="tooltip-trigger"/g
 const paths = (page: Page) => count(page.html, /<(path|circle|rect)[\s>]/g);
 const tooltipProviders = (page: Page) => page.providers;
 
-// Budgets from this change's own numbers (5,360 and 3,573 bytes a row) with about 10% headroom. Before it: People
-// 6,969 bytes a row (a Radix select with a hidden native select, inline glyph paths and six Radix tooltips), Sources
-// 4,208 (seven tooltips).
+// Budgets from this change's own numbers (4,141 and 3,610 bytes a row) with about 10% headroom. Before it: People
+// 4,692 bytes a row (inline glyph paths and six Radix tooltips, each with its own provider), Sources 4,246 (seven).
 describe("admin table weight", () => {
-  it("People rows stay light: no Radix select, glyphs drawn once, tooltips only on icon buttons", () => {
+  it("People rows stay light: glyphs drawn once, a tooltip only on the More button", () => {
     const small = people(49);
     const large = people(149);
-    expect(perRow(small, large, bytes)).toBeLessThan(5_900);
-    expect(count(large.html, /<select[\s>]/g)).toBe(0);
-    expect(count(large.html, /data-slot="select-trigger"/g)).toBe(0);
-    // Every role control is still there, one per person whose role can change.
-    const changeable = peopleAt(149).people.filter((person) => person.removedAt === null && !person.self).length;
-    expect(count(large.html, /role="combobox"/g)).toBe(changeable);
+    expect(perRow(small, large, bytes)).toBeLessThan(4_550);
+    // Every row menu is still there, one per person who isn't removed.
+    const menus = peopleAt(149).people.filter((person) => person.removedAt === null).length;
+    expect(count(large.html, /aria-label="More for /g)).toBe(menus);
     expect(perRow(small, large, paths)).toBe(0);
-    expect(perRow(small, large, tooltips)).toBeLessThanOrEqual(2);
+    expect(perRow(small, large, tooltips)).toBeLessThanOrEqual(1);
     expect(perRow(small, large, tooltipProviders)).toBe(0);
   });
 
   it("Sources rows stay light: glyphs drawn once, tooltips only on icon buttons", () => {
     const small = sources(82);
     const large = sources(182);
-    expect(perRow(small, large, bytes)).toBeLessThan(4_000);
+    expect(perRow(small, large, bytes)).toBeLessThan(3_950);
     expect(perRow(small, large, paths)).toBe(0);
     expect(perRow(small, large, tooltips)).toBeLessThanOrEqual(2);
     expect(perRow(small, large, tooltipProviders)).toBe(0);

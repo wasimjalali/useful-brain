@@ -63,6 +63,21 @@ test.describe("on the shared demo visitor", () => {
       await expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
 
+    // The knowledge base at a glance: the active generation is live, with its documents and how it's searched.
+    const facts = page.getByRole("list", { name: "Knowledge base" });
+    await expect(facts.getByRole("listitem").filter({ hasText: "Active generation" })).toContainText("Live");
+    await expect(facts.getByRole("listitem").filter({ hasText: "Documents" })).toContainText(/\d/);
+    await expect(facts.getByRole("listitem").filter({ hasText: "Retrieval" })).toContainText("Keyword");
+
+    // The period switches to 30 days through the URL, and back.
+    const period = page.getByRole("radiogroup", { name: "Period" });
+    await period.getByRole("radio", { name: "30 days" }).click();
+    await expect(page).toHaveURL(/\/admin\/overview\?range=30d$/);
+    await expect(page.getByText(/^Last 30 days · /)).toBeVisible();
+    await expect(kpis).toContainText("the 30 days before");
+    await period.getByRole("radio", { name: "7 days" }).click();
+    await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
+
     // The demo runs only the corpus database and its index: no model or vector index to report, and no row that is
     // always healthy.
     await expect(page.getByRole("listitem").filter({ hasText: "Corpus database" })).toContainText("Healthy");
@@ -128,8 +143,8 @@ test.describe("on the shared demo visitor", () => {
     const member = (department: string) =>
       dataRows(people)
         .filter({ has: page.getByRole("cell", { name: department, exact: true }) })
-        // The role is a select on each row the admin may change.
-        .filter({ has: page.getByRole("combobox", { name: /^Role for / }).filter({ hasText: /^Member$/ }) })
+        // The role reads as text; it changes from the row's More menu.
+        .filter({ has: page.getByRole("cell", { name: "Member", exact: true }) })
         .first();
 
     // Picks a member of a department from the list and reads their name and readable count off their row.
@@ -175,54 +190,6 @@ test.describe("on the shared demo visitor", () => {
     await page.getByRole("button", { name: "Exit" }).click();
     await expect(page.getByText(`Viewing as ${support.name}`)).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask a question");
-  });
-
-  test("a role control opens by click, Enter or a letter on the list, changes nothing, and Escape hands focus back", async ({
-    page,
-  }) => {
-    await page.goto("/admin/people");
-    await heading(page, "People");
-    const members = page
-      .getByRole("table", { name: "People" })
-      .getByRole("combobox", { name: /^Role for / })
-      .filter({ hasText: /^Member$/ });
-    // Each control is pinned by its name before it opens: an open list hides the rest of the page from the
-    // accessibility tree, and a member's row would leave the filter if their role changed.
-    const roleFor = async (index: number) =>
-      page.getByRole("combobox", { name: (await members.nth(index).getAttribute("aria-label")) ?? "", exact: true });
-    const [first, second, third] = [await roleFor(0), await roleFor(1), await roleFor(2)];
-    const list = page.getByRole("listbox");
-
-    // The list offers both roles with the current one selected, and focus lands on `focused`.
-    async function expectOpen(focused: "Admin" | "Member") {
-      await expect(list.getByRole("option")).toHaveText(["Admin", "Member"]);
-      await expect(list.getByRole("option", { name: "Member", selected: true })).toBeVisible();
-      await expect(list.getByRole("option", { name: focused, exact: true })).toBeFocused();
-    }
-    async function escapeTo(control: Locator) {
-      await page.keyboard.press("Escape");
-      await expect(list).toHaveCount(0);
-      await expect(control).toBeFocused();
-      await expect(control).toHaveText("Member");
-    }
-
-    await first.click();
-    await expectOpen("Member");
-    await escapeTo(first);
-    // Once opened, a letter on the closed control still opens the list rather than picking the role unseen.
-    await page.keyboard.press("a");
-    await expectOpen("Admin");
-    await escapeTo(first);
-
-    await second.focus();
-    await page.keyboard.press("Enter");
-    await expectOpen("Member");
-    await escapeTo(second);
-
-    await third.focus();
-    await page.keyboard.press("a");
-    await expectOpen("Admin");
-    await escapeTo(third);
   });
 
   test("Evals keeps the frozen Northwind campaign as a labelled benchmark, with each failure's detail", async ({ page }) => {
@@ -332,15 +299,17 @@ test.describe("on a visitor of its own", () => {
       ["All", 2],
       ["Answered", 1],
       ["No evidence", 1],
-      ["Invalid citation", 0],
-      ["Skipped search", 0],
-      ["Approved", 0],
-      ["Denied", 0],
-      ["Expired", 0],
       ["Error", 0],
     ] as const) {
       await expect(outcomes.getByRole("radio", { name: new RegExp(`^${label}\\s*${count}$`) })).toBeVisible();
     }
+    // The rarer outcomes sit under More outcomes, with their counts.
+    await page.getByRole("button", { name: "More outcomes" }).click();
+    const more = page.getByRole("menu", { name: "More outcomes" });
+    for (const label of ["Invalid citation", "Skipped search", "Approved", "Denied", "Expired"]) {
+      await expect(more.getByRole("menuitemradio", { name: new RegExp(`^${label}\\s*0$`) })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
 
     const activity = page.getByRole("table", { name: "Activity" });
     await expect(dataRows(activity)).toHaveCount(2);

@@ -30,6 +30,8 @@ import {
   ACTIVITY_FEEDBACK,
   type ActivityFeedback,
   type EvalRunDetailResponse,
+  type AdminRange,
+  parseAdminRange,
 } from "../../../../src/lib/contracts/admin-metrics";
 import { NORTHWIND_CAMPAIGN } from "../../../../src/lib/eval/campaign-snapshot";
 import { CAMPAIGN_DOCUMENT_TITLES } from "../../../../src/lib/eval/campaign-titles";
@@ -73,6 +75,15 @@ function requireSevenDays(url: URL): void {
   if (range !== "7d") {
     throw new WorkerValidationError();
   }
+}
+
+/** Overview and Unanswered read 7 or 30 days; any other range is refused. */
+function requireRange(url: URL): AdminRange {
+  const range = parseAdminRange(url.searchParams.get("range"));
+  if (!range) {
+    throw new WorkerValidationError();
+  }
+  return range;
 }
 
 type AuditRow = { status: string; missing_count: number; orphan_count: number; created_at: number };
@@ -435,9 +446,9 @@ export async function handleAdminMetricsRoute(input: {
   }
 
   if (path === "/admin/overview") {
-    requireSevenDays(url);
+    const range = requireRange(url);
     const body = {
-      ...(await loadOverview(operations, now, owner)),
+      ...(await loadOverview(operations, now, owner, range)),
       tokenUsage: await loadTokenUsage(operations, now, owner),
     };
     done("admin-overview");
@@ -445,10 +456,10 @@ export async function handleAdminMetricsRoute(input: {
   }
 
   if (path === "/admin/unanswered") {
-    requireSevenDays(url);
-    const questions = await loadUnanswered(operations, now, owner);
+    const range = requireRange(url);
+    const questions = await loadUnanswered(operations, now, owner, range);
     done("admin-unanswered");
-    return json({ range: "7d", generatedAt: now, questions }, requestId);
+    return json({ range, generatedAt: now, questions }, requestId);
   }
 
   if (path === "/admin/health") {

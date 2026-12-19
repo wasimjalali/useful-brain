@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { GithubConnector } from "@/components/settings/github-connector";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
+import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import {
   Sidebar,
@@ -47,8 +48,7 @@ import { modelDisplayName } from "@/lib/labels";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
 
-/** The window's one size for every section: the nav and header stay put and only the body scrolls. */
-export const SETTINGS_WINDOW = { top: 96, width: 760, height: 600 } as const;
+export { SETTINGS_WINDOW };
 
 const THEME_OPTIONS = [
   { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },

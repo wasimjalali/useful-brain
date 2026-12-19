@@ -5,7 +5,9 @@ import type { KpiView, SystemRowView } from "@/lib/contracts/admin-insights-view
 
 import { EvalsSummary } from "./evals-summary";
 import { OverviewView } from "./overview-view";
+import { FactsStrip } from "./facts-strip";
 import { KpiStrip, sparklinePoints } from "./kpi-strip";
+import { PeriodControl } from "./period-control";
 import { SystemHealth } from "./system-health";
 import { UnansweredList } from "./unanswered-list";
 
@@ -45,6 +47,59 @@ describe("KpiStrip", () => {
     expect(screen.getAllByText("+12% on the 7 days before")).toHaveLength(2);
     expect(screen.getByText("Mon")).toBeInTheDocument();
     expect(screen.getByText("Sun")).toBeInTheDocument();
+  });
+
+  it("draws the first four as tiles and the rest as one quieter line", () => {
+    const kpis = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => kpi(id, [1, 2]));
+    render(<KpiStrip kpis={kpis} />);
+    const group = screen.getByRole("group", { name: "Key numbers" });
+    expect(within(group).getAllByRole("listitem")).toHaveLength(8);
+    const tiles = within(group).getByRole("list", { name: "Main numbers" });
+    expect(within(tiles).getAllByRole("listitem").map((tile) => within(tile).getByText(/^Label/).textContent)).toEqual([
+      "Label a",
+      "Label b",
+      "Label c",
+      "Label d",
+    ]);
+    // Only the tiles carry a trend line.
+    expect(group.querySelectorAll("svg polyline")).toHaveLength(4);
+    const more = within(group).getByRole("list", { name: "More numbers" });
+    expect(within(more).getAllByRole("listitem")[0]).toHaveTextContent("Label e214+12% on the 7 days before");
+  });
+});
+
+describe("FactsStrip", () => {
+  it("lists the knowledge base facts, the live state with a dot", () => {
+    render(
+      <FactsStrip
+        facts={[
+          { label: "Active generation", value: "Live", live: true },
+          { label: "Documents", value: "91" },
+        ]}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "Knowledge base" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Active generationLive", "Documents91"]);
+    expect(items[0].querySelector("[data-live]")).not.toBeNull();
+  });
+});
+
+describe("PeriodControl", () => {
+  it("picks 7 or 30 days through the URL", () => {
+    push.mockClear();
+    render(<PeriodControl range="7d" />);
+    const period = screen.getByRole("radiogroup", { name: "Period" });
+    expect(within(period).getByRole("radio", { name: "7 days" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(period).getByRole("radio", { name: "30 days" }));
+    expect(push).toHaveBeenCalledWith("/admin/overview?range=30d");
+  });
+
+  it("goes back to the default for 7 days", () => {
+    push.mockClear();
+    render(<PeriodControl range="30d" />);
+    fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+    expect(push).toHaveBeenCalledWith("/admin/overview");
   });
 });
 
@@ -112,6 +167,7 @@ describe("OverviewView", () => {
     render(
       <OverviewView
         evals={ok({ latest: null, running: false })}
+        facts={ok([])}
         kpis={ok([])}
         system={ok([])}
         tokens={ok(null)}
@@ -126,6 +182,7 @@ describe("OverviewView", () => {
     render(
       <OverviewView
         evals={failed}
+        facts={ok([{ label: "Documents", value: "91" }])}
         kpis={ok([kpi("a", [1, 2])])}
         system={ok([{ id: "c", name: "Corpus database", status: "ok" as const }])}
         tokens={ok(null)}
@@ -142,8 +199,11 @@ describe("OverviewView", () => {
   });
 
   it("names each failed card in its own alert", () => {
-    render(<OverviewView evals={failed} kpis={failed} system={failed} tokens={failed} unanswered={failed} />);
+    render(
+      <OverviewView evals={failed} facts={failed} kpis={failed} system={failed} tokens={failed} unanswered={failed} />,
+    );
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      "Couldn't load the knowledge base facts.Retry",
       "Couldn't load the key numbers.Retry",
       "Couldn't load unanswered questions.Retry",
       "Couldn't load system health.Retry",
