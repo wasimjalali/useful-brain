@@ -6,8 +6,11 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 
 import { clearAnswering, markAnswering, resetAnswering } from "../chat/answering-store";
 
+import { prefetchSettings } from "./lazy-overlays";
 import { Rail, type RailProps } from "./rail";
 import { admin, member } from "./test-support";
+
+vi.mock("./lazy-overlays", () => ({ prefetchSettings: vi.fn() }));
 
 // Local-time constructor so grouping holds in any timezone.
 const NOW = new Date(2026, 9, 8, 15, 30).getTime();
@@ -216,6 +219,17 @@ describe("Rail", () => {
     expect(handlers.onSettings).toHaveBeenCalledOnce();
     expect(handlers.onNewChat).toHaveBeenCalledOnce();
     expect(handlers.onDeleteConversation).toHaveBeenCalledWith("a");
+  });
+
+  it("fetches the Settings code when the gear is hovered or focused, before it is clicked", () => {
+    const handlers = renderRail();
+    const gear = screen.getByRole("button", { name: "Settings" });
+    vi.mocked(prefetchSettings).mockClear();
+    fireEvent.pointerEnter(gear);
+    expect(prefetchSettings).toHaveBeenCalledOnce();
+    act(() => gear.focus());
+    expect(prefetchSettings).toHaveBeenCalledTimes(2);
+    expect(handlers.onSettings).not.toHaveBeenCalled();
   });
 
   it("puts every control in the Tab order in reading order, as native links and buttons", () => {

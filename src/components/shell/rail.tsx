@@ -21,6 +21,7 @@ import { groupConversations } from "@/lib/chat/groups";
 
 import { useAnsweringChats } from "../chat/answering-store";
 
+import { prefetchSettings } from "./lazy-overlays";
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { shortcutLabel, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
@@ -226,7 +227,12 @@ export function Rail({
           <span className="ub-profile-name">{name}</span>
           {role ? <span className="ub-profile-role">{role}</span> : null}
         </div>
-        <IconButton aria-label="Settings" onClick={onSettings}>
+        <IconButton
+          aria-label="Settings"
+          onClick={onSettings}
+          onFocus={prefetchSettings}
+          onPointerEnter={prefetchSettings}
+        >
           <SettingsIcon className="size-4" />
         </IconButton>
       </div>
