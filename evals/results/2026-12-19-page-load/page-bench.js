@@ -14,6 +14,6 @@ for (const p of PATHS) {
   }
   const tot = rows.map(r => r.total).sort((a, b) => a - b);
   const q = f => Math.round(tot[Math.min(tot.length - 1, Math.floor(f * tot.length))]);
-  out[p] = { status: rows[0].status, landed: rows[0].url.split('?')[0], login: rows.some(r => r.login), p50: q(0.5), p90: q(0.9), min: Math.round(tot[0]), max: Math.round(tot.at(-1)), over400: tot.filter(x => x > 400).length, bytes: rows[0].bytes, all: tot.map(Math.round) };
+  out[p] = { status: rows[0].status, landed: rows[0].url.split('?')[0], login: rows.some(r => r.login), statuses: [...new Set(rows.map(r => r.status))], landedAll: [...new Set(rows.map(r => r.url.split('?')[0]))], bytesRange: [Math.min(...rows.map(r => r.bytes)), Math.max(...rows.map(r => r.bytes))], p50: q(0.5), p90: q(0.9), min: Math.round(tot[0]), max: Math.round(tot.at(-1)), over400: tot.filter(x => x > 400).length, bytes: rows[0].bytes, all: tot.map(Math.round) };
   console.log(p, JSON.stringify(out[p]));
 }

@@ -1,6 +1,6 @@
 # Page load: from 7.5 s to under 0.3 s by counting database round trips
 
-**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2 to 3.4x faster, now 176 to 249 ms. Shipped in #218.
+**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2.1 to 3.4x faster, now 176 to 249 ms. Shipped in #218.
 
 ## The question
 
@@ -31,6 +31,14 @@ Why do staging's pages, Sources above all, load slowly, and how much faster can 
 
 ## Results
 
+**Sources of the numbers:**
+- **Committed snapshots back these:** the page timings (`baseline-staging.txt`, `after-phase-a-staging.txt`), the Brain route timings and each database's data center (`brain-routes-and-colos.txt`), and the round-trip counts (a test you can re-run).
+- **Prose only, read once from staging on 2026-12-19:**
+  - the corpus counts (1,976 chunks, 182 documents) and the 6 ms count query (`wrangler d1 execute`);
+  - 149 people in 23 distinct ACL cases;
+  - the ~40 ms and ~10 ms per-wave costs (inferred from the Brain timings);
+  - the 5-of-40 health-endpoint cold starts.
+
 ### Full page, p50 (ms)
 
 | Page | Before p50 | After p50 | After p90 | Speed-up |
@@ -44,6 +52,8 @@ Why do staging's pages, Sources above all, load slowly, and how much faster can 
 | Activity | 519 | 249 | 425 | 2.1x |
 
 ### Brain route, p50 (ms)
+
+Source: `results/2026-12-19-page-load/brain-routes-and-colos.txt`.
 
 Brain's own log, sampled at 10%. The before figures come from 7 days of traffic; the after figures from the first 40 minutes, with n from 1 to 14, so read them as indicative.
 
@@ -74,7 +84,7 @@ Measured by `workers/brain/test/page-round-trips.test.ts` on a 29-person test wo
   - A differential test checks every person against the per-person oracle.
 - **Sources** reads a head count from `/admin/people/count` and its own view in two parallel waves.
 - **The shell** is one `/shell` call: one sign-in check, then identity, chats, workspace names and the admin corpus status (one statement, no inventory).
-- **No per-request PRAGMA.**
+- **No per-request PRAGMA on the page-load path.** Login, logout, invite accept, demo sign-in, deleting a chat and the loopback seed still run it (`docs/backlog.md`).
 - **Health and opening a chat** read in parallel waves. The chat's ticket now comes in the approval's own query.
 
 ## Vetting
@@ -82,23 +92,23 @@ Measured by `workers/brain/test/page-round-trips.test.ts` on a 29-person test wo
 - **Limiter.**
   - Brain routes now take 100 to 300 ms against a 3-to-4-wave floor, with corpus waves at about 40 ms to Bucharest.
   - The rest of each page is the web Worker's render and the network from the browser: a static asset takes about 70 ms from this machine.
-  - People's 474 ms is the Groups call (300 ms: about 13 readable-count statements in its batch, roughly 6 ms of SQL each, plus 2 corpus waves), then the render of a 1.2 MB HTML table.
-- **Errors.** Every run returned 200 and landed on its own path, never the sign-in page. Byte sizes match between before and after (for example Sources 546,080 and 546,037 bytes), so the same page was served.
-- **Repeatability.** 20 runs per side (12 before for Sources and People). The before runs sit within 7,348 to 8,881 ms; the after runs mostly within 150 to 600 ms. The gap is far wider than either range.
+  - People's 474 ms is the Groups call (300 ms: 17 readable-count statements in its batch, roughly 6 ms of SQL each, plus 2 corpus waves), then the render of a 1.2 MB HTML table.
+- **Errors.** No run hit the sign-in page: that is checked on every run. Status, final path and size were recorded for the first run of each page only. All were 200 on their own path, and sizes match between before and after (for example Sources 546,080 and 546,037 characters). The harness now records all three for every run.
+- **Repeatability.** 20 runs per side (12 before for Sources and People). The before runs sit within 7,281 to 8,881 ms; the after runs mostly within 150 to 600 ms. The gap is far wider than either range.
 - **Caveat: not interleaved.** The old build is gone once the new one deploys, so before and after ran about 70 minutes apart, not as A, B, A, B.
-- **Cold starts.** Each page has at most 2 runs over 900 ms (cold starts, see below), so the p50s aren't affected.
+- **Cold starts.** Each page has at most 1 run over 900 ms (cold starts, see below), so the p50s aren't affected.
 - **Relevance.** These are the full page loads a person waits on, not micro-benchmarks.
 
 ## Honest caveats
 
-- **Cold starts.** About 1 request in 8 still meets one, costing 0.5 to 1.3 s; the web bundle is 14 MB. Phase A doesn't address it.
+- **Cold starts.** They still happen, costing 0.5 to 1.3 s: 5 of 40 requests to the health endpoint before the change, and 6 of 140 page runs after (about 1 in 23). The web bundle is 14 MB. Phase A doesn't address it.
 - **The 4th wave.** Opening a chat with citations takes 4 waves, because cited titles need the evidence's document ids first.
 - **Different users.** Numbers come from one admin, in one country, on synthetic data.
 
 ## Next
 
-- **Move the corpus database next to the operations one** (Frankfurt). Each corpus wave would then cost what an operations wave does: about 10 ms instead of 40. That needs recreating staging's corpus database, so it waits on Wasim.
-- **Worker placement doesn't help while the databases are split.** Any region is near one database and far from the other.
+- **Proposed (waits on Wasim): replace Phase B (Worker placement) with moving the corpus database next to the operations one, in Frankfurt.** Each corpus wave would then cost what an operations wave does: about 10 ms instead of 40. That needs recreating staging's corpus database.
+- **Why replace Phase B.** The databases sit in different data centers, so we expect placement near one to move Brain away from the other. That is reasoning; placement wasn't measured.
 - **A 30-second client router cache** needs a chat-specific refresh first. Without one, a revisited chat can show without its newest answer.
 
 ## Reproduce
@@ -116,4 +126,4 @@ Round trips:
 npx vitest run --config workers/brain/vitest.config.mts test/page-round-trips.test.ts
 ```
 
-Raw results: `results/2026-12-19-page-load/baseline-staging.txt` and `after-phase-a-staging.txt`.
+Raw results: `results/2026-12-19-page-load/baseline-staging.txt` and `after-phase-a-staging.txt` (page timings). `brain-routes-and-colos.txt` holds the Brain log extracts and each database's serving data center.
