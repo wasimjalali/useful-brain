@@ -13,6 +13,7 @@ import {
   withTableHeader,
   readerFromDocument,
   readersPhrase,
+  retrievalModeOf,
   retrievedPassages,
   sourceRefs,
 } from "./answer-view";
@@ -326,5 +327,15 @@ describe("withTableHeader", () => {
     expect(withTableHeader("| Enterprise | 99 | 9 |", [passage])).toBe("| Enterprise | 99 | 9 |");
     // The header row itself is not a body row: nothing to add.
     expect(withTableHeader("| Plan | Seats | CAD |", [passage])).toBe("| Plan | Seats | CAD |");
+  });
+});
+
+describe("retrievalModeOf", () => {
+  it("reads the answer's own search: hybrid only when a passage has a vector score", () => {
+    const base = answer();
+    const withVector = { ...base, retrieval: { ...base.retrieval, results: base.retrieval.results.map((r) => ({ ...r, vectorScore: 0.7 })) } };
+    const keywordOnly = { ...base, retrieval: { ...base.retrieval, results: base.retrieval.results.map((r) => ({ ...r, vectorScore: null })) } };
+    expect(retrievalModeOf(withVector)).toBe("hybrid");
+    expect(retrievalModeOf(keywordOnly)).toBe("keyword");
   });
 });

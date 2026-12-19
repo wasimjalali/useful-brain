@@ -506,7 +506,38 @@ describe("evidence panel", () => {
     expect(panel()).toBeNull();
     expect(window.location.search).toBe("");
   });
-  it("opens a passage the answer didn't cite without spans, and gives admins the Index expanded", async () => {
+  it("a citation reloads its spans when the reader shows that document opened from Also read", async () => {
+    const sameDocument = answerFor("You get sixteen weeks of paid leave", {
+      retrieval: {
+        ...grounded.retrieval,
+        results: [
+          ...grounded.retrieval.results.slice(0, 2),
+          result(3, "[3]", "Parental Leave Policy", "Booking", "Book leave in PeopleDesk.", "bw_hr_parental_leave_policy"),
+        ],
+      },
+    });
+    // Brain returns spans only for a message's citation.
+    const actions = makeActions({
+      loadDocument: vi.fn(async (input: { messageId?: string }) =>
+        actionSuccess(input.messageId ? document : { ...document, spans: undefined }),
+      ),
+    });
+    renderChat({ actions, initialTurns: [stored("msg-1", "How much parental leave do I get?", sameDocument)] });
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Also read, not cited/ }));
+    fireEvent.click(within(panel()).getByRole("button", { name: /Booking/ }));
+    await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
+    expect(actions.loadDocument).toHaveBeenLastCalledWith({ documentId: "bw_hr_parental_leave_policy" });
+    // The same document, but now for a citation: its spans have to come.
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    expect(actions.loadDocument).toHaveBeenLastCalledWith({
+      documentId: "bw_hr_parental_leave_policy",
+      messageId: "msg-1",
+      citation: "[1]",
+    });
+  });
+
+  it("opens a passage the answer didn't cite without spans, and gives admins the Index (collapsed)", async () => {
     const actions = makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, spans: undefined })) });
     renderChat({ actions, initialTurns: [turn()], identity: admin });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
@@ -516,7 +547,8 @@ describe("evidence panel", () => {
     expect(actions.loadDocument).toHaveBeenLastCalledWith({ documentId: expect.any(String) });
     fireEvent.click(within(panel()).getByRole("button", { name: "Expand" }));
     fireEvent.click(within(panel()).getByRole("button", { name: /^Index/ }));
-    expect(within(panel()).getByText("Keyword search")).toBeInTheDocument();
+    // The answer's own search mode: its passages carry vector scores, so it searched both ways.
+    expect(within(panel()).getByText("Hybrid search")).toBeInTheDocument();
     expect(within(panel()).getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
   });
 

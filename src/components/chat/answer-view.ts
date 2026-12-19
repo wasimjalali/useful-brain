@@ -287,3 +287,12 @@ export function readerFromDocument(
     activeN: active ? labelNumber(active.citation) : null,
   };
 }
+
+/**
+ * How this answer's search ran: hybrid when any passage it read carries a vector score, else keyword only. An answer
+ * can fall back to keyword search on a hybrid deployment (the vector search failed), so this reads the answer, not the
+ * deployment.
+ */
+export function retrievalModeOf(answer: GroundedAnswerResponse): "hybrid" | "keyword" {
+  return answer.retrieval.results.some((result) => typeof result.vectorScore === "number") ? "hybrid" : "keyword";
+}

@@ -23,6 +23,7 @@ import {
   paragraphViews,
   readerFromDocument,
   retrievedPassages,
+  retrievalModeOf,
 } from "./answer-view";
 import { ChatWorkspace } from "./chat-workspace";
 import { AssistantTurn } from "./conversation-turn";
@@ -415,7 +416,10 @@ function ChatView({
       const documentId = documentIdForCitation(answer, key.n);
       if (!documentId) return;
       setPanel({ open: true, turnId: turn.id });
-      if (reader && reader.turnId === turn.id && reader.documentId === documentId) {
+      // The reader already shows this document for this answer with its spans (or is loading them): only move. One
+      // opened from Also read came without spans, so it loads again for the citation.
+      const hasSpans = reader?.n !== null || (reader?.view?.sections.some((section) => section.marks.length > 0) ?? false);
+      if (reader && reader.turnId === turn.id && reader.documentId === documentId && hasSpans) {
         setReader({ ...reader, n: key.n, activeN: key.n, section: null });
         return;
       }
@@ -700,7 +704,7 @@ function ChatView({
                   <ReaderIndex
                     documentId={reader.documentId}
                     generation={reader.turnId ? (panelAnswer?.corpusGenerationId ?? undefined) : undefined}
-                    retrievalMode={retrievalModeLabel(shell.retrievalMode)}
+                    retrievalMode={retrievalModeLabel(reader.turnId && panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}
                   />
                 ) : undefined
               }
@@ -732,7 +736,7 @@ function ChatView({
               onOpenRetrieved={(row: RetrievedPassageView) => {
                 if (row.documentId) openDocument(row.documentId, null, panelTurn, row.document);
               }}
-              retrievalMode={retrievalModeLabel(shell.retrievalMode)}
+              retrievalMode={retrievalModeLabel(panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}
               retrieved={retrieved}
             />
           )}

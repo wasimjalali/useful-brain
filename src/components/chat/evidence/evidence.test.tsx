@@ -174,9 +174,9 @@ describe("EvidencePanel", () => {
     const table = screen.getByRole("table", { name: "Retrieved passages" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent))).toEqual([
-      ["1", "Paid Leave DurationParental Leave Policy", "0.99", "Cited", ""],
-      ["2", "Overview and EligibilityParental Leave Policy", "0.97", "Cited", ""],
-      ["3", "Time Away from WorkEmployee Handbook", "0.39", "Read", ""],
+      ["1", "Paid Leave DurationParental Leave Policy", "0.991", "Cited", ""],
+      ["2", "Overview and EligibilityParental Leave Policy", "0.974", "Cited", ""],
+      ["3", "Time Away from WorkEmployee Handbook", "0.388", "Read", ""],
     ]);
     expect(screen.getByText("Generation", { exact: false })).toHaveTextContent("g-c305cf57");
   });

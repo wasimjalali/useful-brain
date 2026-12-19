@@ -33,7 +33,7 @@ function PassageText({ text, highlights, active }: { text: string; highlights?: 
 }
 
 function score(value: number | null | undefined): string {
-  return value === null || value === undefined ? "n/a" : value.toFixed(2);
+  return value === null || value === undefined ? "n/a" : value.toFixed(3);
 }
 
 /** A disclosure line: its label, an optional count, and a chevron that turns when open. */
