@@ -32,6 +32,8 @@ type ChatWorkspaceProps = {
   ready: boolean;
   onOpenKnowledge?: () => void;
   placeholder: string;
+  /** The one document a new chat's first question is about. */
+  scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
   onSubmit: (value: string) => void;
@@ -53,6 +55,7 @@ export function ChatWorkspace({
   ready,
   onOpenKnowledge = () => {},
   placeholder,
+  scope,
   suggestions,
   onSubmit,
   onStop,
@@ -105,6 +108,7 @@ export function ChatWorkspace({
       onStop={onStop}
       pending={pendingQuestion !== null}
       placeholder={placeholder}
+      scope={scope}
       stopping={stopping}
       value={question}
     />

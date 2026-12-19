@@ -3,6 +3,14 @@ import type { DocumentReaders, LibraryDocument } from "@/lib/contracts/library";
 import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
 
 const NO_DEPARTMENT = "General";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A catalog date as "9 Jan 2026". A value that isn't an ISO date shows as stored; none says "Not set". */
+export function effectiveLabel(date: string | null): string {
+  const match = date ? /^(\d{4})-(\d{2})-(\d{2})/.exec(date) : null;
+  if (!match) return date ?? "Not set";
+  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}`;
+}
 
 export function readersLabel(readers: DocumentReaders): string {
   switch (readers.kind) {
@@ -54,7 +62,7 @@ export function toRows(documents: LibraryDocument[], department: string): Librar
     .map((document) => ({
       id: document.id,
       title: document.title,
-      department: departmentOf(document),
       readers: readersLabel(document.readers),
+      effective: effectiveLabel(document.effectiveDate),
     }));
 }

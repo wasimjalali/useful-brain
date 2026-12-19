@@ -48,6 +48,13 @@ Chat: composer
   Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
+Chat: ask about one document
+  Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
+  Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
+  Expected: a new chat with the document open in the reader beside it and a chip above the field naming it; the field says "Ask about this document" and no starter questions show (they are about other documents). The first question is about that document only; the chip goes once it's asked, and the conversation's URL drops the scope. Dropping the chip asks about every document instead and takes the scope out of the URL. New chat starts unscoped, whether or not the scoped question was asked. In View as the reader doesn't open by itself (it would read with the admin's own rights). A document the person can't read isn't found.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
   Selector: button "Request this document"
@@ -92,16 +99,16 @@ Chat: evidence inspector
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: document reader
-  Path:     a citation, a source button, or evidence, Open document
+  Path:     a citation, a source button, or evidence, Open document (also a Library row, see library.md)
   Selector: complementary "Document", buttons "Back to evidence", "Contents", "Expand" and "Collapse", "More" (menu item "Copy link" or "Copy link to passage"), "Close document", group "Citations" (buttons "Previous citation" and "Next citation"), dialog "Contents", separator "Resize panel", complementary "About this document", button "Ask about this"
   Expected: the full readable document's extracted text (it takes focus, so the keyboard scrolls it), each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), no format badges. Only the answer's stored spans are highlighted, each with its number in the left margin (inline inside a table), and the current citation's span is strong and scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Beside the chat it stays quiet: the title, the text and, when the document holds cited spans, a full-width footer bar under the text (a hairline above it, never over the scrollbar) with a stepper that moves through them in reading order and wraps at the ends (a margin number moves it too). Opened with no current citation it shows the count ("N citations"); Next goes to the first and Previous to the last. A polite live region announces the citation it lands on.
             The URL holds the document and its citation (or the section it opened at), so Copy link gives a link to that passage. The link opens the document; its passage is marked when it belongs to the chat's latest answer (the URL doesn't name the turn).
             Contents is collapsed by default and opens only from the header's Contents button (aria-expanded), as a popover under it: the sections, the one in view marked as current and a cited one with its number. Opening moves focus to the section in view and Tab stays in the list; picking one goes there. Escape (closing the list, not the panel), a click outside or a pick closes it, and focus goes back to the button.
-            Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version, effective date and the full file name (wrapping), and Ask about this starts a chat scoped to the document. Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
+            Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version, effective date and the full file name (wrapping), and Ask about this starts a new chat scoped to the document (see "Chat: ask about one document"). Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/chat-view.test.tsx,
             workers/brain/test/documents.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: View as banner
   Path:     an admin using View as from People
-  Expected: a banner names the person; answers use their grants; nothing is stored.
+  Expected: a banner names the person; answers use their grants; nothing is stored. New chat (the rail, Cmd+N, Search) and Exit end it.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts

@@ -7,6 +7,7 @@ import { FilterChips } from "@/ui/filter-chip";
 import { SearchField } from "@/ui/field";
 import { Skeleton } from "@/ui/skeleton";
 import {
+  HIDDEN_UNDER_42REM,
   PlainTableCell,
   Table,
   TableBody,
@@ -14,11 +15,14 @@ import {
   TableHead,
   TableHeaderRow,
   TableRow,
-  TableRowActions,
 } from "@/ui/table";
+import { TextTip } from "@/ui/tip";
 import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
 
-const COLUMNS = "minmax(0,2.4fr) minmax(0,1fr) minmax(0,1.6fr) 140px";
+// Proportional, so a title keeps its room when the reader beside the page narrows it. Narrower still (the reader
+// docked beside the list on a laptop), Who can read leaves and the title takes its place; the reader shows it.
+const COLUMNS = "minmax(0,1.5fr) minmax(0,1fr) 96px";
+const COMPACT_COLUMNS = { under64rem: "minmax(0,2fr) minmax(0,1fr) 96px", under42rem: "minmax(0,1fr) 96px" };
 const SKELETON_WIDTHS = [220, 300, 180, 260, 340, 200, 240, 160, 310, 230, 190, 270];
 
 export function LibraryBody({
@@ -29,7 +33,8 @@ export function LibraryBody({
   loading,
   onQueryChange,
   onDepartmentChange,
-  onAsk,
+  onOpen,
+  openId,
   onRequest,
   requested = false,
   requestError = false,
@@ -41,7 +46,10 @@ export function LibraryBody({
   loading: boolean;
   onQueryChange: (value: string) => void;
   onDepartmentChange: (department: string) => void;
-  onAsk: (documentId: string) => void;
+  /** Opens the document in the reader beside the list. */
+  onOpen: (documentId: string) => void;
+  /** The document open in the reader, if any. */
+  openId: string | null;
   /** Omit when no backend can take a free-text request. */
   onRequest?: (query: string) => void;
   /** The current query was already requested. */
@@ -108,20 +116,19 @@ export function LibraryBody({
           ) : null}
         </EmptyState>
       ) : (
-        <Table columns={COLUMNS} label="Documents">
+        <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
           <TableHeaderRow>
             <TableHead>Document</TableHead>
-            <TableHead>Department</TableHead>
-            <TableHead>Who can read</TableHead>
+            <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>
             <TableHead>
-              <span className="sr-only">Actions</span>
+              <span className="block text-right">Effective</span>
             </TableHead>
           </TableHeaderRow>
           {loading ? (
             <TableBody aria-busy="true">
               {SKELETON_WIDTHS.map((width, index) => (
                 <TableRow data-skeleton-row key={index}>
-                  <PlainTableCell colSpan={4}>
+                  <PlainTableCell colSpan={3}>
                     {index === 0 ? <span className="sr-only">Loading documents</span> : null}
                     <Skeleton height={10} width={width} />
                   </PlainTableCell>
@@ -130,23 +137,30 @@ export function LibraryBody({
             </TableBody>
           ) : (
             <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-3" />
-                      <span className="truncate text-[14px] font-medium">{row.title}</span>
-                    </span>
-                  </TableCell>
-                  <TableCell>{row.department}</TableCell>
-                  <TableCell>{row.readers}</TableCell>
-                  <TableRowActions>
-                    <Button onClick={() => onAsk(row.id)} size={32} variant="secondary">
-                      Ask about this
-                    </Button>
-                  </TableRowActions>
-                </TableRow>
-              ))}
+              {rows.map((row) => {
+                const open = row.id === openId;
+                return (
+                  // The title's button covers the whole row, so the row is one click target that keeps the table's
+                  // cells for a screen reader. The full-title hint sits on the text inside the button, raised over the
+                  // row cover so the pointer reaches it: arming it remounts its child, which would drop a button's focus.
+                  <TableRow className="relative" data-state={open ? "selected" : undefined} key={row.id}>
+                    <PlainTableCell className="min-w-0">
+                      <button
+                        aria-current={open ? "true" : undefined}
+                        className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
+                        onClick={() => onOpen(row.id)}
+                        type="button"
+                      >
+                        <TextTip text={row.title}>
+                          <span className="relative z-[1] block max-w-fit truncate">{row.title}</span>
+                        </TextTip>
+                      </button>
+                    </PlainTableCell>
+                    <TableCell className={`text-[12.5px] text-foreground-3 ${HIDDEN_UNDER_42REM}`}>{row.readers}</TableCell>
+                    <TableCell className="text-right text-[12.5px] text-foreground-3 tabular-nums">{row.effective}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           )}
         </Table>

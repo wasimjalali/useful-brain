@@ -13,6 +13,7 @@ import { activeGenerationId } from "../../../src/lib/store/corpus-d1";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
 import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import { listLibrary } from "../../../src/lib/store/library-queries";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
@@ -141,6 +142,12 @@ describe("upload pipeline", () => {
       .bind(s.draft.generationId, file!.document_id)
       .first<{ title: string; access_scope: string; allowed_departments: string }>();
     expect(catalog).toEqual({ title: "Leave Policy", access_scope: "department", allowed_departments: '["hr"]' });
+
+    // The Library reads the draft through its ACL'd catalog query: an upload carries no effective date,
+    // and the seeded document copied from the base keeps its own.
+    const library = await listLibrary(db(), s.draft.generationId, { userId: "u-hr", roles: [], departments: ["hr"] });
+    expect(library.find((doc) => doc.id === file!.document_id)?.effectiveDate).toBeNull();
+    expect(library.find((doc) => doc.id === "base-handbook")?.effectiveDate).toBe("2026-02-01");
 
     // Nothing leaked into the live generation, and the pointer did not move.
     expect(await activeGenerationId(db())).toBe(activeBefore);

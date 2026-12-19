@@ -132,9 +132,9 @@ const READER_DOC: ReaderDocumentView = {
 };
 
 const LIBRARY_ROWS: LibraryRowView[] = [
-  { id: "d1", title: "Parental Leave Policy", department: "HR", readers: "Everyone" },
-  { id: "d2", title: "P1 Incident Response", department: "Support", readers: "Support, Engineering" },
-  { id: "d3", title: "Travel and Expenses", department: "Finance", readers: "Everyone" },
+  { id: "d1", title: "Parental Leave Policy", readers: "Everyone", effective: "1 Mar 2026" },
+  { id: "d2", title: "P1 Incident Response", readers: "Support, Engineering", effective: "12 Jan 2026" },
+  { id: "d3", title: "Travel and Expenses", readers: "Everyone", effective: "Not set" },
 ];
 
 const LIBRARY_CHIPS: LibraryChipView[] = [
@@ -641,8 +641,9 @@ export function DesignCheckGallery() {
           chips={LIBRARY_CHIPS}
           department="All"
           loading={false}
-          onAsk={noop}
           onDepartmentChange={noop}
+          onOpen={noop}
+          openId={null}
           onQueryChange={noop}
           onRequest={noop}
           query=""
@@ -652,8 +653,9 @@ export function DesignCheckGallery() {
           chips={LIBRARY_CHIPS}
           department="All"
           loading
-          onAsk={noop}
           onDepartmentChange={noop}
+          onOpen={noop}
+          openId={null}
           onQueryChange={noop}
           onRequest={noop}
           query=""
@@ -663,8 +665,9 @@ export function DesignCheckGallery() {
           chips={LIBRARY_CHIPS}
           department="HR"
           loading={false}
-          onAsk={noop}
           onDepartmentChange={noop}
+          onOpen={noop}
+          openId={null}
           onQueryChange={noop}
           onRequest={noop}
           query="sabbatical"

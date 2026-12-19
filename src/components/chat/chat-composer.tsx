@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
-import { ArrowUpIcon, SquareIcon } from "@/components/icons";
+import { ArrowUpIcon, FileTextIcon, SquareIcon, XIcon } from "@/components/icons";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,8 @@ type ChatComposerProps = {
   onStop?: () => void;
   pending: boolean;
   placeholder: string;
+  /** The one document the next question is about: a chip above the field, with a button that drops it. */
+  scope?: { title: string; onDrop: () => void };
   stopping?: boolean;
   value: string;
 };
@@ -42,6 +44,7 @@ export function ChatComposer({
   onStop,
   pending,
   placeholder,
+  scope,
   stopping = false,
   value,
 }: ChatComposerProps) {
@@ -57,7 +60,8 @@ export function ChatComposer({
   const buttonDisabled = stopMode ? stopping : !canSend;
   const showCount = value.length >= COUNT_FROM;
   const showCutNote = pasteCut && value.length >= QUESTION_MAX_LENGTH;
-  const expanded = wraps || showCount;
+  // The scope chip sits above the field, so a scoped composer is always the box.
+  const expanded = wraps || showCount || scope !== undefined;
 
   // Read by measure(), which also runs from the resize observer, outside a render.
   const expandedRef = useRef(expanded);
@@ -158,6 +162,26 @@ export function ChatComposer({
         }
       }}
     >
+      {scope ? (
+        <InputGroupAddon align="block-start" className="cursor-auto p-0 pb-2">
+          <span
+            aria-label={`Asking about ${scope.title}`}
+            className="inline-flex h-[26px] max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-fill pr-1 pl-2.5 text-xs font-normal text-foreground"
+            role="group"
+          >
+            <FileTextIcon aria-hidden="true" className="size-[13px] shrink-0 text-foreground-3" />
+            <span className="min-w-0 truncate">Asking about {scope.title}</span>
+            <button
+              aria-label="Ask about every document instead"
+              className="ub-ring grid size-5 shrink-0 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
+              onClick={scope.onDrop}
+              type="button"
+            >
+              <XIcon aria-hidden="true" className="size-3" />
+            </button>
+          </span>
+        </InputGroupAddon>
+      ) : null}
       <label className="sr-only" htmlFor="chat-question">
         Question
       </label>

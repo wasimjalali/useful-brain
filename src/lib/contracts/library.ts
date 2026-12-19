@@ -11,6 +11,8 @@ export type LibraryDocument = {
   title: string;
   department: string | null;
   readers: DocumentReaders;
+  /** ISO date from the catalog, null when the source sets none. */
+  effectiveDate: string | null;
   headings: string[];
 };
 

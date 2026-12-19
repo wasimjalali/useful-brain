@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LibraryBody } from "./library-body";
@@ -7,8 +7,8 @@ import { LibraryBody } from "./library-body";
 afterEach(cleanup);
 
 const rows = [
-  { id: "d1", title: "Employee Handbook", department: "HR", readers: "Everyone" },
-  { id: "d2", title: "On-Call Rotation", department: "Engineering", readers: "Engineering" },
+  { id: "d1", title: "Employee Handbook", readers: "Everyone", effective: "1 Mar 2026" },
+  { id: "d2", title: "On-Call Rotation", readers: "Engineering", effective: "Not set" },
 ];
 const chips = [
   { label: "All", count: 2 },
@@ -26,7 +26,8 @@ function setup(over: Partial<React.ComponentProps<typeof LibraryBody>> = {}) {
     loading: false,
     onQueryChange: vi.fn(),
     onDepartmentChange: vi.fn(),
-    onAsk: vi.fn(),
+    onOpen: vi.fn(),
+    openId: null,
     onRequest: vi.fn(),
     ...over,
   };
@@ -42,12 +43,29 @@ describe("LibraryBody", () => {
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("changes department and asks about a document", () => {
+  it("changes department and opens a document from its row", () => {
     const p = setup();
     fireEvent.click(screen.getByRole("radio", { name: /HR/ }));
     expect(p.onDepartmentChange).toHaveBeenCalledWith("HR");
-    fireEvent.click(screen.getAllByRole("button", { name: "Ask about this" })[1]);
-    expect(p.onAsk).toHaveBeenCalledWith("d2");
+    fireEvent.click(screen.getByRole("button", { name: "On-Call Rotation" }));
+    expect(p.onOpen).toHaveBeenCalledWith("d2");
+  });
+
+  it("shows one line per document: title, who can read and the effective date", () => {
+    setup({ openId: "d1" });
+    const table = screen.getByRole("table", { name: "Documents" });
+    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Document",
+      "Who can read",
+      "Effective",
+    ]);
+    // Proportional columns, so a title keeps its room when the reader narrows the page.
+    expect(table.style.getPropertyValue("--table-cols")).toBe("minmax(0,1.5fr) minmax(0,1fr) 96px");
+    const cells = within(within(table).getAllByRole("row")[1]).getAllByRole("cell");
+    expect(cells.map((cell) => cell.textContent)).toEqual(["Employee Handbook", "Everyone", "1 Mar 2026"]);
+    // The open document's row is marked, and only it.
+    expect(screen.getByRole("button", { name: "Employee Handbook" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("button", { name: "On-Call Rotation" })).not.toHaveAttribute("aria-current");
   });
 
   it("renders 12 skeleton rows while loading", () => {

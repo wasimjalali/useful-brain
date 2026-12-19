@@ -76,7 +76,7 @@ describe("GET /library", () => {
     }
   });
 
-  it("returns title, department, readers and headings but no body text", async () => {
+  it("returns title, department, readers, effective date and headings but no body text", async () => {
     const response = await call("/library", cookies["member-maya"]);
     const text = await response.text();
     const docs = (JSON.parse(text) as LibraryResponse).documents;
@@ -86,12 +86,12 @@ describe("GET /library", () => {
       title: "Incident Runbook",
       department: "engineering",
       readers: { kind: "departments", names: ["engineering"] },
+      effectiveDate: null,
       headings: ["Paging", "Rollback", "Postmortem"],
     });
-    expect(docs.find((doc) => doc.id === "doc-public-handbook")!.readers).toEqual({
-      kind: "everyone",
-      names: [],
-    });
+    const handbook = docs.find((doc) => doc.id === "doc-public-handbook")!;
+    expect(handbook.readers).toEqual({ kind: "everyone", names: [] });
+    expect(handbook.effectiveDate).toBe("2026-01-01");
     expect(text).not.toContain("covers the synthetic procedure");
     expect(text).not.toContain("Private planning notes");
   });

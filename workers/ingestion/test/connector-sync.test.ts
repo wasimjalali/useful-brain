@@ -20,6 +20,7 @@ import { CloudflareKnowledgePipeline, type CorpusSql } from "../../../src/lib/re
 import { WorkersAiReranker } from "../../../src/lib/retrieve/workers-ai-reranker";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import { listLibrary } from "../../../src/lib/store/library-queries";
 import { endSyncNothingChanged, linkSyncToDraft, syncDocumentId, syncFileId } from "../../../src/lib/store/connector-syncs";
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
@@ -356,6 +357,12 @@ describe("a sync into its own draft", () => {
       // Content-addressed, so a re-run writes the same key.
       expect(await env.SOURCES.head(`connectors/${CONNECTOR}/${await shaOf(content)}`)).not.toBeNull();
     }
+    // The Library reads the sync's draft through its ACL'd catalog query: a synced file carries no
+    // effective date, and the seeded base document keeps its own.
+    const library = await listLibrary(db(), sync!.generation_id!, { userId: "u-eng", roles: [], departments: ["engineering"] });
+    const syncedIds = await Promise.all(catalog.map((row) => syncDocumentId(SOURCE, row.file_name)));
+    expect(library.filter((doc) => syncedIds.includes(doc.id)).map((doc) => doc.effectiveDate)).toEqual([null, null, null]);
+    expect(library.find((doc) => doc.id === "base-handbook")?.effectiveDate).toBe("2026-02-01");
     // The base documents were copied in; the sync's draft finalized and ran its checks.
     expect(await count("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ?", sync!.generation_id)).toBe(
       ACTIVE_DOCUMENTS.length + 3,

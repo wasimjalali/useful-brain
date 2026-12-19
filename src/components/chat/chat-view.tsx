@@ -73,7 +73,6 @@ export type ChatViewProps = {
     running?: RunningTurnView | null;
   } | null;
   loadError?: string | null;
-  scopeDocumentId?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
 };
@@ -99,6 +98,10 @@ export function ChatSession(props: ChatViewProps) {
   const viewAsParam = searchParams?.get("viewAs") || null;
   const [dismissedViewAs, setDismissedViewAs] = useState<string | null>(null);
   const viewAsId = viewAsParam !== dismissedViewAs ? viewAsParam : null;
+  // /chat?scope=<documentId> scopes a new chat's first question. It's read from the URL, not the page's props, so
+  // New chat (which moves the URL to a bare /chat) and dropping the chip both end it: Next keeps
+  // useSearchParams in step with history.pushState and replaceState, but not the server page's props.
+  const scopeDocumentId = searchParams?.get("scope") || null;
 
   // A saved conversation keeps its own instance. A blank chat starts over
   // whenever New chat is chosen, even when the URL does not change.
@@ -116,6 +119,7 @@ export function ChatSession(props: ChatViewProps) {
         window.history.replaceState(null, "", window.location.pathname);
         newChat();
       }}
+      scopeDocumentId={scopeDocumentId}
       seedFromUrl={seedFromUrl}
       viewAsId={viewAsId}
     />
@@ -201,18 +205,26 @@ function ChatView({
   actions = {},
   initialConversation = null,
   loadError = null,
-  scopeDocumentId = null,
+  scopeDocumentId,
   suggestions: suggestionSource = NO_SUGGESTIONS,
   viewAsId,
   seedFromUrl,
   onExitViewAs,
-}: ChatViewProps & { viewAsId: string | null; seedFromUrl: boolean; onExitViewAs: () => void }) {
+}: ChatViewProps & {
+  scopeDocumentId: string | null;
+  viewAsId: string | null;
+  seedFromUrl: boolean;
+  onExitViewAs: () => void;
+}) {
   const router = useRouter();
   const shell = useShell();
   const searchParams = useSearchParams();
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
+  // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
+  const [droppedScope, setDroppedScope] = useState<string | null>(null);
+  const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
 
   const chat = useChatTurn({
     askAction,
@@ -220,7 +232,7 @@ function ChatView({
     loadConversation: actions.loadConversation,
     initialTurns: initialConversation?.turns ?? [],
     initialConversationId: initialConversation?.id ?? null,
-    scopeDocumentId,
+    scopeDocumentId: scoped,
     initialRunning: viewAsId ? null : (initialConversation?.running ?? null),
     assumePrincipalId: viewAsId,
     getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
@@ -237,10 +249,13 @@ function ChatView({
   const { turns, patchTurn } = chat;
 
   function moveTo(id: string) {
-    // Keep the query string: it carries the open evidence panel.
+    // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
     const path = `/chat/${id}`;
     if (window.location.pathname !== path) {
-      window.history.replaceState(null, "", `${path}${window.location.search}`);
+      const params = new URLSearchParams(window.location.search);
+      params.delete("scope");
+      const query = params.toString();
+      window.history.replaceState(null, "", `${path}${query ? `?${query}` : ""}`);
     }
   }
 
@@ -254,6 +269,8 @@ function ChatView({
     seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "", initialUrl.section ?? null) : null,
   );
   const readerSeq = useRef(0);
+  // Titles of documents the reader has loaded: the scope chip keeps its title after the reader closes.
+  const [titles, setTitles] = useState<Record<string, string>>({});
 
   const evidenceTurns = useMemo(() => turns.filter(hasEvidence), [turns]);
   const panelTurn =
@@ -292,6 +309,7 @@ function ChatView({
         return;
       }
       const { view, activeN } = readerFromDocument(result.data, display);
+      setTitles((current) => (current[documentId] === view.title ? current : { ...current, [documentId]: view.title }));
       setReader((current) =>
         current ? { ...current, status: "ready", view, title: view.title, activeN: current.activeN ?? activeN ?? current.n } : current,
       );
@@ -359,6 +377,28 @@ function ChatView({
     setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, "", parsed.section ?? null));
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
   }, [urlDoc, urlC, urlSection, readerDocumentId, readerSection, fetchReader, panelTurn]);
+
+  // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
+  // reader starts a new chat, then navigates), so this follows the prop, once per document.
+  const openedScope = useRef<string | null>(null);
+  const hasTurns = turns.length > 0;
+  useEffect(() => {
+    // View as asks as someone else, but the reader would load with the admin's own rights: it isn't opened for them.
+    if (!scoped || viewAsId || openedScope.current === scoped || hasTurns) return;
+    openedScope.current = scoped;
+    if (readerDocumentId === scoped) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPanel((current) => ({ ...current, open: true }));
+    openDocument(scoped, null, null, "");
+  }, [scoped, viewAsId, hasTurns, readerDocumentId, openDocument]);
+
+  function dropScope() {
+    setDroppedScope(scopeDocumentId);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("scope");
+    const next = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+  }
 
   // The panel state lives in the URL without navigating.
   useEffect(() => {
@@ -579,11 +619,14 @@ function ChatView({
     ? (shell.conversations.find((conversation) => conversation.id === chat.conversationId)?.title ??
       deriveConversationTitle(turns[0].question))
     : "";
+  const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;
   const placeholder = echo
     ? `Ask as ${echo.displayName}`
     : turns.length > 0 || chat.pendingQuestion
       ? "Ask a follow-up"
-      : "Ask a question";
+      : showScope
+        ? "Ask about this document"
+        : "Ask a question";
 
   if (loadError) {
     return <WorkspaceLoadError message={loadError} />;
@@ -620,12 +663,21 @@ function ChatView({
         onSubmit={(value) => void chat.submit(value)}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
+        scope={
+          showScope && scoped
+            ? {
+                title: titles[scoped] || (reader?.documentId === scoped ? reader.title : "") || "this document",
+                onDrop: dropScope,
+              }
+            : undefined
+        }
         live={chat.live}
         ready={shell.retrievalReady}
         stopError={chat.stopError}
         startedAt={chat.startedAt}
         stopping={chat.isStopping}
-        suggestions={suggestions}
+        // Starter questions are about every document: under a scope they would be asked of the one document.
+        suggestions={showScope ? NO_SUGGESTIONS : suggestions}
         title={title}
       >
         {visibleTurns.map((turn) => (
