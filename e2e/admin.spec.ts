@@ -284,15 +284,17 @@ test.describe("on a visitor of its own", () => {
       ["All", 2],
       ["Answered", 1],
       ["No evidence", 1],
-      ["Invalid citation", 0],
-      ["Skipped search", 0],
-      ["Approved", 0],
-      ["Denied", 0],
-      ["Expired", 0],
       ["Error", 0],
     ] as const) {
       await expect(outcomes.getByRole("radio", { name: new RegExp(`^${label}\\s*${count}$`) })).toBeVisible();
     }
+    // The rarer outcomes sit under More outcomes, with their counts.
+    await page.getByRole("button", { name: "More outcomes" }).click();
+    const more = page.getByRole("menu", { name: "More outcomes" });
+    for (const label of ["Invalid citation", "Skipped search", "Approved", "Denied", "Expired"]) {
+      await expect(more.getByRole("menuitemradio", { name: new RegExp(`^${label}\\s*0$`) })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
 
     const activity = page.getByRole("table", { name: "Activity" });
     await expect(dataRows(activity)).toHaveCount(2);
