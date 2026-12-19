@@ -1,3 +1,7 @@
+"use client";
+
+import { useRef } from "react";
+
 import { EllipsisIcon, EyeIcon, RotateCcwIcon } from "@/components/icons";
 import {
   DropdownMenu,
@@ -85,26 +89,33 @@ function PersonMenu({
   onEditAccess: () => void;
   onRemove: () => void;
 }) {
+  // An item that opens a dialog moves focus to the More button first, so the dialog gives focus back there when it
+  // closes (the menu item it would otherwise remember is gone by then).
+  const trigger = useRef<HTMLButtonElement>(null);
+  const then = (action: () => void) => () => {
+    trigger.current?.focus();
+    action();
+  };
   return (
     <DropdownMenu modal={false}>
       <Tip text="More">
         <DropdownMenuTrigger asChild disabled={busy}>
-          <IconButton aria-label={`More for ${person.name}`} disabled={busy}>
+          <IconButton aria-label={`More for ${person.name}`} disabled={busy} ref={trigger}>
             <EllipsisIcon className="size-4" />
           </IconButton>
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="end">
         {person.self ? null : (
-          <DropdownMenuItem onSelect={() => onRoleChange(person.role === "Admin" ? "Member" : "Admin")}>
+          <DropdownMenuItem onSelect={then(() => onRoleChange(person.role === "Admin" ? "Member" : "Admin"))}>
             {person.role === "Admin" ? "Remove admin role" : "Make admin"}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={onEditAccess}>Edit access</DropdownMenuItem>
+        <DropdownMenuItem onSelect={then(onEditAccess)}>Edit access</DropdownMenuItem>
         {person.self ? null : (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onRemove} variant="destructive">
+            <DropdownMenuItem onSelect={then(onRemove)} variant="destructive">
               Remove
             </DropdownMenuItem>
           </>

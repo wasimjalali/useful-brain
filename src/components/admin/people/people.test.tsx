@@ -95,6 +95,8 @@ describe("PeopleView", () => {
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(p.actions.onRemove).toHaveBeenCalledWith(people[0]);
+    // The dialog it opens gives focus back to the row's More button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More for Priya Shah" }));
   });
 
   it("an admin's menu offers to remove the admin role", () => {
