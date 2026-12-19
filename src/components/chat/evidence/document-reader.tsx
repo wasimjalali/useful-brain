@@ -1,62 +1,119 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { ArrowLeftIcon, ExternalLinkIcon, GlobeIcon } from "@/components/icons";
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  GlobeIcon,
+  LinkIcon,
+  Maximize2Icon,
+  MessageSquareIcon,
+  Minimize2Icon,
+  TextIcon,
+} from "@/components/icons";
 import { Markdown } from "@/components/markdown/markdown";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button, IconButton } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
+import { ScrollPane } from "@/ui/scroll-pane";
 import { Skeleton } from "@/ui/skeleton";
 import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/lib/contracts/chat-view";
 
 import { useCitationBinding } from "./citation-link";
-import {
-  Inspector,
-  InspectorAction,
-  InspectorActions,
-  InspectorBody,
-  InspectorClose,
-  InspectorHeader,
-  InspectorTitle,
-} from "./inspector";
+import { Inspector, InspectorAction, InspectorActions, InspectorClose, InspectorHeader } from "./inspector";
+import { ReaderContents, type ContentsEntry } from "./reader-contents";
 import { useScrollWhenActive } from "./use-scroll-when-active";
 
+import "./reader.css";
+
+/** A citation the document holds a stored span for, in reading order: what the stepper steps through. */
+export type ReaderCitation = { n: number; display: number; section: number; heading: string };
+
+export function readerCitations(doc: ReaderDocumentView): ReaderCitation[] {
+  const seen = new Set<number>();
+  const out: ReaderCitation[] = [];
+  doc.sections.forEach((section, index) => {
+    for (const mark of [...section.marks].sort((a, b) => a.start - b.start)) {
+      if (seen.has(mark.citation)) continue;
+      seen.add(mark.citation);
+      out.push({ n: mark.citation, display: mark.display ?? mark.citation, section: index, heading: section.heading });
+    }
+  });
+  return out;
+}
+
+/** The section a heading names, matched without case or extra spaces; -1 when none does. */
+export function sectionIndex(doc: ReaderDocumentView, heading: string): number {
+  const want = heading.trim().replace(/\s+/g, " ").toLowerCase();
+  return doc.sections.findIndex((section) => section.heading.trim().replace(/\s+/g, " ").toLowerCase() === want);
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
- * One piece of a relied-on span (a span that crosses cells or bold text is
- * drawn in pieces). Its first piece carries the chip and is what scrolls into
- * view when the reader opens on its citation.
+ * One piece of a stored span (a span that crosses cells or bold text is drawn in pieces). Its first piece carries
+ * the citation number in the left margin and is what scrolls into view when its citation becomes the active one.
  */
 function SpanPiece({
   mark,
   first,
   activeN,
+  onPick,
   children,
 }: {
   mark: ReaderMarkView;
   first: boolean;
   activeN: number | null;
+  onPick: (n: number) => void;
   children: ReactNode;
 }) {
   const n = mark.citation;
-  const { active, onHover, onClick } = useCitationBinding(n);
+  const { active, onHover } = useCitationBinding(n);
   const strong = active || n === activeN;
   const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN);
   if (!first) return <Highlight active={strong}>{children}</Highlight>;
   return (
-    // A span that starts inside a link puts its chip there: a click on the chip never follows the link.
+    // A span that starts inside a link puts its number there: a click on the number never follows the link.
     <span onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()} ref={ref}>
-      <CitationChip active={strong} n={mark.display ?? n} onClick={onClick} onHover={onHover} style={{ marginRight: 4 }} />
+      <CitationChip
+        active={strong}
+        variant="margin"
+        n={mark.display ?? n}
+        onClick={() => onPick(n)}
+        onHover={onHover}
+      />
       <Highlight active={strong}>{children}</Highlight>
     </span>
   );
 }
 
-function Section({ section, activeN }: { section: ReaderSectionView; activeN: number | null }) {
+function Section({
+  index,
+  section,
+  activeN,
+  onPick,
+}: {
+  index: number;
+  section: ReaderSectionView;
+  activeN: number | null;
+  onPick: (n: number) => void;
+}) {
   return (
-    <section className="flex flex-col gap-1.5">
-      <h3 className="m-0 text-[13px] font-semibold leading-5 text-foreground">{section.heading}</h3>
+    <section className="ub-reader-section" data-section={index}>
+      <h3 className="ub-reader-h3">{section.heading}</h3>
       <Markdown
-        className="text-foreground-3"
+        className="text-foreground"
         look="reader"
         marks={section.marks.map((mark, id) => ({ kind: "highlight", start: mark.start, end: mark.end, id }))}
         renderers={{
@@ -65,7 +122,7 @@ function Section({ section, activeN }: { section: ReaderSectionView; activeN: nu
             // Only the section's own marks draw; anything else is its words.
             if (!mark) return children;
             return (
-              <SpanPiece activeN={activeN} first={first} mark={mark}>
+              <SpanPiece activeN={activeN} first={first} mark={mark} onPick={onPick}>
                 {children}
               </SpanPiece>
             );
@@ -77,69 +134,262 @@ function Section({ section, activeN }: { section: ReaderSectionView; activeN: nu
   );
 }
 
-export function DocumentReader({
-  doc,
+/** Previous and next through the document's cited passages, with the active one's number and section. */
+function CitationStepper({
+  citations,
   activeN,
-  loading = false,
-  unavailable,
-  onBack,
-  onClose,
-  onOpenInLibrary,
+  onPick,
 }: {
-  doc: ReaderDocumentView;
-  /** Citation number the reader opened for; its span is strong and scrolled into view. */
+  citations: ReaderCitation[];
   activeN: number | null;
+  onPick: (n: number) => void;
+}) {
+  const at = Math.max(0, citations.findIndex((citation) => citation.n === activeN));
+  const current = citations[at];
+  const step = (by: number) => onPick(citations[(at + by + citations.length) % citations.length].n);
+  return (
+    <div aria-label="Citations" className="ub-reader-stepper" role="toolbar">
+      <IconButton aria-label="Previous citation" disabled={citations.length < 2} onClick={() => step(-1)}>
+        <ChevronLeftIcon className="size-4" />
+      </IconButton>
+      <span className="flex min-w-0 items-center gap-2 px-1.5 text-[12.5px] leading-4">
+        <span aria-hidden="true" className="ub-cite" data-active="true">
+          {current.display}
+        </span>
+        <span className="min-w-0 truncate">{current.heading}</span>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {at + 1}/{citations.length}
+        </span>
+      </span>
+      <IconButton aria-label="Next citation" disabled={citations.length < 2} onClick={() => step(1)}>
+        <ChevronRightIcon className="size-4" />
+      </IconButton>
+    </div>
+  );
+}
+
+/** The expanded reader's side column: the document's details as a hairline key-value list. */
+function DetailsColumn({ doc, extra }: { doc: ReaderDocumentView; extra?: ReactNode }) {
+  return (
+    <aside aria-label="About this document" className="ub-reader-about">
+      <section className="flex flex-col gap-2.5">
+        <h3 className="m-0 text-[13px] leading-5 font-semibold">Details</h3>
+        <dl className="ub-kv">
+          <dt>Readable by</dt>
+          <dd>
+            {doc.readableBy.everyone ? <GlobeIcon className="size-[13px] shrink-0" /> : null}
+            <span>{doc.readableBy.label}</span>
+          </dd>
+          <dt>Owner</dt>
+          <dd>
+            <span>{doc.owner}</span>
+          </dd>
+          <dt>Version</dt>
+          <dd>
+            <span>{doc.version}</span>
+          </dd>
+          <dt>Effective</dt>
+          <dd>
+            <span>{doc.effective}</span>
+          </dd>
+        </dl>
+      </section>
+      {extra}
+    </aside>
+  );
+}
+
+export type DocumentReaderProps = {
+  doc: ReaderDocumentView;
+  /** The citation the reader is on: its span is strong and scrolled into view. Null when opened without one. */
+  activeN: number | null;
+  /** Moves the reader to another of its citations (the stepper and the numbers in the margin). */
+  onActiveChange?: (n: number) => void;
+  /** A section heading to open at (search). Ignored when the reader is on a citation. */
+  section?: string | null;
   loading?: boolean;
   /** Quiet message shown instead of the body when the document can't be shown. */
   unavailable?: string;
+  /** Expanded, the reader takes the stage's place and shows the details column. Omit to offer no expand. */
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
+  /** Starts a chat scoped to this document (shown expanded). */
+  onAsk?: () => void;
+  onCopyLink?: () => void;
+  /** Admin-only extras for the details column (the Index disclosure). */
+  adminDetails?: ReactNode;
   /** Omitted when there is no evidence to go back to. */
   onBack?: () => void;
   onClose: () => void;
-  onOpenInLibrary: () => void;
-}) {
+};
+
+/**
+ * The document reader: the document's extracted text with the answer's stored spans highlighted, a contents strip
+ * on its left edge and, when it holds cited spans, a stepper through them. Beside the page it stays quiet (title and
+ * stepper); expanded, it shows the document's details beside the text.
+ */
+export function DocumentReader({
+  doc,
+  activeN,
+  onActiveChange = () => {},
+  section = null,
+  loading = false,
+  unavailable,
+  expanded = false,
+  onExpandedChange,
+  onAsk,
+  onCopyLink,
+  adminDetails,
+  onBack,
+  onClose,
+}: DocumentReaderProps) {
+  const pane = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(0);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const contentsId = useId();
+  const ready = !loading && !unavailable;
+  const citations = useMemo(() => readerCitations(doc), [doc]);
+  const citedSections = useMemo(() => new Set(citations.map((citation) => citation.section)), [citations]);
+
+  const viewport = () => pane.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']") ?? null;
+  const sectionElement = (index: number) => pane.current?.querySelector<HTMLElement>(`[data-section="${index}"]`) ?? null;
+
+  function goTo(index: number) {
+    const target = sectionElement(index);
+    target?.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    setCurrent(index);
+  }
+
+  // Scrollspy: the current section is the last one whose top has passed near the top of the view.
+  useEffect(() => {
+    const scroller = viewport();
+    if (!ready || !scroller) return;
+    function onScroll() {
+      const top = scroller!.getBoundingClientRect().top;
+      let next = 0;
+      scroller!.querySelectorAll<HTMLElement>("[data-section]").forEach((element) => {
+        if (element.getBoundingClientRect().top - top <= 96) next = Number(element.dataset.section);
+      });
+      setCurrent(next);
+    }
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [ready, doc]);
+
+  // Open at a section (search), once per document and section, when the reader isn't on a citation.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || activeN !== null || !section) return;
+    const key = `${doc.title}|${section}`;
+    if (opened.current === key) return;
+    opened.current = key;
+    const index = sectionIndex(doc, section);
+    if (index < 0) return;
+    sectionElement(index)?.scrollIntoView?.({ block: "start" });
+    // Follows the DOM scroll it just made.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCurrent(index);
+  }, [ready, activeN, section, doc]);
+
+  const entries: ContentsEntry[] = doc.sections.map((entry, index) => ({
+    heading: entry.heading,
+    cited: citedSections.has(index),
+    citation: citations.find((citation) => citation.section === index)?.display ?? null,
+    current: index === current,
+  }));
+  const stepper = ready && citations.length > 0;
+
   return (
     <Inspector label="Document">
-      <InspectorHeader className="gap-1.5 pl-2.5">
-        {onBack ? <InspectorAction icon={ArrowLeftIcon} label="Back to evidence" onClick={onBack} /> : null}
-        <InspectorTitle className={`min-w-0 flex-1 truncate ${onBack ? "" : "pl-2.5"}`}>{doc.title}</InspectorTitle>
-        <InspectorActions className="gap-1.5">
-          <InspectorAction icon={ExternalLinkIcon} label="Open in Library" onClick={onOpenInLibrary} />
-          <InspectorClose onClick={onClose} />
-        </InspectorActions>
-      </InspectorHeader>
-      {unavailable ? null : (
-        <dl className="m-0 grid shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-5 pb-4 pt-0.5 text-xs leading-4">
-          <dt className="text-muted-foreground">Version</dt>
-          <dd className="m-0 text-foreground">{doc.version}</dd>
-          <dt className="text-muted-foreground">Effective</dt>
-          <dd className="m-0 text-foreground">{doc.effective}</dd>
-          <dt className="text-muted-foreground">Readable by</dt>
-          <dd className="m-0 inline-flex items-center gap-[5px] text-foreground">
-            {doc.readableBy.everyone ? <GlobeIcon className="size-[13px]" /> : null}
-            {doc.readableBy.label}
-          </dd>
-          <dt className="text-muted-foreground">Owner</dt>
-          <dd className="m-0 text-foreground">{doc.owner}</dd>
-        </dl>
-      )}
-      <div className="mx-5 h-px shrink-0 bg-border" />
-      <InspectorBody>
-        <div className="flex flex-col gap-5 px-5 pb-6 pt-5">
-          {unavailable ? (
-            <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">
-              {unavailable}
-            </p>
-          ) : loading ? (
-            <div aria-busy="true" className="flex flex-col gap-2.5">
-              <Skeleton height={10} />
-              <Skeleton height={10} width="94%" />
-              <Skeleton height={10} width="70%" />
-            </div>
-          ) : (
-            doc.sections.map((section, index) => <Section activeN={activeN} key={`${index}:${section.heading}`} section={section} />)
-          )}
+      <div className="ub-reader" data-expanded={expanded ? "true" : undefined} ref={pane}>
+        <InspectorHeader className={`gap-1 ${onBack ? "pl-2.5" : "pl-5"} ${expanded ? "ub-reader-head-rule" : ""}`}>
+          {onBack ? <InspectorAction icon={ArrowLeftIcon} label="Back to evidence" onClick={onBack} /> : null}
+          <span className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold text-foreground">{doc.title}</span>
+          <InspectorActions className="gap-1">
+            {expanded && onAsk ? (
+              <Button icon={<MessageSquareIcon className="size-4" />} onClick={onAsk} size={32}>
+                Ask about this
+              </Button>
+            ) : null}
+            {ready && doc.sections.length > 1 ? (
+              <IconButton
+                aria-controls={contentsId}
+                aria-expanded={contentsOpen}
+                aria-label="Contents"
+                aria-pressed={contentsOpen}
+                onClick={() => setContentsOpen((open) => !open)}
+              >
+                <TextIcon className="size-4" />
+              </IconButton>
+            ) : null}
+            {onExpandedChange ? (
+              expanded ? (
+                <InspectorAction icon={Minimize2Icon} label="Collapse" onClick={() => onExpandedChange(false)} />
+              ) : (
+                <InspectorAction icon={Maximize2Icon} label="Expand" onClick={() => onExpandedChange(true)} />
+              )
+            ) : null}
+            {onCopyLink ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <IconButton aria-label="More">
+                    <EllipsisIcon className="size-4" />
+                  </IconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={onCopyLink}>
+                    <LinkIcon className="size-4" />
+                    {activeN !== null ? "Copy link to passage" : "Copy link"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            <InspectorClose label="Close document" onClick={onClose} />
+          </InspectorActions>
+        </InspectorHeader>
+
+        <div className="ub-reader-body">
+          <div className="ub-reader-text">
+            <ScrollPane className="h-full">
+              <article className="ub-reader-article">
+                <h2 className="ub-reader-title">{doc.title}</h2>
+                {unavailable ? (
+                  <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">
+                    {unavailable}
+                  </p>
+                ) : loading ? (
+                  <div aria-busy="true" className="flex flex-col gap-2.5">
+                    <Skeleton height={10} />
+                    <Skeleton height={10} width="94%" />
+                    <Skeleton height={10} width="70%" />
+                  </div>
+                ) : (
+                  doc.sections.map((entry, index) => (
+                    <Section
+                      activeN={activeN}
+                      index={index}
+                      key={`${index}:${entry.heading}`}
+                      onPick={onActiveChange}
+                      section={entry}
+                    />
+                  ))
+                )}
+              </article>
+            </ScrollPane>
+            {ready && doc.sections.length > 1 ? (
+              <ReaderContents
+                entries={entries}
+                id={contentsId}
+                onOpenChange={setContentsOpen}
+                onPick={goTo}
+                open={contentsOpen}
+              />
+            ) : null}
+            {stepper ? <CitationStepper activeN={activeN} citations={citations} onPick={onActiveChange} /> : null}
+          </div>
+          {expanded && ready ? <DetailsColumn doc={doc} extra={adminDetails} /> : null}
         </div>
-      </InspectorBody>
+      </div>
     </Inspector>
   );
 }

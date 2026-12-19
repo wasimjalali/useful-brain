@@ -23,6 +23,7 @@ import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { conversationIdFromPath, routeFamily } from "./nav";
 import { OverlayBoundary } from "./overlay-boundary";
+import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
 import { SettingsHost } from "./settings-host";
 import {
@@ -36,6 +37,9 @@ import { Toasts, useToastStack } from "./toasts";
 import { WorkspaceBrandingProvider } from "./workspace-branding";
 
 import "./shell.css";
+
+/** The docked rail's width (shell.css sets --sidebar-width) plus the stage's margin beside it. */
+const RAIL_WIDTH = 258;
 
 export type AppShellProps = {
   children: ReactNode;
@@ -75,6 +79,19 @@ export function AppShell({
 
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
+  // The docked panel's width, set by its grip. It never passes 62% of the space beside the rail, so it follows the
+  // window: a narrower window shows it narrower without forgetting the width that was picked.
+  const [panelWidth, setPanelWidth] = useState(PANEL_DEFAULT);
+  const [windowWidth, setWindowWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const read = () => setWindowWidth(window.innerWidth);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  const maxPanel = windowWidth === null ? PANEL_DEFAULT : panelMax(windowWidth, RAIL_WIDTH);
+  const shownPanelWidth = clampPanel(panelWidth, maxPanel);
+  const panelMode = !panel || narrow ? undefined : panel.expanded ? "expanded" : "docked";
 
   // Escape closes the side panel, unless a layer above it owns the key: an open dialog, alert dialog, sheet or popover
   // (modalLayerOpen checks their dialog roles), or any layer that already handled it (defaultPrevented). Menus aren't
@@ -233,10 +250,12 @@ export function AppShell({
       openSearch,
       openSettings,
       panelHost,
+      panelDocked: !narrow,
       registerPanel,
       showToast,
     }),
     [
+      narrow,
       conversationError,
       conversations,
       identity,
@@ -281,6 +300,7 @@ export function AppShell({
         <SidebarProvider
           className="ub-shell"
           cookieName={null}
+          data-panel={panelMode}
           keyboardShortcut={null}
           mobileBreakpoint={null}
           onClick={onShellClick}
@@ -296,7 +316,8 @@ export function AppShell({
             onSettings={openSettings}
             pathname={activePath}
           />
-          <SidebarInset className="ub-stage">
+          {/* Expanded, the panel takes the stage's place: the page beside it is hidden and out of the tab order. */}
+          <SidebarInset aria-hidden={panelMode === "expanded" || undefined} className="ub-stage" inert={panelMode === "expanded"}>
             <div
               className="ub-page"
               data-leaving={leavingFrom === family ? "true" : undefined}
@@ -305,8 +326,12 @@ export function AppShell({
               {children}
             </div>
           </SidebarInset>
-          {panel && !narrow ? (
-            <div className="ub-panel">
+          {panelMode === "docked" ? (
+            <PanelGrip max={maxPanel} onResize={setPanelWidth} width={shownPanelWidth} />
+          ) : null}
+          {panelMode ? (
+            // The width is the grip's, so it's computed, not a static style.
+            <div className="ub-panel" style={{ flexBasis: shownPanelWidth }}>
               <div className="ub-panel-body" ref={setPanelHost} />
             </div>
           ) : null}

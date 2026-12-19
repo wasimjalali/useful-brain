@@ -102,14 +102,15 @@ test.describe("ask and cite", () => {
       for (const quote of item.quotes) {
         await expect(thread.getByText(quote)).toBeVisible();
       }
-      await expect(thread.getByRole("button", { name: /^Citation \d+$/ })).toHaveCount(item.quotes.length);
-      // Every source chip names the one document the script quotes.
-      const chips = thread.getByRole("button", { name: /^Source \d+: / });
-      await expect(chips.first()).toBeVisible();
-      const fromDocument = thread.getByRole("button", {
-        name: new RegExp(`^Source \\d+: ${escape(titleOf(item.documentId))}, `),
-      });
-      await expect(fromDocument).toHaveCount(await chips.count());
+      const citations = thread.getByRole("button", { name: /^Citation \d+$/ });
+      await expect(citations).toHaveCount(item.quotes.length);
+      // The sources row has one pill, for the one document the script quotes, with a button per distinct citation
+      // (two quotes can cite the same passage).
+      const pills = thread.getByRole("group", { name: /^Source: / });
+      await expect(pills).toHaveCount(1);
+      const pill = thread.getByRole("group", { name: `Source: ${titleOf(item.documentId)}` });
+      const distinct = new Set(await citations.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))));
+      await expect(pill.getByRole("button", { name: /^Open citation \d+: / })).toHaveCount(distinct.size);
       await expect(thread.getByText(NOT_ENOUGH_EVIDENCE)).toHaveCount(0);
     });
   }
@@ -122,8 +123,8 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   const thread = page.getByRole("log");
   await expect(thread.getByText(/^Searched \d+ documents?/)).toBeVisible();
   await expect(thread.getByRole("button", { name: /^Citation \d+$/ })).toHaveCount(0);
-  await expect(thread.getByRole("button", { name: /^Source \d+: / })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Evidence" })).toHaveCount(0);
+  await expect(thread.getByRole("group", { name: /^Source: / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Evidence/ })).toHaveCount(0);
 
   await thread.getByRole("button", { name: "Request this document" }).click();
   await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
@@ -134,54 +135,69 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
 });
 
-test("the evidence inspector shows the cited passages and opens the document reader", async ({ page }) => {
+test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {
   const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_hr_parental_leave_policy")!;
   const title = titleOf(item.documentId);
   await askStarter(page, item);
+  const thread = page.getByRole("log");
 
-  // A citation in the answer opens the inspector on the Cited tab.
-  await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().click();
-  const evidence = page.getByRole("complementary", { name: "Evidence" });
-  await expect(evidence).toBeVisible();
-  await expect(evidence.getByRole("tab", { name: /^Cited/ })).toHaveAttribute("aria-selected", "true");
-  const cited = evidence.getByRole("tabpanel");
-  for (const quote of item.quotes) {
-    await expect(cited.getByText(quote)).toBeVisible();
-  }
-  await expect(cited.getByText(title, { exact: true }).first()).toBeVisible();
-
-  // Retrieved lists what search returned, the cited document marked as cited.
-  await evidence.getByRole("tab", { name: /^Retrieved/ }).click();
-  await expect(evidence.getByRole("tab", { name: /^Retrieved/ })).toHaveAttribute("aria-selected", "true");
-  const retrieved = evidence.getByRole("tabpanel");
-  await expect(retrieved.getByText(title, { exact: true }).first()).toBeVisible();
-  await expect(retrieved.getByText("Cited", { exact: true }).first()).toBeVisible();
-  await evidence.getByRole("tab", { name: /^Cited/ }).click();
-
-  // The reader shows the whole document with the cited sentences in it.
-  await evidence.getByRole("button", { name: "Open document" }).first().click();
+  // Hovering a citation shows its quote card; a click opens the reader at the passage.
+  await thread.getByRole("button", { name: "Citation 1" }).first().hover();
+  const card = page.getByRole("dialog", { name: "Citation 1" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(title, { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Open at passage" }).click();
   const reader = page.getByRole("complementary", { name: "Document" });
   await expect(reader).toBeVisible();
-  await expect(reader.getByRole("heading", { name: title })).toBeVisible();
+  await expect(reader.getByRole("heading", { level: 2, name: title })).toBeVisible();
   for (const quote of item.quotes) {
     await expect(reader.getByText(quote)).toBeVisible();
   }
-  await expect(reader.getByRole("heading", { level: 3 }).first()).toBeVisible();
+  await expect(reader.getByRole("toolbar", { name: "Citations" })).toBeVisible();
+  // The link keeps the passage (its stored citation number, which the answer may show renumbered).
+  await expect(page).toHaveURL((url) => url.searchParams.get("doc") === item.documentId && url.searchParams.has("c"));
 
+  // Contents opens from the header; Expand fills the stage, its details beside the text, and Collapse comes back.
+  await reader.getByRole("button", { name: "Contents" }).first().click();
+  await expect(reader.getByRole("navigation", { name: "Contents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reader.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
+  await reader.getByRole("button", { name: "Expand" }).click();
+  await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
+  await expect(thread).toBeHidden();
+  await reader.getByRole("button", { name: "Collapse" }).click();
+  await expect(thread).toBeVisible();
+
+  // The grip resizes the reader from the keyboard.
+  const grip = page.getByRole("separator", { name: "Resize panel" });
+  const before = Number(await grip.getAttribute("aria-valuenow"));
+  await grip.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(grip).toHaveAttribute("aria-valuenow", String(before + 24));
+
+  // Back to evidence: the cited passages, then what the search read, the cited document marked as cited.
   await reader.getByRole("button", { name: "Back to evidence" }).click();
-  await expect(evidence).toBeVisible();
-  await expect(reader).toHaveCount(0);
+  const evidence = page.getByRole("complementary", { name: "Evidence" });
+  await expect(evidence.getByRole("tab", { name: /^Cited/ })).toHaveAttribute("aria-selected", "true");
+  for (const quote of item.quotes) {
+    await expect(evidence.getByRole("tabpanel").getByText(quote)).toBeVisible();
+  }
+  await evidence.getByRole("tab", { name: /^Retrieved/ }).click();
+  const retrieved = evidence.getByRole("tabpanel");
+  await expect(retrieved.getByText(title, { exact: true }).first()).toBeVisible();
+  await expect(retrieved.getByText("Cited", { exact: true }).first()).toBeVisible();
 
-  await evidence.getByRole("button", { name: "Close evidence" }).click();
+  // The answer's Evidence button closes it, and opens it again.
+  const button = thread.getByRole("button", { name: /^Evidence, \d+ passages?$/ });
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await button.click();
   await expect(evidence).toHaveCount(0);
-
-  // The Evidence button opens it again; Open in Library goes to the Library.
-  await page.getByRole("button", { name: "Evidence" }).click();
+  await button.click();
   await expect(evidence).toBeVisible();
   await evidence.getByRole("button", { name: "Open document" }).first().click();
-  await reader.getByRole("button", { name: "Open in Library" }).click();
-  await expect(page).toHaveURL(/\/library$/);
-  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  await expect(reader.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await reader.getByRole("button", { name: "Close document" }).click();
+  await expect(reader).toHaveCount(0);
 });
 
 test("Library filters by department and by title, and says when nothing matches", async ({ page }) => {
