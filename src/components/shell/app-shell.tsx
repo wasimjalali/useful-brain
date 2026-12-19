@@ -12,7 +12,6 @@ import {
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
-import { SearchHost } from "@/components/search/search-host";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -21,11 +20,11 @@ import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
+import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
 import { conversationIdFromPath, routeFamily } from "./nav";
 import { OverlayBoundary } from "./overlay-boundary";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
-import { SettingsHost } from "./settings-host";
 import {
   ShellContext,
   type ConversationSummary,
@@ -57,6 +56,7 @@ export function AppShell({
   deleteConversationAction,
   identity,
   initialConversations,
+  retrievalMode,
   retrievalReady,
   workspace: initialWorkspace,
 }: AppShellProps) {
@@ -129,6 +129,11 @@ export function AppShell({
     }
   }, [pathname]);
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  // ⌘K has no hover to prefetch on, so search's chunk loads once the shell is up: typing right after ⌘K must reach
+  // the search field, not the page underneath.
+  useEffect(() => {
+    void prefetchSearch();
+  }, []);
 
   const withSettings = useCallback(
     (open: boolean) => {
@@ -252,10 +257,12 @@ export function AppShell({
       panelHost,
       panelDocked: !narrow,
       registerPanel,
+      retrievalMode,
       showToast,
     }),
     [
       narrow,
+      retrievalMode,
       conversationError,
       conversations,
       identity,

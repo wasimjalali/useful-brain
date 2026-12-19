@@ -165,10 +165,7 @@ export function highlightRanges(chunkText: string, citingParagraphs: string[]): 
   return best && best.score >= 0.4 && best.words >= 2 ? [best.range] : [];
 }
 
-export function citedPassages(
-  answer: GroundedAnswerResponse,
-  { isAdmin }: { isAdmin: boolean },
-): CitedPassageView[] {
+export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[] {
   const byNumber = resultByNumber(answer.retrieval.results);
   const paragraphs = paragraphViews(answer);
   const display = displayNumbers(answer);
@@ -187,14 +184,6 @@ export function citedPassages(
         section: result.section,
         text: result.text,
         highlights: highlightRanges(result.text, citing),
-        ...(isAdmin
-          ? {
-              generation: answer.corpusGenerationId ?? undefined,
-              keywordScore: result.keywordScore ?? null,
-              vectorScore: result.vectorScore ?? null,
-              rerankScore: result.rerankScore ?? null,
-            }
-          : {}),
       },
     ];
   });
@@ -210,6 +199,7 @@ export function retrievedPassages(
     return {
       rank: result.rank,
       chunkId: result.chunkId,
+      documentId: result.documentId ?? null,
       document: documentName(result),
       section: result.section,
       cited: n !== null && cited.has(n),
@@ -296,4 +286,13 @@ export function readerFromDocument(
     },
     activeN: active ? labelNumber(active.citation) : null,
   };
+}
+
+/**
+ * How this answer's search ran: hybrid when any passage it read carries a vector score, else keyword only. An answer
+ * can fall back to keyword search on a hybrid deployment (the vector search failed), so this reads the answer, not the
+ * deployment.
+ */
+export function retrievalModeOf(answer: GroundedAnswerResponse): "hybrid" | "keyword" {
+  return answer.retrieval.results.some((result) => typeof result.vectorScore === "number") ? "hybrid" : "keyword";
 }

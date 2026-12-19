@@ -85,7 +85,7 @@ import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
-import { countReadableDocuments } from "../../../src/lib/acl/access";
+import { countReadableActiveDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
 import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
 import {
@@ -282,20 +282,16 @@ const NO_CORPUS_STATUS: EmbeddingStorageStatus = {
   corpusStatus: "not_started",
 };
 
-/** The `/whoami` body: the readable count and the account's name run beside each other. */
+/** The `/whoami` body: the readable count (one statement, the active generation joined in) and the account's name run beside each other. */
 async function identityBody(env: BrainEnv, principal: DirectoryRecord): Promise<WorkspaceIdentity> {
   const corpus = env.CORPUS_DB as SqlExecutor | undefined;
   const [readableDocumentCount, account] = await Promise.all([
     corpus
-      ? activeGenerationId(corpus).then((activeId) =>
-          activeId
-            ? countReadableDocuments(corpus, activeId, {
-                userId: principal.id,
-                roles: principal.roles,
-                departments: principal.departments,
-              })
-            : 0,
-        )
+      ? countReadableActiveDocuments(corpus, {
+          userId: principal.id,
+          roles: principal.roles,
+          departments: principal.departments,
+        })
       : 0,
     // Only session accounts have a name and email; loopback and service tokens get null.
     principal.kind === "user" && env.OPERATIONS_DB

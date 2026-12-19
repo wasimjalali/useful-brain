@@ -1,5 +1,5 @@
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
-import { countReadableDocuments } from "../../../../src/lib/acl/access";
+import { countReadableActiveDocuments } from "../../../../src/lib/acl/access";
 import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
@@ -75,9 +75,7 @@ async function readableDocumentsFor(env: ChatRouteEnv, principal: DirectoryRecor
   if (!env.CORPUS_DB) {
     return 0;
   }
-  const corpus = env.CORPUS_DB as SqlExecutor;
-  const generationId = await activeGenerationId(corpus);
-  return generationId ? countReadableDocuments(corpus, generationId, principalOf(principal)) : 0;
+  return countReadableActiveDocuments(env.CORPUS_DB as SqlExecutor, principalOf(principal));
 }
 
 /**

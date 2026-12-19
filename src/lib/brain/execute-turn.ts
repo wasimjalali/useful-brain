@@ -30,6 +30,7 @@ import {
 import type { TurnStage } from "../cf/turn-progress";
 import { createTurnEmitter, type TurnChannel, type TurnEmitter } from "./turn-emitter";
 import { countReadableDocuments } from "../acl/access";
+import { writeOperationalLog } from "../cf/operational-log";
 import {
   markFailedTurn,
   WorkerBusyError,
@@ -268,6 +269,9 @@ async function executeTurnFull(
     }
   }
 
+  // The asker's readable-document count reads the corpus only, so it runs beside
+  // the turn's creation and lock instead of after them. It never rejects.
+  const readableDocumentsRead = readableDocumentCount(input, generationIdValue, retrievalPrincipal);
   let pending: { conversationId: string; assistantMessageId: string; duplicate: boolean };
   try {
     pending = await createPendingTurn(input.operations, {
@@ -321,6 +325,17 @@ async function executeTurnFull(
     throw storedTurnFailure(new WorkerBusyError());
   }
 
+  // Both reads follow the lock. The status read catches a Stop that landed before
+  // the lock (it marks the stored turn failed), and history then includes the
+  // answer of the run that held the lock last. A turn scoped to an assumed
+  // principal never receives prior answers in its model context: earlier turns
+  // may have been retrieved under a different principal's ACL scope.
+  const historyRead: Promise<StoredHistoryTurn[]> = input.assumedPrincipal
+    ? Promise.resolve([])
+    : loadBoundedHistory(input.operations, pending.conversationId, input.principal.id);
+  // A history failure surfaces where it is awaited, inside the turn below; this
+  // handler only keeps a refused turn from leaving it unobserved.
+  historyRead.catch(() => undefined);
   const claimedTurn = await loadOwnedTurnHandleByRequestId(
     input.operations,
     input.requestId,
@@ -345,17 +360,38 @@ async function executeTurnFull(
 
   // Turn progress reports host-controlled stages and integer counts to the
   // conversation lock so a poller can see where the run is without ever
-  // seeing unvalidated model output. Writes are best-effort and bounded; a
-  // failed write must never fail the turn. Stages: "searching" with the
-  // asker's readable-document count, "reading" with the passages of the first
-  // search (fired by the first completed search) and "writing" once the
-  // follow-up model call starts.
-  const markStage = async (stage: TurnStage, count?: number): Promise<void> => {
-    try {
-      await lock.setStage?.(pending.assistantMessageId, stage, count);
-    } catch {
-      // Progress is best-effort and must never fail a turn.
+  // seeing unvalidated model output. Stages: "searching" with the asker's
+  // readable-document count, "reading" with the passages of the first search
+  // (fired by the first completed search) and "writing" once the follow-up
+  // model call starts. Writes queue in call order and the turn never waits on
+  // one; a failed write is logged and never fails the turn. The queue drains
+  // before the lock is released, so every write still lands while the run
+  // holds the lock.
+  let stageWrites: Promise<void> = Promise.resolve();
+  const markStage = (stage: TurnStage, count?: number): void => {
+    if (!lock.setStage) {
+      return;
     }
+    stageWrites = stageWrites.then(async () => {
+      const startedAt = Date.now();
+      let failed: boolean;
+      try {
+        const result = await lock.setStage!(pending.assistantMessageId, stage, count);
+        failed = (result as { ok?: unknown } | undefined)?.ok === false;
+      } catch {
+        failed = true;
+      }
+      if (failed) {
+        writeOperationalLog({
+          requestId: input.requestId,
+          principalKind: input.principal.kind,
+          operation: "turn-stage",
+          status: "error",
+          durationMs: Date.now() - startedAt,
+          errorCode: "STAGE_WRITE_FAILED",
+        });
+      }
+    });
   };
   let readingMarked = false;
   const runtime: AgentRuntime | undefined = baseRuntime && withWritingSignal(
@@ -363,7 +399,7 @@ async function executeTurnFull(
       ...baseRuntime,
       stream: (...args: Parameters<AgentRuntime["stream"]>) => {
         if (readingMarked) {
-          void markStage("writing");
+          markStage("writing");
         }
         return baseRuntime.stream(...args);
       },
@@ -375,21 +411,12 @@ async function executeTurnFull(
 
   try {
     const generateStartedAt = Date.now();
-    const readableDocuments = await readableDocumentCount(input, generationIdValue, retrievalPrincipal);
+    const readableDocuments = await readableDocumentsRead;
     if (readableDocuments !== null) {
       events.emit({ kind: "searching", documents: readableDocuments });
-      await markStage("searching", readableDocuments);
+      markStage("searching", readableDocuments);
     }
-    // A turn scoped to an assumed principal never receives prior answers in
-    // its model context: earlier turns may have been retrieved under a
-    // different principal's ACL scope.
-    const history = input.assumedPrincipal
-      ? []
-      : await loadBoundedHistory(
-          input.operations,
-          pending.conversationId,
-          input.principal.id,
-        );
+    const history = await historyRead;
     const result = await runKnowledgeAgent({
       question: input.question,
       pipeline,
@@ -413,9 +440,9 @@ async function executeTurnFull(
           },
         }),
       ],
-      onFirstSearchComplete: async () => {
+      onFirstSearchComplete: () => {
         events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
-        await markStage("reading", firstSearchPassages ?? 0);
+        markStage("reading", firstSearchPassages ?? 0);
         readingMarked = true;
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),
@@ -434,7 +461,7 @@ async function executeTurnFull(
     if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
       throw new WorkerUnavailableError();
     }
-    await markStage("writing");
+    markStage("writing");
     let rawModelJson = structuredJsonFromGroundedProse(result.finalResponse, result.evidence);
     let storedEvidence = result.evidence;
     let approvalRecorded = false;
@@ -459,48 +486,56 @@ async function executeTurnFull(
         storedEvidence = [];
       }
     }
-    const completed = await persistThenRelease({
-      persist: () =>
-        completeTurn(input.operations, {
-          ownerPrincipalId: input.principal.id,
-          assistantMessageId: pending.assistantMessageId,
-          requestId: input.requestId,
-          rawModelJson,
-          actionNote,
-          evidence: storedEvidence,
-          answerModel: result.model,
-          embeddingModel: EMBEDDING_MODEL,
-          embeddingDimensions: EMBEDDING_DIMENSIONS,
-          promptVersion: result.promptVersion || PROMPT_VERSION,
-          retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
-          corpusGenerationId,
-          latencyMs: Date.now() - turnStartedAt,
-          passagesRetrieved: firstSearchPassages ?? 0,
-          tokenUsage: tokenMeter.totals(),
-          now: Date.now(),
-        }),
-      release: () => lock.release(pending.assistantMessageId),
-    });
-    const answerType = completed.structuredAnswer.answerType;
-    await recordTurnSideData(input, {
-      assistantMessageId: pending.assistantMessageId,
-      generationId: generationIdValue,
-      readableDocuments,
-      searches,
-      result,
-      citationCount: new Set(completed.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
-      approvalRecorded,
-      answerType,
-      generateMs: Date.now() - generateStartedAt,
-    });
-    const approval = approvalRecorded
-      ? await loadApprovalViewForMessage(input.operations, pending.assistantMessageId, {
+    // The approval card reads rows recorded above, so it loads beside the completion.
+    const approvalView = approvalRecorded
+      ? loadApprovalViewForMessage(input.operations, pending.assistantMessageId, {
           id: input.principal.id,
         }).catch(() => {
           console.error("approval_view_load_failed");
           return null;
         })
-      : null;
+      : Promise.resolve(null);
+    const completed = await persistThenRelease({
+      persist: async () => {
+        const [stored] = await Promise.all([
+          completeTurn(input.operations, {
+            ownerPrincipalId: input.principal.id,
+            assistantMessageId: pending.assistantMessageId,
+            requestId: input.requestId,
+            rawModelJson,
+            actionNote,
+            evidence: storedEvidence,
+            answerModel: result.model,
+            embeddingModel: EMBEDDING_MODEL,
+            embeddingDimensions: EMBEDDING_DIMENSIONS,
+            promptVersion: result.promptVersion || PROMPT_VERSION,
+            retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+            corpusGenerationId,
+            latencyMs: Date.now() - turnStartedAt,
+            passagesRetrieved: firstSearchPassages ?? 0,
+            tokenUsage: tokenMeter.totals(),
+            now: Date.now(),
+          }),
+          stageWrites,
+        ]);
+        return stored;
+      },
+      release: () => lock.release(pending.assistantMessageId),
+      // The turn's steps need the stored answer, not the lock.
+      besideRelease: (stored) =>
+        recordTurnSideData(input, {
+          assistantMessageId: pending.assistantMessageId,
+          generationId: generationIdValue,
+          readableDocuments,
+          searches,
+          result,
+          citationCount: new Set(stored.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
+          approvalRecorded,
+          answerType: stored.structuredAnswer.answerType,
+          generateMs: Date.now() - generateStartedAt,
+        }),
+    });
+    const approval = await approvalView;
     // Done only once the answer, its evidence and its steps are stored: a
     // reader that reloads the conversation on Done finds all of them.
     events.emit({ kind: "done" });
@@ -513,17 +548,20 @@ async function executeTurnFull(
     const cancelled = await lock.cancelled().catch(() => false);
     const failure = cancelled ? new WorkerCancelledError() : error;
     events.emit({ kind: failure instanceof WorkerCancelledError ? "cancelled" : "failed" });
-    await failTurn(input.operations, {
-      assistantMessageId: pending.assistantMessageId,
-      ownerPrincipalId: input.principal.id,
-      errorCode:
-        failure instanceof WorkerCancelledError
-          ? "CANCELLED"
-          : failure instanceof WorkerUnavailableError
-            ? "PROVIDER_TEMPORARY"
-            : "INTERNAL_ERROR",
-      now: Date.now(),
-    }).catch(() => undefined);
+    await Promise.all([
+      failTurn(input.operations, {
+        assistantMessageId: pending.assistantMessageId,
+        ownerPrincipalId: input.principal.id,
+        errorCode:
+          failure instanceof WorkerCancelledError
+            ? "CANCELLED"
+            : failure instanceof WorkerUnavailableError
+              ? "PROVIDER_TEMPORARY"
+              : "INTERNAL_ERROR",
+        now: Date.now(),
+      }).catch(() => undefined),
+      stageWrites,
+    ]);
     await lock.release(pending.assistantMessageId).catch(() => undefined);
     await events.flush();
     throw storedTurnFailure(mapStoreError(failure));

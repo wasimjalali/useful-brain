@@ -1,4 +1,4 @@
-import { parseBoundedId } from "../cf/bounded-id";
+import { BoundedIdError, parseBoundedId } from "../cf/bounded-id";
 import { sha256Hex } from "../ingest/digests";
 import type { TokenUsage } from "../models/token-usage";
 import {
@@ -484,6 +484,192 @@ export async function createPendingTurn(
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
   const requestId = parseBoundedId(input.requestId, "request id");
   const payloadDigest = await requestPayloadDigest(input.question, input.scopeDocumentId);
+  const fresh = await tryCreateFreshTurn(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
+  if (fresh) {
+    return { ...fresh, duplicate: false };
+  }
+  return createPendingTurnByClaim(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
+}
+
+/** The value as a bounded id when it already is one exactly, else undefined. */
+function exactBoundedId(value: string, label: string): string | undefined {
+  try {
+    return parseBoundedId(value, label) === value ? value : undefined;
+  } catch (error) {
+    if (error instanceof BoundedIdError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** Rows of one statement's result in a D1 batch. Fails loud on a shape D1 never returns. */
+function batchRows<T>(results: unknown, index: number): T[] {
+  const rows = Array.isArray(results) ? (results[index] as { results?: unknown } | undefined)?.results : undefined;
+  if (!Array.isArray(rows)) {
+    throw new ConversationStoreError("batch result is missing its rows");
+  }
+  return rows as T[];
+}
+
+/**
+ * The common case in one round trip: a request id nobody claimed yet. One batch (a
+ * single D1 transaction) claims it, but only when no assistant message holds it yet and
+ * the asker owns the conversation and the reused message; materializes the turn only
+ * when that claim is this call's; then reads the materialized turn back. Returns null
+ * when anything else happened (the id was claimed or answered, a guard refused, or a
+ * unique index fired and rolled the batch back): nothing of this call's was written
+ * then, and the caller takes the full claim path, which decides from the stored state.
+ * An id that is not already in its bounded form also goes the full path, so its
+ * parsing and errors stay exactly as they were.
+ */
+async function tryCreateFreshTurn(
+  db: OperationsDatabase,
+  input: {
+    ownerPrincipalId: string;
+    conversationId?: string;
+    requestId: string;
+    question: string;
+    reuseUserMessageId?: string;
+    payloadDigest: string;
+    now: number;
+  },
+): Promise<{ conversationId: string; assistantMessageId: string } | null> {
+  const existingConversationId =
+    input.conversationId === undefined ? undefined : exactBoundedId(input.conversationId, "conversation id");
+  const reuseUserMessageId =
+    input.reuseUserMessageId === undefined ? undefined : exactBoundedId(input.reuseUserMessageId, "message id");
+  if (
+    (input.conversationId !== undefined && !existingConversationId) ||
+    (input.reuseUserMessageId !== undefined && !reuseUserMessageId)
+  ) {
+    return null;
+  }
+  const conversationId = existingConversationId ?? newBoundedId("c");
+  const userId = reuseUserMessageId ?? newBoundedId("m");
+  const assistantMessageId = newBoundedId("m");
+  const claimIsOurs = `EXISTS (
+    SELECT 1 FROM request_id_claims WHERE request_id = ? AND assistant_message_id = ?
+  )`;
+  let results: unknown;
+  try {
+    results = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO request_id_claims (
+             request_id, conversation_id, user_message_id, assistant_message_id,
+             owner_principal_id, created_at, payload_digest
+           ) SELECT ?, ?, ?, ?, ?, ?, ?
+           WHERE NOT EXISTS (SELECT 1 FROM messages WHERE request_id = ? AND role = 'assistant')
+             AND (? = 0 OR EXISTS (
+               SELECT 1 FROM conversations WHERE id = ? AND owner_principal_id = ?
+             ))
+             AND (? = 0 OR EXISTS (
+               SELECT 1 FROM messages WHERE id = ? AND role = 'user' AND conversation_id = ?
+             ))
+           ON CONFLICT(request_id) DO NOTHING`,
+        )
+        .bind(
+          input.requestId,
+          conversationId,
+          userId,
+          assistantMessageId,
+          input.ownerPrincipalId,
+          input.now,
+          input.payloadDigest,
+          input.requestId,
+          existingConversationId ? 1 : 0,
+          conversationId,
+          input.ownerPrincipalId,
+          reuseUserMessageId ? 1 : 0,
+          userId,
+          conversationId,
+        ),
+      db
+        .prepare(
+          `INSERT INTO conversations (id, owner_principal_id, title, created_at, updated_at)
+           SELECT ?, ?, ?, ?, ? WHERE ${claimIsOurs}
+           ON CONFLICT(id) DO NOTHING`,
+        )
+        .bind(
+          conversationId,
+          input.ownerPrincipalId,
+          deriveServerConversationTitle(input.question),
+          input.now,
+          input.now,
+          input.requestId,
+          assistantMessageId,
+        ),
+      db
+        .prepare(
+          `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
+           SELECT ?, ?, NULL, NULL, 'user', ?, 'completed', ?, ? WHERE ${claimIsOurs}
+           ON CONFLICT(id) DO NOTHING`,
+        )
+        .bind(userId, conversationId, input.question, input.now, input.now, input.requestId, assistantMessageId),
+      db
+        .prepare(
+          `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
+           SELECT ?, ?, ?, ?, 'assistant', '', 'pending', ?, ? WHERE ${claimIsOurs}
+           ON CONFLICT(id) DO NOTHING`,
+        )
+        .bind(
+          assistantMessageId,
+          conversationId,
+          input.requestId,
+          userId,
+          input.now + 1,
+          input.now + 1,
+          input.requestId,
+          assistantMessageId,
+        ),
+      db
+        .prepare(`UPDATE conversations SET updated_at = ? WHERE id = ? AND ${claimIsOurs}`)
+        .bind(input.now, conversationId, input.requestId, assistantMessageId),
+      db
+        .prepare(
+          `SELECT m.id, m.conversation_id, c.owner_principal_id
+           FROM messages m
+           JOIN conversations c ON c.id = m.conversation_id
+           WHERE m.request_id = ? AND m.role = 'assistant'`,
+        )
+        .bind(input.requestId),
+    ]);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return null;
+    }
+    throw error;
+  }
+  const materialized = batchRows<{ id: string; conversation_id: string; owner_principal_id: string }>(results, 5)[0];
+  if (
+    !materialized ||
+    materialized.id !== assistantMessageId ||
+    materialized.conversation_id !== conversationId ||
+    materialized.owner_principal_id !== input.ownerPrincipalId
+  ) {
+    return null;
+  }
+  return { conversationId, assistantMessageId };
+}
+
+/**
+ * The full claim path: replays a request id that was already claimed or answered
+ * (checking owner and payload), and claims a new one step by step.
+ */
+async function createPendingTurnByClaim(
+  db: OperationsDatabase,
+  input: {
+    ownerPrincipalId: string;
+    conversationId?: string;
+    requestId: string;
+    question: string;
+    reuseUserMessageId?: string;
+    payloadDigest: string;
+    now: number;
+  },
+): Promise<{ conversationId: string; assistantMessageId: string; duplicate: boolean }> {
+  const { ownerPrincipalId, requestId, payloadDigest } = input;
   const duplicate = await db
     .prepare(
       `SELECT id, conversation_id, status FROM messages WHERE request_id = ? AND role = 'assistant'`,
@@ -613,28 +799,21 @@ export async function createPendingTurn(
   };
 }
 
+/**
+ * Completes a pending turn in one round trip. One batch (a single D1 transaction)
+ * claims the completion, then writes the conversation time, the evidence snapshot and
+ * the answer, each only while the turn is still pending, owned by the asker and its
+ * completion claim holds this call's token, and then reads the stored turn back. A
+ * turn that is already completed (by this call or any other) replays as stored; a
+ * pending turn whose completion another writer claimed, or a turn that is not pending,
+ * is refused.
+ */
 export async function completeTurn(
   db: OperationsDatabase,
   input: CompleteTurnInput & { assistantMessageId: string },
 ): Promise<ReplayedTurn> {
   const assistantMessageId = parseBoundedId(input.assistantMessageId, "message id");
-  const existing = await loadReplay(db, assistantMessageId, input.ownerPrincipalId);
-  if (existing) {
-    return existing;
-  }
-
-  const pending = await db
-    .prepare(
-      `SELECT m.id, m.conversation_id, m.status, m.request_id
-       FROM messages m
-       JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.id = ? AND c.owner_principal_id = ?`,
-    )
-    .bind(assistantMessageId, parseBoundedId(input.ownerPrincipalId, "principal id"))
-    .first<{ id: string; conversation_id: string; status: string; request_id: string | null }>();
-  if (!pending || pending.status !== "pending") {
-    throw new ConversationStoreError("assistant turn is not pending");
-  }
+  const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
 
   const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
     actionNote: input.actionNote,
@@ -659,43 +838,67 @@ export async function completeTurn(
     `completion-${completionDigest.slice(0, 48)}`,
     "completion token",
   );
-  await db
-    .prepare(
-      `INSERT INTO turn_completion_claims (message_id, completion_token, created_at)
-       SELECT m.id, ?, ?
-       FROM messages m
-       JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.id = ? AND m.status = 'pending' AND c.owner_principal_id = ?
-       ON CONFLICT(message_id) DO NOTHING`,
-    )
-    .bind(
-      completionToken,
-      input.now,
-      assistantMessageId,
-      parseBoundedId(input.ownerPrincipalId, "principal id"),
-    )
-    .run();
-  const completionOwner = await db
-    .prepare(
-      `SELECT m.status, c.completion_token
-       FROM messages m
-       LEFT JOIN turn_completion_claims c ON c.message_id = m.id
-       WHERE m.id = ?`,
-    )
-    .bind(assistantMessageId)
-    .first<{ status: string; completion_token: string | null }>();
-  if (
-    !completionOwner ||
-    completionOwner.status !== "pending" ||
-    completionOwner.completion_token !== completionToken
-  ) {
-    const completed = await loadReplay(db, assistantMessageId, input.ownerPrincipalId);
-    if (completed) {
-      return completed;
-    }
-    throw new ConversationStoreError("assistant completion is owned by another writer");
-  }
+  // True while the turn is pending, the asker owns it and its completion claim holds
+  // this call's token. Every write below runs only then, and the answer update, which
+  // ends the pending state, runs last.
+  const completionIsOurs = `EXISTS (
+    SELECT 1 FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id
+    JOIN turn_completion_claims k ON k.message_id = m.id
+    WHERE m.id = ? AND m.status = 'pending' AND c.owner_principal_id = ? AND k.completion_token = ?
+  )`;
+  const ours = [assistantMessageId, ownerPrincipalId, completionToken];
   const statements: OperationsStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO turn_completion_claims (message_id, completion_token, created_at)
+         SELECT m.id, ?, ?
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.id = ? AND m.status = 'pending' AND c.owner_principal_id = ?
+         ON CONFLICT(message_id) DO NOTHING`,
+      )
+      .bind(completionToken, input.now, assistantMessageId, ownerPrincipalId),
+    db
+      .prepare(
+        `UPDATE conversations SET updated_at = ?
+         WHERE id = (SELECT conversation_id FROM messages WHERE id = ?) AND ${completionIsOurs}`,
+      )
+      .bind(input.now, assistantMessageId, ...ours),
+  ];
+  for (const item of input.evidence) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO evidence_snapshots (
+             message_id, rank, score, chunk_id, source, section, text, token_estimate,
+             citation_label, document_id, generation_id, vector_score, keyword_score,
+             fused_score, rerank_score
+           ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE ${completionIsOurs}
+           ON CONFLICT(message_id, rank) DO NOTHING`,
+        )
+        .bind(
+          assistantMessageId,
+          item.rank,
+          item.score,
+          item.chunkId,
+          item.source,
+          item.section,
+          item.text,
+          item.tokenEstimate,
+          item.citationLabel,
+          item.documentId ?? null,
+          input.corpusGenerationId,
+          item.vectorScore ?? null,
+          item.keywordScore ?? null,
+          item.fusedScore ?? null,
+          item.rerankScore ?? null,
+          ...ours,
+        ),
+    );
+  }
+  statements.push(
     db
       .prepare(
         `UPDATE messages
@@ -733,62 +936,33 @@ export async function completeTurn(
         metricOrNull(input.tokenUsage?.reasoningTokens ?? undefined),
         input.now,
         assistantMessageId,
-        parseBoundedId(input.ownerPrincipalId, "principal id"),
+        ownerPrincipalId,
         assistantMessageId,
         completionToken,
       ),
-  ];
-  for (const item of input.evidence) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO evidence_snapshots (
-             message_id, rank, score, chunk_id, source, section, text, token_estimate,
-             citation_label, document_id, generation_id, vector_score, keyword_score,
-             fused_score, rerank_score
-           ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-           WHERE EXISTS (
-             SELECT 1 FROM messages WHERE id = ? AND completion_token = ?
-           )
-           ON CONFLICT(message_id, rank) DO NOTHING`,
-        )
-        .bind(
-          assistantMessageId,
-          item.rank,
-          item.score,
-          item.chunkId,
-          item.source,
-          item.section,
-          item.text,
-          item.tokenEstimate,
-          item.citationLabel,
-          item.documentId ?? null,
-          input.corpusGenerationId,
-          item.vectorScore ?? null,
-          item.keywordScore ?? null,
-          item.fusedScore ?? null,
-          item.rerankScore ?? null,
-          assistantMessageId,
-          completionToken,
-        ),
+  );
+  const reads = replayStatements(db, assistantMessageId, ownerPrincipalId);
+  const results = await db.batch([...statements, ...reads]);
+  const [message] = batchRows<MessageRow>(results, statements.length);
+  if (message?.role === "assistant" && message.status === "completed") {
+    if (!message.parent_user_message_id) {
+      // A turn stored before parent ids existed finds its question by time.
+      const legacy = await loadReplay(db, assistantMessageId, ownerPrincipalId);
+      if (!legacy) {
+        throw new ConversationStoreError("completed turn could not be replayed");
+      }
+      return legacy;
+    }
+    return buildReplay(
+      message,
+      batchRows<{ role: string; content: string }>(results, statements.length + 1)[0],
+      batchRows<EvidenceRow>(results, statements.length + 2),
     );
   }
-  statements.push(
-    db
-      .prepare(
-        `UPDATE conversations SET updated_at = ?
-         WHERE id = ? AND EXISTS (
-           SELECT 1 FROM messages WHERE id = ? AND completion_token = ?
-         )`,
-      )
-      .bind(input.now, pending.conversation_id, assistantMessageId, completionToken),
-  );
-  await db.batch(statements);
-  const replayed = await loadReplay(db, assistantMessageId, input.ownerPrincipalId);
-  if (!replayed) {
-    throw new ConversationStoreError("completed turn could not be replayed");
+  if (message?.role === "assistant" && message.status === "pending") {
+    throw new ConversationStoreError("assistant completion is owned by another writer");
   }
-  return replayed;
+  throw new ConversationStoreError("assistant turn is not pending");
 }
 
 export async function failTurn(
@@ -815,20 +989,49 @@ export async function failTurn(
   }
 }
 
+const REPLAY_MESSAGE_SQL = `SELECT m.id, m.conversation_id, m.request_id, m.parent_user_message_id, m.role, m.content, m.status, m.answer_type,
+              m.answer_model, m.embedding_model, m.embedding_dimensions, m.structured_paragraphs_json,
+              m.prompt_version, m.retrieval_config_version, m.corpus_generation_id, m.created_at
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.id = ? AND c.owner_principal_id = ?`;
+
+const REPLAY_EVIDENCE_SQL = `SELECT rank, score, chunk_id, source, section, text, token_estimate, citation_label, document_id,
+              vector_score, keyword_score, fused_score, rerank_score
+       FROM evidence_snapshots WHERE message_id = ? ORDER BY rank ASC`;
+
+/**
+ * A turn's replay reads as independent statements for a batch: the owned message, its
+ * parent question (by parent id) and its evidence snapshot. The question read finds
+ * nothing for a turn stored before parent ids existed; loadReplay covers that case.
+ */
+function replayStatements(
+  db: OperationsDatabase,
+  assistantMessageId: string,
+  ownerPrincipalId: string,
+): OperationsStatement[] {
+  return [
+    db.prepare(REPLAY_MESSAGE_SQL).bind(assistantMessageId, ownerPrincipalId),
+    db
+      .prepare(
+        `SELECT u.role, u.content FROM messages a
+         JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
+         JOIN messages u
+           ON u.id = a.parent_user_message_id AND u.conversation_id = a.conversation_id AND u.role = 'user'
+         WHERE a.id = ?`,
+      )
+      .bind(ownerPrincipalId, assistantMessageId),
+    db.prepare(REPLAY_EVIDENCE_SQL).bind(assistantMessageId),
+  ];
+}
+
 export async function loadReplay(
   db: OperationsDatabase,
   assistantMessageId: string,
   ownerPrincipalId: string,
 ): Promise<ReplayedTurn | null> {
   const message = await db
-    .prepare(
-      `SELECT m.id, m.conversation_id, m.request_id, m.parent_user_message_id, m.role, m.content, m.status, m.answer_type,
-              m.answer_model, m.embedding_model, m.embedding_dimensions, m.structured_paragraphs_json,
-              m.prompt_version, m.retrieval_config_version, m.corpus_generation_id, m.created_at
-       FROM messages m
-       JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.id = ? AND c.owner_principal_id = ?`,
-    )
+    .prepare(REPLAY_MESSAGE_SQL)
     .bind(
       parseBoundedId(assistantMessageId, "message id"),
       parseBoundedId(ownerPrincipalId, "principal id"),
@@ -854,18 +1057,19 @@ export async function loadReplay(
         )
         .bind(message.conversation_id, message.created_at)
         .first<{ role: string; content: string }>();
+
+  const evidence = await db.prepare(REPLAY_EVIDENCE_SQL).bind(message.id).all<EvidenceRow>();
+  return buildReplay(message, prior ?? undefined, evidence.results);
+}
+
+function buildReplay(
+  message: MessageRow,
+  prior: { role: string; content: string } | undefined,
+  evidence: EvidenceRow[],
+): ReplayedTurn {
   if (!prior || prior.role !== "user") {
     throw new ConversationStoreError("assistant turn is missing its question");
   }
-
-  const evidence = await db
-    .prepare(
-      `SELECT rank, score, chunk_id, source, section, text, token_estimate, citation_label, document_id,
-              vector_score, keyword_score, fused_score, rerank_score
-       FROM evidence_snapshots WHERE message_id = ? ORDER BY rank ASC`,
-    )
-    .bind(message.id)
-    .all<EvidenceRow>();
 
   let paragraphs: StructuredGroundedAnswer["paragraphs"] = [];
   if (message.structured_paragraphs_json) {
@@ -896,7 +1100,7 @@ export async function loadReplay(
     retrieval: {
       embeddingModel: message.embedding_model ?? "unknown",
       embeddingDimensions: message.embedding_dimensions ?? 0,
-      results: evidence.results.map((item) => ({
+      results: evidence.map((item) => ({
         rank: item.rank,
         score: item.score,
         chunkId: item.chunk_id,
@@ -920,35 +1124,40 @@ export async function loadReplay(
 
 export async function loadBoundedHistory(
   db: OperationsDatabase,
-  conversationId: string,
-  ownerPrincipalId: string,
+  conversationIdInput: string,
+  ownerPrincipalIdInput: string,
 ): Promise<StoredHistoryTurn[]> {
-  await assertConversationOwner(
-    db,
-    parseBoundedId(conversationId, "conversation id"),
-    parseBoundedId(ownerPrincipalId, "principal id"),
-  );
+  const conversationId = parseBoundedId(conversationIdInput, "conversation id");
+  const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
   // Fetch a bounded tail from the end. The trim keeps at most
   // MAX_HISTORY_TURNS completed turns, so scanning the newest
   // HISTORY_TAIL_ROWS rows backwards and falling back to the full scan when
   // the bound may have hidden older completions reproduces the
   // full-conversation result: turns are completed user+assistant pairs, but
   // failed/pending turns occupy tail rows without contributing usable turns,
-  // so a row-count bound alone cannot prove the trim target is met.
-  const historyRows = await db
-    .prepare(
-      `SELECT id, role, content, status, parent_user_message_id, created_at FROM (
-         SELECT id, role, content, status, parent_user_message_id, created_at
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY created_at DESC, id DESC
-         LIMIT ?
-       ) ORDER BY created_at ASC, id ASC`,
-    )
-    .bind(conversationId, HISTORY_TAIL_ROWS)
-    .all<HistoryMessageRow & { created_at: number }>();
-  const bounded = trimStoredHistory(pairCompletedHistoryTurns(historyRows.results));
-  if (historyRows.results.length < HISTORY_TAIL_ROWS || boundedTurnSaturated(bounded, historyRows.results)) {
+  // so a row-count bound alone cannot prove the trim target is met. The
+  // owner check rides in the same batch; no row is used unless it passes.
+  const results = await db.batch([
+    db.prepare(`SELECT owner_principal_id FROM conversations WHERE id = ?`).bind(conversationId),
+    db
+      .prepare(
+        `SELECT id, role, content, status, parent_user_message_id, created_at FROM (
+           SELECT id, role, content, status, parent_user_message_id, created_at
+           FROM messages
+           WHERE conversation_id = ?
+           ORDER BY created_at DESC, id DESC
+           LIMIT ?
+         ) ORDER BY created_at ASC, id ASC`,
+      )
+      .bind(conversationId, HISTORY_TAIL_ROWS),
+  ]);
+  const owner = batchRows<{ owner_principal_id: string }>(results, 0)[0];
+  if (!owner || owner.owner_principal_id !== ownerPrincipalId) {
+    throw new ConversationStoreError("FORBIDDEN");
+  }
+  const tailRows = batchRows<HistoryMessageRow & { created_at: number }>(results, 1);
+  const bounded = trimStoredHistory(pairCompletedHistoryTurns(tailRows));
+  if (tailRows.length < HISTORY_TAIL_ROWS || boundedTurnSaturated(bounded, tailRows)) {
     return bounded;
   }
   // The tail held mostly failed/pending rows, so older completed turns may
@@ -966,11 +1175,21 @@ export async function loadBoundedHistory(
 export async function persistThenRelease<T>(input: {
   persist: () => Promise<T>;
   release: () => Promise<{ ok: boolean }>;
+  /** Work that needs the persisted result but not the lock: runs beside the release. */
+  besideRelease?: (result: T) => Promise<unknown>;
 }): Promise<T> {
   const result = await input.persist();
-  const released = await input.release();
-  if (!released.ok) {
+  // Both settle before either outcome is read, so a failing besideRelease can't hide a failed release or send the
+  // caller into a second release while this one is still running.
+  const [released, beside] = await Promise.allSettled([input.release(), input.besideRelease?.(result)]);
+  if (released.status === "rejected") {
+    throw released.reason;
+  }
+  if (!released.value.ok) {
     throw new ConversationStoreError("run lock could not be released after persist");
+  }
+  if (beside.status === "rejected") {
+    throw beside.reason;
   }
   return result;
 }

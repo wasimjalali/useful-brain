@@ -54,12 +54,14 @@ function mountWith(over: Partial<PeopleActions> = {}) {
   return actions;
 }
 
-async function pickRole(name: string, from: "Admin" | "Member", to: "Admin" | "Member") {
-  fireEvent.click(screen.getByRole("combobox", { name: `Role for ${name}` }));
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: from })));
-  fireEvent.keyDown(document.activeElement as HTMLElement, { key: to === "Admin" ? "ArrowUp" : "ArrowDown" });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: to })));
-  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+function openMore(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `More for ${name}` }), { button: 0, ctrlKey: false });
+}
+
+/** Changes a role from the row's More menu ("Make admin" or "Remove admin role"). */
+function pickRole(name: string, to: "Admin" | "Member") {
+  openMore(name);
+  fireEvent.click(screen.getByRole("menuitem", { name: to === "Admin" ? "Make admin" : "Remove admin role" }));
 }
 
 beforeEach(() => {
@@ -94,7 +96,7 @@ describe("PeopleWorkspace", () => {
   });
 
   it.each([
-    ["role change", async () => pickRole("Priya Shah", "Member", "Admin"), "setRole"],
+    ["role change", async () => pickRole("Priya Shah", "Admin"), "setRole"],
     ["re-enable", async () => fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" })), "reenablePerson"],
   ] as const)("a %s whose action call rejects says so above the table and frees the row", async (_name, act_, key) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -108,7 +110,8 @@ describe("PeopleWorkspace", () => {
   it("a rejected access save keeps the dialog open with the error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mountWith({ setAccess: vi.fn().mockRejectedValue(new Error("network down")) });
-    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save access" }));
     });
@@ -119,7 +122,8 @@ describe("PeopleWorkspace", () => {
   it("a late failed save never reopens an access dialog that was cancelled", async () => {
     let fail: (value: unknown) => void = () => {};
     mountWith({ setAccess: vi.fn().mockReturnValue(new Promise((r) => { fail = r; })) });
-    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     fireEvent.click(screen.getByRole("button", { name: "Save access" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
@@ -132,14 +136,14 @@ describe("PeopleWorkspace", () => {
 
   it("making someone an admin needs no confirmation and reloads the page data", async () => {
     const actions = mountWith();
-    await pickRole("Priya Shah", "Member", "Admin");
+    pickRole("Priya Shah", "Admin");
     await waitFor(() => expect(actions.setRole).toHaveBeenCalledWith("p1", "admin"));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("removing someone's admin role asks first", async () => {
     const actions = mountWith();
-    await pickRole("Jordan Ellis", "Admin", "Member");
+    pickRole("Jordan Ellis", "Member");
     expect(actions.setRole).not.toHaveBeenCalled();
     expect(screen.getByRole("alertdialog", { name: "Remove Jordan's admin role?" })).toBeInTheDocument();
     await act(async () => {
@@ -151,12 +155,14 @@ describe("PeopleWorkspace", () => {
 
   it("Remove asks first, says chats and activity stay, then removes", async () => {
     const actions = mountWith();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove Priya Shah?" });
     expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay.");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(actions.removePerson).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     });
@@ -170,7 +176,8 @@ describe("PeopleWorkspace", () => {
         error: { code: "CONFLICT", message: "Keep at least one admin. Make someone else an admin first.", reason: "last_admin" },
       }),
     });
-    fireEvent.click(screen.getByRole("button", { name: "Remove Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     });
@@ -188,7 +195,8 @@ describe("PeopleWorkspace", () => {
 
   it("Edit access starts from their departments and roles and saves the new lists", async () => {
     const actions = mountWith();
-    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     const departments = screen.getByRole("group", { name: "Departments" });
     expect(within(departments).getByRole("button", { name: "Support" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(departments).getByRole("button", { name: "HR" }));
@@ -202,7 +210,8 @@ describe("PeopleWorkspace", () => {
 
   it("a refused access edit keeps the dialog open with the reason", async () => {
     mountWith({ setAccess: vi.fn().mockResolvedValue({ ok: false, error: { code: "CONFLICT", message: "This person was removed. Re-enable them first.", reason: "removed" } }) });
-    fireEvent.click(screen.getByRole("button", { name: "Edit access for Priya Shah" }));
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save access" }));
     });
