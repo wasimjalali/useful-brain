@@ -1,0 +1,4 @@
+model-1 mode=model started=2026-12-19T21:03:51Z ended=2026-12-19T21:16:39Z exit=0
+host-1 mode=host started=2026-12-19T21:16:43Z ended=2026-12-19T21:24:08Z exit=0
+model-2 mode=model started=2026-12-19T21:24:13Z ended=2026-12-19T21:32:56Z exit=0
+host-2 mode=host started=2026-12-19T21:33:00Z ended=2026-12-19T21:39:23Z exit=0

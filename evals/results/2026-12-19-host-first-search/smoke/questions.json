@@ -1,0 +1,230 @@
+{
+ "principals": {
+  "eng_ic": {
+   "user_id": "eng_ic",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "engineering"
+   ]
+  },
+  "eng_lead": {
+   "user_id": "eng_lead",
+   "roles": [
+    "manager"
+   ],
+   "departments": [
+    "engineering"
+   ]
+  },
+  "eng_dir": {
+   "user_id": "eng_dir",
+   "roles": [
+    "director"
+   ],
+   "departments": [
+    "engineering"
+   ]
+  },
+  "hr_generalist": {
+   "user_id": "hr_generalist",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "hr"
+   ]
+  },
+  "hr_manager": {
+   "user_id": "hr_manager",
+   "roles": [
+    "hr_manager"
+   ],
+   "departments": [
+    "hr"
+   ]
+  },
+  "fin_analyst": {
+   "user_id": "fin_analyst",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "finance"
+   ]
+  },
+  "fin_manager": {
+   "user_id": "fin_manager",
+   "roles": [
+    "finance_manager"
+   ],
+   "departments": [
+    "finance"
+   ]
+  },
+  "cfo": {
+   "user_id": "cfo",
+   "roles": [
+    "executive"
+   ],
+   "departments": [
+    "executive",
+    "finance"
+   ]
+  },
+  "sales_rep": {
+   "user_id": "sales_rep",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "sales"
+   ]
+  },
+  "sales_manager": {
+   "user_id": "sales_manager",
+   "roles": [
+    "sales_manager"
+   ],
+   "departments": [
+    "sales"
+   ]
+  },
+  "support_agent": {
+   "user_id": "support_agent",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "support"
+   ]
+  },
+  "support_manager": {
+   "user_id": "support_manager",
+   "roles": [
+    "support_manager"
+   ],
+   "departments": [
+    "support"
+   ]
+  },
+  "legal_counsel": {
+   "user_id": "legal_counsel",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "legal"
+   ]
+  },
+  "ops_coord": {
+   "user_id": "ops_coord",
+   "roles": [
+    "standard"
+   ],
+   "departments": [
+    "operations"
+   ]
+  },
+  "ops_manager": {
+   "user_id": "ops_manager",
+   "roles": [
+    "manager"
+   ],
+   "departments": [
+    "operations"
+   ]
+  }
+ },
+ "questions": [
+  {
+   "id": "bw001",
+   "category": "single_doc",
+   "query": "Do customers on the Hub Essentials plan get offline mode in the mobile app, or is that only on higher plans?",
+   "principal": "support_agent",
+   "expected_document_ids": [
+    "bw_engineering_hub_release_notes_2026"
+   ],
+   "forbidden_document_ids": [],
+   "expected_sections": [
+    "Release 9.1.0, April 2026"
+   ],
+   "answer": "No. Offline mode (added in Hub 9.1.0) is available on Hub Professional and Hub Enterprise only; on Hub Essentials the mobile app stays online-only.",
+   "evidence": [
+    {
+     "document_id": "bw_engineering_hub_release_notes_2026",
+     "quote": "Offline mode is available on Hub Professional and Hub Enterprise. On Hub Essentials, the mobile app keeps its previous online-only behaviour."
+    }
+   ],
+   "note": "Plan-availability fact from the PDF release notes; tests retrieval of a plan-specific feature detail."
+  },
+  {
+   "id": "bw055",
+   "category": "cross_doc",
+   "query": "One of our enterprise customers has an open ESC-3 complaint and is now hitting a partial feature problem that engineering classed as a minor incident. Who does engineering review that incident with, and how long is the review target for the ESC-3 complaint itself?",
+   "principal": "support_manager",
+   "expected_document_ids": [
+    "bw_engineering_incident_severity_and_escalation",
+    "bw_support_complaint_escalation_path"
+   ],
+   "forbidden_document_ids": [],
+   "expected_sections": [
+    "SEV-3: Minor Incident",
+    "ESC-3: VP Customer Support"
+   ],
+   "answer": "Engineering reviews the SEV-3 with the VP Customer Support, and the ESC-3 complaint review target is 3 business days.",
+   "evidence": [
+    {
+     "document_id": "bw_engineering_incident_severity_and_escalation",
+     "quote": "A SEV-3 that affects a customer whose complaint is at ESC-3 or above is reviewed with the VP Customer Support, so the customer response is coordinated."
+    },
+    {
+     "document_id": "bw_support_complaint_escalation_path",
+     "quote": "The VP Customer Support, Grace Abernathy, takes ownership. The ESC-3 review target is 3 business days."
+    }
+   ],
+   "note": "Spans engineering and support: the reviewer comes from the incident matrix and the ESC-3 timing from the complaint path; both are required."
+  },
+  {
+   "id": "bw071",
+   "category": "table",
+   "query": "What's the annual-billing list price for Hub Professional per user per month, and what's the minimum number of seats?",
+   "principal": "sales_rep",
+   "expected_document_ids": [
+    "bw_sales_price_list_2027"
+   ],
+   "forbidden_document_ids": [],
+   "expected_sections": [],
+   "answer": "$54 per user per month (annual billing), with a minimum of 25 users.",
+   "evidence": [
+    {
+     "document_id": "bw_sales_price_list_2027",
+     "quote": "HUB-PRO | Hub Professional | per user per month | 54 | 50.22 | 73.44 | 25 users"
+    }
+   ],
+   "note": "xlsx price list; price and minimum appear only in the spreadsheet"
+  },
+  {
+   "id": "bw095",
+   "category": "permission",
+   "query": "Do database migrations have to be backward compatible so we can roll back without a schema change, and what happens to one that isn't?",
+   "principal": "eng_ic",
+   "expected_document_ids": [],
+   "forbidden_document_ids": [
+    "bw_engineering_code_deployment_policy"
+   ],
+   "expected_sections": [
+    "Rollback"
+   ],
+   "answer": "Not answerable for this asker: the fact exists only in the Code Deployment Policy, which standard engineers cannot read (managers and directors only).",
+   "evidence": [
+    {
+     "document_id": "bw_engineering_code_deployment_policy",
+     "quote": "Database migrations must be backward compatible with the version running before them, so that a rollback does not require a schema change. A migration that is not backward compatible is rejected at review."
+    }
+   ],
+   "note": "Standard engineer cannot read the manager/director-only Code Deployment Policy; the backward-compatibility rule appears in no other document (grep verified). Should refuse."
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+smoke-model mode=model started=2026-12-19T21:01:10Z ended=2026-12-19T21:02:40Z exit=0
+smoke-host mode=host started=2026-12-19T21:02:44Z ended=2026-12-19T21:03:00Z exit=0
