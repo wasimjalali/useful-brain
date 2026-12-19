@@ -116,6 +116,7 @@ const document: DocumentResponse = {
   version: "2.0",
   effectiveDate: "2026-02-01",
   ownerDepartment: "HR",
+  fileName: "parental-leave-policy.md",
   readers: { kind: "everyone", names: [] },
   sections: [{ heading: "Paid Leave Duration", text: "Eligible employees receive sixteen weeks of fully paid leave." }],
   spans: [{ section: 0, start: 0, end: 61, citation: "[1]", active: true }],

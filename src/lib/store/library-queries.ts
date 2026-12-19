@@ -12,6 +12,7 @@ import type {
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
 import type { SqlExecutor } from "./corpus-d1";
+import { fileNameOf } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
 
 
@@ -25,10 +26,11 @@ type CatalogRow = {
   access_scope: string;
   allowed_roles: string;
   allowed_departments: string;
+  file_name: string;
 };
 
 const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date,
-  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments`;
+  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name`;
 
 function parseList(value: string): string[] {
   try {
@@ -201,6 +203,8 @@ export function documentResponse(loaded: LoadedDocument): DocumentResponse {
     version: row.version,
     effectiveDate: row.effective_date,
     ownerDepartment: row.department,
+    // A synced document stores its repository path; the contract names the file alone.
+    fileName: fileNameOf(row.file_name),
     readers: readersOf(row),
     sections: loaded.sections.map(({ heading, text }) => ({ heading, text })),
   };

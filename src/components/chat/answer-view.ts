@@ -275,6 +275,7 @@ export function readerFromDocument(
       effective: formatEffective(doc.effectiveDate),
       readableBy: readersLabel(doc.readers),
       owner: doc.ownerDepartment ? departmentLabel(doc.ownerDepartment) : NOT_SET,
+      fileName: doc.fileName,
       sections: doc.sections.map((section, index) =>
         sectionView(
           section.heading,

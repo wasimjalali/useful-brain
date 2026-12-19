@@ -192,6 +192,10 @@ function DetailsColumn({ doc, extra }: { doc: ReaderDocumentView; extra?: ReactN
           <dd>
             <span>{doc.effective}</span>
           </dd>
+          <dt>File</dt>
+          <dd>
+            <span className="ub-kv-wrap font-mono text-[11.5px]">{doc.fileName}</span>
+          </dd>
         </dl>
       </section>
       {extra}
@@ -224,9 +228,9 @@ export type DocumentReaderProps = {
 };
 
 /**
- * The document reader: the document's extracted text with the answer's stored spans highlighted, a contents strip
- * on its left edge and, when it holds cited spans, a stepper through them. Beside the page it stays quiet (title and
- * stepper); expanded, it shows the document's details beside the text.
+ * The document reader: the document's extracted text with the answer's stored spans highlighted, its contents in a
+ * popover from the header and, when it holds cited spans, a stepper through them in a footer bar. Beside the page it
+ * stays quiet (title and stepper); expanded, it shows the document's details beside the text.
  */
 export function DocumentReader({
   doc,
@@ -247,9 +251,9 @@ export function DocumentReader({
   const [current, setCurrent] = useState(0);
   const [contentsOpen, setContentsOpen] = useState(false);
   const contentsId = useId();
+  const contentsButton = useRef<HTMLButtonElement>(null);
   const ready = !loading && !unavailable;
   const citations = useMemo(() => readerCitations(doc), [doc]);
-  const citedSections = useMemo(() => new Set(citations.map((citation) => citation.section)), [citations]);
 
   const viewport = () => pane.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']") ?? null;
   const sectionElement = (index: number) => pane.current?.querySelector<HTMLElement>(`[data-section="${index}"]`) ?? null;
@@ -293,7 +297,6 @@ export function DocumentReader({
 
   const entries: ContentsEntry[] = doc.sections.map((entry, index) => ({
     heading: entry.heading,
-    cited: citedSections.has(index),
     citation: citations.find((citation) => citation.section === index)?.display ?? null,
     current: index === current,
   }));
@@ -318,6 +321,7 @@ export function DocumentReader({
                 aria-label="Contents"
                 aria-pressed={contentsOpen}
                 onClick={() => setContentsOpen((open) => !open)}
+                ref={contentsButton}
               >
                 <TextIcon className="size-4" />
               </IconButton>
@@ -376,18 +380,19 @@ export function DocumentReader({
                 )}
               </article>
             </ScrollPane>
-            {ready && doc.sections.length > 1 ? (
-              <ReaderContents
-                entries={entries}
-                id={contentsId}
-                onOpenChange={setContentsOpen}
-                onPick={goTo}
-                open={contentsOpen}
-              />
-            ) : null}
             {stepper ? <CitationStepper activeN={activeN} citations={citations} onPick={onActiveChange} /> : null}
           </div>
           {expanded && ready ? <DetailsColumn doc={doc} extra={adminDetails} /> : null}
+          {ready && doc.sections.length > 1 ? (
+            <ReaderContents
+              button={contentsButton}
+              entries={entries}
+              id={contentsId}
+              onOpenChange={setContentsOpen}
+              onPick={goTo}
+              open={contentsOpen}
+            />
+          ) : null}
         </div>
       </div>
     </Inspector>

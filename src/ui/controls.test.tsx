@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -90,6 +90,21 @@ describe("Segmented", () => {
     fireEvent.keyDown(retrieved, { key: "ArrowLeft" });
     await waitFor(() => expect(cited).toHaveFocus());
     expect(cited).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("never wraps or shrinks an option, in either mode", () => {
+    // flex-none is shrink-0 too (tailwind-merge keeps the later of the two).
+    const fixed = (element: HTMLElement) => {
+      expect(element).toHaveClass("whitespace-nowrap");
+      expect(element.classList.contains("shrink-0") || element.classList.contains("flex-none")).toBe(true);
+    };
+    const { unmount } = render(<Segmented label="Period" onChange={() => {}} options={options} value="cited" />);
+    for (const radio of within(screen.getByRole("radiogroup", { name: "Period" })).getAllByRole("radio")) fixed(radio);
+    expect(screen.getByRole("radiogroup", { name: "Period" })).toHaveClass("shrink-0");
+    unmount();
+    render(<Segmented label="Evidence" mode="tablist" onChange={() => {}} options={options} value="cited" />);
+    for (const tab of screen.getAllByRole("tab")) fixed(tab);
+    expect(screen.getByRole("tablist")).toHaveClass("shrink-0");
   });
 
   it("tabs don't point at a panel the caller doesn't render", () => {

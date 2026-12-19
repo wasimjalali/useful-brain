@@ -20,7 +20,7 @@ Search: find chats and documents
   Selector: dialog "Search", role "option"
   Expected: documents match on their body text as well as title and headings, any word counting, each matched as
             a prefix; more of the words ranks higher, then a title hit, then headings, then BM25 over the matching
-            passages. One row per document, with the section and a snippet of its best passage, the words marked.
+            passages. One row per document, with the section and a snippet of its best passage, the words marked; a snippet starts on a word boundary and reads a table as plain text (cells joined by commas, rows by semicolons, no pipe characters).
             Chats need every word, in any order, across the title and the messages, and show the matching message.
             Up to 8 of each; identical chat titles collapse. Chat titles match on the first keystroke from the rail's
             list, then the server's hits merge in. The last results stay on screen while the next query loads

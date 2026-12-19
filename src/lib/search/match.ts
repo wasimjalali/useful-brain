@@ -71,21 +71,63 @@ export function termCounts(text: string, terms: string[], mode: MatchMode): numb
   return terms.map((term) => [...text.matchAll(termPattern(term, mode))].length);
 }
 
+/** A table row: a line that starts and ends with a pipe. */
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+/** A table's delimiter row: dashes with optional colons between pipes. */
+const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?$/;
+
+/**
+ * Text with each Markdown table flattened the way a person would read it aloud: the header and delimiter rows
+ * dropped, a row's cells joined by commas and rows by semicolons, and no pipe characters left. Other lines stay.
+ */
+export function plainText(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let rows: string[] = [];
+  const flush = () => {
+    if (rows.length > 0) out.push(rows.join("; "));
+    rows = [];
+  };
+  lines.forEach((line, index) => {
+    if (TABLE_RULE.test(line)) return;
+    if (TABLE_ROW.test(line)) {
+      // A header row is the one right above the delimiter row.
+      if (TABLE_RULE.test(lines[index + 1] ?? "")) return;
+      const cells = line.trim().slice(1, -1).split("|").map((cell) => cell.trim()).filter(Boolean);
+      if (cells.length > 0) rows.push(cells.join(", "));
+      return;
+    }
+    flush();
+    out.push(line);
+  });
+  flush();
+  return out.join("\n");
+}
+
 export const SNIPPET_LENGTH = 160;
 const SNIPPET_LEAD = 40;
 
+/** Where the word holding `at` starts. */
+function wordStart(text: string, at: number): number {
+  let start = at;
+  while (start > 0 && /[\p{L}\p{N}_]/u.test(text[start - 1])) start -= 1;
+  return start;
+}
+
 /**
  * A one-line excerpt of `text` around its first match, cut at word edges, with an ellipsis on each cut side, and the
- * match ranges inside the excerpt. Starts at the beginning when nothing matches.
+ * match ranges inside the excerpt. Tables read as plain text (`plainText`). Starts at the beginning when nothing
+ * matches.
  */
 export function snippetAround(text: string, terms: string[], mode: MatchMode, length = SNIPPET_LENGTH): SearchSnippet {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = plainText(text).replace(/\s+/g, " ").trim();
   const first = findMatches(flat, terms, mode)[0];
   let from = 0;
   if (first && first[0] > SNIPPET_LEAD) {
-    // Start on the first whole word inside the lead, or at the match itself.
+    // Start on the first whole word inside the lead, or at the start of the word holding the match (a substring
+    // match can begin inside a word).
     const space = flat.indexOf(" ", first[0] - SNIPPET_LEAD);
-    from = space >= 0 && space < first[0] ? space + 1 : first[0];
+    from = space >= 0 && space < first[0] ? space + 1 : wordStart(flat, first[0]);
   }
   let to = Math.min(flat.length, from + length);
   if (to < flat.length) {

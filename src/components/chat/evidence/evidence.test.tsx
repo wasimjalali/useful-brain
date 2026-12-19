@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -12,7 +12,6 @@ import { AnswerText } from "../answer/answer-text";
 import { SourcesRow } from "../answer/sources-row";
 import { CitationLinkProvider, type CitationKey } from "./citation-link";
 import { DocumentReader, readerCitations, sectionIndex } from "./document-reader";
-import { CONTENTS_HOVER_MS } from "./reader-contents";
 import { ReaderIndex } from "./reader-index";
 import { EvidencePanel } from "./evidence-panel";
 
@@ -287,6 +286,7 @@ const doc: ReaderDocumentView = {
   effective: "1 Feb 2026",
   readableBy: { label: "Everyone", everyone: true },
   owner: "HR",
+  fileName: "parental-leave-policy-2026-with-a-long-name.md",
   sections: [
     {
       heading: "Overview and Eligibility",
@@ -335,7 +335,9 @@ describe("DocumentReader", () => {
     );
     const about = screen.getByRole("complementary", { name: "About this document" });
     const terms = [...about.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective"]);
+    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective", "File"]);
+    // The whole file name, wrapping rather than cut short.
+    expect(within(about).getByText("parental-leave-policy-2026-with-a-long-name.md")).toHaveClass("ub-kv-wrap");
     expect(within(about).getByText("2.0")).toBeInTheDocument();
     expect(within(about).getByText("1 Feb 2026")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask about this" })).toBeInTheDocument();
@@ -395,43 +397,43 @@ describe("DocumentReader", () => {
     expect(screen.queryByRole("toolbar", { name: "Citations" })).not.toBeInTheDocument();
   });
 
-  it("opens the contents list from the strip after a short rest, from a click or the header, and jumps to a section", () => {
-    vi.useFakeTimers();
+  it("opens the contents as a popover from the header's Contents button and jumps to a section", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    try {
-      render(
-        <CitationLinkProvider>
-          <DocumentReader activeN={null} doc={doc} onClose={() => {}} />
-        </CitationLinkProvider>,
-      );
-      const [header, strip] = screen.getAllByRole("button", { name: "Contents" });
-      expect(strip.querySelectorAll("span")).toHaveLength(2);
-      expect(strip.querySelectorAll("[data-cited='true']")).toHaveLength(2);
-      // Passing over the strip does nothing; resting on it opens the list, leaving closes it.
-      const zone = strip.parentElement!;
-      fireEvent.mouseEnter(zone);
-      act(() => vi.advanceTimersByTime(CONTENTS_HOVER_MS - 1));
-      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByRole("navigation", { name: "Contents" })).toBeInTheDocument();
-      fireEvent.mouseLeave(zone);
-      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-      // The header button toggles it and Escape closes it.
-      fireEvent.click(header);
-      expect(header).toHaveAttribute("aria-expanded", "true");
-      fireEvent.keyDown(window, { key: "Escape" });
-      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-      fireEvent.click(strip);
-      const list = screen.getByRole("navigation", { name: "Contents" });
-      expect(within(list).getByRole("button", { name: /Overview and Eligibility/ })).toHaveAttribute("aria-current", "location");
-      fireEvent.click(within(list).getByRole("button", { name: /Paid Leave Duration/ }));
-      expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
-      expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-      expect(strip.querySelector("[data-current='true']")).toBe(strip.querySelectorAll("span")[1]);
-    } finally {
-      vi.useRealTimers();
-    }
+    render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={doc} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    // One Contents button, in the header; no strip on the page's edge. Collapsed by default.
+    const [button] = screen.getAllByRole("button", { name: "Contents" });
+    expect(screen.getAllByRole("button", { name: "Contents" })).toHaveLength(1);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    // It toggles; Escape closes it and puts focus back on the button.
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const list = screen.getByRole("navigation", { name: "Contents" });
+    expect(button).toHaveAttribute("aria-controls", list.id);
+    within(list).getAllByRole("button")[0].focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    // A click outside closes it.
+    fireEvent.click(button);
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 2, name: "Parental Leave Policy" }));
+    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    // Picking a section goes there and closes the list; the list then marks it as current.
+    fireEvent.click(button);
+    const open = screen.getByRole("navigation", { name: "Contents" });
+    expect(within(open).getByRole("button", { name: /Overview and Eligibility/ })).toHaveAttribute("aria-current", "location");
+    fireEvent.click(within(open).getByRole("button", { name: /Paid Leave Duration/ }));
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(
+      within(screen.getByRole("navigation", { name: "Contents" })).getByRole("button", { name: /Paid Leave Duration/ }),
+    ).toHaveAttribute("aria-current", "location");
   });
 
   it("opens at a section when it isn't on a citation", () => {

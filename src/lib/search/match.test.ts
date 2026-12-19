@@ -7,6 +7,7 @@ import {
   MAX_SEARCH_TERMS,
   SNIPPET_LENGTH,
   searchTerms,
+  plainText,
   snippetAround,
 } from "./match";
 
@@ -90,6 +91,27 @@ describe("snippetAround", () => {
       matches: [[15, 22]],
     });
     expect(snippetAround(long, ["absent"], "prefix").text.startsWith("Opening")).toBe(true);
+  });
+
+  it("flattens a Markdown table to its cells, with no pipe characters", () => {
+    const table = "Approvals:\n\n| Discount | Approver |\n| --- | :---: |\n| Up to 10% | Account executive |\n| Over 25% | Sales director |\n\nAsk early.";
+    expect(plainText(table)).toBe("Approvals:\n\nUp to 10%, Account executive; Over 25%, Sales director\n\nAsk early.");
+    const snippet = snippetAround(table, ["director"], "prefix");
+    expect(snippet.text).toContain("Over 25%, Sales director Ask early.");
+    expect(snippet.text).not.toContain("|");
+    expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["director"]);
+    // A rule line with no pipe is not a table.
+    expect(plainText("Title\n---\nBody")).toBe("Title\n---\nBody");
+  });
+
+  it("starts on a word boundary even when the match is inside a word", () => {
+    const text = `${"Opening words come first. ".repeat(4)}Payments are nonrefundable after thirty days.`;
+    const snippet = snippetAround(text, ["refund"], "substring");
+    expect(snippet.text.startsWith("…")).toBe(true);
+    const start = snippet.text.slice(1);
+    // The excerpt begins at a whole word, never part-way through "nonrefundable".
+    expect(text).toMatch(new RegExp(`(^|\\s)${start.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["refund"]);
   });
 
   it("flattens line breaks into one line", () => {

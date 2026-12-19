@@ -466,6 +466,8 @@ describe("StepsLine", () => {
     render(<StepsLine steps={steps} />);
     const trigger = screen.getByRole("button", { name: /Searched 2 times, 4 steps/ });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    // One line: a narrow column cuts the summary with an ellipsis rather than wrapping it.
+    expect(screen.getByText("Searched 2 times, 4 steps")).toHaveClass("truncate");
     fireEvent.click(trigger);
     expect(screen.getByText("Wrote the answer")).toBeInTheDocument();
     expect(screen.getByText("2.3 s")).toBeInTheDocument();
