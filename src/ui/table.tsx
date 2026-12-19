@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import { Tip } from "./tip";
+import { TextTip, TipProvider } from "./tip";
 
 // The base table parts with the app look. Each row is a CSS grid on the table's shared `columns` template (the
 // --table-cols variable), so every column lines up the same as the grid rows did before, to the pixel. The table and
@@ -35,17 +35,20 @@ export function Table({
   className?: string;
   children: ReactNode;
 }) {
+  // One tooltip provider for every hint in the table, not one per cell.
   return (
-    <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
-      <BaseTable
-        aria-label={label}
-        role="table"
-        className={cn("block text-[length:inherit]", className)}
-        style={{ "--table-cols": columns } as CSSProperties}
-      >
-        {children}
-      </BaseTable>
-    </div>
+    <TipProvider>
+      <div className={scroll ? "contents" : "contents *:data-[slot=table-container]:overflow-visible"}>
+        <BaseTable
+          aria-label={label}
+          role="table"
+          className={cn("block text-[length:inherit]", className)}
+          style={{ "--table-cols": columns } as CSSProperties}
+        >
+          {children}
+        </BaseTable>
+      </div>
+    </TipProvider>
   );
 }
 
@@ -103,11 +106,11 @@ export function TableCell({
   ...rest
 }: ComponentProps<"td"> & { title?: string }) {
   return (
-    <Tip text={title ?? (typeof children === "string" ? children : undefined)}>
+    <TextTip text={title ?? (typeof children === "string" ? children : undefined)}>
       <BaseTableCell className={cn("min-w-0 truncate p-0 text-[13px] leading-5", className)} role="cell" {...rest}>
         {children}
       </BaseTableCell>
-    </Tip>
+    </TextTip>
   );
 }
 

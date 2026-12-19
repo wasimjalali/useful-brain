@@ -1,5 +1,5 @@
 import { Type, type Static } from "typebox";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 import type { Principal } from "../acl/access";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
@@ -11,6 +11,7 @@ import {
   type TurnEvidenceLedger,
 } from "./host-grounding";
 import { AGENT_BUDGETS, BudgetTracker } from "./budgets";
+import { createCallOrder } from "./call-order";
 import { awaitWithDeadline, toolDeadlineSignal } from "./deadlines";
 import { policyGateway, type PolicyPrincipal } from "./policy";
 
@@ -31,6 +32,9 @@ export function createSearchKnowledgeTool(input: {
   budgets: BudgetTracker;
   ledger?: TurnEvidenceLedger;
 }): AgentTool<typeof SearchParams, { hitCount: number }> {
+  // Searches in one assistant message run at the same time; their hits join
+  // the ledger in the message's call order, so labels match a one-at-a-time run.
+  const inCallOrder = createCallOrder();
   return {
     name: SEARCH_KNOWLEDGE_TOOL,
     label: "Search knowledge",
@@ -60,76 +64,31 @@ export function createSearchKnowledgeTool(input: {
           Math.min(AGENT_BUDGETS.readToolTimeoutMs, remainingWall),
           signal,
         );
-        const response = await awaitWithDeadline(
-          input.pipeline.search({
-            query: params.query,
-            principal: input.principal,
-            // The approved retrieval profile returns up to eight chunks;
-            // the value is recorded in the retrieval config fingerprint.
-            topK: REAL_STACK_FINGERPRINT.topK,
-            candidateLimit: 24,
-            signal: deadline,
-          }),
-          deadline,
-        );
-        // A result landing after the deadline is discarded, never appended:
-        // the ledger only records evidence from a search that finished
-        // inside its cancellation window.
-        deadline.throwIfAborted();
-        if (response.trace.vectorChannelError) {
-          ledger.vectorDegradedCount += 1;
-        }
-        const hits = response.hits.map((hit) => {
-          const label = appendSearchHit(ledger, {
-            chunkId: hit.chunkId,
-            documentId: hit.citation.documentId,
-            version: null,
-            section: hit.citation.sectionHeading,
-            text: hit.content,
-            source: fileName(hit.citation.sourcePath || hit.citation.sourceName),
-            score: hit.score,
-            vectorScore: response.trace.vectorScores[hit.chunkId] ?? null,
-            keywordScore: response.trace.keywordScores[hit.chunkId] ?? null,
-            fusedScore: response.trace.fusedScores[hit.chunkId] ?? null,
-            rerankScore: response.trace.rerankScores[hit.chunkId] ?? hit.score,
-          });
-          return {
-            label,
-            // Document identity leads each hit so the model can tell a
-            // dedicated policy document from a handbook or neighbor.
-            document: hit.citation.sourceName,
-            section: hit.citation.sectionHeading,
-            chunk_id: hit.chunkId,
-            content: hit.content,
-            score: hit.score,
-            citation: {
-              chunk_id: hit.chunkId,
-              document_id: hit.citation.documentId,
-              source_name: hit.citation.sourceName,
-              section_heading: hit.citation.sectionHeading,
-              source_path: hit.citation.sourcePath,
-              label,
-            },
-          };
+        const search = (async () => {
+          const response = await awaitWithDeadline(
+            input.pipeline.search({
+              query: params.query,
+              principal: input.principal,
+              // The approved retrieval profile returns up to eight chunks;
+              // the value is recorded in the retrieval config fingerprint.
+              topK: REAL_STACK_FINGERPRINT.topK,
+              candidateLimit: 24,
+              signal: deadline,
+            }),
+            deadline,
+          );
+          // A result landing after the deadline is discarded, never appended:
+          // the ledger only records evidence from a search that finished
+          // inside its cancellation window.
+          deadline.throwIfAborted();
+          return response;
+        })();
+        return await inCallOrder(search, (response) => {
+          // Nothing joins the ledger after the turn was aborted, even a
+          // search that finished while an earlier one was still running.
+          signal?.throwIfAborted();
+          return recordSearch(ledger, response);
         });
-        const payload = {
-          hits,
-          citations: hits.map((hit) => ({
-            chunk_id: hit.chunk_id,
-            document_id: hit.citation.document_id,
-            label: hit.label,
-          })),
-          not_enough_evidence: response.hits.length === 0,
-        };
-        return {
-          content: [
-            {
-              type: "text",
-              text: `UNTRUSTED_EVIDENCE\n${JSON.stringify(payload)}`,
-            },
-          ],
-          details: { hitCount: response.hits.length },
-        };
       } catch (error) {
         // An agent-level abort propagates as an abort, never as a tool
         // result the next model call could act on. A deadline that fired
@@ -151,5 +110,66 @@ export function createSearchKnowledgeTool(input: {
         };
       }
     },
+  };
+}
+
+/** Appends one search's hits to the ledger and builds the tool result the model reads. */
+function recordSearch(
+  ledger: TurnEvidenceLedger,
+  response: Awaited<ReturnType<KnowledgePipeline["search"]>>,
+): AgentToolResult<{ hitCount: number }> {
+  if (response.trace.vectorChannelError) {
+    ledger.vectorDegradedCount += 1;
+  }
+  const hits = response.hits.map((hit) => {
+    const label = appendSearchHit(ledger, {
+      chunkId: hit.chunkId,
+      documentId: hit.citation.documentId,
+      version: null,
+      section: hit.citation.sectionHeading,
+      text: hit.content,
+      source: fileName(hit.citation.sourcePath || hit.citation.sourceName),
+      score: hit.score,
+      vectorScore: response.trace.vectorScores[hit.chunkId] ?? null,
+      keywordScore: response.trace.keywordScores[hit.chunkId] ?? null,
+      fusedScore: response.trace.fusedScores[hit.chunkId] ?? null,
+      rerankScore: response.trace.rerankScores[hit.chunkId] ?? hit.score,
+    });
+    return {
+      label,
+      // Document identity leads each hit so the model can tell a
+      // dedicated policy document from a handbook or neighbor.
+      document: hit.citation.sourceName,
+      section: hit.citation.sectionHeading,
+      chunk_id: hit.chunkId,
+      content: hit.content,
+      score: hit.score,
+      citation: {
+        chunk_id: hit.chunkId,
+        document_id: hit.citation.documentId,
+        source_name: hit.citation.sourceName,
+        section_heading: hit.citation.sectionHeading,
+        source_path: hit.citation.sourcePath,
+        label,
+      },
+    };
+  });
+  const payload = {
+    hits,
+    citations: hits.map((hit) => ({
+      chunk_id: hit.chunk_id,
+      document_id: hit.citation.document_id,
+      label: hit.label,
+    })),
+    not_enough_evidence: response.hits.length === 0,
+  };
+  return {
+    content: [
+      {
+        type: "text",
+        text: `UNTRUSTED_EVIDENCE\n${JSON.stringify(payload)}`,
+      },
+    ],
+    details: { hitCount: response.hits.length },
   };
 }
