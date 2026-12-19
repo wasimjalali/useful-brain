@@ -157,10 +157,7 @@ export function highlightRanges(chunkText: string, citingParagraphs: string[]): 
   return best && best.score >= 0.4 && best.words >= 2 ? [best.range] : [];
 }
 
-export function citedPassages(
-  answer: GroundedAnswerResponse,
-  { isAdmin }: { isAdmin: boolean },
-): CitedPassageView[] {
+export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[] {
   const byNumber = resultByNumber(answer.retrieval.results);
   const paragraphs = paragraphViews(answer);
   const display = displayNumbers(answer);
@@ -179,14 +176,6 @@ export function citedPassages(
         section: result.section,
         text: result.text,
         highlights: highlightRanges(result.text, citing),
-        ...(isAdmin
-          ? {
-              generation: answer.corpusGenerationId ?? undefined,
-              keywordScore: result.keywordScore ?? null,
-              vectorScore: result.vectorScore ?? null,
-              rerankScore: result.rerankScore ?? null,
-            }
-          : {}),
       },
     ];
   });
@@ -202,6 +191,7 @@ export function retrievedPassages(
     return {
       rank: result.rank,
       chunkId: result.chunkId,
+      documentId: result.documentId ?? null,
       document: documentName(result),
       section: result.section,
       cited: n !== null && cited.has(n),

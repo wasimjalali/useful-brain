@@ -96,21 +96,11 @@ describe("sourceRefs and passages", () => {
     ]);
   });
 
-  it("builds cited passages with admin diagnostics only for admins", () => {
-    const member = citedPassages(answer(), { isAdmin: false });
-    expect(member).toHaveLength(2);
-    expect(member[0].generation).toBeUndefined();
-    expect(member[0].rerankScore).toBeUndefined();
-
-    const admin = citedPassages(answer(), { isAdmin: true });
-    expect(admin[0]).toMatchObject({
-      n: 1,
-      chunkId: "chunk_1",
-      generation: "g-1",
-      keywordScore: 0.8,
-      vectorScore: 0.7,
-      rerankScore: 0.99,
-    });
+  it("builds cited passages with no scores or generation: those are the admin's retrieval details", () => {
+    const passages = citedPassages(answer());
+    expect(passages).toHaveLength(2);
+    expect(passages[0]).toMatchObject({ n: 1, chunkId: "chunk_1" });
+    expect(Object.keys(passages[0]).some((key) => /score|generation/i.test(key))).toBe(false);
   });
 
   it("marks cited rows in the retrieved list and hides scores from members", () => {
@@ -121,6 +111,7 @@ describe("sourceRefs and passages", () => {
       [3, false],
     ]);
     expect(rows[0].rerankScore).toBeUndefined();
+    expect(rows.every((row) => "documentId" in row)).toBe(true);
     expect(retrievedPassages(answer(), { isAdmin: true })[0].rerankScore).toBe(0.99);
   });
 
@@ -130,7 +121,7 @@ describe("sourceRefs and passages", () => {
       retrieval: { embeddingModel: "e", embeddingDimensions: 1, results: [] },
     });
     expect(sourceRefs(empty)).toEqual([]);
-    expect(citedPassages(empty, { isAdmin: false })).toEqual([]);
+    expect(citedPassages(empty)).toEqual([]);
   });
 });
 
@@ -240,7 +231,7 @@ describe("readerFromDocument", () => {
 describe("evidence url state", () => {
   it("reads evidence, doc and citation", () => {
     expect(parseEvidenceUrl(new URLSearchParams("evidence=retrieved&doc=nw_x&c=2"))).toEqual({
-      evidence: "retrieved",
+      evidence: true,
       doc: "nw_x",
       c: 2,
       section: null,
@@ -254,7 +245,7 @@ describe("evidence url state", () => {
 
   it("rejects unknown tabs and bad citation numbers", () => {
     expect(parseEvidenceUrl(new URLSearchParams("evidence=bogus&c=0"))).toEqual({
-      evidence: null,
+      evidence: false,
       doc: null,
       c: null,
       section: null,
@@ -263,13 +254,13 @@ describe("evidence url state", () => {
   });
 
   it("writes our keys and keeps every other param", () => {
-    expect(applyEvidenceUrl("?settings=1", { evidence: "cited", doc: "nw_x", c: 1 })).toBe(
+    expect(applyEvidenceUrl("?settings=1", { evidence: true, doc: "nw_x", c: 1 })).toBe(
       "settings=1&evidence=cited&doc=nw_x&c=1",
     );
-    expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2&section=x", { evidence: null, doc: null, c: null })).toBe(
+    expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2&section=x", { evidence: false, doc: null, c: null })).toBe(
       "settings=1",
     );
-    expect(applyEvidenceUrl("", { evidence: "cited", doc: "nw_x", c: null, section: "Leave Entitlement" })).toBe(
+    expect(applyEvidenceUrl("", { evidence: true, doc: "nw_x", c: null, section: "Leave Entitlement" })).toBe(
       "evidence=cited&doc=nw_x&section=Leave+Entitlement",
     );
   });
@@ -293,7 +284,7 @@ describe("display numbers", () => {
       [3, 1],
       [1, 2],
     ]);
-    expect(citedPassages(sparse, { isAdmin: false }).map((p) => [p.n, p.display])).toEqual([
+    expect(citedPassages(sparse).map((p) => [p.n, p.display])).toEqual([
       [3, 1],
       [1, 2],
     ]);

@@ -1,10 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
   CitedPassageView,
-  EvidenceTab,
   ReaderDocumentView,
   RetrievedPassageView,
   SourceRefView,
@@ -15,6 +13,7 @@ import { SourcesRow } from "../answer/sources-row";
 import { CitationLinkProvider, type CitationKey } from "./citation-link";
 import { DocumentReader, readerCitations, sectionIndex } from "./document-reader";
 import { CONTENTS_HOVER_MS } from "./reader-contents";
+import { ReaderIndex } from "./reader-index";
 import { EvidencePanel } from "./evidence-panel";
 
 const sources: SourceRefView[] = [
@@ -30,10 +29,6 @@ const cited: CitedPassageView[] = [
     section: "Paid Leave Duration",
     text: "Eligible employees receive sixteen weeks of fully paid leave.",
     highlights: [{ start: 19, end: 60 }],
-    generation: "g-c305cf57",
-    keywordScore: 0.868,
-    vectorScore: 0.84,
-    rerankScore: 0.991,
   },
   {
     n: 2,
@@ -46,23 +41,26 @@ const cited: CitedPassageView[] = [
 ];
 
 const retrieved: RetrievedPassageView[] = [
-  { rank: 1, chunkId: "a", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true, rerankScore: 0.991 },
-  { rank: 2, chunkId: "b", document: "Parental Leave Policy", section: "Overview and Eligibility", cited: true, rerankScore: 0.974 },
-  { rank: 3, chunkId: "c", document: "Employee Handbook", section: "Time Away from Work", cited: false, rerankScore: 0.388 },
+  { rank: 1, chunkId: "bw_hr_parental_leave_policy:c02", documentId: "bw_hr_parental_leave_policy", document: "Parental Leave Policy", section: "Paid Leave Duration", cited: true },
+  { rank: 2, chunkId: "bw_hr_parental_leave_policy:c01", documentId: "bw_hr_parental_leave_policy", document: "Parental Leave Policy", section: "Overview and Eligibility", cited: true },
+  { rank: 3, chunkId: "bw_hr_employee_handbook:c07", documentId: "bw_hr_employee_handbook", document: "Employee Handbook", section: "Time Away from Work", cited: false },
 ];
+
+const adminRows: RetrievedPassageView[] = retrieved.map((row, index) => ({ ...row, rerankScore: [0.991, 0.974, 0.388][index] }));
 
 function Harness({
   isAdmin = false,
   onOpen = vi.fn(),
+  onOpenRetrieved = vi.fn(),
   onCite = vi.fn(),
   current = null,
 }: {
   isAdmin?: boolean;
   onOpen?: (n: number) => void;
+  onOpenRetrieved?: (row: RetrievedPassageView) => void;
   onCite?: (key: CitationKey) => void;
   current?: CitationKey | null;
 }) {
-  const [tab, setTab] = useState<EvidenceTab>("cited");
   return (
     <CitationLinkProvider current={current} onOpen={onCite}>
       <AnswerText
@@ -75,10 +73,9 @@ function Harness({
         isAdmin={isAdmin}
         onClose={() => {}}
         onOpenDocument={onOpen}
-        onTabChange={setTab}
-        rerankFloor={0.05}
-        retrieved={retrieved}
-        tab={tab}
+        onOpenRetrieved={onOpenRetrieved}
+        retrievalMode="Keyword search"
+        retrieved={isAdmin ? adminRows : retrieved}
       />
     </CitationLinkProvider>
   );
@@ -140,108 +137,81 @@ describe("linked citation hover", () => {
 });
 
 describe("EvidencePanel", () => {
-  it("is a labelled complementary region with a heading and a real tablist", () => {
-    render(<Harness />);
+  it("is a labelled complementary region: the cited passages, then what the search also read, collapsed", () => {
+    const onOpenRetrieved = vi.fn();
+    render(<Harness onOpenRetrieved={onOpenRetrieved} />);
     expect(screen.getByRole("complementary", { name: "Evidence" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Evidence" })).toBeInTheDocument();
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: /Cited/ })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("points each selected tab at its panel, and names the panel after the tab", () => {
-    render(<Harness />);
-    for (const name of [/Cited/, /Retrieved/]) {
-      const tab = screen.getByRole("tab", { name });
-      fireEvent.mouseDown(tab);
-      const panel = screen.getByRole("tabpanel");
-      expect(tab).toHaveAttribute("aria-controls", panel.id);
-      expect(panel).toHaveAttribute("aria-labelledby", tab.id);
-    }
-  });
-
-  it("switches between Cited and Retrieved", () => {
-    render(<Harness />);
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Cited in this answer" })).toBeInTheDocument();
+    const also = screen.getByRole("button", { name: /^Also read, not cited/ });
+    expect(also).toHaveTextContent("1");
+    expect(also).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Employee Handbook")).not.toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
-    expect(screen.getByText("Employee Handbook")).toBeInTheDocument();
-    expect(within(screen.getByRole("tabpanel")).getAllByText("Cited")).toHaveLength(2);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Cited/ }));
-    expect(screen.queryByText("Employee Handbook")).not.toBeInTheDocument();
+    fireEvent.click(also);
+    fireEvent.click(screen.getByRole("button", { name: /Employee Handbook/ }));
+    expect(onOpenRetrieved).toHaveBeenCalledWith(expect.objectContaining({ documentId: "bw_hr_employee_handbook" }));
   });
 
-  it("hides diagnostics from members", () => {
+  it("hides retrieval details, scores and ids from members", () => {
     render(<Harness />);
     expect(screen.queryByText("bw_hr_parental_leave_policy:c02")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retrieval details" })).not.toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
-    expect(screen.queryByText(/Rerank score · floor/)).not.toBeInTheDocument();
-    expect(screen.queryByText("0.991")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retrieval details/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Also read, not cited/ }));
+    expect(screen.queryByText("0.39")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy chunk ID" })).not.toBeInTheDocument();
   });
 
-  it("puts collapsed retrieval details below Open document for admins", async () => {
-    window.localStorage.clear();
+  it("gives admins collapsed retrieval details: a summary and a table of rank, passage, score, used and chunk id", () => {
     render(<Harness isAdmin />);
-    const toggle = screen.getAllByRole("button", { name: "Retrieval details" })[0];
+    const toggle = screen.getByRole("button", { name: /Retrieval details/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("bw_hr_parental_leave_policy:c02")).not.toBeInTheDocument();
-    const open = screen.getAllByRole("button", { name: /Open document/ })[0];
-    expect(open.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Retrieved passages" })).not.toBeInTheDocument();
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const chunk = screen.getByText("bw_hr_parental_leave_policy:c02");
-    expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toContainElement(chunk);
-    fireEvent.focus(chunk);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("bw_hr_parental_leave_policy:c02");
-    fireEvent.blur(chunk);
-    expect(screen.getAllByText("0.868")[0]).toBeInTheDocument();
-    expect(screen.getAllByText("0.840")[0]).toBeInTheDocument();
-    expect(screen.getAllByText("0.991")[0]).toBeInTheDocument();
-    expect(screen.getAllByText("g-c305cf57")[0]).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]).toBeInTheDocument();
+    expect(screen.getByText("Keyword search")).toBeInTheDocument();
+    expect(screen.getByText("3 passages")).toBeInTheDocument();
+    expect(screen.getByText("2 documents")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Retrieved passages" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent))).toEqual([
+      ["1", "Paid Leave DurationParental Leave Policy", "0.99", "Cited", ""],
+      ["2", "Overview and EligibilityParental Leave Policy", "0.97", "Cited", ""],
+      ["3", "Time Away from WorkEmployee Handbook", "0.39", "Read", ""],
+    ]);
+    expect(screen.getByText("Generation", { exact: false })).toHaveTextContent("g-c305cf57");
   });
 
-  it("remembers the open state", () => {
-    window.localStorage.clear();
+  it("starts collapsed each time, even after an admin opened it", () => {
     const first = render(<Harness isAdmin />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Retrieval details/ }));
     first.unmount();
     render(<Harness isAdmin />);
-    expect(screen.getAllByRole("button", { name: "Retrieval details" })[0]).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    window.localStorage.clear();
+    expect(screen.getByRole("button", { name: /Retrieval details/ })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("copies the chunk id and shows Copied", async () => {
-    window.localStorage.clear();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Harness isAdmin />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Retrieval details/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]);
     expect(writeText).toHaveBeenCalledWith("bw_hr_parental_leave_policy:c02");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
-    window.localStorage.clear();
   });
 
   it("shows Copy failed, never Copied, when the clipboard rejects", async () => {
-    window.localStorage.clear();
     const writeText = vi.fn().mockRejectedValue(new Error("denied"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Harness isAdmin />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Retrieval details/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]);
     expect(await screen.findByText("Copy failed")).toBeInTheDocument();
     expect(screen.queryByText("Copied")).toBeNull();
-    window.localStorage.clear();
   });
 
   it("shows Copy failed when the clipboard API is missing or throws synchronously", () => {
-    window.localStorage.clear();
     render(<Harness isAdmin />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Retrieval details/ }));
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     fireEvent.click(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]);
     expect(screen.getByText("Copy failed")).toBeInTheDocument();
@@ -256,24 +226,12 @@ describe("EvidencePanel", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Copy chunk ID" })[0]);
     expect(screen.getByText("Copy failed")).toBeInTheDocument();
     expect(screen.queryByText("Copied")).toBeNull();
-    window.localStorage.clear();
   });
 
   it("gives the copy button a hit area of at least 32px", () => {
-    window.localStorage.clear();
     render(<Harness isAdmin />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Retrieval details" })[0]);
-    expect(screen.getAllByRole("button", { name: "Copy chunk ID" })[0].className).toContain(
-      "before:-inset-2",
-    );
-    window.localStorage.clear();
-  });
-
-  it("shows the retrieved footer to admins", () => {
-    render(<Harness isAdmin />);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Retrieved/ }));
-    expect(screen.getByText("0.991")).toBeInTheDocument();
-    expect(screen.getByText(/Rerank score · floor 0.05/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Retrieval details/ }));
+    expect(screen.getAllByRole("button", { name: "Copy chunk ID" })[0].className).toContain("before:-inset-2");
   });
 
   it("marks only the relied-on span and opens the document", () => {
@@ -294,15 +252,32 @@ describe("EvidencePanel", () => {
           loading
           onClose={onClose}
           onOpenDocument={() => {}}
-          onTabChange={() => {}}
+          onOpenRetrieved={() => {}}
           retrieved={[]}
-          tab="cited"
         />
       </CitationLinkProvider>,
     );
     expect(screen.getAllByText("Loading passage").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Close evidence" }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("ReaderIndex", () => {
+  it("shows admins how the document is indexed, collapsed, with its id to copy", () => {
+    render(<ReaderIndex documentId="bw_hr_parental_leave_policy" generation="g-c305cf57" retrievalMode="Keyword search" />);
+    const toggle = screen.getByRole("button", { name: /Index/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Generation", "Document ID"]);
+    expect(screen.getByText("bw_hr_parental_leave_policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
+  });
+
+  it("leaves the generation out when it isn't known", () => {
+    render(<ReaderIndex documentId="bw_x" retrievalMode="Hybrid search" />);
+    fireEvent.click(screen.getByRole("button", { name: /Index/ }));
+    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Document ID"]);
   });
 });
 

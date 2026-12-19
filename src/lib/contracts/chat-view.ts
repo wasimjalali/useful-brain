@@ -35,24 +35,19 @@ export type CitedPassageView = {
   section: string;
   text: string;
   highlights?: HighlightRange[];
-  /** Admin-only diagnostics. */
-  generation?: string;
-  keywordScore?: number | null;
-  vectorScore?: number | null;
-  rerankScore?: number | null;
 };
 
 export type RetrievedPassageView = {
   rank: number;
   chunkId: string;
+  /** The document it comes from, to open it; null when the snapshot doesn't name one. */
+  documentId: string | null;
   document: string;
   section: string;
   cited: boolean;
   /** Admin-only. */
   rerankScore?: number | null;
 };
-
-export type EvidenceTab = "cited" | "retrieved";
 
 /** A span of a section's text a citation relied on, as offsets into `text`. */
 export type ReaderMarkView = {

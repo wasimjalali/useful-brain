@@ -10,11 +10,10 @@ import type { ApprovalBinding } from "@/lib/agent/policy";
 import { departmentLabel } from "@/lib/labels";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import type { FeedbackValue, RunningTurnView } from "@/lib/contracts/chat";
-import type { EvidenceTab, ReaderDocumentView, SuggestionView } from "@/lib/contracts/chat-view";
+import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
-import { REAL_STACK_FINGERPRINT } from "@/lib/retrieve/fingerprint";
 
 import { UserBubble, ViewAsBanner } from "./answer";
 import {
@@ -28,6 +27,7 @@ import {
 import { ChatWorkspace } from "./chat-workspace";
 import { AssistantTurn } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
+import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 import { postTurn } from "./post-turn";
@@ -84,7 +84,6 @@ export type ChatViewProps = {
 const APPROVAL_POLL_MS = 1000;
 const APPROVAL_POLL_TRIES = 15;
 
-const RERANK_FLOOR = REAL_STACK_FINGERPRINT.relevanceFloor;
 
 /**
  * The chat for `/chat` and `/chat/[id]`. After the first answer the URL moves
@@ -122,7 +121,7 @@ export function ChatSession(props: ChatViewProps) {
   );
 }
 
-type PanelState = { open: boolean; tab: EvidenceTab; turnId: string | null };
+type PanelState = { open: boolean; turnId: string | null };
 
 type ReaderState = {
   documentId: string;
@@ -246,8 +245,7 @@ function ChatView({
   // --- evidence panel ------------------------------------------------------
   const [initialUrl] = useState(() => parseEvidenceUrl(searchParams ?? new URLSearchParams()));
   const [panel, setPanel] = useState<PanelState>(() => ({
-    open: seedFromUrl && (initialUrl.evidence !== null || initialUrl.doc !== null),
-    tab: (seedFromUrl && initialUrl.evidence) || "cited",
+    open: seedFromUrl && (initialUrl.evidence || initialUrl.doc !== null),
     turnId: null,
   }));
   const [reader, setReader] = useState<ReaderState | null>(() =>
@@ -259,10 +257,7 @@ function ChatView({
   const panelTurn =
     evidenceTurns.find((turn) => turn.id === panel.turnId) ?? evidenceTurns[evidenceTurns.length - 1] ?? null;
   const panelAnswer = panelTurn?.answer ?? null;
-  const cited = useMemo(
-    () => (panelAnswer ? citedPassages(panelAnswer, { isAdmin }) : []),
-    [panelAnswer, isAdmin],
-  );
+  const cited = useMemo(() => (panelAnswer ? citedPassages(panelAnswer) : []), [panelAnswer]);
   const retrieved = useMemo(
     () => (panelAnswer ? retrievedPassages(panelAnswer, { isAdmin }) : []),
     [panelAnswer, isAdmin],
@@ -366,7 +361,7 @@ function ChatView({
   // The panel state lives in the URL without navigating.
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
-      evidence: panel.open ? panel.tab : null,
+      evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
       c: panel.open && reader?.activeN ? reader.activeN : null,
       section: panel.open && reader && reader.activeN === null ? reader.section : null,
@@ -375,7 +370,7 @@ function ChatView({
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [panel.open, panel.tab, reader]);
+  }, [panel.open, reader]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;
@@ -394,7 +389,7 @@ function ChatView({
 
   function openEvidenceFor(turnId: string) {
     setPanel((current) => {
-      if (!current.open) return { open: true, tab: "cited", turnId };
+      if (!current.open) return { open: true, turnId };
       return current.turnId === turnId ? current : { ...current, turnId };
     });
     // A reader opened from search (no turn) belongs to no turn, so it stays.
@@ -407,7 +402,7 @@ function ChatView({
       closePanel();
       return;
     }
-    setPanel((current) => ({ open: true, tab: current.open ? current.tab : "cited", turnId }));
+    setPanel({ open: true, turnId });
     setReader(null);
   }
 
@@ -419,12 +414,12 @@ function ChatView({
       if (!turn || !answer) return;
       const documentId = documentIdForCitation(answer, key.n);
       if (!documentId) return;
-      setPanel((current) => ({ open: true, tab: current.open ? current.tab : "cited", turnId: turn.id }));
+      setPanel({ open: true, turnId: turn.id });
       if (reader && reader.turnId === turn.id && reader.documentId === documentId) {
         setReader({ ...reader, n: key.n, activeN: key.n, section: null });
         return;
       }
-      const title = citedPassages(answer, { isAdmin: false }).find((passage) => passage.n === key.n)?.document ?? "";
+      const title = citedPassages(answer).find((passage) => passage.n === key.n)?.document ?? "";
       openDocument(documentId, key.n, turn, title);
     },
     [turns, reader, openDocument],
@@ -434,7 +429,7 @@ function ChatView({
     (key: CitationKey): CitationPreview | null => {
       const turn = key.turnId ? turns.find((candidate) => candidate.id === key.turnId) : null;
       const answer = turn && hasEvidence(turn) ? turn.answer : null;
-      const passage = answer ? citedPassages(answer, { isAdmin: false }).find((candidate) => candidate.n === key.n) : null;
+      const passage = answer ? citedPassages(answer).find((candidate) => candidate.n === key.n) : null;
       return passage
         ? { document: passage.document, section: passage.section, text: passage.text, highlights: passage.highlights }
         : null;
@@ -694,6 +689,15 @@ function ChatView({
                   : undefined
               }
               section={reader.section}
+              adminDetails={
+                isAdmin ? (
+                  <ReaderIndex
+                    documentId={reader.documentId}
+                    generation={reader.turnId ? (panelAnswer?.corpusGenerationId ?? undefined) : undefined}
+                    retrievalMode={retrievalModeLabel(shell.retrievalMode)}
+                  />
+                ) : undefined
+              }
               unavailable={
                 reader.status === "missing"
                   ? "This document isn't available"
@@ -719,10 +723,11 @@ function ChatView({
                   cited.find((passage) => passage.n === n)?.document ?? "",
                 );
               }}
-              onTabChange={(tab) => setPanel((current) => ({ ...current, tab }))}
-              rerankFloor={RERANK_FLOOR}
+              onOpenRetrieved={(row: RetrievedPassageView) => {
+                if (row.documentId) openDocument(row.documentId, null, panelTurn, row.document);
+              }}
+              retrievalMode={retrievalModeLabel(shell.retrievalMode)}
               retrieved={retrieved}
-              tab={panel.tab}
             />
           )}
         </CitationScope>

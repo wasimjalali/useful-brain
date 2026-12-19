@@ -1,11 +1,10 @@
-import type { EvidenceTab } from "@/lib/contracts/chat-view";
-
 /**
- * Evidence panel state carried in the URL: ?evidence=cited|retrieved&doc=<id>&c=<n>, or &section=<heading> for a
- * reader opened at a section (search) rather than at a citation.
+ * Evidence panel state carried in the URL: ?evidence=cited&doc=<id>&c=<n>, or &section=<heading> for a reader opened
+ * at a section (search) rather than at a citation. `evidence=retrieved`, from before the panel had one view, opens it
+ * too.
  */
 export type EvidenceUrlState = {
-  evidence: EvidenceTab | null;
+  evidence: boolean;
   doc: string | null;
   c: number | null;
   section?: string | null;
@@ -21,7 +20,7 @@ export function parseEvidenceUrl(params: URLSearchParams): EvidenceUrlState {
   const c = Number(params.get("c"));
   const section = params.get("section")?.trim();
   return {
-    evidence: evidence === "cited" || evidence === "retrieved" ? evidence : null,
+    evidence: evidence === "cited" || evidence === "retrieved",
     doc: doc && doc.length <= MAX_DOC_ID ? doc : null,
     c: Number.isInteger(c) && c > 0 ? c : null,
     section: section && section.length <= MAX_SECTION ? section : null,
@@ -34,7 +33,7 @@ export function applyEvidenceUrl(search: string, state: EvidenceUrlState): strin
   for (const key of KEYS) {
     params.delete(key);
   }
-  if (state.evidence) params.set("evidence", state.evidence);
+  if (state.evidence) params.set("evidence", "cited");
   if (state.doc) params.set("doc", state.doc);
   if (state.c !== null) params.set("c", String(state.c));
   if (state.section) params.set("section", state.section);
