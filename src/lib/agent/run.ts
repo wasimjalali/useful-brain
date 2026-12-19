@@ -191,6 +191,17 @@ export function identifierTokens(question: string): string[] {
 
 export type RecordedToolCall = StoredToolCall;
 
+function isRegisteredReadTool(name: string): boolean {
+  try {
+    return toolPolicy(name).risk === "read";
+  } catch (error) {
+    if (error instanceof PolicyError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export function snapshotAgentMessages(messages: AgentMessage[]): AgentMessage[] {
   return structuredClone(messages);
 }
@@ -369,6 +380,14 @@ export async function runKnowledgeAgent(input: {
   }
   const priorMessageCount = input.priorMessages?.length ?? 0;
   const allowed = new Set(tools.map((tool) => tool.name));
+  // Calls in one assistant message run at the same time only when every one
+  // is a registered read tool: pi runs a whole message one call at a time
+  // when any called tool is sequential, and any other tool is made sequential
+  // here, whatever it declares. Either way beforeToolCall checks every call,
+  // in the message's order, before any of them runs.
+  const agentTools = tools.map((tool) =>
+    isRegisteredReadTool(tool.name) ? tool : { ...tool, executionMode: "sequential" as const },
+  );
   const model = input.runtime?.model ?? faux.getModel();
   const streamFn: StreamFunction =
     (input.runtime?.stream as StreamFunction | undefined) ??
@@ -468,7 +487,7 @@ export async function runKnowledgeAgent(input: {
           `Prompt version ${PROMPT_VERSION}.`,
         ].join(" "),
       model,
-      tools,
+      tools: agentTools,
       messages: input.priorMessages ?? [],
     },
     streamFn: (nextModel, context, streamOptions) =>
@@ -479,7 +498,7 @@ export async function runKnowledgeAgent(input: {
           streamOptions?.signal,
         ),
       }),
-    toolExecution: "sequential",
+    toolExecution: "parallel",
     beforeToolCall: async (context, signal) => {
       const decision = await decideToolCall(context, signal);
       if (decision?.terminate === true) {
