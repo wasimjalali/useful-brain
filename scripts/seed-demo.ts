@@ -9,7 +9,7 @@
  * to wrangler, so the environment's own database is used. production is refused.
  * A local run takes the same --env to pick that environment's local database, and
  * --persist-to for its state folder (default .wrangler/state).
- * DEMO_PASSWORD must meet the password rules (8 to 128 characters).
+ * DEMO_PASSWORD must meet the password rules (12 to 128 characters).
  * DEMO_PASSWORD is read from the environment, never printed, never written to disk.
  * Only Maya Chen, Priya Shah and Jordan Ellis can sign in; the rest get an unusable hash.
  */

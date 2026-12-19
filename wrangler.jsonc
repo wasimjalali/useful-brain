@@ -73,8 +73,20 @@
         "IDENTITY_MODE": "session",
         "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
-        "LOOPBACK_RUNTIME": "false"
+        "LOOPBACK_RUNTIME": "false",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAG3sRgs5WumpLwI1",
+        "TURNSTILE_HOSTNAMES": "brain-app.usefulbuild.com"
       },
+      "ratelimits": [
+        {
+          "name": "AUTH_IP_LIMIT",
+          "namespace_id": "4102",
+          "simple": {
+            "limit": 10,
+            "period": 60
+          }
+        }
+      ],
       "assets": {
         "directory": ".open-next/assets",
         "binding": "ASSETS"

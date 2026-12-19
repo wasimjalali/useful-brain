@@ -18,13 +18,8 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   return {};
 }
 
-export async function proxyLoginRequest(request: Request): Promise<Response> {
-  let payload: unknown = {};
-  try {
-    payload = await request.json();
-  } catch {
-    payload = {};
-  }
+/** Forwards an already-read sign-in body to Brain and sets the session cookie on success. */
+export async function proxyLoginRequest(request: Request, payload: Record<string, unknown>): Promise<Response> {
   let response: Response;
   try {
     response = await brainFetch("/auth/login", { method: "POST", json: payload });

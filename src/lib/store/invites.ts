@@ -164,8 +164,8 @@ export async function acceptInvite(
     throw new InviteInvalidError();
   }
   // No failure counter: a miss writes nothing, so an unauthenticated caller cannot
-  // grow the database. Token entropy (256-bit random) is the defence. Edge rate
-  // limiting on /api/auth/invite is a deployment TODO, not configured in this repo.
+  // grow the database. Token entropy (256-bit random) is the defence; on staging the
+  // web Worker's sign-in guard also rate limits /api/auth/invite per IP (decision 0012).
   const tokenDigest = await sha256Hex(input.token);
   const invite = await db
     .prepare(
