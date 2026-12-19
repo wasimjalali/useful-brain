@@ -39,6 +39,12 @@ beforeAll(async () => {
     answerType: "insufficient_evidence",
   });
   await seedTurn({
+    id: "un-7",
+    at: now - 20 * DAY,
+    question: "Twenty days ago",
+    answerType: "insufficient_evidence",
+  });
+  await seedTurn({
     id: "un-6",
     at: now - DAY,
     question: "Failed turn",
@@ -79,6 +85,16 @@ describe("GET /admin/unanswered", () => {
 
   it("rejects an unknown range", async () => {
     expect((await call("/admin/unanswered?range=90d", cookies["member-jordan"])).status).toBe(400);
+  });
+
+  it("takes the 30-day range too", async () => {
+    const response = await call("/admin/unanswered?range=30d", cookies["member-jordan"]);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as UnansweredResponse;
+    expect(body.range).toBe("30d");
+    const questions = body.questions.map((q) => q.question);
+    expect(questions).toContain("Twenty days ago");
+    expect(questions).not.toContain("Old unanswered");
   });
 
   it("groups by normalized question with ask and request counts", async () => {

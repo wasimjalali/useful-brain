@@ -12,6 +12,9 @@ export type KpiView = {
   endLabel: string;
 };
 
+/** One fact in Overview's knowledge-base strip. `live` marks the active generation's state with a dot. */
+export type FactView = { label: string; value: string; live?: boolean };
+
 export type UnansweredView = {
   id: string;
   question: string;

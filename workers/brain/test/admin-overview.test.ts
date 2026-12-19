@@ -85,6 +85,21 @@ describe("GET /admin/overview", () => {
     expect(body.daily.reduce((sum, day) => sum + day.noEvidence, 0)).toBe(body.current.noEvidence);
   });
 
+  it("reads the last 30 days with range=30d, against the 30 days before", async () => {
+    const response = await call("/admin/overview?range=30d", cookies["member-jordan"]);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as OverviewResponse;
+    expect(body.range).toBe("30d");
+    // This week's 6 asks and the previous week's 2; the 40-day-old ask is the 30 days before.
+    expect(body.current.questions).toBe(8);
+    expect(body.current.noEvidence).toBe(2);
+    expect(body.previous.questions).toBe(1);
+    expect(body.daily).toHaveLength(30);
+    expect(body.daily.reduce((sum, day) => sum + day.questions, 0)).toBe(8);
+    // Tokens stay this week's.
+    expect(body.tokenUsage!.daily).toHaveLength(7);
+  });
+
   it("adds this week's tokens per day and per model, counting answers without usage apart", async () => {
     await env.OPERATIONS_DB.prepare(
       `UPDATE messages SET answer_model = 'google/gemini-3.8-flash', input_tokens = 1200, output_tokens = 90,

@@ -1,11 +1,13 @@
 import { departmentLabel, shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
+  FactView,
   KpiView,
   SystemRowView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
 import type {
+  AdminRange,
   EvalRunListItem,
   HealthDetailCode,
   HealthResponse,
@@ -15,7 +17,8 @@ import type {
   OverviewTotals,
   UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
-import { STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
+import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
+import type { SourcesResponse } from "@/lib/contracts/sources";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -28,12 +31,12 @@ function parseDay(day: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-export function rangeSubtitle(daily: OverviewDay[]): string {
+export function rangeSubtitle(daily: OverviewDay[], range: AdminRange = "7d"): string {
   if (daily.length === 0) throw new Error("overview has no daily points");
   const first = parseDay(daily[0].day);
   const last = parseDay(daily[daily.length - 1].day);
   const from = `${first.getUTCDate()}${first.getUTCMonth() === last.getUTCMonth() ? "" : ` ${MONTHS[first.getUTCMonth()]}`}`;
-  return `Last 7 days${DOT}${from} to ${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]} ${last.getUTCFullYear()}`;
+  return `Last ${ADMIN_RANGE_DAYS[range]} days${DOT}${from} to ${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]} ${last.getUTCFullYear()}`;
 }
 
 const signed = (n: number, text: string) => `${n < 0 ? MINUS : "+"}${text}`;
@@ -43,17 +46,15 @@ function rate(part: number, whole: number): number | null {
   return whole === 0 ? null : Math.round((part / whole) * 1000) / 10;
 }
 
-const PREVIOUS = "the 7 days before";
-
-/** A rate's change in points on the 7 days before, or why there's none. */
-function pointsDelta(current: number | null, previous: number | null): string {
-  if (current === null || previous === null) return `No data ${PREVIOUS}`;
+/** A rate's change in points on the window before, or why there's none. */
+function pointsDelta(current: number | null, previous: number | null, before: string): string {
+  if (current === null || previous === null) return `No data ${before}`;
   const diff = Math.round((current - previous) * 10) / 10;
   return diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} pts`;
 }
 
-function secondsDelta(current: number | null, previous: number | null): string {
-  if (current === null || previous === null) return `No data ${PREVIOUS}`;
+function secondsDelta(current: number | null, previous: number | null, before: string): string {
+  if (current === null || previous === null) return `No data ${before}`;
   const diff = Math.round((current - previous) / 100) / 10;
   return diff === 0 ? "No change" : `${signed(diff, Math.abs(diff).toFixed(1))} s`;
 }
@@ -68,8 +69,15 @@ function ofTotal(part: number, whole: number, noun: string, none: string): strin
 
 export function mapKpis(o: OverviewResponse): KpiView[] {
   const { current: c, previous: p, daily } = o;
-  const startLabel = WEEKDAYS[parseDay(daily[0].day).getUTCDay()];
-  const endLabel = WEEKDAYS[parseDay(daily[daily.length - 1].day).getUTCDay()];
+  const days = ADMIN_RANGE_DAYS[o.range];
+  const before = `the ${days} days before`;
+  // A week's ends read as weekdays; a month's as dates.
+  const endName = (day: string) => {
+    const date = parseDay(day);
+    return days <= 7 ? WEEKDAYS[date.getUTCDay()] : `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+  };
+  const startLabel = endName(daily[0].day);
+  const endLabel = endName(daily[daily.length - 1].day);
   const ends = { startLabel, endLabel };
   const series = (pick: (d: OverviewDay) => number | null) =>
     daily.map(pick).filter((v): v is number => v !== null);
@@ -79,8 +87,8 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
 
   const questionsDelta =
     p.questions === 0
-      ? `No questions ${PREVIOUS}`
-      : `${signed(c.questions - p.questions, `${Math.abs(Math.round(((c.questions - p.questions) / p.questions) * 100))}%`)} on ${PREVIOUS}`;
+      ? `No questions ${before}`
+      : `${signed(c.questions - p.questions, `${Math.abs(Math.round(((c.questions - p.questions) / p.questions) * 100))}%`)} on ${before}`;
 
   return [
     {
@@ -95,7 +103,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       id: "grounded",
       label: "Answered with citations",
       value: percent(c.groundedPercent),
-      delta: pointsDelta(c.groundedPercent, p.groundedPercent),
+      delta: pointsDelta(c.groundedPercent, p.groundedPercent, before),
       points: series((d) => d.groundedPercent),
       ...ends,
     },
@@ -111,7 +119,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       id: "median",
       label: "Median answer",
       value: seconds(c.medianLatencyMs),
-      delta: secondsDelta(c.medianLatencyMs, p.medianLatencyMs),
+      delta: secondsDelta(c.medianLatencyMs, p.medianLatencyMs, before),
       points: series((d) => d.medianLatencyMs),
       ...ends,
     },
@@ -119,7 +127,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       id: "p95",
       label: "p95 answer",
       value: seconds(c.p95LatencyMs),
-      delta: secondsDelta(c.p95LatencyMs, p.p95LatencyMs),
+      delta: secondsDelta(c.p95LatencyMs, p.p95LatencyMs, before),
       points: series((d) => d.p95LatencyMs),
       ...ends,
     },
@@ -249,4 +257,16 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
         }
       : null,
   };
+}
+
+/** The knowledge base at a glance: the active generation, its documents and chunks, and how it's searched. */
+export function mapFacts(sources: SourcesResponse): FactView[] {
+  const active = sources.active;
+  if (!active) return [{ label: "Active generation", value: "None yet", live: false }];
+  return [
+    { label: "Active generation", value: "Live", live: true },
+    { label: "Documents", value: active.documents.toLocaleString("en-US") },
+    { label: "Chunks", value: active.chunks.toLocaleString("en-US") },
+    { label: "Retrieval", value: active.retrieval === "hybrid" ? "Hybrid" : "Keyword" },
+  ];
 }
