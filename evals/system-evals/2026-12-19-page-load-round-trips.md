@@ -1,6 +1,6 @@
 # Page load: from 7.5 s to under 0.2 s by counting database round trips
 
-**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2.1 to 3.4x faster, now 176 to 249 ms. Shipped in #218. Moving the corpus database from Bucharest to Frankfurt, beside the operations one (#220), then took Sources to 155 ms (48x overall), People to 296 ms (27x overall) and every other page to 89 to 117 ms (5 to 6x overall).
+**TL;DR.** Staging's Sources page took 7.5 seconds to load and People about 7.9. The data wasn't big and the database wasn't far away. The cause was the number of database round trips the pages made one after another: People made one query per person, 149 in a row. Collapsing every page-load route to at most 3 sequential round trips (4 for opening a chat with citations) made Sources 27x faster (7,502 to 279 ms at p50) and People 17x faster (about 7,900 to 474 ms). Every other page got 2.1 to 3.4x faster, now 176 to 249 ms. Shipped in #218. Moving the corpus database from Bucharest to Frankfurt, beside the operations one (#220), then took Sources to 155 ms (48x overall), People to 296 ms (27x overall) and every other page to 89 to 117 ms (5 to 6x overall). The audit fixes that followed (#223 to #233) took People to 164 ms (48x overall, its markup 35% smaller) and Sources to 128 ms (59x); the other pages stayed within their run-to-run spread, 76 to 102 ms. A chat answer's server time is now about 2.9 s at the median of 12 turns, from about 5.1 s for the same questions before, an indicative figure (see Phase C).
 
 ## The question
 
@@ -126,10 +126,50 @@ Measured by `workers/brain/test/page-round-trips.test.ts` on a 29-person test wo
 - **Against the plan's targets.** Sources (155 ms) and every page under 200 ms meet them. People (296 ms) misses its 250 ms target: its Groups call still runs 17 readable-count statements, and it renders a 1.2 MB table.
 - **Same caveat as above.** Before and after ran about an hour apart, not interleaved.
 
+## Phase C: the audit fixes (#223 to #233)
+
+Two audits (DeepSeek V4.1 Flash, Muse Ember 1.1) looked for the next 10x. Wasim approved the recommended items; each shipped as its own reviewed PR.
+
+- **#229.** Every readable-document count (People, Groups, the shell) comes from one corpus read, counted in memory, instead of one statement per access case. A 3,600-case differential test checks it against SQL.
+- **#230.** Lighter People and Sources rows: one tooltip provider per table, tooltips mounted on hover, shared SVG sprites. People went from 4,692 to 4,141 bytes per row and Sources from 4,246 to 3,610; mounted tooltips fell from 892 to 147 and from 1,263 to 353.
+- **#231.** A chat answer's sequential D1 and lock waits fell from 26 to 7 (creating the turn 14 to 4, completing it 12 to 3), counted by `workers/brain/test/turn-round-trips.test.ts`.
+- **#233.** The model's `search_knowledge` calls in one message run in parallel; results still commit in call order.
+- **#224.** The keyword query starts before the ACL scan, and the query embedding starts alongside both.
+- **#223.** The answer reveal finishes in at most 4 steps, about 150 ms.
+- **#225.** Search, Settings and the other overlays load on first use (Search prefetches once the shell is up), and the dead upload action and its PDF library left the web bundle.
+- **Not shipped.** Searching the question as asked before the model's first call (#234, measured in its own eval: 0.98 s faster at p50 but it lost 2 to 3 of 120 answers), so it stays off. Skipping the query rewrite for short questions (#9a): every one of 37 staging first questions was rewritten, so there was nothing to skip.
+
+### Pages after Phase C, p50 (ms)
+
+Staging at `4a9ecf4`, about 23:10 UTC on 2026-12-19 (after the design PRs too), same harness, 20 runs per page. Pass 1 met the first requests after a deploy, so a full second pass is the one reported; both are in `results/2026-12-19-page-load/after-speed-prs-staging.txt`.
+
+| Page | Original | After #220 | Pass 1 | Pass 2 | Pass 2 p90 | Overall |
+|---|---|---|---|---|---|---|
+| Sources | 7,502 | 155 | 167 | 128 | 139 | 59x |
+| People | ~7,900 | 296 | 239 | 164 | 208 | 48x |
+| Chat | 609 | 117 | 113 | 88 | 100 | 6.9x |
+| Library | 547 | 106 | 109 | 80 | 100 | 6.8x |
+| Overview | 520 | 102 | 179 | 102 | 128 | 5.1x |
+| Evals | 535 | 89 | 107 | 76 | 96 | 7.0x |
+| Activity | 519 | 102 | 116 | 92 | 112 | 5.6x |
+
+- **What's real.** People is below #220 in both passes (239 and 164 ms) and its HTML fell from 1,205 KB to 785 KB, so its gain is beyond the spread. Sources is below in 2 of 3 runs (167, 125, 128) with 512 KB instead of 546 KB. The other pages moved less than the pass-to-pass spread (Overview read 179, 109, 97 and 102 ms across four runs), so they show no measurable difference: Phase C didn't target them.
+- **Errors.** All 360 page runs (both passes and the repeats) returned 200 on their own path, none hit the sign-in page.
+- **Limiter.** People and Sources are now bound by rendering and sending their tables (785 KB and 512 KB of HTML); the other pages by the Worker and network floor (min 64 to 82 ms).
+
+### Chat answers
+
+- **What ran.** 4 fixed questions, 3 times each, each in a fresh chat, as an admin on staging (DeepSeek V4.1 Flash), timed in the browser from Enter until Stop turned back into Send (`results/2026-12-19-page-load/chat-bench.js`). The server's own `latency_ms` for the same turns came from the operations database. All 12 completed with an answer.
+- **After.** Server median 2.9 s (1.9 to 5.8 s); browser median 3.1 s (2.1 to 6.0 s).
+- **Before.** The same questions were asked on staging earlier that day, before the PRs deployed: 5.1, 5.1 and 3.5 s server time (parental leave, laptop, P1), one turn each. Against those, the same questions now take 2.5 to 5.8, 2.9 to 4.2 and 1.9 to 2.3 s.
+- **Verdict: faster, indicative only.** Three before samples, one each, and the model's own time varies by seconds between runs. The limiter is the model: about 2.9 DeepSeek calls per turn (measured in #234's eval). The D1 waits #231 removed are about 19 round trips, roughly 0.1 to 0.2 s; parallel searches save a whole search when the model asks for more than one.
+- **Cost.** 14 short turns (the 12 timed and 2 smoke tests) on DeepSeek V4.1 Flash, under $0.05, inside the $5 cap Wasim set for #9b.
+- Raw: `results/2026-12-19-page-load/chat-after-speed-prs-staging.txt`.
+
 ## Next
 
-- **People.** Count every reader from one query of the generation's access rules instead of one statement per access case, and slim the table's markup. Two audits (DeepSeek V4.1 Flash, Muse Ember 1.1) proposed both.
-- **A 30-second client router cache** needs a chat-specific refresh first. Without one, a revisited chat can show without its newest answer. Access-dependent pages need a way to drop it when someone's access changes.
+- **A 30-second client router cache** wasn't shipped: a revisited chat could show without its newest answer, and access-dependent pages would need a way to drop it when someone's access changes (`docs/backlog.md`).
+- **People** still renders up to 200 rows server-side; server-side search would let it send fewer.
 
 ## Reproduce
 

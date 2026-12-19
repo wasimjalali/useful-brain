@@ -1,0 +1,17 @@
+// Staging 4a9ecf4, 2026-12-19 23:11 UTC. Client: Enter until Stop turns back into Send (Aside, chat-bench.js). Server: messages.latency_ms.
+TURN {"q":"What is the first-response target for a ","ms":2496,"ok":true,"url":"/chat/c-ddf1dc67-5acf-4f34-964d-739c26989f77"}
+TURN {"q":"How much parental leave do I get, and wh","ms":6033,"ok":true,"url":"/chat/c-d1e5546d-c33e-4fb3-a466-ac10a70fe6a6"}
+TURN {"q":"Can I keep my laptop when I leave the co","ms":4384,"ok":true,"url":"/chat/c-eef6ce5e-0dcf-4ba2-8400-a1a53138d637"}
+TURN {"q":"How many days of annual leave do I get e","ms":5098,"ok":true,"url":"/chat/c-0a597c3c-bc52-4e34-b942-b93c49d6acb1"}
+TURN {"q":"What is the first-response target for a ","ms":2080,"ok":true,"url":"/chat/c-9c5a0cd3-04eb-4e59-bd41-5cd2217a8b58"}
+TURN {"q":"How much parental leave do I get, and wh","ms":3123,"ok":true,"url":"/chat/c-b05814b0-3d1a-4cb2-9441-8c5a9627acbe"}
+TURN {"q":"Can I keep my laptop when I leave the co","ms":3849,"ok":true,"url":"/chat/c-efc25a12-3663-4527-b271-f364824853b1"}
+TURN {"q":"How many days of annual leave do I get e","ms":3547,"ok":true,"url":"/chat/c-7f47b109-23ed-4504-a9e8-a00eb171fff0"}
+TURN {"q":"What is the first-response target for a ","ms":2128,"ok":true,"url":"/chat/c-0c493c69-22b2-4fc5-9563-af619a98bd6c"}
+TURN {"q":"How much parental leave do I get, and wh","ms":2659,"ok":true,"url":"/chat/c-a0c555f4-f5c2-4833-9335-276f1a1941e3"}
+TURN {"q":"Can I keep my laptop when I leave the co","ms":3119,"ok":true,"url":"/chat/c-4fbdcb2d-f4e1-40b5-a5eb-ad13cfe1548c"}
+TURN {"q":"How many days of annual leave do I get e","ms":2747,"ok":true,"url":"/chat/c-92a42086-ae99-4646-8eee-7845ef756800"}
+// Server latency_ms of the same 12 turns (operations D1, in ask order):
+// P1 2298, parental 5840, laptop 4211, annual 4874, P1 1898, parental 2946, laptop 3653, annual 3288, P1 1934, parental 2495, laptop 2892, annual 2272
+// Before the speed PRs (same questions, staging, DeepSeek V4.1 Flash, server latency_ms, one turn each, before the 19:58 UTC deploy):
+// parental 5131 (16:33), laptop 5094 (18:29), P1 3466 (19:25). The annual-leave question had no turn before the PRs.

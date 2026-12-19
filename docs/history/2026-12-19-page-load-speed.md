@@ -32,7 +32,8 @@ Sources 7,502 ms, People about 7,900 ms, Chat 609, Library 547, Overview 520, Ev
 
 - **Phase A shipped** in #218 (2026-12-19). Sources fell to 279 ms (27x) and People to 474 ms (17x); every other page is now 176 to 249 ms (`evals/system-evals/2026-12-19-page-load-round-trips.md`).
 - **Phase B replaced, shipped in #220 (2026-12-19), approved by Wasim.** Instead of Worker placement, staging's corpus database moved from Bucharest to Frankfurt, beside the operations one. Sources fell to 155 ms, People to 296 ms and every other page to 89 to 117 ms (same write-up).
-- **Phase C waits on Wasim.** The 30 s cache needs a chat refresh first: without one, a revisited chat can show without its newest answer.
+- **Phase C replaced, shipped in #223 to #233 (2026-12-19), approved by Wasim.** The 30 s cache wasn't shipped: a revisited chat could show without its newest answer (`docs/backlog.md`). Instead two audits' recommendations shipped: readable counts from one corpus read, lighter table rows, chat-answer waits from 26 to 7, parallel searches, keyword first, a shorter reveal and overlays loaded on first use. People fell to 164 ms (48x overall) and Sources to 128 ms (59x); chat answers take about 2.9 s server time, from about 5.1 s (same write-up). Searching before the model's first call (#234) was measured and stays off.
+- **Done.** Both targets are met.
 
 ## Targets
 
