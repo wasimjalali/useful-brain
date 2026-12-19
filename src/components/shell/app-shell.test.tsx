@@ -90,45 +90,45 @@ afterEach(() => {
 });
 
 describe("global shortcuts", () => {
-  it("opens search on Ctrl+K off the Mac and starts a new chat on Ctrl+N", () => {
+  it("opens search on Ctrl+K off the Mac and starts a new chat on Ctrl+N", async () => {
     renderShell();
     const search = press("k", { ctrlKey: true });
     expect(search.defaultPrevented).toBe(true);
-    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
 
     press("n", { ctrlKey: true });
     expect(nav.push).toHaveBeenCalledWith("/chat");
   });
 
-  it("uses ⌘ on a Mac and ignores Ctrl there", () => {
+  it("uses ⌘ on a Mac and ignores Ctrl there", async () => {
     vi.stubGlobal("navigator", { ...navigator, platform: "MacIntel" });
     renderShell();
-    press("k", { ctrlKey: true });
+    expect(press("k", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
     press("k", { metaKey: true });
-    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
   });
 
-  it("opens search from any text field but leaves Ctrl+N to it", () => {
+  it("opens search from any text field but leaves Ctrl+N to it", async () => {
     renderShell({ children: <input aria-label="Other field" /> });
     const input = screen.getByLabelText("Other field");
     expect(press("n", { ctrlKey: true }, input).defaultPrevented).toBe(false);
     expect(nav.push).not.toHaveBeenCalled();
     const event = press("k", { ctrlKey: true }, input);
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
   });
 
-  it("closes search with Ctrl+K pressed again", () => {
+  it("closes search with Ctrl+K pressed again", async () => {
     renderShell();
     press("k", { ctrlKey: true });
-    const input = within(screen.getByRole("dialog", { name: "Search" })).getByRole("combobox");
+    const input = within(await screen.findByRole("dialog", { name: "Search" })).getByRole("combobox");
     expect(press("k", { ctrlKey: true }, input).defaultPrevented).toBe(true);
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   });
 
-  it("still works inside the composer", () => {
+  it("still works inside the composer", async () => {
     renderShell({
       children: (
         <ChatComposer onChange={() => {}} onSend={() => {}} pending={false} placeholder="Ask" value="" />
@@ -136,22 +136,27 @@ describe("global shortcuts", () => {
     });
     const event = press("k", { ctrlKey: true }, screen.getByLabelText("Question"));
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
   });
 
   it("ignores extra modifiers and unrelated keys", () => {
     renderShell();
-    press("k", { ctrlKey: true, shiftKey: true });
-    press("k", { ctrlKey: true, altKey: true });
-    press("j", { ctrlKey: true });
-    press("k");
+    for (const [key, init] of [
+      ["k", { ctrlKey: true, shiftKey: true }],
+      ["k", { ctrlKey: true, altKey: true }],
+      ["j", { ctrlKey: true }],
+      ["k", {}],
+    ] as const) {
+      expect(press(key, init).defaultPrevented).toBe(false);
+    }
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(nav.push).not.toHaveBeenCalled();
   });
 
-  it("stays quiet while a dialog is already open", () => {
+  it("stays quiet while a dialog is already open", async () => {
     renderShell();
     press("k", { ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Search" });
     press("n", { ctrlKey: true });
     expect(nav.push).not.toHaveBeenCalled();
   });
@@ -171,12 +176,12 @@ describe("rail", () => {
 });
 
 describe("layers", () => {
-  it("gives focus back to the rail's Search button when search closes", () => {
+  it("gives focus back to the rail's Search button when search closes", async () => {
     renderShell();
     const trigger = screen.getByRole("button", { name: /Search/ });
     trigger.focus();
     fireEvent.click(trigger);
-    const search = screen.getByRole("dialog", { name: "Search" });
+    const search = await screen.findByRole("dialog", { name: "Search" });
     expect(search).toContainElement(document.activeElement as HTMLElement);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
@@ -211,11 +216,11 @@ describe("evidence slot", () => {
     expect(onClosePanel).toHaveBeenCalledOnce();
   });
 
-  it("closes the side panel only after the search above it, one Escape each", () => {
+  it("closes the side panel only after the search above it, one Escape each", async () => {
     setViewport(1440);
     renderShell({ children: <PanelPage /> });
     press("k", { ctrlKey: true });
-    const input = within(screen.getByRole("dialog", { name: "Search" })).getByRole("combobox");
+    const input = within(await screen.findByRole("dialog", { name: "Search" })).getByRole("combobox");
     expect(input).toHaveFocus();
 
     fireEvent.keyDown(input, { key: "Escape" });
@@ -257,11 +262,11 @@ describe("evidence slot", () => {
 });
 
 describe("settings and chats", () => {
-  it("opens the settings dialog from ?settings=1 and closes by dropping the param", () => {
+  it("opens the settings dialog from ?settings=1 and closes by dropping the param", async () => {
     setViewport(1400);
     nav.search = "settings=1";
     renderShell();
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
     const replaceState = vi.spyOn(window.history, "replaceState");
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     expect(replaceState).toHaveBeenCalledWith(null, "", "/chat");
