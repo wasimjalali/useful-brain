@@ -147,7 +147,7 @@ test.describe("on the shared demo visitor", () => {
       await expect(button).toBeVisible();
       const box = await button.boundingBox();
       const status = await dataRows(documents)
-        .filter({ has: button })
+        .filter({ has: page.getByRole("button", { name: title, exact: true }) })
         .getByRole("cell", { name: "Active", exact: true })
         .boundingBox();
       const panel = await reader.boundingBox();

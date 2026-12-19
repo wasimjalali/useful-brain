@@ -38,11 +38,14 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
   const title = isPrivate ? "Private document" : row.title;
   // A private document's file name would reveal its title, so it is never shown.
   const sub = isPrivate ? null : (row.errorMessage ?? row.pendingLabel ?? row.fileName);
+  // The open row sits on fill-hover, where muted text falls under 4.5:1, so its file name takes foreground-3.
   const tone = row.errorMessage
     ? "font-mono text-destructive"
     : row.pendingLabel
       ? "font-medium text-warning-text"
-      : "font-mono text-muted-foreground";
+      : open
+        ? "font-mono text-foreground-3"
+        : "font-mono text-muted-foreground";
   return (
     <PlainTableCell className="flex min-w-0 flex-col gap-0.5 py-1.5">
       {/* An active document opens in the reader, read with the admin's own rights (admin grants none). The hint sits

@@ -102,6 +102,8 @@ describe("DocumentPanel", () => {
     expect(loadDocumentAction).toHaveBeenCalledWith({ documentId: "d1" });
     resolve(actionSuccess(handbook));
     expect(await within(reader()).findByText("Core hours run from ten to four.")).toBeInTheDocument();
+    // With no citations to tab to, the text itself takes focus so the keyboard can scroll it.
+    expect(within(reader()).getByRole("article", { name: "Employee Handbook" })).toHaveAttribute("tabindex", "0");
   });
 
   it("says a document the viewer can't read isn't available", async () => {
