@@ -74,7 +74,8 @@ describe("ActivityView", () => {
   it("shows the filtered empty state and returns to all outcomes", async () => {
     loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [], nextCursor: null }) });
     render(<ActivityView initial={page()} />);
-    fireEvent.click(screen.getByRole("radio", { name: /Denied/ }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More outcomes" }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Denied/ }));
     await waitFor(() => expect(screen.getByText("No denied actions in the last 7 days")).toBeInTheDocument());
     expect(loadActivity).toHaveBeenCalledWith({ outcome: "denied", feedback: "any", cursor: null });
     loadActivity.mockResolvedValueOnce({ ok: true, data: page() });

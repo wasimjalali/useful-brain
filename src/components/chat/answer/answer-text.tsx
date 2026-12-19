@@ -54,7 +54,7 @@ function Paragraph({ paragraph, muted, shown }: { paragraph: AnswerParagraphView
 /**
  * The answer's paragraphs, each drawn as Markdown with inline citation chips
  * at validated [n] markers, else at its end. With `reveal` (an answer that
- * just arrived) the words show a few at a time in place, chips with them;
+ * just arrived) the words show in a few quick steps in place, chips with them;
  * reduced motion and stored answers show all at once.
  */
 export function AnswerText({
