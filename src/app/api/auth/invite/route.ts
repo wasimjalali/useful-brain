@@ -1,4 +1,7 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
 import { brainFetch } from "@/lib/cf/brain-client";
+import { readGuardedSignIn, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
 import { requestIsSecure, serializeSessionCookie } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
@@ -6,12 +9,12 @@ export const dynamic = "force-dynamic";
 const INVALID = "This invite link is no longer valid.";
 
 export async function POST(request: Request): Promise<Response> {
-  let payload: unknown = {};
-  try {
-    payload = await request.json();
-  } catch {
-    payload = {};
+  const { env } = await getCloudflareContext({ async: true });
+  const guarded = await readGuardedSignIn({ request, env: env as SignInGuardEnv, action: "invite" });
+  if ("refusal" in guarded) {
+    return guarded.refusal;
   }
+  const payload = guarded.payload;
   let response: Response;
   try {
     response = await brainFetch("/auth/invite/accept", { method: "POST", json: payload });

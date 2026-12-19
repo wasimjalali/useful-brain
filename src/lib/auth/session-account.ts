@@ -1,6 +1,7 @@
 import { sha256Hex } from "../ingest/digests";
 import type { DirectoryRecord } from "./principal";
 import { hashPassword, verifyPassword } from "./password";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./password-rules";
 import {
   AuthInvalidCredentialsError,
   AuthRateLimitedError,
@@ -10,8 +11,6 @@ import { SESSION_TTL_SECONDS } from "./session-cookie";
 import { newBoundedId, type OperationsDatabase } from "../store/conversations";
 import type { PrincipalDirectoryRow } from "../store/principal-directory";
 
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_NAME_LENGTH = 80;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;

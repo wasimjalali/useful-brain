@@ -4,19 +4,32 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
+import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-turnstile";
 import { Button } from "@/ui/button";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 const INVALID = "This invite link is no longer valid.";
 
-export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBranding; token: string }) {
+
+export function InviteAcceptForm({
+  branding,
+  token,
+  turnstileSiteKey,
+}: {
+  branding: WorkspaceBranding;
+  token: string;
+  turnstileSiteKey: string | null;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const turnstile = useTurnstile(turnstileSiteKey, "invite");
+  const shownError = error ?? (turnstile.failed ? TURNSTILE_FAILED_MESSAGE : null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,12 +39,17 @@ export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBrand
       const response = await fetch("/api/auth/invite", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, name, password }),
+        body: JSON.stringify(
+          turnstileSiteKey
+            ? { token, name, password, turnstileToken: turnstile.token }
+            : { token, name, password },
+        ),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
         setError(typeof payload?.message === "string" ? payload.message : INVALID);
         setPending(false);
+        turnstile.reset();
         return;
       }
       router.push("/chat");
@@ -39,6 +57,7 @@ export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBrand
     } catch {
       setError(INVALID);
       setPending(false);
+      turnstile.reset();
     }
   }
 
@@ -63,9 +82,9 @@ export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBrand
             />
             <PasswordField
               autoComplete="new-password"
-              error={error ?? undefined}
+              error={shownError ?? undefined}
               label="Password"
-              minLength={8}
+              minLength={MIN_PASSWORD_LENGTH}
               name="password"
               onChange={(event) => setPassword(event.target.value)}
               raised
@@ -73,7 +92,8 @@ export function InviteAcceptForm({ branding, token }: { branding: WorkspaceBrand
               size={44}
               value={password}
             />
-            <Button disabled={pending} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">
+            {turnstile.widget}
+            <Button disabled={pending || !turnstile.ready} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">
               Create account
             </Button>
           </form>

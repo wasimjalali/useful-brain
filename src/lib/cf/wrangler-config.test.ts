@@ -161,14 +161,14 @@ describe("protected Worker configuration", () => {
     inspect(environments.production, []);
   });
 
-  it("serves staging Web only on its Access-gated host, preview Web on workers.dev, and keeps loopback off both", () => {
+  it("serves staging Web only on its custom host, keeps preview Web off public URLs, and keeps loopback off both", () => {
     const config = readJsonc("wrangler.jsonc");
     expectInternalWorker(config);
     const environments = config.env as Record<string, Record<string, unknown>>;
     expectInternalWorker(environments.development);
     expectInternalWorker(environments.production);
     expect(environments.demo.workers_dev).toBe(false);
-    // Staging sits behind Cloudflare Access on its custom domain; a workers.dev URL would bypass Access.
+    // Staging serves only its custom domain, where the sign-in guard runs; no workers.dev or preview URL.
     expect(environments.staging.workers_dev).toBe(false);
     expect(environments.staging.routes).toEqual([{ pattern: "brain-app.usefulbuild.com", custom_domain: true }]);
     // The preview runs real models behind session sign-in; it gets no public URL either.
@@ -189,6 +189,30 @@ describe("protected Worker configuration", () => {
       ]);
     }
     expect((environments.production.vars as Record<string, string>).IDENTITY_MODE).toBe("session");
+  });
+
+  it("guards staging sign-in with Turnstile for its own host and a per-IP limit, and nowhere else half-configured", () => {
+    const config = readJsonc("wrangler.jsonc");
+    const environments = config.env as Record<string, Record<string, unknown>>;
+    const staging = environments.staging;
+    const vars = staging.vars as Record<string, string>;
+    expect(vars.TURNSTILE_SITE_KEY).toMatch(/^0x[0-9A-Za-z_-]+$/);
+    // Only the deployed host: a token minted on localhost must never pass staging's check.
+    expect(vars.TURNSTILE_HOSTNAMES).toBe("brain-app.usefulbuild.com");
+    expect(vars).not.toHaveProperty("TURNSTILE_SECRET_KEY");
+    expect(staging.ratelimits).toEqual([
+      { name: "AUTH_IP_LIMIT", namespace_id: "4102", simple: { limit: 10, period: 60 } },
+    ]);
+    for (const [name, block] of configBlocks(config)) {
+      if (name === "staging") {
+        continue;
+      }
+      const otherVars = (block.vars ?? {}) as Record<string, string>;
+      expect(otherVars, name).not.toHaveProperty("TURNSTILE_SITE_KEY");
+      expect(otherVars, name).not.toHaveProperty("TURNSTILE_HOSTNAMES");
+      const limits = (block.ratelimits ?? []) as Array<{ name: string }>;
+      expect(limits.map((limit) => limit.name), name).not.toContain("AUTH_IP_LIMIT");
+    }
   });
 
   it("sends public hosts to the landing page and keeps loopback on the workspace", () => {

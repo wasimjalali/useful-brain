@@ -4,17 +4,26 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
+import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-turnstile";
 import { Button } from "@/ui/button";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
-export function AuthForm({ branding }: { branding: WorkspaceBranding }) {
+export function AuthForm({
+  branding,
+  turnstileSiteKey,
+}: {
+  branding: WorkspaceBranding;
+  turnstileSiteKey: string | null;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const turnstile = useTurnstile(turnstileSiteKey, "login");
+  const shownError = error ?? (turnstile.failed ? TURNSTILE_FAILED_MESSAGE : null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -24,12 +33,15 @@ export function AuthForm({ branding }: { branding: WorkspaceBranding }) {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(
+          turnstileSiteKey ? { email, password, turnstileToken: turnstile.token } : { email, password },
+        ),
       });
       const payload = (await response.json().catch(() => null)) as { message?: string } | null;
       if (!response.ok) {
         setError(typeof payload?.message === "string" ? payload.message : "The request could not be completed.");
         setPending(false);
+        turnstile.reset();
         return;
       }
       router.push("/");
@@ -37,6 +49,7 @@ export function AuthForm({ branding }: { branding: WorkspaceBranding }) {
     } catch {
       setError("The request could not be completed.");
       setPending(false);
+      turnstile.reset();
     }
   }
 
@@ -67,7 +80,7 @@ export function AuthForm({ branding }: { branding: WorkspaceBranding }) {
             />
             <PasswordField
               autoComplete="current-password"
-              error={error ?? undefined}
+              error={shownError ?? undefined}
               label="Password"
               name="password"
               onChange={(event) => setPassword(event.target.value)}
@@ -77,9 +90,10 @@ export function AuthForm({ branding }: { branding: WorkspaceBranding }) {
               value={password}
             />
             <p className="sr-only" role="alert">
-              {error}
+              {shownError}
             </p>
-            <Button disabled={pending} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">
+            {turnstile.widget}
+            <Button disabled={pending || !turnstile.ready} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">
               Sign in
             </Button>
           </form>
