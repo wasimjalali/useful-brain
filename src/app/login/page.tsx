@@ -17,5 +17,5 @@ export default async function LoginPage() {
   if (isDemoMode(env as { DEMO_MODE?: string })) {
     return <DemoSignInReload />;
   }
-  return <AuthForm branding={await loadWorkspaceBranding()} mode="login" />;
+  return <AuthForm branding={await loadWorkspaceBranding()} />;
 }

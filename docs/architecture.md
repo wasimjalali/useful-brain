@@ -24,7 +24,7 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 ## Identity modes
 
 - **Loopback** (`IDENTITY_MODE=loopback`, `LOOPBACK_RUNTIME=true`): the local operator on 127.0.0.1. Never on a public URL.
-- **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it. Signup is gated by a code; invites are admin-issued and single use.
+- **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it. There is no public signup: accounts come only from admin-issued, single-use invites.
 - **Access JWT**: optional ported code, not a launch requirement.
 - **Demo** (`--env demo`, `DEMO_MODE=true`): each visitor gets their own demo admin, the shared data is read-only, and no model or vector index is bound. Runbook: [runbooks/demo.md](runbooks/demo.md).
 

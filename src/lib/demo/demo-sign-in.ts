@@ -5,8 +5,6 @@ import { isDemoMode } from "./demo-mode";
 /** The route the sign-in redirect lands on (src/app/api/demo/landed/route.ts). */
 const DEMO_LANDED_PATH = "/api/demo/landed";
 
-/** In the demo these pages have nothing to show: a visitor is always signed in. */
-const SIGN_IN_PAGES = new Set(["/login", "/signup"]);
 
 export type DemoSignInEnv = {
   DEMO_MODE?: string;
@@ -45,7 +43,7 @@ export async function demoSignInRedirect(request: Request, env: DemoSignInEnv): 
   ) {
     return null;
   }
-  const signInPage = SIGN_IN_PAGES.has(url.pathname);
+  const signInPage = url.pathname === "/login";
   if (readSessionToken(request.headers) && !signInPage) {
     return null;
   }

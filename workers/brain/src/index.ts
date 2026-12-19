@@ -120,7 +120,6 @@ export type BrainEnv = ChatBackendEnv & {
   LOOPBACK_RUNTIME?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
-  SIGNUP_CODE?: string;
   LOOPBACK_SUBJECT?: string;
   DEMO_MODE?: string;
   /** The connector public key (a JWK). Brain can seal a token but never open one. */
@@ -332,7 +331,6 @@ const brainWorker = {
         identityMode,
         db: env.OPERATIONS_DB as OperationsDatabase,
         requestId,
-        signupCode: env.SIGNUP_CODE,
       });
       if (authResponse) {
         operation = path.slice(1);

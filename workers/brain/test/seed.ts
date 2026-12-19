@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { hashPassword } from "../../../src/lib/auth/password";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
@@ -92,6 +93,21 @@ export async function seedSessionUser(input: {
       .bind(`sess-${input.id}`, input.id, await sha256Hex(token), Date.now() + 86_400_000),
   ]);
   return `usefulbrain.session=${token}`;
+}
+
+/** Inserts an account with a real password hash and no session, so a test can sign it in. */
+export async function seedPasswordUser(email: string, password: string): Promise<string> {
+  const db = env.OPERATIONS_DB;
+  const id = `p-${email.slice(0, email.indexOf("@"))}`;
+  await db.batch([
+    db.prepare(`INSERT INTO principals (id, kind, subject, created_at) VALUES (?, 'user', ?, 1)`).bind(id, email),
+    db
+      .prepare(
+        `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)`,
+      )
+      .bind(id, email, email, await hashPassword(password)),
+  ]);
+  return id;
 }
 
 /** Inserts the three Brightwell personas with sessions and returns their cookies. */

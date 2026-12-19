@@ -2,7 +2,6 @@ import { sha256Hex } from "../ingest/digests";
 import type { DirectoryRecord } from "./principal";
 import { hashPassword, verifyPassword } from "./password";
 import {
-  AuthConflictError,
   AuthInvalidCredentialsError,
   AuthRateLimitedError,
   AuthValidationError,
@@ -127,61 +126,6 @@ async function recordFailedLogin(db: OperationsDatabase, email: string, now: num
     .prepare(`INSERT INTO auth_login_attempts (email, attempted_at) VALUES (?, ?)`)
     .bind(email, now)
     .run();
-}
-
-export async function createAccount(
-  db: OperationsDatabase,
-  input: { email: unknown; password: unknown; name?: unknown },
-  now = Date.now(),
-): Promise<AuthSessionResult> {
-  const email = normalizeEmail(input.email);
-  const password = normalizePassword(input.password);
-  const name = nameFromEmail(email, input.name);
-  const existing = await db
-    .prepare(`SELECT id FROM auth_users WHERE email = ?`)
-    .bind(email)
-    .first<{ id: string }>();
-  if (existing) {
-    throw new AuthConflictError();
-  }
-  const principalId = newBoundedId("p");
-  const sessionId = newBoundedId("s");
-  const sessionToken = newSessionToken();
-  const passwordHash = await hashPassword(password);
-  const hashedToken = await tokenHash(sessionToken);
-  const expiresAt = now + SESSION_TTL_SECONDS * 1000;
-  try {
-    await db.batch([
-      db
-        .prepare(
-          `INSERT INTO principals (id, kind, subject, created_at)
-           VALUES (?, 'user', ?, ?)`,
-        )
-        .bind(principalId, email, now),
-      db
-        .prepare(
-          `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(principalId, email, name, passwordHash, now, now),
-      db
-        .prepare(
-          `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
-           VALUES (?, ?, ?, ?, ?)`,
-        )
-        .bind(sessionId, principalId, hashedToken, expiresAt, now),
-    ]);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/unique/i.test(message)) {
-      throw new AuthConflictError();
-    }
-    throw error;
-  }
-  return {
-    user: { id: principalId, email, name },
-    sessionToken,
-  };
 }
 
 export async function authenticateAccount(

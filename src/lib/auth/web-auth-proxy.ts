@@ -18,7 +18,7 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   return {};
 }
 
-export async function proxyAuthRequest(path: "/auth/signup" | "/auth/login", request: Request): Promise<Response> {
+export async function proxyLoginRequest(request: Request): Promise<Response> {
   let payload: unknown = {};
   try {
     payload = await request.json();
@@ -27,7 +27,7 @@ export async function proxyAuthRequest(path: "/auth/signup" | "/auth/login", req
   }
   let response: Response;
   try {
-    response = await brainFetch(path, { method: "POST", json: payload });
+    response = await brainFetch("/auth/login", { method: "POST", json: payload });
   } catch (error) {
     const message =
       error instanceof AppError ? error.message : "The request could not be completed.";
@@ -44,10 +44,7 @@ export async function proxyAuthRequest(path: "/auth/signup" | "/auth/login", req
     );
   }
   const sessionToken = typeof data.sessionToken === "string" ? data.sessionToken : null;
-  const out = Response.json(
-    { user: data.user ?? null },
-    { status: path === "/auth/signup" ? 201 : 200 },
-  );
+  const out = Response.json({ user: data.user ?? null });
   if (sessionToken) {
     out.headers.append(
       "Set-Cookie",
