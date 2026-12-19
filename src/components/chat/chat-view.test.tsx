@@ -247,7 +247,7 @@ describe("answer", () => {
     renderChat();
     askQuestion("How much parental leave do I get?");
     await screen.findByText(/You get sixteen weeks/);
-    // A fresh answer shows word by word; its chips come with their words.
+    // A fresh answer shows in a few quick steps; its chips come with their words.
     expect(await screen.findByRole("button", { name: "Citation 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Citation 1" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Citation 3" })).toBeNull();

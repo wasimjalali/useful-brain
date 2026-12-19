@@ -26,7 +26,7 @@ export type AssistantTurnProps = {
   actionError: string | null;
   /** False for turns Brain never stored (view as): no feedback or request. */
   stored: boolean;
-  /** The answer just arrived while the person watched: show it word by word. */
+  /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
   onCopy: () => void;

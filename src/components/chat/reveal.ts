@@ -5,8 +5,12 @@ import { useEffect, useState } from "react";
 /** How often more words show, and the fewest words in a step. */
 const TICK_MS = 50;
 const MIN_WORDS = 3;
-/** However long the answer, it is all shown within this many steps (about a second): the reveal never drags. */
-export const MAX_STEPS = 20;
+/**
+ * However long the answer, it is all shown within this many steps (the first
+ * at once, then about 150 ms): the answer is already finished and checked, so
+ * the reveal only softens its entrance and never holds it back.
+ */
+export const MAX_STEPS = 4;
 
 const WORD = /\S+\s*/g;
 

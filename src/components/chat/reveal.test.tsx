@@ -46,16 +46,17 @@ describe("useRevealed", () => {
 
   const text = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ");
 
-  it("an answer that arrives live shows its first words at once, then all of it within a second", () => {
+  it("an answer that arrives live shows its first words at once, then all of it within 150 ms", () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const { result } = renderHook(() => useRevealed(text, true));
     expect(result.current.shown).toBeGreaterThan(0);
     expect(result.current.done).toBe(false);
-    for (let tick = 0; tick < MAX_STEPS; tick += 1) {
+    for (let tick = 1; tick < MAX_STEPS; tick += 1) {
       act(() => vi.advanceTimersByTime(50));
     }
     expect(result.current).toEqual({ shown: text.length, done: true });
+    expect(MAX_STEPS).toBeLessThanOrEqual(4);
   });
 
   it("a stored answer and reduced motion show everything at once", () => {
