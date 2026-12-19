@@ -22,11 +22,17 @@ Sources 7,502 ms, People about 7,900 ms, Chat 609, Library 547, Overview 520, Ev
   - A head-count route for Sources.
   - Parallel reads in Sources, health and the chat view.
   - No per-request PRAGMA.
-  - `workers/brain/test/page-round-trips.test.ts` caps every page-load route at 3 round trips.
+  - `workers/brain/test/page-round-trips.test.ts` caps every page-load route at 3 round trips (4 to open a chat with citations).
 - **B. Place Brain next to D1** with an explicit placement region. Measured before and after; reverted if it doesn't help.
 - **C. Repeat visits and the tail.**
   - A 30 s client router cache for dynamic pages.
   - Find what makes the web bundle 14 MB.
+
+## Status
+
+- **Phase A shipped** in #218 (2026-12-19). Sources fell to 279 ms (27x) and People to 474 ms (17x); every other page is now 176 to 249 ms (`evals/system-evals/2026-12-19-page-load-round-trips.md`).
+- **Phase B: proposed to replace it, waits on Wasim.** The two D1 databases sit in different data centers (operations in Frankfurt, corpus in Bucharest). We expect placing Brain near one to move it away from the other; placement wasn't measured. The proposal is to move the corpus database to Frankfurt instead.
+- **Phase C waits on Wasim.** The 30 s cache needs a chat refresh first: without one, a revisited chat can show without its newest answer.
 
 ## Targets
 

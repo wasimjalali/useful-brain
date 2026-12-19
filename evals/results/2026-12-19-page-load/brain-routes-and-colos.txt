@@ -1,0 +1,21 @@
+# Brain route durations (durationMs from Brain's operational log, staging, Workers Observability, 10% head sampling)
+# Before: the 7 days to 2026-12-19 ~16:50 UTC. After: the 40 minutes after #218 deployed (73ca3e3, ~18:02 UTC).
+# route              window   n    p50    p90    max
+whoami               before   188  107    128    352
+knowledge            before   190  302    396    679
+admin-people         before   10   6717   7425   7425
+admin-sources        before   2    646    646    646
+admin-health         before   2    221    221    221
+conversations        before   183  26     39     91
+workspace            before   184  10     20     123
+shell                after    14   106    269    325
+admin-people         after    1    211    211    211
+admin-groups         after    2    300    300    300
+admin-sources        after    4    122    134    134
+admin-people-count   after    2    20     20     20
+admin-health         after    5    101    113    113
+library              after    4    99     101    101
+
+# Each D1 database's serving data center: `wrangler d1 execute <db> --env staging --remote --json --command "SELECT 1"`, meta.served_by_colo (3 runs each, 2026-12-19)
+useful-brain-operations-staging  region EEUR  colo FRA  primary
+useful-brain-corpus-staging      region EEUR  colo OTP  primary
