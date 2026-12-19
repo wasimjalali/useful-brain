@@ -31,7 +31,7 @@ Sources 7,502 ms, People about 7,900 ms, Chat 609, Library 547, Overview 520, Ev
 ## Status
 
 - **Phase A shipped** in #218 (2026-12-19). Sources fell to 279 ms (27x) and People to 474 ms (17x); every other page is now 176 to 249 ms (`evals/system-evals/2026-12-19-page-load-round-trips.md`).
-- **Phase B: proposed to replace it, waits on Wasim.** The two D1 databases sit in different data centers (operations in Frankfurt, corpus in Bucharest). We expect placing Brain near one to move it away from the other; placement wasn't measured. The proposal is to move the corpus database to Frankfurt instead.
+- **Phase B replaced, shipped in #220 (2026-12-19), approved by Wasim.** Instead of Worker placement, staging's corpus database moved from Bucharest to Frankfurt, beside the operations one. Sources fell to 155 ms, People to 296 ms and every other page to 89 to 117 ms (same write-up).
 - **Phase C waits on Wasim.** The 30 s cache needs a chat refresh first: without one, a revisited chat can show without its newest answer.
 
 ## Targets

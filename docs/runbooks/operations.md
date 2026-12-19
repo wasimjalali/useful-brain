@@ -22,7 +22,14 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
 - Brain/Ingestion: `workers_dev: false`
-- Corpus D1: `useful-brain-corpus-staging`
+- **Corpus D1:** the config label `useful-brain-corpus-staging`.
+  - **Since 2026-12-19** that label points at the D1 database named `useful-brain-corpus-staging-fra`: an exact copy, served from Frankfurt beside the operations database. The first copy sat in Bucharest, about 40 ms a round trip from Frankfurt against 10. It was deleted on 2026-12-19, after the switch.
+  - **Use the config.** Always name it with `--env staging -c workers/brain/wrangler.jsonc`, which resolves through `database_id`. Without the config, the label names no database.
+  - **No rollback past the move.** Rolling a Worker back to a version from before 2026-12-19, or reverting #220, binds the deleted database: fix forward.
+- **Placing a database.** `--jurisdiction eu` doesn't choose the data center (staging's first two databases, created 3 seconds apart, landed in Bucharest and Frankfurt).
+  - Create it with `--jurisdiction eu` from a Frankfurt-served machine; the Frankfurt copy was made that way.
+  - Then check where it's served with `wrangler d1 execute <real name> --remote --json --command "SELECT 1"` (`meta.served_by_colo`).
+  - Recreate it until both of an environment's databases share a data center.
 - Operations D1: `useful-brain-operations-staging`
 - Vectorize: `useful-brain-staging-bge-m3` 1024 cosine (embedder `@cf/baai/bge-m3`)
 - R2: `useful-brain-sources-staging` (`eu`)
