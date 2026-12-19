@@ -28,6 +28,12 @@ Sources: draft checks and promote
             src/lib/store/promote-auth.test.ts, workers/brain/test/promote-auth.test.ts, workers/brain/test/admin-sources.test.ts,
             workers/ingestion/test/workflow.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
+Sources: read a document
+  Path:     /admin/sources, an active document's title
+  Selector: a row's title button, complementary "Document"
+  Expected: an active document's title opens it in the reader beside the table (the same reader as chat, with the admin-only Index when expanded, and no Copy link: no Sources URL reopens a document); the open row is marked. Narrowed by the docked reader, the table gives up Department, Chunks and Updated under 64rem of its own width, then Who can read under 42rem, so every title stays readable and clickable and Status stays in view, at the reader's default width and its narrowest. Close puts focus back on the title. The document is read with the admin's own read rights, since the admin role grants none: one they can't read says "This document isn't available". A private document, a draft one and a failed one have no title button.
+  Covered:  src/components/admin/sources/sources.test.tsx, src/components/chat/evidence/document-panel.test.tsx, e2e/admin.spec.ts, e2e/visual.spec.ts
+
 Sources: delete a document or change its readers
   Path:     /admin/sources, a document row's actions
   Selector: buttons "Delete <title>" and "Change readers of <title>", dialog "Change readers of <title>", button "Save readers"

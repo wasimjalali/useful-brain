@@ -76,6 +76,18 @@ const SCREENS: Screen[] = [
   },
   { name: "admin-overview", path: "/admin/overview", ready: (page) => heading(page, "Overview") },
   { name: "admin-sources", path: "/admin/sources", ready: (page) => heading(page, "Sources") },
+  {
+    // The reader docked beside Sources: the table keeps its titles and gives up its secondary columns.
+    name: "admin-sources-reader",
+    path: "/admin/sources",
+    ready: async (page) => {
+      await heading(page, "Sources");
+      await page.getByRole("table", { name: "Documents" }).getByRole("button", { name: "Parental Leave Policy", exact: true }).click();
+      const reader = page.getByRole("complementary", { name: "Document" });
+      await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
   { name: "admin-people", path: "/admin/people", ready: (page) => heading(page, "People") },
   { name: "admin-evals", path: "/admin/evals", ready: (page) => heading(page, "Evals") },
   { name: "admin-activity", path: "/admin/activity", ready: (page) => heading(page, "Activity") },
