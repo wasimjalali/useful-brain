@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import { hover } from "@/test/hover";
 
 import { CitationChip } from "./citation-chip";
 import { Field, PasswordField, SearchField } from "./field";
@@ -208,12 +210,53 @@ describe("TableCell", () => {
         </TableRow>
       </Table>,
     );
-    const cells = screen.getAllByRole("cell");
-    fireEvent.focus(cells[0]);
+    // No tooltip is mounted until the pointer comes in: a long table carries no tooltip state per cell.
+    expect(document.querySelector("[data-slot=tooltip-trigger]")).toBeNull();
+    hover(() => screen.getByRole("cell", { name: "Long text" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Long text");
-    fireEvent.blur(cells[0]);
-    fireEvent.focus(cells[1]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    hover(() => screen.getByRole("cell", { name: "short" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Full");
+  });
+
+  it("waits the full delay on every hint, not just the first, as the pointer moves down a column", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <Table columns="1fr" label="t">
+          <TableRow>
+            <TableCell>First</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>Second</TableCell>
+          </TableRow>
+        </Table>,
+      );
+      hover(() => screen.getByRole("cell", { name: "First" }));
+      act(() => vi.advanceTimersByTime(500));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("First");
+      hover(() => screen.getByRole("cell", { name: "Second" }));
+      act(() => vi.advanceTimersByTime(499));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("First");
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Second");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a cell's own pointer-enter handler, with its event", () => {
+    const onPointerEnter = vi.fn();
+    render(
+      <Table columns="1fr" label="t">
+        <TableRow>
+          <TableCell onPointerEnter={onPointerEnter}>Text</TableCell>
+        </TableRow>
+      </Table>,
+    );
+    fireEvent.pointerEnter(screen.getByRole("cell", { name: "Text" }));
+    expect(onPointerEnter).toHaveBeenCalledWith(expect.objectContaining({ type: "pointerenter" }));
   });
 });
 
