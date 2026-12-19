@@ -213,6 +213,29 @@ describe("GET /config", () => {
       logged.mockRestore();
     }
   });
+
+  it.each([
+    ["an unknown FIRST_SEARCH", { FIRST_SEARCH: "always" }, "FIRST_SEARCH must be one of model, host"],
+    ["FIRST_SEARCH=host on vertex-gateway", { ...gatewayEnv, FIRST_SEARCH: "host" }, "runs only on Workers AI"],
+  ])("fails every request, health included, on %s, and logs why", async (_label, extra, reason) => {
+    const broken = { ...sessionEnv, ...extra } as typeof env;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      for (const [path, cookie] of [
+        ["/health", undefined],
+        ["/config", cookies["member-jordan"]],
+      ] as const) {
+        const response = await call(path, cookie, broken);
+        expect(response.status, path).toBe(500);
+        expect(await response.json(), path).toMatchObject({ code: "INTERNAL_ERROR" });
+      }
+      const lines = logged.mock.calls.map(([line]) => String(line));
+      expect(lines.filter((line) => line.includes("first_search_misconfigured"))).toHaveLength(2);
+      expect(lines.join("\n")).toContain(reason);
+    } finally {
+      logged.mockRestore();
+    }
+  });
 });
 
 describe("catalog backfill route", () => {

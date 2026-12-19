@@ -9,6 +9,7 @@ import {
 } from "../../../src/lib/auth/worker-identity";
 import { hasOperatorAccess, isAdminPrincipal, requireAdmin } from "../../../src/lib/auth/admin";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
+import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/agent/first-search";
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
@@ -116,6 +117,8 @@ import {
 export { ConversationRunLock, ApprovalWorkflow };
 
 export type BrainEnv = ChatBackendEnv & {
+  /** Who makes the first search of a conversation's first question: model (unset) or host. */
+  FIRST_SEARCH?: string;
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -240,6 +243,8 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     vectorize: env.VECTORIZE,
     ai: env.AI,
     chatBackend: resolveChatBackend(env),
+    // The demo's scripted runtime makes its own searches.
+    firstSearch: isDemoMode(env) ? "model" : resolveFirstSearch(env),
     // The demo has no model binding: the scripted runtime answers instead.
     runtime: isDemoMode(env) ? createDemoRuntime() : undefined,
     lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
@@ -327,6 +332,8 @@ const brainWorker = {
       assertDemoConfiguration(env);
       // A chat backend that can't run fails every request, health included.
       const chatBackend = resolveChatBackend(env);
+      // So does an unknown FIRST_SEARCH.
+      resolveFirstSearch(env);
       const demo = isDemoMode(env);
       const path = new URL(request.url).pathname;
       const publicHealth = request.method === "GET" && path === "/health";
@@ -1325,6 +1332,9 @@ const brainWorker = {
         // Names the missing or invalid settings, never their values.
         console.error(JSON.stringify({ event: "chat_backend_misconfigured", requestId, detail: error.message }));
       }
+      if (error instanceof FirstSearchConfigError) {
+        console.error(JSON.stringify({ event: "first_search_misconfigured", requestId, detail: error.message }));
+      }
       writeOperationalLog({
         requestId,
         operation,
@@ -1357,6 +1367,7 @@ const brainWorker = {
               ai: env.AI,
               // Eval steps answer on the same backend as live turns.
               chatBackend: resolveChatBackend(env),
+              firstSearch: resolveFirstSearch(env),
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
             },
           });
