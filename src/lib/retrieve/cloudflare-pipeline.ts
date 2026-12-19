@@ -174,7 +174,8 @@ export class CloudflareKnowledgePipeline {
     // a value so a failure is never left unhandled while the scan is awaited;
     // it is re-raised or degraded below exactly as before.
     const embeddingSettled = this.input.vectorize
-      ? this.generationEmbedderMatches()
+      ? Promise.resolve()
+          .then(() => this.generationEmbedderMatches())
           .then(async (embedderMatches) => ({
             embedderMatches,
             queryEmbedding: embedderMatches

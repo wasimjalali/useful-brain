@@ -448,20 +448,20 @@ describe("CloudflareKnowledgePipeline channel start order", () => {
 
   it("still fails closed when the ACL-shape scan fails, even with the embedding already in flight or failed", async () => {
     const held = heldShapeScan();
+    const aiRun = vi.fn(async () => {
+      throw new Error("embedding unavailable");
+    });
     const pipeline = new CloudflareKnowledgePipeline({
       db: held.db,
       vectorize: { query: async () => ({ matches: [] }) },
-      ai: {
-        run: async () => {
-          throw new Error("embedding unavailable");
-        },
-      },
+      ai: { run: aiRun },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
       generationId: "g-1",
     });
 
     const search = pipeline.search({ query: "refund window", principal });
     await vi.waitFor(() => expect(held.started).toContain("acl-shapes"));
+    await vi.waitFor(() => expect(aiRun).toHaveBeenCalled());
     held.fail(new Error("corpus unavailable"));
     await expect(search).rejects.toThrow("corpus unavailable");
   });
