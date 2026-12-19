@@ -176,6 +176,8 @@ async function settle<T>(work: () => Promise<T> | T): Promise<{ value: T } | { e
 
 const CASES = 150;
 const PRINCIPALS_PER_CASE = 12;
+/** About 1,800 real D1 comparisons per property: seconds on a laptop, more on a CI runner. */
+const PROPERTY_TIMEOUT_MS = 60_000;
 
 describe("countReadable over loadReadableCorpus equals the SQL predicate", () => {
   it("on valid ACL data: every count equals the oracle, the one-statement count too, and nothing throws", async () => {
@@ -206,7 +208,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
     expect(compared).toBe(CASES * PRINCIPALS_PER_CASE);
     expect(nonZero).toBeGreaterThan(compared / 4);
     expect(nonZero).toBeLessThan(compared);
-  });
+  }, PROPERTY_TIMEOUT_MS);
 
   it("on malformed ACL fields: the load never fails, and the count fails loud wherever the SQL does", async () => {
     let oracleErrors = 0;
@@ -235,7 +237,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
     }
     expect(oracleErrors).toBeGreaterThan(0);
     expect(agreed).toBeGreaterThan(0);
-  });
+  }, PROPERTY_TIMEOUT_MS);
 
   it("reads odd but valid list shapes exactly as the SQL does", async () => {
     // [allowed_departments, the asker's department, what the SQL predicate reads]
