@@ -1,11 +1,6 @@
-import {
-  authenticateAccount,
-  createAccount,
-  revokeSession,
-} from "./session-account";
+import { authenticateAccount, revokeSession } from "./session-account";
 import { handleInviteAccept, INVITE_ACCEPT_PATH } from "./invite-routes";
 import { readSessionToken } from "./session-cookie";
-import { assertSignupAllowed } from "./signup-gate";
 import type { IdentityMode } from "./identity-mode";
 import type { OperationsDatabase } from "../store/conversations";
 import { withRequestId } from "../cf/request-id";
@@ -19,9 +14,6 @@ function json(body: unknown, requestId: string, status = 200): Response {
 }
 
 export function isPublicAuthPath(method: string, path: string): boolean {
-  if (path === "/auth/signup" && method === "POST") {
-    return true;
-  }
   if (path === "/auth/login" && method === "POST") {
     return true;
   }
@@ -40,7 +32,6 @@ export async function handlePublicAuthRoute(input: {
   identityMode: IdentityMode;
   db: OperationsDatabase;
   requestId: string;
-  signupCode?: string;
 }): Promise<Response | null> {
   if (!isPublicAuthPath(input.request.method, input.path)) {
     return null;
@@ -57,13 +48,9 @@ export async function handlePublicAuthRoute(input: {
       await revokeSession(input.db, readSessionToken(input.request.headers));
       return json({ ok: true }, input.requestId);
     }
-    let body: { email?: unknown; password?: unknown; name?: unknown; signupCode?: unknown };
+    let body: { email?: unknown; password?: unknown };
     try {
-      body = (await input.request.json()) as {
-        email?: unknown;
-        password?: unknown;
-        name?: unknown;
-      };
+      body = (await input.request.json()) as { email?: unknown; password?: unknown };
     } catch {
       return json(
         { code: "VALIDATION_FAILED", message: "The request is invalid." },
@@ -71,26 +58,11 @@ export async function handlePublicAuthRoute(input: {
         400,
       );
     }
-    const result =
-      input.path === "/auth/signup"
-        ? (assertSignupAllowed(input.signupCode, body.signupCode),
-          await createAccount(input.db, {
-            email: body.email,
-            password: body.password,
-            name: body.name,
-          }))
-        : await authenticateAccount(input.db, {
-            email: body.email,
-            password: body.password,
-          });
-    return json(
-      {
-        user: result.user,
-        sessionToken: result.sessionToken,
-      },
-      input.requestId,
-      input.path === "/auth/signup" ? 201 : 200,
-    );
+    const result = await authenticateAccount(input.db, {
+      email: body.email,
+      password: body.password,
+    });
+    return json({ user: result.user, sessionToken: result.sessionToken }, input.requestId);
   } catch (error) {
     return workerErrorResponse(error, input.requestId);
   }

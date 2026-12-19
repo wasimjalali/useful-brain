@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
-import { seedPrincipals } from "./seed";
+import { seedPrincipals, seedSessionUser } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -19,23 +19,7 @@ const sessionEnv = {
   IDENTITY_MODE: "session",
   LOOPBACK_RUNTIME: "false",
   LOOPBACK_SUBJECT: "",
-  SIGNUP_CODE: "test-signup-code",
 };
-
-type Signup = { user: { id: string }; sessionToken: string };
-
-async function signup(email: string): Promise<Signup> {
-  const response = await fetchWorker(
-    new IncomingRequest("https://brain.internal/auth/signup", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password: "correct-horse", signupCode: "test-signup-code" }),
-    }),
-    sessionEnv,
-  );
-  expect(response.status).toBe(201);
-  return (await response.json()) as Signup;
-}
 
 describe("knowledge promote authorization", () => {
   beforeEach(async () => {
@@ -43,13 +27,19 @@ describe("knowledge promote authorization", () => {
   });
 
   it("forbids a session user from promoting a nonexistent or foreign generation", async () => {
-    const account = await signup("promo-user@example.com");
+    const cookie = await seedSessionUser({
+      id: "p-promo-user",
+      email: "promo-user@example.com",
+      name: "Promo User",
+      roles: [],
+      departments: [],
+    });
     const missing = await fetchWorker(
       new IncomingRequest("https://brain.internal/knowledge/promote", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          cookie: `usefulbrain.session=${account.sessionToken}`,
+          cookie,
         },
         body: JSON.stringify({ generationId: "g-missing" }),
       }),
@@ -61,7 +51,7 @@ describe("knowledge promote authorization", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          cookie: `usefulbrain.session=${account.sessionToken}`,
+          cookie,
         },
         body: JSON.stringify({ generationId: "g-1" }),
       }),

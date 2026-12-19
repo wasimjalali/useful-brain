@@ -12,13 +12,6 @@ export class AuthValidationError extends Error {
   }
 }
 
-export class AuthConflictError extends Error {
-  constructor(message = "That email is already registered.") {
-    super(message);
-    this.name = "AuthConflictError";
-  }
-}
-
 export class AuthInvalidCredentialsError extends Error {
   constructor() {
     super("That email or password is wrong.");

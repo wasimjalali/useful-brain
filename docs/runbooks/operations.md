@@ -9,8 +9,9 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - Local: `IDENTITY_MODE=loopback` on `127.0.0.1` with `LOOPBACK_RUNTIME=true`. A signed-in session cookie, if present, wins over the loopback operator.
 - Staging: `IDENTITY_MODE=session` behind Cloudflare Access (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
-- Signup is gated by `SIGNUP_CODE` (a Brain secret the deploy sets from the Environment's `SIGNUP_CODE`). Requests must carry the matching `signupCode`; when the secret is unset, signup is closed entirely. The code lives in the password manager, not in the repo.
-- Admin on staging: sign up with the signup code, then grant the role once with `wrangler d1 execute useful-brain-operations-staging --remote --env staging -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`. After that, admins invite everyone else from People.
+- There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
+- Invites never grant admin. To make someone an admin, grant the role once with `wrangler d1 execute useful-brain-operations-<env> --remote --env <env> -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`.
+- First admin in a new environment: `DEMO_PASSWORD=... npm run seed:demo -- --remote --env <env>` creates Jordan Ellis (`jordan.ellis@brightwell.example`) as an admin who can sign in with that password. Sign in as Jordan, invite yourself from People, accept the invite, then grant yourself admin as above. Staging already has its admins (checked 2026-12-19).
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## Staging surfaces

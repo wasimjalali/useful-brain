@@ -4,13 +4,11 @@ import { AccessJwtError, AccessJwtUnavailable } from "../auth/access-jwt";
 import { IdentityConfigError } from "../auth/identity-mode";
 import { PrincipalResolutionError } from "../auth/principal";
 import {
-  AuthConflictError,
   AuthInvalidCredentialsError,
   AuthRateLimitedError,
   AuthValidationError,
   SessionRequiredError,
 } from "../auth/session-errors";
-import { SignupClosedError } from "../auth/signup-gate";
 import { IngestQueueMessageError } from "../ingest/queue-message";
 import { BoundedIdError } from "./bounded-id";
 import { UnsignedPrincipalError } from "./service-binding-identity";
@@ -131,15 +129,7 @@ export function toPublicWorkerError(error: unknown, requestId: string): PublicWo
       requestId,
     };
   }
-  if (error instanceof SignupClosedError) {
-    return {
-      code: "VALIDATION_FAILED",
-      message: "Signup is closed. Ask the operator for an account.",
-      retryable: false,
-      requestId,
-    };
-  }
-  if (error instanceof AuthConflictError || error instanceof AuthValidationError) {
+  if (error instanceof AuthValidationError) {
     return {
       code: "VALIDATION_FAILED",
       message: error.message,

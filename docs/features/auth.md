@@ -1,4 +1,4 @@
-# Sign-in, signup and invites
+# Sign-in and invites
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
@@ -11,12 +11,11 @@ Auth: sign in
   Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts
 
-Auth: sign up with a code
-  Path:     /signup
-  Selector: label "Signup code", button "Create account"
-  Expected: signup needs the configured code and is closed when none is set.
-  Covered:  src/components/auth/auth-form.test.tsx, src/lib/auth/signup-gate.test.ts,
-            src/lib/cf/worker-errors.signup-gate.test.ts
+Auth: invite only
+  Path:     /login
+  Selector: text "No account yet? Ask your admin for an invite."
+  Expected: there is no public signup. Sign-in has no "Create account" link, `/signup` doesn't exist and Brain has no signup route: `POST /auth/signup` is refused (401 in session mode) and creates no account. Accounts come only from admin invites.
+  Covered:  src/components/auth/auth-form.test.tsx, workers/brain/test/session-auth.test.ts
 
 Auth: accept an invite
   Path:     /invite/<token>
