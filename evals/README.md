@@ -6,7 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2026-12-19 | System | [Page load round trips](system-evals/2026-12-19-page-load-round-trips.md) | Sources 7.5 s to 279 ms (27x), People ~7.9 s to 474 ms (17x), every other page 2.1 to 3.4x faster: at most 3 sequential D1 round trips per page-load route, 4 to open a chat with citations (#218) |
+| 2026-12-19 | System | [Page load round trips](system-evals/2026-12-19-page-load-round-trips.md) | Sources 7.5 s to 279 ms (27x), People ~7.9 s to 474 ms (17x), every other page 2.1 to 3.4x faster: at most 3 sequential D1 round trips per page-load route, 4 to open a chat with citations (#218). Moving the corpus database to Frankfurt (#220): Sources 155 ms (48x overall), People 296 ms (27x), the rest 89 to 117 ms |
 | 2026-12-13 | Model | [Gemini 3.8 Flash vs DeepSeek V4.1 Flash on Brightwell](model-evals/2026-12-13-brightwell-gemini-vs-deepseek.md) | 113/120 vs 115/120, both 0 leaks and tables 10/10; Gemini refuses more (25 vs 19) and is far slower (p50 19 s vs 4 s); $0.91 on the Vertex key |
 | 2026-12-13 | System | [Grounded tables](system-evals/2026-12-13-grounded-tables.md) | Answers keep cited Markdown tables (#198, #206); Brightwell battery on DeepSeek V4.1 Flash 114/120 on main and #202, 114 and 115/120 on #208 (prompt v15), tables 10/10, 0 leaks |
 | 2026-10-25 | Model | [DeepSeek V4.1 Flash vs GLM 5.3 Flash](model-evals/2026-10-25-workers-ai-chat-models.md) | DeepSeek's 503s exposed a search-cap bug (fixed in PR #72); on the fixed build 118/120 vs 117/120 at half the latency (p50 7.5 s vs 14.3 s); production switched to DeepSeek |
