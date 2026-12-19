@@ -94,6 +94,13 @@ export function chatHits(
 
 type Settled = { query: string; error: string | null };
 
+/** Where a document opens from search: the reader beside the chat, at the matched section when there is one. */
+export function documentHref(id: string, section: string | null): string {
+  const params = new URLSearchParams({ doc: id });
+  if (section) params.set("section", section);
+  return `/chat?${params.toString()}`;
+}
+
 export function SearchHost({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { conversations, identity, newChat, openSettings } = useShell();
@@ -163,11 +170,25 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
   const dark = resolved === "dark";
   const actions = (
     [
-      { id: "new-chat", label: "New chat", icon: SquarePenIcon, shortcut: shortcutLabel(isMac, "N"), keywords: ["start", "ask"] },
-      { id: "settings", label: "Settings", icon: SettingsIcon, keywords: ["preferences", "account", "profile"] },
+      {
+        id: "new-chat",
+        label: "New chat",
+        description: "Start a fresh question.",
+        icon: SquarePenIcon,
+        shortcut: shortcutLabel(isMac, "N"),
+        keywords: ["start", "ask"],
+      },
+      {
+        id: "settings",
+        label: "Settings",
+        description: "Theme, account and workspace.",
+        icon: SettingsIcon,
+        keywords: ["preferences", "account", "profile"],
+      },
       {
         id: "theme",
         label: dark ? "Switch to light theme" : "Switch to dark theme",
+        description: "Change how the app looks.",
         icon: dark ? SunIcon : MoonIcon,
         keywords: ["theme", "appearance", "dark", "light"],
       },
@@ -205,7 +226,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
       }}
       onClose={onClose}
       onOpenChat={(id) => go(`/chat/${encodeURIComponent(id)}`)}
-      onOpenDocument={(id) => go(`/chat?doc=${encodeURIComponent(id)}`)}
+      onOpenDocument={(id, section) => go(documentHref(id, section))}
       onOpenPage={go}
       onQueryChange={setQuery}
       onRunAction={runAction}

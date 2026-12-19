@@ -74,7 +74,17 @@ export function matchesEvery(fields: string[], terms: string[]): boolean {
   return terms.every((term) => fields.some((field) => findMatches(field, [term], "prefix").length > 0));
 }
 
-export type PalettePage = Pick<NavItem, "id" | "label" | "href" | "icon"> & { keywords: string[] };
+export type PalettePage = Pick<NavItem, "id" | "label" | "href" | "icon"> & { keywords: string[]; description: string };
+
+/** What each page is for, shown in the preview beside its row. */
+const PAGE_DESCRIPTIONS: Record<string, string> = {
+  library: "Browse every document you can read.",
+  overview: "How answers are doing, and whether the knowledge base is healthy.",
+  sources: "Upload, index and promote documents.",
+  people: "Roles, access, invites and View as.",
+  evals: "Answer quality on the live model.",
+  activity: "Every question and how it ended.",
+};
 
 /** Other words a page is found by. */
 const PAGE_KEYWORDS: Record<string, string[]> = {
@@ -89,5 +99,12 @@ const PAGE_KEYWORDS: Record<string, string[]> = {
 /** The pages a person can open: Library, then the admin pages for an admin. */
 export function palettePages(isAdmin: boolean): PalettePage[] {
   const pages = [...PRIMARY_NAV.filter((item) => item.href !== "" && item.id !== "new"), ...(isAdmin ? ADMIN_NAV : [])];
-  return pages.map(({ id, label, href, icon }) => ({ id, label, href, icon, keywords: PAGE_KEYWORDS[id] ?? [] }));
+  return pages.map(({ id, label, href, icon }) => ({
+    id,
+    label,
+    href,
+    icon,
+    keywords: PAGE_KEYWORDS[id] ?? [],
+    description: PAGE_DESCRIPTIONS[id] ?? "",
+  }));
 }
