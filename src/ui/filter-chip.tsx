@@ -1,6 +1,13 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { CheckIcon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon } from "@/components/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -76,9 +83,10 @@ export function FilterChips<T extends string>({
         <ToggleGroupItem
           className={CHIP}
           key={option.value}
-          // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip.
+          // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip. While the
+          // value is one these chips don't hold (FilterChipMenu's), Tab lands on a chip without picking it.
           onFocus={() => {
-            if (option.value !== value) onChange(option.value);
+            if (option.value !== value && options.some((candidate) => candidate.value === value)) onChange(option.value);
           }}
           value={option.value}
         >
@@ -87,6 +95,65 @@ export function FilterChips<T extends string>({
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
+  );
+}
+
+/**
+ * The rarer options of a FilterChips row, behind one chip that opens a menu of them with their counts. While one of
+ * them is picked, the chip names it (its accessible name says what it filters, e.g. "Outcome: Denied") and turns ink;
+ * otherwise it reads `label`.
+ */
+export function FilterChipMenu<T extends string>({
+  label,
+  kind,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  /** What the options filter, for the picked chip's name ("Outcome"). */
+  kind: string;
+  options: FilterChipOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const picked = options.find((option) => option.value === value);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button
+          aria-label={picked ? `${kind}: ${typeof picked.label === "string" ? picked.label : picked.value}` : label}
+          className={cn(
+            CHIP,
+            "ub-ring inline-flex items-center",
+            picked ? "bg-primary text-primary-foreground" : "bg-transparent text-foreground-3 hover:bg-fill-hover",
+          )}
+          data-picked={picked ? "true" : undefined}
+          type="button"
+        >
+          {picked ? picked.label : label}
+          <ChevronDownIcon aria-hidden="true" className="size-3.5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" aria-label={label}>
+        <DropdownMenuRadioGroup
+          // Picking the picked option again changes nothing (as with a chip), so the list isn't reloaded.
+          onValueChange={(next) => {
+            if (next !== value) onChange(next as T);
+          }}
+          value={picked ? value : ""}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              <span className="flex-1">{option.label}</span>
+              {option.count === undefined ? null : (
+                <span className="text-xs text-foreground-3">{option.count}</span>
+              )}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
