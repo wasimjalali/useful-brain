@@ -665,7 +665,7 @@ describe("evidence panel", () => {
       citation: "[1]",
     });
     expect(window.location.search).toContain("c=1");
-    expect(within(panel()).getByRole("toolbar", { name: "Citations" })).toHaveTextContent("Paid Leave Duration");
+    expect(within(panel()).getByRole("group", { name: "Citations" })).toHaveTextContent("Paid Leave Duration");
     const number = screen.getAllByRole("button", { name: "Citation 1" })[0];
     fireEvent.mouseLeave(number);
     expect(number).toHaveAttribute("data-active", "true");

@@ -15,13 +15,15 @@
   flex: 1;
   min-height: 0;
 }
+/* The text pane: the scroller, and the stepper as a row under it (never over its scrollbar). */
 .ub-reader-text {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
-/* The text column: a left margin for the citation numbers, room below for the stepper. */
+/* The text column: a left margin for the citation numbers, room below the last line. */
 .ub-reader-article {
   position: relative;
   display: flex;
@@ -29,10 +31,10 @@
   gap: 24px;
   max-width: 700px;
   margin: 0 auto;
-  padding: 24px 32px 112px 60px;
+  padding: 24px 32px 68px 60px;
 }
 .ub-reader[data-expanded="true"] .ub-reader-article {
-  padding: 44px 48px 128px 64px;
+  padding: 44px 48px 84px 64px;
 }
 .ub-reader-title {
   margin: 0;
@@ -117,11 +119,7 @@
 
 /* The citation stepper: a full-width footer bar under the text, a hairline above it. */
 .ub-reader-stepper {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -132,20 +130,18 @@
   white-space: nowrap;
 }
 
-/* Contents: a popover under the header's Contents button, at the reader's top right. */
+/* Contents: a popover (the base PopoverContent) under the header's Contents button. These unlayered rules restyle the
+   base part's classes. */
 .ub-contents-list {
-  position: absolute;
-  top: 8px;
-  right: 12px;
-  z-index: 2;
   width: 268px;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
+  max-width: var(--radix-popover-content-available-width);
+  max-height: min(420px, var(--radix-popover-content-available-height));
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 8px;
+  border: 0;
   border-radius: 14px;
   background: var(--popover);
   color: var(--popover-foreground);

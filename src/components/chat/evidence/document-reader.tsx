@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   ArrowLeftIcon,
@@ -12,7 +12,6 @@ import {
   Maximize2Icon,
   MessageSquareIcon,
   Minimize2Icon,
-  TextIcon,
 } from "@/components/icons";
 import { Markdown } from "@/components/markdown/markdown";
 import {
@@ -134,7 +133,11 @@ function Section({
   );
 }
 
-/** Previous and next through the document's cited passages, with the active one's number and section. */
+/**
+ * Previous and next through the document's cited passages, with the current one's number and section. Opened with no
+ * current citation it shows the count, Next goes to the first and Previous to the last. A polite live region announces
+ * the citation it lands on.
+ */
 function CitationStepper({
   citations,
   activeN,
@@ -144,26 +147,42 @@ function CitationStepper({
   activeN: number | null;
   onPick: (n: number) => void;
 }) {
-  const at = Math.max(0, citations.findIndex((citation) => citation.n === activeN));
-  const current = citations[at];
-  const step = (by: number) => onPick(citations[(at + by + citations.length) % citations.length].n);
+  const at = citations.findIndex((citation) => citation.n === activeN);
+  const current = at >= 0 ? citations[at] : null;
+  const total = citations.length;
+  const step = (by: number) => {
+    const from = at >= 0 ? at : by > 0 ? -1 : 0;
+    onPick(citations[(from + by + total) % total].n);
+  };
+  // Nowhere else to go: the only citation is already the current one.
+  const stuck = current !== null && total < 2;
+  const count = `${total} ${total === 1 ? "citation" : "citations"}`;
   return (
-    <div aria-label="Citations" className="ub-reader-stepper" role="toolbar">
-      <IconButton aria-label="Previous citation" disabled={citations.length < 2} onClick={() => step(-1)}>
+    <div aria-label="Citations" className="ub-reader-stepper" role="group">
+      <IconButton aria-label="Previous citation" disabled={stuck} onClick={() => step(-1)}>
         <ChevronLeftIcon className="size-4" />
       </IconButton>
-      <span className="flex min-w-0 items-center gap-2 px-1.5 text-[12.5px] leading-4">
-        <span aria-hidden="true" className="ub-cite" data-active="true">
-          {current.display}
-        </span>
-        <span className="min-w-0 truncate">{current.heading}</span>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {at + 1}/{citations.length}
-        </span>
+      <span aria-hidden="true" className="flex min-w-0 items-center gap-2 px-1.5 text-[12.5px] leading-4">
+        {current ? (
+          <>
+            <span className="ub-cite" data-active="true">
+              {current.display}
+            </span>
+            <span className="min-w-0 truncate">{current.heading}</span>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {at + 1}/{total}
+            </span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">{count}</span>
+        )}
       </span>
-      <IconButton aria-label="Next citation" disabled={citations.length < 2} onClick={() => step(1)}>
+      <IconButton aria-label="Next citation" disabled={stuck} onClick={() => step(1)}>
         <ChevronRightIcon className="size-4" />
       </IconButton>
+      <span aria-atomic="true" aria-live="polite" className="sr-only">
+        {current ? `Citation ${current.display}, ${at + 1} of ${total}: ${current.heading}` : count}
+      </span>
     </div>
   );
 }
@@ -249,9 +268,6 @@ export function DocumentReader({
 }: DocumentReaderProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
-  const [contentsOpen, setContentsOpen] = useState(false);
-  const contentsId = useId();
-  const contentsButton = useRef<HTMLButtonElement>(null);
   const ready = !loading && !unavailable;
   const citations = useMemo(() => readerCitations(doc), [doc]);
 
@@ -314,18 +330,7 @@ export function DocumentReader({
                 Ask about this
               </Button>
             ) : null}
-            {ready && doc.sections.length > 1 ? (
-              <IconButton
-                aria-controls={contentsId}
-                aria-expanded={contentsOpen}
-                aria-label="Contents"
-                aria-pressed={contentsOpen}
-                onClick={() => setContentsOpen((open) => !open)}
-                ref={contentsButton}
-              >
-                <TextIcon className="size-4" />
-              </IconButton>
-            ) : null}
+            {ready && doc.sections.length > 1 ? <ReaderContents entries={entries} onPick={goTo} /> : null}
             {onExpandedChange ? (
               expanded ? (
                 <InspectorAction icon={Minimize2Icon} label="Collapse" onClick={() => onExpandedChange(false)} />
@@ -354,7 +359,7 @@ export function DocumentReader({
 
         <div className="ub-reader-body">
           <div className="ub-reader-text">
-            <ScrollPane className="h-full">
+            <ScrollPane className="flex-1">
               <article className="ub-reader-article">
                 <h2 className="ub-reader-title">{doc.title}</h2>
                 {unavailable ? (
@@ -383,16 +388,6 @@ export function DocumentReader({
             {stepper ? <CitationStepper activeN={activeN} citations={citations} onPick={onActiveChange} /> : null}
           </div>
           {expanded && ready ? <DetailsColumn doc={doc} extra={adminDetails} /> : null}
-          {ready && doc.sections.length > 1 ? (
-            <ReaderContents
-              button={contentsButton}
-              entries={entries}
-              id={contentsId}
-              onOpenChange={setContentsOpen}
-              onPick={goTo}
-              open={contentsOpen}
-            />
-          ) : null}
         </div>
       </div>
     </Inspector>

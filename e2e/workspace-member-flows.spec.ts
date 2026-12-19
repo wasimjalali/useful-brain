@@ -154,20 +154,35 @@ test("a citation opens the reader at its passage, and the evidence lists what th
     await expect(reader.getByText(quote)).toBeVisible();
   }
   // The stepper is a footer bar along the reader's bottom edge.
-  const stepper = reader.getByRole("toolbar", { name: "Citations" });
+  const stepper = reader.getByRole("group", { name: "Citations" });
   await expect(stepper).toBeVisible();
   const [bar, pane] = await Promise.all([stepper.boundingBox(), reader.boundingBox()]);
   expect(Math.abs(bar!.y + bar!.height - (pane!.y + pane!.height))).toBeLessThanOrEqual(1);
   // The link keeps the passage (its stored citation number, which the answer may show renumbered).
   await expect(page).toHaveURL((url) => url.searchParams.get("doc") === item.documentId && url.searchParams.has("c"));
 
-  // Contents opens only from the header button, as a popover; Escape closes it and focus goes back to the button.
+  // Contents opens only from the header button, as a popover. From the keyboard: Enter opens it with focus on the
+  // section in view, Tab stays in the list, Escape closes it (not the panel) and focus goes back to the button.
   const contents = reader.getByRole("button", { name: "Contents" });
   await expect(contents).toHaveCount(1);
-  await contents.click();
-  await expect(reader.getByRole("navigation", { name: "Contents" })).toBeVisible();
+  await contents.focus();
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("dialog", { name: "Contents" });
+  await expect(list).toBeVisible();
+  await expect(list.locator('[aria-current="location"]')).toBeFocused();
+  const sections = list.getByRole("button");
+  const count = await sections.count();
+  for (let press = 0; press < count; press += 1) await page.keyboard.press("Tab");
+  await expect(list.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(reader.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
+  await expect(list).toHaveCount(0);
+  await expect(reader).toBeVisible();
+  await expect(contents).toBeFocused();
+  // Picking a section closes the list and puts focus back on the button.
+  await page.keyboard.press("Enter");
+  await sections.last().focus();
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
   await expect(contents).toBeFocused();
   // Expand fills the stage, its details (with the file name) beside the text, and Collapse comes back.
   await reader.getByRole("button", { name: "Expand" }).click();

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   CitedPassageView,
@@ -302,6 +302,10 @@ const doc: ReaderDocumentView = {
 };
 
 describe("DocumentReader", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("is quiet beside the page: sections and the active span, no details", () => {
     Element.prototype.scrollIntoView = vi.fn();
     render(
@@ -376,14 +380,52 @@ describe("DocumentReader", () => {
         <DocumentReader activeN={2} doc={doc} onActiveChange={onActive} onClose={() => {}} />
       </CitationLinkProvider>,
     );
-    const stepper = screen.getByRole("toolbar", { name: "Citations" });
-    expect(stepper).toHaveTextContent("Overview and Eligibility1/2");
+    const stepper = screen.getByRole("group", { name: "Citations" });
+    expect(stepper.querySelector(":scope > span[aria-hidden='true']")).toHaveTextContent("2Overview and Eligibility1/2");
+    // A polite live region says where the stepper is, so a step is announced.
+    const live = stepper.querySelector("[aria-live='polite']");
+    expect(live).toHaveTextContent("Citation 2, 1 of 2: Overview and Eligibility");
     fireEvent.click(within(stepper).getByRole("button", { name: "Next citation" }));
     expect(onActive).toHaveBeenLastCalledWith(1);
     fireEvent.click(within(stepper).getByRole("button", { name: "Previous citation" }));
     expect(onActive).toHaveBeenLastCalledWith(1);
     // The number in the margin moves the reader to its citation too.
     fireEvent.click(screen.getByRole("button", { name: "Citation 1" }));
+    expect(onActive).toHaveBeenLastCalledWith(1);
+  });
+
+  it("shows no current citation when opened without one: Next goes to the first, Previous to the last", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onActive = vi.fn();
+    const { rerender } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={doc} onActiveChange={onActive} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    const stepper = screen.getByRole("group", { name: "Citations" });
+    expect(stepper.querySelector(":scope > span[aria-hidden='true']")).toHaveTextContent(/^2 citations$/);
+    expect(stepper.querySelector("[data-active='true']")).toBeNull();
+    fireEvent.click(within(stepper).getByRole("button", { name: "Next citation" }));
+    expect(onActive).toHaveBeenLastCalledWith(2);
+    fireEvent.click(within(stepper).getByRole("button", { name: "Previous citation" }));
+    expect(onActive).toHaveBeenLastCalledWith(1);
+    // Landing on a citation changes the live region's text, which is what a screen reader announces.
+    rerender(
+      <CitationLinkProvider>
+        <DocumentReader activeN={1} doc={doc} onActiveChange={onActive} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    expect(stepper.querySelector("[aria-live='polite']")).toHaveTextContent("Citation 1, 2 of 2: Paid Leave Duration");
+    // One citation, not yet current: Next still goes to it.
+    const one: ReaderDocumentView = { ...doc, sections: [doc.sections[1]] };
+    rerender(
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={one} onActiveChange={onActive} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    const next = within(screen.getByRole("group", { name: "Citations" })).getByRole("button", { name: "Next citation" });
+    expect(next).toBeEnabled();
+    fireEvent.click(next);
     expect(onActive).toHaveBeenLastCalledWith(1);
   });
 
@@ -394,10 +436,14 @@ describe("DocumentReader", () => {
         <DocumentReader activeN={null} doc={plain} onClose={() => {}} />
       </CitationLinkProvider>,
     );
-    expect(screen.queryByRole("toolbar", { name: "Citations" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Citations" })).not.toBeInTheDocument();
   });
 
-  it("opens the contents as a popover from the header's Contents button and jumps to a section", () => {
+  it("opens the contents as a popover from the header's Contents button, with focus in the list, and jumps to a section", async () => {
+    // Radix registers its outside-click listener, waits for the click and returns focus on timers and microtasks: a
+    // fake clock runs the timers and act flushes the rest.
+    vi.useFakeTimers();
+    const tick = () => act(async () => vi.runOnlyPendingTimers());
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     render(
@@ -405,35 +451,55 @@ describe("DocumentReader", () => {
         <DocumentReader activeN={null} doc={doc} onClose={() => {}} />
       </CitationLinkProvider>,
     );
-    // One Contents button, in the header; no strip on the page's edge. Collapsed by default.
-    const [button] = screen.getAllByRole("button", { name: "Contents" });
+    // One Contents button, in the header; no strip on the page's edge. Collapsed by default; a disclosure, not a toggle.
+    const button = screen.getByRole("button", { name: "Contents" });
     expect(screen.getAllByRole("button", { name: "Contents" })).toHaveLength(1);
     expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-    // It toggles; Escape closes it and puts focus back on the button.
+    expect(button).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByRole("dialog", { name: "Contents" })).not.toBeInTheDocument();
+
+    // Enter on the focused button (a click): the list opens and focus lands on the section in view.
+    button.focus();
     fireEvent.click(button);
+    const list = screen.getByRole("dialog", { name: "Contents" });
     expect(button).toHaveAttribute("aria-expanded", "true");
-    const list = screen.getByRole("navigation", { name: "Contents" });
     expect(button).toHaveAttribute("aria-controls", list.id);
-    within(list).getAllByRole("button")[0].focus();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    const items = within(list).getAllByRole("button");
+    expect(items[0]).toHaveAttribute("aria-current", "location");
+    expect(items[0]).toHaveFocus();
+    // Tab stays in the list: past the last section it comes back to the first.
+    items[items.length - 1].focus();
+    fireEvent.keyDown(items[items.length - 1], { key: "Tab" });
+    expect(items[0]).toHaveFocus();
+    // Escape closes it and puts focus back on the button.
+    fireEvent.keyDown(items[0], { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Contents" })).not.toBeInTheDocument();
+    // Radix returns focus a tick after the list unmounts.
+    await tick();
     expect(button).toHaveFocus();
+
     // A click outside closes it.
     fireEvent.click(button);
-    fireEvent.pointerDown(screen.getByRole("heading", { level: 2, name: "Parental Leave Policy" }));
-    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
-    // Picking a section goes there and closes the list; the list then marks it as current.
+    screen.getByRole("dialog", { name: "Contents" });
+    await tick();
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await tick();
+    expect(screen.queryByRole("dialog", { name: "Contents" })).not.toBeInTheDocument();
+
+    // Picking a section goes there, closes the list and puts focus back on the button; the list then marks it.
     fireEvent.click(button);
-    const open = screen.getByRole("navigation", { name: "Contents" });
-    expect(within(open).getByRole("button", { name: /Overview and Eligibility/ })).toHaveAttribute("aria-current", "location");
+    const open = screen.getByRole("dialog", { name: "Contents" });
     fireEvent.click(within(open).getByRole("button", { name: /Paid Leave Duration/ }));
     expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
-    expect(screen.queryByRole("navigation", { name: "Contents" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Contents" })).not.toBeInTheDocument();
+    await tick();
+    expect(button).toHaveFocus();
     fireEvent.click(button);
-    expect(
-      within(screen.getByRole("navigation", { name: "Contents" })).getByRole("button", { name: /Paid Leave Duration/ }),
-    ).toHaveAttribute("aria-current", "location");
+    const again = screen.getByRole("dialog", { name: "Contents" });
+    const picked = within(again).getByRole("button", { name: /Paid Leave Duration/ });
+    expect(picked).toHaveAttribute("aria-current", "location");
+    expect(picked).toHaveFocus();
   });
 
   it("opens at a section when it isn't on a citation", () => {

@@ -10,14 +10,16 @@ export const PANEL_STEP = 24;
 
 /** The page beside the panel keeps at least this much, so the chat or Library column stays readable. */
 export const PAGE_MIN = 400;
+/** What sits beside the docked panel besides the page: the grip (10px) and the panel's right margin (10px, shell.css). */
+export const PANEL_GUTTERS = 20;
 
 /**
  * The widest the panel may be in a window this wide: 900px, never more than 62% beside the rail, and never so wide
- * that the page beside it drops under 400px.
+ * that the page beside it (after the grip and the panel's margin) drops under 400px.
  */
 export function panelMax(windowWidth: number, railWidth: number): number {
   const space = windowWidth - railWidth;
-  return Math.max(PANEL_MIN, Math.min(PANEL_MAX, Math.floor(space * 0.62), space - PAGE_MIN));
+  return Math.max(PANEL_MIN, Math.min(PANEL_MAX, Math.floor(space * 0.62), space - PANEL_GUTTERS - PAGE_MIN));
 }
 
 export function clampPanel(width: number, max: number): number {

@@ -93,15 +93,40 @@ describe("snippetAround", () => {
     expect(snippetAround(long, ["absent"], "prefix").text.startsWith("Opening")).toBe(true);
   });
 
-  it("flattens a Markdown table to its cells, with no pipe characters", () => {
+  it("flattens a Markdown table to its rows, each cell named by its column's header", () => {
     const table = "Approvals:\n\n| Discount | Approver |\n| --- | :---: |\n| Up to 10% | Account executive |\n| Over 25% | Sales director |\n\nAsk early.";
-    expect(plainText(table)).toBe("Approvals:\n\nUp to 10%, Account executive; Over 25%, Sales director\n\nAsk early.");
+    expect(plainText(table)).toBe(
+      "Approvals:\n\nDiscount: Up to 10%, Approver: Account executive; Discount: Over 25%, Approver: Sales director\n\nAsk early.",
+    );
     const snippet = snippetAround(table, ["director"], "prefix");
-    expect(snippet.text).toContain("Over 25%, Sales director Ask early.");
+    expect(snippet.text).toContain("Approver: Sales director Ask early.");
     expect(snippet.text).not.toContain("|");
     expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["director"]);
     // A rule line with no pipe is not a table.
     expect(plainText("Title\n---\nBody")).toBe("Title\n---\nBody");
+  });
+
+  it("finds and marks a match that is only in a table's header", () => {
+    const table = "| Plan | Monthly fee |\n|---|---|\n| Relay Basic | 10 |";
+    const snippet = snippetAround(table, ["monthly"], "prefix");
+    expect(snippet.text).toBe("Plan: Relay Basic, Monthly fee: 10");
+    expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["Monthly"]);
+    // A table with no body rows reads as its header.
+    expect(plainText("| Plan | Monthly fee |\n|---|---|")).toBe("Plan, Monthly fee");
+  });
+
+  it("reads tables without outer pipes, escaped pipes and empty cells without shifting columns", () => {
+    expect(plainText("Plan | Fee | Note\n:--- | ---: | ---\nBasic | | a \\| b\nPremium | 30 |")).toBe(
+      "Plan: Basic, Note: a | b; Plan: Premium, Fee: 30",
+    );
+    // A header cell left empty names nothing; its column's values still read.
+    expect(plainText("| | Fee |\n|---|---|\n| Basic | 10 |")).toBe("Basic, Fee: 10");
+  });
+
+  it("reads rows whose header is outside the passage as bare cells", () => {
+    expect(plainText("|---|---|\n| Relay Basic | 10 |\n| Relay Premium | 30 |\n\nAfter.")).toBe(
+      "Relay Basic, 10; Relay Premium, 30\n\nAfter.",
+    );
   });
 
   it("starts on a word boundary even when the match is inside a word", () => {
@@ -112,6 +137,16 @@ describe("snippetAround", () => {
     // The excerpt begins at a whole word, never part-way through "nonrefundable".
     expect(text).toMatch(new RegExp(`(^|\\s)${start.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["refund"]);
+  });
+
+  it("keeps a match inside a long unspaced run within the excerpt", () => {
+    const run = "x".repeat(2000);
+    const text = `Intro. ${run}refund${run}`;
+    const snippet = snippetAround(text, ["refund"], "substring");
+    expect(snippet.text.startsWith("…")).toBe(true);
+    expect(snippet.matches.map(([s, e]) => snippet.text.slice(s, e))).toEqual(["refund"]);
+    // The excerpt starts no more than the lead before the match.
+    expect(snippet.matches[0][0]).toBeLessThanOrEqual(1 + 40);
   });
 
   it("flattens line breaks into one line", () => {

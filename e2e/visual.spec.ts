@@ -113,7 +113,7 @@ for (const theme of THEMES) {
       // The reader beside the chat, then expanded over it.
       await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().click();
       const reader = page.getByRole("complementary", { name: "Document" });
-      await expect(reader.getByRole("toolbar", { name: "Citations" })).toBeVisible();
+      await expect(reader.getByRole("group", { name: "Citations" })).toBeVisible();
       await page.mouse.move(0, 0);
       await check(page, "reader", theme, { networkIdle: false });
       await reader.getByRole("button", { name: "Expand" }).click();
