@@ -90,6 +90,25 @@ describe("ActivityFilters", () => {
     expect(picked).toHaveAttribute("data-picked", "true");
     expect(within(outcome).queryAllByRole("radio", { checked: true })).toHaveLength(0);
   });
+
+  it("keeps a rare outcome when focus passes through the chips, and ignores picking it again", () => {
+    const onChange = vi.fn();
+    render(
+      <ActivityFilters
+        feedback="any"
+        feedbackFilters={feedbackFilters}
+        filters={filters}
+        onChange={onChange}
+        onFeedbackChange={vi.fn()}
+        value="denied"
+      />,
+    );
+    // Tab into the group lands on a chip while none is picked: that must not pick it.
+    fireEvent.focus(within(screen.getByRole("radiogroup", { name: "Filter by outcome" })).getByRole("radio", { name: /^All/ }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Outcome: Denied" }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Denied/ }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
 
 describe("ActivityTable", () => {

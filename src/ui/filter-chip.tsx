@@ -83,9 +83,10 @@ export function FilterChips<T extends string>({
         <ToggleGroupItem
           className={CHIP}
           key={option.value}
-          // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip.
+          // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip. While the
+          // value is one these chips don't hold (FilterChipMenu's), Tab lands on a chip without picking it.
           onFocus={() => {
-            if (option.value !== value) onChange(option.value);
+            if (option.value !== value && options.some((candidate) => candidate.value === value)) onChange(option.value);
           }}
           value={option.value}
         >
@@ -135,7 +136,13 @@ export function FilterChipMenu<T extends string>({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" aria-label={label}>
-        <DropdownMenuRadioGroup onValueChange={(next) => onChange(next as T)} value={picked ? value : ""}>
+        <DropdownMenuRadioGroup
+          // Picking the picked option again changes nothing (as with a chip), so the list isn't reloaded.
+          onValueChange={(next) => {
+            if (next !== value) onChange(next as T);
+          }}
+          value={picked ? value : ""}
+        >
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
               <span className="flex-1">{option.label}</span>
