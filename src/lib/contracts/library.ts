@@ -33,6 +33,8 @@ export type DocumentResponse = {
   version: string | null;
   effectiveDate: string | null;
   ownerDepartment: string | null;
+  /** The file the document was indexed from, without its folders. */
+  fileName: string;
   readers: DocumentReaders;
   sections: DocumentSection[];
   /** Present only when the message cited this document and the body is exact. */

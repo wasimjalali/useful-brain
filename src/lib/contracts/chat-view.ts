@@ -73,6 +73,8 @@ export type ReaderDocumentView = {
   effective: string;
   readableBy: { label: string; everyone: boolean };
   owner: string;
+  /** The file it was indexed from, shown whole in the expanded reader's details. */
+  fileName: string;
   sections: ReaderSectionView[];
 };
 

@@ -22,6 +22,8 @@ Wasim approved the direction in the Claude Design canvas "Prototype v2" (artifac
 4. Library and the new chat scope chip: the Library list gains the effective date from the catalog (`src/lib/store/`), so Lane 3.
 5. Admin screens: Overview, Sources, People, Evals and Activity. Lane 2, or Lane 3 if a store change is needed.
 
+6. Spec update (the prototype's later revision, which overrides decisions 1 and 2 where they differ): Contents opens only from the header's list icon as a popover at the top right, with no edge strip; the stepper is a full-width footer bar; the expanded details show the whole file name; Segmented never wraps; the side panel leaves the page at least 400px; one-line chips end in an ellipsis. Search, Library and People take their share of it in their own PRs. Lane 3 (the document response gains the file name).
+
 Each PR updates its `docs/features/` files and covering tests and refreshes the visual baselines through CI. Live QA runs on staging once the PRs have deployed.
 
 ## Status

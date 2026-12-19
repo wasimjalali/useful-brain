@@ -116,6 +116,7 @@ const READER_DOC: ReaderDocumentView = {
   effective: "1 March 2026",
   readableBy: { label: "Everyone", everyone: true },
   owner: "HR",
+  fileName: "parental-leave-policy.md",
   sections: [
     {
       heading: "Paid Leave Duration",

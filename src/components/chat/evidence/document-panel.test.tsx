@@ -31,6 +31,7 @@ const handbook: DocumentResponse = {
   version: "3.1",
   effectiveDate: "2026-01-01",
   ownerDepartment: "hr",
+  fileName: "employee-handbook.md",
   readers: { kind: "everyone", names: [] },
   sections: [{ heading: "Working hours", text: "Core hours run from ten to four." }],
 };

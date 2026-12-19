@@ -45,7 +45,9 @@ export function StepsLine({ steps }: { steps: ChatStepsView }) {
   );
   return (
     <TraceCollapsible>
-      <TraceCollapsibleTrigger className="text-xs leading-4">{summary}</TraceCollapsibleTrigger>
+      <TraceCollapsibleTrigger className="text-xs leading-4">
+        <span className="min-w-0 truncate">{summary}</span>
+      </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-1">
         {rows.map((row, index) => (
           <TraceLine className="text-xs leading-4" key={index}>

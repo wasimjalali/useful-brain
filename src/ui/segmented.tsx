@@ -14,10 +14,11 @@ export type SegmentedOption = {
 };
 
 // The segmented look on both base parts: a soft track, the picked option a raised, lighter step. Each option keeps a
-// 28px floor and normal weight until picked. The picked focus ring sits outside the raise.
-const TRACK = "gap-0.5 bg-fill p-0.75";
+// 28px floor and normal weight until picked. The picked focus ring sits outside the raise. Neither the track nor an
+// option shrinks or wraps: a label stays on one line however narrow the row.
+const TRACK = "shrink-0 gap-0.5 bg-fill p-0.75";
 const OPTION =
-  "min-h-7 min-w-0 gap-1.5 px-3 py-0 text-sm font-normal text-foreground-3 hover:text-foreground disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
+  "min-h-7 shrink-0 gap-1.5 whitespace-nowrap px-3 py-0 text-sm font-normal text-foreground-3 hover:text-foreground disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
 
 function OptionContent({ option }: { option: SegmentedOption }) {
   return (

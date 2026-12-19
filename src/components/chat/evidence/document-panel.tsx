@@ -18,7 +18,7 @@ type Loaded =
 
 /** The reader's body while the document loads: the title the caller knows, nothing else yet. */
 function placeholder(title: string): ReaderDocumentView {
-  return { title, version: "", effective: "", readableBy: { label: "", everyone: false }, owner: "", sections: [] };
+  return { title, version: "", effective: "", readableBy: { label: "", everyone: false }, owner: "", fileName: "", sections: [] };
 }
 
 /**
