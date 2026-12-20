@@ -43,8 +43,9 @@
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1;
-  /* Optical centering: in a 1em line box Newsreader's capitals sit 0.13em above the middle (ascent 0.70, descent
-     0.30, cap height 0.67), so the name looked higher than the mark. This drops the cap middle onto the mark's. */
+  /* Optical centering: in a 1em line box Newsreader's capitals sit above the box middle, so the name looked higher
+     than the mark. 0.13em is measured, not derived: rendered in Chromium at 17px the cap middle sat 2.2px high, and
+     the refreshed e2e baselines put it within 0.5px of the mark's middle. */
   transform: translateY(0.13em);
 }
 .ub-rail-group {

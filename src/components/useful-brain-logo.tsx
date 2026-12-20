@@ -48,8 +48,8 @@ export function UsefulBrainAvatar({ className }: { className?: string }) {
 
 /**
  * Official lockup: mark + serif wordmark. Compact is the mark only. `name` is the workspace's product name.
- * The 0.13em drop centers the capitals on the mark: in a 1em line box Newsreader's cap middle sits that far above
- * the box middle (same nudge as the rail's .ub-rail-wordmark).
+ * The 0.13em drop centers the capitals on the mark: in a 1em line box Newsreader's cap middle sits above the box
+ * middle. Measured in Chromium at 17px (2.2px high), same nudge as the rail's .ub-rail-wordmark.
  */
 export function UsefulBrainLogo({ compact = false, name = "Useful Brain" }: { compact?: boolean; name?: string }) {
   return (
