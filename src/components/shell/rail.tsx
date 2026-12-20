@@ -13,7 +13,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
+import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { initials } from "@/lib/format";
@@ -86,9 +86,9 @@ export function Rail({
           aria-hidden="true"
           className="ub-rail-mark"
           fill="none"
-          viewBox="0 0 220 242"
+          viewBox={MARK_VIEWBOX}
         >
-          <UsefulBrainMarkPaths ink="currentColor" quote="currentColor" />
+          <UsefulBrainMarkPaths ink="currentColor" />
         </svg>
         <span className="ub-rail-wordmark">
           {productName}

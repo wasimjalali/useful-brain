@@ -17,6 +17,8 @@ describe("labels", () => {
     expect(roleLabel("support_manager")).toBe("Support managers");
     expect(roleLabel("sales_manager")).toBe("Sales managers");
     expect(roleLabel("standard")).toBe("Members");
+    expect(roleLabel("executive")).toBe("Executives");
+    expect(roleLabel("it_admin")).toBe("IT admins");
   });
 });
 

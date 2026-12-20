@@ -1,4 +1,4 @@
-import { departmentLabel } from "@/lib/labels";
+import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   GroupRowView,
   InvitedRowView,
@@ -81,10 +81,17 @@ const GROUP_TYPES: Record<GroupView["type"], GroupRowView["type"]> = {
   role: "Role",
 };
 
+/** Brain names department and role groups by their wire ids ("hr", "it_admin"); people read the labels. */
+function groupName(group: GroupView): string {
+  if (group.type === "department") return departmentLabel(group.name);
+  if (group.type === "role") return roleLabel(group.name);
+  return group.name;
+}
+
 export function mapGroups(groups: GroupView[]): GroupRowView[] {
   return groups.map((group) => ({
     id: group.id,
-    name: group.name,
+    name: groupName(group),
     type: GROUP_TYPES[group.type],
     people: group.people,
     addsDocuments:
