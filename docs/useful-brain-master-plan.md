@@ -152,7 +152,7 @@ flowchart LR
 | Web Worker | Next.js UI, request validation and streaming response proxy | Forward the operator principal from the configured identity mode, never a browser-supplied grant list |
 | Brain Worker | Identity resolution, Pi loop, retrieval, host grounding finalization, tool registry and policy evaluation | Rehydrate every run from durable state and fail closed |
 | Ingestion Worker | Upload finalization, connector sync entrypoints and queue consumer | Never perform an unbounded parse in an HTTP request |
-| Conversation Durable Object | One active run per conversation, cancellation signal and the turn event channel (stored steps served as SSE, decision 0013) | No approval wait or Pi state lives only in memory. Hibernation may erase all in-memory state |
+| Conversation Durable Object | One active run per conversation, cancellation signal and the turn event channel (a per-turn instance stores the steps and serves them as SSE, decision 0013) | No approval wait or Pi state lives only in memory. Hibernation may erase all in-memory state |
 | Workflows | Source sync, parse, chunk, embed, index, audit, generation promotion, approval waits and approved-run resume | Every step has an idempotency key and bounded retry. Approval uses `waitForEvent` |
 | Queues | Fan-out identifiers, connector events and retry isolation | Payloads contain IDs only. A deterministic application idempotency key creates or resumes one Workflow instance |
 | Tool policy gateway | Authorization, risk classification, approval binding, idempotency and side-effect dispatch | Every tool `execute()` path calls this gateway. Pi hooks are an additional guard, not the control plane |
