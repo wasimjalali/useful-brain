@@ -91,10 +91,9 @@ describe("GET /evaluations?view=campaign", () => {
     expect((await call("/evaluations?view=bogus", cookies["member-jordan"])).status).toBe(400);
   });
 
-  it("keeps the plain list for members", async () => {
-    const response = await call("/evaluations", cookies["member-maya"]);
-    expect(response.status).toBe(200);
-    expect(Array.isArray(await response.json())).toBe(true);
+  it("has no list without the campaign view", async () => {
+    expect((await call("/evaluations", cookies["member-maya"])).status).toBe(400);
+    expect((await call("/evaluations", cookies["member-jordan"])).status).toBe(400);
   });
 
   it("returns runs, latest categories, metrics and expanded failures", async () => {

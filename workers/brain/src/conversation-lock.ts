@@ -1,10 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { BoundedIdError, parseBoundedId } from "../../../src/lib/cf/bounded-id";
-import {
-  serializeConversationEvent,
-  type ConversationEvent,
-} from "../../../src/lib/cf/conversation-events";
 import { acquireRunLock, releaseRunLock } from "../../../src/lib/cf/run-lock";
 import {
   isTerminalTurnEvent,
@@ -88,7 +84,6 @@ export class ConversationRunLock extends DurableObject {
         );
       }
     });
-    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   private currentRunId(): string | undefined {
@@ -172,7 +167,6 @@ export class ConversationRunLock extends DurableObject {
       "UPDATE run_lock SET cancelled = 1 WHERE id = 1 AND run_id = ?",
       requested,
     );
-    this.fanOut({ type: "cancelled", runId: requested });
     return { ok: true, runId: requested };
   }
 
@@ -248,10 +242,6 @@ export class ConversationRunLock extends DurableObject {
       stage,
       count: count ?? null,
     };
-  }
-
-  async broadcast(event: ConversationEvent): Promise<void> {
-    this.fanOut(event);
   }
 
   /**
@@ -349,67 +339,13 @@ export class ConversationRunLock extends DurableObject {
     await this.ctx.storage.deleteAll();
   }
 
+  /** The only HTTP surface: a turn channel's event stream. Lock, cancel and progress are RPC methods. */
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("Upgrade") === "websocket") {
-      const pair = new WebSocketPair();
-      const [client, server] = Object.values(pair);
-      this.ctx.acceptWebSocket(server);
-      return new Response(null, { status: 101, webSocket: client });
-    }
-
     const url = new URL(request.url);
     if (url.pathname === "/events" && request.method === "GET") {
       return this.openEventStream(Number(url.searchParams.get("after") ?? "0"));
     }
-    const runId = (await request.text()).trim();
-    try {
-      if (url.pathname === "/lock" && request.method === "POST") {
-        return jsonLock(await this.acquire(runId));
-      }
-      if (url.pathname === "/unlock" && request.method === "POST") {
-        return jsonLock(await this.release(runId));
-      }
-      if (url.pathname === "/cancel" && request.method === "POST") {
-        return jsonLock(await this.cancel(runId));
-      }
-      if (url.pathname === "/status" && request.method === "GET") {
-        return Response.json(await this.status());
-      }
-      return new Response("not found", { status: 404 });
-    } catch (error) {
-      if (error instanceof BoundedIdError) {
-        return Response.json({ ok: false, status: 400 }, { status: 400 });
-      }
-      throw error;
-    }
-  }
-
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const text = typeof message === "string" ? message : "";
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text) as unknown;
-    } catch {
-      ws.send(serializeConversationEvent({ type: "error", code: "INVALID_EVENT" }));
-      return;
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      ws.send(serializeConversationEvent({ type: "error", code: "INVALID_EVENT" }));
-      return;
-    }
-    const record = parsed as { type?: unknown; runId?: unknown };
-    if (record.type === "cancel" && typeof record.runId === "string") {
-      const result = await this.cancel(record.runId);
-      if (!result.ok) {
-        ws.send(serializeConversationEvent({ type: "error", code: "CANCEL_FAILED" }));
-      }
-      return;
-    }
-    ws.send(serializeConversationEvent({ type: "error", code: "INVALID_EVENT" }));
-  }
-
-  async webSocketClose(_ws: WebSocket, _code: number, _reason: string): Promise<void> {
-    // Close handshake is completed by the runtime (web_socket_auto_reply_to_close).
+    return new Response("not found", { status: 404 });
   }
 
   /**
@@ -475,17 +411,4 @@ export class ConversationRunLock extends DurableObject {
       }
     }, TURN_STREAM_PING_MS);
   }
-
-  private fanOut(event: ConversationEvent): void {
-    const payload = serializeConversationEvent(event);
-    for (const socket of this.ctx.getWebSockets()) {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(payload);
-      }
-    }
-  }
-}
-
-function jsonLock(result: ConversationLockResult): Response {
-  return Response.json(result, { status: result.ok ? 200 : result.status });
 }

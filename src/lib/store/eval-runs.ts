@@ -4,7 +4,7 @@ import type {
   EvalRunStatus,
 } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
-import type { EvalCaseResult, EvalRunResult } from "../eval/manual-eval-set";
+import type { EvalCaseResult } from "../eval/manual-eval-set";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 
 /** A running run whose heartbeat is older than this lost its worker: it is interrupted, not resumed. */
@@ -323,28 +323,4 @@ export async function loadEvalRunDetail(
       ? { id: previous.id, startedAt: previous.started_at, cases: parseStoredCases(previous.results_json) }
       : null,
   };
-}
-
-/** The plain list behind GET /evaluations: one principal's own completed runs. */
-export async function listRecentEvalRuns(
-  db: OperationsDatabase,
-  ownerPrincipalId: string,
-  limit = 20,
-): Promise<EvalRunResult[]> {
-  const rows = await db
-    .prepare(
-      `SELECT id, status, total, passed, started_at, finished_at, results_json
-       FROM eval_runs
-       WHERE owner_principal_id = ? AND status = 'completed'
-       ORDER BY started_at DESC
-       LIMIT ?`,
-    )
-    .bind(ownerPrincipalId, limit)
-    .all<Pick<EvalRunRow, "id" | "status" | "total" | "passed" | "started_at" | "finished_at" | "results_json">>();
-  return rows.results.map((row) => ({
-    ranAt: new Date(row.finished_at ?? row.started_at).toISOString(),
-    total: row.total,
-    passed: row.passed,
-    results: parseStoredCases(row.results_json),
-  }));
 }

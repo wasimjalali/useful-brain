@@ -3,9 +3,10 @@ import { env } from "cloudflare:workers";
 import { mutatingIdempotencyKey } from "../../../src/lib/agent/approvals";
 import { argumentFingerprint, type ApprovalBinding } from "../../../src/lib/agent/policy";
 import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
-import type { CreateTicketArguments } from "../../../src/lib/contracts/approvals";
+import { formatTicketId, type CreateTicketArguments } from "../../../src/lib/contracts/approvals";
 import { recordPendingApproval } from "../../../src/lib/store/approval-view";
 import { createPendingTurn } from "../../../src/lib/store/conversations";
+import { loadTicketById, type StoredTicket } from "../../../src/lib/store/tickets";
 import { seedPrincipals } from "./seed";
 
 export const TICKET_ARGS: CreateTicketArguments = {
@@ -65,4 +66,12 @@ export async function pendingTicketRun(
     now,
   });
   return { runId, assistantMessageId: pending.assistantMessageId, conversationId: pending.conversationId, binding };
+}
+
+/** The ticket stored under an idempotency key, read back through the production reader. Null when none. */
+export async function ticketByKey(idempotencyKey: string): Promise<StoredTicket | null> {
+  const row = await env.OPERATIONS_DB.prepare("SELECT seq FROM tickets WHERE idempotency_key = ?")
+    .bind(idempotencyKey)
+    .first<{ seq: number }>();
+  return row ? loadTicketById(env.OPERATIONS_DB, formatTicketId(row.seq)) : null;
 }

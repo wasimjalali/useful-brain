@@ -1,6 +1,6 @@
 /**
  * Live turn events: what a running turn tells the person who asked, in order,
- * through the conversation Durable Object's broadcast (one channel per turn).
+ * through the conversation Durable Object's publish and SSE stream (one channel per turn).
  *
  * The union is closed and host-written. No variant can hold model text, the
  * question, tool arguments or passage text: steps carry integer counts, and
