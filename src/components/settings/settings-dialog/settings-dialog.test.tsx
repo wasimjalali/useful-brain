@@ -115,7 +115,8 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Retrieval")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
     expect(screen.getByText("Configuration version")).toBeInTheDocument();
-    expect(screen.getByText("real-stack|300/30|0.70/0.30|top8")).toBeInTheDocument();
+    // Cut off on screen, so the keyboard can reach it and its hint.
+    expect(screen.getByText("real-stack|300/30|0.70/0.30|top8")).toHaveAttribute("tabindex", "0");
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     // One Connect button, for GitHub, and enabled. A connector nothing wires shows its status only.
     expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);

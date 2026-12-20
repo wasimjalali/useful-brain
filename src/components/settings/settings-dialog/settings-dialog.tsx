@@ -450,8 +450,11 @@ function SettingsBody({
             <Mono>{config.activeGeneration}</Mono>
           </SettingsRow>
           <SettingsRow description="Changes only through a measured eval." title="Configuration version">
+            {/* Focusable, so the keyboard reaches the full version in its hint and can scroll this section. */}
             <Tip text={config.configVersion}>
-              <span className="block max-w-56 truncate font-mono text-xs">{config.configVersion}</span>
+              <span className="ub-ring block max-w-56 truncate rounded-sm font-mono text-xs" tabIndex={0}>
+                {config.configVersion}
+              </span>
             </Tip>
           </SettingsRow>
         </SettingsGroup>
