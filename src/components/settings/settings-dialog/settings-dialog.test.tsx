@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
@@ -163,6 +164,37 @@ describe("SettingsDialog", () => {
     });
     expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("revoked");
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("keeps one Support desk button through a change, so focus has somewhere to return", async () => {
+    function Host() {
+      const [status, setStatus] = useState<"connected" | "revoked">("connected");
+      return (
+        <SettingsDialog
+          account={account}
+          connectors={[desk(status)]}
+          initialSection="connectors"
+          isAdmin
+          onClose={vi.fn()}
+          onSetSupportDesk={async (next) => {
+            setStatus(next === "revoked" ? "revoked" : "connected");
+            return null;
+          }}
+          onSignOut={vi.fn()}
+        />
+      );
+    }
+    render(<Host />);
+    const button = screen.getByRole("button", { name: "Revoke" });
+    fireEvent.click(button);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke Support desk" }));
+    });
+    expect(screen.getByRole("button", { name: "Restore" })).toBe(button);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole("button", { name: "Revoke" })).toBe(button);
   });
 
   it("shows a revoked Support desk with its pill and note, and restores it without a confirm", async () => {

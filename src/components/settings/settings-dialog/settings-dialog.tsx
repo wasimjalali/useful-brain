@@ -298,14 +298,15 @@ function ConnectorList({
                   {connector.status === "not_connected" ? "Connect" : "Manage"}
                 </Button>
               ) : null}
-              {desk === "connected" ? (
-                <Button disabled={busy} onClick={() => setConfirming(true)} size={32} variant="secondary">
-                  Revoke
-                </Button>
-              ) : null}
-              {desk === "revoked" ? (
-                <Button disabled={busy} onClick={() => void setDesk("active")} size={32} variant="secondary">
-                  {busy ? "Restoring" : "Restore"}
+              {/* One button that changes its label, so after a change focus returns to it rather than the page. */}
+              {desk ? (
+                <Button
+                  disabled={busy}
+                  onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
+                  size={32}
+                  variant="secondary"
+                >
+                  {desk === "connected" ? "Revoke" : busy ? "Restoring" : "Restore"}
                 </Button>
               ) : null}
             </SettingsRow>
