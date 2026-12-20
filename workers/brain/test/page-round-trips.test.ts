@@ -77,7 +77,6 @@ const BUDGETS: Record<string, number> = {
   "/shell": 2,
   "/admin/people/count": 2,
   "/whoami": 2,
-  "/conversations": 2,
   "/admin/sources": 3,
   "/admin/people": 2,
   "/admin/groups": 2,

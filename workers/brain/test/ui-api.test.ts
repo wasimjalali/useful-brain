@@ -122,9 +122,9 @@ describe("Brain UI APIs", () => {
     expect(body.structuredAnswer.answerType).toBe("insufficient_evidence");
     expect(body.conversationId).toMatch(/^c-/);
 
-    const listed = await authed("/conversations");
+    const listed = await authed("/shell");
     expect(listed.status).toBe(200);
-    const conversations = (await listed.json()) as Array<{ id: string }>;
+    const { conversations } = (await listed.json()) as { conversations: Array<{ id: string }> };
     expect(conversations.some((item) => item.id === body.conversationId)).toBe(true);
 
     const loaded = await authed(`/conversations/${body.conversationId}`);
@@ -136,6 +136,16 @@ describe("Brain UI APIs", () => {
     expect(deleted.status).toBe(200);
     const missing = await authed(`/conversations/${body.conversationId}`);
     expect(missing.status).toBe(403);
+  });
+
+  it.each([
+    ["GET", "/stream"],
+    ["POST", "/lock"],
+    ["POST", "/unlock"],
+    ["GET", "/conversations"],
+    ["DELETE", "/knowledge/documents/bw_hr_parental_leave_policy"],
+  ])("has no legacy %s %s route", async (method, path) => {
+    expect((await authed(path, { method })).status).toBe(404);
   });
 
   it("rejects an empty turn payload", async () => {
@@ -241,11 +251,5 @@ describe("Brain UI APIs", () => {
       },
     });
     expect(response.status).toBe(403);
-  });
-
-  it("lists evaluation runs as an empty array before any run", async () => {
-    const response = await authed("/evaluations");
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([]);
   });
 });

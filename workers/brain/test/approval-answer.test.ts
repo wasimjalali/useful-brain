@@ -8,11 +8,10 @@ import { ACTION_NOTE_TEXT } from "../../../src/lib/answer/contract";
 import { TICKET_DESK } from "../../../src/lib/contracts/approvals";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
-import { loadTicketByKey } from "../../../src/lib/store/tickets";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
 import { call, MAYA } from "./chat-helpers";
-import { insertTicketOnce } from "../../../src/lib/store/tickets";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { ticketByKey } from "./ticket-helpers";
 
 let cookies: Record<PersonaId, string>;
 
@@ -242,19 +241,20 @@ describe("deleting a conversation keeps its approved ticket", () => {
       .bind(answer.assistantMessageId)
       .first<{ run_id: string; key: string }>();
     expect(run).toBeTruthy();
-    const ticket = await insertTicketOnce(env.OPERATIONS_DB as OperationsDatabase, {
-      idempotencyKey: run!.key,
-      runId: run!.run_id,
-      principalId: MAYA.id,
-      args: TICKET as never,
-      now: Date.now(),
-    });
+    await env.OPERATIONS_DB.prepare(
+      `INSERT INTO tickets (idempotency_key, run_id, principal_id, desk, priority, customer, subject, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(run!.key, run!.run_id, MAYA.id, TICKET.desk, TICKET.priority, TICKET.customer, TICKET.subject, Date.now())
+      .run();
+    const ticket = await ticketByKey(run!.key);
+    expect(ticket).not.toBeNull();
     const deleted = await call(`/conversations/${answer.conversationId}`, cookies["member-maya"], {
       method: "DELETE",
     });
     expect(deleted.status).toBe(200);
-    const kept = await loadTicketByKey(env.OPERATIONS_DB as OperationsDatabase, run!.key);
-    expect(kept?.id).toBe(ticket.id);
+    const kept = await ticketByKey(run!.key);
+    expect(kept?.id).toBe(ticket!.id);
     const runs = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM agent_runs WHERE id = ?`)
       .bind(run!.run_id)
       .first<{ n: number }>();

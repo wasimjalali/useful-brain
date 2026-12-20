@@ -17,7 +17,6 @@ import {
 } from "../../../src/lib/store/agent-runs";
 import { setConnectorState, type ConnectorStatus } from "../../../src/lib/store/connector-states";
 import { createPendingTurn, type OperationsDatabase } from "../../../src/lib/store/conversations";
-import { loadTicketByKey } from "../../../src/lib/store/tickets";
 import {
   DURABLE_RESUME_TOOLS,
   listRecoverableApprovalResumes,
@@ -25,7 +24,7 @@ import {
 } from "../src/approval-resume";
 import worker from "../src";
 import { seedPersonas, seedPrincipals } from "./seed";
-import { pendingTicketRun } from "./ticket-helpers";
+import { pendingTicketRun, ticketByKey } from "./ticket-helpers";
 
 const SEEDED = ["support-desk", "action-sink", "mcp-tickets"];
 type TitleTool = "create_draft" | "mcp_create_ticket" | "action_sink_write";
@@ -206,7 +205,7 @@ describe("approval resume with live connector state", () => {
     expect((await deliver(run.runId, run.binding.idempotencyKey, "ticket-revoked")).explicitAcks).toEqual([
       "ticket-revoked",
     ]);
-    expect(await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey)).toBeNull();
+    expect(await ticketByKey(run.binding.idempotencyKey)).toBeNull();
     expect(await outcome(run.runId, run.binding.idempotencyKey)).toEqual(REVOKED);
   });
 
