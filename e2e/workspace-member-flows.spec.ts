@@ -423,7 +423,9 @@ test("the theme switch picks light, dark or the device's theme, and the choice s
   await expect(root).toHaveClass(/\bdark\b/);
   await expect(settings.getByText("Always dark.")).toBeVisible();
   const note = settings.getByText("Always dark.");
-  expect(await note.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(
+    await note.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight),
+  ).toBe(true);
 
   // The choice is stored: the next page loads dark too.
   await page.goto("/library");

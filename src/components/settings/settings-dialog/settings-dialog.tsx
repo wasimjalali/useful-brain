@@ -116,7 +116,7 @@ type SettingsProps = {
   onSignOut: () => void;
 };
 
-const COMPANY_NAME_NOTE = "Shown on sign-in, invites and new chats.";
+const COMPANY_NAME_NOTE = "Shown on sign-in, invites and chats.";
 const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
 
 /** A saved name, cut with an ellipsis past the field's width and shown whole on hover. */
