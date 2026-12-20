@@ -1,8 +1,8 @@
 // View-model types for the admin Sources and People screens.
 // Components are presentational; pages map Brain responses into these shapes.
 
-import { departmentLabel } from "../labels";
-import { ACCESS_DEPARTMENTS, type ReadRole } from "./people";
+import { departmentLabel, roleLabel } from "../labels";
+import { ACCESS_DEPARTMENTS, DOCUMENT_READER_ROLES } from "./people";
 import type { UploadReaders } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
@@ -92,30 +92,34 @@ export type UploadFileView = {
 
 export type UploadScope = "everyone" | "departments" | "roles";
 
-/** Department chips, from the one access vocabulary (contracts/people). */
-export const UPLOAD_DEPARTMENTS: readonly string[] = ACCESS_DEPARTMENTS.map(departmentLabel);
+type GroupScope = "departments" | "roles";
 
-export const UPLOAD_ROLES = [
-  "Managers",
-  "Directors",
-  "HR managers",
-  "Finance managers",
-  "Support managers",
-  "Sales managers",
-] as const;
-
-/** Wire names for the role chips, from the one access vocabulary (contracts/people). */
-const ROLE_WIRE: Record<string, ReadRole> = {
-  Managers: "manager",
-  Directors: "director",
-  "HR managers": "hr_manager",
-  "Finance managers": "finance_manager",
-  "Support managers": "support_manager",
-  "Sales managers": "sales_manager",
+/** Every reader chip with its wire name, from the one access vocabulary (contracts/people). */
+const CHIPS: Record<GroupScope, readonly { name: string; label: string }[]> = {
+  departments: ACCESS_DEPARTMENTS.map((name) => ({ name, label: departmentLabel(name) })),
+  // Every role Brain accepts as a document reader, named as a group ("IT admins").
+  roles: DOCUMENT_READER_ROLES.map((name) => ({ name, label: roleLabel(name) })),
 };
 
-function wireName(scope: "departments" | "roles", label: string): string {
-  return scope === "departments" ? label.toLowerCase() : (ROLE_WIRE[label] ?? label.toLowerCase().replace(/ /g, "_"));
+export const UPLOAD_DEPARTMENTS: readonly string[] = CHIPS.departments.map((chip) => chip.label);
+export const UPLOAD_ROLES: readonly string[] = CHIPS.roles.map((chip) => chip.label);
+
+function wireName(scope: GroupScope, label: string): string {
+  const chip = CHIPS[scope].find((item) => item.label === label);
+  if (!chip) {
+    throw new Error(`No ${scope} chip is labelled "${label}".`);
+  }
+  return chip.name;
+}
+
+function chipLabel(scope: GroupScope, name: string): string {
+  const chip = CHIPS[scope].find((item) => item.name === name);
+  if (!chip) {
+    // Brain checks every reader it stores against the same vocabulary, and the seed-readers test checks the seeds that
+    // skip Brain, so this is a contract break, not data.
+    throw new Error(`Stored ${scope} reader "${name}" is not in the access vocabulary.`);
+  }
+  return chip.label;
 }
 
 /** Null while the choice is incomplete: nothing is stored until someone can read it. */
@@ -129,13 +133,15 @@ export function readersFor(scope: UploadScope, groups: string[]): UploadReaders 
   return { kind: scope, names: groups.map((group) => wireName(scope, group)) };
 }
 
-/** The inverse of `readersFor`, for showing stored readers as the chips an admin picked. */
+/**
+ * The inverse of `readersFor`, for showing stored readers as the chips an admin picked. Every stored name
+ * becomes a chip, so saving the dialog unchanged never drops a reader.
+ */
 export function groupsFor(readers: UploadReaders): { scope: UploadScope; groups: string[] } {
   if (readers.kind === "everyone") {
     return { scope: "everyone", groups: [] };
   }
-  const labels: readonly string[] = readers.kind === "departments" ? UPLOAD_DEPARTMENTS : UPLOAD_ROLES;
-  return { scope: readers.kind, groups: labels.filter((label) => readers.names.includes(wireName(readers.kind, label))) };
+  return { scope: readers.kind, groups: readers.names.map((name) => chipLabel(readers.kind, name)) };
 }
 
 export const UPLOAD_ACCEPTED_EXTENSIONS = [

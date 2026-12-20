@@ -5,6 +5,7 @@ import type { PersonView } from "@/lib/contracts/people";
 import {
   absoluteInviteLink,
   expiresLabel,
+  filterGroups,
   filterInvites,
   filterPeople,
   firstName,
@@ -51,10 +52,20 @@ describe("people mappers", () => {
     expect(firstName("Jo")).toBe("Jo");
   });
 
-  it("maps groups", () => {
-    expect(
-      mapGroups([{ id: "g", name: "HR", type: "role", people: 2, addsDocuments: 1, rule: "role = hr_manager" }]),
-    ).toEqual([{ id: "g", name: "HR", type: "Role", people: 2, addsDocuments: "+1 document", rule: "role = hr_manager" }]);
+  it("maps groups, naming Brain's wire ids as people read them", () => {
+    const rows = mapGroups([
+      { id: "everyone", name: "Everyone", type: "built_in", people: 9, addsDocuments: 40, rule: "all members" },
+      { id: "department:hr", name: "hr", type: "department", people: 3, addsDocuments: 0, rule: "department = hr" },
+      { id: "role:hr_manager", name: "hr_manager", type: "role", people: 2, addsDocuments: 1, rule: "role = hr_manager" },
+      { id: "role:it_admin", name: "it_admin", type: "role", people: 1, addsDocuments: 2, rule: "role = it_admin" },
+    ]);
+    expect(rows).toEqual([
+      { id: "everyone", name: "Everyone", type: "Built in", people: 9, addsDocuments: "+40 documents", rule: "all members" },
+      { id: "department:hr", name: "HR", type: "Department", people: 3, addsDocuments: "None", rule: "department = hr" },
+      { id: "role:hr_manager", name: "HR managers", type: "Role", people: 2, addsDocuments: "+1 document", rule: "role = hr_manager" },
+      { id: "role:it_admin", name: "IT admins", type: "Role", people: 1, addsDocuments: "+2 documents", rule: "role = it_admin" },
+    ]);
+    expect(filterGroups(rows, "it admin").map((row) => row.id)).toEqual(["role:it_admin"]);
   });
 
   it("filters by name or email, case-insensitive", () => {

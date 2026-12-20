@@ -1,44 +1,23 @@
 type MarkTone = "dark" | "light";
 
-const DOCUMENT =
-  "M17 0h116l52 52v173a17 17 0 0 1-17 17H17A17 17 0 0 1 0 225V17A17 17 0 0 1 17 0ZM17 10h113V48l8 8H175V225a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7V17a7 7 0 0 1 7-7Z";
+// Two pages: an open book seen from above, which is also two hemispheres. Drawn on a 64-unit grid and cropped to
+// its own bounds (56 x 44.6) so a height class sizes it like type. Each page is 25.6 wide with a 4.8 spine between
+// them, wide enough to stay an open line at 16px. The right page is the left one mirrored across the spine.
+export const MARK_VIEWBOX = "0 0 56 44.6";
 
-const QUOTE =
-  "M164.2 139h11.6c1.7 0 2.8 1.2 2.8 2.9v9.4c0 1.1-.7 2-1.8 2.3c1.2.6 1.6 2.2 1.4 3.8-.5 4-3.4 8.2-8.2 10-2.2.8-5 .2-5.6-1.8-.5-1.4.2-2.8 1.4-3.4 1.6 1.6 4.6 1.4 5.4-1 .6-1.8-.4-3.6-2.2-4.4l-1.2-1.2h-5.2c-1.3 0-2.4-1.1-2.4-2.4V142c0-1.7 1.2-3 2.9-3z";
+const PAGE = "M25.6 6.1C20 1.8 11.5 0 2.4 .6Q0 .8 0 3.2V37.2Q0 39.6 2.4 39.4C11.5 38.8 20 40.6 25.6 44.6Z";
 
-// The quote pair's identity bbox spans x 160-203, y 139-167, centered on
-// (181.5, 153). The document bbox centers on (110, 121), so this transform
-// pins the quote to the document center at 43% of the document width, the
-// same proportion as the app tile icon.
-const QUOTE_TRANSFORM = "translate(110 121) scale(2) translate(-181.5 -153)";
-
-function markColors(tone: MarkTone) {
-  // One ink for document and quote: the document interior is transparent, so
-  // the quote always sits on the surface showing through the outline. Light is
-  // ink on the page; dark is the text color of the brand tile it sits on.
-  const ink = tone === "dark" ? "var(--primary-foreground)" : "var(--foreground)";
-  return { ink, quote: ink };
-}
-
-export function UsefulBrainMarkPaths({
-  ink,
-  quote,
-}: {
-  ink: string;
-  quote: string;
-}) {
+/** The two pages in one ink. Use inside an svg with MARK_VIEWBOX. */
+export function UsefulBrainMarkPaths({ ink }: { ink: string }) {
   return (
     <>
-      <path fill={ink} fillRule="evenodd" d={DOCUMENT} />
-      <g fill={quote} transform={QUOTE_TRANSFORM}>
-        <path d={QUOTE} />
-        <path d={QUOTE} transform="translate(25 0)" />
-      </g>
+      <path fill={ink} d={PAGE} />
+      <path fill={ink} d={PAGE} transform="matrix(-1 0 0 1 56 0)" />
     </>
   );
 }
 
-/** Document + centered quote mark. Light = ink on canvas. Dark = inverted for a brand tile. */
+/** The mark alone. Light = ink on the page; dark = the text color of the ink brand tile it sits on. */
 export function UsefulBrainMark({
   tone = "light",
   className,
@@ -46,11 +25,11 @@ export function UsefulBrainMark({
   tone?: MarkTone;
   className?: string;
 }) {
-  const colors = markColors(tone);
+  const ink = tone === "dark" ? "var(--primary-foreground)" : "var(--foreground)";
 
   return (
-    <svg viewBox="0 0 220 242" fill="none" className={className} aria-hidden="true">
-      <UsefulBrainMarkPaths {...colors} />
+    <svg viewBox={MARK_VIEWBOX} fill="none" className={className} aria-hidden="true">
+      <UsefulBrainMarkPaths ink={ink} />
     </svg>
   );
 }
@@ -62,18 +41,22 @@ export function UsefulBrainAvatar({ className }: { className?: string }) {
         .filter(Boolean)
         .join(" ")}
     >
-      <UsefulBrainMark tone="dark" className="h-[22px] w-auto" />
+      <UsefulBrainMark tone="dark" className="h-auto w-[21px]" />
     </span>
   );
 }
 
-/** Official lockup: mark + wordmark. Compact is the mark only. `name` is the workspace's product name. */
+/**
+ * Official lockup: mark + serif wordmark. Compact is the mark only. `name` is the workspace's product name.
+ * The 0.13em drop centers the capitals on the mark: in a 1em line box Newsreader's cap middle sits above the box
+ * middle. Measured in Chromium at 17px (2.2px high), same nudge as the rail's .ub-rail-wordmark.
+ */
 export function UsefulBrainLogo({ compact = false, name = "Useful Brain" }: { compact?: boolean; name?: string }) {
   return (
     <div className="flex items-center gap-2" aria-label={name}>
-      <UsefulBrainMark tone="light" className="h-7 w-auto shrink-0" />
+      <UsefulBrainMark tone="light" className="h-[19px] w-auto shrink-0" />
       {compact ? null : (
-        <span className="translate-y-px text-[14px] font-bold leading-none tracking-[-0.03em] text-foreground">
+        <span className="font-(family-name:--app-font-brand) translate-y-[0.13em] text-[17px] font-medium leading-none tracking-[-0.02em] text-foreground">
           {name}
         </span>
       )}
