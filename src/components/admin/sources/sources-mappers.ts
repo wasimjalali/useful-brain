@@ -150,7 +150,7 @@ const SYNC_FAILURES: Record<string, string> = {
 
 /** Why a GitHub sync failed, for people; null for a code with no copy. Sources history and Settings both say it. */
 export function syncFailureMessage(code: string): string | null {
-  return SYNC_FAILURES[code] ?? null;
+  return Object.hasOwn(SYNC_FAILURES, code) ? SYNC_FAILURES[code] : null;
 }
 
 const DRAFT_OUTCOME: Record<DraftHistoryEntry["outcome"], { label: string; tone: HistoryEntryView["tone"] }> = {
