@@ -1,12 +1,19 @@
-const ROLE_LABELS: Record<string, string> = {
+import type { ReadRole } from "./contracts/people";
+
+/**
+ * Read roles as groups of readers ("HR managers"): the one plural label map, for document readers,
+ * their chips and the People groups. One person's role uses `READ_ROLE_NAMES` (contracts/people).
+ */
+const ROLE_LABELS: Record<ReadRole, string> = {
+  standard: "Members",
   manager: "Managers",
   director: "Directors",
-  executive: "Executives",
   hr_manager: "HR managers",
   finance_manager: "Finance managers",
-  support_manager: "Support managers",
   sales_manager: "Sales managers",
-  standard: "Members",
+  support_manager: "Support managers",
+  executive: "Executives",
+  it_admin: "IT admins",
 };
 
 function capitalize(value: string): string {
@@ -21,7 +28,7 @@ export function departmentLabel(name: string): string {
 
 /** Wire role ids ("hr_manager") as people read them ("HR managers"). */
 export function roleLabel(name: string): string {
-  return ROLE_LABELS[name] ?? capitalize(name);
+  return Object.hasOwn(ROLE_LABELS, name) ? ROLE_LABELS[name as ReadRole] : capitalize(name);
 }
 
 /** "g-c305cf57-1b2a-..." as "g-c305cf57". Other ids are returned unchanged. */

@@ -6,10 +6,11 @@ Every People change below is admin only (members get 403), refused in the demo, 
 
 People: list people and groups
   Path:     /admin/people
-  Expected: each person's role (admin or member), every department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You". Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. The list shows at most 200 people; past that a notice says how many more aren't shown.
+  Expected: each person's role (admin or member), every department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You". Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. Groups are Everyone, each department and each document-reader role, by name ("HR", "IT admins"), with the raw rule beside it. The list shows at most 200 people; past that a notice says how many more aren't shown.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-people.test.ts,
-            workers/brain/test/readable-counts.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+            workers/brain/test/readable-counts.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts,
+            src/components/admin/people/people-workspace.test.tsx
 
 People: change someone's role
   Selector: button "More for <name>", menu item "Make admin" or "Remove admin role"
