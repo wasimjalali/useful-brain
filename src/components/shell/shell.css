@@ -133,9 +133,8 @@
   text-overflow: ellipsis;
 }
 .ub-row-kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--muted-foreground);
+  display: inline-flex;
+  flex: none;
 }
 .ub-chat-wrap {
   position: relative;

@@ -21,6 +21,7 @@ export function useIsMac(): boolean {
   return useSyncExternalStore(noopSubscribe, detectMac, () => true);
 }
 
-export function shortcutLabel(isMac: boolean, key: string): string {
-  return isMac ? `⌘${key}` : `Ctrl ${key}`;
+/** A shortcut's keys, one cap each: ⌘ then the letter on a Mac, Ctrl then the letter elsewhere. */
+export function shortcutKeys(isMac: boolean, key: string): string[] {
+  return [isMac ? "⌘" : "Ctrl", key];
 }

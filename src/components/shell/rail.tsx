@@ -19,12 +19,13 @@ import { ScrollPane } from "@/ui/scroll-pane";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
+import { KeyCombo } from "@/ui/kbd";
 
 import { useAnsweringChats } from "../chat/answering-store";
 
 import { prefetchSettings } from "./lazy-overlays";
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
-import { shortcutLabel, useIsMac } from "./platform";
+import { shortcutKeys, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
 import { useWorkspaceBranding } from "./workspace-branding";
 
@@ -98,7 +99,7 @@ export function Rail({
         <SidebarMenu className="ub-rail-group">
           {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
-            const hint = item.shortcut ? shortcutLabel(isMac, item.shortcut) : null;
+            const hint = item.shortcut ? shortcutKeys(isMac, item.shortcut) : null;
             const content = (
               <>
                 <span className="ub-row-icon">
@@ -107,7 +108,7 @@ export function Rail({
                 <span className="ub-row-label">{item.label}</span>
                 {hint ? (
                   <span aria-hidden="true" className="ub-row-kbd">
-                    {hint}
+                    <KeyCombo keys={hint} />
                   </span>
                 ) : null}
               </>

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
-import { shortcutLabel, useIsMac } from "@/components/shell/platform";
+import { shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { useShell } from "@/components/shell/shell-context";
 import type { ChatSearchHit, SearchResponse } from "@/lib/contracts/library";
 import type { SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -175,7 +175,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
         label: "New chat",
         description: "Start a fresh question.",
         icon: SquarePenIcon,
-        shortcut: shortcutLabel(isMac, "N"),
+        shortcut: shortcutKeys(isMac, "N"),
         keywords: ["start", "ask"],
       },
       {

@@ -20,7 +20,7 @@ import {
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
-import { Kbd } from "@/ui/kbd";
+import { Kbd, KeyCombo } from "@/ui/kbd";
 import { SEARCH_QUERY_MAX, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,7 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
 /** A chat row; `count` is how many chats share its title (set when more than one). */
 export type SearchChatRow = SearchChatRowView & { count?: number };
-export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string };
+export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string[] };
 export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
 
 const ROW =
@@ -183,7 +183,7 @@ export function SearchDialog({
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
               {action.shortcut ? (
                 <span className="group-data-[selected=true]:hidden">
-                  <Kbd>{action.shortcut}</Kbd>
+                  <KeyCombo keys={action.shortcut} />
                 </span>
               ) : null}
               {ret}
