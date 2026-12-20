@@ -1,3 +1,4 @@
+import { utcDayLabel } from "@/lib/format";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   GroupRowView,
@@ -14,13 +15,6 @@ import {
   type PersonView,
 } from "@/lib/contracts/people";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function formatDate(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
 function lastActiveLabel(lastActive: number | null, now: number): string {
   if (lastActive === null) {
     return "Never";
@@ -30,7 +24,7 @@ function lastActiveLabel(lastActive: number | null, now: number): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
-  return formatDate(lastActive);
+  return utcDayLabel(lastActive);
 }
 
 /** A read role as people read it; an id outside the vocabulary shows as stored. */
@@ -123,7 +117,7 @@ export function absoluteInviteLink(origin: string, path: string): string {
 }
 
 export function expiresLabel(expiresAt: number): string {
-  return `Expires ${formatDate(expiresAt)}`;
+  return `Expires ${utcDayLabel(expiresAt)}`;
 }
 
 /** Maps a Brain invite error reason to dialog state. Anything else stays generic. */

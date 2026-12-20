@@ -1,3 +1,4 @@
+import { MONTHS } from "@/lib/format";
 import { departmentLabel, shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
@@ -20,7 +21,6 @@ import type {
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MINUS = "−";
 const DOT = " · ";

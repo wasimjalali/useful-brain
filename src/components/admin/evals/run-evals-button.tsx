@@ -53,7 +53,7 @@ export function RunEvalsButton({
       </Button>
       {confirming ? (
         <ConfirmDialog
-          body={`Runs ${questions} questions on the live model and the active generation. It spends Workers AI and takes a few minutes.`}
+          body={`Runs ${questions} questions on the live answer model and the active generation. It spends model usage and takes a few minutes.`}
           busy={busy}
           confirmLabel="Run evals"
           onCancel={() => setConfirming(false)}

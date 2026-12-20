@@ -11,10 +11,10 @@ import {
 import { cn } from "@/lib/utils";
 import { appButton, Button } from "@/ui/button";
 import { StatusPill } from "@/ui/status";
-import type { ApprovalView } from "@/lib/contracts/chat-view";
+import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
 /** How the card's states map onto the tool approval states AI Elements' Confirmation knows. */
-function confirmationOf(approval: ApprovalView): { state: ConfirmationState; approved?: boolean } {
+function confirmationOf(approval: ApprovalCardView): { state: ConfirmationState; approved?: boolean } {
   switch (approval.status) {
     case "pending":
       return { state: "approval-requested" };
@@ -37,7 +37,7 @@ export function ApprovalCard({
   onDeny,
   onOpenTicket,
 }: {
-  approval: ApprovalView;
+  approval: ApprovalCardView;
   busy?: boolean;
   onApprove?: () => void;
   onDeny?: () => void;
@@ -85,7 +85,7 @@ export function ApprovalCard({
   );
 }
 
-function Request({ approval }: { approval: Extract<ApprovalView, { status: "pending" }> }) {
+function Request({ approval }: { approval: Extract<ApprovalCardView, { status: "pending" }> }) {
   return (
     <>
       <header className="flex items-center gap-2 px-4 pt-3.5">
@@ -109,7 +109,7 @@ function Created({
   approval,
   onOpenTicket,
 }: {
-  approval: Extract<ApprovalView, { status: "done" }>;
+  approval: Extract<ApprovalCardView, { status: "done" }>;
   onOpenTicket?: () => void;
 }) {
   const created = new Date(approval.createdAt);

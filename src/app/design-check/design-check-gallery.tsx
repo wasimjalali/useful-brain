@@ -183,7 +183,7 @@ const ADMIN_ACCOUNT: SettingsAccount = {
   email: "jordan.ellis@brightwell.example",
   role: "Admin",
   department: "Operations",
-  readableDocuments: 148,
+  readableDocuments: 61,
   totalDocuments: 65,
 };
 
@@ -191,13 +191,14 @@ const MODEL_CONFIG: SettingsModelConfig = {
   answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
   embeddingModel: "@cf/baai/bge-m3",
   rerankerModel: "@cf/baai/bge-reranker-base",
-  retrieval: "Hybrid, 0.70 vector and 0.30 keyword",
+  retrieval: "Hybrid, keyword and vector",
   passagesPerAnswer: 8,
   rerankFloor: 0.05,
   activeGeneration: "g-c305cf57",
   configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
 };
 
+// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action and GitHub.
 const CONNECTORS: SettingsConnector[] = [
   { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
@@ -293,15 +294,16 @@ const TRACE_STEPS: TraceStepView[] = [
 
 const ACTIVE_GEN: ActiveGenerationView = {
   id: "g-c305cf57",
-  promotedLabel: "Promoted 6 Oct",
+  promotedLabel: "6 Oct 2026",
   documents: 65,
   chunks: 1412,
-  retrieval: "Hybrid, rerank floor 0.05",
+  retrieval: "Hybrid",
 };
 
 const DRAFT_BUILDING: DraftGenerationView = {
   state: "building",
   id: "g-9a41e2",
+  label: "Draft",
   embeddedChunks: 640,
   totalChunks: 1412,
   documents: 31,
@@ -599,9 +601,8 @@ export function DesignCheckGallery() {
         <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested />
       </Group>
 
-      <Group title="Error and partial answer">
+      <Group title="Error">
         <ErrorAlert onRetry={noop} />
-        <ErrorAlert onRetry={noop} partialText="You get sixteen weeks of fully paid parental leave per child, at 100% of base salary." />
       </Group>
 
       <Group title="Approval card">

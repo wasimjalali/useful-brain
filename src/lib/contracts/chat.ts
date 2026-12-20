@@ -11,16 +11,11 @@ import type { Conversation, ChatTurn } from "../rag/chat-history";
 export type { TurnFailureCode, TurnProgress } from "../cf/turn-progress";
 export type { ConversationAnswerType };
 
-/** GET /turns/:requestId/progress. Counts are integers in 0..100000. */
-export const TURN_PROGRESS_STAGES = ["searching", "reading", "writing", "done", "failed"] as const;
-
 export const FEEDBACK_VALUES = ["up", "down"] as const;
 export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 
 /** POST /messages/:id/feedback body. DELETE /messages/:id/feedback has no body. */
 export type FeedbackBody = { value: FeedbackValue };
-export type FeedbackResponse = { value: FeedbackValue };
-export type FeedbackDeleteResponse = { ok: true };
 
 /** POST /messages/:id/request-document has no body; the question is derived server-side. */
 export type RequestDocumentResponse = { requested: true };
@@ -29,16 +24,34 @@ export type Suggestion = { text: string; department: string };
 /** GET /suggestions: up to four, all drawn from documents the caller can read. */
 export type SuggestionsResponse = { suggestions: Suggestion[] };
 
+/** A hand-set principal. Brain honours it in loopback identity mode only and ignores it in session mode. */
+export type AssumedPrincipalTuple = { userId: string; roles: string[]; departments: string[] };
+
 /**
- * POST /turns additions. `retryOfMessageId` is the id of the caller's failed
- * assistant message; the server re-runs the saved user message and ignores any
- * `question` or `conversationId` sent with it.
+ * POST /turns body as the app sends it. `retryOfMessageId` is the id of the
+ * caller's failed assistant message; the server re-runs the saved user message
+ * and ignores any `question` or `conversationId` sent with it.
  */
 export type TurnRequestBody = {
   question?: string;
   conversationId?: string;
-  requestId?: string;
+  requestId: string;
   retryOfMessageId?: string;
+  /** A readable document id; retrieval is restricted to it. 404 when unreadable. */
+  scopeDocumentId?: string;
+  /** Admin View as: a principals.id. Brain resolves the grants server-side. */
+  assumePrincipalId?: string;
+  assumePrincipal?: AssumedPrincipalTuple;
+};
+
+/**
+ * POST /api/turns body and the ask action's input: the /turns fields as the
+ * chat holds them, with a question always present and no conversation as null.
+ */
+export type AskInput = Omit<TurnRequestBody, "question" | "conversationId" | "assumePrincipal"> & {
+  question: string;
+  conversationId: string | null;
+  assumePrincipal?: AssumedPrincipalTuple | null;
 };
 
 /** An evidence row in a stored conversation: the frozen snapshot plus its document. */

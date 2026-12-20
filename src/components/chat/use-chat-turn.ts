@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { isTerminalTurnEvent } from "@/lib/cf/turn-events";
-import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import type { AskInput, AssumedPrincipalTuple, ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { createId } from "@/lib/rag/chat-history";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
@@ -14,21 +14,7 @@ import { clockStart } from "./task-clock";
 import { followTurn, pollTurn } from "./turn-feed";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 
-type AssumedPrincipal = {
-  userId: string;
-  roles: string[];
-  departments: string[];
-};
-
-export type AskAction = (input: {
-  question: string;
-  conversationId: string | null;
-  requestId: string;
-  assumePrincipal?: AssumedPrincipal | null;
-  assumePrincipalId?: string;
-  scopeDocumentId?: string;
-  retryOfMessageId?: string;
-}) => Promise<ActionResult<GroundedAnswerResponse>>;
+export type AskAction = (input: AskInput) => Promise<ActionResult<GroundedAnswerResponse>>;
 
 export type CancelAction = (
   requestId: string,
@@ -48,7 +34,7 @@ export type UseChatTurnOptions = {
   /** Document to scope the first turn to (Library "Ask about this"). */
   scopeDocumentId?: string | null;
   /** Read at submit time so a View as change applies to the next question. */
-  getAssumedPrincipal?: () => AssumedPrincipal | null;
+  getAssumedPrincipal?: () => AssumedPrincipalTuple | null;
   /** Admin View as: a principals.id. View-as turns stream live steps but have no polled fallback. */
   assumePrincipalId?: string | null;
   /** The conversation's turn still running when the page loaded: followed and shown when it ends. */

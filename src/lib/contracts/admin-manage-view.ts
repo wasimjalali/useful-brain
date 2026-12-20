@@ -3,7 +3,7 @@
 
 import { departmentLabel, roleLabel } from "../labels";
 import { ACCESS_DEPARTMENTS, DOCUMENT_READER_ROLES } from "./people";
-import type { UploadReaders } from "./sources";
+import { UPLOAD_EXTENSIONS, type UploadReaders, type UploadStage } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
 
@@ -19,6 +19,8 @@ export type DraftGenerationView =
   | {
       state: "building";
       id: string;
+      /** Which kind of draft this is: an upload's or a re-index's. */
+      label: "Draft" | "Re-index draft";
       embeddedChunks: number;
       totalChunks: number;
       documents: number;
@@ -74,7 +76,8 @@ export type SourceFilter = "all" | SourceStatus;
 
 export type SourceCounts = Record<SourceFilter, number>;
 
-export type UploadStage = "parsing" | "chunking" | "embedding" | "ready" | "failed";
+/** The wire union itself, so a new stage reaches the stage labels. */
+export type { UploadStage };
 
 export type UploadFileView = {
   id: string;
@@ -144,20 +147,8 @@ export function groupsFor(readers: UploadReaders): { scope: UploadScope; groups:
   return { scope: readers.kind, groups: readers.names.map((name) => chipLabel(readers.kind, name)) };
 }
 
-export const UPLOAD_ACCEPTED_EXTENSIONS = [
-  ".pdf",
-  ".docx",
-  ".xlsx",
-  ".csv",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".md",
-  ".markdown",
-  ".txt",
-] as const;
-export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+/** The file input's accept list: the upload extensions with their dot. */
+export const UPLOAD_ACCEPTED_EXTENSIONS = UPLOAD_EXTENSIONS.map((extension) => `.${extension}`);
 
 export type PersonRowView = {
   id: string;

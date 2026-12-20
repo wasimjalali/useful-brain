@@ -2,7 +2,13 @@
 
 import { brainJson } from "@/lib/cf/brain-client";
 import type { ApprovalBinding } from "@/lib/agent/policy";
-import type { ConversationView, FeedbackValue, Suggestion, SuggestionsResponse } from "@/lib/contracts/chat";
+import type {
+  ConversationView,
+  FeedbackBody,
+  FeedbackValue,
+  Suggestion,
+  SuggestionsResponse,
+} from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import {
   actionFailure,
@@ -45,7 +51,7 @@ export async function setFeedbackAction(
   }
   try {
     const path = `/messages/${encodeURIComponent(messageId)}/feedback`;
-    await brainJson(path, value === null ? { method: "DELETE" } : { method: "POST", json: { value } });
+    await brainJson(path, value === null ? { method: "DELETE" } : { method: "POST", json: { value } satisfies FeedbackBody });
     return actionSuccess(null);
   } catch (error) {
     return actionFailure(error, {

@@ -5,7 +5,7 @@ import type { EvalRunDetailResponse, EvalRunListItem, EvalsAdminView } from "@/l
 import { mapEvals, mapRunDetail, mapRunRow } from "./mappers";
 
 const view = (over: Partial<EvalsAdminView> = {}): EvalsAdminView => ({
-  title: "Northwind",
+  title: "Northwind live battery",
   model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
   questions: 120,
   documents: 65,
@@ -37,7 +37,7 @@ describe("mapEvals", () => {
 
   it("maps runs, categories, metrics and failures", () => {
     const m = mapEvals(view());
-    expect(m.subtitle).toBe("Northwind, frozen 6 Sep 2026. 120 questions in 2 categories, measured from the repo.");
+    expect(m.subtitle).toBe("Northwind live battery, frozen 6 Sep 2026. 120 questions in 2 categories, measured from the repo.");
     expect(m.runs[1]).toEqual({ id: "latest", name: "Latest", passed: 118, total: 120 });
     expect(m.categories[0]).toEqual({ id: "factual", name: "Factual", passed: 69, total: 70 });
     expect(m.metrics.map((x) => [x.label, x.value, x.tone])).toEqual([

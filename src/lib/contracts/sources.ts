@@ -7,6 +7,11 @@ export type UploadReaders =
   | { kind: "departments"; names: string[] }
   | { kind: "roles"; names: string[] };
 
+/** The one upload size limit: the upload dialog, the web PUT route, Brain and ingestion all check it. */
+export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+/** The file types an upload takes, lower case and without the dot. */
+export const UPLOAD_EXTENSIONS = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg", "webp", "md", "markdown", "txt"] as const;
+
 export type UploadRequest = {
   readers: UploadReaders;
   idempotencyKey: string;
@@ -18,8 +23,7 @@ export type UploadCreated = {
   files: { id: string; name: string }[];
 };
 
-export const UPLOAD_STAGES = ["parsing", "chunking", "embedding", "ready", "failed"] as const;
-export type UploadStage = (typeof UPLOAD_STAGES)[number];
+export type UploadStage = "parsing" | "chunking" | "embedding" | "ready" | "failed";
 
 /** Closed set. The human message for each code lives in src/lib/ingest/error-codes.ts. */
 export const UPLOAD_ERROR_CODES = [

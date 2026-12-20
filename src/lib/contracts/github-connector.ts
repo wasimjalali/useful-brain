@@ -18,7 +18,7 @@ export type GithubConnectorResponse = { connector: GithubConnectorStatus | null 
 /** Every write. `stale` means someone changed the row first and nothing was written. */
 export type GithubConnectorMutation = { outcome: "updated" | "stale"; connector: GithubConnectorStatus };
 
-export type GithubTargetInput = {
+type GithubTargetInput = {
   repository: string;
   /** Blank on connect means the repository's default branch. Required on edit. */
   branch: string;

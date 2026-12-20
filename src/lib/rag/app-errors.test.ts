@@ -37,41 +37,6 @@ describe("public application errors", () => {
     });
   });
 
-  it.each([
-    [
-      "The model service is rate limited. Try again shortly.",
-      "RATE_LIMITED",
-      true,
-    ],
-    [
-      "The model service is temporarily unavailable. Try again.",
-      "PROVIDER_TEMPORARY",
-      true,
-    ],
-    [
-      "The model returned an invalid response.",
-      "INVALID_MODEL_RESPONSE",
-      false,
-    ],
-    [
-      "The model connection is not configured.",
-      "INTERNAL_ERROR",
-      false,
-    ],
-    ["The model request was rejected.", "INTERNAL_ERROR", false],
-    ["No active corpus is ready for retrieval.", "CORPUS_NOT_READY", false],
-    ["An answer is already in progress.", "RATE_LIMITED", true],
-  ] as const)(
-    "maps a sanitized provider message to %s",
-    (message, code, retryable) => {
-      expect(toPublicAppError(new Error(message))).toEqual({
-        code,
-        message,
-        retryable,
-      });
-    },
-  );
-
   it("round-trips action success and failure results through JSON", () => {
     const success = actionSuccess({ answer: "Grounded answer" });
     const failure = actionFailure(

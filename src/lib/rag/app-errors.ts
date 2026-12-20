@@ -3,9 +3,7 @@ export type AppErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "RATE_LIMITED"
-  | "CORPUS_NOT_READY"
   | "PROVIDER_TEMPORARY"
-  | "INVALID_MODEL_RESPONSE"
   | "VALIDATION_FAILED"
   | "INTERNAL_ERROR"
   | "CANCELLED";
@@ -64,44 +62,6 @@ const DEFAULT_PUBLIC_ERROR: PublicAppError = {
   retryable: false,
 };
 
-const SANITIZED_PROVIDER_ERRORS: PublicAppError[] = [
-  {
-    code: "RATE_LIMITED",
-    message: "The model service is rate limited. Try again shortly.",
-    retryable: true,
-  },
-  {
-    code: "PROVIDER_TEMPORARY",
-    message: "The model service is temporarily unavailable. Try again.",
-    retryable: true,
-  },
-  {
-    code: "INVALID_MODEL_RESPONSE",
-    message: "The model returned an invalid response.",
-    retryable: false,
-  },
-  {
-    code: "INTERNAL_ERROR",
-    message: "The model connection is not configured.",
-    retryable: false,
-  },
-  {
-    code: "INTERNAL_ERROR",
-    message: "The model request was rejected.",
-    retryable: false,
-  },
-  {
-    code: "CORPUS_NOT_READY",
-    message: "No active corpus is ready for retrieval.",
-    retryable: false,
-  },
-  {
-    code: "RATE_LIMITED",
-    message: "An answer is already in progress.",
-    retryable: true,
-  },
-];
-
 export function toPublicAppError(
   error: unknown,
   fallback: PublicAppError = DEFAULT_PUBLIC_ERROR,
@@ -129,13 +89,6 @@ export function toPublicAppError(
         message: "You do not have permission to perform this action.",
         retryable: false,
       };
-    }
-    const providerError = SANITIZED_PROVIDER_ERRORS.find(({ message }) =>
-      error.message.includes(message),
-    );
-
-    if (providerError) {
-      return { ...providerError };
     }
   }
 

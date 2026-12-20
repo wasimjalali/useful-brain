@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ApprovalView } from "@/lib/contracts/chat-view";
+import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
 import { CitationLinkProvider } from "../evidence/citation-link";
 import { AnswerActions } from "./answer-actions";
@@ -146,13 +146,12 @@ describe("chat states copy", () => {
     expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
   });
 
-  it("ErrorAlert is an alert with exact copy, muted partial text and Retry", () => {
+  it("ErrorAlert is an alert with exact copy and Retry", () => {
     const onRetry = vi.fn();
-    render(<ErrorAlert onRetry={onRetry} partialText="You get sixteen" />);
+    render(<ErrorAlert onRetry={onRetry} />);
     expect(screen.getByRole("alert")).toHaveTextContent(
       "The answer stopped before it finished. Your question is saved.",
     );
-    expect(screen.getByText("You get sixteen")).toHaveClass("text-foreground-3");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalled();
   });
@@ -256,7 +255,7 @@ describe("SourcesRow and AnswerActions", () => {
 });
 
 describe("ApprovalCard", () => {
-  const pending: ApprovalView = {
+  const pending: ApprovalCardView = {
     status: "pending",
     tool: "create_ticket",
     args: [

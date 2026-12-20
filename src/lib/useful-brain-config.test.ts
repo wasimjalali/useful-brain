@@ -7,10 +7,7 @@ describe("DEFAULT_USEFUL_BRAIN_CONFIG", () => {
     expect(DEFAULT_USEFUL_BRAIN_CONFIG).toEqual({
       productName: "Useful Brain",
       companyName: "Brightwell",
-      productSubtitle: "Company knowledge",
-      supportRoleLabel: "Knowledge agent",
       knowledgeLabel: "Sources",
-      evaluationsLabel: "Evals",
     });
   });
 });

@@ -23,7 +23,7 @@ export type SuggestionView = {
   department: string;
 };
 
-export type FeedbackValue = "up" | "down";
+export type { FeedbackValue } from "./chat";
 
 /** Character range inside a passage that the answer relied on. */
 export type HighlightRange = { start: number; end: number };
@@ -78,7 +78,7 @@ export type ReaderDocumentView = {
   sections: ReaderSectionView[];
 };
 
-export type ApprovalView =
+export type ApprovalCardView =
   | { status: "pending"; tool: string; args: Array<[key: string, value: string]> }
   | {
       status: "done";

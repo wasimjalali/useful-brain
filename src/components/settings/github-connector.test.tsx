@@ -137,6 +137,18 @@ describe("GithubConnector", () => {
     expect(screen.getByRole("button", { name: "Syncing" })).toBeDisabled();
   });
 
+  it.each([
+    ["TOKEN_REJECTED", "GitHub rejected the token."],
+    ["TOKEN_UNREADABLE", "The stored token couldn't be read."],
+    ["INTERNAL", "Something went wrong during the sync."],
+    ["SOMETHING_NEW", "SOMETHING_NEW"],
+  ])("says why the last sync failed (%s)", async (errorCode, reason) => {
+    const lastSync = { status: "failed", errorCode, finishedAt: null };
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: { ...CONNECTED, lastSync } } });
+    setup();
+    expect(await screen.findByText(`Failed · ${reason}`)).toBeInTheDocument();
+  });
+
   it("offers Sync now only to a connected repository and shows Brain's refusal", async () => {
     actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: { ...CONNECTED, status: "needs_token" } } });
     const first = setup();

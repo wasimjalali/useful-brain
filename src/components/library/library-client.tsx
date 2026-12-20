@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { requestDocumentAction } from "@/app/library-actions";
+import { requestDocumentByQuestionAction } from "@/app/library-actions";
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
 import { useShell } from "@/components/shell/shell-context";
 import type { LibraryDocument } from "@/lib/contracts/library";
@@ -75,7 +75,7 @@ export function LibraryClient({
         onOpen={setOpenId}
         onQueryChange={setQuery}
         onRequest={async (question) => {
-          const result = await requestDocumentAction(question);
+          const result = await requestDocumentByQuestionAction(question);
           setFailedQuery(result.ok ? null : question.trim());
           if (result.ok) {
             setRequestedQueries((current) => new Set(current).add(question.trim()));
