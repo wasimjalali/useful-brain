@@ -53,7 +53,7 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
                 data-testid="run-bar"
                 style={{ height: barHeight(run.passed, run.total) }}
               />
-              <span className="line-clamp-2 h-8 max-w-full text-center text-[11px] leading-4 break-words text-muted-foreground">
+              <span className="line-clamp-2 h-8 max-w-full text-center text-[11px] leading-4 text-muted-foreground">
                 {run.name}
               </span>
             </div>
