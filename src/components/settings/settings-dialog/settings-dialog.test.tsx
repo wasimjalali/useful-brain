@@ -195,6 +195,8 @@ describe("SettingsDialog", () => {
       fireEvent.click(button);
     });
     expect(screen.getByRole("button", { name: "Revoke" })).toBe(button);
+    // The button is disabled while the change runs, which drops focus in a browser; it gets it back after.
+    expect(document.activeElement).toBe(button);
   });
 
   it("shows a revoked Support desk with its pill and note, and restores it without a confirm", async () => {
@@ -207,6 +209,8 @@ describe("SettingsDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     });
     expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("active");
+    // Restore has no dialog to hand focus back, and the button was disabled while it ran.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change Support desk. Try again.");
   });
 
