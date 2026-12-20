@@ -8,8 +8,8 @@ Shell: open the workspace
   Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name; members land in chat, an admin with no ready corpus lands in Sources.
             Chats are grouped Today, Previous 7 days and Older by the viewer's calendar day. The server renders in UTC,
             so its HTML and the hydration over it group by the UTC day, then the rail regroups by the local one: a full
-            load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). West of
-            UTC, a header can appear just after load in the evening. A render a few seconds either side of UTC midnight
+            load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
+            side of UTC, a header can change just after load when the two days differ. A render a few seconds either side of UTC midnight
             can still differ.
             Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
             every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
