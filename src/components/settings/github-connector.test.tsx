@@ -139,6 +139,8 @@ describe("GithubConnector", () => {
 
   it.each([
     ["TOKEN_REJECTED", "GitHub rejected the token."],
+    ["TOKEN_UNREADABLE", "The stored token couldn't be read."],
+    ["INTERNAL", "Something went wrong during the sync."],
     ["SOMETHING_NEW", "SOMETHING_NEW"],
   ])("says why the last sync failed (%s)", async (errorCode, reason) => {
     const lastSync = { status: "failed", errorCode, finishedAt: null };

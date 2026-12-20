@@ -138,6 +138,14 @@ const SYNC_FAILURES: Record<string, string> = {
   TIMED_OUT: "It didn't finish within two hours.",
   CONNECTOR_REVOKED: "GitHub was disconnected.",
   SYNC_TOO_LARGE: "The repository had too many files to sync.",
+  SYNC_CLOSED: "The sync had already closed.",
+  KEY_UNAVAILABLE: "The connector key wasn't available.",
+  TOKEN_UNREADABLE: "The stored token couldn't be read.",
+  REPOSITORY_MOVED: "GitHub redirected the repository, so it may have moved.",
+  DRAFT_CLOSED: "Its draft closed while it ran.",
+  TREE_TRUNCATED: "GitHub cut the file list short.",
+  LISTING_INVALID: "GitHub sent a file list that couldn't be read.",
+  INTERNAL: "Something went wrong during the sync.",
 };
 
 /** Why a GitHub sync failed, for people; null for a code with no copy. Sources history and Settings both say it. */
