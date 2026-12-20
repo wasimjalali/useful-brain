@@ -46,13 +46,17 @@ export function UsefulBrainAvatar({ className }: { className?: string }) {
   );
 }
 
-/** Official lockup: mark + serif wordmark. Compact is the mark only. `name` is the workspace's product name. */
+/**
+ * Official lockup: mark + serif wordmark. Compact is the mark only. `name` is the workspace's product name.
+ * The 0.13em drop centers the capitals on the mark: in a 1em line box Newsreader's cap middle sits that far above
+ * the box middle (same nudge as the rail's .ub-rail-wordmark).
+ */
 export function UsefulBrainLogo({ compact = false, name = "Useful Brain" }: { compact?: boolean; name?: string }) {
   return (
     <div className="flex items-center gap-2" aria-label={name}>
       <UsefulBrainMark tone="light" className="h-[19px] w-auto shrink-0" />
       {compact ? null : (
-        <span className="font-(family-name:--app-font-brand) text-[17px] font-medium leading-none tracking-[-0.02em] text-foreground">
+        <span className="font-(family-name:--app-font-brand) translate-y-[0.13em] text-[17px] font-medium leading-none tracking-[-0.02em] text-foreground">
           {name}
         </span>
       )}
