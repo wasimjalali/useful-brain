@@ -15,9 +15,11 @@
  * every color set here, or dark mode would inherit the light value.
  */
 :root {
-  /* Type and motion are the same in both themes. The system UI face, with Geist Mono from next/font. */
+  /* Type and motion are the same in both themes. The system UI face, with Geist Mono from next/font. Newsreader
+     sets the wordmark only: the brand's one serif. */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --app-font-brand: var(--font-newsreader), Georgia, "Times New Roman", serif;
   /* Tailwind's own easing for transition-* utilities, as before the base. */
   --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 

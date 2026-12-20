@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Geist_Mono, Newsreader } from "next/font/google";
 
 import { ThemeSync } from "@/ui/theme-sync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init";
@@ -9,6 +9,15 @@ import "./globals.css";
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
+  display: "swap",
+});
+
+// The wordmark's serif. Variable with its optical-size axis, so the browser picks the text cut in the rail and the
+// display cut at large sizes.
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  variable: "--font-newsreader",
   display: "swap",
 });
 
@@ -26,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`h-full antialiased ${geistMono.variable}`}
+      className={`h-full antialiased ${geistMono.variable} ${newsreader.variable}`}
       suppressHydrationWarning
     >
       <head>
