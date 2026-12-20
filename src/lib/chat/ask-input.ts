@@ -1,13 +1,4 @@
-/** The body POST /api/turns takes: the same fields as the ask action, checked for type only. Brain checks the rest. */
-export type AskInput = {
-  question: string;
-  conversationId: string | null;
-  requestId: string;
-  assumePrincipal?: { userId: string; roles: string[]; departments: string[] } | null;
-  scopeDocumentId?: string;
-  assumePrincipalId?: string;
-  retryOfMessageId?: string;
-};
+import type { AskInput } from "@/lib/contracts/chat";
 
 const MAX_FIELD_CHARS = 4000;
 
@@ -15,7 +6,10 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 const isTextList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length <= 32 && value.every(isText);
 
-/** Reads the body, or null when a field has the wrong type, an unknown field is present or a value is too long. */
+/**
+ * Reads the body POST /api/turns takes (the ask action's input), checked for type only; Brain checks the rest. Null
+ * when a field has the wrong type, an unknown field is present or a value is too long.
+ */
 export function parseAskInput(body: unknown): AskInput | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;

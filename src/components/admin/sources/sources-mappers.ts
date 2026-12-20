@@ -1,3 +1,4 @@
+import { utcDayLabel } from "@/lib/format";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   ActiveGenerationView,
@@ -19,13 +20,6 @@ import type {
   SyncHistoryEntry,
   UploadReaders,
 } from "@/lib/contracts/sources";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function formatDate(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
 
 function readersLabel(readers: SourcesDocument["readers"]): string {
   if (readers.kind === "everyone") return "Everyone";
@@ -54,6 +48,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
     return {
       state: "building",
       id: draft.id,
+      label: draft.kind === "reindex" ? "Re-index draft" : "Draft",
       embeddedChunks: draft.embeddedChunks,
       totalChunks: draft.totalChunks,
       documents: draft.documents,
@@ -111,7 +106,7 @@ function mapRow(document: SourcesDocument): SourceRowView {
     department: document.department ? departmentLabel(document.department) : "None",
     readers: readersLabel(document.readers),
     chunks: document.status === "failed" ? null : document.chunks,
-    updatedLabel: formatDate(document.updatedAt),
+    updatedLabel: utcDayLabel(document.updatedAt),
     status: document.status,
     changeableReaders: document.changeable && !document.pendingChange ? pickableReaders(document.readers) : null,
     pendingLabel: document.pendingChange ? PENDING_LABEL[document.pendingChange] : null,
@@ -123,8 +118,8 @@ function mapPastGeneration(generation: PastGeneration): PastGenerationView {
     id: generation.id,
     liveLabel:
       generation.promotedAt === null
-        ? `Replaced ${formatDate(generation.replacedAt)}`
-        : `Live ${formatDate(generation.promotedAt)} to ${formatDate(generation.replacedAt)}`,
+        ? `Replaced ${utcDayLabel(generation.replacedAt)}`
+        : `Live ${utcDayLabel(generation.promotedAt)} to ${utcDayLabel(generation.replacedAt)}`,
     documents: generation.documents,
     chunks: generation.chunks,
     promotedBy: generation.promotedBy,
@@ -145,6 +140,11 @@ const SYNC_FAILURES: Record<string, string> = {
   SYNC_TOO_LARGE: "The repository had too many files to sync.",
 };
 
+/** Why a GitHub sync failed, for people; null for a code with no copy. Sources history and Settings both say it. */
+export function syncFailureMessage(code: string): string | null {
+  return SYNC_FAILURES[code] ?? null;
+}
+
 const DRAFT_OUTCOME: Record<DraftHistoryEntry["outcome"], { label: string; tone: HistoryEntryView["tone"] }> = {
   promoted: { label: "Promoted", tone: "success" },
   discarded: { label: "Discarded", tone: "neutral" },
@@ -162,7 +162,7 @@ function mapDraftHistory(entry: DraftHistoryEntry): HistoryEntryView {
   return {
     id: entry.id,
     title: entry.kind === "reindex" ? "Re-index" : "Upload draft",
-    dateLabel: formatDate(entry.closedAt),
+    dateLabel: utcDayLabel(entry.closedAt),
     outcome: DRAFT_OUTCOME[entry.outcome].label,
     tone: DRAFT_OUTCOME[entry.outcome].tone,
     detail,
@@ -182,10 +182,10 @@ function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
   return {
     id: entry.id,
     title: entry.repository,
-    dateLabel: formatDate(entry.finishedAt ?? entry.createdAt),
+    dateLabel: utcDayLabel(entry.finishedAt ?? entry.createdAt),
     outcome: SYNC_OUTCOME[entry.status].label,
     tone: SYNC_OUTCOME[entry.status].tone,
-    detail: entry.errorCode ? (SYNC_FAILURES[entry.errorCode] ?? null) : null,
+    detail: entry.errorCode ? syncFailureMessage(entry.errorCode) : null,
     code: entry.errorCode,
   };
 }
@@ -209,7 +209,7 @@ export function mapSources(response: SourcesResponse): SourcesViewModel {
     active: active
       ? {
           id: active.id,
-          promotedLabel: formatDate(active.promotedAt),
+          promotedLabel: utcDayLabel(active.promotedAt),
           documents: active.documents,
           chunks: active.chunks,
           retrieval: active.retrieval === "hybrid" ? "Hybrid" : "Keyword",

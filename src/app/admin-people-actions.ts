@@ -1,6 +1,6 @@
 "use server";
 
-import { brainFetch } from "@/lib/cf/brain-client";
+import { brainError, brainFetch } from "@/lib/cf/brain-client";
 import {
   INVITE_REASONS,
   PEOPLE_CHANGE_REASONS,
@@ -19,35 +19,20 @@ import { AppError, toPublicAppError } from "@/lib/rag/app-errors";
 
 type BrainErrorBody = { code?: string; message?: string; reason?: string };
 
-/**
- * Same code mapping as brainJson for every failure the caller doesn't handle itself.
- * An internal error says `failure` when given, never Brain's own text.
- */
-function brainFailure(response: Response, body: BrainErrorBody, failure?: string): AppError {
-  const code =
-    body.code === "RATE_LIMITED"
-      ? "RATE_LIMITED"
-      : body.code === "FORBIDDEN"
-        ? "FORBIDDEN"
-        : body.code === "AUTH_REQUIRED"
-          ? "AUTH_REQUIRED"
-          : body.code === "NOT_FOUND"
-            ? "NOT_FOUND"
-            : body.code === "VALIDATION_FAILED"
-              ? "VALIDATION_FAILED"
-              : "INTERNAL_ERROR";
-  const message =
-    code === "INTERNAL_ERROR" && failure
-      ? failure
-      : typeof body.message === "string"
-        ? body.message
-        : "The request couldn't be completed.";
-  return new AppError(code, message, response.status >= 500 || code === "RATE_LIMITED");
-}
-
 async function readBody(response: Response): Promise<{ payload: unknown; body: BrainErrorBody }> {
   const payload: unknown = await response.json().catch(() => null);
   return { payload, body: payload && typeof payload === "object" ? (payload as BrainErrorBody) : {} };
+}
+
+/**
+ * brainJson's mapping for a failure the caller doesn't handle itself. One nobody can act on (internal, Brain
+ * unavailable) says `failure`, never Brain's own text.
+ */
+function changeFailure(response: Response, payload: unknown, failure: string): AppError {
+  const error = brainError(response.status, payload);
+  return error.code === "INTERNAL_ERROR" || error.code === "PROVIDER_TEMPORARY"
+    ? new AppError(error.code, failure, error.retryable)
+    : error;
 }
 
 /** A 409 from Brain names why a People change was refused; its message is written for people. */
@@ -81,7 +66,7 @@ export async function createInviteAction(input: CreateInviteRequest): Promise<Cr
         error: { code: "VALIDATION_FAILED", message: "Couldn't create the invite.", retryable: false, reason },
       };
     }
-    throw brainFailure(response, body);
+    throw brainError(response.status, payload);
   } catch (error) {
     return {
       ok: false,
@@ -104,7 +89,7 @@ async function peopleChange(path: string, method: string, json: unknown, failure
     if (response.status === 409) {
       return { ok: false, error: refusal(body) };
     }
-    throw brainFailure(response, body, failure);
+    throw changeFailure(response, payload, failure);
   } catch (error) {
     const { code, message } = toPublicAppError(error, { code: "INTERNAL_ERROR", message: failure, retryable: true });
     return { ok: false, error: { code, message } };
@@ -148,7 +133,7 @@ export async function renewInviteAction(inviteId: string): Promise<RenewInviteRe
     if (response.status === 409) {
       return { ok: false, error: refusal(body) };
     }
-    throw brainFailure(response, body, "Couldn't make a new link.");
+    throw changeFailure(response, payload, "Couldn't make a new link.");
   } catch (error) {
     const { code, message } = toPublicAppError(error, {
       code: "INTERNAL_ERROR",

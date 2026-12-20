@@ -12,6 +12,7 @@ import {
 } from "@/app/settings-actions";
 import { CheckIcon, ArrowLeftIcon } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
+import { syncFailureMessage } from "@/components/admin/sources/sources-mappers";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import {
   groupsFor,
@@ -70,7 +71,9 @@ function lastSyncLabel(sync: GithubConnectorStatus["lastSync"]): string {
     return "Never";
   }
   const status = SYNC_STATUS[sync.status] ?? sync.status;
-  return sync.finishedAt ? `${status}, ${new Date(sync.finishedAt).toLocaleString()}` : status;
+  const label = sync.finishedAt ? `${status}, ${new Date(sync.finishedAt).toLocaleString()}` : status;
+  // A failed sync says why, in the words Sources' sync history uses; a code with no copy shows as itself.
+  return sync.errorCode ? `${label} · ${syncFailureMessage(sync.errorCode) ?? sync.errorCode}` : label;
 }
 
 function syncing(connector: GithubConnectorStatus): boolean {

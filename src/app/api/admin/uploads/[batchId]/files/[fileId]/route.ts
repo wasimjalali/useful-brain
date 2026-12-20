@@ -3,10 +3,10 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { brainStreamPut } from "@/lib/cf/brain-stream";
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
 import type { BrainService } from "@/lib/cf/service-binding-identity";
+import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
 
 export const dynamic = "force-dynamic";
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
@@ -60,7 +60,7 @@ export async function PUT(
     return reject(404, "NOT_FOUND", "That resource was not found.");
   }
   const declared = Number(request.headers.get("content-length") ?? "");
-  if (!Number.isInteger(declared) || declared < 1 || declared > MAX_UPLOAD_BYTES || !request.body) {
+  if (!Number.isInteger(declared) || declared < 1 || declared > UPLOAD_MAX_BYTES || !request.body) {
     return reject(400, "VALIDATION_FAILED", "The request is invalid.");
   }
   const brain = (env as { BRAIN?: BrainService }).BRAIN;

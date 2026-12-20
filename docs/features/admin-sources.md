@@ -20,7 +20,7 @@ Sources: what an upload can be
 
 Sources: draft checks and promote
   Selector: buttons "Promote draft" and "Discard", progressbar "Embedding progress", radio group "Filter by status"
-  Expected: a building draft shows the base Spinner (named "Building draft") and its embedding bar. The draft shows reconciliation and the retrieval and ACL guard (a passed draft reads e.g. "live recall 0.87 (floor 0.85)", rounded down); Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged.
+  Expected: a building draft shows the base Spinner (named "Building draft"), "Draft" or "Re-index draft" for which kind it is, and its embedding bar. The draft shows reconciliation and the retrieval and ACL guard (a passed draft reads e.g. "live recall 0.87 (floor 0.85)", rounded down); Promote is enabled only when both pass with 0 leaks; a failed draft leaves the active generation unchanged.
             Promote and Discard ask first in an alert dialog that starts on Cancel; Escape cancels and a click outside does nothing. In a draft a GitHub sync opened, every document from that repository must carry the readers the sync started with, or the draft fails with an ACL leak; uploads in the same draft and drafts with no sync aren't held to them. A sync that only removes files still counts as a change, so its draft doesn't fail as adding nothing. Reconciliation waits up to about 20 minutes for the index (backoff 15 s to 4 min); if it's still behind, "Re-run checks" reruns reconciliation and the ACL guard without embedding (re-applying new readers the index missed).
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
@@ -48,7 +48,7 @@ Sources: re-index, roll back and history
   Expected: Re-index asks first; with a draft open it explains that the draft must be promoted or discarded instead of starting. Past generations lists the generations that were live before, newest first, with no ids: when each was live, its documents and chunks and who promoted it. Roll back asks first, moves readers back to that generation and keeps the current one to roll back to. It is refused while a draft is open, for a generation that was never live, and when that generation's vectors are gone (re-index instead). Past drafts shows each closed draft with Promoted, Discarded or Failed and its check code; Past syncs shows each GitHub sync with its status and error. Promote, discard, re-index, delete, reader changes, re-run checks and roll back each write one audit row in the corpus database, in the same batch as the change.
   Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, workers/brain/test/admin-sources.test.ts,
-            workers/brain/test/demo-mode.test.ts, src/lib/store/generations.test.ts, src/lib/release/modes.test.ts
+            workers/brain/test/demo-mode.test.ts, src/lib/store/generations.test.ts
 
 Sources: a synced GitHub draft
   Path:     /admin/sources, after Settings, GitHub, Sync now

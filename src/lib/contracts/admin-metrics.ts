@@ -198,7 +198,7 @@ export type TurnStep = {
 
 export type ActivityTraceResponse = { messageId: string; steps: TurnStep[] };
 
-export type EvalRunSummary = {
+type EvalRunSummary = {
   key: string;
   label: string;
   date: string;

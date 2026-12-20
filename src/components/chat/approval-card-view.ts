@@ -1,5 +1,5 @@
 import type { ApprovalView as ApprovalRecord } from "@/lib/contracts/approvals";
-import type { ApprovalView as ApprovalCardView } from "@/lib/contracts/chat-view";
+import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
 const ARGUMENT_ORDER = ["desk", "priority", "customer", "subject"] as const;
 

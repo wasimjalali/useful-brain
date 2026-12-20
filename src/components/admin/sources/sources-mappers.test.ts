@@ -98,6 +98,13 @@ describe("mapSources", () => {
     expect(mapSources(response({ draft: draft({ state }) })).draft).toMatchObject({ state: expected, embeddedChunks: 41, totalChunks: 58, failed: 1 });
   });
 
+  it.each([
+    ["upload", "Draft"],
+    ["reindex", "Re-index draft"],
+  ] as const)("labels a building %s draft %s", (kind, label) => {
+    expect(mapSources(response({ draft: draft({ kind }) })).draft).toMatchObject({ state: "building", label });
+  });
+
   it("maps checks passed with the check results", () => {
     const view = mapSources(
       response({

@@ -12,9 +12,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
   useParams: () => ({}),
 }));
-const requestDocumentAction = vi.fn();
+const requestDocumentByQuestionAction = vi.fn();
 vi.mock("@/app/library-actions", () => ({
-  requestDocumentAction: (question: string) => requestDocumentAction(question),
+  requestDocumentByQuestionAction: (question: string) => requestDocumentByQuestionAction(question),
 }));
 const loadDocumentAction = vi.fn();
 vi.mock("@/app/chat-actions", () => ({
@@ -59,7 +59,7 @@ afterEach(() => {
   clearViewport();
   nav.search = "";
   push.mockClear();
-  requestDocumentAction.mockReset();
+  requestDocumentByQuestionAction.mockReset();
   loadDocumentAction.mockReset();
 });
 
@@ -111,18 +111,18 @@ describe("LibraryClient", () => {
   });
 
   it("requests a missing document once and shows Requested", async () => {
-    requestDocumentAction.mockResolvedValue({ ok: true, data: { requested: true } });
+    requestDocumentByQuestionAction.mockResolvedValue({ ok: true, data: { requested: true } });
     renderLibrary(<LibraryClient documents={documents} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
     expect(screen.getByText("Nothing you can read matches “zzz”")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByText("Requested")).toBeInTheDocument());
-    expect(requestDocumentAction).toHaveBeenCalledWith("zzz");
+    expect(requestDocumentByQuestionAction).toHaveBeenCalledWith("zzz");
     expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
   });
 
   it("keeps the request button when the request fails", async () => {
-    requestDocumentAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
+    requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     renderLibrary(<LibraryClient documents={documents} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
@@ -283,7 +283,7 @@ describe("LibraryClient", () => {
   });
 
   it("shows a request failure only under the query that failed", async () => {
-    requestDocumentAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
+    requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     renderLibrary(<LibraryClient documents={documents} />);
     const search = screen.getByLabelText("Search titles and sections");
     fireEvent.change(search, { target: { value: "zzz" } });

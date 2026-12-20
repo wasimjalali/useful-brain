@@ -3,13 +3,12 @@ import { ADMIN_ROLE } from "../auth/admin";
 import { BoundedIdError, parseMutatingIdempotencyKey } from "../cf/bounded-id";
 import { WorkerValidationError } from "../cf/worker-errors";
 import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
-import type { UploadReaders, UploadRequest } from "../contracts/sources";
+import { UPLOAD_EXTENSIONS, UPLOAD_MAX_BYTES, type UploadReaders, type UploadRequest } from "../contracts/sources";
 import { sha256Hex } from "./digests";
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = UPLOAD_MAX_BYTES;
 const MAX_UPLOAD_FILES = 25;
 const MAX_FILE_NAME_LENGTH = 200;
-const UPLOAD_EXTENSIONS = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg", "webp", "md", "markdown", "txt"] as const;
 export type UploadExtension = (typeof UPLOAD_EXTENSIONS)[number];
 
 /** Department ids and reader roles come from the one access vocabulary. `admin` is never a read grant. */

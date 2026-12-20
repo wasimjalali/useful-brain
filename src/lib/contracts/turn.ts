@@ -5,9 +5,6 @@
 import type { ApprovalView } from "./approvals";
 import type { DocumentReaders } from "./library";
 
-/** The proposed action of this assistant message, owner-only. */
-export type TurnApproval = ApprovalView;
-
 /** View-as echo. Never roles, grant lists or the person's email. */
 export type AssumedPersonEcho = {
   id: string;
@@ -23,15 +20,8 @@ export type AssumedPersonEcho = {
 export type AdminDiagnosticMatch = { title: string; readers: DocumentReaders };
 
 export type TurnResponseExtras = {
-  approval?: TurnApproval;
+  /** The proposed action of this assistant message, owner-only. */
+  approval?: ApprovalView;
   assumedPerson?: AssumedPersonEcho;
   adminDiagnostic?: AdminDiagnosticMatch[];
-};
-
-/** POST /turns body additions. */
-export type TurnRequestAdditions = {
-  /** A readable document id; retrieval is restricted to it. 404 when unreadable. */
-  scopeDocumentId?: string;
-  /** A principals.id. Admin only. Session or loopback identity mode. */
-  assumePrincipalId?: string;
 };

@@ -1,5 +1,7 @@
 /** View models for the admin Overview, Evals and Activity screens. */
 
+import type { ActivityOutcome } from "./admin-metrics";
+
 export type KpiView = {
   id: string;
   label: string;
@@ -71,15 +73,8 @@ export type EvalFailureView = {
   unavailable?: boolean;
 };
 
-export type ActivityOutcome =
-  | "answered"
-  | "no_evidence"
-  | "invalid_citation"
-  | "must_retrieve"
-  | "approved"
-  | "denied"
-  | "expired"
-  | "error";
+/** The wire union itself, so a new outcome reaches every filter and label switch. */
+export type { ActivityOutcome };
 
 export type ActivityFilterValue = "all" | ActivityOutcome;
 

@@ -240,7 +240,7 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Evals");
     const benchmark = page.getByRole("region", { name: "Historical benchmark", exact: true });
     await expect(benchmark.getByRole("heading", { name: "Historical benchmark", exact: true })).toBeVisible();
-    await expect(benchmark.getByText(/^Northwind, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
+    await expect(benchmark.getByText(/^Northwind live battery, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
     await expect(page.getByRole("img", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
 
     const latest = page.getByRole("region", { name: "Last benchmark run by category" });
@@ -314,7 +314,7 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Evals");
     await page.getByRole("button", { name: "Run evals" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Run evals" });
-    await expect(confirm).toContainText("questions on the live model");
+    await expect(confirm).toContainText("questions on the live answer model");
     await confirm.getByRole("button", { name: "Run evals" }).click();
     await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();

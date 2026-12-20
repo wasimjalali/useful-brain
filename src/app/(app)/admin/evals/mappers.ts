@@ -5,6 +5,7 @@ import type {
   RetrievalMetricView,
 } from "@/lib/contracts/admin-insights-view";
 import type { EvalRunDetailResponse, EvalRunListItem, EvalsAdminView } from "@/lib/contracts/admin-metrics";
+import { isoDayLabel } from "@/lib/format";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
 
 /** The frozen Northwind campaign: a record of past measured work, never a live run. */
@@ -21,13 +22,9 @@ export type EvalsPageView = {
 
 const NUMBER_WORD: Record<number, string> = { 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven" };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** "2026-09-06" as "6 Sep 2026". */
 function formatRunDate(date: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
-  if (!match) return date;
-  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}`;
+  return isoDayLabel(date) ?? date;
 }
 
 function latestRun(view: EvalsAdminView) {
@@ -41,7 +38,7 @@ export function mapEvals(view: EvalsAdminView): EvalsPageView {
   const count = view.categories.length;
   const r = view.retrieval;
   return {
-    subtitle: `Northwind, frozen ${formatRunDate(latestRun(view).date)}. ${view.questions} questions in ${NUMBER_WORD[count] ?? count} categories, measured from the repo.`,
+    subtitle: `${view.title}, frozen ${formatRunDate(latestRun(view).date)}. ${view.questions} questions in ${NUMBER_WORD[count] ?? count} categories, measured from the repo.`,
     model: view.model,
     runs: view.runs.map((x) => ({ id: x.key, name: x.label, passed: x.passed, total: x.scored })),
     categories: view.categories.map((c) => ({ id: c.id, name: c.label, passed: c.passed, total: c.scored })),

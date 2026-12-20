@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 
 import { brainJson } from "@/lib/cf/brain-client";
+import type { AskInput, TurnRequestBody } from "@/lib/contracts/chat";
 import { actionFailure, actionSuccess, AppError, type ActionResult } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
@@ -12,18 +13,7 @@ import type { WorkspaceIdentity } from "@/lib/contracts/shell";
 
 export type { WorkspaceIdentity };
 
-export async function askGroundedQuestion(input: {
-  question: string;
-  conversationId: string | null;
-  requestId: string;
-  assumePrincipal?: { userId: string; roles: string[]; departments: string[] } | null;
-  /** Library "Ask about this": limits the first turn to one document. */
-  scopeDocumentId?: string;
-  /** Admin View as: a principals.id. Brain resolves the grants server-side. */
-  assumePrincipalId?: string;
-  /** Re-runs the saved question of this failed assistant message. */
-  retryOfMessageId?: string;
-}): Promise<ActionResult<GroundedAnswerResponse>> {
+export async function askGroundedQuestion(input: AskInput): Promise<ActionResult<GroundedAnswerResponse>> {
   const question = input.question.trim();
 
   if (input.retryOfMessageId) {
@@ -31,7 +21,7 @@ export async function askGroundedQuestion(input: {
       return actionSuccess(
         await brainJson<GroundedAnswerResponse>("/turns", {
           method: "POST",
-          json: { retryOfMessageId: input.retryOfMessageId, requestId: input.requestId },
+          json: { retryOfMessageId: input.retryOfMessageId, requestId: input.requestId } satisfies TurnRequestBody,
         }),
       );
     } catch (error) {
@@ -70,7 +60,7 @@ export async function askGroundedQuestion(input: {
           assumePrincipal: input.assumePrincipal ?? undefined,
           scopeDocumentId: input.scopeDocumentId,
           assumePrincipalId: input.assumePrincipalId,
-        },
+        } satisfies TurnRequestBody,
       }),
     );
   } catch (error) {

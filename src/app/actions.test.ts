@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppError } from "@/lib/rag/app-errors";
-
 const brainJson = vi.fn();
 
 vi.mock("@/lib/cf/brain-client", () => ({
@@ -55,6 +53,8 @@ describe("askGroundedQuestion", () => {
   });
 
   it("returns stable provider error data instead of throwing", async () => {
+    // The action's own AppError class: resetModules gives every test a fresh module graph.
+    const { AppError } = await import("@/lib/rag/app-errors");
     brainJson.mockRejectedValue(
       new AppError(
         "PROVIDER_TEMPORARY",

@@ -66,30 +66,35 @@ export async function brainJson<T>(
     payload = null;
   }
   if (!response.ok) {
-    const record = payload && typeof payload === "object" ? (payload as { code?: string; message?: string }) : {};
-    const code = record.code === "RATE_LIMITED"
-      ? "RATE_LIMITED"
-      : record.code === "CANCELLED"
-        ? "CANCELLED"
-      : record.code === "VALIDATION_FAILED"
-        ? "VALIDATION_FAILED"
-        : record.code === "FORBIDDEN"
-          ? "FORBIDDEN"
-          : record.code === "AUTH_REQUIRED"
-            ? "AUTH_REQUIRED"
-            : record.code === "NOT_FOUND"
-              ? "NOT_FOUND"
-              : record.code === "UNAVAILABLE"
-                ? "PROVIDER_TEMPORARY"
-                : "INTERNAL_ERROR";
-    throw new AppError(
-      code,
-      typeof record.message === "string" ? record.message : "The request could not be completed.",
-      response.status >= 500 || code === "RATE_LIMITED" || code === "PROVIDER_TEMPORARY",
-      failedTurnRef((payload as { turn?: unknown } | null)?.turn),
-    );
+    throw brainError(response.status, payload);
   }
   return payload as T;
+}
+
+/** A failed Brain response (its status and parsed body, null when it wasn't JSON) as the app's error. */
+export function brainError(status: number, payload: unknown): AppError {
+  const record = payload && typeof payload === "object" ? (payload as { code?: string; message?: string }) : {};
+  const code = record.code === "RATE_LIMITED"
+    ? "RATE_LIMITED"
+    : record.code === "CANCELLED"
+      ? "CANCELLED"
+    : record.code === "VALIDATION_FAILED"
+      ? "VALIDATION_FAILED"
+      : record.code === "FORBIDDEN"
+        ? "FORBIDDEN"
+        : record.code === "AUTH_REQUIRED"
+          ? "AUTH_REQUIRED"
+          : record.code === "NOT_FOUND"
+            ? "NOT_FOUND"
+            : record.code === "UNAVAILABLE"
+              ? "PROVIDER_TEMPORARY"
+              : "INTERNAL_ERROR";
+  return new AppError(
+    code,
+    typeof record.message === "string" ? record.message : "The request could not be completed.",
+    status >= 500 || code === "RATE_LIMITED" || code === "PROVIDER_TEMPORARY",
+    failedTurnRef((payload as { turn?: unknown } | null)?.turn),
+  );
 }
 
 const MAX_TURN_REF_ID = 200;

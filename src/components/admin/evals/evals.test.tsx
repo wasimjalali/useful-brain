@@ -164,7 +164,9 @@ describe("RunEvalsButton", () => {
     render(<RunEvalsButton questions={10} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
-    expect(dialog).toHaveTextContent("Runs 10 questions on the live model");
+    expect(dialog).toHaveTextContent(
+      "Runs 10 questions on the live answer model and the active generation. It spends model usage and takes a few minutes.",
+    );
     expect(runEvals).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Run evals" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());

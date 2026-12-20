@@ -21,12 +21,12 @@ import { Segmented } from "@/ui/segmented";
 import {
   UPLOAD_ACCEPTED_EXTENSIONS,
   UPLOAD_DEPARTMENTS,
-  UPLOAD_MAX_BYTES,
   UPLOAD_ROLES,
   type UploadFileView,
   type UploadScope,
   type UploadStage,
 } from "@/lib/contracts/admin-manage-view";
+import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
 import { Tip } from "@/ui/tip";
 
 const STAGES: UploadStage[] = ["parsing", "chunking", "embedding", "ready"];

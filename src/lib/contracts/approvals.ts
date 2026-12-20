@@ -2,8 +2,6 @@ import { Type, type Static } from "typebox";
 import Value from "typebox/value";
 
 export const TICKET_DESK = "Support";
-export const TICKET_PRIORITIES = ["P0", "P1", "P2", "P3"] as const;
-export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 
 export const CreateTicketParams = Type.Object(
   {

@@ -47,8 +47,9 @@ describe("GenerationCard", () => {
     expect(screen.queryByText("Draft")).not.toBeInTheDocument();
   });
 
-  it("building: progress, percent and a disabled Promote draft", () => {
-    card({ state: "building", id: "g-7d19a4e0", embeddedChunks: 41, totalChunks: 58, documents: 2, failed: 1 });
+  it("building: its kind, progress, percent and a disabled Promote draft", () => {
+    card({ state: "building", id: "g-7d19a4e0", label: "Re-index draft", embeddedChunks: 41, totalChunks: 58, documents: 2, failed: 1 });
+    expect(screen.getByText("Re-index draft")).toBeInTheDocument();
     expect(screen.getByText("Embedding 41 of 58 chunks · 2 documents · 1 failed")).toBeInTheDocument();
     expect(screen.getByText("71%")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "71");
@@ -57,7 +58,7 @@ describe("GenerationCard", () => {
   });
 
   it("building with zero total chunks shows 0% and does not divide by zero", () => {
-    card({ state: "building", id: "g-1", embeddedChunks: 0, totalChunks: 0, documents: 0, failed: 0 });
+    card({ state: "building", id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, documents: 0, failed: 0 });
     expect(screen.getByText("0%")).toBeInTheDocument();
   });
 

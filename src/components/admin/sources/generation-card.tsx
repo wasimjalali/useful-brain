@@ -72,7 +72,7 @@ function DraftRow({
     lead = (
       <>
         <Spinner className="text-foreground-3" label="Building draft" />
-        <span className="text-[13px] font-medium">Draft</span>
+        <span className="text-[13px] font-medium">{draft.label}</span>
       </>
     );
     detail = `Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks · ${draft.documents} documents · ${draft.failed} failed`;

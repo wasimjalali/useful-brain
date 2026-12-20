@@ -32,7 +32,7 @@ Settings: connect GitHub
 Settings: sync GitHub now
   Path:     Settings, Connectors, GitHub
   Selector: button "Sync now" (shows "Syncing" while one is queued or running)
-  Expected: only a connected repository offers it. Brain refuses while any draft is open ("Promote or discard the current draft first."), while another sync is queued or running, or without a working token, and writes nothing. Otherwise it copies the repository, branch, prefix and readers onto a queued sync with a two-hour deadline and queues its job. A retried click replays the same sync. The sync opens its own draft with the changed and removed files, which the admin reviews and promotes in Sources. Last sync shows queued, running, synced, no changes or failed. Not in the demo.
+  Expected: only a connected repository offers it. Brain refuses while any draft is open ("Promote or discard the current draft first."), while another sync is queued or running, or without a working token, and writes nothing. Otherwise it copies the repository, branch, prefix and readers onto a queued sync with a two-hour deadline and queues its job. A retried click replays the same sync. The sync opens its own draft with the changed and removed files, which the admin reviews and promotes in Sources. Last sync shows queued, running, synced, no changes or failed; a failed sync also says why, in the words Sources' Past syncs uses (an unknown code shows as itself). Not in the demo.
   Covered:  src/components/settings/github-connector.test.tsx, src/app/settings-actions.test.ts,
             workers/brain/test/admin-github.test.ts, workers/brain/test/admin-whoami.test.ts,
             workers/ingestion/test/connector-sync.test.ts

@@ -211,14 +211,6 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
-export function ChevronUpIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="m18 15-6-6-6 6" />
-    </Icon>
-  );
-}
-
 export function UploadIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -348,16 +340,6 @@ export function LockIcon(props: IconProps) {
   );
 }
 
-export function ExternalLinkIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M15 3h6v6" />
-      <path d="M10 14 21 3" />
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    </Icon>
-  );
-}
-
 export function CircleCheckIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -412,15 +394,6 @@ export function UserPlusIcon(props: IconProps) {
       <circle cx="9" cy="7" r="4" />
       <line x1="19" x2="19" y1="8" y2="14" />
       <line x1="22" x2="16" y1="11" y2="11" />
-    </Icon>
-  );
-}
-
-export function PanelRightIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M15 3v18" />
     </Icon>
   );
 }
