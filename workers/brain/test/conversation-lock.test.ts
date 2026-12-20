@@ -21,6 +21,16 @@ describe("Conversation Durable Object lock", () => {
     expect(await stub.status()).toEqual({ runId: null });
   });
 
+  it("cancels only the owning run and keeps the lock held", async () => {
+    const stub = env.CONVERSATION.getByName("conv-cancel");
+    expect(await stub.acquire("run-cancel")).toEqual({ ok: true, runId: "run-cancel" });
+    expect(await stub.cancel("run-other")).toEqual({ ok: false, status: 409 });
+    expect(await stub.cancelled()).toBe(false);
+    expect(await stub.cancel("run-cancel")).toEqual({ ok: true, runId: "run-cancel" });
+    expect(await stub.cancelled()).toBe(true);
+    expect(await stub.status()).toEqual({ runId: "run-cancel" });
+  });
+
   it("rejects an unbounded run id", async () => {
     const stub = env.CONVERSATION.getByName("conv-invalid");
     expect(await stub.acquire("../run")).toEqual({ ok: false, status: 400 });

@@ -134,11 +134,3 @@ export type EvalCaseResult = {
   detail: string;
   error?: PublicAppError;
 };
-
-/** Aggregate result of a full live eval run. */
-export type EvalRunResult = {
-  ranAt: string;
-  total: number;
-  passed: number;
-  results: EvalCaseResult[];
-};

@@ -36,7 +36,8 @@ import {
   LOAD_PRINCIPAL_SQL,
   type PrincipalDirectoryRow,
 } from "../../../src/lib/store/principal-directory";
-import { evaluateToolPolicy, nonReadToolPolicies, type ApprovalBinding } from "../../../src/lib/agent/policy";
+import { evaluateToolPolicy, type ApprovalBinding } from "../../../src/lib/agent/policy";
+import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "../../../src/lib/contracts/brain-config";
 import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
@@ -77,12 +78,12 @@ import {
   latestReadyOrActiveGenerationId,
   loadSeedDocumentsFromGeneration,
   mergeSeedDocuments,
-  removeSeedDocument,
   seedCorpusDocuments,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
-import { interruptStaleEvalRuns, listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
+import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
+import { connectorStatus } from "../../../src/lib/store/connector-states";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
@@ -500,65 +501,39 @@ const brainWorker = {
       if (path === "/config" && request.method === "GET") {
         operation = "config";
         requireAdmin(principal);
-        const activeId = env.CORPUS_DB
-          ? await activeGenerationId(env.CORPUS_DB as SqlExecutor)
-          : null;
-        const sourceKinds = env.CORPUS_DB
-          ? (
-              await (env.CORPUS_DB as SqlExecutor)
-                .prepare(`SELECT DISTINCT kind FROM sources ORDER BY kind`)
-                .all<{ kind: string }>()
-            ).results.map((row) => row.kind)
-          : [];
-        const connectors: Array<{
-          id: string;
-          label: string;
-          kind: "upload" | "github" | "http" | "action";
-          approval: boolean;
-          status: "active" | "connected" | "needs_token" | "not_connected";
-          connectable?: boolean;
-        }> = sourceKinds
-          .filter((kind) => kind !== "github")
-          .map((kind) => ({
-            id: `source-${kind}`,
-            label: kind,
-            kind: kind === "http" || kind === "upload" ? kind : "upload",
-            approval: false,
-            status: "active",
-          }));
-        // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
-        const github = env.CORPUS_DB && !demo ? await getGithubConnector(env.CORPUS_DB as SqlExecutor) : null;
-        connectors.push({
-          id: "connector-github",
-          label: "github",
-          kind: "github",
-          approval: false,
-          status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
-          connectable: Boolean(env.CORPUS_DB) && !demo,
+        const ticketPolicy = evaluateToolPolicy({
+          tool: "create_ticket",
+          principal: { id: principal.id },
+          conversationId: "config",
+          args: {},
+          idempotencyKey: "config",
+          now: started,
         });
-        for (const tool of nonReadToolPolicies()) {
-          const decision = evaluateToolPolicy({
-            tool: tool.name,
-            principal: { id: principal.id },
-            conversationId: "config",
-            args: {},
-            idempotencyKey: "config",
-            now: started,
-          });
-          connectors.push({
-            id: `tool-${tool.name}`,
-            label: tool.name,
+        // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
+        // no approval workflow, so Support desk isn't connected there.
+        const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
+        const [activeId, github, deskState] = await Promise.all([
+          env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
+          // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
+          env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
+          deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
+        ]);
+        // Exactly the rows Settings shows, in its order.
+        const connectors: BrainConfig["connectors"] = [
+          { id: "uploads", kind: "upload", status: "active" },
+          {
+            id: SUPPORT_DESK_CONNECTOR_ID,
             kind: "action",
-            approval: decision.action === "pending_approval",
-            // Connected only when policy allows it and the durable
-            // approval-resume dispatcher can execute it.
-            // The demo binds no approval workflow, so no action tool is connected there.
-            status:
-              !demo && decision.action !== "deny" && DURABLE_RESUME_TOOLS.has(tool.name)
-                ? "connected"
-                : "not_connected",
-          });
-        }
+            approval: ticketPolicy.action === "pending_approval",
+            status: deskState === null ? "not_connected" : deskState === "active" ? "connected" : "revoked",
+          },
+          {
+            id: "github",
+            kind: "github",
+            status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
+            connectable: Boolean(env.CORPUS_DB) && !demo,
+          },
+        ];
         writeOperationalLog({
           requestId,
           principalKind: principal.kind,
@@ -584,7 +559,7 @@ const brainWorker = {
             },
             activeGenerationId: activeId,
             connectors,
-          },
+          } satisfies BrainConfig,
           requestId,
         );
       }
@@ -625,19 +600,6 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return json({ identity, conversations, workspace, corpus } satisfies ShellResponse, requestId);
-      }
-
-      if (path === "/stream") {
-        operation = "stream";
-        if (request.headers.get("Upgrade") !== "websocket") {
-          throw new WorkerValidationError();
-        }
-        const conversationId = parseBoundedId(
-          new URL(request.url).searchParams.get("conversationId"),
-          "conversation id",
-        );
-        await requireConversationOwner(env, conversationId, principal.id);
-        return env.CONVERSATION.getByName(conversationId).fetch(request);
       }
 
       if (path === "/approvals/start" && request.method === "POST") {
@@ -801,30 +763,6 @@ const brainWorker = {
           requestId,
           result.ok ? 200 : result.status,
         );
-      }
-
-      if ((path === "/lock" || path === "/unlock") && request.method === "POST") {
-        operation = path.slice(1);
-        let body: { conversationId?: string; runId?: string };
-        try {
-          body = (await request.json()) as { conversationId?: string; runId?: string };
-        } catch {
-          throw new WorkerValidationError();
-        }
-        const conversationId = parseBoundedId(body.conversationId, "conversation id");
-        const runId = parseBoundedId(body.runId, "run id");
-        await requireConversationOwner(env, conversationId, principal.id);
-        const stub = env.CONVERSATION.getByName(conversationId);
-        const result = await (path === "/lock" ? stub.acquire(runId) : stub.release(runId));
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: result.ok ? "ok" : "error",
-          durationMs: Date.now() - started,
-          errorCode: result.ok ? undefined : "VALIDATION_FAILED",
-        });
-        return json(result, requestId, result.ok ? 200 : result.status);
       }
 
       if (path === "/turns" && request.method === "POST") {
@@ -1004,22 +942,6 @@ const brainWorker = {
         return response;
       }
 
-      if (path === "/conversations" && request.method === "GET") {
-        operation = "conversations";
-        const conversations = await listRecentConversations(
-          env.OPERATIONS_DB as OperationsDatabase,
-          principal.id,
-        );
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json(conversations, requestId);
-      }
-
       const conversationMatch = path.match(/^\/conversations\/([^/]+)$/);
       if (conversationMatch && request.method === "GET") {
         operation = "conversation-get";
@@ -1173,51 +1095,6 @@ const brainWorker = {
         return json(reindexed, requestId);
       }
 
-      const deleteDocumentMatch = path.match(/^\/knowledge\/documents\/([^/]+)$/);
-      if (deleteDocumentMatch && request.method === "DELETE") {
-        operation = "knowledge-delete-document";
-        if (!env.CORPUS_DB) {
-          throw new WorkerValidationError();
-        }
-        const documentId = parseBoundedId(deleteDocumentMatch[1], "document id");
-        const sourceGenerationId = await latestReadyOrActiveGenerationId(
-          env.CORPUS_DB as SqlExecutor,
-        );
-        if (!sourceGenerationId) {
-          throw new WorkerValidationError();
-        }
-        const documents = await loadSeedDocumentsFromGeneration(
-          env.CORPUS_DB as SqlExecutor,
-          sourceGenerationId,
-        );
-        const target = documents.find((document) => document.documentId === documentId);
-        if (!target) {
-          throw new WorkerValidationError();
-        }
-        const ownerId = seedDocumentOwnerId(target);
-        if (!hasOperatorAccess(principal.roles) && ownerId !== principal.id) {
-          throw new WorkerForbiddenError();
-        }
-        const remaining = removeSeedDocument(documents, documentId);
-        if (remaining.length === documents.length || remaining.length === 0) {
-          throw new WorkerValidationError();
-        }
-        const rebuilt = await seedCorpusDocuments({
-          db: env.CORPUS_DB as SqlExecutor,
-          documents: remaining,
-          ai: env.AI,
-          vectorize: env.VECTORIZE,
-        });
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json({ ...rebuilt, deletedDocumentId: documentId }, requestId);
-      }
-
       if (path === "/knowledge/promote" && request.method === "POST") {
         operation = "knowledge-promote";
         if (!env.CORPUS_DB) {
@@ -1262,23 +1139,11 @@ const brainWorker = {
 
       if (path === "/evaluations" && request.method === "GET") {
         operation = "evaluations";
-        const view = new URL(request.url).searchParams.get("view");
-        if (view !== null) {
-          if (view !== "campaign") {
-            throw new WorkerValidationError();
-          }
-          requireAdmin(principal);
-          return json(await campaignView(env), requestId);
+        if (new URL(request.url).searchParams.get("view") !== "campaign") {
+          throw new WorkerValidationError();
         }
-        const runs = await listRecentEvalRuns(env.OPERATIONS_DB as OperationsDatabase, principal.id);
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json(runs, requestId);
+        requireAdmin(principal);
+        return json(await campaignView(env), requestId);
       }
 
       const peopleResponse = await handleAdminPeopleRoute({

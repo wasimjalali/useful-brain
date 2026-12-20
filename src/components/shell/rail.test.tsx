@@ -305,6 +305,16 @@ describe("Rail", () => {
     expect(screen.getByRole("button", { name: /Search/ })).toHaveAttribute("aria-keyshortcuts", "Control+K");
   });
 
+  it("shows each shortcut as separate key caps beside its row", () => {
+    renderRail();
+    const caps = (name: RegExp) =>
+      Array.from(screen.getByRole("link", { name }).querySelectorAll("kbd[data-slot=kbd]")).map((k) => k.textContent);
+    expect(caps(/New chat/)).toEqual(["Ctrl", "N"]);
+    expect(Array.from(screen.getByRole("button", { name: /Search/ }).querySelectorAll("kbd[data-slot=kbd]")).map((k) => k.textContent)).toEqual(["Ctrl", "K"]);
+    // The caps are decoration: the row's name stays the label, the shortcut is announced by aria-keyshortcuts.
+    expect(screen.getByRole("link", { name: /New chat/ })).toHaveAccessibleName("New chat");
+  });
+
   it("is a docked rail, never a dialog", () => {
     renderRail();
     expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();

@@ -10,7 +10,7 @@ import { Field, SearchField } from "@/ui/field";
 import { FilterChip } from "@/ui/filter-chip";
 import { Highlight } from "@/ui/highlight";
 import { InlineAlert } from "@/ui/inline-alert";
-import { Kbd } from "@/ui/kbd";
+import { Kbd, KeyCombo } from "@/ui/kbd";
 import { Segmented } from "@/ui/segmented";
 import {
   AnswerSkeleton,
@@ -159,7 +159,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
             <StatusDot tone="danger" />
             <StatusDot tone="faint" />
             <Kbd>esc</Kbd>
-            <Kbd>⌘K</Kbd>
+            <KeyCombo keys={["⌘", "K"]} />
           </Row>
           <Row name="label">
             <StatusLabel tone="neutral">Member</StatusLabel>

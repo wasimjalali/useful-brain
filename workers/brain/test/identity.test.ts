@@ -195,10 +195,10 @@ describe("Web-to-Brain identity", () => {
     expect(body.code).toBe("INTERNAL_ERROR");
   });
 
-  it("maps malformed lock JSON to validation failure", async () => {
+  it("maps malformed cancel JSON to validation failure", async () => {
     const token = await signToken(signing.privateKey, signing.kid);
     const response = await fetchWorker(
-      new IncomingRequest("https://brain.internal/lock", {
+      new IncomingRequest("https://brain.internal/cancel", {
         method: "POST",
         headers: {
           "cf-access-jwt-assertion": token,
@@ -211,7 +211,7 @@ describe("Web-to-Brain identity", () => {
     expect(await response.json()).toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
-  it("forbids stream, lock and approval routes for another conversation owner", async () => {
+  it("forbids cancel and approval routes for another conversation owner", async () => {
     const token = await signToken(signing.privateKey, signing.kid);
     const pending = await createPendingTurn(env.OPERATIONS_DB, {
       ownerPrincipalId: "principal-dev",
@@ -223,22 +223,14 @@ describe("Web-to-Brain identity", () => {
       "cf-access-jwt-assertion": token,
       "content-type": "application/json",
     };
-    const lock = await fetchWorker(
-      new IncomingRequest("https://brain.internal/lock", {
+    const cancel = await fetchWorker(
+      new IncomingRequest("https://brain.internal/cancel", {
         method: "POST",
         headers,
         body: JSON.stringify({ conversationId: pending.conversationId, runId: "run-owner-test" }),
       }),
     );
-    expect(lock.status).toBe(403);
-
-    const stream = await fetchWorker(
-      new IncomingRequest(
-        `https://brain.internal/stream?conversationId=${pending.conversationId}`,
-        { headers: { "cf-access-jwt-assertion": token, Upgrade: "websocket" } },
-      ),
-    );
-    expect(stream.status).toBe(403);
+    expect(cancel.status).toBe(403);
 
     const binding = {
       principalId: "principal-alice",

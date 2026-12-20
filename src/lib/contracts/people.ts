@@ -83,8 +83,8 @@ export type PeopleResponse = {
   activeDocuments: number;
 };
 
-/** `GET /admin/people/count`: the head counts alone, for pages that need no list. */
-export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal">;
+/** `GET /admin/people/count` (admin only): the head counts and the corpus total alone, for pages that need no list. */
+export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal" | "activeDocuments">;
 
 export type GroupView = {
   id: string;

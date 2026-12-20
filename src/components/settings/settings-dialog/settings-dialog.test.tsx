@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
@@ -21,6 +22,7 @@ const config: SettingsModelConfig = {
   passagesPerAnswer: 8,
   rerankFloor: 0.05,
   activeGeneration: "g-c305cf57",
+  configVersion: "real-stack|300/30|0.70/0.30|top8",
 };
 
 function setup(over: Partial<React.ComponentProps<typeof SettingsDialog>> = {}) {
@@ -51,14 +53,14 @@ describe("SettingsDialog", () => {
     setup({ initialSection: "model" });
     expect(screen.queryByText("Admin")).toBeNull();
     expect(screen.queryByText("Model and retrieval")).toBeNull();
-    expect(screen.getByText("Follows your device. Light right now.")).toBeInTheDocument();
+    expect(screen.getByText("Follows your device (light now).")).toBeInTheDocument();
   });
 
   it("changes the theme and updates the note", () => {
     setup();
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(screen.getByText("Always dark, whatever your device uses.")).toBeInTheDocument();
+    expect(screen.getByText("Always dark.")).toBeInTheDocument();
   });
 
   it("shows only the readable count for members", () => {
@@ -113,6 +115,9 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Models")).toBeInTheDocument();
     expect(screen.getByText("Retrieval")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+    expect(screen.getByText("Configuration version")).toBeInTheDocument();
+    // Cut off on screen, so the keyboard can reach it and its hint.
+    expect(screen.getByText("real-stack|300/30|0.70/0.30|top8")).toHaveAttribute("tabindex", "0");
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     // One Connect button, for GitHub, and enabled. A connector nothing wires shows its status only.
     expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
@@ -136,6 +141,82 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     const rows = screen.getAllByRole("list").find((list) => list.getAttribute("data-slot") === "item-group");
     expect(rows && within(rows).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  const desk = (status: "connected" | "revoked" | "not_connected") => ({
+    id: "support-desk",
+    name: "Support desk",
+    description: "Creates tickets, each one needs your approval",
+    status,
+  });
+
+  it("revokes Support desk only after a confirm that says what happens to tickets", async () => {
+    const onSetSupportDesk = vi.fn(async () => null);
+    setup({ isAdmin: true, connectors: [desk("connected")], onSetSupportDesk, initialSection: "connectors" });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Revoke Support desk?" });
+    expect(confirm).toHaveTextContent("Approving a ticket, new or already waiting, turns it down instead.");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(onSetSupportDesk).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke Support desk" }));
+    });
+    expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("revoked");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("keeps one Support desk button through a change, so focus has somewhere to return", async () => {
+    function Host() {
+      const [status, setStatus] = useState<"connected" | "revoked">("connected");
+      return (
+        <SettingsDialog
+          account={account}
+          connectors={[desk(status)]}
+          initialSection="connectors"
+          isAdmin
+          onClose={vi.fn()}
+          onSetSupportDesk={async (next) => {
+            setStatus(next === "revoked" ? "revoked" : "connected");
+            return null;
+          }}
+          onSignOut={vi.fn()}
+        />
+      );
+    }
+    render(<Host />);
+    const button = screen.getByRole("button", { name: "Revoke" });
+    fireEvent.click(button);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke Support desk" }));
+    });
+    expect(screen.getByRole("button", { name: "Restore" })).toBe(button);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole("button", { name: "Revoke" })).toBe(button);
+    // The button is disabled while the change runs, which drops focus in a browser; it gets it back after.
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("shows a revoked Support desk with its pill and note, and restores it without a confirm", async () => {
+    const onSetSupportDesk = vi.fn(async () => "Couldn't change Support desk. Try again.");
+    setup({ isAdmin: true, connectors: [desk("revoked")], onSetSupportDesk, initialSection: "connectors" });
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(screen.getByText("Support desk is revoked. Approving a ticket turns it down until you restore it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    });
+    expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("active");
+    // Restore has no dialog to hand focus back, and the button was disabled while it ran.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change Support desk. Try again.");
+  });
+
+  it("offers no Support desk control when it isn't wired or there's no handler", () => {
+    setup({ isAdmin: true, connectors: [desk("not_connected")], onSetSupportDesk: vi.fn(), initialSection: "connectors" });
+    expect(screen.queryByRole("button", { name: /Revoke|Restore/ })).toBeNull();
   });
 
   it("shows an unknown model id once, without a second line", () => {
@@ -169,15 +250,15 @@ describe("SettingsDialog", () => {
   it("lays out as a sidebar nav, a breadcrumb and setting rows", () => {
     setup({ isAdmin: true, config });
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: "General" })).toHaveAttribute("aria-current", "page");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(crumbs).toHaveTextContent("SettingsAppearance");
+    expect(crumbs).toHaveTextContent("SettingsGeneral");
     // The theme is one row: its title and description on the left, the control on the right.
     const row = screen.getByText("Theme").closest('[data-slot="item"]');
     expect(row).toHaveAttribute("role", "listitem");
     expect(within(row as HTMLElement).getByRole("radio", { name: "System" })).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole("button", { name: "Model and retrieval" }));
-    expect(within(nav).getByRole("button", { name: "Appearance" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("button", { name: "General" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("heading", { name: "Model and retrieval" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Rerank floor").closest('[data-slot="item"]')).toHaveTextContent("0.05");
   });
@@ -196,7 +277,7 @@ describe("SettingsDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Settings" });
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     const sections = within(nav).getAllByRole("button").map((button) => button.textContent ?? "");
-    expect(sections).toEqual(["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"]);
+    expect(sections).toEqual(["General", "Account", "Model and retrieval", "Connectors"]);
     const looks = sections.map((name) => {
       fireEvent.click(within(nav).getByRole("button", { name }));
       const body = dialog.querySelector("[data-settings-body]") as HTMLElement;
@@ -234,10 +315,23 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Admin doesn't grant read access to documents.")).toBeInTheDocument();
   });
 
+  it("puts Appearance and Workspace together in General, the admin's name fields inside the same rows", () => {
+    setup({ isAdmin: true, onSaveWorkspace: vi.fn(async () => null) });
+    expect(screen.getByRole("heading", { name: "General" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    for (const name of ["Company name", "Product name"]) {
+      const field = screen.getByRole("textbox", { name });
+      const row = field.closest('[data-slot="item"]') as HTMLElement;
+      expect(row).toHaveAttribute("role", "listitem");
+      expect(within(row).getByText(name, { selector: '[data-slot="item-title"]' })).toBeInTheDocument();
+    }
+  });
+
   it("shows a member the workspace names read-only", () => {
     render(
       <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
-        <SettingsDialog account={account} initialSection="workspace" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
+        <SettingsDialog account={account} initialSection="general" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
       </WorkspaceBrandingProvider>,
     );
     expect(screen.getByText("Acme Corp")).toBeInTheDocument();
@@ -250,7 +344,7 @@ describe("SettingsDialog", () => {
   it("lets an admin rename the workspace: checks as they type, saves trimmed names and shows a failure", async () => {
     let finish: (message: string | null) => void = () => {};
     const onSaveWorkspace = vi.fn(() => new Promise<string | null>((done) => (finish = done)));
-    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
     const save = screen.getByRole("button", { name: "Save names" });
     expect(save).toBeDisabled();
     const company = screen.getByLabelText("Company name");
@@ -274,7 +368,7 @@ describe("SettingsDialog", () => {
   it("stops Saving and says so when the save call itself rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const onSaveWorkspace = vi.fn(() => Promise.reject(new Error("network down")));
-    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
     fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save names" }));

@@ -376,12 +376,25 @@ test("Settings keeps one size for every section, and only its body scrolls on a 
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
   await expect(settings).toBeVisible();
   // The demo visitor is an admin, so every section is there.
-  const sections = ["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"];
+  const sections = ["General", "Account", "Model and retrieval", "Connectors"];
   const boxes = [];
   for (const name of sections) {
     await nav.getByRole("button", { name }).click();
     await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
     boxes.push(await settings.boundingBox());
+    // Rows in one group touch: a stray gap above a divider makes the row before it look taller.
+    const gaps = await settings.locator('[data-slot="item"] + [data-slot="item"]').evaluateAll((rows) =>
+      rows.map((row) => Math.round(row.getBoundingClientRect().top - row.previousElementSibling!.getBoundingClientRect().bottom)),
+    );
+    expect(gaps.length, `${name} has rows to compare`).toBeGreaterThan(0);
+    for (const gap of gaps) expect(gap, name).toBe(0);
+    // Every row note reads in full: a one-line note that needs two is cut off with "...".
+    const clipped = await settings.locator('[data-slot="item-description"]').evaluateAll((notes) =>
+      notes
+        .filter((note) => note.scrollWidth > note.clientWidth || note.scrollHeight > note.clientHeight)
+        .map((note) => note.textContent),
+    );
+    expect(clipped, name).toEqual([]);
   }
   for (const box of boxes) expect(box).toEqual(boxes[0]);
 
@@ -408,7 +421,11 @@ test("the theme switch picks light, dark or the device's theme, and the choice s
   await theme.getByRole("radio", { name: "Dark" }).click();
   await expect(theme.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
   await expect(root).toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Always dark, whatever your device uses.")).toBeVisible();
+  await expect(settings.getByText("Always dark.")).toBeVisible();
+  const note = settings.getByText("Always dark.");
+  expect(
+    await note.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight),
+  ).toBe(true);
 
   // The choice is stored: the next page loads dark too.
   await page.goto("/library");
@@ -417,10 +434,10 @@ test("the theme switch picks light, dark or the device's theme, and the choice s
   await page.goto("/chat?settings=1");
   await theme.getByRole("radio", { name: "System" }).click();
   await expect(root).not.toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Follows your device. Light right now.")).toBeVisible();
+  await expect(settings.getByText("Follows your device (light now).")).toBeVisible();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Follows your device. Dark right now.")).toBeVisible();
+  await expect(settings.getByText("Follows your device (dark now).")).toBeVisible();
 
   await theme.getByRole("radio", { name: "Light" }).click();
   await expect(root).not.toHaveClass(/\bdark\b/);

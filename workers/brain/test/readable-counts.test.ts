@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import {
+  countActiveDocuments,
   countReadable,
   countReadableActiveDocuments,
   countReadableDocuments,
@@ -195,6 +196,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
         .bind(generationId)
         .first<{ n: number }>();
       expect(corpus.activeDocuments, `seed ${seed}`).toBe(chunkDocuments!.n);
+      expect(await countActiveDocuments(env.CORPUS_DB), `seed ${seed}`).toBe(chunkDocuments!.n);
       for (let p = 0; p < PRINCIPALS_PER_CASE; p += 1) {
         const asker = principal(random);
         const oracle = await countReadableDocuments(env.CORPUS_DB, generationId, asker);
@@ -285,6 +287,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
     await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = NULL WHERE singleton = 1`).run();
     const corpus = await loadReadableCorpus(env.CORPUS_DB);
     expect(corpus).toEqual({ activeDocuments: 0, documents: [] });
+    expect(await countActiveDocuments(env.CORPUS_DB)).toBe(0);
     const asker = { userId: "user-a", roles: ["manager"], departments: ["hr"] };
     expect(countReadable(corpus, asker)).toBe(0);
     expect(await countReadableActiveDocuments(env.CORPUS_DB, asker)).toBe(0);

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LibraryIcon, SettingsIcon } from "@/components/icons";
+import { LibraryIcon, SettingsIcon, SquarePenIcon } from "@/components/icons";
 
 import { SearchDialog } from "./search-dialog";
 
@@ -217,6 +217,19 @@ describe("SearchDialog", () => {
     expect(preview).toHaveTextContent("PageLibraryBrowse every document you can read.");
     fireEvent.click(within(preview).getByRole("button", { name: "Go to Library" }));
     expect(p.onOpenPage).toHaveBeenCalledWith("/library");
+  });
+
+  it("shows shortcuts as separate caps for this platform, kept out of names and announced as key shortcuts", () => {
+    const newChat = { id: "new-chat", label: "New chat", description: "Start a fresh question.", icon: SquarePenIcon, shortcut: "N" };
+    setup({ query: "", actions: [newChat], pages: [], chats: [], documents: [] });
+    const option = screen.getByRole("option", { name: "New chat" });
+    expect(option).toHaveAttribute("aria-keyshortcuts", "Control+N");
+    expect(Array.from(option.querySelectorAll("kbd[data-slot=kbd]")).map((k) => k.textContent)).toEqual(["Ctrl", "N"]);
+    cleanup();
+    setup();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    const ask = within(screen.getByRole("region", { name: "Preview" })).getByRole("button", { name: "Ask about this" });
+    expect(Array.from(ask.querySelectorAll("kbd[data-slot=kbd]")).map((k) => k.textContent)).toEqual(["Ctrl", "↵"]);
   });
 
   it("runs an action and opens a page", () => {

@@ -95,6 +95,40 @@ export function Field({
 }
 
 /**
+ * A text input for a setting row, whose title already names it: the same well as Field, named by `aria-label` (no
+ * visible label) and 36px tall to sit level with the row's text, with any error left-aligned under it.
+ */
+export function RowInput({
+  label,
+  error,
+  id,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "size" | "aria-label"> & { label: string; error?: string }) {
+  const generated = useId();
+  const inputId = id ?? generated;
+  const errorId = `${inputId}-error`;
+  return (
+    <div className="flex flex-col gap-1.5 text-left">
+      <InputGroup className={box({ size: 36, raised: false })} data-invalid={error ? "true" : undefined}>
+        <InputGroupInput
+          {...props}
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-label={label}
+          className={INPUT}
+          id={inputId}
+        />
+      </InputGroup>
+      {error ? (
+        <p className="m-0 text-xs leading-4 text-destructive" id={errorId}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * A password Field with a reveal toggle in its trailing slot, the base InputGroupButton. The toggle's name says what a
  * press does ("Show password" or "Hide password") and `aria-pressed` says whether the password shows.
  */

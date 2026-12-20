@@ -1,9 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
-  Building2Icon,
   ChevronRightIcon,
   CpuIcon,
   LockIcon,
@@ -11,10 +10,12 @@ import {
   MonitorIcon,
   MoonIcon,
   PlugIcon,
+  SettingsIcon,
   SunIcon,
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
+import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { GithubConnector } from "@/components/settings/github-connector";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
@@ -32,11 +33,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Field } from "@/ui/field";
+import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
 import { StatusDot, type StatusTone } from "@/ui/status";
+import { Tip } from "@/ui/tip";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -64,15 +66,21 @@ const CONNECTOR_STATUS: Record<
   connected: { label: "Connected", tone: "success" },
   needs_token: { label: "Needs a new token", tone: "warning" },
   not_connected: { label: "Not connected", tone: "faint" },
+  revoked: { label: "Revoked", tone: "danger" },
 };
+
+// What revoking really does: approvals and resumes through a revoked connector are refused in the same transaction
+// as the ticket write (`CONNECTOR_ACTIVE`). The agent still proposes tickets; approving one turns it down.
+const REVOKE_BODY =
+  "Useful Brain stops creating tickets. Approving a ticket, new or already waiting, turns it down instead. Tickets already created stay. Restoring it later doesn't bring back tickets turned down meanwhile.";
+const REVOKED_NOTE = "Support desk is revoked. Approving a ticket turns it down until you restore it.";
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
-// A new section (a GitHub connector page, say) is one more entry here and one more branch in SettingsBody.
+// A new section is one more entry here and one more branch in SettingsBody. A new setting is a row in a section's group.
 const GENERAL_NAV: NavItem[] = [
-  { id: "appearance", label: "Appearance", icon: <SunIcon /> },
+  { id: "general", label: "General", icon: <SettingsIcon /> },
   { id: "account", label: "Account", icon: <UserRoundIcon /> },
-  { id: "workspace", label: "Workspace", icon: <Building2Icon /> },
 ];
 const ADMIN_NAV: NavItem[] = [
   { id: "model", label: "Model and retrieval", icon: <CpuIcon /> },
@@ -110,31 +118,42 @@ type SettingsProps = {
   onRetryAdmin?: () => void;
   /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
   onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
+  /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
+  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
   initialSection?: SettingsSection;
   isAdmin: boolean;
   onClose: () => void;
   onSignOut: () => void;
 };
 
+const COMPANY_NAME_NOTE = "Shown on sign-in, invites and chats.";
+const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
+
+/** A saved name, cut with an ellipsis past the field's width and shown whole on hover. */
+function NameValue({ name }: { name: string }) {
+  return (
+    <Tip text={name}>
+      <span className="block max-w-56 truncate">{name}</span>
+    </Tip>
+  );
+}
+
 /** The workspace names as a member sees them. */
 function WorkspaceNames() {
   const saved = useWorkspaceBranding();
   return (
-    <>
-      <SettingsGroup>
-        <SettingsRow description="Shown on sign-in, invites and the start of a chat." title="Company name">
-          {saved.companyName}
-        </SettingsRow>
-        <SettingsRow description="Shown in the sidebar and on sign-in." title="Product name">
-          {saved.productName}
-        </SettingsRow>
-      </SettingsGroup>
-      <p className="text-xs leading-4 text-muted-foreground">Only an admin can change these.</p>
-    </>
+    <SettingsGroup footer="Only an admin can change these." label="Workspace">
+      <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
+        <NameValue name={saved.companyName} />
+      </SettingsRow>
+      <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
+        <NameValue name={saved.productName} />
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
-/** The workspace names as an admin edits them: checked as you type, saved with one button. */
+/** The workspace names as an admin edits them, in the same rows: checked as you type, saved with one button. */
 function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Promise<string | null> }) {
   const saved = useWorkspaceBranding();
   const [companyName, setCompanyName] = useState(saved.companyName);
@@ -163,27 +182,34 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
-      <Field
-        error={fieldError("companyName")}
-        label="Company name"
-        name="companyName"
-        onChange={(event) => setCompanyName(event.target.value)}
-        value={companyName}
-      />
-      <Field
-        error={fieldError("productName")}
-        label="Product name"
-        name="productName"
-        onChange={(event) => setProductName(event.target.value)}
-        value={productName}
-      />
-      <p className="text-xs leading-4 text-muted-foreground">
-        Everyone sees these in the sidebar, on sign-in and on invites.
-      </p>
+    <form className="flex flex-col gap-3" noValidate onSubmit={(event) => void onSubmit(event)}>
+      <SettingsGroup label="Workspace">
+        <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
+          <div className="w-56">
+            <RowInput
+              error={fieldError("companyName")}
+              label="Company name"
+              name="companyName"
+              onChange={(event) => setCompanyName(event.target.value)}
+              value={companyName}
+            />
+          </div>
+        </SettingsRow>
+        <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
+          <div className="w-56">
+            <RowInput
+              error={fieldError("productName")}
+              label="Product name"
+              name="productName"
+              onChange={(event) => setProductName(event.target.value)}
+              value={productName}
+            />
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <div className="flex justify-end">
-        <Button disabled={!parsed.ok || unchanged || saving} type="submit" variant="primary">
+        <Button disabled={!parsed.ok || unchanged || saving} size={32} type="submit" variant="primary">
           {saving ? "Saving" : "Save names"}
         </Button>
       </div>
@@ -211,6 +237,109 @@ function AdminPending({ section, error, onRetry }: { section: SettingsSection; e
   );
 }
 
+/**
+ * The connectors, one row each with its status. Only a connector Brain wires gets a button: GitHub (outside the demo)
+ * opens its panel, and Support desk, once connected, can be revoked (after a confirm) and restored.
+ */
+function ConnectorList({
+  connectors,
+  githubStatus,
+  onOpenGithub,
+  onSetSupportDesk,
+}: {
+  connectors: SettingsConnector[];
+  /** What the GitHub panel last saw, so the list doesn't show a stale status after a change. */
+  githubStatus: SettingsConnector["status"] | null;
+  onOpenGithub: () => void;
+  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
+  const deskButton = useRef<HTMLButtonElement>(null);
+  const refocusDesk = useRef(false);
+
+  // The button is disabled while a change runs, which drops keyboard focus; it gets it back once the change ends.
+  useEffect(() => {
+    if (!busy && refocusDesk.current) {
+      refocusDesk.current = false;
+      deskButton.current?.focus();
+    }
+  }, [busy]);
+
+  async function setDesk(status: "active" | "revoked") {
+    if (!onSetSupportDesk || busy) return;
+    refocusDesk.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      setError(await onSetSupportDesk(status));
+    } catch (rejected) {
+      console.error("support_desk_change_rejected", rejected);
+      setError("Couldn't change Support desk. Try again.");
+    } finally {
+      setBusy(false);
+      // Closed either way: a failure's message shows under the list, which the confirm would cover.
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingsGroup footer={deskRevoked ? REVOKED_NOTE : undefined}>
+        {connectors.map((listed) => {
+          const connector = listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
+          const status = CONNECTOR_STATUS[connector.status];
+          const opens = connector.id === "github" && connector.connectable;
+          const desk =
+            connector.id === "support-desk" && onSetSupportDesk && (connector.status === "connected" || connector.status === "revoked")
+              ? connector.status
+              : null;
+          return (
+            <SettingsRow description={connector.description} key={connector.id} title={connector.name}>
+              {connector.status === "not_connected" && opens ? null : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
+                  <StatusDot tone={status.tone} />
+                  {status.label}
+                </span>
+              )}
+              {opens ? (
+                <Button onClick={onOpenGithub} size={32}>
+                  {connector.status === "not_connected" ? "Connect" : "Manage"}
+                </Button>
+              ) : null}
+              {/* One button that changes its label, so after a change focus returns to it rather than the page. */}
+              {desk ? (
+                <Button
+                  disabled={busy}
+                  onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
+                  ref={deskButton}
+                  size={32}
+                  variant="secondary"
+                >
+                  {desk === "connected" ? "Revoke" : busy ? "Restoring" : "Restore"}
+                </Button>
+              ) : null}
+            </SettingsRow>
+          );
+        })}
+      </SettingsGroup>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {confirming ? (
+        <ConfirmDialog
+          body={REVOKE_BODY}
+          busy={busy}
+          confirmLabel="Revoke Support desk"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void setDesk("revoked")}
+          title="Revoke Support desk?"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function SettingsBody({
   section,
   account,
@@ -220,6 +349,7 @@ function SettingsBody({
   adminLoading,
   onRetryAdmin,
   onSaveWorkspace,
+  onSetSupportDesk,
   isAdmin,
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
@@ -229,25 +359,28 @@ function SettingsBody({
   const [githubStatus, setGithubStatus] = useState<SettingsConnector["status"] | null>(null);
   const admin = (section === "model" || section === "connectors") && isAdmin;
 
-  if (section === "appearance") {
+  if (section === "general") {
     return (
-      <SettingsGroup>
-        <SettingsRow
-          description={
-            choice === "system"
-              ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
-              : `Always ${choice}, whatever your device uses.`
-          }
-          title="Theme"
-        >
-          <Segmented
-            label="Theme"
-            onChange={(value) => setChoice(value as ThemeChoice)}
-            options={THEME_OPTIONS}
-            value={choice}
-          />
-        </SettingsRow>
-      </SettingsGroup>
+      <>
+        <SettingsGroup label="Appearance">
+          <SettingsRow
+            description={
+              choice === "system"
+                ? `Follows your device (${resolved === "dark" ? "dark" : "light"} now).`
+                : `Always ${choice}.`
+            }
+            title="Theme"
+          >
+            <Segmented
+              label="Theme"
+              onChange={(value) => setChoice(value as ThemeChoice)}
+              options={THEME_OPTIONS}
+              value={choice}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+        {isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />}
+      </>
     );
   }
 
@@ -304,10 +437,6 @@ function SettingsBody({
     );
   }
 
-  if (section === "workspace") {
-    return isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />;
-  }
-
   if (admin && (adminError || adminLoading)) {
     return <AdminPending error={adminError} onRetry={onRetryAdmin} section={section} />;
   }
@@ -333,6 +462,14 @@ function SettingsBody({
           <SettingsRow description="The corpus version answers come from." title="Active generation">
             <Mono>{config.activeGeneration}</Mono>
           </SettingsRow>
+          <SettingsRow description="Changes only through a measured eval." title="Configuration version">
+            {/* Focusable, so the keyboard reaches the full version in its hint and can scroll this section. */}
+            <Tip text={config.configVersion}>
+              <span className="ub-ring block max-w-56 truncate rounded-sm font-mono text-xs" tabIndex={0}>
+                {config.configVersion}
+              </span>
+            </Tip>
+          </SettingsRow>
         </SettingsGroup>
       </>
     );
@@ -344,29 +481,12 @@ function SettingsBody({
 
   if (section === "connectors" && admin) {
     return (
-      <SettingsGroup>
-        {(connectors ?? []).map((listed) => {
-          const connector = listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
-          const status = CONNECTOR_STATUS[connector.status];
-          // Only a connector Brain wires (GitHub, outside the demo) gets a button; the rest show their status.
-          const opens = connector.id === "github" && connector.connectable;
-          return (
-            <SettingsRow description={connector.description} key={connector.id} title={connector.name}>
-              {connector.status === "not_connected" && opens ? null : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-                  <StatusDot tone={status.tone} />
-                  {status.label}
-                </span>
-              )}
-              {opens ? (
-                <Button onClick={() => setGithubOpen(true)} size={32}>
-                  {connector.status === "not_connected" ? "Connect" : "Manage"}
-                </Button>
-              ) : null}
-            </SettingsRow>
-          );
-        })}
-      </SettingsGroup>
+      <ConnectorList
+        connectors={connectors ?? []}
+        githubStatus={githubStatus}
+        onOpenGithub={() => setGithubOpen(true)}
+        onSetSupportDesk={onSetSupportDesk}
+      />
     );
   }
 
@@ -379,10 +499,10 @@ function SettingsBody({
  * own scroll position. SettingsDialog puts it in the app window at SETTINGS_WINDOW; /design-check shows it still.
  */
 export function SettingsPanel(props: SettingsProps) {
-  const { initialSection = "appearance", isAdmin, onClose } = props;
+  const { initialSection = "general", isAdmin, onClose } = props;
   const adminSection = initialSection === "model" || initialSection === "connectors";
   const [section, setSection] = useState<SettingsSection>(
-    adminSection && !isAdmin ? "appearance" : initialSection,
+    adminSection && !isAdmin ? "general" : initialSection,
   );
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useRef(new Map<SettingsSection, number>());

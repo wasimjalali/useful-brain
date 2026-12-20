@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { CorpusStatus, ShellResponse } from "../../../src/lib/contracts/shell";
+import { listRecentConversations } from "../../../src/lib/store/conversation-queries";
 import { loadCorpusStatus, loadKnowledgeInventory } from "../../../src/lib/store/knowledge-inventory";
 import { call, personaCookies, seedTurn } from "./admin-helpers";
 import { seedCorpus, type PersonaId } from "./seed";
@@ -52,11 +53,11 @@ describe("GET /shell", () => {
     expect((await call("/shell")).status).toBe(401);
   });
 
-  it("returns what /whoami, /conversations and /workspace return, and no corpus state for a member", async () => {
+  it("returns what /whoami and /workspace return, the recent conversations, and no corpus state for a member", async () => {
     const cookie = cookies["member-maya"];
     const shell = await json<ShellResponse>("/shell", cookie);
     expect(shell.identity).toEqual(await json("/whoami", cookie));
-    expect(shell.conversations).toEqual(await json("/conversations", cookie));
+    expect(shell.conversations).toEqual(await listRecentConversations(env.OPERATIONS_DB, "member-maya"));
     expect(shell.workspace).toEqual(await json("/workspace", cookie));
     expect(shell.conversations.map((conversation) => conversation.id)).toContain("conv-shell-turn");
     expect(shell.corpus).toBeNull();

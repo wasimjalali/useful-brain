@@ -1,6 +1,7 @@
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { countActiveDocuments } from "../../../../src/lib/acl/access";
 import { requireAdmin } from "../../../../src/lib/auth/admin";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
@@ -256,9 +257,16 @@ export async function handleAdminPeopleRoute(input: {
   }
 
   if (path === "/admin/people/count") {
-    const counts = await countPeople(operations);
+    // The corpus total is admin-only, like this route; no member-facing count reads it.
+    const [counts, activeDocuments] = await Promise.all([
+      countPeople(operations),
+      corpus ? countActiveDocuments(corpus) : 0,
+    ]);
     done("admin-people-count");
-    return json({ total: counts.total, enabledTotal: counts.enabled } satisfies PeopleCountResponse, requestId);
+    return json(
+      { total: counts.total, enabledTotal: counts.enabled, activeDocuments } satisfies PeopleCountResponse,
+      requestId,
+    );
   }
   if (path === "/admin/people") {
     const view = await listPeople(operations, corpus, principal.id);

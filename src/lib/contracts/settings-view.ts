@@ -1,4 +1,4 @@
-export type SettingsSection = "appearance" | "account" | "workspace" | "model" | "connectors";
+export type SettingsSection = "general" | "account" | "model" | "connectors";
 
 export type SettingsAccount = {
   name: string;
@@ -19,13 +19,16 @@ export type SettingsModelConfig = {
   passagesPerAnswer: number;
   rerankFloor: number;
   activeGeneration: string;
+  /** The recorded retrieval configuration version, shown whole. */
+  configVersion: string;
 };
 
 export type SettingsConnector = {
   id: string;
   name: string;
   description: string;
-  status: "active" | "connected" | "needs_token" | "not_connected";
+  /** `revoked`: an admin turned it off, so approving one of its actions turns the action down. */
+  status: "active" | "connected" | "needs_token" | "not_connected" | "revoked";
   /** True only when Brain wires a connect flow for it. Other rows show their status and no button. */
   connectable?: boolean;
 };

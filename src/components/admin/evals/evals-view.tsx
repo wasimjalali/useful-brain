@@ -38,14 +38,17 @@ export function HistoricalBenchmark({ view }: { view: EvalsPageView }) {
           </div>
           <ModelChip model={view.model} />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-7">
-          <section aria-label="Pass rate by run">
-            <RunsChart runs={view.runs} />
-          </section>
-          <section aria-label="Last benchmark run by category" className="flex flex-col gap-3.5">
-            <CategoryBars categories={view.categories} />
-            <RetrievalMetrics metrics={view.metrics} />
-          </section>
+        {/* Two columns only once the chart gets the 368px its full scores need (368 + the 28px gap + 320). */}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-7 @min-[716px]:grid-cols-[minmax(0,1fr)_320px]">
+            <section aria-label="Pass rate by run">
+              <RunsChart runs={view.runs} />
+            </section>
+            <section aria-label="Last benchmark run by category" className="flex flex-col gap-3.5">
+              <CategoryBars categories={view.categories} />
+              <RetrievalMetrics metrics={view.metrics} />
+            </section>
+          </div>
         </div>
       </EvalsCard>
       <EvalsCard className="gap-1" label="Remaining failures">
