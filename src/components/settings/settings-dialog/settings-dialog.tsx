@@ -252,8 +252,8 @@ function SettingsBody({
           <SettingsRow
             description={
               choice === "system"
-                ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
-                : `Always ${choice}, whatever your device uses.`
+                ? `Follows your device (${resolved === "dark" ? "dark" : "light"} now).`
+                : `Always ${choice}.`
             }
             title="Theme"
           >

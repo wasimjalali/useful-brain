@@ -51,14 +51,14 @@ describe("SettingsDialog", () => {
     setup({ initialSection: "model" });
     expect(screen.queryByText("Admin")).toBeNull();
     expect(screen.queryByText("Model and retrieval")).toBeNull();
-    expect(screen.getByText("Follows your device. Light right now.")).toBeInTheDocument();
+    expect(screen.getByText("Follows your device (light now).")).toBeInTheDocument();
   });
 
   it("changes the theme and updates the note", () => {
     setup();
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(screen.getByText("Always dark, whatever your device uses.")).toBeInTheDocument();
+    expect(screen.getByText("Always dark.")).toBeInTheDocument();
   });
 
   it("shows only the readable count for members", () => {
