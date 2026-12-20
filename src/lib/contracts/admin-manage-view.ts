@@ -115,7 +115,8 @@ function wireName(scope: GroupScope, label: string): string {
 function chipLabel(scope: GroupScope, name: string): string {
   const chip = CHIPS[scope].find((item) => item.name === name);
   if (!chip) {
-    // Brain checks every stored reader against the same vocabulary, so this is a contract break, not data.
+    // Brain checks every reader it stores against the same vocabulary, and the seed-readers test checks the seeds that
+    // skip Brain, so this is a contract break, not data.
     throw new Error(`Stored ${scope} reader "${name}" is not in the access vocabulary.`);
   }
   return chip.label;

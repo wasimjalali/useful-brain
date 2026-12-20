@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import manifest from "../../../content/brightwell/manifest.json";
+import brightwellSeed from "../eval/brightwell-seed-documents.json";
+import northwindSeed from "../eval/northwind-seed-documents.json";
+
 import { groupsFor, readersFor, UPLOAD_DEPARTMENTS, UPLOAD_ROLES } from "./admin-manage-view";
 import { ACCESS_DEPARTMENTS, DOCUMENT_READER_ROLES } from "./people";
 
@@ -69,5 +73,27 @@ describe("reader chips", () => {
     expect(() => groupsFor({ kind: "roles", names: ["manager", "admin"] })).toThrow(/admin/);
     expect(() => groupsFor({ kind: "departments", names: ["marketing"] })).toThrow(/marketing/);
     expect(() => readersFor("roles", ["Interns"])).toThrow(/Interns/);
+  });
+});
+
+// Seeds reach D1 without Brain's reader check, so this test is that check for them: groupsFor throws on a stored
+// reader outside the vocabulary, and a seed edit must not be able to put one there.
+describe("seed readers", () => {
+  const seeds = [
+    ...manifest.documents.map((d) => ({ id: d.document_id, roles: d.allowed_roles, departments: d.allowed_departments })),
+    ...[...brightwellSeed, ...northwindSeed].map((d) => ({
+      id: d.documentId,
+      roles: d.allowedRoles,
+      departments: d.allowedDepartments,
+    })),
+  ];
+
+  it("covers every seed document", () => {
+    expect(seeds.length).toBeGreaterThan(manifest.documents.length);
+  });
+
+  it.each(seeds)("$id names only readers in the access vocabulary", ({ roles, departments }) => {
+    for (const role of roles) expect(DOCUMENT_READER_ROLES).toContain(role);
+    for (const department of departments) expect(ACCESS_DEPARTMENTS).toContain(department);
   });
 });
