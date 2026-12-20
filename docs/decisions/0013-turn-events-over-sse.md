@@ -4,7 +4,7 @@ Date: 2026-12-20. Status: accepted. The SSE channel is built; the WebSocket code
 
 ## Context
 
-The master plan gave the conversation Durable Object three jobs: one active run per conversation, WebSocket event fan-out and a cancellation signal. The app stopped using the WebSocket path when live turn progress moved to a per-turn event channel: a per-turn instance of the same Durable Object class (keyed by principal and request, `turn:<principalId>:<requestId>`) stores each step in its SQLite and serves them as Server-Sent Events at `/events`, which the web Worker relays at `/api/turns/<id>/events`. Lock, cancel and progress became Durable Object RPC methods. The front end and back end sync audit (2026-12-20) found the WebSocket upgrade (`/stream`), `/lock`, `/unlock` and the fan-out code with no caller, and #251 removes them.
+The master plan gave the conversation Durable Object three jobs: one active run per conversation, WebSocket event fan-out and a cancellation signal. The app stopped using the WebSocket path when live turn progress moved to a per-turn event channel: a per-turn instance of the same Durable Object class (keyed by principal and request, `turn:<principalId>:<requestId>`) stores each step in its SQLite and serves them as Server-Sent Events at `/events`, which Brain relays at `/turns/<requestId>/events` and the web Worker at `/api/turns/<id>/events`. Lock, cancel and progress became Durable Object RPC methods. The front end and back end sync audit (2026-12-20) found the WebSocket upgrade (`/stream`), `/lock`, `/unlock` and the fan-out code with no caller, and #251 removes them.
 
 ## Decision
 
