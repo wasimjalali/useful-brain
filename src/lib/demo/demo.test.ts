@@ -92,6 +92,7 @@ describe("demo mode guard", () => {
     expect(demoRequestAllowed("PATCH", "/admin/people/p-1")).toBe(false);
     expect(demoRequestAllowed("DELETE", "/knowledge/documents/d-1")).toBe(false);
     expect(demoRequestAllowed("POST", "/turns/extra")).toBe(false);
+    expect(demoRequestAllowed("POST", "/lock")).toBe(false);
   });
 });
 

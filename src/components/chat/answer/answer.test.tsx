@@ -335,6 +335,13 @@ describe("StatusLine", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Searching 34 documents");
   });
 
+  it("keeps the three decorative dots quiet when the search finds nothing", () => {
+    render(<StatusLine live={live({ step: "sources", sources: { count: 0, titles: [] } })} startedAt={Date.now()} />);
+    const mark = screen.getByRole("status").querySelector('[data-ripple="empty"]');
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark?.children).toHaveLength(3);
+  });
+
   it("uses singular nouns for one", () => {
     render(<StatusLine live={live({ step: "reading", passages: 1 })} startedAt={Date.now()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Reading 1 passage");
@@ -349,7 +356,10 @@ describe("StatusLine", () => {
     rerender(<StatusLine live={live({ step: "reading", passages: 8 })} startedAt={start} />);
     act(() => void vi.advanceTimersByTime(159));
     expect(screen.getByRole("status")).toHaveTextContent("Starting");
+    const mark = screen.getByRole("status").querySelector("[data-ripple]");
+    expect(mark).toHaveAttribute("data-ripple", "started");
     act(() => void vi.advanceTimersByTime(1));
+    expect(mark).toHaveAttribute("data-ripple", "reading");
     expect(screen.getByRole("status")).toHaveTextContent("Reading 8 passages");
     expect(screen.queryByText("Searching 34 documents")).not.toBeInTheDocument();
   });

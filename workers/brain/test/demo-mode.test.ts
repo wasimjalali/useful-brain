@@ -113,7 +113,7 @@ describe("demo sign-in", () => {
     const broken = { ...demoEnv, ...extra } as unknown as typeof env;
     const response = await call("/whoami", visitor.cookie, { workerEnv: broken });
     expect(response.status).toBe(500);
-    const health = await call("/conversations", visitor.cookie, { workerEnv: broken });
+    const health = await call("/shell", visitor.cookie, { workerEnv: broken });
     expect(health.status).toBe(500);
   });
 });
@@ -123,7 +123,6 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/seed"],
     ["POST", "/knowledge/promote"],
     ["POST", "/knowledge/reindex"],
-    ["DELETE", "/knowledge/documents/bw_hr_parental_leave_policy"],
     ["POST", "/admin/invites"],
     ["POST", "/admin/evals/runs"],
     ["POST", "/approvals/start"],
@@ -222,8 +221,8 @@ describe("demo answers", () => {
   it("keeps each visitor's chats to themselves", async () => {
     await ask(visitor.cookie, DEMO_QUESTIONS[2].question, "demo-own-chat");
     const other = await newVisitor();
-    const mine = (await (await call("/conversations", visitor.cookie)).json()) as unknown[];
-    const theirs = (await (await call("/conversations", other.cookie)).json()) as unknown[];
+    const mine = ((await (await call("/shell", visitor.cookie)).json()) as { conversations: unknown[] }).conversations;
+    const theirs = ((await (await call("/shell", other.cookie)).json()) as { conversations: unknown[] }).conversations;
     expect(mine.length).toBeGreaterThan(0);
     expect(theirs).toEqual([]);
   });
@@ -310,7 +309,7 @@ describe("demo admin pages without a model", () => {
     "/knowledge",
     "/library",
     "/config",
-    "/evaluations",
+    "/evaluations?view=campaign",
     "/whoami",
   ])("serves %s", async (path) => {
     const response = await call(path, visitor.cookie);

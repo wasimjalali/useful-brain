@@ -7,10 +7,9 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { decideApproval } from "../../../src/lib/store/agent-runs";
-import { loadTicketByKey } from "../../../src/lib/store/tickets";
 import { resumeApprovedAgentRun } from "../src/approval-resume";
 import worker from "../src";
-import { pendingTicketRun, TICKET_ARGS } from "./ticket-helpers";
+import { pendingTicketRun, TICKET_ARGS, ticketByKey } from "./ticket-helpers";
 
 async function approve(suffix: string, args = TICKET_ARGS) {
   const run = await pendingTicketRun(suffix, args);
@@ -52,7 +51,7 @@ describe("create_ticket durable resume", () => {
     expect((await deliver(run.runId, run.binding.idempotencyKey, "tk-1b", 2)).explicitAcks).toEqual(["tk-1b"]);
     const count = await env.OPERATIONS_DB.prepare("SELECT COUNT(*) AS n FROM tickets").first<{ n: number }>();
     expect(count?.n).toBe(1);
-    const ticket = await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey);
+    const ticket = await ticketByKey(run.binding.idempotencyKey);
     expect(ticket).toMatchObject({
       id: "SUP-4800",
       desk: "Support",
@@ -77,7 +76,7 @@ describe("create_ticket durable resume", () => {
     await deliver(run.runId, run.binding.idempotencyKey, "tk-2a");
     const rows = await env.OPERATIONS_DB.prepare("SELECT seq FROM tickets ORDER BY seq").all<{ seq: number }>();
     expect(rows.results.map((row) => row.seq)).toEqual([4800, 4801]);
-    const fresh = await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey);
+    const fresh = await ticketByKey(run.binding.idempotencyKey);
     expect(fresh?.id).toBe("SUP-4801");
   });
 
@@ -86,7 +85,7 @@ describe("create_ticket durable resume", () => {
     await expect(
       resumeApprovedAgentRun(env.OPERATIONS_DB, { runId: run.runId, idempotencyKey: run.binding.idempotencyKey }),
     ).rejects.toThrow();
-    expect(await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey)).toBeNull();
+    expect(await ticketByKey(run.binding.idempotencyKey)).toBeNull();
   });
 
   it("refuses to resume when stored arguments were tampered", async () => {
@@ -97,7 +96,7 @@ describe("create_ticket durable resume", () => {
     await expect(
       resumeApprovedAgentRun(env.OPERATIONS_DB, { runId: run.runId, idempotencyKey: run.binding.idempotencyKey }),
     ).rejects.toThrow();
-    expect(await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey)).toBeNull();
+    expect(await ticketByKey(run.binding.idempotencyKey)).toBeNull();
   });
 
   it("refuses stored arguments that fail the create_ticket schema", async () => {
@@ -119,6 +118,6 @@ describe("create_ticket durable resume", () => {
       run.binding.expiresAt + 1,
     );
     expect(result).toEqual({ resumed: false, expired: true });
-    expect(await loadTicketByKey(env.OPERATIONS_DB, run.binding.idempotencyKey)).toBeNull();
+    expect(await ticketByKey(run.binding.idempotencyKey)).toBeNull();
   });
 });
