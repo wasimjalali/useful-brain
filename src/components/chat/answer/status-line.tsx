@@ -16,27 +16,29 @@ const SHOWN_SOURCES = 4;
  * Words that arrive while one is held replace each other: when the hold ends
  * the newest shows, never a backlog.
  */
-function useHeldWords(words: string | null, minMs: number): string | null {
-  const [shown, setShown] = useState(words);
+function useHeldStatus(live: LiveTurn | null, minMs: number) {
+  const words = statusWords(live);
+  const ripple = live?.step === "sources" && !live.sources?.count ? "empty" : live?.step;
+  const [shown, setShown] = useState({ words, ripple });
   const shownAt = useRef<number | null>(null);
   useEffect(() => {
     // Words shown from the first render start their hold now.
-    if (shown !== null) shownAt.current ??= Date.now();
-    if (words === shown) return;
-    if (shown === null) {
+    if (shown.words !== null) shownAt.current ??= Date.now();
+    if (words === shown.words) return;
+    if (shown.words === null) {
       shownAt.current = Date.now();
       // The first words show at once; only a change waits for the hold.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setShown(words);
+      setShown({ words, ripple });
       return;
     }
     const wait = Math.max(0, minMs - (Date.now() - (shownAt.current ?? 0)));
     const timer = setTimeout(() => {
       shownAt.current = Date.now();
-      setShown(words);
+      setShown({ words, ripple });
     }, wait);
     return () => clearTimeout(timer);
-  }, [minMs, shown, words]);
+  }, [minMs, ripple, shown.words, words]);
   return shown;
 }
 
@@ -50,7 +52,7 @@ function useHeldWords(words: string | null, minMs: number): string | null {
  * stays silent.
  */
 export function StatusLine({ live, startedAt }: { live: LiveTurn | null; startedAt: number | null }) {
-  const words = useHeldWords(statusWords(live), MIN_DWELL_MS);
+  const { words, ripple } = useHeldStatus(live, MIN_DWELL_MS);
   const elapsed = useElapsed(words === null ? null : startedAt);
   const titles = live?.sources?.titles ?? [];
   const more = (live?.sources?.count ?? 0) - Math.min(titles.length, SHOWN_SOURCES);
@@ -59,7 +61,11 @@ export function StatusLine({ live, startedAt }: { live: LiveTurn | null; started
       <Trace aria-live="polite" role="status">
         {words ? (
           <TraceLine className="gap-2.5 text-[15px] leading-6" status="running">
-            <TraceIcon className="pulse-dot size-1.5 rounded-full bg-foreground" />
+            <TraceIcon className="h-5 w-6 gap-[3px] text-foreground" data-ripple={ripple}>
+              <span />
+              <span />
+              <span />
+            </TraceIcon>
             <TraceTitle className="status-rise" key={words}>
               {words}
             </TraceTitle>
