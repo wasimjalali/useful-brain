@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
-import { shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { useShell } from "@/components/shell/shell-context";
 import type { ChatSearchHit, SearchResponse } from "@/lib/contracts/library";
 import type { SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -105,7 +104,6 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { conversations, identity, newChat, openSettings } = useShell();
   const { resolved, setChoice } = useTheme();
-  const isMac = useIsMac();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<PaletteTab>("all");
   // The last answer the server gave, kept on screen while the next query loads.
@@ -175,7 +173,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
         label: "New chat",
         description: "Start a fresh question.",
         icon: SquarePenIcon,
-        shortcut: shortcutKeys(isMac, "N"),
+        shortcut: "N",
         keywords: ["start", "ask"],
       },
       {

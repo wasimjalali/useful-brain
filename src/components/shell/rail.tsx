@@ -25,7 +25,7 @@ import { useAnsweringChats } from "../chat/answering-store";
 
 import { prefetchSettings } from "./lazy-overlays";
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
-import { shortcutKeys, useIsMac } from "./platform";
+import { ariaShortcut, shortcutKeys, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
 import { useWorkspaceBranding } from "./workspace-branding";
 
@@ -113,9 +113,7 @@ export function Rail({
                 ) : null}
               </>
             );
-            const shortcutKey = item.shortcut
-              ? `${isMac ? "Meta" : "Control"}+${item.shortcut}`
-              : undefined;
+            const shortcutKey = item.shortcut ? ariaShortcut(isMac, item.shortcut) : undefined;
             const active = isActive(item, pathname);
             return (
               <SidebarMenuItem key={item.id}>

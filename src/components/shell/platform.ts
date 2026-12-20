@@ -25,3 +25,8 @@ export function useIsMac(): boolean {
 export function shortcutKeys(isMac: boolean, key: string): string[] {
   return [isMac ? "⌘" : "Ctrl", key];
 }
+
+/** The same shortcut for `aria-keyshortcuts`: "Meta+N" on a Mac, "Control+N" elsewhere. */
+export function ariaShortcut(isMac: boolean, key: string): string {
+  return `${isMac ? "Meta" : "Control"}+${key}`;
+}

@@ -8,6 +8,7 @@ import {
   MessageSquareIcon,
 } from "@/components/icons";
 import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
+import { ariaShortcut, shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { isShortcut } from "@/components/shell/shortcuts";
 import {
   Command,
@@ -57,7 +58,8 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
 /** A chat row; `count` is how many chats share its title (set when more than one). */
 export type SearchChatRow = SearchChatRowView & { count?: number };
-export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string[] };
+/** `shortcut` is the letter held with ⌘ (Ctrl off the Mac), as in "N". */
+export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string };
 export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
 
 const ROW =
@@ -116,6 +118,7 @@ export function SearchDialog({
   onClose: () => void;
 }) {
   // The row cmdk last made active; cleared on a new tab, so it starts on its first row.
+  const isMac = useIsMac();
   const [selected, setSelected] = useState("");
   const groups = paletteGroups(tab, query);
   const valuesOf: Record<GroupKind, string[]> = {
@@ -178,12 +181,18 @@ export function SearchDialog({
       case "actions":
         return group(
           actions.map((action) => (
-            <CommandItem className={`${ROW} h-10`} key={action.id} onSelect={() => onRunAction(action.id)} value={`action:${action.id}`}>
+            <CommandItem
+              aria-keyshortcuts={action.shortcut ? ariaShortcut(isMac, action.shortcut) : undefined}
+              className={`${ROW} h-10`}
+              key={action.id}
+              onSelect={() => onRunAction(action.id)}
+              value={`action:${action.id}`}
+            >
               <KindIcon icon={action.icon} />
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
               {action.shortcut ? (
-                <span className="group-data-[selected=true]:hidden">
-                  <KeyCombo keys={action.shortcut} />
+                <span aria-hidden="true" className="group-data-[selected=true]:hidden">
+                  <KeyCombo keys={shortcutKeys(isMac, action.shortcut)} />
                 </span>
               ) : null}
               {ret}
@@ -344,7 +353,7 @@ export function SearchDialog({
             <Kbd>↵</Kbd> Open
           </span>
           <span className="flex items-center gap-1.5">
-            <Kbd>⌘↵</Kbd> Ask about this
+            <KeyCombo keys={shortcutKeys(isMac, "↵")} /> Ask about this
           </span>
           <span className="flex items-center gap-1.5">
             <Kbd>tab</Kbd> Filter
@@ -415,6 +424,7 @@ function PreviewPane({
   onOpenPage: (href: string) => void;
   onRunAction: (id: string) => void;
 }) {
+  const isMac = useIsMac();
   if (!preview) return <div aria-hidden="true" className="app-search-preview" />;
   let kicker: string;
   let title: ReactNode;
@@ -434,7 +444,9 @@ function PreviewPane({
           </Button>
           <Button onClick={() => onAskDocument(row.id)} size={32}>
             Ask about this
-            <Kbd>⌘↵</Kbd>
+            <span aria-hidden="true" className="inline-flex">
+              <KeyCombo keys={shortcutKeys(isMac, "↵")} />
+            </span>
           </Button>
         </>
       );
