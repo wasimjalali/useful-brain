@@ -5,11 +5,11 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Sources: upload into a draft
   Path:     /admin/sources, Upload
   Selector: the upload dialog's file input
-  Expected: files stream to R2 and join the one open draft generation; a duplicate in the draft is refused with a readable reason. Each file row shows its state: Uploading until its bytes land, then its stage, then Ready or its error. Who can read is Everyone ("All N people at" the workspace's company name, N counting people who can sign in; "Everyone at" when that count couldn't load, and the page still opens; the count is its own small read, so Sources never waits on the People list), or chosen departments or roles (arrows move between the Everyone, Departments and Roles options and pick one; between chips they move and Space picks); it's fixed once a file starts. Opened from Overview's Add document, the dialog also shows the unanswered question it came from.
+  Expected: files stream to R2 and join the one open draft generation; a duplicate in the draft is refused with a readable reason. Each file row shows its state: Uploading until its bytes land, then its stage, then Ready or its error. Who can read is Everyone ("All N people at" the workspace's company name, N counting people who can sign in; "Everyone at" when that count couldn't load, and the page still opens; the count is its own small read, so Sources never waits on the People list), or chosen departments or roles: a chip for every department and every role Brain accepts as a reader (`DOCUMENT_READER_ROLES`, Executives and IT admins included), named as groups (arrows move between the Everyone, Departments and Roles options and pick one; between chips they move and Space picks); it's fixed once a file starts. Opened from Overview's Add document, the dialog also shows the unanswered question it came from.
   Covered:  src/components/admin/sources/upload-dialog.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
             src/app/api/admin/uploads/[batchId]/files/[fileId]/route.test.ts, workers/brain/test/admin-sources.test.ts,
             src/lib/ingest/upload-validation.test.ts, workers/ingestion/test/workflow.test.ts, e2e/admin.spec.ts,
-            src/app/(app)/admin/sources/page.test.tsx
+            src/app/(app)/admin/sources/page.test.tsx, src/lib/contracts/admin-manage-view.test.ts
 
 Sources: what an upload can be
   Path:     /admin/sources, Upload
@@ -37,10 +37,11 @@ Sources: read a document
 Sources: delete a document or change its readers
   Path:     /admin/sources, a document row's actions
   Selector: buttons "Delete <title>" and "Change readers of <title>", dialog "Change readers of <title>", button "Save readers"
-  Expected: both show on hover for uploaded documents in the active generation; private and GitHub-synced documents have none (a synced one is changed in GitHub, then synced). Delete asks first. Each opens or joins the one upload draft and changes only the draft's rows: a deleted document leaves the draft, and new readers rewrite its chunks, their ACL group and its vectors' metadata, without embedding again (values come from the live vectors when the draft's copies aren't visible yet). Readers keep the active generation until the draft passes reconciliation and the ACL guard (0 leaks) and is promoted; a reader change that leaks blocks Promote. The row then reads "Removed in the draft" or "New readers in the draft". A second change to the same document in the same draft is refused with a readable reason, and so is one once the draft is past adding changes.
+  Expected: both show on hover for uploaded documents in the active generation; private and GitHub-synced documents have none (a synced one is changed in GitHub, then synced). Delete asks first. Each opens or joins the one upload draft and changes only the draft's rows: a deleted document leaves the draft, and new readers rewrite its chunks, their ACL group and its vectors' metadata, without embedding again (values come from the live vectors when the draft's copies aren't visible yet). Readers keep the active generation until the draft passes reconciliation and the ACL guard (0 leaks) and is promoted; a reader change that leaks blocks Promote. The dialog shows every current reader as a picked chip, so saving never drops one. The row then reads "Removed in the draft" or "New readers in the draft". A second change to the same document in the same draft is refused with a readable reason, and so is one once the draft is past adding changes.
   Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-sources.test.ts,
-            workers/brain/test/demo-mode.test.ts, workers/ingestion/test/workflow.test.ts
+            workers/brain/test/demo-mode.test.ts, workers/ingestion/test/workflow.test.ts,
+            src/components/admin/sources/readers-dialog.test.tsx, src/lib/contracts/admin-manage-view.test.ts
 
 Sources: re-index, roll back and history
   Path:     /admin/sources, Re-index; Past generations, Roll back; Past drafts; Past syncs

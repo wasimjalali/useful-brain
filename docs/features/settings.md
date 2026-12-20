@@ -24,10 +24,10 @@ Settings: workspace names
 Settings: connect GitHub
   Path:     Settings, Connectors, GitHub, Connect (or Manage once connected)
   Selector: fields "Repository", "Branch", "Path prefix", "Fine-grained token"; buttons "Connect GitHub", "Edit", "Replace token", "Disconnect"
-  Expected: the admin enters owner/name, a branch (blank is the default branch), a path prefix (blank is the whole repository), the readers (Departments: Engineering preselected) and a fine-grained token with Contents: Read-only on that one repository. Brain checks the token can read the repository and branch before it stores anything, then stores it encrypted. A rejected token, a missing branch or a rate limit shows one plain message and stores nothing. The status shows the repository, branch, prefix, readers, whether a token is stored and the last sync, never the token. Edits wait while a sync is queued or running; Replace token and Disconnect always work. Disconnect asks first, removes the stored token and says the token keeps working until it's deleted on GitHub; a failed Disconnect closes the confirm so its error shows. Not in the demo.
+  Expected: the admin enters owner/name, a branch (blank is the default branch), a path prefix (blank is the whole repository), the readers (Departments: Engineering preselected; the same department and role chips as an upload) and a fine-grained token with Contents: Read-only on that one repository. Brain checks the token can read the repository and branch before it stores anything, then stores it encrypted. A rejected token, a missing branch or a rate limit shows one plain message and stores nothing. The status shows the repository, branch, prefix, readers, whether a token is stored and the last sync, never the token. Edits wait while a sync is queued or running; Replace token and Disconnect always work. Disconnect asks first, removes the stored token and says the token keeps working until it's deleted on GitHub; a failed Disconnect closes the confirm so its error shows. Not in the demo.
   Covered:  src/components/settings/github-connector.test.tsx, src/app/settings-actions.test.ts,
             src/lib/connectors/github-client.test.ts, workers/brain/test/admin-github.test.ts,
-            workers/brain/test/admin-whoami.test.ts
+            workers/brain/test/admin-whoami.test.ts, src/lib/contracts/admin-manage-view.test.ts
 
 Settings: sync GitHub now
   Path:     Settings, Connectors, GitHub
