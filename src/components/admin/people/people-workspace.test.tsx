@@ -20,7 +20,7 @@ const people: PeopleResponse = {
   ],
 };
 const groups: GroupsResponse = {
-  groups: [{ id: "g1", name: "Engineering", type: "department", people: 3, addsDocuments: 10, rule: "department = engineering" }],
+  groups: [{ id: "g1", name: "engineering", type: "department", people: 3, addsDocuments: 10, rule: "department = engineering" }],
 };
 const invites: OpenInvitesResponse = {
   invites: [
@@ -243,6 +243,7 @@ describe("PeopleWorkspace", () => {
     mount();
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Groups\s*1/ }));
     expect(screen.getByText("department = engineering")).toBeInTheDocument();
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
   });
 
   it("View as navigates to chat with the encoded principal id", () => {
