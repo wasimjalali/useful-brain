@@ -115,7 +115,7 @@ type SettingsProps = {
   onSignOut: () => void;
 };
 
-const COMPANY_NAME_NOTE = "Shown on sign-in, invites and the start of a chat.";
+const COMPANY_NAME_NOTE = "Shown on sign-in, invites and new chats.";
 const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
 
 /** The workspace names as a member sees them. */
