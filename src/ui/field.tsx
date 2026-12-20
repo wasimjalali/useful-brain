@@ -37,9 +37,7 @@ const INPUT =
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "size"> & {
   label: string;
-  /** Keeps the label for screen readers only, for a field whose row already shows its name. */
-  hideLabel?: boolean;
-  size?: 36 | 40 | 44;
+  size?: 40 | 44;
   raised?: boolean;
   error?: string;
   trailing?: ReactNode;
@@ -47,7 +45,6 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "siz
 
 export function Field({
   label,
-  hideLabel = false,
   size = 40,
   raised = false,
   error,
@@ -62,10 +59,7 @@ export function Field({
   const errorId = `${inputId}-error`;
   return (
     <BaseField className="gap-1.5">
-      <FieldLabel
-        className={hideLabel ? "sr-only" : "text-xs leading-4 font-medium text-muted-foreground"}
-        htmlFor={inputId}
-      >
+      <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor={inputId}>
         {label}
       </FieldLabel>
       <InputGroup
@@ -97,6 +91,40 @@ export function Field({
         </FieldError>
       ) : null}
     </BaseField>
+  );
+}
+
+/**
+ * A text input for a setting row, whose title already names it: the same well as Field, named by `aria-label` (no
+ * visible label) and 36px tall to sit level with the row's text, with any error left-aligned under it.
+ */
+export function RowInput({
+  label,
+  error,
+  id,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "size" | "aria-label"> & { label: string; error?: string }) {
+  const generated = useId();
+  const inputId = id ?? generated;
+  const errorId = `${inputId}-error`;
+  return (
+    <div className="flex flex-col gap-1.5 text-left">
+      <InputGroup className={box({ size: 36, raised: false })} data-invalid={error ? "true" : undefined}>
+        <InputGroupInput
+          {...props}
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-label={label}
+          className={INPUT}
+          id={inputId}
+        />
+      </InputGroup>
+      {error ? (
+        <p className="m-0 text-xs leading-4 text-destructive" id={errorId}>
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

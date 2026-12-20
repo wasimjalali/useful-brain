@@ -32,11 +32,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Field } from "@/ui/field";
+import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
 import { StatusDot, type StatusTone } from "@/ui/status";
+import { Tip } from "@/ui/tip";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -118,16 +119,25 @@ type SettingsProps = {
 const COMPANY_NAME_NOTE = "Shown on sign-in, invites and new chats.";
 const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
 
+/** A saved name, cut with an ellipsis past the field's width and shown whole on hover. */
+function NameValue({ name }: { name: string }) {
+  return (
+    <Tip text={name}>
+      <span className="block max-w-56 truncate">{name}</span>
+    </Tip>
+  );
+}
+
 /** The workspace names as a member sees them. */
 function WorkspaceNames() {
   const saved = useWorkspaceBranding();
   return (
     <SettingsGroup footer="Only an admin can change these." label="Workspace">
       <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
-        {saved.companyName}
+        <NameValue name={saved.companyName} />
       </SettingsRow>
       <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
-        {saved.productName}
+        <NameValue name={saved.productName} />
       </SettingsRow>
     </SettingsGroup>
   );
@@ -166,26 +176,22 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
       <SettingsGroup label="Workspace">
         <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
           <div className="w-56">
-            <Field
+            <RowInput
               error={fieldError("companyName")}
-              hideLabel
               label="Company name"
               name="companyName"
               onChange={(event) => setCompanyName(event.target.value)}
-              size={36}
               value={companyName}
             />
           </div>
         </SettingsRow>
         <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
           <div className="w-56">
-            <Field
+            <RowInput
               error={fieldError("productName")}
-              hideLabel
               label="Product name"
               name="productName"
               onChange={(event) => setProductName(event.target.value)}
-              size={36}
               value={productName}
             />
           </div>
@@ -244,19 +250,19 @@ function SettingsBody({
       <>
         <SettingsGroup label="Appearance">
           <SettingsRow
-          description={
-            choice === "system"
-              ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
-              : `Always ${choice}, whatever your device uses.`
-          }
-          title="Theme"
-        >
-          <Segmented
-            label="Theme"
-            onChange={(value) => setChoice(value as ThemeChoice)}
-            options={THEME_OPTIONS}
-            value={choice}
-          />
+            description={
+              choice === "system"
+                ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
+                : `Always ${choice}, whatever your device uses.`
+            }
+            title="Theme"
+          >
+            <Segmented
+              label="Theme"
+              onChange={(value) => setChoice(value as ThemeChoice)}
+              options={THEME_OPTIONS}
+              value={choice}
+            />
           </SettingsRow>
         </SettingsGroup>
         {isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />}

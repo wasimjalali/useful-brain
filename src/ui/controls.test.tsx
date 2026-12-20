@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hover } from "@/test/hover";
 
 import { CitationChip } from "./citation-chip";
-import { Field, PasswordField, SearchField } from "./field";
+import { Field, PasswordField, RowInput, SearchField } from "./field";
 import { Segmented } from "./segmented";
 import {
   PlainTableCell,
@@ -184,6 +184,20 @@ describe("Field", () => {
   it("disables the input", () => {
     render(<Field label="Email" disabled />);
     expect(screen.getByLabelText("Email")).toBeDisabled();
+  });
+});
+
+describe("RowInput", () => {
+  it("is named by its label with no visible label, and links a left-aligned error", () => {
+    const { rerender } = render(<RowInput label="Company name" onChange={() => {}} value="Acme" />);
+    const input = screen.getByRole("textbox", { name: "Company name" });
+    expect(screen.queryByText("Company name")).toBeNull();
+    expect(input).not.toHaveAttribute("aria-invalid");
+    rerender(<RowInput error="Company name is required." label="Company name" onChange={() => {}} value="" />);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Company name is required.");
+    expect(input.closest("[data-slot=input-group]")).toHaveAttribute("data-invalid", "true");
+    expect(screen.getByText("Company name is required.").parentElement).toHaveClass("text-left");
   });
 });
 
