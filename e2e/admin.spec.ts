@@ -238,8 +238,10 @@ test.describe("on the shared demo visitor", () => {
   test("Evals keeps the frozen Northwind campaign as a labelled benchmark, with each failure's detail", async ({ page }) => {
     await page.goto("/admin/evals");
     await heading(page, "Evals");
-    await expect(page.getByRole("heading", { name: /^Historical benchmark \(Northwind, frozen \d+ \w+ \d{4}\)$/ })).toBeVisible();
-    await expect(page.getByRole("img", { name: /^Pass rate across \d+ runs$/ })).toBeVisible();
+    const benchmark = page.getByRole("region", { name: "Historical benchmark", exact: true });
+    await expect(benchmark.getByRole("heading", { name: "Historical benchmark", exact: true })).toBeVisible();
+    await expect(benchmark.getByText(/^Northwind, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
+    await expect(page.getByRole("img", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
 
     const latest = page.getByRole("region", { name: "Last benchmark run by category" });
     for (const category of ["Factual", "Trap", "Permission", "Unanswerable", "Multi-hop"]) {
@@ -247,8 +249,9 @@ test.describe("on the shared demo visitor", () => {
     }
 
     const remaining = page.getByRole("region", { name: "Remaining failures" });
-    const title = await remaining.getByRole("heading").textContent();
-    const [, count, total] = /^Remaining failures (\d+) of (\d+)$/.exec(title ?? "") ?? [];
+    await expect(remaining.getByRole("heading", { name: "Remaining failures", exact: true })).toBeVisible();
+    const tally = await remaining.getByText(/^\d+ of \d+$/).textContent();
+    const [, count, total] = /^(\d+) of (\d+)$/.exec(tally ?? "") ?? [];
     expect(Number(total)).toBe(EVAL_QUESTIONS);
     const failures = remaining.getByRole("listitem");
     await expect(failures).toHaveCount(Number(count));

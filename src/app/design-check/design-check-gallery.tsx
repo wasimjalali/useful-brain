@@ -241,9 +241,9 @@ const CATEGORIES: EvalCategoryView[] = [
 ];
 
 const RUNS: EvalRunView[] = [
-  { id: "r1", name: "Run 41", date: "1 Oct", passed: 111, total: 120 },
-  { id: "r2", name: "Run 42", date: "3 Oct", passed: 114, total: 120 },
-  { id: "r3", name: "Run 43", date: "8 Oct", passed: 118, total: 120 },
+  { id: "r1", name: "Run 41", passed: 111, total: 120 },
+  { id: "r2", name: "Run 42", passed: 114, total: 120 },
+  { id: "r3", name: "Run 43", passed: 118, total: 120 },
 ];
 
 const FAILURES: EvalFailureView[] = [

@@ -47,7 +47,6 @@ export type EvalsSummaryView = {
 export type EvalRunView = {
   id: string;
   name: string;
-  date: string;
   passed: number;
   total: number;
 };

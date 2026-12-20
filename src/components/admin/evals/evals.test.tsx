@@ -17,7 +17,7 @@ import { ModelChip } from "./model-chip";
 import { RunEvalsButton } from "./run-evals-button";
 import { FailuresList } from "./failures-list";
 import { RetrievalMetrics } from "./retrieval-metrics";
-import { RunsChart } from "./runs-chart";
+import { barHeight, RunsChart } from "./runs-chart";
 
 const failure = (id: string): EvalFailureView => ({
   id,
@@ -30,27 +30,32 @@ const failure = (id: string): EvalFailureView => ({
 
 describe("RunsChart", () => {
   const runs = [
-    { id: "1", name: "Baseline", date: "30 Aug", passed: 77, total: 107 },
-    { id: "2", name: "Latest", date: "6 Sep 2026", passed: 118, total: 120 },
+    { id: "1", name: "Baseline", passed: 77, total: 107 },
+    { id: "2", name: "Pass 1", passed: 95, total: 120 },
+    { id: "3", name: "Latest", passed: 118, total: 120 },
   ];
-  it("labels every point, fills only the latest and labels the gridlines", () => {
+  it("draws one bar per run, scores and names each, inks only the latest and describes the trend", () => {
     render(<RunsChart runs={runs} />);
-    expect(screen.getByText("77/107")).toBeInTheDocument();
-    expect(screen.getByText("118/120")).toBeInTheDocument();
-    expect(screen.getByText("Baseline")).toBeInTheDocument();
-    ["100%", "90%", "80%", "70%", "60%"].forEach((l) => expect(screen.getByText(l)).toBeInTheDocument());
-    const dots = screen.getAllByTestId("run-dot");
-    expect(dots.map((d) => d.dataset.filled)).toEqual(["false", "true"]);
+    ["77/107", "95/120", "118/120", "Baseline", "Pass 1", "Latest"].forEach((t) => expect(screen.getByText(t)).toBeInTheDocument());
+    const bars = screen.getAllByTestId("run-bar");
+    expect(bars.map((b) => b.dataset.latest)).toEqual(["false", "false", "true"]);
+    expect(bars[2]).toHaveClass("bg-foreground");
+    expect(screen.getByRole("img")).toHaveAccessibleName("Pass rate by run, from 77 of 107 at Baseline to 118 of 120 at Latest");
+  });
+  it("scales bars from the 60% floor to 100%, with a stub for anything at or under the floor", () => {
+    expect(barHeight(120, 120)).toBe(120);
+    expect(barHeight(96, 120)).toBe(60);
+    expect(barHeight(72, 120)).toBe(6);
+    expect(barHeight(1, 10)).toBe(6);
+    expect(barHeight(0, 0)).toBe(6);
   });
   it("survives one run and no runs without NaN", () => {
     const { container, rerender } = render(<RunsChart runs={[runs[0]]} />);
     expect(container.innerHTML).not.toContain("NaN");
+    expect(screen.getByRole("img")).toHaveAccessibleName("Pass rate by run: 77 of 107 at Baseline");
     rerender(<RunsChart runs={[]} />);
     expect(container.innerHTML).not.toContain("NaN");
-  });
-  it("clamps a pass rate below the 60% floor", () => {
-    const { container } = render(<RunsChart runs={[{ id: "z", name: "Bad", date: "d", passed: 1, total: 10 }]} />);
-    expect(container.innerHTML).not.toContain("NaN");
+    expect(screen.getByRole("img")).toHaveAccessibleName("Pass rate by run: no runs");
   });
 });
 
@@ -120,10 +125,9 @@ describe("ModelChip", () => {
 
 describe("HistoricalBenchmark", () => {
   const view: EvalsPageView = {
-    heading: "Historical benchmark (Northwind, frozen 25 Oct 2026)",
-    subtitle: "120 questions across five categories, measured from the repo.",
+    subtitle: "Northwind, frozen 25 Oct 2026. 120 questions in five categories, measured from the repo.",
     model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-    runs: [{ id: "1", name: "Latest", date: "25 Oct 2026", passed: 118, total: 120 }],
+    runs: [{ id: "1", name: "Latest", passed: 118, total: 120 }],
     categories: [{ id: "a", name: "Factual", passed: 69, total: 70 }],
     metrics: [{ id: "acl", label: "ACL leaks", value: "0", tone: "success" }],
     failures: [failure("q093"), failure("q071")],
@@ -132,8 +136,13 @@ describe("HistoricalBenchmark", () => {
   };
   it("labels the frozen campaign as history, opens no failure by itself and prints no repo command", () => {
     render(<HistoricalBenchmark view={view} />);
-    expect(screen.getByRole("heading", { name: "Historical benchmark (Northwind, frozen 25 Oct 2026)" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Remaining failures 2 of 120" })).toBeInTheDocument();
+    const benchmark = screen.getByRole("region", { name: "Historical benchmark" });
+    expect(within(benchmark).getByRole("heading", { name: "Historical benchmark" })).toBeInTheDocument();
+    expect(within(benchmark).getByText("Northwind, frozen 25 Oct 2026. 120 questions in five categories, measured from the repo.")).toBeInTheDocument();
+    const remaining = screen.getByRole("region", { name: "Remaining failures" });
+    expect(within(remaining).getByRole("heading", { name: "Remaining failures" })).toBeInTheDocument();
+    expect(within(remaining).getByText("2 of 120")).toBeInTheDocument();
+    expect(within(remaining).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText("Asked as")).toBeNull();
     expect(screen.queryByText(/npm run/)).toBeNull();
   });
