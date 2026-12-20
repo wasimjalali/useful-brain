@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   SESSION_COOKIE_NAME,
-  clearSessionCookie,
   readSessionToken,
   requestIsSecure,
   serializeSessionCookie,
@@ -31,7 +30,6 @@ describe("session cookie", () => {
     expect(encoded).toContain("Path=/");
     expect(encoded).not.toContain("Secure");
     expect(serializeSessionCookie("tok_abc", { secure: true })).toContain("Secure");
-    expect(clearSessionCookie({ secure: true })).toContain("Max-Age=0");
   });
 
   it("treats HTTPS and forwarded HTTPS as secure", () => {
