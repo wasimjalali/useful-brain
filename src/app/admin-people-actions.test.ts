@@ -83,6 +83,15 @@ describe("createInviteAction", () => {
       error: { code: "RATE_LIMITED", message: "Too many invites. Try again shortly.", retryable: true },
     });
   });
+
+  it.each([
+    ["an internal error", { code: "INTERNAL_ERROR", message: "The worker is not configured to serve this environment." }, 500],
+    ["Brain unavailable", { code: "UNAVAILABLE", message: "Identity verification is temporarily unavailable." }, 503],
+  ] as const)("says its own failure for %s, never Brain's text", async (_case, body, status) => {
+    brainReplies(body, status);
+    const result = await createInviteAction({ email: "a@example.com", role: "member", department: "support" });
+    expect(result).toMatchObject({ ok: false, error: { message: "Couldn't create the invite." } });
+  });
 });
 
 describe("renewInviteAction", () => {

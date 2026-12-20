@@ -66,7 +66,7 @@ export async function createInviteAction(input: CreateInviteRequest): Promise<Cr
         error: { code: "VALIDATION_FAILED", message: "Couldn't create the invite.", retryable: false, reason },
       };
     }
-    throw brainError(response.status, payload);
+    throw changeFailure(response, payload, "Couldn't create the invite.");
   } catch (error) {
     return {
       ok: false,
