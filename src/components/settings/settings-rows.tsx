@@ -7,7 +7,8 @@ export function SettingsGroup({ label, footer, children }: { label?: string; foo
   return (
     <div className="flex flex-col gap-2">
       {label ? <p className="text-xs leading-4 font-medium text-muted-foreground">{label}</p> : null}
-      <ItemGroup className="gap-0 overflow-hidden rounded-lg shadow-edge">{children}</ItemGroup>
+      {/* The base group spaces small rows apart with a `has-[...]` rule that outranks a plain gap-0, so it's reset under the same variant. */}
+      <ItemGroup className="gap-0 overflow-hidden rounded-lg shadow-edge has-data-[size=sm]:gap-0">{children}</ItemGroup>
       {footer ? <p className="text-xs leading-4 text-muted-foreground">{footer}</p> : null}
     </div>
   );
