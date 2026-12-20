@@ -53,7 +53,7 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
               <ClipboardCheckIcon className="size-[15px]" />
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-[13.5px] leading-5 font-medium text-foreground">No eval runs yet</span>
+              <h2 className="m-0 text-[13.5px] leading-5 font-medium text-foreground">No eval runs yet</h2>
               <span className="text-xs leading-4 text-muted-foreground">Run evals to check answers on the live model.</span>
             </span>
           </EvalsCard>

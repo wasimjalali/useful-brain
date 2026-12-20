@@ -36,11 +36,16 @@ describe("RunsChart", () => {
   ];
   it("draws one bar per run, scores and names each, inks only the latest and describes the trend", () => {
     render(<RunsChart runs={runs} />);
-    ["77/107", "95/120", "118/120", "Baseline", "Pass 1", "Latest"].forEach((t) => expect(screen.getByText(t)).toBeInTheDocument());
+    ["Baseline", "Pass 1", "Latest"].forEach((t) => expect(screen.getByText(t)).toBeInTheDocument());
     const bars = screen.getAllByTestId("run-bar");
+    expect(bars.map((b) => b.previousElementSibling?.textContent)).toEqual(["77/107", "95/120", "118/120"]);
     expect(bars.map((b) => b.dataset.latest)).toEqual(["false", "false", "true"]);
     expect(bars[2]).toHaveClass("bg-foreground");
     expect(screen.getByRole("img")).toHaveAccessibleName("Pass rate by run, from 77 of 107 at Baseline to 118 of 120 at Latest");
+    // A narrow chart shows only the passed count: each total is hidden until the chart's container is sm wide.
+    const totals = screen.getAllByText(/^\/\d+$/);
+    expect(totals).toHaveLength(3);
+    totals.forEach((t) => expect(t).toHaveClass("hidden", "@sm:inline"));
   });
   it("scales bars from the 60% floor to 100%, with a stub for anything at or under the floor", () => {
     expect(barHeight(120, 120)).toBe(120);

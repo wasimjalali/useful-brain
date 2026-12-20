@@ -38,7 +38,7 @@ export function HistoricalBenchmark({ view }: { view: EvalsPageView }) {
           </div>
           <ModelChip model={view.model} />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-7">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-7">
           <section aria-label="Pass rate by run">
             <RunsChart runs={view.runs} />
           </section>
