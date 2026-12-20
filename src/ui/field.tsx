@@ -37,7 +37,9 @@ const INPUT =
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "size"> & {
   label: string;
-  size?: 40 | 44;
+  /** Keeps the label for screen readers only, for a field whose row already shows its name. */
+  hideLabel?: boolean;
+  size?: 36 | 40 | 44;
   raised?: boolean;
   error?: string;
   trailing?: ReactNode;
@@ -45,6 +47,7 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "siz
 
 export function Field({
   label,
+  hideLabel = false,
   size = 40,
   raised = false,
   error,
@@ -59,7 +62,10 @@ export function Field({
   const errorId = `${inputId}-error`;
   return (
     <BaseField className="gap-1.5">
-      <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor={inputId}>
+      <FieldLabel
+        className={hideLabel ? "sr-only" : "text-xs leading-4 font-medium text-muted-foreground"}
+        htmlFor={inputId}
+      >
         {label}
       </FieldLabel>
       <InputGroup

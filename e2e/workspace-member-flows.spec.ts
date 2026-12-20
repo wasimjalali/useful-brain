@@ -376,7 +376,7 @@ test("Settings keeps one size for every section, and only its body scrolls on a 
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
   await expect(settings).toBeVisible();
   // The demo visitor is an admin, so every section is there.
-  const sections = ["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"];
+  const sections = ["General", "Account", "Model and retrieval", "Connectors"];
   const boxes = [];
   for (const name of sections) {
     await nav.getByRole("button", { name }).click();

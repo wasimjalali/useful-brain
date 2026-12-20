@@ -533,7 +533,7 @@ function ShellDialogs() {
           account={settings === "admin" ? ADMIN_ACCOUNT : ACCOUNT}
           config={settings === "admin" ? MODEL_CONFIG : undefined}
           connectors={settings === "admin" ? CONNECTORS : undefined}
-          initialSection={settings === "admin" ? "model" : "appearance"}
+          initialSection={settings === "admin" ? "model" : "general"}
           isAdmin={settings === "admin"}
           onClose={() => setSettings(null)}
           onSignOut={noop}

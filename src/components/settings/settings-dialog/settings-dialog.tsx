@@ -3,7 +3,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
-  Building2Icon,
   ChevronRightIcon,
   CpuIcon,
   LockIcon,
@@ -11,6 +10,7 @@ import {
   MonitorIcon,
   MoonIcon,
   PlugIcon,
+  SettingsIcon,
   SunIcon,
   UserRoundIcon,
   XIcon,
@@ -68,11 +68,10 @@ const CONNECTOR_STATUS: Record<
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
-// A new section (a GitHub connector page, say) is one more entry here and one more branch in SettingsBody.
+// A new section is one more entry here and one more branch in SettingsBody. A new setting is a row in a section's group.
 const GENERAL_NAV: NavItem[] = [
-  { id: "appearance", label: "Appearance", icon: <SunIcon /> },
+  { id: "general", label: "General", icon: <SettingsIcon /> },
   { id: "account", label: "Account", icon: <UserRoundIcon /> },
-  { id: "workspace", label: "Workspace", icon: <Building2Icon /> },
 ];
 const ADMIN_NAV: NavItem[] = [
   { id: "model", label: "Model and retrieval", icon: <CpuIcon /> },
@@ -116,25 +115,25 @@ type SettingsProps = {
   onSignOut: () => void;
 };
 
+const COMPANY_NAME_NOTE = "Shown on sign-in, invites and the start of a chat.";
+const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
+
 /** The workspace names as a member sees them. */
 function WorkspaceNames() {
   const saved = useWorkspaceBranding();
   return (
-    <>
-      <SettingsGroup>
-        <SettingsRow description="Shown on sign-in, invites and the start of a chat." title="Company name">
-          {saved.companyName}
-        </SettingsRow>
-        <SettingsRow description="Shown in the sidebar and on sign-in." title="Product name">
-          {saved.productName}
-        </SettingsRow>
-      </SettingsGroup>
-      <p className="text-xs leading-4 text-muted-foreground">Only an admin can change these.</p>
-    </>
+    <SettingsGroup footer="Only an admin can change these." label="Workspace">
+      <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
+        {saved.companyName}
+      </SettingsRow>
+      <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
+        {saved.productName}
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
-/** The workspace names as an admin edits them: checked as you type, saved with one button. */
+/** The workspace names as an admin edits them, in the same rows: checked as you type, saved with one button. */
 function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Promise<string | null> }) {
   const saved = useWorkspaceBranding();
   const [companyName, setCompanyName] = useState(saved.companyName);
@@ -163,27 +162,38 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
-      <Field
-        error={fieldError("companyName")}
-        label="Company name"
-        name="companyName"
-        onChange={(event) => setCompanyName(event.target.value)}
-        value={companyName}
-      />
-      <Field
-        error={fieldError("productName")}
-        label="Product name"
-        name="productName"
-        onChange={(event) => setProductName(event.target.value)}
-        value={productName}
-      />
-      <p className="text-xs leading-4 text-muted-foreground">
-        Everyone sees these in the sidebar, on sign-in and on invites.
-      </p>
+    <form className="flex flex-col gap-3" noValidate onSubmit={(event) => void onSubmit(event)}>
+      <SettingsGroup label="Workspace">
+        <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
+          <div className="w-56">
+            <Field
+              error={fieldError("companyName")}
+              hideLabel
+              label="Company name"
+              name="companyName"
+              onChange={(event) => setCompanyName(event.target.value)}
+              size={36}
+              value={companyName}
+            />
+          </div>
+        </SettingsRow>
+        <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
+          <div className="w-56">
+            <Field
+              error={fieldError("productName")}
+              hideLabel
+              label="Product name"
+              name="productName"
+              onChange={(event) => setProductName(event.target.value)}
+              size={36}
+              value={productName}
+            />
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <div className="flex justify-end">
-        <Button disabled={!parsed.ok || unchanged || saving} type="submit" variant="primary">
+        <Button disabled={!parsed.ok || unchanged || saving} size={32} type="submit" variant="primary">
           {saving ? "Saving" : "Save names"}
         </Button>
       </div>
@@ -229,10 +239,11 @@ function SettingsBody({
   const [githubStatus, setGithubStatus] = useState<SettingsConnector["status"] | null>(null);
   const admin = (section === "model" || section === "connectors") && isAdmin;
 
-  if (section === "appearance") {
+  if (section === "general") {
     return (
-      <SettingsGroup>
-        <SettingsRow
+      <>
+        <SettingsGroup label="Appearance">
+          <SettingsRow
           description={
             choice === "system"
               ? `Follows your device. ${resolved === "dark" ? "Dark" : "Light"} right now.`
@@ -246,8 +257,10 @@ function SettingsBody({
             options={THEME_OPTIONS}
             value={choice}
           />
-        </SettingsRow>
-      </SettingsGroup>
+          </SettingsRow>
+        </SettingsGroup>
+        {isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />}
+      </>
     );
   }
 
@@ -302,10 +315,6 @@ function SettingsBody({
         </SettingsGroup>
       </>
     );
-  }
-
-  if (section === "workspace") {
-    return isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />;
   }
 
   if (admin && (adminError || adminLoading)) {
@@ -379,10 +388,10 @@ function SettingsBody({
  * own scroll position. SettingsDialog puts it in the app window at SETTINGS_WINDOW; /design-check shows it still.
  */
 export function SettingsPanel(props: SettingsProps) {
-  const { initialSection = "appearance", isAdmin, onClose } = props;
+  const { initialSection = "general", isAdmin, onClose } = props;
   const adminSection = initialSection === "model" || initialSection === "connectors";
   const [section, setSection] = useState<SettingsSection>(
-    adminSection && !isAdmin ? "appearance" : initialSection,
+    adminSection && !isAdmin ? "general" : initialSection,
   );
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useRef(new Map<SettingsSection, number>());

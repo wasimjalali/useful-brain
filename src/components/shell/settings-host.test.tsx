@@ -133,7 +133,7 @@ describe("SettingsHost", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
-  it("keeps Appearance, Account and Sign out working when the admin config fails", async () => {
+  it("keeps General, Account and Sign out working when the admin config fails", async () => {
     loadAdminSettingsAction.mockResolvedValue({
       ok: false,
       error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
@@ -141,7 +141,7 @@ describe("SettingsHost", () => {
     await act(async () => {
       render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     });
-    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOutAction).toHaveBeenCalledOnce();

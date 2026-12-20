@@ -1,4 +1,4 @@
-export type SettingsSection = "appearance" | "account" | "workspace" | "model" | "connectors";
+export type SettingsSection = "general" | "account" | "model" | "connectors";
 
 export type SettingsAccount = {
   name: string;
