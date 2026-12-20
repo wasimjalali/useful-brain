@@ -169,15 +169,15 @@ describe("SettingsDialog", () => {
   it("lays out as a sidebar nav, a breadcrumb and setting rows", () => {
     setup({ isAdmin: true, config });
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: "General" })).toHaveAttribute("aria-current", "page");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(crumbs).toHaveTextContent("SettingsAppearance");
+    expect(crumbs).toHaveTextContent("SettingsGeneral");
     // The theme is one row: its title and description on the left, the control on the right.
     const row = screen.getByText("Theme").closest('[data-slot="item"]');
     expect(row).toHaveAttribute("role", "listitem");
     expect(within(row as HTMLElement).getByRole("radio", { name: "System" })).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole("button", { name: "Model and retrieval" }));
-    expect(within(nav).getByRole("button", { name: "Appearance" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("button", { name: "General" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("heading", { name: "Model and retrieval" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Rerank floor").closest('[data-slot="item"]')).toHaveTextContent("0.05");
   });
@@ -196,7 +196,7 @@ describe("SettingsDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Settings" });
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     const sections = within(nav).getAllByRole("button").map((button) => button.textContent ?? "");
-    expect(sections).toEqual(["Appearance", "Account", "Workspace", "Model and retrieval", "Connectors"]);
+    expect(sections).toEqual(["General", "Account", "Model and retrieval", "Connectors"]);
     const looks = sections.map((name) => {
       fireEvent.click(within(nav).getByRole("button", { name }));
       const body = dialog.querySelector("[data-settings-body]") as HTMLElement;
@@ -234,10 +234,23 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Admin doesn't grant read access to documents.")).toBeInTheDocument();
   });
 
+  it("puts Appearance and Workspace together in General, the admin's name fields inside the same rows", () => {
+    setup({ isAdmin: true, onSaveWorkspace: vi.fn(async () => null) });
+    expect(screen.getByRole("heading", { name: "General" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    for (const name of ["Company name", "Product name"]) {
+      const field = screen.getByRole("textbox", { name });
+      const row = field.closest('[data-slot="item"]') as HTMLElement;
+      expect(row).toHaveAttribute("role", "listitem");
+      expect(within(row).getByText(name, { selector: '[data-slot="item-title"]' })).toBeInTheDocument();
+    }
+  });
+
   it("shows a member the workspace names read-only", () => {
     render(
       <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
-        <SettingsDialog account={account} initialSection="workspace" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
+        <SettingsDialog account={account} initialSection="general" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
       </WorkspaceBrandingProvider>,
     );
     expect(screen.getByText("Acme Corp")).toBeInTheDocument();
@@ -250,7 +263,7 @@ describe("SettingsDialog", () => {
   it("lets an admin rename the workspace: checks as they type, saves trimmed names and shows a failure", async () => {
     let finish: (message: string | null) => void = () => {};
     const onSaveWorkspace = vi.fn(() => new Promise<string | null>((done) => (finish = done)));
-    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
     const save = screen.getByRole("button", { name: "Save names" });
     expect(save).toBeDisabled();
     const company = screen.getByLabelText("Company name");
@@ -274,7 +287,7 @@ describe("SettingsDialog", () => {
   it("stops Saving and says so when the save call itself rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const onSaveWorkspace = vi.fn(() => Promise.reject(new Error("network down")));
-    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
     fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save names" }));
