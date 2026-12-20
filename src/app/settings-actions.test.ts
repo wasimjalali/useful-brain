@@ -135,3 +135,51 @@ describe("workspace names action", () => {
     expect(brainFetch).not.toHaveBeenCalled();
   });
 });
+
+describe("admin settings load", () => {
+  it("reads /config and the people count, never the whole people list", async () => {
+    brainFetch.mockImplementation(async (request) =>
+      new URL(request.url).pathname === "/config"
+        ? Response.json({
+            models: { answer: "a", embedding: "e", reranker: "r" },
+            retrieval: { mode: "keyword", passages: 8, rerankFloor: 0.05, configVersion: "real-stack" },
+            activeGenerationId: null,
+            connectors: [{ id: "uploads", kind: "upload", status: "active" }],
+          })
+        : Response.json({ total: 3, enabledTotal: 3, activeDocuments: 62 }),
+    );
+    const { loadAdminSettingsAction } = await import("./settings-actions");
+    const result = await loadAdminSettingsAction();
+    expect(brainFetch.mock.calls.map(([request]) => new URL(request.url).pathname).sort()).toEqual([
+      "/admin/people/count",
+      "/config",
+    ]);
+    expect(result).toMatchObject({
+      ok: true,
+      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Built in · 62 documents" }] },
+    });
+  });
+});
+
+describe("Support desk action", () => {
+  it.each([
+    ["revoked", "revoked"],
+    ["active", "connected"],
+  ] as const)("sends %s for support-desk alone and answers the row's new status", async (status, shown) => {
+    brainFetch.mockResolvedValue(Response.json({ connectorId: "support-desk", status, revokedAt: null, updatedAt: 1 }));
+    const { setSupportDeskAction } = await import("./settings-actions");
+    expect(await setSupportDeskAction(status)).toEqual({ ok: true, data: { status: shown } });
+    const [request] = brainFetch.mock.calls[0];
+    expect([request.method, new URL(request.url).pathname]).toEqual(["POST", "/admin/connectors/state"]);
+    expect(await request.json()).toEqual({ connectorId: "support-desk", status });
+  });
+
+  it("passes on Brain's refusal and refuses an unknown status without calling Brain", async () => {
+    brainFetch.mockResolvedValue(Response.json({ code: "FORBIDDEN", message: "You cannot access that resource." }, { status: 403 }));
+    const { setSupportDeskAction } = await import("./settings-actions");
+    expect(await setSupportDeskAction("revoked")).toMatchObject({ ok: false, error: { message: "You cannot access that resource." } });
+    brainFetch.mockReset();
+    expect(await setSupportDeskAction("disabled" as never)).toMatchObject({ ok: false, error: { code: "VALIDATION_FAILED" } });
+    expect(brainFetch).not.toHaveBeenCalled();
+  });
+});

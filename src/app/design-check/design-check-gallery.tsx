@@ -195,11 +195,13 @@ const MODEL_CONFIG: SettingsModelConfig = {
   passagesPerAnswer: 8,
   rerankFloor: 0.05,
   activeGeneration: "g-c305cf57",
+  configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
 };
 
 const CONNECTORS: SettingsConnector[] = [
-  { id: "gh", name: "GitHub repositories", description: "Sync Markdown from allowlisted repositories.", status: "connected" },
-  { id: "http", name: "HTTP Markdown", description: "Fetch Markdown from approved Brightwell origins.", status: "not_connected", connectable: true },
+  { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
+  { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
+  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
 ];
 
 const KPIS: KpiView[] = [
@@ -839,6 +841,20 @@ export function DesignCheckGallery() {
               initialSection="model"
               isAdmin
               onClose={noop}
+              onSignOut={noop}
+            />
+          </div>
+        </Sample>
+        <Sample name="admin, connectors with Support desk revoked">
+          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
+            <SettingsPanel
+              account={ADMIN_ACCOUNT}
+              config={MODEL_CONFIG}
+              connectors={CONNECTORS}
+              initialSection="connectors"
+              isAdmin
+              onClose={noop}
+              onSetSupportDesk={async () => null}
               onSignOut={noop}
             />
           </div>

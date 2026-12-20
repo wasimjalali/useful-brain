@@ -21,6 +21,7 @@ const config: SettingsModelConfig = {
   passagesPerAnswer: 8,
   rerankFloor: 0.05,
   activeGeneration: "g-c305cf57",
+  configVersion: "real-stack|300/30|0.70/0.30|top8",
 };
 
 function setup(over: Partial<React.ComponentProps<typeof SettingsDialog>> = {}) {
@@ -113,6 +114,8 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Models")).toBeInTheDocument();
     expect(screen.getByText("Retrieval")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+    expect(screen.getByText("Configuration version")).toBeInTheDocument();
+    expect(screen.getByText("real-stack|300/30|0.70/0.30|top8")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     // One Connect button, for GitHub, and enabled. A connector nothing wires shows its status only.
     expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
@@ -136,6 +139,47 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     const rows = screen.getAllByRole("list").find((list) => list.getAttribute("data-slot") === "item-group");
     expect(rows && within(rows).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  const desk = (status: "connected" | "revoked" | "not_connected") => ({
+    id: "support-desk",
+    name: "Support desk",
+    description: "Creates tickets, each one needs your approval",
+    status,
+  });
+
+  it("revokes Support desk only after a confirm that says what happens to tickets", async () => {
+    const onSetSupportDesk = vi.fn(async () => null);
+    setup({ isAdmin: true, connectors: [desk("connected")], onSetSupportDesk, initialSection: "connectors" });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Revoke Support desk?" });
+    expect(confirm).toHaveTextContent("Approving a ticket, new or already waiting, turns it down instead.");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(onSetSupportDesk).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke Support desk" }));
+    });
+    expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("revoked");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("shows a revoked Support desk with its pill and note, and restores it without a confirm", async () => {
+    const onSetSupportDesk = vi.fn(async () => "Couldn't change Support desk. Try again.");
+    setup({ isAdmin: true, connectors: [desk("revoked")], onSetSupportDesk, initialSection: "connectors" });
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(screen.getByText("Support desk is revoked. Approving a ticket turns it down until you restore it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    });
+    expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("active");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change Support desk. Try again.");
+  });
+
+  it("offers no Support desk control when it isn't wired or there's no handler", () => {
+    setup({ isAdmin: true, connectors: [desk("not_connected")], onSetSupportDesk: vi.fn(), initialSection: "connectors" });
+    expect(screen.queryByRole("button", { name: /Revoke|Restore/ })).toBeNull();
   });
 
   it("shows an unknown model id once, without a second line", () => {

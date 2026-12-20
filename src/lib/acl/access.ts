@@ -315,6 +315,25 @@ export async function countReadableDocuments(
 }
 
 /**
+ * `ReadableCorpus.activeDocuments` without reading any ACL: distinct documents with chunks in the active generation.
+ * The corpus total, never shown to a member. No active generation reads as 0.
+ */
+export async function countActiveDocuments(db: {
+  prepare(query: string): { first<T>(): Promise<T | null> };
+}): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(DISTINCT k.document_id) AS n FROM corpus_state s JOIN chunks k ON k.generation_id = s.active_generation_id
+       WHERE s.singleton = 1`,
+    )
+    .first<{ n: number }>();
+  if (!row) {
+    throw new Error("active document count returned no row");
+  }
+  return Number(row.n);
+}
+
+/**
  * `countReadableDocuments` for the active generation in one statement: the generation is joined, not read first.
  * No active generation reads as 0.
  */

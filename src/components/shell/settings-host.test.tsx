@@ -6,10 +6,12 @@ import { admin, member } from "@/components/shell/test-support";
 
 const signOutAction = vi.fn();
 const loadAdminSettingsAction = vi.fn();
+const setSupportDeskAction = vi.fn();
 
 vi.mock("@/app/actions", () => ({ signOutAction: () => signOutAction() }));
 vi.mock("@/app/settings-actions", () => ({
   loadAdminSettingsAction: () => loadAdminSettingsAction(),
+  setSupportDeskAction: (status: string) => setSupportDeskAction(status),
 }));
 
 const adminData = {
@@ -21,6 +23,7 @@ const adminData = {
     passagesPerAnswer: 8,
     rerankFloor: 0.05,
     activeGeneration: "g-c305cf57",
+    configVersion: "real-stack",
   },
   connectors: [{ id: "uploads", name: "Uploads", description: "Built in · 62 documents", status: "active" }],
   totalDocuments: 62,
@@ -57,6 +60,33 @@ describe("SettingsHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
     expect(screen.getByText("@cf/baai/bge-m3")).toBeInTheDocument();
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
+  });
+
+  it("shows Support desk revoked once Brain accepts the revoke, and keeps it connected when Brain refuses", async () => {
+    const desk = { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "connected" };
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, connectors: [desk] } });
+    setSupportDeskAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "You cannot access that resource.", retryable: false },
+    });
+    setSupportDeskAction.mockResolvedValueOnce({ ok: true, data: { status: "revoked" } });
+    await act(async () => {
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Revoke Support desk" }));
+      });
+      if (attempt === 0) {
+        expect(screen.getByRole("alert")).toHaveTextContent("You cannot access that resource.");
+        expect(screen.getByText("Connected")).toBeInTheDocument();
+      }
+    }
+    expect(setSupportDeskAction.mock.calls).toEqual([["revoked"], ["revoked"]]);
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
   });
 
   it("says so when the admin config fails to load", async () => {
