@@ -1,77 +1,63 @@
 import type { EvalRunView } from "@/lib/contracts/admin-insights-view";
 
+/** The chart's floor and ceiling, as pass rates: every run sits between them, so a 60% run draws a stub. */
 const LO = 60;
 const HI = 100;
-const GRID = [100, 90, 80, 70, 60];
-const yPct = (v: number) => 100 - ((Math.min(Math.max(v, LO), HI) - LO) / (HI - LO)) * 100;
+/** The tallest bar, in pixels, and the shortest, so a run at or under the floor still shows. */
+const MAX_BAR = 120;
+const MIN_BAR = 6;
 
+export function barHeight(passed: number, total: number): number {
+  const rate = total ? (passed / total) * 100 : LO;
+  const scaled =
+    ((Math.min(Math.max(rate, LO), HI) - LO) / (HI - LO)) * MAX_BAR;
+  return Math.max(MIN_BAR, Math.round(scaled));
+}
+
+function describe(runs: EvalRunView[]): string {
+  const first = runs[0];
+  const last = runs[runs.length - 1];
+  if (!first || !last) return "Pass rate by run: no runs";
+  if (first === last)
+    return `Pass rate by run: ${last.passed} of ${last.total} at ${last.name}`;
+  return `Pass rate by run, from ${first.passed} of ${first.total} at ${first.name} to ${last.passed} of ${last.total} at ${last.name}`;
+}
+
+/**
+ * One bar per benchmark run, the latest in ink, each with its score above and its name below. On a narrow chart a
+ * bar's slot is too thin for "118/120", so the score drops its total there (the chart's label keeps both).
+ */
 export function RunsChart({ runs }: { runs: EvalRunView[] }) {
-  const pts = runs.map((r, i) => ({
-    ...r,
-    x: runs.length > 1 ? (i / (runs.length - 1)) * 100 : 50,
-    y: yPct((r.passed / r.total) * 100),
-    last: i === runs.length - 1,
-  }));
   return (
-    <div className="relative mt-1 h-[262px]" role="img" aria-label={`Pass rate across ${runs.length} runs`}>
-      {GRID.map((v) => (
-        <div
-          className="absolute inset-x-0 flex items-center gap-2.5"
-          key={v}
-          style={{ top: 28 + (yPct(v) / 100) * 180 - 8 }}
-        >
-          <span className="w-[34px] text-right text-[11px] text-muted-foreground">{`${v}%`}</span>
-          <span className="h-px flex-1 bg-border" />
-        </div>
-      ))}
-      <div className="absolute left-11 right-6 top-7 h-[180px]">
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full overflow-visible"
-          preserveAspectRatio="none"
-          viewBox="0 0 100 100"
-        >
-          <polyline
-            fill="none"
-            points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
-            stroke="var(--foreground)"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.75}
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        {pts.map((p) => (
-          <div className="absolute size-0" key={p.id} style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-            <span
-              className="absolute -left-[5px] -top-[5px] box-border size-2.5 rounded-full"
-              data-testid="run-dot"
-              data-filled={p.last ? "true" : "false"}
-              style={{
-                background: p.last ? "var(--foreground)" : "var(--card)",
-                boxShadow: "0 0 0 2px var(--card), inset 0 0 0 2px var(--foreground)",
-              }}
-            />
-            <span
-              className="absolute -left-[60px] -top-[30px] w-[120px] whitespace-nowrap text-center text-[13px] text-foreground"
-              style={{ fontWeight: p.last ? 600 : 400 }}
+    <div className="@container">
+      <div
+        aria-label={describe(runs)}
+        className="flex h-[180px] items-end gap-1.5 pt-2 @sm:gap-2.5"
+        role="img"
+      >
+        {runs.map((run, i) => {
+          const latest = i === runs.length - 1;
+          return (
+            <div
+              className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+              key={run.id}
             >
-              {`${p.passed}/${p.total}`}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="absolute left-11 right-6 top-[222px] h-9">
-        {pts.map((p) => (
-          <div
-            className="absolute -ml-[60px] flex w-[120px] flex-col items-center gap-0.5"
-            key={p.id}
-            style={{ left: `${p.x}%` }}
-          >
-            <span className="text-xs leading-4 font-medium text-foreground">{p.name}</span>
-            <span className="text-[11px] text-muted-foreground">{p.date}</span>
-          </div>
-        ))}
+              <span className="font-mono text-[10.5px] leading-4 text-foreground-3">
+                {run.passed}
+                <span className="hidden @sm:inline">{`/${run.total}`}</span>
+              </span>
+              <span
+                className={`block w-full max-w-[34px] rounded-t-md rounded-b-xs ${latest ? "bg-foreground" : "bg-fill-hover"}`}
+                data-latest={latest ? "true" : "false"}
+                data-testid="run-bar"
+                style={{ height: barHeight(run.passed, run.total) }}
+              />
+              <span className="max-w-full truncate text-[11px] leading-4 text-muted-foreground">
+                {run.name}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

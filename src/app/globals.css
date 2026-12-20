@@ -86,7 +86,6 @@
   --app-open-canvas: #f8f8f8;     /* /open's ground; the page is light-only */
 
   /* radius and motion: the same in both themes */
-  --app-text-metric: 20px;        /* a metric's figure (the base scale has no 20px size) */
   --app-radius-card: 14px;        /* cards, evidence cards, fields */
   --app-radius-stage: 24px;       /* the stage */
   --app-dur-tone: 120ms;
@@ -180,7 +179,6 @@
 
 /* App font sizes. A block of their own after ui-base.css, whose --text-*: initial would clear them. */
 @theme inline {
-  --text-metric: var(--app-text-metric);
 }
 
 /* ------------------------------------------------------------------ *

@@ -37,9 +37,8 @@ describe("mapEvals", () => {
 
   it("maps runs, categories, metrics and failures", () => {
     const m = mapEvals(view());
-    expect(m.heading).toBe("Historical benchmark (Northwind, frozen 6 Sep 2026)");
-    expect(m.subtitle).toBe("120 questions across 2 categories, measured from the repo. It doesn't change when you run evals here.");
-    expect(m.runs[1]).toEqual({ id: "latest", name: "Latest", date: "6 Sep 2026", passed: 118, total: 120 });
+    expect(m.subtitle).toBe("Northwind, frozen 6 Sep 2026. 120 questions in 2 categories, measured from the repo.");
+    expect(m.runs[1]).toEqual({ id: "latest", name: "Latest", passed: 118, total: 120 });
     expect(m.categories[0]).toEqual({ id: "factual", name: "Factual", passed: 69, total: 70 });
     expect(m.metrics.map((x) => [x.label, x.value, x.tone])).toEqual([
       ["ACL leaks", "0", "success"],
@@ -58,7 +57,7 @@ describe("mapEvals", () => {
   });
   it("says five when the campaign has five categories", () => {
     const cats = ["factual", "b", "c", "d", "e"].map((id) => ({ id, label: id, passed: 1, scored: 1 }));
-    expect(mapEvals(view({ categories: cats })).subtitle).toContain("across five categories");
+    expect(mapEvals(view({ categories: cats })).subtitle).toContain("in five categories");
   });
   it("fails loud when a failure category is unknown", () => {
     expect(() => mapEvals(view({ failures: [{ ...view().failures[0], category: "nope" }] }))).toThrow();
