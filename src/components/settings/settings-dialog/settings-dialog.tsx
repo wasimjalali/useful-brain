@@ -15,6 +15,7 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
+import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { GithubConnector } from "@/components/settings/github-connector";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
@@ -65,7 +66,14 @@ const CONNECTOR_STATUS: Record<
   connected: { label: "Connected", tone: "success" },
   needs_token: { label: "Needs a new token", tone: "warning" },
   not_connected: { label: "Not connected", tone: "faint" },
+  revoked: { label: "Revoked", tone: "danger" },
 };
+
+// What revoking really does: approvals and resumes through a revoked connector are refused in the same transaction
+// as the ticket write (`CONNECTOR_ACTIVE`). The agent still proposes tickets; approving one turns it down.
+const REVOKE_BODY =
+  "Useful Brain stops creating tickets. Approving a ticket, new or already waiting, turns it down instead. Tickets already created stay. Restoring it later doesn't bring back tickets turned down meanwhile.";
+const REVOKED_NOTE = "Support desk is revoked. Approving a ticket turns it down until you restore it.";
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
@@ -110,6 +118,8 @@ type SettingsProps = {
   onRetryAdmin?: () => void;
   /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
   onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
+  /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
+  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
   initialSection?: SettingsSection;
   isAdmin: boolean;
   onClose: () => void;
@@ -227,6 +237,97 @@ function AdminPending({ section, error, onRetry }: { section: SettingsSection; e
   );
 }
 
+/**
+ * The connectors, one row each with its status. Only a connector Brain wires gets a button: GitHub (outside the demo)
+ * opens its panel, and Support desk, once connected, can be revoked (after a confirm) and restored.
+ */
+function ConnectorList({
+  connectors,
+  githubStatus,
+  onOpenGithub,
+  onSetSupportDesk,
+}: {
+  connectors: SettingsConnector[];
+  /** What the GitHub panel last saw, so the list doesn't show a stale status after a change. */
+  githubStatus: SettingsConnector["status"] | null;
+  onOpenGithub: () => void;
+  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
+
+  async function setDesk(status: "active" | "revoked") {
+    if (!onSetSupportDesk || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setError(await onSetSupportDesk(status));
+    } catch (rejected) {
+      console.error("support_desk_change_rejected", rejected);
+      setError("Couldn't change Support desk. Try again.");
+    } finally {
+      setBusy(false);
+      // Closed either way: a failure's message shows under the list, which the confirm would cover.
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingsGroup footer={deskRevoked ? REVOKED_NOTE : undefined}>
+        {connectors.map((listed) => {
+          const connector = listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
+          const status = CONNECTOR_STATUS[connector.status];
+          const opens = connector.id === "github" && connector.connectable;
+          const desk =
+            connector.id === "support-desk" && onSetSupportDesk && (connector.status === "connected" || connector.status === "revoked")
+              ? connector.status
+              : null;
+          return (
+            <SettingsRow description={connector.description} key={connector.id} title={connector.name}>
+              {connector.status === "not_connected" && opens ? null : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
+                  <StatusDot tone={status.tone} />
+                  {status.label}
+                </span>
+              )}
+              {opens ? (
+                <Button onClick={onOpenGithub} size={32}>
+                  {connector.status === "not_connected" ? "Connect" : "Manage"}
+                </Button>
+              ) : null}
+              {/* One button that changes its label, so after a change focus returns to it rather than the page. */}
+              {desk ? (
+                <Button
+                  disabled={busy}
+                  onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
+                  size={32}
+                  variant="secondary"
+                >
+                  {desk === "connected" ? "Revoke" : busy ? "Restoring" : "Restore"}
+                </Button>
+              ) : null}
+            </SettingsRow>
+          );
+        })}
+      </SettingsGroup>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {confirming ? (
+        <ConfirmDialog
+          body={REVOKE_BODY}
+          busy={busy}
+          confirmLabel="Revoke Support desk"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void setDesk("revoked")}
+          title="Revoke Support desk?"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function SettingsBody({
   section,
   account,
@@ -236,6 +337,7 @@ function SettingsBody({
   adminLoading,
   onRetryAdmin,
   onSaveWorkspace,
+  onSetSupportDesk,
   isAdmin,
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
@@ -348,6 +450,14 @@ function SettingsBody({
           <SettingsRow description="The corpus version answers come from." title="Active generation">
             <Mono>{config.activeGeneration}</Mono>
           </SettingsRow>
+          <SettingsRow description="Changes only through a measured eval." title="Configuration version">
+            {/* Focusable, so the keyboard reaches the full version in its hint and can scroll this section. */}
+            <Tip text={config.configVersion}>
+              <span className="ub-ring block max-w-56 truncate rounded-sm font-mono text-xs" tabIndex={0}>
+                {config.configVersion}
+              </span>
+            </Tip>
+          </SettingsRow>
         </SettingsGroup>
       </>
     );
@@ -359,29 +469,12 @@ function SettingsBody({
 
   if (section === "connectors" && admin) {
     return (
-      <SettingsGroup>
-        {(connectors ?? []).map((listed) => {
-          const connector = listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
-          const status = CONNECTOR_STATUS[connector.status];
-          // Only a connector Brain wires (GitHub, outside the demo) gets a button; the rest show their status.
-          const opens = connector.id === "github" && connector.connectable;
-          return (
-            <SettingsRow description={connector.description} key={connector.id} title={connector.name}>
-              {connector.status === "not_connected" && opens ? null : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-                  <StatusDot tone={status.tone} />
-                  {status.label}
-                </span>
-              )}
-              {opens ? (
-                <Button onClick={() => setGithubOpen(true)} size={32}>
-                  {connector.status === "not_connected" ? "Connect" : "Manage"}
-                </Button>
-              ) : null}
-            </SettingsRow>
-          );
-        })}
-      </SettingsGroup>
+      <ConnectorList
+        connectors={connectors ?? []}
+        githubStatus={githubStatus}
+        onOpenGithub={() => setGithubOpen(true)}
+        onSetSupportDesk={onSetSupportDesk}
+      />
     );
   }
 

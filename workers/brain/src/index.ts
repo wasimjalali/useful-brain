@@ -36,7 +36,8 @@ import {
   LOAD_PRINCIPAL_SQL,
   type PrincipalDirectoryRow,
 } from "../../../src/lib/store/principal-directory";
-import { evaluateToolPolicy, nonReadToolPolicies, type ApprovalBinding } from "../../../src/lib/agent/policy";
+import { evaluateToolPolicy, type ApprovalBinding } from "../../../src/lib/agent/policy";
+import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "../../../src/lib/contracts/brain-config";
 import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
@@ -83,6 +84,7 @@ import {
 } from "../../../src/lib/store/corpus-seed";
 import { interruptStaleEvalRuns, listRecentEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
+import { connectorStatus } from "../../../src/lib/store/connector-states";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
@@ -500,65 +502,39 @@ const brainWorker = {
       if (path === "/config" && request.method === "GET") {
         operation = "config";
         requireAdmin(principal);
-        const activeId = env.CORPUS_DB
-          ? await activeGenerationId(env.CORPUS_DB as SqlExecutor)
-          : null;
-        const sourceKinds = env.CORPUS_DB
-          ? (
-              await (env.CORPUS_DB as SqlExecutor)
-                .prepare(`SELECT DISTINCT kind FROM sources ORDER BY kind`)
-                .all<{ kind: string }>()
-            ).results.map((row) => row.kind)
-          : [];
-        const connectors: Array<{
-          id: string;
-          label: string;
-          kind: "upload" | "github" | "http" | "action";
-          approval: boolean;
-          status: "active" | "connected" | "needs_token" | "not_connected";
-          connectable?: boolean;
-        }> = sourceKinds
-          .filter((kind) => kind !== "github")
-          .map((kind) => ({
-            id: `source-${kind}`,
-            label: kind,
-            kind: kind === "http" || kind === "upload" ? kind : "upload",
-            approval: false,
-            status: "active",
-          }));
-        // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
-        const github = env.CORPUS_DB && !demo ? await getGithubConnector(env.CORPUS_DB as SqlExecutor) : null;
-        connectors.push({
-          id: "connector-github",
-          label: "github",
-          kind: "github",
-          approval: false,
-          status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
-          connectable: Boolean(env.CORPUS_DB) && !demo,
+        const ticketPolicy = evaluateToolPolicy({
+          tool: "create_ticket",
+          principal: { id: principal.id },
+          conversationId: "config",
+          args: {},
+          idempotencyKey: "config",
+          now: started,
         });
-        for (const tool of nonReadToolPolicies()) {
-          const decision = evaluateToolPolicy({
-            tool: tool.name,
-            principal: { id: principal.id },
-            conversationId: "config",
-            args: {},
-            idempotencyKey: "config",
-            now: started,
-          });
-          connectors.push({
-            id: `tool-${tool.name}`,
-            label: tool.name,
+        // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
+        // no approval workflow, so Support desk isn't connected there.
+        const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
+        const [activeId, github, deskState] = await Promise.all([
+          env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
+          // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
+          env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
+          deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
+        ]);
+        // Exactly the rows Settings shows, in its order.
+        const connectors: BrainConfig["connectors"] = [
+          { id: "uploads", kind: "upload", status: "active" },
+          {
+            id: SUPPORT_DESK_CONNECTOR_ID,
             kind: "action",
-            approval: decision.action === "pending_approval",
-            // Connected only when policy allows it and the durable
-            // approval-resume dispatcher can execute it.
-            // The demo binds no approval workflow, so no action tool is connected there.
-            status:
-              !demo && decision.action !== "deny" && DURABLE_RESUME_TOOLS.has(tool.name)
-                ? "connected"
-                : "not_connected",
-          });
-        }
+            approval: ticketPolicy.action === "pending_approval",
+            status: deskState === null ? "not_connected" : deskState === "active" ? "connected" : "revoked",
+          },
+          {
+            id: "github",
+            kind: "github",
+            status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
+            connectable: Boolean(env.CORPUS_DB) && !demo,
+          },
+        ];
         writeOperationalLog({
           requestId,
           principalKind: principal.kind,
@@ -584,7 +560,7 @@ const brainWorker = {
             },
             activeGenerationId: activeId,
             connectors,
-          },
+          } satisfies BrainConfig,
           requestId,
         );
       }

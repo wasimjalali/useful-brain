@@ -1,3 +1,5 @@
+import { SUPPORT_DESK_CONNECTOR_ID } from "../contracts/brain-config";
+
 type RiskClass = "read" | "reversible_write" | "external_write" | "high_risk";
 
 /** A non-read tool whose effect stays inside Useful Brain and needs no connector state. */
@@ -48,7 +50,12 @@ const REGISTRY: Record<string, ToolPolicy> = {
     executionMode: "sequential",
     connector: "mcp-tickets",
   },
-  create_ticket: { name: "create_ticket", risk: "external_write", executionMode: "sequential", connector: "support-desk" },
+  create_ticket: {
+    name: "create_ticket",
+    risk: "external_write",
+    executionMode: "sequential",
+    connector: SUPPORT_DESK_CONNECTOR_ID,
+  },
   action_sink_write: {
     name: "action_sink_write",
     risk: "external_write",
