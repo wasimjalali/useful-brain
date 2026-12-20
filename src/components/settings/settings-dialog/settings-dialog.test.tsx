@@ -209,6 +209,8 @@ describe("SettingsDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     });
     expect(onSetSupportDesk).toHaveBeenCalledExactlyOnceWith("active");
+    // Restore has no dialog to hand focus back, and the button was disabled while it ran.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Restore" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change Support desk. Try again.");
   });
 
