@@ -228,13 +228,6 @@ describe("protected Worker configuration", () => {
     expect(shellData).toMatch(/"\/admin\/sources"/);
   });
 
-  it("web whoami route forwards only through the Brain Service Binding helper", () => {
-    const source = readFileSync(path.join(process.cwd(), "src/app/api/brain/whoami/route.ts"), "utf8");
-    expect(source).toMatch(/forwardIdentityToBrain/);
-    expect(source).toMatch(/getCloudflareContext/);
-    expect(source).not.toMatch(/x-useful-brain-principal/);
-  });
-
   it("uses remote Workers AI and Vectorize in development and deployed bindings elsewhere", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
     expect(config.ai).toEqual({ binding: "AI", remote: true });

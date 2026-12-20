@@ -1,10 +1,6 @@
 import { brainFetch } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
-import {
-  clearSessionCookie,
-  requestIsSecure,
-  serializeSessionCookie,
-} from "@/lib/auth/session-cookie";
+import { requestIsSecure, serializeSessionCookie } from "@/lib/auth/session-cookie";
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
@@ -46,16 +42,5 @@ export async function proxyLoginRequest(request: Request, payload: Record<string
       serializeSessionCookie(sessionToken, { secure: requestIsSecure(request) }),
     );
   }
-  return out;
-}
-
-export async function proxyLogoutRequest(request: Request): Promise<Response> {
-  try {
-    await brainFetch("/auth/logout", { method: "POST", json: {} });
-  } catch {
-    // Cookie is still cleared so the browser session cannot linger.
-  }
-  const out = Response.json({ ok: true });
-  out.headers.append("Set-Cookie", clearSessionCookie({ secure: requestIsSecure(request) }));
   return out;
 }

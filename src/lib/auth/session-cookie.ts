@@ -55,10 +55,6 @@ export function serializeSessionCookie(
   return parts.join("; ");
 }
 
-export function clearSessionCookie(options: { secure: boolean }): string {
-  return serializeSessionCookie("", { secure: options.secure, maxAgeSeconds: 0 });
-}
-
 export function requestIsSecure(request: Request): boolean {
   const url = new URL(request.url);
   if (url.protocol === "https:") {
