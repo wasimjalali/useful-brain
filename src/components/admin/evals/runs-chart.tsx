@@ -24,15 +24,16 @@ function describe(runs: EvalRunView[]): string {
 }
 
 /**
- * One bar per benchmark run, the latest in ink, each with its score above and its name below. On a narrow chart a
- * bar's slot is too thin for "118/120", so the score drops its total there (the chart's label keeps both).
+ * One bar per benchmark run, the latest in ink, each with its score above and its name below (up to two lines, in a
+ * fixed-height row so every bar starts on the same baseline). Seven "118/120" scores need a 368px chart; below that the
+ * score drops its total (the chart's label keeps both).
  */
 export function RunsChart({ runs }: { runs: EvalRunView[] }) {
   return (
     <div className="@container">
       <div
         aria-label={describe(runs)}
-        className="flex h-[180px] items-end gap-1.5 pt-2 @sm:gap-2.5"
+        className="flex h-[192px] items-end gap-2 pt-2"
         role="img"
       >
         {runs.map((run, i) => {
@@ -44,7 +45,7 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
             >
               <span className="font-mono text-[10.5px] leading-4 text-foreground-3">
                 {run.passed}
-                <span className="hidden @sm:inline">{`/${run.total}`}</span>
+                <span className="hidden @min-[368px]:inline">{`/${run.total}`}</span>
               </span>
               <span
                 className={`block w-full max-w-[34px] rounded-t-md rounded-b-xs ${latest ? "bg-foreground" : "bg-fill-hover"}`}
@@ -52,7 +53,7 @@ export function RunsChart({ runs }: { runs: EvalRunView[] }) {
                 data-testid="run-bar"
                 style={{ height: barHeight(run.passed, run.total) }}
               />
-              <span className="max-w-full truncate text-[11px] leading-4 text-muted-foreground">
+              <span className="line-clamp-2 h-8 max-w-full text-center text-[11px] leading-4 break-words text-muted-foreground">
                 {run.name}
               </span>
             </div>
