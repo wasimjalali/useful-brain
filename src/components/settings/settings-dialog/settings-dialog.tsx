@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   ChevronRightIcon,
@@ -257,9 +257,20 @@ function ConnectorList({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
+  const deskButton = useRef<HTMLButtonElement>(null);
+  const refocusDesk = useRef(false);
+
+  // The button is disabled while a change runs, which drops keyboard focus; it gets it back once the change ends.
+  useEffect(() => {
+    if (!busy && refocusDesk.current) {
+      refocusDesk.current = false;
+      deskButton.current?.focus();
+    }
+  }, [busy]);
 
   async function setDesk(status: "active" | "revoked") {
     if (!onSetSupportDesk || busy) return;
+    refocusDesk.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -303,6 +314,7 @@ function ConnectorList({
                 <Button
                   disabled={busy}
                   onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
+                  ref={deskButton}
                   size={32}
                   variant="secondary"
                 >
