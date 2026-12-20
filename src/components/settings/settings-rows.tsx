@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 
-/** A titled list of setting rows, edged like a card. */
-export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
+/** A titled list of setting rows, edged like a card, with an optional note under it. */
+export function SettingsGroup({ label, footer, children }: { label?: string; footer?: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       {label ? <p className="text-xs leading-4 font-medium text-muted-foreground">{label}</p> : null}
-      <ItemGroup className="gap-0 overflow-hidden rounded-lg shadow-edge">{children}</ItemGroup>
+      {/* The base group spaces small rows apart with a `has-[...]` rule that outranks a plain gap-0, so it's reset under the same variant. */}
+      <ItemGroup className="gap-0 overflow-hidden rounded-lg shadow-edge has-data-[size=sm]:gap-0">{children}</ItemGroup>
+      {footer ? <p className="text-xs leading-4 text-muted-foreground">{footer}</p> : null}
     </div>
   );
 }
