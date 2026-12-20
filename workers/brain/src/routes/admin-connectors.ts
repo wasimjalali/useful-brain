@@ -10,7 +10,8 @@ import type { OperationsDatabase } from "../../../../src/lib/store/conversations
 /**
  * `POST /admin/connectors/state`: revoke or restore an action connector.
  * Admin only. A revoke takes effect at the next approval or resume, in the
- * same transaction as the effect it guards. No Settings button in v1.
+ * same transaction as the effect it guards. Settings revokes and restores
+ * Support desk through it.
  */
 export async function handleAdminConnectorsRoute(input: {
   request: Request;

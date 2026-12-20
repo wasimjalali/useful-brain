@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { aclFilterFor, countReadableDocuments } from "../../../src/lib/acl/access";
+import type { BrainConfig } from "../../../src/lib/contracts/brain-config";
 import { loadKnowledgeInventory } from "../../../src/lib/store/knowledge-inventory";
 import {
   CORPUS_DOCUMENT_IDS,
@@ -137,14 +138,9 @@ describe("admin gate", () => {
 });
 
 describe("GET /config", () => {
-  it("reports models, retrieval profile, generation and connectors without secrets", async () => {
+  it("reports models, retrieval profile, generation and exactly the connectors Settings shows, without secrets", async () => {
     const response = await call("/config", cookies["member-jordan"]);
-    const body = (await response.json()) as {
-      models: { answer: string; embedding: string; reranker: string };
-      retrieval: { mode: string; passages: number; rerankFloor: number; configVersion: string };
-      activeGenerationId: string | null;
-      connectors: Array<{ id: string; kind: string; approval: boolean; status: string }>;
-    };
+    const body = (await response.json()) as BrainConfig;
     expect(body.models).toEqual({
       answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
       embedding: "@cf/baai/bge-m3",
@@ -153,23 +149,45 @@ describe("GET /config", () => {
     expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.05 });
     expect(body.retrieval.configVersion).toContain("real-stack");
     expect(body.activeGenerationId).toBe(generationId);
-    expect(body.connectors.some((c) => c.kind === "upload")).toBe(true);
-    expect(body.connectors.find((c) => c.id === "tool-send_email")).toMatchObject({
-      kind: "action",
-      approval: true,
-      status: "not_connected",
-    });
-    expect(body.connectors.find((c) => c.id === "tool-create_draft")).toMatchObject({
-      kind: "action",
-      approval: true,
-      status: "connected",
-    });
-    expect(body.connectors.find((c) => c.id === "tool-delete_records")).toMatchObject({
-      approval: false,
-      status: "not_connected",
-    });
-    expect(body.connectors.some((c) => c.id === "tool-search_knowledge")).toBe(false);
+    // One entry per Settings row: no synthetic policy tools, no unimplemented send_email, no per-source rows.
+    expect(body.connectors).toEqual([
+      { id: "uploads", kind: "upload", status: "active" },
+      { id: "support-desk", kind: "action", approval: true, status: "connected" },
+      { id: "github", kind: "github", status: "not_connected", connectable: true },
+    ]);
     expect(JSON.stringify(body)).not.toMatch(/doc-|secret|token/i);
+  });
+
+  it("reports Support desk revoked from its live state, and connected again once restored", async () => {
+    const desk = async () =>
+      ((await (await call("/config", cookies["member-jordan"])).json()) as BrainConfig).connectors.find(
+        (connector) => connector.id === "support-desk",
+      );
+    const setState = (status: string) =>
+      worker.fetch(
+        new IncomingRequest("https://brain.internal/admin/connectors/state", {
+          method: "POST",
+          headers: { cookie: cookies["member-jordan"], "content-type": "application/json" },
+          body: JSON.stringify({ connectorId: "support-desk", status }),
+        }),
+        sessionEnv,
+        createExecutionContext(),
+      );
+    try {
+      expect((await setState("revoked")).status).toBe(200);
+      expect(await desk()).toEqual({ id: "support-desk", kind: "action", approval: true, status: "revoked" });
+      expect((await setState("active")).status).toBe(200);
+      expect(await desk()).toMatchObject({ status: "connected" });
+      // A missing state row fails closed in every guard, so /config calls it revoked too.
+      await env.OPERATIONS_DB.prepare(`DELETE FROM connector_states WHERE connector_id = 'support-desk'`).run();
+      expect(await desk()).toMatchObject({ status: "revoked" });
+    } finally {
+      await env.OPERATIONS_DB.prepare(
+        `INSERT OR REPLACE INTO connector_states (connector_id, status, updated_at) VALUES ('support-desk', 'active', ?)`,
+      )
+        .bind(Date.now())
+        .run();
+    }
   });
 
   const gatewayEnv = {

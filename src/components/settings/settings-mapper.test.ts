@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { mapAccount, mapAdminSettings, type BrainConfig } from "@/components/settings/settings-mapper";
+import { mapAccount, mapAdminSettings } from "@/components/settings/settings-mapper";
+import type { BrainConfig } from "@/lib/contracts/brain-config";
 
 const member: WorkspaceIdentity = {
   id: "u1",
@@ -22,12 +23,12 @@ const config: BrainConfig = {
     embedding: "@cf/baai/bge-m3",
     reranker: "@cf/baai/bge-reranker-base",
   },
-  retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "cfg" },
+  retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack|300/30|top8" },
   activeGenerationId: "g-c305cf57-9f37-4620-a847-1cefae894469",
   connectors: [
-    { id: "source-upload", label: "upload", kind: "upload", approval: false, status: "active" },
-    { id: "tool-create_ticket", label: "create_ticket", kind: "action", approval: true, status: "connected" },
-    { id: "connector-github", label: "github", kind: "github", approval: false, status: "needs_token", connectable: true },
+    { id: "uploads", kind: "upload", status: "active" },
+    { id: "support-desk", kind: "action", approval: true, status: "connected" },
+    { id: "github", kind: "github", status: "needs_token", connectable: true },
   ],
 };
 
@@ -66,6 +67,7 @@ describe("mapAdminSettings", () => {
       passagesPerAnswer: 8,
       rerankFloor: 0.05,
       activeGeneration: "g-c305cf57",
+      configVersion: "real-stack|300/30|top8",
     });
     expect(connectors.map((c) => [c.name, c.status, c.description])).toEqual([
       ["Uploads", "active", "Built in · 65 documents"],
@@ -75,11 +77,20 @@ describe("mapAdminSettings", () => {
     expect(connectors[2].connectable).toBe(true);
   });
 
-  it("makes GitHub connectable only when Brain wires it", () => {
-    const demo = config.connectors.map((c) => (c.kind === "github" ? { ...c, status: "not_connected" as const, connectable: false } : c));
-    expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors[2]).toMatchObject({ status: "not_connected", connectable: false });
-    const unwired = config.connectors.filter((c) => c.kind !== "github");
-    expect(mapAdminSettings({ ...config, connectors: unwired }, 1).connectors.map((c) => c.id)).toEqual(["uploads", "support-desk"]);
+  it("renders every connector Brain sends, in its order, with its own status", () => {
+    const demo: BrainConfig["connectors"] = [
+      { id: "github", kind: "github", status: "not_connected", connectable: false },
+      { id: "support-desk", kind: "action", approval: false, status: "revoked" },
+    ];
+    expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
+      { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected", connectable: false },
+      { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "revoked" },
+    ]);
+  });
+
+  it("fails loud on a connector it doesn't know instead of dropping it", () => {
+    const unknown = [...config.connectors, { id: "tool-send_email", kind: "action" }] as unknown as BrainConfig["connectors"];
+    expect(() => mapAdminSettings({ ...config, connectors: unknown }, 1)).toThrow("Settings doesn't know the connector tool-send_email");
   });
 
   it("says document, not documents, for a single upload", () => {

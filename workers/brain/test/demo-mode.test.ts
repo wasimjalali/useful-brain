@@ -321,11 +321,16 @@ describe("demo admin pages without a model", () => {
     const config = (await (await call("/config", visitor.cookie)).json()) as {
       models: Record<string, string>;
       retrieval: { mode: string };
-      connectors: Array<{ kind: string; status: string }>;
+      connectors: Array<{ id: string; status: string; connectable?: boolean }>;
     };
     expect(config.models).toEqual({ answer: "useful-brain-demo-script", embedding: "none", reranker: "none" });
     expect(config.retrieval.mode).toBe("keyword");
-    expect(config.connectors.filter((item) => item.kind === "action" && item.status === "connected")).toEqual([]);
+    // Support desk is never wired in the demo, so Settings offers it no Revoke or Restore; GitHub can't connect.
+    expect(config.connectors.map(({ id, status, connectable }) => ({ id, status, connectable }))).toEqual([
+      { id: "uploads", status: "active", connectable: undefined },
+      { id: "support-desk", status: "not_connected", connectable: undefined },
+      { id: "github", status: "not_connected", connectable: false },
+    ]);
     const health = (await (await call("/admin/health", visitor.cookie)).json()) as {
       services: Array<{ service: string; status: string }>;
     };

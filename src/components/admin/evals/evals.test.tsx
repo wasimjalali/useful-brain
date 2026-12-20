@@ -42,10 +42,10 @@ describe("RunsChart", () => {
     expect(bars.map((b) => b.dataset.latest)).toEqual(["false", "false", "true"]);
     expect(bars[2]).toHaveClass("bg-foreground");
     expect(screen.getByRole("img")).toHaveAccessibleName("Pass rate by run, from 77 of 107 at Baseline to 118 of 120 at Latest");
-    // A narrow chart shows only the passed count: each total is hidden until the chart's container is sm wide.
+    // A narrow chart shows only the passed count: each total is hidden until the chart is 368px wide.
     const totals = screen.getAllByText(/^\/\d+$/);
     expect(totals).toHaveLength(3);
-    totals.forEach((t) => expect(t).toHaveClass("hidden", "@sm:inline"));
+    totals.forEach((t) => expect(t).toHaveClass("hidden", "@min-[368px]:inline"));
   });
   it("scales bars from the 60% floor to 100%, with a stub for anything at or under the floor", () => {
     expect(barHeight(120, 120)).toBe(120);

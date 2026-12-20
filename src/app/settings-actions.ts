@@ -1,16 +1,15 @@
 "use server";
 
-import {
-  mapAdminSettings,
-  type BrainConfig,
-} from "@/components/settings/settings-mapper";
+import { mapAdminSettings } from "@/components/settings/settings-mapper";
 import { brainJson } from "@/lib/cf/brain-client";
 import {
   actionFailure,
   actionSuccess,
+  AppError,
   type ActionResult,
 } from "@/lib/rag/app-errors";
-import type { PeopleResponse } from "@/lib/contracts/people";
+import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
+import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
 import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
 import {
@@ -32,16 +31,45 @@ export type AdminSettingsData = {
 /** Admin only: Brain rejects both endpoints for anyone else. */
 export async function loadAdminSettingsAction(): Promise<ActionResult<AdminSettingsData>> {
   try {
-    const [config, people] = await Promise.all([
+    const [config, counts] = await Promise.all([
       brainJson<BrainConfig>("/config"),
-      brainJson<PeopleResponse>("/admin/people"),
+      brainJson<PeopleCountResponse>("/admin/people/count"),
     ]);
     return actionSuccess({
-      ...mapAdminSettings(config, people.activeDocuments),
-      totalDocuments: people.activeDocuments,
+      ...mapAdminSettings(config, counts.activeDocuments),
+      totalDocuments: counts.activeDocuments,
     });
   } catch (error) {
+    if (!(error instanceof AppError)) {
+      // Not a Brain refusal: a bug here, such as a connector this build doesn't know. Say what, not just "failed".
+      console.error("admin_settings_load_failed", error instanceof Error ? error.message : String(error));
+    }
     return actionFailure(error);
+  }
+}
+
+/**
+ * Admin only: revokes Support desk or restores it, through Brain's connector state route, which refuses anyone else
+ * and records who revoked it. Answers the row's new status.
+ */
+export async function setSupportDeskAction(
+  status: "active" | "revoked",
+): Promise<ActionResult<{ status: "connected" | "revoked" }>> {
+  if (status !== "active" && status !== "revoked") {
+    return { ok: false, error: { code: "VALIDATION_FAILED", message: "Pick revoke or restore.", retryable: false } };
+  }
+  try {
+    const state = await brainJson<{ status: "active" | "revoked" }>("/admin/connectors/state", {
+      method: "POST",
+      json: { connectorId: SUPPORT_DESK_CONNECTOR_ID, status },
+    });
+    return actionSuccess({ status: state.status === "active" ? "connected" : "revoked" });
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change Support desk. Try again.",
+      retryable: true,
+    });
   }
 }
 

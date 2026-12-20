@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
-import { loadAdminSettingsAction, type AdminSettingsData } from "@/app/settings-actions";
+import { loadAdminSettingsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
@@ -78,6 +78,28 @@ export function SettingsHost({
   }
 
   const data = admin.status === "ready" ? admin.data : null;
+
+  // Revokes or restores Support desk, then shows Brain's answer on its row.
+  async function setSupportDesk(status: "active" | "revoked"): Promise<string | null> {
+    const result = await setSupportDeskAction(status);
+    if (!result.ok) {
+      return result.error.message;
+    }
+    setAdmin((current) =>
+      current.status === "ready"
+        ? {
+            status: "ready",
+            data: {
+              ...current.data,
+              connectors: current.data.connectors.map((connector) =>
+                connector.id === "support-desk" ? { ...connector, status: result.data.status } : connector,
+              ),
+            },
+          }
+        : current,
+    );
+    return null;
+  }
   return (
     <SettingsDialog
       account={mapAccount(identity, data?.totalDocuments)}
@@ -96,6 +118,7 @@ export function SettingsHost({
           : undefined
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
+      onSetSupportDesk={isAdmin ? setSupportDesk : undefined}
       onSignOut={() => void signOutAction()}
     />
   );

@@ -1,4 +1,5 @@
 import type { WorkspaceIdentity } from "@/app/actions";
+import type { BrainConfig, BrainConfigConnector } from "@/lib/contracts/brain-config";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -6,26 +7,6 @@ import type {
 } from "@/lib/contracts/settings-view";
 import { departmentLabel } from "@/lib/labels";
 import { shortGenerationId } from "@/lib/labels";
-
-/** Brain `GET /config` (admin only). */
-export type BrainConfig = {
-  models: { answer: string; embedding: string; reranker: string };
-  retrieval: {
-    mode: "hybrid" | "keyword";
-    passages: number;
-    rerankFloor: number;
-    configVersion: string;
-  };
-  activeGenerationId: string | null;
-  connectors: Array<{
-    id: string;
-    label: string;
-    kind: "upload" | "github" | "http" | "action";
-    approval: boolean;
-    status: "active" | "connected" | "needs_token" | "not_connected";
-    connectable?: boolean;
-  }>;
-};
 
 /** `totalDocuments` is applied only for admins, so a member never carries it. */
 export function mapAccount(identity: WorkspaceIdentity, totalDocuments?: number): SettingsAccount {
@@ -40,41 +21,40 @@ export function mapAccount(identity: WorkspaceIdentity, totalDocuments?: number)
   };
 }
 
+/** One Settings row per `/config` connector. An id this build doesn't know throws instead of vanishing from the list. */
+function mapConnector(connector: BrainConfigConnector, activeDocuments: number): SettingsConnector {
+  switch (connector.id) {
+    case "uploads":
+      return {
+        id: connector.id,
+        name: "Uploads",
+        description: `Built in · ${activeDocuments} ${activeDocuments === 1 ? "document" : "documents"}`,
+        status: connector.status,
+      };
+    case "support-desk":
+      return {
+        id: connector.id,
+        name: "Support desk",
+        description: connector.approval ? "Creates tickets, each one needs your approval" : "Creates tickets",
+        status: connector.status,
+      };
+    case "github":
+      return {
+        id: connector.id,
+        name: "GitHub",
+        description: "Sync a repository folder into a draft",
+        status: connector.status,
+        connectable: connector.connectable,
+      };
+    default:
+      throw new Error(`Settings doesn't know the connector ${String((connector as { id: unknown }).id)}`);
+  }
+}
+
 export function mapAdminSettings(
   config: BrainConfig,
   activeDocuments: number,
 ): { config: SettingsModelConfig; connectors: SettingsConnector[] } {
-  const connectors: SettingsConnector[] = [
-    {
-      id: "uploads",
-      name: "Uploads",
-      description: `Built in · ${activeDocuments} ${activeDocuments === 1 ? "document" : "documents"}`,
-      status: "active",
-    },
-  ];
-  const ticket = config.connectors.find(
-    (connector) => connector.kind === "action" && connector.label === "create_ticket",
-  );
-  if (ticket) {
-    connectors.push({
-      id: "support-desk",
-      name: "Support desk",
-      description: ticket.approval
-        ? "Creates tickets, each one needs your approval"
-        : "Creates tickets",
-      status: ticket.status,
-    });
-  }
-  const github = config.connectors.find((connector) => connector.kind === "github");
-  if (github) {
-    connectors.push({
-      id: "github",
-      name: "GitHub",
-      description: "Sync a repository folder into a draft",
-      status: github.status === "active" ? "connected" : github.status,
-      connectable: github.connectable === true,
-    });
-  }
   return {
     config: {
       answerModel: config.models.answer,
@@ -84,7 +64,8 @@ export function mapAdminSettings(
       passagesPerAnswer: config.retrieval.passages,
       rerankFloor: config.retrieval.rerankFloor,
       activeGeneration: config.activeGenerationId ? shortGenerationId(config.activeGenerationId) : "None",
+      configVersion: config.retrieval.configVersion,
     },
-    connectors,
+    connectors: config.connectors.map((connector) => mapConnector(connector, activeDocuments)),
   };
 }

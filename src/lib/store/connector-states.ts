@@ -21,6 +21,17 @@ export const CONNECTOR_ACTIVE = `EXISTS (
 )`;
 
 /**
+ * A connector's live state, as every guard built on `CONNECTOR_ACTIVE` reads it: a missing row is revoked.
+ */
+export async function connectorStatus(db: OperationsDatabase, connectorId: string): Promise<ConnectorStatus> {
+  const row = await db
+    .prepare(`SELECT status FROM connector_states WHERE connector_id = ?`)
+    .bind(connectorId)
+    .first<{ status: ConnectorStatus }>();
+  return row?.status === "active" ? "active" : "revoked";
+}
+
+/**
  * Sets an existing connector's state. Returns null for an unknown connector:
  * rows are seeded by migration, never created here.
  */

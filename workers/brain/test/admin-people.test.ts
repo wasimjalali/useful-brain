@@ -7,6 +7,7 @@ import { countReadableDocuments } from "../../../src/lib/acl/access";
 import type {
   GroupsResponse,
   OpenInvitesResponse,
+  PeopleCountResponse,
   PeopleResponse,
   PersonView,
 } from "../../../src/lib/contracts/people";
@@ -141,6 +142,12 @@ describe("GET /admin/people", () => {
     expect(byEmail.get("maya.chen@brightwell.example")).toMatchObject({ role: "member", roles: ["standard"], departments: ["engineering"], self: false });
     expect(typeof byEmail.get("maya.chen@brightwell.example")!.lastActive).toBe("number");
     expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length);
+  });
+
+  it("the count route carries the same head counts and corpus total as the list, without the list", async () => {
+    const list = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
+    const count = (await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse;
+    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: CORPUS_DOCUMENT_IDS.length });
   });
 
   it("readable counts equal the whoami counts per persona", async () => {
