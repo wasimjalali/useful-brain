@@ -115,18 +115,25 @@ export function SearchDialog({
   onAskDocument: (documentId: string) => void;
   onClose: () => void;
 }) {
-  // The active row, held here so a new tab starts with none: its rows mount afresh and cmdk picks the first one.
+  // The row cmdk last made active; cleared on a new tab, so it starts on its first row.
   const [selected, setSelected] = useState("");
   const groups = paletteGroups(tab, query);
-  const rowsOf: Record<GroupKind, number> = {
-    actions: actions.length,
-    pages: pages.length,
-    chats: chats.length,
-    documents: documents.length,
+  const valuesOf: Record<GroupKind, string[]> = {
+    actions: actions.map((row) => `action:${row.id}`),
+    pages: pages.map((row) => `page:${row.id}`),
+    chats: chats.map((row) => `chat:${row.id}`),
+    documents: documents.map((row) => `document:${row.id}`),
   };
-  const shown = groups.some((group) => rowsOf[group.kind] > 0);
-  // Every row the list shows, whatever its kind.
-  const results = groups.reduce((sum, group) => sum + rowsOf[group.kind], 0);
+  // Every row the list shows, in order, whatever its kind.
+  const values = groups.flatMap((group) => valuesOf[group.kind]);
+  const shown = values.length > 0;
+  const results = values.length;
+  // The active row, or the first one when it left the list: cmdk reselects only when the last row it drops was the
+  // active one, so new results would otherwise leave no row active, no preview and Enter doing nothing.
+  const active = values.includes(selected) ? selected : (values[0] ?? "");
+  // The fallback is remembered, so a row that left the list doesn't become active again when later results bring it
+  // back: the first row took over.
+  if (active !== selected) setSelected(active);
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
@@ -151,7 +158,7 @@ export function SearchDialog({
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       // Handled here, so cmdk doesn't also open the row.
       event.preventDefault();
-      if (selected.startsWith("document:")) onAskDocument(selected.slice("document:".length));
+      if (active.startsWith("document:")) onAskDocument(active.slice("document:".length));
     }
   }
 
@@ -161,7 +168,7 @@ export function SearchDialog({
   );
 
   function draw(kind: GroupKind, heading?: string): ReactNode {
-    if (rowsOf[kind] === 0) return null;
+    if (valuesOf[kind].length === 0) return null;
     const group = (children: ReactNode) => (
       <CommandGroup className="p-0" heading={heading} key={kind}>
         {children}
@@ -240,7 +247,7 @@ export function SearchDialog({
 
   const empty = emptyText(tab, query);
   const typed = query.trim() !== "";
-  const preview = previewOf(selected, { documents, chats, pages, actions });
+  const preview = previewOf(active, { documents, chats, pages, actions });
 
   return (
     <Dialog ariaLabel="Search" onClose={onClose} top={SEARCH_WINDOW.top} width={SEARCH_WINDOW.width}>
@@ -250,7 +257,7 @@ export function SearchDialog({
         onKeyDown={onKeyDown}
         onValueChange={setSelected}
         shouldFilter={false}
-        value={selected}
+        value={active}
         vimBindings={false}
       >
         <div className="relative">

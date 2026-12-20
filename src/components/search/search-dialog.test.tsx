@@ -160,6 +160,43 @@ describe("SearchDialog", () => {
     expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
   });
 
+  it("keeps a row active when new results replace the active one: the first row, its preview, Enter opens it", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+    const laptop = {
+      id: "d3",
+      title: "Laptop and Device Standards",
+      titleMatches: [] as [number, number][],
+      department: "IT",
+      section: "Device Classes",
+      snippet: { text: "Replacement cycle: Every 3 years", matches: [[0, 11]] as [number, number][] },
+    };
+    // The field changes first, with the last results still on screen, then the new results arrive. cmdk alone loses
+    // the active row here: it checks only the last row it drops.
+    p.rerender({ query: "loaner replacement cycle" });
+    p.rerender({ query: "loaner replacement cycle", chats: [], documents: [laptop] });
+    expect(screen.getByRole("option", { name: /Laptop and Device Standards/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(screen.getByRole("region", { name: "Preview" })).getByRole("heading", { name: "Device Classes" })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(p.onOpenDocument).toHaveBeenCalledWith("d3", "Device Classes");
+  });
+
+  it("doesn't bring back a row that left the list when later results include it again", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "true");
+    // The active row leaves the list, so the first row takes over; when it comes back, the first row stays.
+    p.rerender({ documents: [documents[0]] });
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    p.rerender({});
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "false");
+  });
+
   it("leaves Enter on a focused preview button to that button, not the active row", () => {
     const p = setup();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import { SettingsIcon, TrashIcon } from "@/components/icons";
@@ -26,6 +27,8 @@ import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { shortcutLabel, useIsMac } from "./platform";
 import type { ConversationSummary } from "./shell-context";
 import { useWorkspaceBranding } from "./workspace-branding";
+
+const noopSubscribe = () => () => {};
 
 export type RailProps = {
   conversations: ConversationSummary[];
@@ -61,7 +64,10 @@ export function Rail({
 }: RailProps) {
   const isMac = useIsMac();
   const { productName } = useWorkspaceBranding();
-  const groups = groupConversations(conversations, now);
+  // The server renders in UTC and the browser in its own time zone, so the two can disagree on which chats are from
+  // today. The server's render and the hydration over it group by the UTC day, then the rail regroups by the local one.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const groups = groupConversations(conversations, now, hydrated ? "local" : "utc");
   const answering = useAnsweringChats();
   const name = identity?.name ?? identity?.subject ?? identity?.id ?? "Operator";
   const role = identity?.isAdmin

@@ -311,6 +311,22 @@ describe("empty chat", () => {
     await screen.findByText(/You get sixteen weeks/);
     expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
   });
+  it("under 1200px, closing a scoped chat's reader and then asking leaves the answer uncovered", async () => {
+    setViewport(1100);
+    const { rerenderChat } = renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
+    const sheet = screen.getByRole("dialog", { name: "Evidence" });
+    await within(sheet).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
+    // Next renders again after each replaceState, so the search params catch up with the reader's URL.
+    rerenderChat();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close document" }));
+    rerenderChat();
+    expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
+    askQuestion("one");
+    await screen.findByText(/You get sixteen weeks/);
+    rerenderChat();
+    expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
+    expect(new URLSearchParams(window.location.search).has("evidence")).toBe(false);
+  });
 });
 
 describe("answer", () => {

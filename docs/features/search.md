@@ -19,6 +19,8 @@ Search: open, browse and filter
             words marked, with "Open at this section" and "Ask about this" (a match before the first heading shows
             the name under "Document", with "Open document"); a chat's matching message with "Open chat"; what a page or an action is for with its button. Enter
             and a document row's click open the reader at the matched section (/chat?doc=<id>&section=<heading>).
+            A row is always active while the list shows any: when new results drop the active row, the first row takes
+            over, with its preview, and Enter opens it.
   Covered:  src/components/search/search-dialog.test.tsx, src/components/search/search-host.test.tsx,
             src/components/search/palette-view.test.ts, src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts
 

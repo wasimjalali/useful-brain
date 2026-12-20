@@ -6,6 +6,11 @@ Shell: open the workspace
   Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie, public hosts to /open)
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
   Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name; members land in chat, an admin with no ready corpus lands in Sources.
+            Chats are grouped Today, Previous 7 days and Older by the viewer's calendar day. The server renders in UTC,
+            so its HTML and the hydration over it group by the UTC day, then the rail regroups by the local one: a full
+            load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
+            side of UTC, a header can change just after load when the two days differ. A render a few seconds either side of UTC midnight
+            can still differ.
             Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
             every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
             document) is a second stage beside the page, 560px wide to start; its grip (separator "Resize panel") resizes
@@ -17,7 +22,7 @@ Shell: open the workspace
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
-  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/panel-grip.test.ts,
+  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
