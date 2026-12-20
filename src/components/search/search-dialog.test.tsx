@@ -183,6 +183,20 @@ describe("SearchDialog", () => {
     expect(p.onOpenDocument).toHaveBeenCalledWith("d3", "Device Classes");
   });
 
+  it("doesn't bring back a row that left the list when later results include it again", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "true");
+    // The active row leaves the list, so the first row takes over; when it comes back, the first row stays.
+    p.rerender({ documents: [documents[0]] });
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    p.rerender({});
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "false");
+  });
+
   it("leaves Enter on a focused preview button to that button, not the active row", () => {
     const p = setup();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });

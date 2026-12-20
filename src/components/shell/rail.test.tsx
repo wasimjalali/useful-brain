@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -82,20 +82,24 @@ describe("Rail", () => {
     const zone = process.env.TZ;
     const container = document.createElement("div");
     const errors: unknown[] = [];
+    let root: Root | undefined;
     try {
       process.env.TZ = "UTC";
       container.innerHTML = renderToString(tree);
       document.body.append(container);
       process.env.TZ = "Europe/Berlin";
       await act(async () => {
-        hydrateRoot(container, tree, { onRecoverableError: (error) => errors.push(error) });
+        root = hydrateRoot(container, tree, { onRecoverableError: (error) => errors.push(error) });
       });
       expect(errors).toEqual([]);
       // Once hydrated, the groups follow the browser's own day.
       const previous = within(container).getByRole("region", { name: "Previous 7 days" });
       expect(within(previous).getByText("Asked this afternoon")).toBeInTheDocument();
     } finally {
-      process.env.TZ = zone;
+      act(() => root?.unmount());
+      // An unset TZ must stay unset: the string "undefined" would pin the rest of the file to UTC.
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
       container.remove();
     }
   });

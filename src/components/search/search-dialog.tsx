@@ -131,6 +131,9 @@ export function SearchDialog({
   // The active row, or the first one when it left the list: cmdk reselects only when the last row it drops was the
   // active one, so new results would otherwise leave no row active, no preview and Enter doing nothing.
   const active = values.includes(selected) ? selected : (values[0] ?? "");
+  // The fallback is remembered, so a row that left the list doesn't become active again when later results bring it
+  // back: the first row took over.
+  if (active !== selected) setSelected(active);
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
