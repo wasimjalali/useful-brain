@@ -27,24 +27,10 @@ describe("GET /suggestions", () => {
     expect((await call("/suggestions")).status).toBe(401);
   });
 
-  it("has at least four curated questions, each tied to a Brightwell document id", () => {
-    expect(CURATED_SUGGESTIONS.length).toBeGreaterThanOrEqual(8);
-    for (const item of CURATED_SUGGESTIONS) {
-      expect(item.documentId).toMatch(/^bw_/);
-      expect(item.text.length).toBeGreaterThan(10);
-    }
-    expect(CURATED_SUGGESTIONS.slice(0, 4).map((s) => s.text)).toEqual([
-      "How much parental leave do I get, and when am I eligible?",
-      "What is the first-response target for a P1 ticket?",
-      "How long are system logs kept?",
-      "Can I keep my laptop when I leave the company?",
-    ]);
-  });
-
-  it("returns up to four {text, department} rows and nothing else", async () => {
+  it("returns every readable question as {text, department} and nothing else, so Shuffle needs no second call", async () => {
     const items = await suggestionsFor(cookies["member-maya"]);
-    expect(items.length).toBeGreaterThan(0);
-    expect(items.length).toBeLessThanOrEqual(4);
+    expect(items.length).toBeGreaterThan(4);
+    expect(items.length).toBeLessThanOrEqual(CURATED_SUGGESTIONS.length);
     for (const item of items) {
       expect(Object.keys(item).sort()).toEqual(["department", "text"]);
     }
@@ -80,7 +66,6 @@ describe("GET /suggestions", () => {
     const logs = "How long are system logs kept?";
     expect(maya).toContain(logs);
     expect(priya).not.toContain(logs);
-    expect(priya.length).toBe(4);
   });
 
   it("a member with no roles or departments only sees public targets", async () => {

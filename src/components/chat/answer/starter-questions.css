@@ -1,0 +1,47 @@
+/* A starter row's words swap in place: the old ones lift away, the new ones rise after them. The old ones rest
+   hidden, so reduced motion (no animations) and find in page only ever meet the new ones. */
+.ub-starter-swap {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.ub-starter-swap > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ub-starter-in {
+  animation: starter-in var(--app-dur-rise) var(--ease-out) var(--starter-delay, 0ms) both;
+}
+.ub-starter-out {
+  position: absolute;
+  inset-block: 0;
+  visibility: hidden;
+  animation: starter-out var(--app-dur-color) var(--ease-out) var(--starter-delay, 0ms) backwards;
+}
+.ub-starter-swap:first-child > .ub-starter-out { inset-inline: 0; }
+.ub-starter-swap:last-child > .ub-starter-out { inset-inline-end: 0; }
+
+/* Row by row, top to bottom. */
+.ub-starters > :nth-child(2) { --starter-delay: 40ms; }
+.ub-starters > :nth-child(3) { --starter-delay: 80ms; }
+.ub-starters > :nth-child(4) { --starter-delay: 120ms; }
+
+@keyframes starter-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes starter-out {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+  to {
+    visibility: visible;
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
