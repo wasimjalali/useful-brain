@@ -34,7 +34,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 ## 5. How work lands here
 
-Work end to end without check-ins on routine steps. Build it yourself or start workers with the model and effort you judge right (reviewers: `REVIEW.md` §2). You own the result.
+Work end to end without routine check-ins. Build it yourself or start workers, with the model and effort you judge right (reviewers: `REVIEW.md` §2).
 
 1. Branch and commits: a feature branch, never `main`. Conventional commits. Every non-merge commit ends with a trailer-only last paragraph containing `Verified: <what you ran>` (`.githooks/commit-msg` locally, `pr-gates` in CI).
 2. Build and prove: surgical edits, fail loud, **simple, not simpler** (never strip trust-boundary validation, auth checks, strict types, error propagation or handling for states real data can produce). **Ambition goes into depth, not size:** bigger ideas go in an "Ideas not done" note, not the diff. Test first for custom behaviour. Never silence errors or weaken a check to make a change pass. A finding you don't fix goes in `docs/backlog.md`.
