@@ -21,6 +21,7 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
+import { readDraft, writeDraft } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
@@ -28,6 +29,8 @@ import { withoutControls } from "./question-text";
 type ChatWorkspaceProps = {
   /** Banner above the head (View as). */
   banner?: ReactNode;
+  /** Which chat an unsent question is kept for, or null to keep none (View as). */
+  draftKey?: string | null;
   title: string;
   /** The rendered turns, in order. */
   children: ReactNode;
@@ -52,6 +55,7 @@ type ChatWorkspaceProps = {
 
 export function ChatWorkspace({
   banner,
+  draftKey = null,
   title,
   children,
   hasTurns,
@@ -68,7 +72,20 @@ export function ChatWorkspace({
   stopError = null,
   stopping = false,
 }: ChatWorkspaceProps) {
-  const [question, setQuestion] = useState("");
+  const [question, setText] = useState(() => (draftKey ? readDraft(draftKey) : ""));
+  function setQuestion(value: string) {
+    setText(value);
+    if (draftKey) writeDraft(draftKey, value);
+  }
+  // A blank chat gets its id once its first question is running: what's typed by then goes along with it.
+  const keptFor = useRef(draftKey);
+  useEffect(() => {
+    const before = keptFor.current;
+    keptFor.current = draftKey;
+    if (!before || !draftKey || before === draftKey) return;
+    writeDraft(draftKey, readDraft(before));
+    writeDraft(before, "");
+  }, [draftKey]);
   // Bumped on each send: the thread then scrolls to its newest turn, even for a reader who had scrolled up.
   const [sends, setSends] = useState(0);
   const fieldRef = useRef<HTMLTextAreaElement>(null);

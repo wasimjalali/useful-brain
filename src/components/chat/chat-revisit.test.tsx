@@ -17,6 +17,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { resetAnswering } from "./answering-store";
 import { forgetChats, recallChat } from "./chat-memory";
 import { ChatSession } from "./chat-view";
+import { NEW_CHAT, writeDraft } from "./drafts";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction } from "./use-chat-turn";
 
@@ -45,6 +46,7 @@ const loadDocument = vi.fn(async () => actionFailure(new AppError("NOT_FOUND", "
 beforeEach(() => {
   clearViewport();
   forgetChats();
+  for (const chat of [NEW_CHAT, "c1", "c2"]) writeDraft(chat, "");
   resetAnswering();
   fullLoad.mockClear();
   loadDocument.mockClear();
@@ -278,6 +280,57 @@ describe("revisiting a chat", () => {
     expect(loadDocument).toHaveBeenCalledExactlyOnceWith({ documentId: "d1" });
     expect(await screen.findByText("This document isn't available")).toBeInTheDocument();
     expect(window.location.search).toContain("doc=d1");
+  });
+
+  describe("an unsent question", () => {
+    const field = () => screen.getByLabelText("Question");
+    const type = (value: string) => fireEvent.change(field(), { target: { value } });
+
+    it("is kept for each chat and the blank one, across chats and pages", async () => {
+      renderApp({ start: "/chat" });
+      type("for a new chat");
+      await open("Chat one");
+      expect(field()).toHaveValue("");
+      type("for chat one");
+      await open("Chat two");
+      expect(field()).toHaveValue("");
+      await open("Library");
+      await open("Chat one");
+      expect(field()).toHaveValue("for chat one");
+      // Back to the blank chat, not New chat.
+      await act(async () => testRouter.push("/chat"));
+      expect(field()).toHaveValue("for a new chat");
+    });
+
+    it("goes once it's sent", async () => {
+      renderApp();
+      type("send this");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+      await open("Library");
+      await open("Chat one");
+      expect(field()).toHaveValue("");
+    });
+
+    it("doesn't come back in a chat started on purpose", async () => {
+      renderApp({ start: "/chat" });
+      type("half a thought");
+      await open(/New chat/);
+      expect(field()).toHaveValue("");
+      await open("Library");
+      await open(/New chat/);
+      expect(field()).toHaveValue("");
+    });
+
+    it("is neither shown nor kept in View as", async () => {
+      renderApp({ start: "/chat" });
+      type("my own question");
+      await act(async () => testRouter.push("/chat?viewAs=p1"));
+      expect(field()).toHaveValue("");
+      type("asked as someone else");
+      await open("Library");
+      await act(async () => testRouter.push("/chat"));
+      expect(field()).toHaveValue("my own question");
+    });
   });
 
   it("New chat blanks an open chat at once, before its page arrives", async () => {

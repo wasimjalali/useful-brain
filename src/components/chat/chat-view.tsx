@@ -29,6 +29,7 @@ import {
   retrievalModeOf,
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
+import { NEW_CHAT } from "./drafts";
 import { ChatWorkspace } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
@@ -743,6 +744,7 @@ function ChatView({
             />
           ) : null
         }
+        draftKey={viewAsId ? null : (chatId ?? NEW_CHAT)}
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => shell.navigate("/admin/sources")}
         onStop={
