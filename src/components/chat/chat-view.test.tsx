@@ -25,7 +25,7 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { QUOTE_OPEN_MS } from "./answer/cited-number";
+import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
 import { ChatSession, type ChatActions } from "./chat-view";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
@@ -369,7 +369,7 @@ describe("answer", () => {
     });
     renderChat({ actions });
     askQuestion("How much parental leave do I get?");
-    expect(await screen.findByText("8 passages · 2.1 s")).toBeInTheDocument();
+    expect(await screen.findByText("Answered in 2.1 s")).toBeInTheDocument();
   });
 
   it("renders the host action note as plain text without a chip or a source", async () => {
@@ -795,6 +795,30 @@ describe("evidence panel", () => {
     }
   });
 
+  it("moving to another number swaps the quote card at once, never two at a time", () => {
+    vi.useFakeTimers();
+    try {
+      renderChat({ initialTurns: [turn()] });
+      const number = (n: number) => screen.getAllByRole("button", { name: `Citation ${n}` })[0];
+      fireEvent.mouseEnter(number(1));
+      act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS));
+      expect(screen.getByRole("dialog", { name: "Citation 1" })).toBeInTheDocument();
+      fireEvent.mouseLeave(number(1));
+      fireEvent.mouseEnter(number(2));
+      act(() => vi.advanceTimersByTime(0));
+      expect(screen.getByRole("dialog", { name: "Citation 2" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Citation 1" })).toBeNull();
+      // Once the last card has closed, the next one waits for the pointer to rest again.
+      fireEvent.mouseLeave(number(2));
+      act(() => vi.advanceTimersByTime(QUOTE_CLOSE_MS));
+      fireEvent.mouseEnter(number(1));
+      act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS - 1));
+      expect(screen.queryByRole("dialog", { name: "Citation 1" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("each answer's Evidence button opens and closes the evidence on that answer", () => {
     renderChat({ initialTurns: [turn()] });
     const button = screen.getByRole("button", { name: "Evidence, 3 passages" });
@@ -892,7 +916,7 @@ describe("approval", () => {
     renderChat({ initialTurns: [approvalTurn(pending)] });
     expect(screen.getByText("Needs your approval")).toBeInTheDocument();
     expect(screen.getByText("Halvorsen Freight")).toBeInTheDocument();
-    expect(screen.getByText("Approves these exact arguments only")).toBeInTheDocument();
+    expect(screen.getByText("Approves only this ticket. Any change asks again.")).toBeInTheDocument();
   });
 
   it("approves in order with the binding Brain returned, then shows the ticket", async () => {
@@ -1138,6 +1162,18 @@ describe("review fixes", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Open ticket/ }));
     expect(nav.push).toHaveBeenCalledWith("/tickets/SUP-4821");
+  });
+
+  it("Copy confirms only a copy that reached the clipboard", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Answer copied")).toBeInTheDocument();
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("The answer could not be copied.")).toBeInTheDocument();
+    expect(screen.queryByText("Answer copied")).toBeNull();
   });
 
   it("does not open the evidence panel for clicks that are not about citations", () => {

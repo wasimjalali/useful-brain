@@ -217,7 +217,7 @@ export function EvidencePanel({
         </InspectorActions>
       </InspectorHeader>
       <InspectorBody>
-        <div className="flex flex-col gap-2.5 px-4 pb-5">
+        <div className="status-rise flex flex-col gap-2.5 px-4 pb-5" key={loading ? "loading" : "ready"}>
           {loading ? (
             <div className="flex flex-col gap-6 px-1 py-2">
               <PassageSkeleton />
@@ -225,7 +225,7 @@ export function EvidencePanel({
             </div>
           ) : (
             <>
-              <h3 className="m-0 px-0.5 text-xs leading-4 font-normal text-muted-foreground">Cited in this answer</h3>
+              <h3 className="m-0 px-1 text-xs leading-4 font-normal text-muted-foreground">Cited in this answer</h3>
               {cited.map((passage) => (
                 <CitedCard key={passage.n} onOpenDocument={onOpenDocument} passage={passage} />
               ))}

@@ -69,7 +69,7 @@ export function ApprovalCard({
       <ConfirmationActions className="flex-wrap justify-start self-stretch border-t border-border px-4 py-3">
         <span className="flex flex-1 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
           <LockIcon className="size-3.5" />
-          Approves these exact arguments only
+          Approves only this ticket. Any change asks again.
         </span>
         <ConfirmationAction className={appButton({ variant: "secondary", size: 32, icon: false })} disabled={busy} onClick={onDeny} variant="soft">
           Deny
@@ -97,7 +97,7 @@ function Request({ approval }: { approval: Extract<ApprovalCardView, { status: "
         <h3 className="m-0 flex-1 text-base leading-5 font-semibold text-foreground">Needs your approval</h3>
         <span className="text-xs leading-4 text-foreground-3">Create ticket</span>
       </header>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 py-3 font-mono text-[13px] leading-5">
+      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 py-3 text-[13px] leading-5">
         {approval.args.map(([key, value]) => (
           <div className="contents" key={key}>
             <dt className="text-muted-foreground">{key}</dt>
@@ -133,7 +133,7 @@ function Created({
         <span className="flex-1" />
         {onOpenTicket ? (
           <Button onClick={onOpenTicket} size={32} variant="ghost">
-            Open ticket ↗
+            Open ticket
           </Button>
         ) : null}
       </div>

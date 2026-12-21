@@ -116,7 +116,7 @@ describe("ActivityTable", () => {
     render(<ActivityTable hasMore loadTrace={() => {}} onLoadMore={() => {}} rows={[row("a", "error", null)]} traces={{}} />);
     const table = screen.getByRole("table", { name: "Activity" });
     expect(table.closest('[data-slot="table-container"]')?.className).toContain("overflow-x-auto");
-    expect(screen.getAllByRole("row")[0].className).toContain("min-w-[880px]");
+    expect(screen.getAllByRole("row")[0].className).toContain("min-w-160");
     expect(screen.getByRole("button", { name: "Load more" }).closest("[class*='min-w-']")).toBeNull();
   });
 

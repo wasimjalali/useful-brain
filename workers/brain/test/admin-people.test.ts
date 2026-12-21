@@ -4,12 +4,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import worker from "../src";
 import { countReadableDocuments } from "../../../src/lib/acl/access";
-import type {
-  GroupsResponse,
-  OpenInvitesResponse,
-  PeopleCountResponse,
-  PeopleResponse,
-  PersonView,
+import {
+  PEOPLE_PAGE_SIZE,
+  PEOPLE_QUERY_MAX,
+  type GroupsResponse,
+  type OpenInvitesResponse,
+  type PeopleCountResponse,
+  type PeopleResponse,
+  type PersonView,
 } from "../../../src/lib/contracts/people";
 import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
 import { removePerson, setPersonRole } from "../../../src/lib/store/people";
@@ -61,10 +63,12 @@ async function auditCount(): Promise<number> {
 }
 
 async function person(id: string): Promise<PersonView> {
-  const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
-  const found = body.people.find((p) => p.id === id);
-  expect(found, id).toBeDefined();
-  return found!;
+  for (let offset = 0; ; offset += PEOPLE_PAGE_SIZE) {
+    const body = (await (await get(`/admin/people?offset=${offset}`, cookies["member-jordan"])).json()) as PeopleResponse;
+    const found = body.people.find((p) => p.id === id);
+    if (found) return found;
+    expect(body.people.length, `${id} is in no page`).toBe(PEOPLE_PAGE_SIZE);
+  }
 }
 
 async function whoami(cookie: string): Promise<Response> {
@@ -242,6 +246,58 @@ describe("GET /admin/groups", () => {
     expect(group("department:engineering").people).toBeGreaterThanOrEqual(1);
     expect(group("everyone").people).toBeGreaterThanOrEqual(3);
   });
+});
+
+describe("GET /admin/people search and pages", () => {
+  const list = async (query: string): Promise<PeopleResponse> =>
+    (await (await get(`/admin/people?${query}`, cookies["member-jordan"])).json()) as PeopleResponse;
+
+  beforeAll(async () => {
+    for (let index = 0; index < PEOPLE_PAGE_SIZE + 3; index += 1) {
+      await seedSessionUser({
+        id: `page-${index}`,
+        email: `page-${index}@paging.example`,
+        name: `Paged Person ${String(index).padStart(2, "0")}`,
+        roles: ["standard"],
+        departments: [index === 0 ? "legal" : "operations"],
+      });
+    }
+  });
+
+  it("pages through every person once, in order", async () => {
+    const first = await list("offset=0");
+    expect(first.people).toHaveLength(PEOPLE_PAGE_SIZE);
+    expect(first.matched).toBe(first.total);
+    const rest: PersonView[] = [];
+    for (let offset = PEOPLE_PAGE_SIZE; offset < first.total; offset += PEOPLE_PAGE_SIZE) {
+      rest.push(...(await list(`offset=${offset}`)).people);
+    }
+    const ids = [...first.people, ...rest].map((p) => p.id);
+    expect(new Set(ids).size).toBe(first.total);
+    expect(ids).toHaveLength(first.total);
+  });
+
+  it.each([
+    ["name", "PAGED PERSON 52", ["page-52"]],
+    ["email", "page-7@paging", ["page-7"]],
+    ["department", "Legal", ["page-0"]],
+  ])("finds people by %s past the first page, ignoring case", async (_field, query, ids) => {
+    const found = await list(new URLSearchParams({ q: query }).toString());
+    expect(found.people.map((p) => p.id)).toEqual(expect.arrayContaining(ids));
+    expect(found.matched).toBe(found.people.length);
+    expect(found.total).toBeGreaterThan(PEOPLE_PAGE_SIZE);
+  });
+
+  it.each(["%", "_", "' OR 1=1 --", "\\"])("reads %j as plain text", async (query) => {
+    expect((await list(new URLSearchParams({ q: query }).toString())).matched).toBe(0);
+  });
+
+  it.each(["offset=-1", "offset=1.5", "offset=abc", `q=${"a".repeat(PEOPLE_QUERY_MAX + 1)}`])(
+    "refuses %s",
+    async (query) => {
+      expect((await get(`/admin/people?${query}`, cookies["member-jordan"])).status).toBe(400);
+    },
+  );
 });
 
 describe("PUT /admin/people/:id/role", () => {
@@ -565,16 +621,4 @@ describe("open invites", () => {
     expect((await send("POST", "/auth/invite/accept", undefined, { token: oldToken, name: "Old", password: "correct horse battery" })).status).toBe(400);
     expect((await send("POST", "/auth/invite/accept", undefined, { token: fresh, name: "New", password: "correct horse battery" })).status).toBe(201);
   });
-});
-
-// Last: it fills the list past its cap, which hides people later tests look up.
-describe("GET /admin/people at scale", () => {
-  it("caps the list at 200 but reports the true total", async () => {
-    for (let i = 0; i < 205; i += 1) {
-      await seedSessionUser({ id: `bulk-${i}`, email: `bulk${i}@brightwell.example`, name: `Bulk ${i}`, roles: ["standard"], departments: ["sales"] });
-    }
-    const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
-    expect(body.people.length).toBe(200);
-    expect(body.total).toBeGreaterThanOrEqual(208);
-  }, 60_000);
 });
