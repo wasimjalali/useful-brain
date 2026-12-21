@@ -44,7 +44,11 @@ function recallLabel(recall: number): string {
 }
 
 function mapDraft(draft: SourcesDraft): DraftGenerationView {
-  if (draft.state === "building" || draft.state === "checking") {
+  const size = `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}, ${draft.totalChunks} chunks`;
+  if (draft.state === "checking") {
+    return { state: "checking", id: draft.id, summary: size };
+  }
+  if (draft.state === "building") {
     return {
       state: "building",
       id: draft.id,
@@ -56,9 +60,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
     };
   }
   if (draft.state === "checks_passed") {
-    const parts = [
-      `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}, ${draft.totalChunks} chunks`,
-    ];
+    const parts = [size];
     if (draft.checks) {
       if (draft.checks.reconciled) parts.push("reconciled");
       parts.push(`ACL leaks ${draft.checks.aclLeaks}`);
@@ -123,6 +125,8 @@ function mapPastGeneration(generation: PastGeneration): PastGenerationView {
     documents: generation.documents,
     chunks: generation.chunks,
     promotedBy: generation.promotedBy,
+    comesBack: generation.comesBack,
+    readersChanged: generation.readersChanged,
   };
 }
 

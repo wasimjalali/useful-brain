@@ -85,7 +85,9 @@ function DraftRow({
     );
   } else {
     const [icon, title] =
-      draft.state === "checks_passed"
+      draft.state === "checking"
+        ? [<Spinner className="text-foreground-3" key="i" label="Running checks" />, "Running checks"]
+        : draft.state === "checks_passed"
         ? [<CircleCheckIcon className="size-4 text-success" key="i" />, "Checks passed"]
         : draft.state === "checks_failed"
           ? [<CircleXIcon className="size-4 text-destructive" key="i" />, "Checks failed"]
