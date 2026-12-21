@@ -722,6 +722,22 @@ describe("evidence panel", () => {
     });
   });
 
+  it.each([
+    ["names an earlier answer", "&m=msg-old", { messageId: "msg-old", citation: "[1]" }],
+    ["names no answer", "", { messageId: "msg-1", citation: "[1]" }],
+    ["names an answer this chat doesn't hold", "&m=msg-gone", {}],
+  ])("marks a passage link's own answer when it %s", async (_, m, spans) => {
+    const search = `evidence=cited&doc=bw_hr_parental_leave_policy&c=1${m}`;
+    nav.search = search;
+    window.history.replaceState(null, "", `/chat?${search}`);
+    const actions = makeActions();
+    const earlier = stored("turn-old", "Earlier?", answerFor("Earlier answer", { assistantMessageId: "msg-old" }));
+    renderChat({ actions, initialTurns: [earlier, turn()] });
+    expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
+    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy", ...spans });
+    expect(new URLSearchParams(window.location.search).get("m")).toBe("messageId" in spans ? spans.messageId : null);
+  });
+
   it("closes the evidence panel and reader when New chat starts, even with the old query string", async () => {
     nav.search = "evidence=cited&doc=bw_hr_parental_leave_policy";
     window.history.replaceState(null, "", "/chat?evidence=cited&doc=bw_hr_parental_leave_policy");
