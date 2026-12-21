@@ -1,0 +1,36 @@
+Time to first byte in ms, from Germany to staging (all through Cloudflare's Frankfurt data center), 2026-12-21, about
+22:03 to 22:07 local. TCP and TLS setup are not in the number. Commands, run from the repo root:
+
+$ python3 probe.py new 20 3 /icon.svg /no-such-page-probe /api/health
+new gap 3.0
+/icon.svg                                    n=20 p50=115 max=1215 slow(>=250)=6 status=[200] colo=['FRA']
+    [1215, 721, 461, 505, 76, 53, 115, 463, 73, 105, 466, 70, 153, 142, 125, 58, 62, 70, 79, 68]
+/no-such-page-probe                          n=20 p50=188 max=1192 slow(>=250)=8 status=[404] colo=['FRA']
+    [565, 1192, 368, 657, 242, 107, 170, 944, 151, 188, 80, 100, 122, 422, 95, 185, 90, 87, 251, 255]
+/api/health                                  n=20 p50=117 max=834 slow(>=250)=6 status=[200] colo=['FRA']
+    [540, 544, 639, 233, 76, 63, 834, 63, 367, 71, 582, 67, 175, 231, 90, 76, 34, 117, 57, 73]
+
+$ python3 probe.py new 14 3 /cdn-cgi/trace <a hashed /_next/static chunk> /icon.svg /api/health
+new gap 3.0
+/cdn-cgi/trace                               n=14 p50=28 max=47 slow(>=250)=0 status=[200] colo=['FRA']
+    [28, 18, 26, 44, 35, 15, 25, 25, 15, 44, 32, 47, 33, 28]
+/_next/static/chunks/04exrpi82fetu.js        n=14 p50=84 max=381 slow(>=250)=1 status=[200] colo=['FRA']
+    [38, 57, 92, 82, 122, 146, 66, 72, 84, 142, 131, 381, 49, 70]
+/icon.svg                                    n=14 p50=69 max=737 slow(>=250)=2 status=[200] colo=['FRA']
+    [63, 108, 54, 76, 64, 585, 37, 737, 69, 105, 51, 61, 94, 60]
+/api/health                                  n=14 p50=95 max=414 slow(>=250)=3 status=[200] colo=['FRA']
+    [340, 226, 73, 414, 104, 66, 81, 79, 55, 64, 78, 385, 95, 219]
+
+$ python3 probe.py keep 30 2.2 /icon.svg /api/health
+keep gap 2.2
+/icon.svg                                    n=30 p50=38 max=140 slow(>=250)=0 status=[200] colo=['FRA']
+    [140, 117, 38, 39, 76, 40, 39, 33, 51, 33, 37, 37, 50, 41, 39, 79, 41, 30, 42, 37, 78, 33, 32, 31, 30, 28, 33, 30, 32, 30]
+/api/health                                  n=30 p50=44 max=100 slow(>=250)=0 status=[200] colo=['FRA']
+    [86, 65, 39, 82, 36, 45, 38, 70, 72, 100, 46, 41, 75, 82, 36, 37, 41, 98, 45, 44, 38, 36, 51, 44, 31, 41, 34, 38, 43, 37]
+
+$ python3 probe.py keep 9 45 /icon.svg /api/health   (about 22:25)
+keep gap 45.0
+/icon.svg                                    n=9 p50=45 max=950 slow(>=250)=1 status=[200] colo=['FRA']
+    [950, 45, 47, 45, 84, 26, 22, 21, 38]
+/api/health                                  n=9 p50=42 max=357 slow(>=250)=1 status=[200] colo=['FRA']
+    [357, 53, 22, 41, 33, 46, 32, 49, 42]

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
@@ -17,7 +17,8 @@ import { fullLoad } from "@/lib/full-load";
 import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
-import { UserBubble, ViewAsBanner } from "./answer";
+import { UserBubble } from "./answer/user-bubble";
+import { ViewAsBanner } from "./answer/view-as-banner";
 import {
   citedPassages,
   displayNumbers,
@@ -29,11 +30,12 @@ import {
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
 import { ChatWorkspace } from "./chat-workspace";
-import { AssistantTurn } from "./conversation-turn";
-import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
+import type { AssistantTurnProps } from "./conversation-turn";
+import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
 import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
+import { AssistantTurn, DocumentReader, EvidencePanel, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 import { useSavedChat } from "./use-saved-chat";
@@ -76,6 +78,8 @@ export type ChatViewProps = {
   loadError?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
+  /** Draws one answer. Left out, its code loads late, once the page is idle (late-parts.tsx). */
+  turnView?: ComponentType<AssistantTurnProps>;
 };
 
 /**
@@ -183,6 +187,12 @@ const EMPTY_READER: ReaderDocumentView = {
   sections: [],
 };
 
+/** The turn a passage link means: the answer it names, else (older links) the latest with evidence. */
+function linkedTurnOf(turns: ChatTurnState[], message: string | null | undefined): ChatTurnState | null {
+  const evidence = turns.filter(hasEvidence);
+  return (message ? evidence.find((turn) => messageIdOf(turn) === message) : evidence.at(-1)) ?? null;
+}
+
 function hasEvidence(turn: ChatTurnState): boolean {
   return (
     turn.answer !== null &&
@@ -227,6 +237,7 @@ function ChatView({
   loadError = null,
   scopeDocumentId,
   suggestions: suggestionSource = NO_SUGGESTIONS,
+  turnView: TurnView = AssistantTurn,
   viewAsId,
   seedFromUrl,
   stored,
@@ -244,6 +255,11 @@ function ChatView({
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
+  // Safari has no requestIdleCallback.
+  useEffect(() => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => void warmLateParts(), { timeout: 2000 });
+    else setTimeout(() => void warmLateParts(), 200);
+  }, []);
   // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
   const [droppedScope, setDroppedScope] = useState<string | null>(null);
   const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
@@ -322,12 +338,16 @@ function ChatView({
 
   // --- evidence panel ------------------------------------------------------
   const [initialUrl] = useState(() => parseEvidenceUrl(searchParams ?? new URLSearchParams()));
+  // The answer a deep link's citation belongs to.
+  const [initialTurn] = useState(() =>
+    seedFromUrl && initialUrl.doc && initialUrl.c !== null ? linkedTurnOf(turns, initialUrl.m) : null,
+  );
   const [panel, setPanel] = useState<PanelState>(() => ({
     open: seedFromUrl && (initialUrl.evidence || initialUrl.doc !== null),
-    turnId: null,
+    turnId: initialTurn?.id ?? null,
   }));
   const [reader, setReader] = useState<ReaderState | null>(() =>
-    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "", initialUrl.section ?? null) : null,
+    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, initialTurn?.id ?? null, "", initialUrl.section ?? null) : null,
   );
   const readerSeq = useRef(0);
   // Titles of documents the reader has loaded: the scope chip keeps its title after the reader closes.
@@ -394,13 +414,8 @@ function ChatView({
     if (deepLinked.current || !seedFromUrl || !initialUrl.doc) return;
     deepLinked.current = true;
     readerSeq.current += 1;
-    void fetchReader(
-      readerSeq.current,
-      initialUrl.doc,
-      initialUrl.c,
-      initialUrl.c !== null ? panelTurn : null,
-    );
-  }, [fetchReader, initialUrl, panelTurn, seedFromUrl]);
+    void fetchReader(readerSeq.current, initialUrl.doc, initialUrl.c, initialTurn);
+  }, [fetchReader, initialUrl, initialTurn, seedFromUrl]);
 
   // A doc link that arrives while the chat is mounted (Cmd+K on /chat) changes
   // the search params without remounting, so follow it here. Our own URL
@@ -409,6 +424,7 @@ function ChatView({
   const urlDoc = searchParams?.get("doc") || null;
   const urlC = searchParams?.get("c") || null;
   const urlSection = searchParams?.get("section") || null;
+  const urlMessage = searchParams?.get("m") || null;
   const handledDoc = useRef<string | null>(
     initialUrl.doc ? `${initialUrl.doc}|${initialUrl.c ?? ""}|${initialUrl.section ?? ""}` : null,
   );
@@ -431,13 +447,13 @@ function ChatView({
       return;
     }
     if (!parsed.doc) return;
-    const linkedTurn = parsed.c !== null ? panelTurn : null;
+    const linkedTurn = parsed.c !== null ? linkedTurnOf(turns, urlMessage) : null;
     readerSeq.current += 1;
     // Follows the URL, an external system, once per change of the doc link.
-    setPanel((current) => ({ ...current, open: true }));
+    setPanel((current) => ({ open: true, turnId: linkedTurn?.id ?? current.turnId }));
     setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, "", parsed.section ?? null));
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
-  }, [urlDoc, urlC, urlSection, readerDocumentId, readerSection, fetchReader, panelTurn]);
+  }, [urlDoc, urlC, urlSection, urlMessage, readerDocumentId, readerSection, fetchReader, turns]);
 
   // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
   // reader starts a new chat, then navigates), so this follows the prop, once per document.
@@ -462,18 +478,21 @@ function ChatView({
   }
 
   // The panel state lives in the URL without navigating.
+  const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
+  const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
       c: panel.open && reader?.activeN ? reader.activeN : null,
       section: panel.open && reader && reader.activeN === null ? reader.section : null,
+      m: panel.open && reader?.activeN ? readerMessage : null,
     });
     const target = `${window.location.pathname}${next ? `?${next}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [panel.open, reader]);
+  }, [panel.open, reader, readerMessage]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;
@@ -563,12 +582,15 @@ function ChatView({
     });
   }, []);
 
-  async function copy(turn: ChatTurnState) {
+  /** Whether the answer reached the clipboard: Copy shows its check only then. */
+  async function copy(turn: ChatTurnState): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(plainText(turn));
       setActionError(turn.id, null);
+      return true;
     } catch {
       setActionError(turn.id, "The answer could not be copied.");
+      return false;
     }
   }
 
@@ -768,7 +790,7 @@ function ChatView({
           >
             <UserBubble>{turn.question}</UserBubble>
             <CitationScope turnId={turn.id}>
-              <AssistantTurn
+              <TurnView
                 actionError={actionErrors[turn.id] ?? null}
                 approvalBusy={busyApprovals.has(turn.id)}
                 className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}
@@ -784,7 +806,7 @@ function ChatView({
                 }
                 now={now}
                 onApprove={() => void decide(turn, "approve")}
-                onCopy={() => void copy(turn)}
+                onCopy={() => copy(turn)}
                 onDeny={() => void decide(turn, "reject")}
                 onFeedback={(value) => void sendFeedback(turn, value)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}

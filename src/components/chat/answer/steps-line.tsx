@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace";
+import { TraceCollapsibleContent, TraceDescription, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { TurnStepName } from "@/lib/contracts/admin-metrics";
 import type { ChatStepsView } from "@/lib/contracts/chat";
 
@@ -22,7 +15,7 @@ const STEP_WORDS: Record<Exclude<TurnStepName, "result">, string> = {
   approval: "Asked for approval",
 };
 
-/** "Searched once, 4 steps": the summary a finished answer's steps fold into. Null when there is nothing to show. */
+/** "Searched once, 4 steps": what a finished answer's steps fold into when its time isn't known. Null when there is nothing to show. */
 export function stepsSummary(view: ChatStepsView): string | null {
   const shown = view.steps.filter((row) => row.step !== "result").length;
   const searched =
@@ -33,29 +26,21 @@ export function stepsSummary(view: ChatStepsView): string | null {
 }
 
 /**
- * A finished answer's work, folded: "Searched 2 times, 5 steps", opening to
- * one row per stored step with how long it took. Only step names and times;
- * no queries, ids or scores reach the page.
+ * A finished answer's work, opened from its actions row: one row per stored step with how long it took. Only step
+ * names and times; no queries, ids or scores reach the page.
  */
-export function StepsLine({ steps }: { steps: ChatStepsView }) {
-  const summary = stepsSummary(steps);
-  if (!summary) return null;
+export function StepsList({ steps }: { steps: ChatStepsView }) {
   const rows = steps.steps.filter(
     (row): row is { step: Exclude<TurnStepName, "result">; durationMs: number | null } => row.step !== "result",
   );
   return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger className="text-xs leading-4">
-        <span className="min-w-0 truncate">{summary}</span>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="flex flex-col gap-1">
-        {rows.map((row, index) => (
-          <TraceLine className="text-xs leading-4" key={index}>
-            <TraceTitle>{STEP_WORDS[row.step]}</TraceTitle>
-            {row.durationMs !== null ? <TraceDescription>{formatSeconds(row.durationMs)}</TraceDescription> : null}
-          </TraceLine>
-        ))}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+    <TraceCollapsibleContent className="flex flex-col gap-1">
+      {rows.map((row, index) => (
+        <TraceLine className="text-xs leading-4" key={index}>
+          <TraceTitle>{STEP_WORDS[row.step]}</TraceTitle>
+          {row.durationMs !== null ? <TraceDescription>{formatSeconds(row.durationMs)}</TraceDescription> : null}
+        </TraceLine>
+      ))}
+    </TraceCollapsibleContent>
   );
 }

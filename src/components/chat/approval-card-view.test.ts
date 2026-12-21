@@ -18,10 +18,10 @@ describe("approvalCardView", () => {
       status: "pending",
       tool: "create_ticket",
       args: [
-        ["desk", "Support"],
-        ["priority", "P1"],
-        ["customer", "Halvorsen Freight"],
-        ["subject", "Atlas sync stalled"],
+        ["Desk", "Support"],
+        ["Priority", "P1"],
+        ["Customer", "Halvorsen Freight"],
+        ["Subject", "Atlas sync stalled"],
       ],
     });
   });

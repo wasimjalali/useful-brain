@@ -456,7 +456,14 @@ export function AppShell({
             }}
             what="settings"
           >
-            <SettingsHost identity={identity} onClose={closeSettings} onSaveWorkspace={saveWorkspace} />
+            <SettingsHost
+              identity={identity}
+              onClose={closeSettings}
+              onSaveWorkspace={saveWorkspace}
+              onSignOutFailed={() =>
+                showToast({ key: "sign-out-failed", text: "Couldn't sign out. Try again.", tone: "error" })
+              }
+            />
           </OverlayBoundary>
         ) : null}
         <Toasts onDismiss={toastStack.dismiss} onUndo={toastStack.undo} toasts={toastStack.toasts} />

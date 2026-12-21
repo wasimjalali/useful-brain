@@ -3,7 +3,7 @@ import {
   ACCESS_DEPARTMENTS,
   isReadRole,
   ACCESS_ROLES,
-  PEOPLE_LIST_CAP,
+  PEOPLE_PAGE_SIZE,
   type GroupView,
   type PeopleChangeReason,
   type PersonView,
@@ -30,14 +30,30 @@ type PersonRow = {
   disabled_at: number | null;
 };
 
+/**
+ * A person matches the search on their name, email or a department. `instr` keeps the text literal (no wildcards)
+ * and has no pattern length limit; `lower` folds ASCII only, on both sides alike.
+ */
+function matches(query: string): SqlCondition {
+  return condition(
+    `instr(lower(u.name), lower(?)) > 0 OR instr(lower(u.email), lower(?)) > 0
+     OR EXISTS (SELECT 1 FROM departments d WHERE d.principal_id = p.id AND instr(d.department, lower(?)) > 0)`,
+    query,
+    query,
+    query,
+  );
+}
+
 export async function listPeople(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
   viewerId: string,
-): Promise<{ people: PersonView[]; total: number; enabledTotal: number; activeDocuments: number }> {
-  // One round trip whatever the head count: the people, their totals and the corpus's ACLs together. Every
-  // readable count is then worked out in memory from that one corpus read.
-  const [rows, totalRow, readableCorpus] = await Promise.all([
+  { query = "", offset = 0 }: { query?: string; offset?: number } = {},
+): Promise<{ people: PersonView[]; matched: number; total: number; enabledTotal: number; activeDocuments: number }> {
+  const match = query ? matches(query) : condition("1");
+  // One round trip whatever the head count: the page, the totals and the corpus's ACLs together. Every readable
+  // count is then worked out in memory from that one corpus read.
+  const [rows, counts, readableCorpus] = await Promise.all([
     operations
       .prepare(
         `SELECT p.id AS id, u.email AS email, u.name AS name,
@@ -51,13 +67,13 @@ export async function listPeople(
                 ) AS last_active,
                 u.disabled_at AS disabled_at
          FROM principals p JOIN auth_users u ON u.id = p.id
-         WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}
-         ORDER BY u.disabled_at IS NOT NULL, u.name COLLATE NOCASE, u.email
-         LIMIT ?`,
+         WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")} AND (${match.sql})
+         ORDER BY u.disabled_at IS NOT NULL, u.name COLLATE NOCASE, u.email, p.id
+         LIMIT ? OFFSET ?`,
       )
-      .bind(PEOPLE_LIST_CAP)
+      .bind(...match.params, PEOPLE_PAGE_SIZE, offset)
       .all<PersonRow>(),
-    countPeople(operations),
+    countPeople(operations, match),
     corpus ? loadReadableCorpus(corpus) : null,
   ]);
   const parsed = rows.results.map((row) => ({
@@ -77,21 +93,32 @@ export async function listPeople(
     removedAt: row.disabled_at ?? null,
     self: row.id === viewerId,
   }));
-  return { people, total: totalRow.total, enabledTotal: totalRow.enabled, activeDocuments: readableCorpus?.activeDocuments ?? 0 };
+  return {
+    people,
+    matched: counts.matched,
+    total: counts.total,
+    enabledTotal: counts.enabled,
+    activeDocuments: readableCorpus?.activeDocuments ?? 0,
+  };
 }
 
 /** How many people the workspace has, and how many can sign in. Demo visitors aren't people. */
-export async function countPeople(operations: OperationsDatabase): Promise<{ total: number; enabled: number }> {
+export async function countPeople(
+  operations: OperationsDatabase,
+  match: SqlCondition = condition("1"),
+): Promise<{ total: number; enabled: number; matched: number }> {
   const row = await operations
     .prepare(
-      `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled
+      `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled,
+              COUNT(*) FILTER (WHERE ${match.sql}) AS matched
        FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
     )
-    .first<{ n: number; enabled: number }>();
+    .bind(...match.params)
+    .first<{ n: number; enabled: number; matched: number }>();
   if (!row) {
     throw new Error("people count returned no row");
   }
-  return { total: Number(row.n), enabled: Number(row.enabled) };
+  return { total: Number(row.n), enabled: Number(row.enabled), matched: Number(row.matched) };
 }
 
 /** Groups are derived: the built-in Everyone, every department and every non-standard role. Removed people aren't counted. */

@@ -81,7 +81,7 @@ export function StatusLine({ live, startedAt }: { live: LiveTurn | null; started
         <ul aria-label="Sources found" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {titles.slice(0, SHOWN_SOURCES).map((title) => (
             <li
-              className="step-in max-w-60 truncate rounded-md bg-fill px-2 py-0.5 text-xs leading-5 text-foreground-3"
+              className="status-rise max-w-60 truncate rounded-md bg-fill px-2 py-0.5 text-xs leading-5 text-foreground-3"
               key={title}
             >
               {title}

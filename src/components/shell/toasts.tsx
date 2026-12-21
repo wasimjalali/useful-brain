@@ -172,7 +172,12 @@ export function Toasts({
       <div aria-live="polite" className="flex flex-col items-center gap-2" role="status">
         {ordinary.map(item)}
       </div>
-      <div className={cn("flex flex-col items-center gap-2", ordinary.length > 0 && errors.length > 0 && "mt-2")}>
+      {/* "off" announces nothing itself (each error is its own alert); having the attribute is what keeps a modal from
+          hiding this box from screen readers. */}
+      <div
+        aria-live="off"
+        className={cn("flex flex-col items-center gap-2", ordinary.length > 0 && errors.length > 0 && "mt-2")}
+      >
         {errors.map(item)}
       </div>
     </div>,
