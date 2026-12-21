@@ -276,10 +276,6 @@ export function SourcesWorkspace({
   );
 }
 
-/**
- * What each step asks before it runs. Re-index and roll back can't run while a draft is open, so for those the
- * window explains what to do first instead of offering a step the server would refuse.
- */
 /** What a rollback does, naming what it undoes: deleted documents return and changed readers revert. */
 function rollbackBody({ liveLabel, comesBack, readersChanged }: PastGenerationView): string {
   const was = liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced");
@@ -295,6 +291,10 @@ function rollbackBody({ liveLabel, comesBack, readersChanged }: PastGenerationVi
     .join(" ");
 }
 
+/**
+ * What each step asks before it runs. Re-index and roll back can't run while a draft is open, so for those the
+ * window explains what to do first instead of offering a step the server would refuse.
+ */
 function StepDialog({
   step,
   draftOpen,
