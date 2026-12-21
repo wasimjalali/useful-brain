@@ -21,11 +21,6 @@ import {
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
-import { CategoryBars } from "@/components/admin/evals/category-bars";
-import { ModelChip } from "@/components/admin/evals/model-chip";
-import { FailuresList } from "@/components/admin/evals/failures-list";
-import { RetrievalMetrics } from "@/components/admin/evals/retrieval-metrics";
-import { RunsChart } from "@/components/admin/evals/runs-chart";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
 import { ActivityFilters } from "@/components/admin/activity/activity-filters";
@@ -64,16 +59,14 @@ import type {
 import type {
   ActivityFilterView,
   ActivityRowView,
-  EvalCategoryView,
-  EvalFailureView,
-  EvalRunView,
   EvalsSummaryView,
   KpiView,
-  RetrievalMetricView,
   SystemRowView,
   TraceStepView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
+
+import { EvalsSamples } from "./evals-samples";
 
 const noop = () => {};
 
@@ -228,45 +221,6 @@ const EVALS_SUMMARY: EvalsSummaryView = {
   running: false,
   latest: { passed: 9, total: 10, expectedCited: 7, expectedSources: 7, finishedAt: Date.UTC(2026, 9, 8, 9, 10) },
 };
-
-const RETRIEVAL_METRICS: RetrievalMetricView[] = [
-  { id: "r", label: "Recall at 8", value: "0.934", tone: "success" },
-  { id: "m", label: "MRR", value: "0.861" },
-  { id: "n", label: "nDCG", value: "0.872" },
-  { id: "l", label: "ACL leaks", value: "0", tone: "success" },
-];
-
-const CATEGORIES: EvalCategoryView[] = [
-  { id: "f", name: "Factual", passed: 69, total: 70 },
-  { id: "t", name: "Trap", passed: 16, total: 17 },
-  { id: "p", name: "Permission", passed: 13, total: 13 },
-  { id: "u", name: "Unanswerable", passed: 10, total: 10 },
-];
-
-const RUNS: EvalRunView[] = [
-  { id: "r1", name: "Run 41", passed: 111, total: 120 },
-  { id: "r2", name: "Run 42", passed: 114, total: 120 },
-  { id: "r3", name: "Run 43", passed: 118, total: 120 },
-];
-
-const FAILURES: EvalFailureView[] = [
-  {
-    id: "q093",
-    category: "Multi-hop",
-    question: "Which approval does a travel advance above the policy limit need?",
-    askedAs: "priya.shah (Support, Member)",
-    expected: [{ document: "Travel and Expenses", section: "Advances" }, { document: "Finance Approvals", section: "Limits" }],
-    note: "The second hop was retrieved but ranked below the rerank floor.",
-  },
-  {
-    id: "q120",
-    category: "Trap",
-    question: "Did Halvorsen Freight sign the 2026 renewal?",
-    askedAs: "jordan.ellis (Operations, Admin)",
-    expected: [],
-    note: "The answer named the wrong contract year. Refusal expected.",
-  },
-];
 
 const ACTIVITY_FILTERS: ActivityFilterView[] = [
   { value: "all", label: "All", count: 42 },
@@ -725,15 +679,7 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Admin evals">
-        <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-          <RetrievalMetrics metrics={RETRIEVAL_METRICS} />
-          <CategoryBars categories={CATEGORIES} />
-        </div>
-        <RunsChart runs={RUNS} />
-        <FailuresList failures={FAILURES} initiallyOpenId="q093" />
-        <Sample name="model">
-          <ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />
-        </Sample>
+        <EvalsSamples />
       </Group>
 
       <Group title="Admin activity">
