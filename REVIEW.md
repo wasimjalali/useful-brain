@@ -20,7 +20,7 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 - A reviewer starts in a fresh context and wrote none of the PR.
 - Reviewers are Opus, Sonnet or Neon; others, never Fable, only take the second seat.
 - Lane 2: a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
-- Lane 3 and 4: two different models, neither the builder's (a fresh run of it only if no other provider is up).
+- Lane 3 and 4: two different models, neither the builder's (a fresh run of it only if no other is up).
 - Effort: medium for most, high for a tough one. If you can't meet these, stop and tell Wasim.
 
 **Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
