@@ -50,6 +50,16 @@ Chat: composer
   Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
+Chat: starter questions
+  Path:     /chat, a new chat (not a scoped one)
+  Selector: list with four buttons "<question> <department>", button "Shuffle"
+  Expected: four questions under the composer, drawn from a curated pool of 26 across eight departments. Brain sends every one whose document the asker can read (the retrieval ACL predicate decides), so Shuffle needs no second call; the demo offers its six scripted ones. Each new chat opens on a fresh four, from different departments when the pool has them, and no question comes back in the tab until all have shown. Picking one fills the composer and focuses it.
+            Shuffle swaps in four others, row by row in under 400 ms, keeps focus on itself and reads the new ones out politely. It isn't offered when four or fewer can be read. The list keeps its height, and the server renders only its space, so nothing jumps.
+            Left alone, one row at a time turns over every 8 s until each question has shown once. It holds still while a question is typed, the pointer or keyboard focus is on the list or the tab is hidden, and stays still with reduced motion or once Shuffle was used.
+  Covered:  src/components/chat/answer/starter-questions.test.tsx, src/components/chat/answer/starter-deck.test.ts,
+            src/lib/store/suggestions.test.ts, workers/brain/test/chat-suggestions.test.ts,
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
 Chat: ask about one document
   Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
   Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
@@ -106,6 +116,7 @@ Chat: document reader
   Expected: the full readable document's extracted text (it takes focus, so the keyboard scrolls it), each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), no format badges. Only the answer's stored spans are highlighted, each with its number in the left margin (inline inside a table), and the current citation's span is strong and scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Beside the chat it stays quiet: the title, the text and, when the document holds cited spans, a full-width footer bar under the text (a hairline above it, never over the scrollbar) with a stepper that moves through them in reading order and wraps at the ends (a margin number moves it too). Opened with no current citation it shows the count ("N citations"); Next goes to the first and Previous to the last. A polite live region announces the citation it lands on.
             The URL holds the document and its citation (or the section it opened at), so Copy link gives a link to that passage. The link opens the document; its passage is marked when it belongs to the chat's latest answer (the URL doesn't name the turn).
             Contents is collapsed by default and opens only from the header's Contents button (aria-expanded), as a popover under it: the sections, the one in view marked as current and a cited one with its number. Opening moves focus to the section in view and Tab stays in the list; picking one goes there. Escape (closing the list, not the panel), a click outside or a pick closes it, and focus goes back to the button.
+            Text read from a picture can hold a table as bare lines ("Date | Day | Occasion"). Uploads and Re-index now store those as a table; for a document with an image file name indexed before that, the reader draws them as one, with the stored spans on the same words. A scanned PDF indexed before that, and the evidence panel's passages, show them as written until the document is indexed again.
             Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version, effective date and the full file name (wrapping), and Ask about this starts a new chat scoped to the document (see "Chat: ask about one document"). Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/chat-view.test.tsx,
             workers/brain/test/documents.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts

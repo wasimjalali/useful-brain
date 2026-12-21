@@ -229,7 +229,7 @@ describe("empty chat", () => {
 
   it("shows no suggestion rows when there are none", () => {
     renderChat({ suggestions: [] });
-    expect(within(screen.getByRole("main")).queryByRole("list")).toBeEmptyDOMElement();
+    expect(within(screen.getByRole("main")).queryByRole("list")).toBeNull();
   });
 
   it("shows a setup state when an admin's corpus has no active generation", () => {

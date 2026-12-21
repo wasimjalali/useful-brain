@@ -97,9 +97,14 @@ describe("turn channel", () => {
   it("reads an empty channel without creating storage", async () => {
     const stub = channel("member-maya", "chan-never-published");
     expect(await stub.turnEvents()).toEqual([]);
+    expect(await stub.status()).toEqual({ runId: null });
+    expect(await stub.progress()).toEqual({ runId: null, stage: null, count: null });
+    expect(await stub.cancelled()).toBe(false);
+    expect(await stub.cancel("run-never")).toEqual({ ok: false, status: 409 });
+    expect(await stub.release("run-never")).toEqual({ ok: false, status: 409 });
     const tables = await runInDurableObject(stub, (_instance, state) =>
       state.storage.sql
-        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'turn_events'")
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
         .toArray(),
     );
     expect(tables).toEqual([]);
