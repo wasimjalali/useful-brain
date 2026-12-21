@@ -112,7 +112,7 @@ export async function renameConversationAction(
 
 export async function deleteConversationAction(conversationId: string) {
   try {
-    await brainJson(`/conversations/${conversationId}`, { method: "DELETE" });
+    await brainJson(`/conversations/${encodeURIComponent(conversationId)}`, { method: "DELETE" });
     return actionSuccess(null);
   } catch (error) {
     return actionFailure(error, {

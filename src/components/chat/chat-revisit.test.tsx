@@ -100,7 +100,7 @@ function renderApp({
       pages={pages}
       shell={(children) => (
         <AppShell
-          deleteConversationAction={async () => actionSuccess(null)}
+          deleteConversation={async () => actionSuccess(null)}
           embeddingStorageStatus={emptyEmbeddingStorageStatus}
           identity={admin}
           initialConversations={[

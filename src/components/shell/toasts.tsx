@@ -7,6 +7,7 @@ import { CircleAlertIcon, XIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/ui/button";
 
+import { ariaShortcut, useIsMac } from "./platform";
 import { dropToast, pushToast, type StackChange, type Toast } from "./toast-stack";
 
 export type ShowToast = (toast: Omit<Toast, "id" | "ms"> & { ms?: number }) => number;
@@ -14,6 +15,9 @@ export type ShowToast = (toast: Omit<Toast, "id" | "ms"> & { ms?: number }) => n
 const DEFAULT_MS = 7000;
 
 const noSubscription = () => () => {};
+
+/** The toast shown last that offers Undo. A toast replaced in place is new, wherever it sits, so ids decide. */
+const newestUndo = (toasts: Toast[]) => toasts.filter((toast) => toast.onUndo).sort((a, b) => b.id - a.id)[0];
 
 /**
  * The shell's toasts: `show` adds one (the same key replaces it in place, never more than four), `dismiss` removes one
@@ -50,7 +54,7 @@ export function useToastStack() {
   const dismiss = useCallback((idOrKey: number | string) => apply(dropToast(current.current, idOrKey)), [apply]);
 
   // Leaving the page (reload, tab close, navigating away) ends every toast now: the page won't be here when one would
-  // have timed out, so what waits on it (a chat delete) runs at once. Only on pagehide, never on unmount: StrictMode
+  // have timed out, so what waits on it (a chat delete, sent with keepalive) runs at once. Only on pagehide, never on unmount: StrictMode
   // unmounts and remounts in development, which must not end anything.
   useEffect(() => {
     const flush = () => apply({ toasts: [], removed: current.current });
@@ -66,11 +70,19 @@ export function useToastStack() {
     [apply],
   );
 
-  return { toasts, show, dismiss, undo };
+  /** Undoes the newest toast that can be, and says whether there was one. */
+  const undoNewest = useCallback(() => {
+    const newest = newestUndo(current.current);
+    if (newest) undo(newest.id);
+    return newest !== undefined;
+  }, [undo]);
+
+  return { toasts, show, dismiss, undo, undoNewest };
 }
 
 function ToastItem({
   toast,
+  undoShortcut,
   paused,
   onDismiss,
   onUndo,
@@ -78,6 +90,8 @@ function ToastItem({
   onFocusIn,
 }: {
   toast: Toast;
+  /** The shortcut that presses this toast's Undo: only the newest one has it. */
+  undoShortcut?: string;
   paused: boolean;
   onDismiss: (id: number) => void;
   onUndo: (id: number) => void;
@@ -115,7 +129,7 @@ function ToastItem({
       </span>
       <span className="flex flex-none items-center gap-1">
         {toast.onUndo ? (
-          <Button onClick={() => onUndo(toast.id)} size={32}>
+          <Button aria-keyshortcuts={undoShortcut} onClick={() => onUndo(toast.id)} size={32}>
             Undo
           </Button>
         ) : null}
@@ -150,7 +164,9 @@ export function Toasts({
   const paused = toasts.some((toast) => toast.id === hoverId || toast.id === focusId);
   // The stack portals to body, which exists only in the browser: the server renders nothing here.
   const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  const isMac = useIsMac();
   if (!inBrowser) return null;
+  const undoable = newestUndo(toasts);
   const item = (toast: Toast) => (
     <ToastItem
       key={toast.id}
@@ -160,6 +176,7 @@ export function Toasts({
       onUndo={onUndo}
       paused={paused}
       toast={toast}
+      undoShortcut={toast === undoable ? ariaShortcut(isMac, "Z") : undefined}
     />
   );
   const ordinary = toasts.filter((toast) => toast.tone !== "error");

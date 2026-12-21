@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 
-import { deleteConversationAction } from "@/app/actions";
 import { loadShellData } from "@/app/shell-data";
 import { AppShell } from "@/components/shell/app-shell";
 import { ShellSkeleton } from "@/components/shell/shell-skeleton";
@@ -30,7 +29,6 @@ async function LoadedShell({ children }: { children: ReactNode }) {
   const data = await loadShellData();
   return (
     <AppShell
-      deleteConversationAction={deleteConversationAction}
       embeddingStorageStatus={data.embeddingStorageStatus}
       identity={data.identity}
       initialConversations={data.conversations}

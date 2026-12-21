@@ -537,9 +537,7 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await rail.getByRole("button", { name: `More for ${question}` }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
-  const deleted = page.waitForResponse(
-    (response) => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined,
-  );
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE");
   await toasts.getByRole("button", { name: "Dismiss" }).click();
   expect((await deleted).ok()).toBe(true);
 
@@ -548,4 +546,44 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await expect(page.getByRole("main").getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeVisible();
   await expect(page.getByRole("log")).toHaveCount(0);
   await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
+});
+
+test("closing the tab while Undo is still open deletes the chat", async ({ page, context }) => {
+  const question = "Who polishes the brass on the front door?";
+  await askOffScript(page, question);
+  const chatPath = new URL(page.url()).pathname;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  await rail.getByRole("link", { name: question }).hover();
+  await rail.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Chat deleted." })).toBeVisible();
+
+  const stored = async () => ((await (await context.request.get(`/api${chatPath.replace("/chat/", "/conversations/")}`)).json()) as { ok: boolean }).ok;
+  // Still there: only the closing tab can delete it now.
+  expect(await stored()).toBe(true);
+  const closed = page.waitForEvent("close");
+  // Closed as a person closes it, so the page hears about it.
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  await expect.poll(stored).toBe(false);
+});
+
+test("a chat can be deleted and brought back from the keyboard alone", async ({ page }) => {
+  const question = "Who feeds the fish in the Porto office?";
+  await askOffScript(page, question);
+  const row = page.getByRole("complementary", { name: "Workspace" }).getByRole("link", { name: question });
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: `More for ${question}` })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveCount(0);
+  // Focus is on the next chat, or on New chat when this was the last one: never lost.
+  await expect(page.locator("#app-rail a:focus")).toHaveCount(1);
+
+  await page.keyboard.press("Control+z");
+  await expect(row).toBeFocused();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });
