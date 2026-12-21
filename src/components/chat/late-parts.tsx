@@ -3,8 +3,9 @@
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
+import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
-import type { EvidencePanel as EvidencePanelType } from "./evidence/evidence-panel";
+import type { ReaderIndex as ReaderIndexType } from "./evidence/reader-index";
 
 // A blank chat has no answer and no open panel, so the code that draws them (the Markdown renderer above all) isn't
 // in its first load. warmLateParts fetches it once the page is idle, long before a first answer can arrive. A saved
@@ -60,17 +61,26 @@ export const [AssistantTurn, fetchAssistantTurn] = latePart<ComponentProps<typeo
 export const [LiveAnswer, fetchLiveAnswer] = latePart<ComponentProps<typeof LiveAnswerType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./conversation-turn")).then((mod) => mod.LiveAnswer),
 );
-export const [EvidencePanel, fetchEvidencePanel] = latePart<ComponentProps<typeof EvidencePanelType>>(async () =>
-  (typeof window === "undefined" ? browserOnly() : import("./evidence/evidence-panel")).then((mod) => mod.EvidencePanel),
+export const [AnswerEvidence, fetchAnswerEvidence] = latePart<ComponentProps<typeof AnswerEvidenceType>>(async () =>
+  (typeof window === "undefined" ? browserOnly() : import("./evidence/answer-evidence")).then((mod) => mod.AnswerEvidence),
 );
 export const [DocumentReader, fetchDocumentReader] = latePart<ComponentProps<typeof DocumentReaderType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./evidence/document-reader")).then((mod) => mod.DocumentReader),
+);
+export const [ReaderIndex, fetchReaderIndex] = latePart<ComponentProps<typeof ReaderIndexType>>(async () =>
+  (typeof window === "undefined" ? browserOnly() : import("./evidence/reader-index")).then((mod) => mod.ReaderIndex),
 );
 
 /** Fetches every late part. A head start only: if it fails, the part loads again when it's first shown. */
 export async function warmLateParts(): Promise<void> {
   try {
-    await Promise.all([fetchAssistantTurn(), fetchLiveAnswer(), fetchEvidencePanel(), fetchDocumentReader()]);
+    await Promise.all([
+      fetchAssistantTurn(),
+      fetchLiveAnswer(),
+      fetchAnswerEvidence(),
+      fetchDocumentReader(),
+      fetchReaderIndex(),
+    ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
   }

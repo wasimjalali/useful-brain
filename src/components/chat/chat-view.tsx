@@ -24,8 +24,7 @@ import {
   displayNumbers,
   documentIdForCitation,
   paragraphViews,
-  readerFromDocument,
-  retrievedPassages,
+  retrievalModeLabel,
   retrievalModeOf,
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
@@ -33,10 +32,9 @@ import { NEW_CHAT } from "./drafts";
 import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
-import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
-import { AssistantTurn, DocumentReader, EvidencePanel, warmLateParts } from "./late-parts";
+import { AnswerEvidence, AssistantTurn, DocumentReader, ReaderIndex, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 import { useSavedChat } from "./use-saved-chat";
@@ -75,7 +73,7 @@ export type ChatViewProps = {
   /** The saved chat this page is for, or none for a blank chat. */
   conversationId?: string | null;
   /** With the newest turn, when it's still running: the page reattaches to it. */
-  initialConversation?: (ChatPaint & { title?: string }) | null;
+  initialConversation?: ChatPaint | null;
   loadError?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
@@ -283,6 +281,9 @@ function ChatView({
   // The chat Brain made for a new chat's first question, known before its answer arrives.
   const [startedId, setStartedId] = useState<string | null>(null);
 
+  // Its stored name, for a chat too old for the rail's list: it may have been renamed.
+  const savedTitle = stored?.title ?? initialConversation?.title;
+
   const chat = useChatTurn({
     askAction,
     cancelAction,
@@ -294,7 +295,7 @@ function ChatView({
     assumePrincipalId: viewAsId,
     getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
     onConversationChange: (id, turns) =>
-      shell.upsertConversation(id, deriveConversationTitle(turns[0]?.question ?? "")),
+      shell.upsertConversation(id, savedTitle ?? deriveConversationTitle(turns[0]?.question ?? "")),
     // The run's first step names a new chat's id: the rail lists it (with its answering dot) and the URL moves
     // while the answer is still being written, so a reload reattaches to it.
     onConversationStarted: (id, question) => {
@@ -325,8 +326,8 @@ function ChatView({
       pendingQuestion && pendingRequestId && startedAt !== null
         ? { requestId: pendingRequestId, question: pendingQuestion, startedAt }
         : null;
-    if (turns.length > 0 || running) rememberChat({ id: chatId, turns, running });
-  }, [chatId, pendingQuestion, pendingRequestId, startedAt, turns, viewAsId]);
+    if (turns.length > 0 || running) rememberChat({ id: chatId, title: savedTitle, turns, running });
+  }, [chatId, pendingQuestion, pendingRequestId, savedTitle, startedAt, turns, viewAsId]);
 
   function moveTo(id: string) {
     // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
@@ -360,11 +361,6 @@ function ChatView({
   const panelTurn =
     evidenceTurns.find((turn) => turn.id === panel.turnId) ?? evidenceTurns[evidenceTurns.length - 1] ?? null;
   const panelAnswer = panelTurn?.answer ?? null;
-  const cited = useMemo(() => (panelAnswer ? citedPassages(panelAnswer) : []), [panelAnswer]);
-  const retrieved = useMemo(
-    () => (panelAnswer ? retrievedPassages(panelAnswer, { isAdmin }) : []),
-    [panelAnswer, isAdmin],
-  );
 
   const fetchReader = useCallback(
     async (seq: number, documentId: string, n: number | null, turn: ChatTurnState | null) => {
@@ -375,24 +371,26 @@ function ChatView({
         ok: false,
         error: { code: "INTERNAL_ERROR", message: "The document could not be loaded.", retryable: true },
       };
-      let result: ActionResult<DocumentResponse>;
-      try {
-        result = await (load
+      const loaded = await Promise.all([
+        load
           ? load({
               documentId,
               ...(messageId && n !== null ? { messageId, citation: `[${n}]` } : {}),
             })
-          : Promise.resolve(failed));
-      } catch {
-        result = failed;
-      }
+          : failed,
+        import("./reader-view"),
+      ]).catch((error: unknown) => {
+        console.error("document_load_rejected", error);
+        return null;
+      });
       if (seq !== readerSeq.current) return;
-      if (!result.ok) {
-        const status = result.error.code === "NOT_FOUND" ? "missing" : "failed";
+      const [result, reading] = loaded ?? [failed, null];
+      if (!result.ok || !reading) {
+        const status = !result.ok && result.error.code === "NOT_FOUND" ? "missing" : "failed";
         setReader((current) => (current ? { ...current, status } : current));
         return;
       }
-      const { view, activeN } = readerFromDocument(result.data, display);
+      const { view, activeN } = reading.readerFromDocument(result.data, display);
       setTitles((current) => (current[documentId] === view.title ? current : { ...current, [documentId]: view.title }));
       setReader((current) =>
         current ? { ...current, status: "ready", view, title: view.title, activeN: current.activeN ?? activeN ?? current.n } : current,
@@ -559,7 +557,7 @@ function ChatView({
       const answer = turn && hasEvidence(turn) ? turn.answer : null;
       const passage = answer ? citedPassages(answer).find((candidate) => candidate.n === key.n) : null;
       return passage
-        ? { document: passage.document, section: passage.section, text: passage.text, highlights: passage.highlights }
+        ? { document: passage.document, section: passage.section, text: passage.text, citing: passage.citing }
         : null;
     },
     [turns],
@@ -706,6 +704,7 @@ function ChatView({
 
   const title = turns[0]
     ? (shell.conversations.find((conversation) => conversation.id === chat.conversationId)?.title ??
+      savedTitle ??
       deriveConversationTitle(turns[0].question))
     : "";
   const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;
@@ -872,27 +871,15 @@ function ChatView({
               }
             />
           ) : (
-            <EvidencePanel
-              cited={cited}
-              generation={panelAnswer?.corpusGenerationId ?? undefined}
+            <AnswerEvidence
+              answer={panelAnswer}
               isAdmin={isAdmin}
               onClose={closePanel}
-              onOpenDocument={(n) => {
-                if (!panelAnswer || !panelTurn) return;
-                const documentId = documentIdForCitation(panelAnswer, n);
-                if (!documentId) return;
-                void openDocument(
-                  documentId,
-                  n,
-                  panelTurn,
-                  cited.find((passage) => passage.n === n)?.document ?? "",
-                );
-              }}
+              onOpenDocument={(n) => openCitation({ turnId: panelTurn?.id ?? null, n })}
               onOpenRetrieved={(row: RetrievedPassageView) => {
                 if (row.documentId) openDocument(row.documentId, null, panelTurn, row.document);
               }}
-              retrievalMode={retrievalModeLabel(panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}
-              retrieved={retrieved}
+              retrievalMode={shell.retrievalMode}
             />
           )}
         </CitationScope>

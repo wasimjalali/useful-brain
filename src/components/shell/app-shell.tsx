@@ -17,6 +17,8 @@ import { saveWorkspaceAction } from "@/app/settings-actions";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { cleanChatTitle } from "@/lib/chat/chat-title";
+import type { ConversationTitle } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
@@ -26,6 +28,7 @@ import { forgetChat, forgetChats } from "../chat/chat-memory";
 import { NEW_CHAT, writeDraft } from "../chat/drafts";
 
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
+import { deleteChat, renameChat } from "./chat-requests";
 import { conversationIdFromPath, routeFamily } from "./nav";
 import { OverlayBoundary } from "./overlay-boundary";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
@@ -50,12 +53,17 @@ const RAIL_WIDTH = 258;
 /** How long a switch may take before a skeleton replaces the page being left. Most switches never get here. */
 export const SLOW_PAGE_MS = 400;
 
+const railLinks = () => [...document.querySelectorAll<HTMLElement>("#app-rail a")];
+
 export type AppShellProps = {
   children: ReactNode;
-  deleteConversationAction: (conversationId: string) => Promise<ActionResult<null>>;
+  /** Defaults to DELETE /api/conversations/<id>. */
+  deleteConversation?: (id: string) => Promise<ActionResult<null>>;
   embeddingStorageStatus: EmbeddingStorageStatus;
   identity: WorkspaceIdentity | null;
   initialConversations: ConversationSummary[];
+  /** Defaults to PATCH /api/conversations/<id>. */
+  renameConversation?: (id: string, title: string) => Promise<ActionResult<ConversationTitle>>;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
   workspace: WorkspaceBranding;
@@ -63,9 +71,10 @@ export type AppShellProps = {
 
 export function AppShell({
   children,
-  deleteConversationAction,
+  deleteConversation = deleteChat,
   identity,
   initialConversations,
+  renameConversation = renameChat,
   retrievalMode,
   retrievalReady,
   workspace: initialWorkspace,
@@ -160,9 +169,11 @@ export function AppShell({
   }
 
   const activePath = switching ? targetPath : freshFromPath !== null ? "/chat" : pathname;
-  const newChat = useCallback((options?: { pushUrl?: boolean }) => {
-    // A new chat started on purpose starts blank. Going back to one keeps what was typed.
-    writeDraft(NEW_CHAT, "");
+  const newChat = useCallback((options?: { chosen?: boolean; pushUrl?: boolean }) => {
+    // Coming from anywhere else, New chat brings back the question left in the blank chat. View as shows no draft, so
+    // it counts as elsewhere.
+    const { pathname: at, search } = window.location;
+    if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
@@ -246,6 +257,15 @@ export function AppShell({
 
   const [deletedChats, setDeletedChats] = useState<ReadonlySet<string>>(new Set());
 
+  // Deleting a chat or undoing it takes the focused control off the page. Focus goes to this rail link once the rail
+  // has changed, so the keyboard carries on from there.
+  const focusInRail = useRef<string | null>(null);
+  useEffect(() => {
+    const href = focusInRail.current;
+    focusInRail.current = null;
+    if (href) railLinks().find((link) => link.getAttribute("href") === href)?.focus();
+  }, [conversations]);
+
   // Delete with Undo: the chat leaves the rail (and its page) at once, and Brain deletes it only once the toast ends
   // (it times out or is dismissed). Undo puts it back where it was. A failed delete puts it back and says why.
   const removeConversation = useCallback(
@@ -264,6 +284,9 @@ export function AppShell({
             : [...current.slice(0, index), removed, ...current.slice(index)],
         );
       };
+      // The next chat down, as the rail orders them. Chats are the only links after a chat, so past the last: New chat.
+      const links = railLinks().map((link) => link.getAttribute("href"));
+      focusInRail.current = links[links.indexOf(`/chat/${id}`) + 1] ?? "/chat";
       forgetChat(id);
       setDeletedChats((current) => new Set(current).add(id));
       setConversationError(null);
@@ -280,22 +303,54 @@ export function AppShell({
         key: `chat-delete-${id}`,
         text: "Chat deleted.",
         onUndo: () => {
+          // Someone already busy in the page or its panel keeps their place.
+          const at = document.activeElement;
+          if (!at || at === document.body || at.closest("#app-rail, [data-toast-stack]")) focusInRail.current = `/chat/${id}`;
           restore();
           // Back to the chat only from the blank chat the delete left; elsewhere, Undo doesn't move anyone.
           if (wasOpen && window.location.pathname === "/chat") navigate(`/chat/${id}`);
         },
         onDone: () => {
-          deleteConversationAction(id).then(
+          deleteConversation(id).then(
             (result) => {
               if (!result.ok) fail(result.error.message);
             },
-            () => fail("Couldn't delete the chat. Try again."),
+            (error: unknown) => {
+              console.error("chat_delete_failed", error);
+              fail("Couldn't delete the chat. Try again.");
+            },
           );
         },
       });
     },
-    [conversations, deleteConversationAction, navigate, newChat, pathname, showToast],
+    [conversations, deleteConversation, navigate, newChat, pathname, showToast],
   );
+
+  // The new name shows at once. If Brain refuses it, the old one comes back and the rail says why.
+  function rename(id: string, value: string) {
+    const title = cleanChatTitle(value);
+    const before = conversations.find((conversation) => conversation.id === id)?.title;
+    if (!title || before === undefined || title === before) return;
+    const show = (next: string, only?: string) =>
+      setConversations((current) =>
+        current.map((item) => (item.id === id && (only === undefined || item.title === only) ? { ...item, title: next } : item)),
+      );
+    const fail = (message: string) => {
+      show(before, title);
+      setConversationError(message);
+    };
+    setConversationError(null);
+    show(title);
+    renameConversation(id, title).then(
+      (result) => {
+        if (!result.ok) fail(result.error.message);
+      },
+      (error: unknown) => {
+        console.error("chat_rename_failed", error);
+        fail("Couldn't rename the chat. Try again.");
+      },
+    );
+  }
 
   const saveWorkspace = useCallback(
     async (branding: WorkspaceBranding) => {
@@ -397,7 +452,11 @@ export function AppShell({
             now={now}
             onDeleteConversation={removeConversation}
             onNavigate={navigate}
-            onNewChat={newChat}
+            onMenuFailed={() =>
+              showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
+            }
+            onNewChat={() => newChat({ chosen: true })}
+            onRenameConversation={rename}
             onSearch={openSearch}
             onSettings={openSettings}
             pathname={activePath}
@@ -438,10 +497,11 @@ export function AppShell({
 
         <GlobalShortcuts
           onNewChat={() => {
-            newChat();
+            newChat({ chosen: true });
             navigate("/chat");
           }}
           onSearch={openSearch}
+          onUndo={toastStack.undoNewest}
         />
 
         {search ? (

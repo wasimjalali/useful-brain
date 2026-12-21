@@ -494,6 +494,22 @@ function retrieveSearchCount(detailJson: string): number {
   return typeof searches === "number" && Number.isInteger(searches) && searches > 0 ? searches : 1;
 }
 
+/** Renames the owner's chat. Its place in the rail stays: only an answer moves a chat up. */
+export async function renameConversation(
+  db: OperationsDatabase,
+  conversationId: string,
+  ownerPrincipalId: string,
+  title: string,
+): Promise<void> {
+  const renamed = await db
+    .prepare(`UPDATE conversations SET title = ? WHERE id = ? AND owner_principal_id = ? RETURNING id`)
+    .bind(title, conversationId, ownerPrincipalId)
+    .first<{ id: string }>();
+  if (!renamed) {
+    throw new ConversationStoreError("FORBIDDEN");
+  }
+}
+
 export async function deleteConversation(
   db: OperationsDatabase,
   conversationId: string,

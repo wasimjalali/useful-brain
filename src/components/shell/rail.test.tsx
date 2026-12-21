@@ -10,7 +10,7 @@ import { clearAnswering, markAnswering, resetAnswering } from "../chat/answering
 
 import { prefetchSettings } from "./lazy-overlays";
 import { Rail, type RailProps } from "./rail";
-import { admin, member } from "./test-support";
+import { admin, member, pickInChatMenu } from "./test-support";
 
 vi.mock("./lazy-overlays", () => ({ prefetchSettings: vi.fn() }));
 
@@ -38,7 +38,9 @@ function renderRail(props: Partial<RailProps> = {}) {
   const handlers = {
     onDeleteConversation: vi.fn(),
     onNavigate: vi.fn(),
+    onMenuFailed: vi.fn(),
     onNewChat: vi.fn(),
+    onRenameConversation: vi.fn(),
     onSearch: vi.fn(),
     onSettings: vi.fn(),
   };
@@ -74,7 +76,9 @@ describe("Rail", () => {
           now={now}
           onDeleteConversation={vi.fn()}
           onNavigate={vi.fn()}
+          onMenuFailed={vi.fn()}
           onNewChat={vi.fn()}
+          onRenameConversation={vi.fn()}
           onSearch={vi.fn()}
           onSettings={vi.fn()}
           pathname="/chat"
@@ -225,7 +229,9 @@ describe("Rail", () => {
         now={NOW}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
+        onMenuFailed={vi.fn()}
         onNewChat={vi.fn()}
+        onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
         pathname="/chat"
@@ -247,7 +253,9 @@ describe("Rail", () => {
         now={NOW}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
+        onMenuFailed={vi.fn()}
         onNewChat={vi.fn()}
+        onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
         pathname="/chat"
@@ -268,11 +276,48 @@ describe("Rail", () => {
     fireEvent.click(screen.getByRole("button", { name: /Search/ }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("link", { name: /New chat/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     expect(handlers.onSearch).toHaveBeenCalledOnce();
     expect(handlers.onSettings).toHaveBeenCalledOnce();
     expect(handlers.onNewChat).toHaveBeenCalledOnce();
     expect(handlers.onDeleteConversation).toHaveBeenCalledWith("a");
+  });
+
+  describe("renaming a chat", () => {
+    const start = () => {
+      const handlers = renderRail({ conversations: [chat("a", "Parental leave", at(8)), chat("b", "Refunds", at(8))] });
+      pickInChatMenu("Parental leave", "Rename");
+      return { handlers, field: screen.getByRole("textbox", { name: "Rename Parental leave" }) as HTMLInputElement };
+    };
+
+    it("edits the name in its row, all selected, and saves on Enter with focus back on the row", () => {
+      const { handlers, field } = start();
+      expect(field).toHaveFocus();
+      expect(field.value.slice(field.selectionStart!, field.selectionEnd!)).toBe("Parental leave");
+      expect(field).toHaveAttribute("maxLength", "80");
+      fireEvent.change(field, { target: { value: "Leave in Lisbon" } });
+      fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+      expect(handlers.onRenameConversation).not.toHaveBeenCalled();
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(handlers.onRenameConversation).toHaveBeenCalledExactlyOnceWith("a", "Leave in Lisbon");
+      expect(screen.getByRole("link", { name: "Parental leave" })).toHaveFocus();
+    });
+
+    it("Escape keeps the old name, and is the field's own", () => {
+      const { handlers, field } = start();
+      fireEvent.change(field, { target: { value: "Something else" } });
+      expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+      expect(handlers.onRenameConversation).not.toHaveBeenCalled();
+      expect(screen.getByRole("link", { name: "Parental leave" })).toHaveFocus();
+    });
+
+    it("saves when the field is left, without taking focus back", () => {
+      const { handlers, field } = start();
+      fireEvent.change(field, { target: { value: "Leave" } });
+      act(() => screen.getByRole("link", { name: "Refunds" }).focus());
+      expect(handlers.onRenameConversation).toHaveBeenCalledExactlyOnceWith("a", "Leave");
+      expect(screen.getByRole("link", { name: "Refunds" })).toHaveFocus();
+    });
   });
 
   it("fetches the Settings code when the gear is hovered or focused, before it is clicked", () => {
@@ -302,7 +347,7 @@ describe("Rail", () => {
       "Evals",
       "Activity",
       "Parental leave",
-      "Delete chat: Parental leave",
+      "More for Parental leave",
       "Settings",
     ]);
     expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("aria-keyshortcuts", "Control+N");

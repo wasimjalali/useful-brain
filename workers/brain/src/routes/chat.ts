@@ -1,6 +1,7 @@
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { countReadableActiveDocuments } from "../../../../src/lib/acl/access";
 import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
+import { cleanChatTitle } from "../../../../src/lib/chat/chat-title";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { normalizeTurnStage, type TurnProgress } from "../../../../src/lib/cf/turn-progress";
@@ -15,10 +16,12 @@ import {
 } from "../../../../src/lib/contracts/document-requests";
 import {
   FEEDBACK_VALUES,
+  type ConversationTitle,
   type FeedbackValue,
   type RequestDocumentResponse,
   type SuggestionsResponse,
 } from "../../../../src/lib/contracts/chat";
+import { renameConversation } from "../../../../src/lib/store/conversation-queries";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   loadParentQuestion,
@@ -234,6 +237,24 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
     }
     log("suggestions");
     return jsonResponse({ suggestions } satisfies SuggestionsResponse, requestId);
+  }
+
+  const conversationMatch = path.match(/^\/conversations\/([^/]+)$/);
+  if (conversationMatch && request.method === "PATCH") {
+    const conversationId = parseBoundedId(conversationMatch[1], "conversation id");
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      throw new WorkerValidationError();
+    }
+    const title = cleanChatTitle((body as Partial<ConversationTitle> | null)?.title);
+    if (!title) {
+      throw new WorkerValidationError();
+    }
+    await renameConversation(operations(env), conversationId, principal.id, title);
+    log("conversation-rename");
+    return jsonResponse({ title } satisfies ConversationTitle, requestId);
   }
 
   const feedbackMatch = path.match(/^\/messages\/([^/]+)\/feedback$/);
