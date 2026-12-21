@@ -79,7 +79,7 @@ export type ReaderDocumentView = {
 };
 
 export type ApprovalCardView =
-  | { status: "pending"; tool: string; args: Array<[key: string, value: string]> }
+  | { status: "pending"; tool: string; args: Array<[label: string, value: string]> }
   | {
       status: "done";
       ticketId: string;

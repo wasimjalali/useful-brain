@@ -12,6 +12,7 @@ import type { ChatEvidenceRow } from "@/lib/contracts/chat";
 import type { DocumentReaders, DocumentResponse } from "@/lib/contracts/library";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import { effectiveLabel } from "@/lib/library/mappers";
+import { findRelianceSentences, hasTableRows } from "@/lib/answer/sentence-match";
 import type { CitedRetrievalResult, GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 /** "[3]" becomes 3. Anything else is not a citation label. */
@@ -138,11 +139,17 @@ function contentWords(text: string): string[] {
 
 /**
  * Sentences of a passage the answer relied on, found by word overlap with the
- * paragraphs that cite it. No overlap means no highlight, never a guess.
+ * paragraphs that cite it. No overlap means no highlight, never a guess. A passage
+ * with a table is matched row by row, as the reader matches it.
  */
 export function highlightRanges(chunkText: string, citingParagraphs: string[]): HighlightRange[] {
   if (!chunkText || citingParagraphs.length === 0) {
     return [];
+  }
+  if (hasTableRows(chunkText)) {
+    const found = citingParagraphs.flatMap((paragraph) => findRelianceSentences(chunkText, paragraph));
+    const unique = new Map(found.map((range) => [range.start, range]));
+    return [...unique.values()].sort((a, b) => a.start - b.start);
   }
   const answerWords = new Set(contentWords(citingParagraphs.join(" ").replace(/\[\d+\]/g, " ")));
   const scored: Array<{ range: HighlightRange; score: number; words: number }> = [];

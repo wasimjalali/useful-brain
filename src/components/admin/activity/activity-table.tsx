@@ -6,8 +6,17 @@ import { ChevronRightIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/ico
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/ui/button";
 import { StatusDot, type StatusTone } from "@/ui/status";
-import { PlainTableCell, Table, TableBody, TableHead, TableHeaderRow, TableRow } from "@/ui/table";
-import { Tip } from "@/ui/tip";
+import {
+  HIDDEN_UNDER_64REM,
+  PlainTableCell,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderRow,
+  TableRow,
+} from "@/ui/table";
+import { TextTip } from "@/ui/tip";
 import type {
   ActivityOutcome,
   ActivityRowView,
@@ -30,10 +39,12 @@ const TONE: Record<ActivityOutcome, StatusTone> = {
   error: "danger",
 };
 
-// The eight columns need about 880px: below that the rows scroll sideways inside the table, while
-// the expanded trace and Load more keep the screen width.
+// Under 64rem the person moves under their question and the rest narrow, so the question keeps room. Under 40rem the
+// rows scroll sideways inside the table, while the expanded trace and Load more keep the screen width.
 const COLUMNS = "20px 104px 132px minmax(0,1fr) 120px 64px 64px 64px";
-const ROW = "min-w-[880px] gap-x-3.5 px-3";
+const COMPACT = "20px 100px minmax(0,1fr) 112px 56px 52px 52px";
+const COMPACT_COLUMNS = { under64rem: COMPACT, under42rem: COMPACT };
+const ROW = "min-w-160 gap-x-3.5 px-3 @max-5xl:gap-x-3";
 
 function Feedback({ value }: { value: ActivityRowView["feedback"] }) {
   if (value === null) return <span className="text-muted-foreground">-</span>;
@@ -77,13 +88,13 @@ export function ActivityTable({
 
   return (
     <div>
-      <Table columns={COLUMNS} label="Activity" scroll>
+      <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Activity" scroll>
         <TableHeaderRow className={`${ROW} leading-4`}>
           <TableHead>
             <span className="sr-only">Details</span>
           </TableHead>
           <TableHead>Time</TableHead>
-          <TableHead>Person</TableHead>
+          <TableHead className={HIDDEN_UNDER_64REM}>Person</TableHead>
           <TableHead>Question</TableHead>
           <TableHead>Outcome</TableHead>
           <TableHead>
@@ -104,7 +115,7 @@ export function ActivityTable({
             <Collapsible asChild key={r.id} onOpenChange={(open) => setOpen(r.id, open)} open={isOpen}>
               <TableBody>
                 <TableRow
-                  className={`${ROW} h-12 min-h-0 cursor-pointer text-foreground`}
+                  className={`${ROW} min-h-12 cursor-pointer py-1 text-foreground`}
                   onClick={() => setOpen(r.id, !isOpen)}
                 >
                   <PlainTableCell>
@@ -126,10 +137,17 @@ export function ActivityTable({
                   <PlainTableCell className="font-mono text-xs leading-4 text-foreground-3">
                     <LocalTime at={r.createdAt} />
                   </PlainTableCell>
-                  <PlainTableCell className="truncate text-[13px]">{r.person}</PlainTableCell>
-                  <Tip text={r.question}>
-                    <PlainTableCell className="truncate text-[13px]">{r.question}</PlainTableCell>
-                  </Tip>
+                  <TableCell className={HIDDEN_UNDER_64REM}>{r.person}</TableCell>
+                  <PlainTableCell className="flex min-w-0 flex-col whitespace-normal">
+                    <TextTip text={r.question}>
+                      <span className="line-clamp-2 text-[13px] leading-[18px] wrap-anywhere">{r.question}</span>
+                    </TextTip>
+                    <TextTip text={r.person}>
+                      <span className="hidden truncate text-xs leading-4 text-muted-foreground @max-5xl:block">
+                        {r.person}
+                      </span>
+                    </TextTip>
+                  </PlainTableCell>
                   <PlainTableCell className="inline-flex items-center gap-[7px] text-[13px]">
                     <StatusDot tone={tone} />
                     {OUTCOME_LABEL[r.outcome]}

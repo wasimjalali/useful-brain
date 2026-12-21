@@ -1,0 +1,5 @@
+First load (scripts gzipped):
+ok   New chat scripts: 236.4 KB of 250 KB
+ok   New chat fonts: 46.9 KB of 50 KB
+ok   Saved chat scripts: 342.9 KB of 360 KB
+ok   Saved chat fonts: 46.9 KB of 50 KB

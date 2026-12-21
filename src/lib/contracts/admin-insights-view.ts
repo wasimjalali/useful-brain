@@ -60,6 +60,8 @@ export type RetrievalMetricView = {
   label: string;
   value: string;
   tone?: "success";
+  /** What the number measures, in plain words. */
+  note: string;
 };
 
 export type EvalFailureView = {
@@ -67,6 +69,9 @@ export type EvalFailureView = {
   category: string;
   question: string;
   askedAs: string;
+  /** Why it failed, in plain words. */
+  reason: string;
+  /** Empty when the right answer was that there isn't enough evidence. */
   expected: { document: string; section: string }[];
   note: string;
   /** The turn never got an answer (the Brain stayed unavailable); not a wrong answer. */

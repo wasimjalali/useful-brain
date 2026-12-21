@@ -9,6 +9,7 @@ import {
   isReadRole,
   ACCESS_DEPARTMENTS,
   ACCESS_ROLES,
+  PEOPLE_QUERY_MAX,
   type CreateInviteResponse,
   type GroupsResponse,
   type OpenInvitesResponse,
@@ -86,6 +87,17 @@ async function readObject(request: Request): Promise<Record<string, unknown>> {
     throw new WorkerValidationError();
   }
   return body as Record<string, unknown>;
+}
+
+/** The search text and page start of `GET /admin/people`, or a 400. */
+function pageParams(url: string): { query: string; offset: number } {
+  const params = new URL(url).searchParams;
+  const query = (params.get("q") ?? "").trim();
+  const offset = params.get("offset") ?? "0";
+  if (query.length > PEOPLE_QUERY_MAX || !/^\d{1,6}$/.test(offset)) {
+    throw new WorkerValidationError("That search isn't valid.");
+  }
+  return { query, offset: Number(offset) };
 }
 
 /** A list of distinct names from the access vocabulary, or a 400. */
@@ -269,7 +281,7 @@ export async function handleAdminPeopleRoute(input: {
     );
   }
   if (path === "/admin/people") {
-    const view = await listPeople(operations, corpus, principal.id);
+    const view = await listPeople(operations, corpus, principal.id, pageParams(request.url));
     done("admin-people");
     return json(view satisfies PeopleResponse, requestId);
   }

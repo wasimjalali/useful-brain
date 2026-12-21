@@ -1,16 +1,18 @@
-import { EvalRunDetail } from "@/components/admin/evals/eval-run-detail";
+import { CARD_TITLE, EvalsCard } from "@/components/admin/evals/evals-card";
 import { EvalRuns } from "@/components/admin/evals/eval-runs";
-import { CARD_TITLE, EvalsCard, HistoricalBenchmark } from "@/components/admin/evals/evals-view";
-import { ClipboardCheckIcon } from "@/components/icons";
+import { HistoricalBenchmark } from "@/components/admin/evals/evals-view";
 import { RunEvalsButton } from "@/components/admin/evals/run-evals-button";
+import { RunReport } from "@/components/admin/evals/run-report";
+import { RunStatus } from "@/components/admin/evals/run-status";
+import { ClipboardCheckIcon } from "@/components/icons";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { EvalRunDetailResponse, EvalRunsResponse, EvalsAdminView } from "@/lib/contracts/admin-metrics";
 import { MANUAL_EVAL_SET } from "@/lib/eval/manual-eval-set";
-import { InlineAlert } from "@/ui/inline-alert";
 import { PageHeader } from "@/ui/page-header";
+import { RetryAlert } from "@/ui/retry-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 
-import { mapEvals, mapRunDetail, mapRunRow } from "./mappers";
+import { mapEvals, mapRunDetail, mapRunHistory, mapRunRows } from "./mappers";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +32,18 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
     settle(async () => (await brainJson<EvalRunsResponse>("/admin/evals/runs")).runs),
     settle(async () => mapEvals(await brainJson<EvalsAdminView>("/evaluations?view=campaign"))),
   ]);
-  const rows = runs.ok ? runs.data.map(mapRunRow) : [];
-  const selectedId = rows.some((row) => row.id === run) ? run! : (rows[0]?.id ?? null);
-  const detail = selectedId
+  const list = runs.ok ? runs.data : [];
+  const rows = mapRunRows(list);
+  const newest = rows[0];
+  // The page opens on the newest finished run, so a run in progress doesn't hide the last full result.
+  const latest = rows.find((row) => row.status === "completed") ?? newest;
+  const selected = rows.find((row) => row.id === run) ?? latest;
+  const detail = selected
     ? await settle(async () =>
-        mapRunDetail(await brainJson<EvalRunDetailResponse>(`/admin/evals/runs/${encodeURIComponent(selectedId)}`)),
+        mapRunDetail(
+          await brainJson<EvalRunDetailResponse>(`/admin/evals/runs/${encodeURIComponent(selected.id)}`),
+          list,
+        ),
       )
     : null;
   const running = rows.some((row) => row.status === "running");
@@ -47,37 +56,43 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
         title="Evals"
       />
       <div className="flex flex-col gap-5 px-12 pt-6 pb-10">
-        {runs.ok && rows.length === 0 ? (
-          <EvalsCard className="flex-row items-center gap-3.5" label="Runs">
-            <span className="grid size-7 flex-none place-items-center rounded-lg bg-fill text-foreground-3">
-              <ClipboardCheckIcon className="size-[15px]" />
+        {!runs.ok ? (
+          <RetryAlert>{"Couldn't load eval runs."}</RetryAlert>
+        ) : !newest || !selected ? (
+          <EvalsCard className="flex-row items-center gap-4 py-5" label="Runs">
+            <span className="grid size-10 flex-none place-items-center rounded-lg bg-fill text-foreground-3">
+              <ClipboardCheckIcon className="size-5" />
             </span>
-            <span className="flex min-w-0 flex-col">
-              <h2 className="m-0 text-[13.5px] leading-5 font-medium text-foreground">No eval runs yet</h2>
-              <span className="text-xs leading-4 text-muted-foreground">Run evals to check answers on the live model.</span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <h2 className={CARD_TITLE}>No eval runs yet</h2>
+              <span className="text-sm leading-5 text-foreground-3">
+                {`A run asks ${MANUAL_EVAL_SET.length} questions and checks that each answer cites the right document, or says when there isn't enough evidence.`}
+              </span>
             </span>
           </EvalsCard>
         ) : (
-          <EvalsCard className="gap-4" label="Runs">
-            <h2 className={CARD_TITLE}>Runs</h2>
-            {!runs.ok ? (
-              <InlineAlert>{"Couldn't load eval runs. Reload the page to try again."}</InlineAlert>
+          <>
+            <RunStatus open={newest.id === selected.id} run={newest} />
+            {detail?.ok ? (
+              <RunReport
+                detail={detail.data}
+                history={mapRunHistory(list)}
+                key={detail.data.id}
+                latest={selected.status === "completed" && selected.id === latest?.id}
+              />
             ) : (
-              <>
-                <EvalRuns runs={rows} selectedId={selectedId} />
-                {detail && !detail.ok ? (
-                  <InlineAlert>{"Couldn't load this run. Reload the page to try again."}</InlineAlert>
-                ) : detail?.ok ? (
-                  <EvalRunDetail detail={detail.data} />
-                ) : null}
-              </>
+              <RetryAlert>{"Couldn't load this run."}</RetryAlert>
             )}
-          </EvalsCard>
+            <EvalsCard label="Runs">
+              <h2 className={CARD_TITLE}>Runs</h2>
+              <EvalRuns runs={rows} selectedId={selected.id} />
+            </EvalsCard>
+          </>
         )}
         {campaign.ok ? (
           <HistoricalBenchmark view={campaign.data} />
         ) : (
-          <InlineAlert>{"Couldn't load the historical benchmark."}</InlineAlert>
+          <RetryAlert>{"Couldn't load the historical benchmark."}</RetryAlert>
         )}
       </div>
     </ScrollPane>

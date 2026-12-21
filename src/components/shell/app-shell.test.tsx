@@ -27,6 +27,9 @@ vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
 // Search reads the theme for its theme action; jsdom has no matchMedia for the system theme.
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
+const signOutAction = vi.hoisted(() => vi.fn());
+vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), signOutAction }));
+
 import { ChatComposer } from "@/components/chat/chat-composer";
 
 import { AppShell, type AppShellProps } from "./app-shell";
@@ -286,6 +289,17 @@ describe("settings and chats", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", "/chat");
     expect(nav.replace).not.toHaveBeenCalled();
     replaceState.mockRestore();
+  });
+
+  it("says a sign-out failed, readable while the settings window is still open", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    signOutAction.mockRejectedValueOnce(new Error("network down"));
+    setViewport(1400);
+    nav.search = "settings=1";
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
   });
 
   it("opens settings from the gear by adding ?settings=1", () => {

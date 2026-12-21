@@ -22,30 +22,30 @@ export function FailuresList({
       {failures.map((f) => (
         <Collapsible asChild defaultOpen={f.id === initiallyOpenId} key={f.id}>
           <li className="group/failure border-t border-border">
-            <CollapsibleTrigger className="ub-ring grid min-h-11 w-full grid-cols-[16px_44px_100px_minmax(0,1fr)] items-center gap-x-3 rounded-sm py-2 text-left text-foreground">
+            <CollapsibleTrigger className="ub-ring grid w-full grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-start gap-x-3 rounded-sm py-3 text-left text-foreground">
               <span
-                className="inline-flex text-foreground-3 transition-transform duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[state=open]/failure:rotate-90"
+                className="inline-flex pt-0.5 text-foreground-3 transition-transform duration-(--app-dur-color) group-data-[state=open]/failure:rotate-90"
                 data-testid="failure-chevron"
               >
-                <ChevronRightIcon className="size-[15px]" />
+                <ChevronRightIcon className="size-4" />
               </span>
-              <span className="font-mono text-xs leading-4">{f.id}</span>
-              <span className="justify-self-start rounded-sm bg-fill px-[7px] py-px text-xs leading-4 text-foreground-3">{f.category}</span>
-              {f.unavailable ? (
-                <span className="flex min-w-0 items-center gap-2">
-                  <StatusLabel tone="warning">Unavailable</StatusLabel>
-                  <span className="truncate text-[13px] leading-5">{f.question}</span>
-                </span>
-              ) : (
-                <span className="truncate text-[13px] leading-5">{f.question}</span>
-              )}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm leading-5 font-medium">{f.question}</span>
+                <span className="text-sm leading-5 text-foreground-3">{f.reason}</span>
+              </span>
+              <span className="flex items-center gap-2.5">
+                {f.unavailable ? <StatusLabel tone="warning">Unavailable</StatusLabel> : null}
+                <span className="rounded-sm bg-fill px-2 py-px text-xs leading-4 text-foreground-3">{f.category}</span>
+                <span className="font-mono text-xs leading-5 text-foreground-3">{f.id}</span>
+              </span>
             </CollapsibleTrigger>
             <CollapsibleContent asChild>
-              <dl className="m-0 mb-3 ml-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-sm bg-fill px-3 py-2.5 text-[13px] leading-5">
+              <dl className="m-0 mb-3 ml-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-sm bg-fill px-3 py-2.5 text-sm leading-5">
                 <dt className="text-muted-foreground">Asked as</dt>
                 <dd className="m-0 text-foreground">{askedAsLabel(f.askedAs)}</dd>
                 <dt className="text-muted-foreground">Expected</dt>
                 <dd className="m-0 flex flex-col gap-0.5 text-foreground">
+                  {f.expected.length === 0 ? "To say there isn't enough evidence" : null}
                   {f.expected.map((e) => (
                     <span key={`${e.document}:${e.section}`}>
                       {e.document} <span className="text-muted-foreground">{`· ${e.section}`}</span>

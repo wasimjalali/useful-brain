@@ -57,6 +57,15 @@ describe("GenerationCard", () => {
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
 
+  it("checking: says the checks are running, with no progress bar and nothing to promote yet", () => {
+    card({ state: "checking", id: "g-1", summary: "2 documents, 58 chunks" });
+    expect(screen.getByRole("status", { name: "Running checks" })).toBeInTheDocument();
+    expect(screen.getByText("2 documents, 58 chunks")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
+  });
+
   it("building with zero total chunks shows 0% and does not divide by zero", () => {
     card({ state: "building", id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, documents: 0, failed: 0 });
     expect(screen.getByText("0%")).toBeInTheDocument();

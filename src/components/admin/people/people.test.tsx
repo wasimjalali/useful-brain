@@ -158,7 +158,7 @@ describe("PeopleView", () => {
 
   it("search placeholder follows the tab", () => {
     view();
-    expect(screen.getByPlaceholderText("Search name or email")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search name, email or department")).toBeInTheDocument();
   });
 
   it("groups tab renders the groups table with a mono rule", () => {

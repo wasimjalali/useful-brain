@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
     // back to the server only to learn the shape again.
     staleTimes: { dynamic: 60, static: 1800 },
   },
+  turbopack: {
+    // Two libraries Streamdown imports and our renderer never calls: streamdown-unused.ts says why.
+    resolveAlias: {
+      "rehype-raw": "./src/components/markdown/streamdown-unused.ts",
+      marked: "./src/components/markdown/streamdown-unused.ts",
+    },
+  },
 };
 
 export default nextConfig;
