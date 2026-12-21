@@ -141,7 +141,7 @@ Start with [AGENTS.md](AGENTS.md). It covers the stack, commands, how work lands
 - [DESIGN.md](DESIGN.md): the design bar, tokens and UI copy.
 - [FEATURE_MAP.md](FEATURE_MAP.md): every screen and flow with the tests that cover it.
 
-The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are in [docs/backlog.md](docs/backlog.md).
+The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues; older ones are still in [docs/backlog.md](docs/backlog.md).
 
 ## License
 

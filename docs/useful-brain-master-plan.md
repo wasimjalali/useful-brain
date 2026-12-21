@@ -588,7 +588,7 @@ Do not delete Burooj until all of the following are true:
 Decision 0007 replaced the execution tracker and its prompt, which are now history (`docs/history/`).
 
 - Work is planned as `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Each theme has a "Done when" list and is built as a fleet: a `fleet/<topic>` branch, the PRs into it and an approved plan in `docs/plans/`.
-- How work lands (branches, commits, proof, plans and decisions) is `AGENTS.md` §5. Lanes, reviewers and their models, the review cap and merging are `REVIEW.md`, the one place reviewer models are named.
+- How work lands (branches, commits, proof, plans and decisions) is `AGENTS.md` §5. Lanes, the limits on reviewers, the review cap and merging are `REVIEW.md` (decision 0014).
 - Merge only when CI and the lane's reviews are green. Stop on architecture drift, a failed check the stuck rule can't clear, or a newly found high-severity risk with no in-plan fix.
 
 Phase 7B and destructive retirement remain closed until Wasim approves them (#86).
