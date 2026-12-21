@@ -195,6 +195,7 @@ describe("admin gate", () => {
     ["PUT", "/admin/uploads/ub-x/files/uf-x", { body: bytes(5) }],
     ["GET", "/admin/uploads/ub-x"],
     ["GET", "/admin/sources"],
+    ["GET", "/admin/sources/summary"],
     ["POST", "/admin/drafts/g-x/promote", {}],
     ["POST", "/admin/drafts/g-x/discard", {}],
     ["POST", "/admin/reindex", {}],
@@ -664,6 +665,12 @@ describe("GET /admin/uploads/:batchId", () => {
 });
 
 describe("GET /admin/sources", () => {
+  it("the summary route carries the same active generation, and nothing else", async () => {
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    const summary = await (await call("/admin/sources/summary", admin())).json();
+    expect(summary).toEqual({ active: view.active });
+  });
+
   it("summarizes the active generation and hides private-owner titles", async () => {
     const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(view.active).toMatchObject({ id: activeId, documents: CORPUS_DOCUMENT_IDS.length, retrieval: "keyword" });

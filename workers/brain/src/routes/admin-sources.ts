@@ -46,7 +46,7 @@ import {
 } from "../../../../src/lib/store/drafts";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
-import { buildSourcesView } from "../../../../src/lib/store/sources-view";
+import { buildSourcesSummary, buildSourcesView } from "../../../../src/lib/store/sources-view";
 import {
   createUploadBatch,
   getUploadBatch,
@@ -382,7 +382,7 @@ export async function handleAdminSourcesRoute(input: {
     (path === "/admin/uploads" && method === "POST") ||
     (putFile && method === "PUT") ||
     (batchStatus && method === "GET") ||
-    (path === "/admin/sources" && method === "GET") ||
+    ((path === "/admin/sources" || path === "/admin/sources/summary") && method === "GET") ||
     (draftAction && method === "POST") ||
     (documentAction && method === "POST") ||
     (rollbackAction && method === "POST") ||
@@ -406,6 +406,12 @@ export async function handleAdminSourcesRoute(input: {
     const view = await withAdminNames(await buildSourcesView(corpus), env);
     done("admin-sources");
     return json(view, requestId);
+  }
+
+  if (path === "/admin/sources/summary") {
+    const summary = await buildSourcesSummary(corpus);
+    done("admin-sources-summary");
+    return json(summary, requestId);
   }
 
   if (documentAction) {
