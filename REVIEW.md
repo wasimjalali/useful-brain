@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants (`AGENTS.md` §6), not style. When the same class of defect recurs, propose a fix at the source (a check; the global `correct` skill) instead of adding rounds. No model approves its own Lane 3 or 4 work.
+Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once, drops findings the code doesn't bear out and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants (`AGENTS.md` §6), not style. When the same class of defect recurs, propose a fix at the source (a check; the global `correct` skill) instead of adding rounds. No model approves its own Lane 3 or 4 work.
 
 ## 2. Lanes and reviewers
 
@@ -15,20 +15,20 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the Lane 3 reviewers with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
-**Reviewers by the builder's model.** This table is the one place model names live.
+**Reviewers by the builder's model.** Model versions live only here: Opus is Opus 5.6, Sonnet is Sonnet 5.6, Neon is Gemini 4 Neon.
 
 | Builder | Lane 2 | Lane 3 and 4, another provider available | Lane 3 and 4, Claude only |
 |---|---|---|---|
-| Opus 5.5 | A fresh-context Opus 5.5 (high) | Gemini 4 Neon (high, via Antigravity) + a fresh-context Opus 5.5 (high) | A fresh-context Opus 5.5 (high) + Sonnet 5.5 (high) |
-| Sonnet 5.5 | Opus 5.5 (high) | Opus 5.5 (high) + Gemini 4 Neon (high) | Opus 5.5 (high) alone |
-| Any other model | Opus 5.5 (high) | Opus 5.5 (high) + Sonnet 5.5 (high) | Opus 5.5 (high) + Sonnet 5.5 (high) |
+| Opus | A fresh-context Opus (medium) | Neon (high, via Antigravity) + a fresh-context Opus (high) | A fresh-context Opus (high) + Sonnet (high) |
+| Sonnet | Opus (medium) | Opus (high) + Neon (high) | Opus (high) alone |
+| Any other model | Opus (medium) | Opus (high) + Sonnet (high) | Opus (high) + Sonnet (high) |
 
 Any other provider's model may take Neon's seat; name the reviewers in the PR. **Decider and escalation model:** Fable 5.2 (high), or Gemini 4 Carbon when Fable is unavailable. It decides round 3 (§4), takes the stuck rule (`AGENTS.md` §5.6) and reviews milestone plans; never a single small PR.
 
-**Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Any other PR into `main` keeps its lane's per-PR reviews.
+**Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
 
 - PRs into a fleet merge on green `ci` and `pr-gates`, with no reviewer. A PR with a Lane 4 item still needs Wasim's recorded yes. The builder still updates the area's `docs/features/` file; live QA moves to the fleet.
-- The fleet review: once the fleet's PR into `main` is open and green, a fresh-context Opus 5.5 (high) and a fresh-context Sonnet 5.5 (high) each review its full diff, whatever models built it. Rounds follow §4; fixes land on the fleet branch.
+- The fleet review: once the fleet's PR into `main` is open and green, a fresh-context Opus (high) and a fresh-context Sonnet (high) each review its full diff, whatever models built it. Rounds follow §4; fixes land on the fleet branch.
 - The fleet's PR into `main` needs Wasim's yes on its content.
 
 ## 3. Lane 3 and Lane 4
