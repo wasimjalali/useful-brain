@@ -7,6 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   checkAxe,
+  findStarter,
+  fixShuffle,
   LIGHT_ONLY,
   settle,
   shoot,
@@ -93,6 +95,8 @@ const SCREENS: Screen[] = [
   { name: "admin-activity", path: "/admin/activity", ready: (page) => heading(page, "Activity") },
 ];
 
+test.beforeEach(({ page }) => fixShuffle(page));
+
 async function check(page: Page, name: string, theme: Theme, options?: SettleOptions): Promise<void> {
   await settle(page, theme, options);
   await checkAxe(page, `${name}-${theme}`, KNOWN_AXE);
@@ -121,7 +125,7 @@ for (const theme of THEMES) {
     test(`${theme} · cited answer and evidence inspector`, async ({ page }) => {
       await page.goto("/chat");
       await heading(page, "Ask about Brightwell");
-      await page.getByRole("button", { name: /How much parental leave do I get/ }).click();
+      await (await findStarter(page, "How much parental leave do I get, and when am I eligible?")).click();
       await page.getByRole("button", { name: "Send" }).click();
       // Done: the answer's actions show and the composer is back to Send.
       await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });

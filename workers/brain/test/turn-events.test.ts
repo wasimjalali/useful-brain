@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { DirectoryRecord } from "../../../src/lib/auth/principal";
+import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { MAX_TURN_EVENTS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
@@ -96,9 +97,14 @@ describe("turn channel", () => {
   it("reads an empty channel without creating storage", async () => {
     const stub = channel("member-maya", "chan-never-published");
     expect(await stub.turnEvents()).toEqual([]);
+    expect(await stub.status()).toEqual({ runId: null });
+    expect(await stub.progress()).toEqual({ runId: null, stage: null, count: null });
+    expect(await stub.cancelled()).toBe(false);
+    expect(await stub.cancel("run-never")).toEqual({ ok: false, status: 409 });
+    expect(await stub.release("run-never")).toEqual({ ok: false, status: 409 });
     const tables = await runInDurableObject(stub, (_instance, state) =>
       state.storage.sql
-        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'turn_events'")
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
         .toArray(),
     );
     expect(tables).toEqual([]);
@@ -162,13 +168,17 @@ describe("a live turn's steps", () => {
   });
 
   it("View as sends the assumed person's steps: the admin's own grants add no title", async () => {
-    await runViewAsTurn({
+    const answer = await runViewAsTurn({
       ...deps(JORDAN),
       admin: JORDAN,
       assumePrincipalId: "member-maya",
       question: QUESTION,
       requestId: "ev-view-as",
     });
+    // Nothing is stored to read titles back from, so the answer's own evidence names its documents.
+    const rows = answer.retrieval.results as ChatEvidenceRow[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.documentTitle && !row.documentTitle.endsWith(".md"))).toBe(true);
     const events = await channel(JORDAN.id, "ev-view-as").turnEvents();
     expect(events[0]).toEqual(expect.objectContaining({ kind: "started" }));
     expect(events[0]).not.toHaveProperty("conversationId");

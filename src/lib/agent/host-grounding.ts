@@ -1,10 +1,11 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
-  claimSupported,
+  claimChecker,
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
   textSupportedByPassages,
+  withoutMarkers,
 } from "../answer/contract";
 
 export const SEARCH_KNOWLEDGE_TOOL = "search_knowledge";
@@ -117,7 +118,7 @@ export function citedMarkerIndexes(text: string): number[] {
  * since support is checked against all its labels together.
  */
 export function attachLabelParagraphs(paragraphs: string[]): string[] {
-  const labelsOnly = (text: string) => text.replace(MARKER_RE, "").trim() === "";
+  const labelsOnly = (text: string) => withoutMarkers(text).trim() === "";
   const out: string[] = [];
   for (const paragraph of paragraphs) {
     const above = out.at(-1);
@@ -149,7 +150,7 @@ export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger):
       }
       const items = cited.filter((item): item is EvidenceIdentity => Boolean(item));
       return textSupportedByPassages(
-        paragraph.replace(MARKER_RE, "").trim(),
+        withoutMarkers(paragraph).trim(),
         items.flatMap((item) => [item.section, item.text]),
         previousChunkPassages(items, ledger.identities),
       );
@@ -176,7 +177,7 @@ export function sentenceSignalsInsufficientEvidence(text: string | null | undefi
   if (!text) {
     return false;
   }
-  const stripped = text.replace(new RegExp(MARKER_RE.source, "g"), "").trim();
+  const stripped = withoutMarkers(text).trim();
   if (!stripped) {
     return false;
   }
@@ -231,7 +232,13 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
   if (!text || ledger.labelConflict || ledger.byLabel.size === 0) {
     return text;
   }
-  const markerMatcher = new RegExp(MARKER_RE.source, "g");
+  // One check per label for the whole text, so a long answer never parses the evidence's tables again per paragraph.
+  const labels = [...ledger.byLabel.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([label, identity]) => ({
+      label,
+      supports: claimChecker([identity.section, identity.text], previousChunkPassages([identity], ledger.identities)),
+    }));
   return text
     .split(/\n\s*\n/u)
     .map((paragraph) => {
@@ -241,14 +248,10 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
       }
       const cited = new Set(citedMarkerIndexes(trimmed));
       // Sentences, and a table's rows: a table is one paragraph, cited as a block.
-      const claims = paragraphClaims(trimmed.replace(markerMatcher, ""));
+      const claims = paragraphClaims(withoutMarkers(trimmed));
       const additions: number[] = [];
-      for (const [label, identity] of [...ledger.byLabel.entries()].sort((a, b) => a[0] - b[0])) {
-        if (cited.has(label)) {
-          continue;
-        }
-        const context = previousChunkPassages([identity], ledger.identities);
-        if (claims.some((claim) => claimSupported(claim, [identity.section, identity.text], context))) {
+      for (const { label, supports } of labels) {
+        if (!cited.has(label) && claims.some(supports)) {
           cited.add(label);
           additions.push(label);
         }
@@ -278,12 +281,11 @@ export function salvageVerbatimQuotes(
   if (!text || ledger.labelConflict || ledger.byLabel.size === 0) {
     return null;
   }
-  const markerMatcher = new RegExp(MARKER_RE.source, "g");
   const labelEntries = [...ledger.byLabel.entries()].sort((a, b) => a[0] - b[0]);
   const validated: Array<{ key: string; paragraph: string; order: number }> = [];
   let order = 0;
   for (const paragraph of text.split(/\n\s*\n/u)) {
-    const stripped = paragraph.replace(markerMatcher, "").trim();
+    const stripped = withoutMarkers(paragraph).trim();
     if (!stripped) {
       continue;
     }

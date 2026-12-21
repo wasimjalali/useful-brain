@@ -6,7 +6,7 @@ Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
   Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", buttons "Citation <n>", groups "Source: <document>" with buttons "Open citation <n>: <section>", button "Evidence, <n> passages"
   Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a small outlined number per citation in the text and a sources row under it: one pill per cited document (its name, then a button per citation in it, each named with its visible words), then "Evidence" with how many passages the search read; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows in a few quick steps in place (all within about 150 ms, chips with their words); reduced motion and stored answers show it at once.
-            Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header its document's previous chunk ends with, when retrieved), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
+            Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
@@ -49,6 +49,16 @@ Chat: composer
   Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
+Chat: starter questions
+  Path:     /chat, a new chat (not a scoped one)
+  Selector: list with four buttons "<question> <department>", button "Shuffle"
+  Expected: four questions under the composer, drawn from a curated pool of 26 across eight departments. Brain sends every one whose document the asker can read (the retrieval ACL predicate decides), so Shuffle needs no second call; the demo offers its six scripted ones. Each new chat opens on a fresh four, from different departments when the pool has them, and no question comes back in the tab until all have shown. Picking one fills the composer and focuses it.
+            Shuffle swaps in four others, row by row in under 400 ms, keeps focus on itself and reads the new ones out politely. It isn't offered when four or fewer can be read. The list keeps its height, and the server renders only its space, so nothing jumps.
+            Left alone, one row at a time turns over every 8 s until each question has shown once. It holds still while a question is typed, the pointer or keyboard focus is on the list or the tab is hidden, and stays still with reduced motion or once Shuffle was used.
+  Covered:  src/components/chat/answer/starter-questions.test.tsx, src/components/chat/answer/starter-deck.test.ts,
+            src/lib/store/suggestions.test.ts, workers/brain/test/chat-suggestions.test.ts,
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
 Chat: ask about one document
   Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
   Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
@@ -78,7 +88,7 @@ Chat: feedback
 Chat: approve an action
   Path:     an answer that proposes a ticket
   Selector: buttons "Approve and run" and "Deny"
-  Expected: the card shows customer, subject and time; approval binds the exact arguments; an approved run creates one SUP ticket, viewable at /tickets/<id>.
+  Expected: the card shows customer, subject and time (the viewer's own; UTC, labelled, until the page is live); approval binds the exact arguments; an approved run creates one SUP ticket, viewable at /tickets/<id>.
   Covered:  src/components/chat/approval-card-view.test.ts, src/components/chat/answer/answer.test.tsx,
             workers/brain/test/approval-start.test.ts, workers/brain/test/approval-answer.test.ts,
             workers/brain/test/create-ticket.test.ts, workers/brain/test/tickets-route.test.ts,
@@ -103,13 +113,14 @@ Chat: document reader
   Path:     a citation, a source button, or evidence, Open document (also a Library row, see library.md)
   Selector: complementary "Document", buttons "Back to evidence", "Contents", "Expand" and "Collapse", "More" (menu item "Copy link" or "Copy link to passage"), "Close document", group "Citations" (buttons "Previous citation" and "Next citation"), dialog "Contents", separator "Resize panel", complementary "About this document", button "Ask about this"
   Expected: the full readable document's extracted text (it takes focus, so the keyboard scrolls it), each section drawn as Markdown (tables, lists, code; https links open in a new tab, pictures show their words), no format badges. Only the answer's stored spans are highlighted, each with its number in the left margin (inline inside a table), and the current citation's span is strong and scrolled into view; a span that crosses cells or bold text is highlighted in every piece. Beside the chat it stays quiet: the title, the text and, when the document holds cited spans, a full-width footer bar under the text (a hairline above it, never over the scrollbar) with a stepper that moves through them in reading order and wraps at the ends (a margin number moves it too). Opened with no current citation it shows the count ("N citations"); Next goes to the first and Previous to the last. A polite live region announces the citation it lands on.
-            The URL holds the document and its citation (or the section it opened at), so Copy link gives a link to that passage. The link opens the document; its passage is marked when it belongs to the chat's latest answer (the URL doesn't name the turn).
+            The URL holds the document and its citation (or the section it opened at) and, for a citation, the answer it came from, so Copy link gives a link to that passage that marks it, also for an earlier answer (a link without the answer means the latest; one naming an answer this chat doesn't hold opens the document unmarked).
             Contents is collapsed by default and opens only from the header's Contents button (aria-expanded), as a popover under it: the sections, the one in view marked as current and a cited one with its number. Opening moves focus to the section in view and Tab stays in the list; picking one goes there. Escape (closing the list, not the panel), a click outside or a pick closes it, and focus goes back to the button.
+            Text read from a picture can hold a table as bare lines ("Date | Day | Occasion"). Uploads and Re-index now store those as a table; for a document with an image file name indexed before that, the reader draws them as one, with the stored spans on the same words. A scanned PDF indexed before that, and the evidence panel's passages, show them as written until the document is indexed again.
             Expand (from 1200px) fills everything up to the rail and hides the chat or page beside it (out of the tab order); the details show then, as a hairline list: readable by, owner, version, effective date and the full file name (wrapping), and Ask about this starts a new chat scoped to the document (see "Chat: ask about one document"). Admins also get "Index" there, collapsed: the retrieval mode, the generation (when the reader came from an answer) and the document id with a copy button. Collapse plays the move back. Below 1200px the reader is the right sheet and has no Expand. Unreadable ids are not found.
   Covered:  src/components/chat/evidence/evidence.test.tsx, src/components/chat/chat-view.test.tsx,
             workers/brain/test/documents.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: View as banner
   Path:     an admin using View as from People
-  Expected: a banner names the person; answers use their grants; nothing is stored. New chat (the rail, Cmd+N, Search) and Exit end it.
+  Expected: a banner names the person; answers use their grants; nothing is stored, so the question isn't in Activity (each use is audited instead). Citations and sources work as in any answer and name documents by title. New chat (the rail, Cmd+N, Search) and Exit end it.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts
