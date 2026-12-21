@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once, drops findings the code doesn't bear out and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants (`AGENTS.md` §6), not style. When the same class of defect recurs, propose a fix at the source (a check; the global `correct` skill) instead of adding rounds. No model approves its own Lane 3 or 4 work.
+Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once, drops findings the code doesn't bear out and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants (`AGENTS.md` §6), not style. When the same class of defect recurs, propose a fix at the source (a type, a lint rule, a test) instead of adding rounds.
 
 ## 2. Lanes and reviewers
 
@@ -11,24 +11,22 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 | Lane | When it applies | To merge |
 |---|---|---|
 | 1. Low | Non-policy docs, copy, tests outside Lane 3 paths, tiny scoped fixes | CI green + author self-check |
-| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + the Lane 2 reviewer with no open Critical/High + live QA noted (user-facing) + the area's `docs/features/` file updated |
-| 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the Lane 3 reviewers with no open Critical/High |
+| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review (below) with no open Critical/High + live QA noted (user-facing) + the area's `docs/features/` file updated |
+| 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
-**Reviewers by the builder's model.** Versions live only here: Opus 5.6, Sonnet 5.6, Fable 5.2, Gemini 4 Neon and Carbon.
+**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without that file, use the strongest model you have at high effort. What always holds:
 
-| Builder | Lane 2 | Lane 3 and 4, another provider available | Lane 3 and 4, Claude only |
-|---|---|---|---|
-| Opus | A fresh-context Opus (medium) | Neon (high, via Antigravity) + a fresh-context Opus (high) | A fresh-context Opus (high) + Sonnet (high) |
-| Sonnet | Opus (medium) | Opus (high) + Neon (high) | Opus (high) alone |
-| Any other model | Opus (medium) | Opus (high) + Sonnet (high) | Opus (high) + Sonnet (high) |
+- A reviewer starts in a fresh context and wrote none of the PR.
+- Every Lane 2 review, and at least one of the two Lane 3 or 4 reviews, is by Opus or a model at least as strong.
+- The two Lane 3 or 4 reviewers are different models, from different providers when one is available.
 
-Any other provider's model may take Neon's seat; name the reviewers in the PR. **Decider and escalation model:** Fable (high), or Carbon when Fable is unavailable. It decides round 3 (§4), takes the stuck rule (`AGENTS.md` §5.6) and reviews milestone plans; never a single small PR.
+The **decider** (round 3, §4) is the strongest model available that hasn't reviewed this PR.
 
 **Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
 
 - PRs into a fleet merge on green `ci` and `pr-gates`, with no reviewer. A PR with a Lane 4 item still needs Wasim's recorded yes. The builder still updates the area's `docs/features/` file; live QA moves to the fleet.
-- The fleet review: once the fleet's PR into `main` is open and green, a fresh-context Opus (high) and a fresh-context Sonnet (high) each review its full diff, whatever models built it. Rounds follow §4; fixes land on the fleet branch.
+- The fleet's PR into `main` gets two reviews at once when it's open and green, by two reviewers picked as for Lane 3: one hunts bugs in the full diff (§5), the other checks the outcome (every issue is solved for the user, nothing is half-done). Rounds follow §4; fixes land on the fleet branch.
 - The fleet's PR into `main` needs Wasim's yes on its content.
 
 ## 3. Lane 3 and Lane 4

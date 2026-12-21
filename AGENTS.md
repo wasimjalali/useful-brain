@@ -30,24 +30,23 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 - Light (laptop): `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test`
 - One file: `npx vitest run <file>`; a Brain test: `npx vitest run --config workers/brain/vitest.config.mts <file>`
 - Local stack (only when Wasim asks): `npm run preview:cf` on 127.0.0.1:8787
-- CI only: `npm run build`, the `wrangler deploy --dry-run` runs, `npm audit --omit=dev --audit-level=high`
 - Paid: `npm run eval:northwind` (Northwind only). Needs Wasim's OK on the cap.
 
 ## 5. How work lands here
 
-Work end to end without check-ins on routine steps.
+Work end to end without check-ins on routine steps. Build it yourself or start workers with the model and effort you judge right (reviewers: `REVIEW.md` §2). You own the result.
 
 1. Branch and commits: a feature branch, never `main`. Conventional commits. Every non-merge commit ends with a trailer-only last paragraph containing `Verified: <what you ran>` (`.githooks/commit-msg` locally, `pr-gates` in CI).
 2. Build and prove: surgical edits, fail loud, **simple, not simpler** (never strip trust-boundary validation, auth checks, strict types, error propagation or handling for states real data can produce). **Ambition goes into depth, not size:** bigger ideas go in an "Ideas not done" note, not the diff. Test first for custom behaviour. Never silence errors or weaken a check to make a change pass. A finding you don't fix goes in `docs/backlog.md`.
-3. Clean before review: before review and again before merge, remove what only served the work (handoff and scratch notes, temporary screenshots, logs, debug code, TODOs this branch added). Temporary material lives in gitignored `verify/<branch>/`. Run `git diff --name-status <base>...HEAD` and drop what the base doesn't need.
+3. Clean before review, and again before merge: remove what only served the work (handoff and scratch notes, temporary screenshots, logs, debug code, TODOs this branch added). Temporary material lives in gitignored `verify/<branch>/`. Run `git diff --name-status <base>...HEAD` and drop what the base doesn't need.
 4. Plans and decisions: an approved plan goes in `docs/plans/` and moves to `docs/history/` when its build lands. The PR that lands a theme closes its `theme` issue (`Closes #<n>`). A decision that shapes the repo gets a record in `docs/decisions/` under the next unused id. Don't change the master plan silently: a changed contract gets a decision record.
 5. Review by lane: follow `REVIEW.md` on `main`. Only Lane 4 and a fleet's PR into `main` need Wasim's OK; batch those, and send blockers at once.
-6. Stuck rule: if a check or bug fails twice (1 fix push or re-run = 1 round), escalate once to the decider (`REVIEW.md` §2). If it still fails, stop and send Wasim a short plain report (what failed, what you tried, why it's stuck, user impact).
+6. Stuck rule: if a check or bug fails twice (1 fix push or re-run = 1 round), escalate once to a stronger model or higher effort. If it still fails, stop and send Wasim a short plain report (what failed, what you tried, why it's stuck, user impact).
 7. Merge: `REVIEW.md` §6. The agent that merged removes its worktrees.
 
 ## 6. Repo invariants (do not break)
 
-When a mistake repeats, enforce it higher with the global `correct` skill; a new enforcer ships with a probe that fails on a real past case.
+When a mistake repeats, enforce the rule higher (types, lint, a test) before adding text here; a new enforcer ships with a probe that fails on a real past case.
 
 | Rule | Enforced by | Gap |
 |---|---|---|
