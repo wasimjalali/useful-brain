@@ -2,11 +2,13 @@ import {
   createAssistantMessageEventStream,
   type AssistantMessage,
   type AssistantMessageEventStream,
+  type Model,
 } from "@earendil-works/pi-ai";
 
 import { hasMarkdownTable, type GroundedAnswerParagraph } from "../answer/contract";
 import { MAX_EARLY_PARAGRAPHS, MAX_PARAGRAPH_CHARS } from "../cf/turn-events";
 import { StartupConfigError } from "../cf/startup";
+import { zeroUsage } from "../models/workers-ai-chat";
 import { SEARCH_KNOWLEDGE_TOOL, sentenceSignalsInsufficientEvidence } from "./host-grounding";
 
 /**
@@ -70,33 +72,68 @@ export class EarlyParagraphs {
 
   constructor(private readonly publish: (paragraph: GroundedAnswerParagraph, index: number) => void) {}
 
-  /** Passes a model message through, releasing its paragraphs as they are written. `check` is null when this call may release nothing. */
-  watch(inner: AssistantMessageEventStream, check: ProseCheck | null, signal: AbortSignal | undefined): AssistantMessageEventStream {
+  /**
+   * Passes a model message through, releasing its paragraphs as they are written. `check` is null when this call may
+   * release nothing. Whatever throws on the way (a check, the send, the model's own stream) ends the message as an
+   * error, so the turn fails instead of waiting on it: the checks answer a bad draft with null and never by throwing.
+   */
+  watch(
+    inner: AssistantMessageEventStream,
+    check: ProseCheck | null,
+    signal: AbortSignal | undefined,
+    model: Model<string>,
+  ): AssistantMessageEventStream {
     const outer = createAssistantMessageEventStream();
-    void (async () => {
-      let text = "";
-      for await (const event of inner) {
-        if (event.type === "text_start" || event.type === "text_end") continue;
-        if (event.type === "text_delta") {
-          text += event.delta;
-          if (check && !signal?.aborted) this.offerDraft(text, check);
-          continue;
-        }
-        if (event.type === "done") {
-          const message = this.withoutSearches(event.message);
-          this.closed ||= this.released.length > 0;
-          outer.push({ type: "done", reason: message.stopReason === event.message.stopReason ? event.reason : "stop", message });
-          outer.end(message);
-          return;
-        }
-        outer.push(event);
-        if (event.type === "error") {
-          outer.end(event.error);
-          return;
-        }
-      }
-    })();
+    this.pass(inner, outer, check, signal).catch((error: unknown) => {
+      // The name only: a message can quote the answer.
+      const name = error instanceof Error ? error.name : "unknown";
+      console.error(`early_paragraphs_failed ${name}`);
+      const reason = signal?.aborted ? ("aborted" as const) : ("error" as const);
+      const failed: AssistantMessage = {
+        role: "assistant",
+        content: [],
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        usage: zeroUsage(),
+        stopReason: reason,
+        errorMessage: `early paragraphs failed: ${name}`,
+        timestamp: Date.now(),
+      };
+      outer.push({ type: "error", reason, error: failed });
+      outer.end(failed);
+    });
     return outer;
+  }
+
+  private async pass(
+    inner: AssistantMessageEventStream,
+    outer: AssistantMessageEventStream,
+    check: ProseCheck | null,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    let text = "";
+    for await (const event of inner) {
+      if (event.type === "text_start" || event.type === "text_end") continue;
+      if (event.type === "text_delta") {
+        text += event.delta;
+        if (check && !signal?.aborted) this.offerDraft(text, check);
+        continue;
+      }
+      if (event.type === "done") {
+        const message = this.withoutSearches(event.message);
+        this.closed ||= this.released.length > 0;
+        outer.push({ type: "done", reason: message.stopReason === event.message.stopReason ? event.reason : "stop", message });
+        outer.end(message);
+        return;
+      }
+      outer.push(event);
+      if (event.type === "error") {
+        outer.end(event.error);
+        return;
+      }
+    }
+    throw new Error("the model stream ended without a message");
   }
 
   /** Releases what a draft still being written has finished: every paragraph with a blank line after it. */

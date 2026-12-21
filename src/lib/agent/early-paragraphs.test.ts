@@ -1,5 +1,5 @@
 import { createAssistantMessageEventStream, type AssistantMessage } from "@earendil-works/pi-ai";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TICKET_DESK } from "../contracts/approvals";
 import { answerFromEvidence, type GroundedAnswerParagraph } from "../answer/contract";
@@ -7,7 +7,7 @@ import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import type { SearchHit } from "../retrieve/types";
 import { createCreateTicketTool } from "../connectors/tools";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "./approvals";
-import { EarlyParagraphsConfigError, resolveEarlyParagraphs } from "./early-paragraphs";
+import { EarlyParagraphs, EarlyParagraphsConfigError, resolveEarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
 import { runKnowledgeAgent, type AgentRuntime } from "./run";
 
@@ -341,6 +341,76 @@ describe("early paragraphs", () => {
       shownCount += on.shown.length;
     }
     expect(shownCount).toBeGreaterThan(200);
+  });
+});
+
+describe("a failure while a draft is watched", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const model = { id: "scripted", api: "openai-completions", provider: "scripted" } as AgentRuntime["model"];
+  const partial = { role: "assistant", content: [], stopReason: "pending" } as unknown as AssistantMessage;
+  const delta = { type: "text_delta" as const, contentIndex: 0, delta: `${LEAVE}[1]\n\n`, partial };
+  type Inner = Parameters<EarlyParagraphs["watch"]>[0];
+
+  /** The message a watched stream ends with, or "hangs" when it never does. */
+  async function watched(inner: Inner, check: ProseCheck | null, signal?: AbortSignal) {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const outer = new EarlyParagraphs(() => undefined).watch(inner, check, signal, model);
+    const read = (async () => {
+      for await (const event of outer) void event;
+      return outer.result();
+    })();
+    const message = await Promise.race([read, new Promise<"hangs">((resolve) => setTimeout(resolve, 200, "hangs"))]);
+    return { message, logged: logged.mock.calls.flat().join("\n") };
+  }
+
+  const writes = (): Inner => {
+    const inner = createAssistantMessageEventStream();
+    inner.push(delta);
+    return inner;
+  };
+  const breaks = (error: Error) =>
+    ({
+      async *[Symbol.asyncIterator]() {
+        yield delta;
+        throw error;
+      },
+    }) as unknown as Inner;
+  const endsWithNoMessage = (): Inner => {
+    const inner = writes();
+    inner.end();
+    return inner;
+  };
+  const throws: ProseCheck = (prose) => {
+    throw new TypeError(`cannot read ${prose}`);
+  };
+
+  it.each<[string, () => Inner, ProseCheck | null, string]>([
+    ["a check that throws", writes, throws, "TypeError"],
+    ["a model stream that throws", () => breaks(new RangeError(LEAVE)), null, "RangeError"],
+    ["a model stream that ends with no message", endsWithNoMessage, null, "Error"],
+  ])("ends the message as an error after %s, and logs its name without the text", async (_label, inner, check, name) => {
+    const { message, logged } = await watched(inner(), check);
+    expect(message).toMatchObject({ stopReason: "error", content: [], errorMessage: expect.stringContaining(name) });
+    expect(logged).toBe(`early_paragraphs_failed ${name}`);
+    expect(JSON.stringify(message)).not.toContain("sixteen");
+  });
+
+  it("ends as aborted when the turn was already stopped", async () => {
+    const { message } = await watched(breaks(new Error("closed")), null, AbortSignal.abort());
+    expect(message).toMatchObject({ stopReason: "aborted" });
+  });
+
+  it("fails the run, without another model call, when a paragraph can't be sent", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { result, modelCalls } = await run([search(), { text: pieces(`${LEAVE}[1]\n\n${REMOTE}[2]`) }], {
+      onShown: () => {
+        throw new Error("refused");
+      },
+    });
+    expect(result.aborted).toBe(true);
+    expect(modelCalls).toBe(2);
+    expect(logged).toHaveBeenCalledWith("early_paragraphs_failed Error");
   });
 });
 

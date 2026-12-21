@@ -562,7 +562,7 @@ export async function runKnowledgeAgent(input: {
         return hostFirstSearchStream(nextModel, input.question, signal);
       }
       const stream = streamFn(nextModel, context, { ...streamOptions, signal });
-      return early ? early.watch(stream, earlyCheck(context.messages), signal) : stream;
+      return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;
     },
     toolExecution: "parallel",
     beforeToolCall: async (context, signal) => {
