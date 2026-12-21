@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { DirectoryRecord } from "../../../src/lib/auth/principal";
+import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { MAX_TURN_EVENTS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
@@ -162,13 +163,17 @@ describe("a live turn's steps", () => {
   });
 
   it("View as sends the assumed person's steps: the admin's own grants add no title", async () => {
-    await runViewAsTurn({
+    const answer = await runViewAsTurn({
       ...deps(JORDAN),
       admin: JORDAN,
       assumePrincipalId: "member-maya",
       question: QUESTION,
       requestId: "ev-view-as",
     });
+    // Nothing is stored to read titles back from, so the answer's own evidence names its documents.
+    const rows = answer.retrieval.results as ChatEvidenceRow[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.documentTitle && !row.documentTitle.endsWith(".md"))).toBe(true);
     const events = await channel(JORDAN.id, "ev-view-as").turnEvents();
     expect(events[0]).toEqual(expect.objectContaining({ kind: "started" }));
     expect(events[0]).not.toHaveProperty("conversationId");
