@@ -39,11 +39,6 @@ export function rangeSubtitle(daily: OverviewDay[], range: AdminRange = "7d"): s
   return `Last ${ADMIN_RANGE_DAYS[range]} days${DOT}${from} to ${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]} ${last.getUTCFullYear()}`;
 }
 
-/** Share of `part` in `whole` as a percent with one decimal, or null when there's nothing to share. */
-function rate(part: number, whole: number): number | null {
-  return whole === 0 ? null : Math.round((part / whole) * 1000) / 10;
-}
-
 /** A change in words ("0.2 s faster"), so nobody has to work out which sign is good news. */
 function change(
   current: number | null,

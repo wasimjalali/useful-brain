@@ -121,10 +121,6 @@ export function OverviewSamples() {
         facts={ok(
           mapFacts({
             active: { id: GENERATION, promotedAt: NOW - 3 * DAY, documents: 91, chunks: 988, retrieval: "hybrid" },
-            draft: null,
-            documents: [],
-            pastGenerations: [],
-            history: { drafts: [], syncs: [] },
           }),
         )}
         kpis={ok(mapKpis(OVERVIEW))}
