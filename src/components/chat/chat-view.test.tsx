@@ -227,7 +227,7 @@ describe("empty chat", () => {
       ],
     });
     expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
-    expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "34 documents" })).toHaveAttribute("href", "/library");
     expect(screen.getByPlaceholderText("Ask a question")).toBeInTheDocument();
     expect(screen.getByText("Engineering")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));
@@ -467,7 +467,7 @@ describe("error and retry", () => {
     );
     expect(screen.queryByRole("alert")).toBeNull();
     // The retry took the failed turn's place: one answer, not two turns.
-    expect(screen.getAllByRole("button", { name: "Good" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Good answer" })).toHaveLength(1);
   });
 
   it("retries a live failure through the stored message id", async () => {
@@ -505,22 +505,22 @@ describe("feedback", () => {
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
 
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "up");
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", null);
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
 
-    fireEvent.click(screen.getByRole("button", { name: "Bad" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down");
   });
 
   it("shows feedback saved earlier when a conversation reloads", () => {
     renderChat({ initialTurns: [stored("msg-1", "q", grounded, { feedback: "down" })] });
-    expect(screen.getByRole("button", { name: "Bad" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("puts the button back and says so when saving fails", async () => {
@@ -528,9 +528,9 @@ describe("feedback", () => {
       setFeedback: vi.fn(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
     });
     renderChat({ actions, initialTurns: [stored("msg-1", "q", grounded)] });
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your feedback could not be saved.");
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("asks an answered question again as a new turn from Retry", async () => {
@@ -554,6 +554,29 @@ describe("no evidence", () => {
     expect(screen.getByText(/I couldn't find this in the documents you can read, so I won't guess\./)).toBeInTheDocument();
     expect(screen.getByText("Searched 34 documents · 1.4 s")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Evidence/ })).toBeNull();
+  });
+
+  it("puts the refused question back in the field to edit, with focus at its end", () => {
+    renderChat({ initialTurns: [refusalTurn] });
+    fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Question" });
+    expect(field).toHaveValue(refusalTurn.question);
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(refusalTurn.question.length);
+  });
+
+  it("searches the documents for the refused question", async () => {
+    setViewport(1440);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ chats: [], documents: [] })));
+    try {
+      renderChat({ initialTurns: [refusalTurn] });
+      fireEvent.click(screen.getByRole("button", { name: "Search documents" }));
+      const search = await screen.findByRole("dialog", { name: "Search" });
+      expect(await within(search).findByRole("combobox")).toHaveValue(refusalTurn.question);
+      expect(within(search).getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("requests the document once and ends in a disabled Requested state", async () => {
@@ -1052,6 +1075,8 @@ describe("view as", () => {
     vi.stubGlobal("fetch", fetchMock);
     const askAction = vi.fn<AskAction>(async () => actionSuccess(viewed));
     renderChat({ askAction, identity: admin });
+    // The count known here is the admin's own, so it isn't said for Priya.
+    expect(screen.queryByRole("link", { name: /documents?$/ })).toBeNull();
     askQuestion("What can you see?");
     await screen.findByText(/Priya sees this/);
     expect(askAction).toHaveBeenCalledWith(expect.objectContaining({ assumePrincipalId: "p1" }));
@@ -1059,7 +1084,7 @@ describe("view as", () => {
     expect(screen.getByText("Viewing as Priya Shah")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
     // Brain stored nothing, so there is nothing to give feedback on.
-    expect(screen.queryByRole("button", { name: "Good" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
   });
 
   it("a View as answer's citations and sources open its document by title", async () => {
@@ -1093,6 +1118,14 @@ describe("view as", () => {
     fireEvent.click(screen.getByRole("button", { name: "Exit" }));
     expect(screen.queryByText("Viewing as Priya Shah")).toBeNull();
     expect(screen.getByPlaceholderText("Ask a question")).toBeInTheDocument();
+  });
+
+  it("offers to edit a refused question but not to search for it, which would read with the admin's own rights", async () => {
+    nav.search = "viewAs=p1";
+    renderChat({ askAction: async () => actionSuccess(refusal), identity: admin });
+    askQuestion("What can you see?");
+    expect(await screen.findByRole("button", { name: "Edit question" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Search documents" })).toBeNull();
   });
 
   it("tells the admin which restricted document would have matched", () => {
@@ -1188,19 +1221,19 @@ describe("review fixes", () => {
     renderChat({ actions, initialTurns: [turnOf("msg-1", "How much leave?")] });
     Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(panel()).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
     expect(panel()).not.toBeNull();
     fireEvent.click(within(panel()).getByRole("button", { name: "Close document" }));
-    fireEvent.click(screen.getByRole("button", { name: "Bad" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     expect(panel()).toBeNull();
   });
 
   it("keeps the evidence open when a click lands in the turn the open panel already shows", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
     fireEvent.click(screen.getByRole("button", { name: /^Evidence/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(within(panel()).getByRole("heading", { name: "Evidence" })).toBeInTheDocument();
   });
   it("opens a document from search while the chat is already mounted", async () => {
@@ -1248,7 +1281,7 @@ describe("review fixes", () => {
     fireEvent.mouseLeave(chips()[0]);
     expect(chips()[0]).toHaveAttribute("data-active", "true");
     // The panel is open on turn 1; a click inside turn 2 retargets it.
-    fireEvent.click(screen.getAllByRole("button", { name: "Good" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Good answer" })[1]);
     expect(chips()[0]).not.toHaveAttribute("data-active");
   });
 
@@ -1267,7 +1300,7 @@ describe("review fixes", () => {
     window.history.replaceState(null, "", "/chat?doc=bw_hr_parental_leave_policy");
     renderChat({ initialTurns: [turnOf("msg-1", "one"), turnOf("msg-2", "two")] });
     expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Good" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Good answer" })[0]);
     expect(within(panel()).getByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
   });
 

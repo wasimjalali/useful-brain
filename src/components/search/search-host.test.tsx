@@ -33,6 +33,7 @@ const result: SearchResponse = {
       titleMatches: [[0, 5]],
       section: "Eligibility",
       snippet: { text: "Leave starts after six months.", matches: [[0, 5]] },
+      passage: { text: "Leave starts after six months. Ask your manager first.", matches: [[0, 5]] },
     },
   ],
 };
@@ -132,6 +133,35 @@ describe("SearchHost actions and pages", () => {
 });
 
 describe("SearchHost searching", () => {
+  it("opens on Documents, already searching for a question, cut to the longest query search takes", async () => {
+    render(<SearchHost documentsFor={`When is leave paid? ${"x".repeat(250)}`} onClose={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    await settle();
+    expect(queries()).toEqual([`When is leave paid? ${"x".repeat(180)}`]);
+    expect(options()).toHaveLength(1);
+  });
+
+  it("previews each document's whole passage as the arrows move, without asking the server again", async () => {
+    const second = {
+      ...result.documents[0],
+      id: "d2",
+      title: "Carryover Policy",
+      passage: { text: "Leave carries over until March. Payroll applies it.", matches: [[0, 5]] },
+    };
+    fetchMock.mockImplementation(() => answer({ chats: [], documents: [result.documents[0], second] }));
+    render(<SearchHost onClose={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Tab" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Tab" });
+    type("leave");
+    await settle();
+    const preview = () => screen.getByRole("region", { name: "Preview" });
+    expect(preview()).toHaveTextContent("Ask your manager first.");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    expect(preview()).toHaveTextContent("Payroll applies it.");
+    expect(preview()).not.toHaveTextContent("Ask your manager first.");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("filters chat titles on the first keystroke without calling the server under 2 characters", async () => {
     render(<SearchHost onClose={vi.fn()} />);
     type("l");

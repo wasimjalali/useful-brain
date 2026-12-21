@@ -159,8 +159,12 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
       text: "Every eligible parent receives sixteen weeks of fully paid leave.",
       matches: [[59, 64]],
     },
+    passage: {
+      text: "Every eligible parent receives sixteen weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 16 | Full |\n| 17 to 26 | Unpaid leave |",
+      matches: [[59, 64], [136, 141]],
+    },
   },
-  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null },
+  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null, passage: null },
 ];
 
 const ACCOUNT: SettingsAccount = {
@@ -557,8 +561,8 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="No evidence">
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested />
       </Group>
 
       <Group title="Error">

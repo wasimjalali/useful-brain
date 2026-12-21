@@ -133,6 +133,14 @@ for (const theme of THEMES) {
       await expect(page.getByRole("button", { name: "Citation 1" }).first()).toBeVisible();
       await check(page, "chat-answer", theme, { networkIdle: false });
 
+      // The quote card a citation opens under the pointer.
+      const quote = page.getByRole("dialog", { name: "Citation 1" });
+      await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().hover();
+      await expect(quote).toBeVisible();
+      await check(page, "quote-card", theme, { networkIdle: false });
+      await page.mouse.move(0, 0);
+      await expect(quote).toHaveCount(0);
+
       await page.getByRole("button", { name: /^Evidence/ }).click();
       await expect(page.getByRole("heading", { name: "Cited in this answer" })).toBeVisible();
       await check(page, "evidence", theme, { networkIdle: false });

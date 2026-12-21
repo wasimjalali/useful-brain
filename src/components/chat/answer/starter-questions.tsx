@@ -100,7 +100,7 @@ function Starters({ pool, idle, onPick }: StarterQuestionsProps) {
       <Suggestions className="ub-starters">
         {rows.map((row, i) => (
           <Suggestion
-            className="ub-ring group flex h-11 w-full justify-start gap-4 rounded-lg px-3 text-left font-normal whitespace-normal duration-[120ms] hover:bg-fill active:bg-fill-hover"
+            className="ub-ring group flex h-11 w-full justify-start gap-4 rounded-lg px-5 text-left font-normal whitespace-normal duration-[120ms] hover:bg-fill active:bg-fill-hover"
             key={i}
             onClick={onPick}
             suggestion={row.now.question}
@@ -117,7 +117,7 @@ function Starters({ pool, idle, onPick }: StarterQuestionsProps) {
       </Suggestions>
       {canShuffle ? (
         <Button
-          className="ub-ring mt-1 h-8 gap-2 rounded-lg px-3 text-xs font-normal text-muted-foreground hover:bg-fill hover:text-foreground active:bg-fill-hover"
+          className="ub-ring mt-1 h-8 gap-2 rounded-lg px-5 text-xs font-normal text-muted-foreground hover:bg-fill hover:text-foreground active:bg-fill-hover"
           onClick={() => {
             setShuffled(true);
             setDealt(dealAll(pool, dealt));

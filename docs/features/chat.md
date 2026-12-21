@@ -10,7 +10,7 @@ Chat: ask a question and get a cited answer
             Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved; a retrieved chunk that stops inside a table brings the next ones, up to four a search and only those the asker may read, so no rows go missing: decision 0014), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             On a blank chat, the code that draws answers, the evidence panel and the reader loads once the page is idle, before a first answer can arrive; a panel opened sooner says "Loading" until it's there. If that code can't load, the panel closes with a toast and the next open tries again.
-            The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name.
+            The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name. Under it, "Answers come from the <n> documents you can read, with citations." links to the Library (no number in View as, where the count would be the admin's). A blank chat opens with focus in the field, unless a window or another field already has it.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/late-parts.test.tsx, src/components/chat/use-chat-turn.test.tsx,
             src/components/markdown/markdown.test.tsx, src/components/markdown/marks.property.test.tsx,
             src/components/chat/chat-workspace.test.tsx, src/components/chat/reveal.test.tsx,
@@ -74,9 +74,9 @@ Chat: ask about one document
 
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
-  Selector: button "Request this document"
-  Expected: the not-enough-evidence answer, no invented citations, and a document request when a restricted document likely holds the answer.
-  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
+  Selector: buttons "Edit question", "Search documents" and "Request this document"
+  Expected: the not-enough-evidence answer with how many documents were searched, no invented citations, and three next steps. Edit question puts the question back in the field with the cursor at its end. Search documents opens Search on its Documents tab with the question already searched for (not in View as: search reads with the admin's own rights). Request this document asks an admin for it, once, and becomes "Requested"; the other two stay.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: retry, cancel and unavailable
@@ -94,7 +94,7 @@ Chat: copy an answer
   Covered:  src/components/chat/answer/answer.test.tsx, src/components/chat/chat-view.test.tsx
 
 Chat: feedback
-  Selector: buttons "Good" and "Bad"
+  Selector: buttons "Good answer" and "Bad answer"
   Expected: one vote per person per answer, which they can switch or clear.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-feedback.test.ts
 
@@ -112,7 +112,7 @@ Chat: citations and their quote cards
   Selector: buttons "Citation <n>", dialog "Citation <n>" (the quote card) with button "Open at passage", buttons "Open citation <n>: <section>"
   Expected: each number is a small quiet outlined superscript; hovered, focused from the keyboard or the reader's current citation, it turns ink, and so do its source button, its evidence card and its span in the reader. Resting the pointer on a number (180 ms) or tabbing to it opens a quote card placed under it from its own box (above when there's no room): the document, the section and the passage, scrolled to the relied-on sentences, which are highlighted; a long passage scrolls in the card, its cut edge faded. While a card is open, moving to another number swaps it at once. A click on a number, a source button, a document's name in the sources row or Open at passage opens the reader at that passage. The source pill is outlined in ink while the reader is on one of its citations.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/evidence/evidence.test.tsx,
-            src/components/chat/answer/answer.test.tsx, e2e/workspace-member-flows.spec.ts
+            src/components/chat/answer/answer.test.tsx, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: evidence inspector
   Path:     an answer's "Evidence" button

@@ -51,6 +51,8 @@ export type ShellContextValue = {
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
   openSearch: () => void;
+  /** Opens Search on its Documents tab with `question` already searched for. */
+  searchDocuments: (question: string) => void;
   openSettings: () => void;
   panelHost: HTMLElement | null;
   /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */

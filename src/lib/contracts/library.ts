@@ -46,8 +46,11 @@ export type DocumentResponse = {
 /** [start, end) character ranges over the text they come with. */
 export type MatchRange = [number, number];
 
-/** A one-line excerpt with the matched words' ranges, so the client marks them without parsing markup. */
-export type SearchSnippet = { text: string; matches: MatchRange[] };
+/** Text with the matched words' ranges, so the client marks them without parsing markup. */
+export type MarkedText = { text: string; matches: MatchRange[] };
+
+/** A one-line excerpt around the first match. */
+export type SearchSnippet = MarkedText;
 
 export type ChatSearchHit = {
   id: string;
@@ -66,6 +69,8 @@ export type DocumentSearchHit = {
   section: string | null;
   /** From the best matching passage of the body. */
   snippet: SearchSnippet | null;
+  /** That passage whole, as its Markdown source, for the preview: moving between results then asks for nothing more. */
+  passage: MarkedText | null;
 };
 
 /** The longest search query /api/search accepts; the palette's field stops there too. */

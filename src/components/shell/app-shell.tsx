@@ -77,7 +77,8 @@ export function AppShell({
   const [conversations, setConversations] = useState(initialConversations);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [newChatNonce, setNewChatNonce] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(false);
+  // Search while it's open, and the question it opened to look for, if any.
+  const [search, setSearch] = useState<{ documentsFor?: string } | null>(null);
   const [now] = useState(() => Date.now());
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const toastStack = useToastStack();
@@ -175,7 +176,8 @@ export function AppShell({
       else window.history.pushState(null, "", "/chat");
     }
   }, [pathname]);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback(() => setSearch({}), []);
+  const searchDocuments = useCallback((question: string) => setSearch({ documentsFor: question }), []);
   // ⌘K has no hover to prefetch on, so search's chunk loads once the shell is up: typing right after ⌘K must reach
   // the search field, not the page underneath.
   useEffect(() => {
@@ -344,6 +346,7 @@ export function AppShell({
       navigate,
       navigated,
       openSearch,
+      searchDocuments,
       openSettings,
       panelHost,
       panelDocked: !narrow,
@@ -364,6 +367,7 @@ export function AppShell({
       newChat,
       newChatNonce,
       openSearch,
+      searchDocuments,
       openSettings,
       panelHost,
       registerPanel,
@@ -440,15 +444,15 @@ export function AppShell({
           onSearch={openSearch}
         />
 
-        {searchOpen ? (
+        {search ? (
           <OverlayBoundary
             onCrash={(message) => {
-              setSearchOpen(false);
+              setSearch(null);
               showToast({ key: "search-crashed", text: message, tone: "error" });
             }}
             what="search"
           >
-            <SearchHost onClose={() => setSearchOpen(false)} />
+            <SearchHost documentsFor={search.documentsFor} onClose={() => setSearch(null)} />
           </OverlayBoundary>
         ) : null}
         {settingsOpen ? (

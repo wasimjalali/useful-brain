@@ -33,6 +33,10 @@ export type AssistantTurnProps = {
   onCopy: () => Promise<boolean>;
   onFeedback: (value: FeedbackValue | null) => void;
   onRequestDocument: () => void;
+  /** Puts this turn's question back in the field. */
+  onEditQuestion: () => void;
+  /** Looks for this turn's question in Search; left out in View as. */
+  onSearchDocuments?: () => void;
   onApprove: () => void;
   onDeny: () => void;
   onOpenTicket: (ticketId: string) => void;
@@ -81,6 +85,8 @@ function AssistantBody({
   onCopy,
   onFeedback,
   onRequestDocument,
+  onEditQuestion,
+  onSearchDocuments,
   onApprove,
   onDeny,
   onOpenTicket,
@@ -112,7 +118,9 @@ function AssistantBody({
         <NoEvidence
           documentsSearched={documentsSearched}
           latencyMs={turn.latencyMs ?? undefined}
+          onEdit={onEditQuestion}
           onRequest={stored ? onRequestDocument : undefined}
+          onSearch={onSearchDocuments}
           requested={turn.documentRequested ?? false}
         />
         {diagnostic ? (

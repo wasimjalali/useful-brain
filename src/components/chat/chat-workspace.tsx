@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { LayersIcon } from "@/components/icons";
 import {
@@ -26,7 +26,12 @@ import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
+/** The question field, for a control elsewhere in the thread. */
+export type QuestionField = { edit: (question: string) => void };
+
 type ChatWorkspaceProps = {
+  /** Lets an answer put its question back in the field. */
+  field?: Ref<QuestionField>;
   /** Banner above the head (View as). */
   banner?: ReactNode;
   /** Which chat an unsent question is kept for, or null to keep none (View as). */
@@ -42,6 +47,8 @@ type ChatWorkspaceProps = {
   scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
+  /** How many documents the asker can read, named in a new chat. Left out when it isn't known. */
+  documents?: number;
   onSubmit: (value: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
@@ -55,6 +62,7 @@ type ChatWorkspaceProps = {
 
 export function ChatWorkspace({
   banner,
+  field,
   draftKey = null,
   title,
   children,
@@ -64,6 +72,7 @@ export function ChatWorkspace({
   placeholder,
   scope,
   suggestions,
+  documents,
   onSubmit,
   onStop,
   pendingQuestion,
@@ -103,6 +112,14 @@ export function ChatWorkspace({
     field.setSelectionRange(field.value.length, field.value.length);
   }, [focusRequest]);
 
+  // A new chat is for typing: the field has focus from the start, unless the person is already somewhere else on the
+  // page that takes keys (a window over it, another field).
+  const blank = ready && !hasConversation;
+  useEffect(() => {
+    if (!blank || document.activeElement?.closest('[role="dialog"], input, textarea')) return;
+    fieldRef.current?.focus({ preventScroll: true });
+  }, [blank]);
+
   function send(value = question) {
     const next = withoutControls(value).trim();
     if (!next || !ready || pendingQuestion) {
@@ -118,6 +135,7 @@ export function ChatWorkspace({
     setQuestion(picked);
     setFocusRequest((n) => n + 1);
   }
+  useImperativeHandle(field, () => ({ edit: pick }));
 
   const composer = (
     <ChatComposer
@@ -153,6 +171,7 @@ export function ChatWorkspace({
           <div className="mx-auto w-full max-w-[768px] px-6">
             <EmptyState
               composer={composer}
+              documents={documents}
               idle={question === ""}
               onPick={pick}
               suggestions={suggestions}
