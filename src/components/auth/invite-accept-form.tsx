@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { OFFLINE_MESSAGE, refusalMessage } from "@/components/auth/sign-in-error";
@@ -10,6 +9,7 @@ import { Button } from "@/ui/button";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 const TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
@@ -23,7 +23,6 @@ export function InviteAcceptForm({
   token: string;
   turnstileSiteKey: string | null;
 }) {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,8 +61,7 @@ export function InviteAcceptForm({
         turnstile.reset();
         return;
       }
-      router.push("/chat");
-      router.refresh();
+      fullLoad("/chat");
     } catch {
       fail(OFFLINE_MESSAGE);
       turnstile.reset();

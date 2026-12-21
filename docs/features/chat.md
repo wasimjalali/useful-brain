@@ -6,7 +6,7 @@ Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
   Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", buttons "Citation <n>", groups "Source: <document>" with buttons "Open citation <n>: <section>", button "Evidence, <n> passages"
   Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a small outlined number per citation in the text and a sources row under it: one pill per cited document (its name, then a button per citation in it, each named with its visible words), then "Evidence" with how many passages the search read; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows in a few quick steps in place (all within about 150 ms, chips with their words), its sources and actions settling in after them within 400 ms; reduced motion and stored answers show it at once.
-            Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
+            Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved; a retrieved chunk that stops inside a table brings the next ones, up to four a search and only those the asker may read, so no rows go missing: decision 0014), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             On a blank chat, the code that draws answers, the evidence panel and the reader loads once the page is idle, before a first answer can arrive; a panel opened sooner says "Loading" until it's there. If that code can't load, the panel closes with a toast and the next open tries again.
             The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name. Under it, "Answers come from the <n> documents you can read, with citations." links to the Library (no number in View as, where the count would be the admin's). A blank chat opens with focus in the field, unless a window or another field already has it.
@@ -17,7 +17,8 @@ Chat: ask a question and get a cited answer
             src/app/api/turns/route.test.ts, src/lib/cf/same-origin.test.ts, src/lib/chat/ask-input.test.ts,
             src/app/chat-actions.test.ts, src/app/api/turns/[requestId]/route.test.ts,
             workers/brain/test/chat-progress.test.ts, workers/brain/test/conversations-d1.test.ts,
-            src/lib/answer/contract.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+            src/lib/answer/contract.test.ts, workers/brain/test/table-continuation.test.ts,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
@@ -34,8 +35,8 @@ Chat: live progress
 Chat: reattach after a reload
   Path:     reload /chat/<id> (or open it from the rail) while its newest answer is still running
   Selector: role "status" in the thread
-  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached.
-  Covered:  src/components/chat/use-chat-turn.test.tsx, workers/brain/test/turn-events.test.ts
+  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached. Going back to a chat in the same tab does the same behind what it last showed (see "Shell: fast first paint and instant switching").
+  Covered:  src/components/chat/use-chat-turn.test.tsx, src/components/chat/chat-revisit.test.tsx, workers/brain/test/turn-events.test.ts
 
 Chat: a finished answer's steps
   Path:     any stored answer
@@ -47,7 +48,8 @@ Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)
   Selector: textbox "Question", button "Send" (turns into "Stop" while an answer runs)
   Expected: Enter sends and Shift+Enter adds a line; an IME Enter (isComposing or key code 229) and empty or whitespace text never send; disabled until sources are ready; Send turns into Stop on the same button, which calls stop once and is disabled while stopping; focus stays in the field after sending, after Stop and when a picked suggestion fills it; pasted and sent control characters become spaces; the field caps at 2,000 characters, shows a count from 1,800 and says when a paste was cut, in a status region that's always on the page; it grows to 192px, then scrolls, shrinks when cleared and is measured again when its column changes width.
-  Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
+            An unsent question is kept for each chat, and one for the blank chat, while the tab lives: switching chats or pages and coming back finds it. It goes on send, on sign-in or sign-out and on a reload. New chat always starts blank, and View as neither shows nor keeps one.
+  Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-revisit.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
 Chat: starter questions

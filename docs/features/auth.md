@@ -28,5 +28,6 @@ Auth: accept an invite
 Auth: sign out
   Path:     the settings dialog
   Selector: button "Sign out"
-  Expected: the session ends and the person returns to sign-in.
-  Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx, src/components/shell/settings-host.test.tsx
+  Expected: the session ends and the person returns to sign-in on a freshly loaded page, so nothing the tab kept outlives the session. If the call never reaches the server (offline), the toast "Couldn't sign out. Try again." says so and the person stays signed in.
+  Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx, src/components/shell/settings-host.test.tsx,
+            src/components/shell/app-shell.test.tsx
