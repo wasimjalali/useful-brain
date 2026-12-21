@@ -23,6 +23,7 @@ import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { forgetChat, forgetChats } from "../chat/chat-memory";
+import { NEW_CHAT, writeDraft } from "../chat/drafts";
 
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
 import { conversationIdFromPath, routeFamily } from "./nav";
@@ -159,6 +160,8 @@ export function AppShell({
 
   const activePath = switching ? targetPath : freshFromPath !== null ? "/chat" : pathname;
   const newChat = useCallback((options?: { pushUrl?: boolean }) => {
+    // A new chat started on purpose starts blank. Going back to one keeps what was typed.
+    writeDraft(NEW_CHAT, "");
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 
 import { ChatWorkspace } from "./chat-workspace";
+import { NEW_CHAT, readDraft, writeDraft } from "./drafts";
 import { EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
 
 const SUGGESTIONS = [
@@ -37,6 +38,22 @@ describe("ChatWorkspace starter questions", () => {
     renderWorkspace({ pendingQuestion: "Something" });
     expect(screen.queryByRole("button", { name: /How long are system logs kept\?/ })).toBeNull();
   });
+});
+
+it("a question typed while a new chat's first answer starts moves to that chat's draft", () => {
+  const workspace = (draftKey: string) => (
+    <ChatWorkspace draftKey={draftKey} hasTurns={false} live={null} onSubmit={vi.fn()} pendingQuestion="First" placeholder="Ask" ready startedAt={null} suggestions={[]} title="">
+      {null}
+    </ChatWorkspace>
+  );
+  const { rerender } = render(workspace(NEW_CHAT));
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "and then" } });
+  expect(readDraft(NEW_CHAT)).toBe("and then");
+  rerender(workspace("c5"));
+  expect(screen.getByLabelText("Question")).toHaveValue("and then");
+  expect(readDraft("c5")).toBe("and then");
+  expect(readDraft(NEW_CHAT)).toBe("");
+  writeDraft("c5", "");
 });
 
 /** A workspace whose sends start an answer, as the chat page does: the first one moves the composer to the dock. */
