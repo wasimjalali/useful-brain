@@ -4,7 +4,7 @@ import { cva } from "class-variance-authority";
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 
 import { EyeIcon, EyeOffIcon, SearchIcon, XIcon } from "@/components/icons";
-import { Field as BaseField, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field as BaseField, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { iconButtonClass } from "@/ui/button";
 
@@ -39,6 +39,8 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "siz
   label: string;
   size?: 40 | 44;
   raised?: boolean;
+  /** A rule to know before typing. An error takes its place. */
+  hint?: string;
   error?: string;
   trailing?: ReactNode;
 };
@@ -47,6 +49,7 @@ export function Field({
   label,
   size = 40,
   raised = false,
+  hint,
   error,
   trailing,
   id,
@@ -57,6 +60,8 @@ export function Field({
   const generated = useId();
   const inputId = id ?? generated;
   const errorId = `${inputId}-error`;
+  const hintId = `${inputId}-hint`;
+  const noteId = error ? errorId : hint ? hintId : undefined;
   return (
     <BaseField className="gap-1.5">
       <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor={inputId}>
@@ -69,7 +74,7 @@ export function Field({
       >
         <InputGroupInput
           {...props}
-          aria-describedby={[describedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined}
+          aria-describedby={[describedBy, noteId].filter(Boolean).join(" ") || undefined}
           aria-invalid={error ? true : props["aria-invalid"]}
           className={INPUT}
           disabled={disabled}
@@ -89,6 +94,10 @@ export function Field({
         <FieldError className="text-xs leading-4" id={errorId} role={undefined}>
           {error}
         </FieldError>
+      ) : hint ? (
+        <FieldDescription className="text-xs leading-4 text-muted-foreground" id={hintId}>
+          {hint}
+        </FieldDescription>
       ) : null}
     </BaseField>
   );

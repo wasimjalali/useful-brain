@@ -127,6 +127,12 @@ describe("sourceRefs and passages", () => {
 });
 
 describe("highlightRanges", () => {
+  it("marks the table row an answer used, never the header", () => {
+    const passage = "| Office | Leave days |\n|---|---|\n| Dublin | 24 |\n| Denver | 18 |";
+    const ranges = highlightRanges(passage, ["| Office | Leave days |\n|---|---|\n| Denver | 18 |[1]"]);
+    expect(ranges.map((range) => passage.slice(range.start, range.end))).toEqual(["| Denver | 18 |"]);
+  });
+
   const chunk = "Eligible employees receive sixteen weeks of fully paid leave. Office hours are nine to five.";
 
   it("marks the sentence the answer relied on", () => {

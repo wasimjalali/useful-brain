@@ -20,7 +20,7 @@ import type {
   UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
-import type { SourcesResponse } from "@/lib/contracts/sources";
+import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOT = " · ";
@@ -239,7 +239,7 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
 }
 
 /** The knowledge base at a glance: the active generation, its documents and chunks, and how it's searched. */
-export function mapFacts(sources: SourcesResponse): FactView[] {
+export function mapFacts(sources: SourcesSummaryResponse): FactView[] {
   const active = sources.active;
   if (!active) return [{ label: "Active generation", value: "None yet", live: false }];
   return [

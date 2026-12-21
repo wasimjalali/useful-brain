@@ -1,0 +1,25 @@
+lab-cold.mjs in CI run 50903521222, times in ms, 15 fresh processes each: median (min to max).
+a: fleet base fae8c59 as deployed. b: a with keep_names false. c: the new code as deployed. d: c with keep_names false.
+Shipped: web-d and brain-c.
+
+web-a bytes 8913112 gzip 1942288
+web-b bytes 8407127 gzip 1868503
+web-c bytes 8408991 gzip 1828458
+web-d bytes 7916702 gzip 1757029
+brain-a bytes 1996862 gzip 402776
+brain-b bytes 1847903 gzip 375565
+brain-c bytes 1426907 gzip 292204
+brain-d bytes 1310168 gzip 270778
+empty /              up p50 40 (39 to 43)        first request p50 1 (1 to 2)           third p50 0 (0 to 1)           status 200
+web-a /login         up p50 247 (242 to 254)     first request p50 170 (164 to 173)     third p50 13 (12 to 14)        status 200
+web-a /api/health    up p50 250 (243 to 255)     first request p50 83 (80 to 86)        third p50 4 (3 to 4)           status 200
+web-b /login         up p50 242 (234 to 245)     first request p50 159 (153 to 164)     third p50 10 (9 to 12)         status 200
+web-b /api/health    up p50 240 (235 to 244)     first request p50 75 (74 to 80)        third p50 4 (3 to 4)           status 200
+web-c /login         up p50 240 (234 to 244)     first request p50 168 (163 to 172)     third p50 12 (11 to 14)        status 200
+web-c /api/health    up p50 237 (236 to 246)     first request p50 83 (80 to 84)        third p50 4 (3 to 4)           status 200
+web-d /login         up p50 219 (215 to 225)     first request p50 158 (153 to 164)     third p50 10 (9 to 11)         status 200
+web-d /api/health    up p50 218 (215 to 223)     first request p50 76 (73 to 77)        third p50 4 (3 to 4)           status 200
+brain-a /health      up p50 109 (107 to 114)     first request p50 3 (3 to 4)           third p50 1 (1 to 1)           status 200
+brain-b /health      up p50 104 (103 to 121)     first request p50 3 (3 to 4)           third p50 1 (1 to 2)           status 200
+brain-c /health      up p50 81 (79 to 91)        first request p50 3 (3 to 4)           third p50 1 (0 to 2)           status 200
+brain-d /health      up p50 75 (74 to 81)        first request p50 3 (3 to 36)          third p50 1 (1 to 2)           status 200

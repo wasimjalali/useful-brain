@@ -11,7 +11,7 @@ import type {
 
 import { PeriodControl } from "@/components/admin/overview/period-control";
 import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
-import type { SourcesResponse } from "@/lib/contracts/sources";
+import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 
 import {
   mapEvalsSummary,
@@ -65,7 +65,7 @@ export default async function OverviewPage({
         mapEvalsSummary(r.runs),
       ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage)),
-      card(brainJson<SourcesResponse>("/admin/sources"), mapFacts),
+      card(brainJson<SourcesSummaryResponse>("/admin/sources/summary"), mapFacts),
     ],
   );
   return (
