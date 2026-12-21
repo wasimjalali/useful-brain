@@ -533,6 +533,31 @@ export function useChatTurn({
     stoppedRouteRef.current = result.data.conversationId;
   }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, shownBy, turns]);
 
+  /**
+   * Settles a chat painted from memory on what Brain has stored, keeping turns only this view knows. `follow` also takes
+   * over Brain's word on the running turn; it's false once the person asked something here, whose turn is newer.
+   */
+  const settle = useCallback(
+    (stored: ConversationView, follow: boolean) => {
+      const storedTurns = withMessageIds(stored.turns as ChatTurnState[]);
+      const ids = new Set(storedTurns.map((turn) => turn.id));
+      setTurns((current) => [
+        ...storedTurns,
+        ...current.filter((turn) => turn.id.startsWith("turn_") && !ids.has(messageIdOf(turn) ?? "")),
+      ]);
+      const running = stored.running ?? null;
+      if (!follow || (running?.requestId ?? null) === pendingRequestId) return;
+      endTurnAnswering(null);
+      resumedRef.current = running?.requestId ?? null;
+      pendingQuestionRef.current = running?.question ?? null;
+      setPendingQuestion(running?.question ?? null);
+      setPendingRequestId(running?.requestId ?? null);
+      setStartedAt(running ? clockStart(running.startedAt, Date.now()) : null);
+      if (running) markTurnAnswering(stored.id, running.requestId);
+    },
+    [endTurnAnswering, markTurnAnswering, pendingRequestId],
+  );
+
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
@@ -560,6 +585,7 @@ export function useChatTurn({
     turns,
     conversationId,
     pendingQuestion,
+    pendingRequestId,
     retryingTurnId,
     /** The running turn's live steps (empty until the server takes the send), or null when none runs. */
     live: shownLive,
@@ -572,6 +598,7 @@ export function useChatTurn({
     retryTurn,
     patchTurn,
     stop,
+    settle,
     reset,
   };
 }

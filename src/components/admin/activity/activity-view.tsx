@@ -24,6 +24,15 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
   const [failed, setFailed] = useState(initial === null);
   const [filter, setFilter] = useState<ActivityFilterValue>("all");
   const [feedback, setFeedback] = useState<ActivityFeedbackFilterValue>("any");
+  // A refresh of the page (it was painted from the browser's cache) brings newer rows, unless a filter is on.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    if (initial && filter === "all" && feedback === "any") {
+      setPage(initial);
+      setFailed(false);
+    }
+  }
   const [traces, setTraces] = useState<Record<string, TraceStepView[] | undefined>>({});
   const [traceFailed, setTraceFailed] = useState<Record<string, boolean | undefined>>({});
   const [moreFailed, setMoreFailed] = useState(false);

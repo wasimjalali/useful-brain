@@ -37,6 +37,7 @@ function Provider({ children }: { children: ReactNode }) {
 function renderRail(props: Partial<RailProps> = {}) {
   const handlers = {
     onDeleteConversation: vi.fn(),
+    onNavigate: vi.fn(),
     onNewChat: vi.fn(),
     onSearch: vi.fn(),
     onSettings: vi.fn(),
@@ -72,6 +73,7 @@ describe("Rail", () => {
           identity={member}
           now={now}
           onDeleteConversation={vi.fn()}
+          onNavigate={vi.fn()}
           onNewChat={vi.fn()}
           onSearch={vi.fn()}
           onSettings={vi.fn()}
@@ -222,6 +224,7 @@ describe("Rail", () => {
         identity={admin}
         now={NOW}
         onDeleteConversation={vi.fn()}
+        onNavigate={vi.fn()}
         onNewChat={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
@@ -243,6 +246,7 @@ describe("Rail", () => {
         identity={member}
         now={NOW}
         onDeleteConversation={vi.fn()}
+        onNavigate={vi.fn()}
         onNewChat={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}

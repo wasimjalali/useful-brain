@@ -26,12 +26,17 @@ Shell: open the workspace
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
-Shell: fast first paint and chat switching
-  Path:     open any workspace page cold, or switch chats in the rail
-  Selector: the busy skeletons ([aria-busy="true"]) that the real page replaces
-  Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Any other page shows a quiet skeleton, never a blank screen. A saved chat shows a thread skeleton (question, answer lines, composer dock) at once, and its conversation loads without waiting on the starter questions, which join when Brain answers.
+Shell: fast first paint and instant switching
+  Path:     open any workspace page cold, or switch pages and chats in the rail
+  Selector: the rail's links; the busy skeletons ([aria-busy="true"]) on a full page load or a slow switch
+  Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Its page shows a quiet skeleton (a thread for a saved chat), never a blank screen. A saved chat loads without waiting on the starter questions, which join when Brain answers.
+            Switching never paints a loading state on the way: the rail marks the clicked row at once, the page being left stays whole until the next one is ready, and only a switch slower than 400 ms shows the next page's skeleton. There's no fade in or out. A link loads its page once the pointer or focus rests on it for 60 ms, or when pressed.
+            Going back to a page visited in the last minute, or a chat visited in the last 30, paints what this tab last showed without asking the server. A chat is then read again behind the paint and settles on what's stored: an answer that finished elsewhere joins, a running turn reattaches, and a refusal (deleted, or no longer yours) replaces it. If that read fails, a toast says so. Another page is read again behind the paint after this tab changed something it can show (a question, a vote, a request, an approval, a draft, a setting), or when its copy was prefetched over 30 seconds ago.
+            What the tab remembers goes when the person signs in or out (both load a new document), when their access changes, and when View as starts or ends. A deleted chat never paints again unless it's restored, and View as is never remembered.
             The whole shell (identity, chats, workspace names and, for admins, the corpus status without its inventory) is one Brain call with one sign-in check, shared by the layout, the tab title, the admin gate and the home redirect. Every page-load route takes at most 3 sequential database round trips (opening a chat with citations 4), whatever the workspace's size: People takes the same number for 10 people or 200.
-  Covered:  src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts, src/app/shell-data.test.ts,
+  Covered:  src/components/shell/page-switch.test.tsx, src/components/shell/page-freshness.test.ts, src/components/shell/nav-link.test.tsx,
+            src/components/chat/chat-revisit.test.tsx, src/app/api/conversations/[id]/route.test.ts, next.config.test.ts,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts, src/app/shell-data.test.ts,
             workers/brain/test/shell.test.ts, workers/brain/test/page-round-trips.test.ts
 
 Shell: chats still answering

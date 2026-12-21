@@ -168,7 +168,7 @@ Staging at `4a9ecf4`, about 23:10 UTC on 2026-12-19 (after the design PRs too), 
 
 ## Next
 
-- **A 30-second client router cache** wasn't shipped: a revisited chat could show without its newest answer, and access-dependent pages would need a way to drop it when someone's access changes (`docs/backlog.md`).
+- **A 30-second client router cache** wasn't shipped: a revisited chat could show without its newest answer, and access-dependent pages would need a way to drop it when someone's access changes. #258 later shipped one that handles both (`docs/features/shell.md`).
 - **People** still renders up to 200 rows server-side; server-side search would let it send fewer.
 
 ## Reproduce

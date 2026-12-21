@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 
 import { brainJson } from "@/lib/cf/brain-client";
 import type { AskInput, TurnRequestBody } from "@/lib/contracts/chat";
@@ -104,6 +103,7 @@ export async function deleteConversationAction(conversationId: string) {
   }
 }
 
+/** Ends the session. The caller then loads /login as a new document, so nothing this tab kept outlives the session. */
 export async function signOutAction() {
   try {
     await brainJson("/auth/logout", { method: "POST", json: {} });
@@ -114,5 +114,4 @@ export async function signOutAction() {
   const { SESSION_COOKIE_NAME } = await import("@/lib/auth/session-cookie");
   const jar = await cookies();
   jar.delete(SESSION_COOKIE_NAME);
-  redirect("/login");
 }
