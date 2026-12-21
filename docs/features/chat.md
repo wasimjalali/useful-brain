@@ -38,7 +38,7 @@ Chat: live progress
 Chat: reattach after a reload
   Path:     reload /chat/<id> (or open it from the rail) while its newest answer is still running
   Selector: role "status" in the thread
-  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached. Going back to a chat in the same tab does the same behind what it last showed (see "Shell: fast first paint and instant switching").
+  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached. Going back to a chat in the same tab does the same behind what it last showed (see "Shell: fast first paint and instant switching"). Checked paragraphs that already showed come back with the steps, once each.
   Covered:  src/components/chat/use-chat-turn.test.tsx, src/components/chat/chat-revisit.test.tsx, workers/brain/test/turn-events.test.ts
 
 Chat: a finished answer's steps

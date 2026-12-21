@@ -542,7 +542,11 @@ export function useChatTurn({
       const storedTurns = withMessageIds(stored.turns as ChatTurnState[]);
       const ids = new Set(storedTurns.map((turn) => turn.id));
       setTurns((current) => [
-        ...storedTurns,
+        // Brain doesn't store what was read before a turn failed: this view keeps it.
+        ...storedTurns.map((turn) => {
+          const shownEarly = current.find((known) => messageIdOf(known) === turn.id)?.shownEarly;
+          return shownEarly ? { ...turn, shownEarly } : turn;
+        }),
         ...current.filter((turn) => turn.id.startsWith("turn_") && !ids.has(messageIdOf(turn) ?? "")),
       ]);
       const running = stored.running ?? null;
