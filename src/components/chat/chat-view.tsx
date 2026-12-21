@@ -167,6 +167,12 @@ const EMPTY_READER: ReaderDocumentView = {
   sections: [],
 };
 
+/** The turn a passage link means: the answer it names, else (older links) the latest with evidence. */
+function linkedTurnOf(turns: ChatTurnState[], message: string | null | undefined): ChatTurnState | null {
+  const evidence = turns.filter(hasEvidence);
+  return (message ? evidence.find((turn) => messageIdOf(turn) === message) : evidence.at(-1)) ?? null;
+}
+
 function hasEvidence(turn: ChatTurnState): boolean {
   return (
     turn.answer !== null &&
@@ -271,12 +277,16 @@ function ChatView({
 
   // --- evidence panel ------------------------------------------------------
   const [initialUrl] = useState(() => parseEvidenceUrl(searchParams ?? new URLSearchParams()));
+  // The answer a deep link's citation belongs to.
+  const [initialTurn] = useState(() =>
+    seedFromUrl && initialUrl.doc && initialUrl.c !== null ? linkedTurnOf(turns, initialUrl.m) : null,
+  );
   const [panel, setPanel] = useState<PanelState>(() => ({
     open: seedFromUrl && (initialUrl.evidence || initialUrl.doc !== null),
-    turnId: null,
+    turnId: initialTurn?.id ?? null,
   }));
   const [reader, setReader] = useState<ReaderState | null>(() =>
-    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, null, "", initialUrl.section ?? null) : null,
+    seedFromUrl && initialUrl.doc ? loadingReader(initialUrl.doc, initialUrl.c, initialTurn?.id ?? null, "", initialUrl.section ?? null) : null,
   );
   const readerSeq = useRef(0);
   // Titles of documents the reader has loaded: the scope chip keeps its title after the reader closes.
@@ -343,13 +353,8 @@ function ChatView({
     if (deepLinked.current || !seedFromUrl || !initialUrl.doc) return;
     deepLinked.current = true;
     readerSeq.current += 1;
-    void fetchReader(
-      readerSeq.current,
-      initialUrl.doc,
-      initialUrl.c,
-      initialUrl.c !== null ? panelTurn : null,
-    );
-  }, [fetchReader, initialUrl, panelTurn, seedFromUrl]);
+    void fetchReader(readerSeq.current, initialUrl.doc, initialUrl.c, initialTurn);
+  }, [fetchReader, initialUrl, initialTurn, seedFromUrl]);
 
   // A doc link that arrives while the chat is mounted (Cmd+K on /chat) changes
   // the search params without remounting, so follow it here. Our own URL
@@ -358,6 +363,7 @@ function ChatView({
   const urlDoc = searchParams?.get("doc") || null;
   const urlC = searchParams?.get("c") || null;
   const urlSection = searchParams?.get("section") || null;
+  const urlMessage = searchParams?.get("m") || null;
   const handledDoc = useRef<string | null>(
     initialUrl.doc ? `${initialUrl.doc}|${initialUrl.c ?? ""}|${initialUrl.section ?? ""}` : null,
   );
@@ -380,13 +386,13 @@ function ChatView({
       return;
     }
     if (!parsed.doc) return;
-    const linkedTurn = parsed.c !== null ? panelTurn : null;
+    const linkedTurn = parsed.c !== null ? linkedTurnOf(turns, urlMessage) : null;
     readerSeq.current += 1;
     // Follows the URL, an external system, once per change of the doc link.
-    setPanel((current) => ({ ...current, open: true }));
+    setPanel((current) => ({ open: true, turnId: linkedTurn?.id ?? current.turnId }));
     setReader(loadingReader(parsed.doc, parsed.c, linkedTurn?.id ?? null, "", parsed.section ?? null));
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
-  }, [urlDoc, urlC, urlSection, readerDocumentId, readerSection, fetchReader, panelTurn]);
+  }, [urlDoc, urlC, urlSection, urlMessage, readerDocumentId, readerSection, fetchReader, turns]);
 
   // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
   // reader starts a new chat, then navigates), so this follows the prop, once per document.
@@ -411,18 +417,21 @@ function ChatView({
   }
 
   // The panel state lives in the URL without navigating.
+  const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
+  const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
       c: panel.open && reader?.activeN ? reader.activeN : null,
       section: panel.open && reader && reader.activeN === null ? reader.section : null,
+      m: panel.open && reader?.activeN ? readerMessage : null,
     });
     const target = `${window.location.pathname}${next ? `?${next}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [panel.open, reader]);
+  }, [panel.open, reader, readerMessage]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;

@@ -135,6 +135,7 @@ export function ChatWorkspace({
           <div className="mx-auto w-full max-w-[768px] px-6">
             <EmptyState
               composer={composer}
+              idle={question === ""}
               onPick={pick}
               suggestions={suggestions}
             />

@@ -16,6 +16,8 @@ import {
   tableRowCells,
   textSupportedByPassages,
   withoutEmptyTableColumns,
+  withoutMarkers,
+  withoutTableQuote,
   type CitedRetrievalResult,
   type GroundedAnswerParagraph,
   type StructuredGroundedAnswer,
@@ -27,8 +29,6 @@ const HOST_STRINGS = new Set([
   BRAIN_MUST_RETRIEVE,
   BRAIN_INVALID_CITATION,
 ]);
-
-const MARKER_RE = /\[(\d{1,2})\]|〔(\d{1,2})〕/g;
 
 export function structuredJsonFromGroundedProse(
   text: string,
@@ -81,14 +81,14 @@ function citedSources(citations: string[], evidence: CitedRetrievalResult[]) {
  */
 function cleanParagraph(text: string, citations: string[], evidence: CitedRetrievalResult[]): string {
   // A label on its own line under a table belongs to the paragraph, not to the table as one more row.
-  const paragraph = text
+  const paragraph = withoutTableQuote(text)
     .split("\n")
-    .filter((line) => line.replace(MARKER_RE, "").trim() !== "")
+    .filter((line) => withoutMarkers(line).trim() !== "")
     .join("\n");
   const lines = (block: string) =>
     block
       .split("\n")
-      .map((line) => line.replace(MARKER_RE, "").replace(/[ \t]+/g, " ").trim())
+      .map((line) => withoutMarkers(line).replace(/[ \t]+/g, " ").trim())
       .filter(Boolean)
       .join("\n");
   if (hasMarkdownTable(paragraph)) return lines(withoutEmptyTableColumns(paragraph));
@@ -96,7 +96,7 @@ function cleanParagraph(text: string, citations: string[], evidence: CitedRetrie
     const { passages, context } = citedSources(citations, evidence);
     return asMarkdownTable(paragraph, passages, context) ?? lines(paragraph);
   }
-  return paragraph.replace(MARKER_RE, "").replace(/\s+/g, " ").trim();
+  return withoutMarkers(paragraph).replace(/\s+/g, " ").trim();
 }
 
 /** The header line of a paragraph that is one table and nothing else, compared case-blind. */
