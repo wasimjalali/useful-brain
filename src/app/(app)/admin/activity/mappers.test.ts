@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ActivityResponse, ActivityRow, TurnStep } from "@/lib/contracts/admin-metrics";
 
-import { emptyMessage, mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "./mappers";
+import { activityHref, emptyMessage, mapFeedbackFilters, mapFilters, mapRows, mapTrace, parseOutcome } from "./mappers";
 
 const row = (over: Partial<ActivityRow> = {}): ActivityRow => ({
   messageId: "m1", createdAt: Date.UTC(2026, 9, 8, 9, 42), person: "Maya Chen", question: "Q?", outcome: "answered", sources: 3, latencyMs: 3400, feedback: "down", ...over,
@@ -60,5 +60,21 @@ describe("emptyMessage", () => {
     expect(emptyMessage("expired")).toBe("No expired approvals in the last 7 days");
     expect(emptyMessage("all", "down")).toBe("No thumbs down in the last 7 days");
     expect(emptyMessage("answered", "up")).toBe("No answered questions with thumbs up in the last 7 days");
+  });
+});
+
+describe("the outcome in the URL", () => {
+  it("reads back what it wrote", () => {
+    for (const outcome of ["answered", "invalid_citation", "error"] as const) {
+      const url = new URL(activityHref(outcome), "https://brain.test");
+      expect(parseOutcome(url.searchParams.get("outcome") ?? undefined)).toBe(outcome);
+    }
+    expect(activityHref("all")).toBe("/admin/activity");
+  });
+
+  it("shows everything for an outcome it doesn't know", () => {
+    expect(parseOutcome(undefined)).toBe("all");
+    expect(parseOutcome("nonsense")).toBe("all");
+    expect(parseOutcome(["error", "denied"])).toBe("all");
   });
 });

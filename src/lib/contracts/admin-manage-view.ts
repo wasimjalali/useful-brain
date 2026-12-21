@@ -181,6 +181,8 @@ export type InvitedRowView = {
   role: string;
   department: string;
   expiresLabel: string;
+  /** Under two days left: a new link may be needed. */
+  expiresSoon: boolean;
   createdBy: string;
 };
 
@@ -194,6 +196,8 @@ export type GroupRowView = {
 };
 
 export type PeopleTab = "people" | "groups";
+
+export type PeopleFilter = "all" | "admins";
 
 export type InviteInput = {
   email: string;

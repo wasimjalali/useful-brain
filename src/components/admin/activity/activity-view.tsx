@@ -1,71 +1,141 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   loadActivityAction,
   loadActivityTraceAction,
   type ActivityPage,
 } from "@/app/admin-insights-actions";
-import { emptyMessage } from "@/app/(app)/admin/activity/mappers";
+import { activityHref, emptyMessage, parseOutcome } from "@/app/(app)/admin/activity/mappers";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
+import { rejectedAction } from "@/lib/rag/app-errors";
+import { cn } from "@/lib/utils";
 
 import { ActivityEmpty } from "./activity-empty";
 import { ActivityError } from "./activity-error";
 import { ActivityFilters } from "./activity-filters";
+import { ActivitySummary } from "./activity-summary";
 import { ActivityTable } from "./activity-table";
 
-export function ActivityView({ initial }: { initial: ActivityPage | null }) {
+type Picked = { outcome: ActivityFilterValue; feedback: ActivityFeedbackFilterValue };
+
+const EVERYTHING: Picked = { outcome: "all", feedback: "any" };
+
+/**
+ * A newer first page over the rows on screen: what Load more added stays under it, with its cursor. If more than a
+ * page of questions came in since, the two don't meet, and the newer page starts the list over rather than hide a gap.
+ */
+function withNewer(page: ActivityPage | null, newer: ActivityPage): ActivityPage {
+  const last = newer.rows.at(-1)?.id;
+  const meets = page && newer.nextCursor ? page.rows.findIndex((row) => row.id === last) : -1;
+  if (!page || meets < 0) return newer;
+  return { ...newer, rows: [...newer.rows, ...page.rows.slice(meets + 1)], nextCursor: page.nextCursor };
+}
+
+/** A call that never reached the server (offline, a deploy) fails like any other load, not on the error page. */
+function load(filters: Picked, cursor: string | null) {
+  return loadActivityAction({ ...filters, cursor }).catch((error: unknown) => rejectedAction("activity_load", error));
+}
+
+export function ActivityView({
+  initial,
+  initialOutcome = "all",
+}: {
+  /** The first page of `initialOutcome`, or null if it couldn't load. A refresh or a link brings another while mounted. */
+  initial: ActivityPage | null;
+  initialOutcome?: ActivityFilterValue;
+}) {
+  const router = useRouter();
+  const urlOutcome = parseOutcome(useSearchParams().get("outcome") ?? undefined);
   const [page, setPage] = useState<ActivityPage | null>(initial);
-  const [failed, setFailed] = useState(initial === null);
-  const [filter, setFilter] = useState<ActivityFilterValue>("all");
-  const [feedback, setFeedback] = useState<ActivityFeedbackFilterValue>("any");
-  // A refresh of the page (it was painted from the browser's cache) brings newer rows, unless a filter is on.
-  const [seenInitial, setSeenInitial] = useState(initial);
-  if (initial !== seenInitial) {
-    setSeenInitial(initial);
-    if (initial && filter === "all" && feedback === "any") {
-      setPage(initial);
-      setFailed(false);
-    }
-  }
+  /** The filters the rows on screen belong to. */
+  const [shown, setShown] = useState<Picked>({ outcome: initialOutcome, feedback: "any" });
+  /** The filters just picked, while their rows load: the pick shows at once. */
+  const [picked, setPicked] = useState<Picked | null>(null);
+  /** The filters that couldn't load, for Retry. The rows on screen stay. */
+  const [failed, setFailed] = useState<Picked | null>(
+    initial === null ? { outcome: initialOutcome, feedback: "any" } : null,
+  );
   const [traces, setTraces] = useState<Record<string, TraceStepView[] | undefined>>({});
   const [traceFailed, setTraceFailed] = useState<Record<string, boolean | undefined>>({});
   const [moreFailed, setMoreFailed] = useState(false);
   const [pending, startTransition] = useTransition();
-
-  function fetchPage(outcome: ActivityFilterValue, rated: ActivityFeedbackFilterValue, cursor: string | null) {
-    startTransition(async () => {
-      const result = await loadActivityAction({ outcome, feedback: rated, cursor });
-      if (!result.ok) {
-        // A failed Load more keeps the rows already on screen.
-        if (cursor) {
-          setMoreFailed(true);
-        } else {
-          setFailed(true);
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    // Rows for another outcome than the URL's were asked for before a pick moved on, and a pick in flight brings its own.
+    if (urlOutcome === initialOutcome && !picked) {
+      const first: Picked = { outcome: initialOutcome, feedback: "any" };
+      if (shown.outcome !== initialOutcome) {
+        // A link to another outcome.
+        setFailed(initial ? null : first);
+        if (initial) {
+          setShown(first);
+          setPage(initial);
+          setMoreFailed(false);
         }
+      } else if (initial && shown.feedback === "any") {
+        // The same list, read again behind a kept copy. A failed read keeps the rows on screen.
+        setPage(withNewer(page, initial));
+        if (failed?.outcome === initialOutcome && failed.feedback === "any") setFailed(null);
+      }
+    }
+  }
+  // Next's kept copy of this page is from before a pick changed the URL, so going Back can paint another outcome's rows.
+  const [staleCopy] = useState(urlOutcome !== initialOutcome);
+  useEffect(() => {
+    if (staleCopy) router.refresh();
+  }, [router, staleCopy]);
+  /** Counts filter picks, so rows that arrive after a newer pick are dropped instead of shown under it. */
+  const picks = useRef(0);
+
+  function pick(next: Picked) {
+    setPicked(next);
+    picks.current += 1;
+    const mine = picks.current;
+    startTransition(async () => {
+      const result = await load(next, null);
+      if (mine !== picks.current) return;
+      setPicked(null);
+      if (!result.ok) {
+        setFailed(next);
         return;
       }
-      setFailed(false);
+      setFailed(null);
       setMoreFailed(false);
-      setFilter(outcome);
-      setFeedback(rated);
-      setPage((prev) =>
-        cursor && prev
-          ? { ...result.data, rows: [...prev.rows, ...result.data.rows] }
-          : result.data,
-      );
+      setShown(next);
+      setPage(result.data);
+      // A reload or a copied link keeps the outcome, without loading the page again now.
+      window.history.replaceState(null, "", activityHref(next.outcome));
+    });
+  }
+
+  function loadMore(cursor: string | null) {
+    const mine = picks.current;
+    startTransition(async () => {
+      const result = await load(shown, cursor);
+      if (mine !== picks.current) return;
+      setMoreFailed(!result.ok);
+      if (result.ok) {
+        // A refresh may have started the list over meanwhile: these rows then don't follow what's on screen.
+        setPage((prev) =>
+          prev?.nextCursor === cursor ? { ...result.data, rows: [...prev.rows, ...result.data.rows] } : prev,
+        );
+      }
     });
   }
 
   function loadTrace(id: string) {
     if (traces[id]) return;
     setTraceFailed((prev) => ({ ...prev, [id]: false }));
-    void loadActivityTraceAction(id).then((result) => {
+    const trace = loadActivityTraceAction(id).catch((error: unknown) => rejectedAction("activity_trace", error));
+    void trace.then((result) => {
       if (result.ok) {
         setTraces((prev) => ({ ...prev, [id]: result.data }));
       } else {
@@ -74,36 +144,50 @@ export function ActivityView({ initial }: { initial: ActivityPage | null }) {
     });
   }
 
-  if (failed || !page) {
-    return <ActivityError onRetry={() => fetchPage(filter, feedback, null)} />;
-  }
+  const error = failed ? <ActivityError onRetry={() => pick(failed)} retrying={picked !== null} /> : null;
+  if (!page) return error;
 
+  const { outcome, feedback } = picked ?? shown;
+  const unfiltered = shown.outcome === "all" && shown.feedback === "any";
+  if (page.rows.length === 0 && unfiltered && !picked) {
+    return (
+      <>
+        {error}
+        <ActivityEmpty message={emptyMessage("all")} />
+      </>
+    );
+  }
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
+      <ActivitySummary feedback={shown.feedback} filters={page.filters} value={outcome} />
       <ActivityFilters
         feedback={feedback}
         feedbackFilters={page.feedbackFilters}
         filters={page.filters}
-        onChange={(value) => fetchPage(value, feedback, null)}
-        onFeedbackChange={(value) => fetchPage(filter, value, null)}
-        value={filter}
+        onChange={(value) => pick({ outcome: value, feedback })}
+        onFeedbackChange={(value) => pick({ outcome, feedback: value })}
+        value={outcome}
       />
-      {page.rows.length === 0 && filter === "all" && feedback === "any" ? (
-        <ActivityEmpty message={emptyMessage("all")} />
-      ) : page.rows.length === 0 ? (
-        <ActivityEmpty message={emptyMessage(filter, feedback)} onShowAll={() => fetchPage("all", "any", null)} />
-      ) : (
-        <ActivityTable
-          hasMore={page.nextCursor !== null}
-          loadMoreFailed={moreFailed}
-          loadTrace={loadTrace}
-          loadingMore={pending}
-          onLoadMore={() => fetchPage(filter, feedback, page.nextCursor)}
-          rows={page.rows}
-          traceFailed={traceFailed}
-          traces={traces}
-        />
-      )}
+      {error}
+      <div
+        aria-busy={picked !== null}
+        className={cn("-mx-3 transition-opacity duration-(--app-dur-tone)", picked && "opacity-50")}
+      >
+        {page.rows.length === 0 ? (
+          <ActivityEmpty message={emptyMessage(shown.outcome, shown.feedback)} onShowAll={() => pick(EVERYTHING)} />
+        ) : (
+          <ActivityTable
+            hasMore={page.nextCursor !== null}
+            loadMoreFailed={moreFailed}
+            loadTrace={loadTrace}
+            loadingMore={pending}
+            onLoadMore={() => loadMore(page.nextCursor)}
+            rows={page.rows}
+            traceFailed={traceFailed}
+            traces={traces}
+          />
+        )}
+      </div>
     </div>
   );
 }

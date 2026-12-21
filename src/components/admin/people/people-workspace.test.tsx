@@ -5,14 +5,16 @@ import type { GroupsResponse, OpenInvitesResponse, PeopleResponse } from "@/lib/
 
 import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
-const push = vi.fn();
+const navigate = vi.fn();
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate }) }));
 
 const people: PeopleResponse = {
   matched: 3,
   total: 3,
   enabledTotal: 2,
+  adminTotal: 1,
   activeDocuments: 62,
   people: [
     { id: "p1", name: "Priya Shah", email: "priya@brightwell.example", role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 31, lastActive: null, removedAt: null, self: false },
@@ -66,7 +68,7 @@ function pickRole(name: string, to: "Admin" | "Member") {
 }
 
 beforeEach(() => {
-  push.mockClear();
+  navigate.mockClear();
   refresh.mockClear();
 });
 
@@ -78,10 +80,10 @@ describe("PeopleWorkspace", () => {
     expect(screen.getByText("Jordan Ellis")).toBeInTheDocument();
   });
 
-  it("counts people and open invites together", () => {
+  it("counts people on the tab and lists open invites on their own", () => {
     mount();
-    expect(screen.getByRole("tab", { name: /People\s*4/ })).toBeInTheDocument();
-    expect(screen.getByText("new.hire@brightwell.example")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /People\s*3/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Waiting to join" })).getByText("new.hire@brightwell.example")).toBeInTheDocument();
   });
 
   it.each([
@@ -238,7 +240,7 @@ describe("PeopleWorkspace", () => {
   it("View as navigates to chat with the encoded principal id", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "View as Jordan Ellis" }));
-    expect(push).toHaveBeenCalledWith("/chat?viewAs=p%2F2");
+    expect(navigate).toHaveBeenCalledWith("/chat?viewAs=p%2F2");
   });
 
   it("invite success shows an absolute link and expiry", async () => {

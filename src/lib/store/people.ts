@@ -6,6 +6,7 @@ import {
   PEOPLE_PAGE_SIZE,
   type GroupView,
   type PeopleChangeReason,
+  type PeopleResponse,
   type PersonView,
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
@@ -44,13 +45,16 @@ function matches(query: string): SqlCondition {
   );
 }
 
+/** An admin who can sign in (`p` is the person, `u` their account). A removed admin keeps the role for a re-enable. */
+const IS_ADMIN = `(u.disabled_at IS NULL AND EXISTS (SELECT 1 FROM roles r WHERE r.principal_id = p.id AND r.role = '${ADMIN_ROLE}'))`;
+
 export async function listPeople(
   operations: OperationsDatabase,
   corpus: CorpusCounter | undefined,
   viewerId: string,
-  { query = "", offset = 0 }: { query?: string; offset?: number } = {},
-): Promise<{ people: PersonView[]; matched: number; total: number; enabledTotal: number; activeDocuments: number }> {
-  const match = query ? matches(query) : condition("1");
+  { query = "", offset = 0, admins = false }: { query?: string; offset?: number; admins?: boolean } = {},
+): Promise<PeopleResponse> {
+  const match = all(query ? matches(query) : condition("1"), admins ? condition(IS_ADMIN) : condition("1"));
   // One round trip whatever the head count: the page, the totals and the corpus's ACLs together. Every readable
   // count is then worked out in memory from that one corpus read.
   const [rows, counts, readableCorpus] = await Promise.all([
@@ -98,27 +102,29 @@ export async function listPeople(
     matched: counts.matched,
     total: counts.total,
     enabledTotal: counts.enabled,
+    adminTotal: counts.admins,
     activeDocuments: readableCorpus?.activeDocuments ?? 0,
   };
 }
 
-/** How many people the workspace has, and how many can sign in. Demo visitors aren't people. */
+/** How many people the workspace has, how many can sign in and how many of those are admins. Demo visitors aren't people. */
 export async function countPeople(
   operations: OperationsDatabase,
   match: SqlCondition = condition("1"),
-): Promise<{ total: number; enabled: number; matched: number }> {
+): Promise<{ total: number; enabled: number; admins: number; matched: number }> {
   const row = await operations
     .prepare(
       `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled,
+              COUNT(*) FILTER (WHERE ${IS_ADMIN}) AS admins,
               COUNT(*) FILTER (WHERE ${match.sql}) AS matched
        FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
     )
     .bind(...match.params)
-    .first<{ n: number; enabled: number; matched: number }>();
+    .first<{ n: number; enabled: number; admins: number; matched: number }>();
   if (!row) {
     throw new Error("people count returned no row");
   }
-  return { total: Number(row.n), enabled: Number(row.enabled), matched: Number(row.matched) };
+  return { total: Number(row.n), enabled: Number(row.enabled), admins: Number(row.admins), matched: Number(row.matched) };
 }
 
 /** Groups are derived: the built-in Everyone, every department and every non-standard role. Removed people aren't counted. */

@@ -69,7 +69,6 @@ export function LibraryBody({
         width={340}
       />
       <FilterChips
-        gap={2}
         label="Filter by department"
         onChange={onDepartmentChange}
         options={chips
@@ -118,8 +117,8 @@ export function LibraryBody({
       ) : (
         // Pulled out by the rows' own padding, so their text starts on the page's left edge and only the hover fill
         // reaches past it.
-        <Table className="-mx-3 w-[calc(100%+1.5rem)]" columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
-          <TableHeaderRow className="mx-3 px-0">
+        <Table className="-mx-3 w-auto" columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
+          <TableHeaderRow>
             <TableHead>Document</TableHead>
             <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>
             <TableHead>

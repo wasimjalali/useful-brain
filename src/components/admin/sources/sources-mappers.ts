@@ -207,7 +207,6 @@ export type SourcesViewModel = {
   draft: DraftGenerationView | null;
   rows: SourceRowView[];
   counts: SourceCounts;
-  documentCount: number;
   pastGenerations: PastGenerationView[];
   draftHistory: HistoryEntryView[];
   syncHistory: HistoryEntryView[];
@@ -230,7 +229,6 @@ export function mapSources(response: SourcesResponse): SourcesViewModel {
     draft: draft ? mapDraft(draft) : null,
     rows,
     counts: { all: rows.length, active: count("active"), draft: count("draft"), failed: count("failed") },
-    documentCount: rows.length - count("failed"),
     pastGenerations: response.pastGenerations.map(mapPastGeneration),
     draftHistory: response.history.drafts.map(mapDraftHistory),
     syncHistory: response.history.syncs.map(mapSyncHistory),

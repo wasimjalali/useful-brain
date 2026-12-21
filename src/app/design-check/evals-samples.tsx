@@ -2,12 +2,12 @@
 
 import { mapEvals, mapRunDetail, mapRunHistory, mapRunRows } from "@/app/(app)/admin/evals/mappers";
 import { EvalRuns } from "@/components/admin/evals/eval-runs";
-import { CARD_TITLE, EvalsCard } from "@/components/admin/evals/evals-card";
 import { HistoricalBenchmark } from "@/components/admin/evals/evals-view";
 import { RunReport } from "@/components/admin/evals/run-report";
 import { RunStatus } from "@/components/admin/evals/run-status";
 import type { EvalCaseOutcome, EvalRunListItem, EvalsAdminView } from "@/lib/contracts/admin-metrics";
 import { MANUAL_EVAL_SET } from "@/lib/eval/manual-eval-set";
+import { Panel, PANEL_TITLE } from "@/ui/panel";
 
 // The demo can't run evals, so these samples are where the suite sees the page with runs. They go through the page's
 // own mappers from Brain's wire shapes, so the words here are the words an admin reads.
@@ -132,10 +132,10 @@ export function EvalsSamples() {
       <RunStatus open={false} run={rows[0]} />
       <RunStatus open={false} run={rows[1]} />
       <RunReport detail={DETAIL} history={mapRunHistory(RUNS)} latest />
-      <EvalsCard label="Runs">
-        <h2 className={CARD_TITLE}>Runs</h2>
+      <Panel label="Runs">
+        <h2 className={PANEL_TITLE}>Runs</h2>
         <EvalRuns runs={mapRunRows(RUNS)} selectedId={LATEST.id} />
-      </EvalsCard>
+      </Panel>
       <HistoricalBenchmark view={mapEvals(CAMPAIGN)} />
     </div>
   );

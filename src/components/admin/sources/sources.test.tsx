@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { hover } from "@/test/hover";
@@ -32,6 +32,7 @@ function card(draft: DraftGenerationView | null, extra: Partial<Parameters<typeo
       onDiscard={onDiscard}
       onPromote={onPromote}
       onRerunChecks={onRerunChecks}
+      onRollback={vi.fn()}
       {...extra}
     />,
   );
@@ -39,17 +40,18 @@ function card(draft: DraftGenerationView | null, extra: Partial<Parameters<typeo
 }
 
 describe("GenerationCard", () => {
-  it("shows the active generation facts and no draft row without a draft", () => {
+  it("without a draft, says everything is live and shows the active generation facts", () => {
     card(null);
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
     expect(screen.getByText("787")).toBeInTheDocument();
     expect(screen.getByText("Hybrid")).toBeInTheDocument();
-    expect(screen.queryByText("Draft")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "All documents are live" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("building: its kind, progress, percent and a disabled Promote draft", () => {
     card({ state: "building", id: "g-7d19a4e0", label: "Re-index draft", embeddedChunks: 41, totalChunks: 58, documents: 2, failed: 1 });
-    expect(screen.getByText("Re-index draft")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Building a re-index draft" })).toBeInTheDocument();
     expect(screen.getByText("Embedding 41 of 58 chunks · 2 documents · 1 failed")).toBeInTheDocument();
     expect(screen.getByText("71%")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "71");
@@ -73,23 +75,25 @@ describe("GenerationCard", () => {
 
   it("checks passed: Discard and Promote draft fire their callbacks", () => {
     const { onPromote, onDiscard } = card({ state: "checks_passed", id: "g-7d19a4e0", summary: "2 documents, 58 chunks · reconciled" });
-    expect(screen.getByText("Checks passed")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
     expect(onDiscard).toHaveBeenCalledOnce();
     expect(onPromote).toHaveBeenCalledOnce();
   });
 
-  it("checks failed: promote is disabled, discard stays available", () => {
+  it("checks failed: the reason in full and the way on; promote is disabled", () => {
     card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
-    expect(screen.getByText("Checks failed")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The draft can't go live" })).toBeInTheDocument();
+    expect(screen.getByText("ACL leaks 1")).toBeInTheDocument();
+    expect(screen.getByText("Readers still see the active generation. Discard the draft to start again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
 
   it("paused: says checks are paused and blocks promotion", () => {
     card({ state: "paused", id: "g-3", summary: "Daily check limit reached" });
-    expect(screen.getByText("Checks paused")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The draft's checks are paused" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
   });
 
@@ -141,20 +145,20 @@ describe("SourcesTable", () => {
     const head = within(table).getAllByRole("columnheader");
     const row = within(screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement).getAllByRole("cell");
     for (const cells of [head, row]) {
-      expect(cells).toHaveLength(7);
-      expect(left(cells, "@max-5xl:hidden")).toHaveLength(4);
-      expect(left(cells, "@max-5xl:hidden", "@max-2xl:hidden")).toHaveLength(3);
+      expect(cells).toHaveLength(6);
+      expect(left(cells, "@max-5xl:hidden")).toHaveLength(3);
+      expect(left(cells, "@max-5xl:hidden", "@max-2xl:hidden")).toHaveLength(2);
     }
-    expect(table.style.getPropertyValue("--table-cols-under-64rem").split(" ")).toHaveLength(4);
-    expect(table.style.getPropertyValue("--table-cols-under-42rem").split(" ")).toHaveLength(3);
+    expect(table.style.getPropertyValue("--table-cols-under-64rem").split(" ")).toHaveLength(3);
+    expect(table.style.getPropertyValue("--table-cols-under-42rem").split(" ")).toHaveLength(2);
     expect(within(table).getByRole("columnheader", { name: "Who can read" })).toHaveClass("@max-2xl:hidden");
   });
 
-  it("renders title, mono file name, status pills and a plain 0 for missing chunks", () => {
+  it("renders title, mono file name, a plain 0 for missing chunks, and a status only where it isn't Active", () => {
     render(<SourcesTable actions={rowActions} rows={rows} />);
     const row = screen.getByText("Anti-Harassment Policy").closest("tr") as HTMLElement;
     expect(within(row).getByText("anti-harassment-policy.md")).toBeInTheDocument();
-    expect(within(row).getByText("Active")).toBeInTheDocument();
+    expect(screen.queryByText("Active")).toBeNull();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
     const failed = screen.getByText("Failed").closest("tr") as HTMLElement;
@@ -187,7 +191,6 @@ describe("SourcesView", () => {
       counts: { all: 65, active: 62, draft: 2, failed: 1 },
       filter: "all" as const,
       query: "",
-      documentCount: 65,
       onFilterChange: vi.fn(),
       onQueryChange: vi.fn(),
       onReindex: vi.fn(),
@@ -212,18 +215,39 @@ describe("SourcesView", () => {
   it("header copy and actions", () => {
     const p = view();
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
-    expect(screen.getByText("65 documents · readers only see the active generation")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
     fireEvent.click(screen.getByRole("button", { name: "Upload documents" }));
     expect(p.onReindex).toHaveBeenCalledOnce();
     expect(p.onUpload).toHaveBeenCalledOnce();
   });
 
-  it("status chips show counts and report the chosen filter", () => {
+  it("the filter shows the statuses there are, with counts, and reports the chosen one", () => {
     const p = view();
     expect(screen.getByRole("radio", { name: /^All\s*65$/ })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("radio", { name: /^Failed\s*1$/ }));
     expect(p.onFilterChange).toHaveBeenCalledWith("failed");
+  });
+
+  it("has no filter while every document is live, and leaves out a status nothing has", () => {
+    view({ counts: { all: 62, active: 62, draft: 0, failed: 0 } });
+    expect(screen.queryByRole("radiogroup", { name: "Filter by status" })).toBeNull();
+    cleanup();
+    view({ counts: { all: 63, active: 62, draft: 1, failed: 0 } });
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["All63", "Active62", "Draft1"]);
+    cleanup();
+    // The picked one stays when its last document leaves it.
+    view({ counts: { all: 62, active: 62, draft: 0, failed: 0 }, filter: "draft", rows: [] });
+    expect(screen.getByRole("radio", { name: /Draft\s*0/ })).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent("No draft documents");
+  });
+
+  it("a search with no match says so and offers every document back", () => {
+    const p = view({ rows: [], query: "zzz" });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent('No documents match "zzz"');
+    fireEvent.click(screen.getByRole("button", { name: "Show all documents" }));
+    expect(p.onQueryChange).toHaveBeenCalledWith("");
+    expect(p.onFilterChange).toHaveBeenCalledWith("all");
   });
 
   it("search reports the query", () => {

@@ -116,11 +116,16 @@ const percentOf = (part: number, whole: number) => (whole === 0 ? 0 : (part / wh
 const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)} s`);
 const MINUS = "\u2212";
 
-function passedChange(run: EvalRunListItem, older: EvalRunListItem[]): EvalRunRowView["change"] {
+/** Questions passed against the completed run before it; null unless both are completed and of one size. */
+export function passedDiff(run: EvalRunListItem, older: EvalRunListItem[]): number | null {
   if (run.status !== "completed") return null;
   const before = older.find((item) => item.status === "completed");
-  if (!before || before.total !== run.total) return null;
-  const diff = run.passed - before.passed;
+  return before && before.total === run.total ? run.passed - before.passed : null;
+}
+
+function passedChange(run: EvalRunListItem, older: EvalRunListItem[]): EvalRunRowView["change"] {
+  const diff = passedDiff(run, older);
+  if (diff === null) return null;
   return { text: diff === 0 ? "Same" : `${diff > 0 ? "+" : MINUS}${Math.abs(diff)}`, worse: diff < 0 };
 }
 

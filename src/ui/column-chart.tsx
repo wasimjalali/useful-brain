@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 export type ChartColumn = {
   id: string;
-  /** The column's height, 0 to 100: a share of the whole track. */
-  percent: number;
+  /** The column's height, 0 to 100: a share of the whole track. Null when there's nothing to draw (a day with no data). */
+  percent: number | null;
   /** The value in words ("8 of 10 passed"): the hint's first line and the column's spoken text. */
   value: string;
   /** What the column is (a date, a run's name). */
@@ -22,6 +22,9 @@ export type ChartColumn = {
   href?: string;
 };
 
+/** More columns than this sit closer together, so a month still reads as columns. */
+const MANY = 14;
+
 const FILL = "absolute inset-x-0 bottom-0 transition-colors duration-(--app-dur-tone)";
 
 /**
@@ -29,17 +32,23 @@ const FILL = "absolute inset-x-0 bottom-0 transition-colors duration-(--app-dur-
  * height is true without an axis. Hovering a column (or focusing it, when it's a link) opens its value and name, and
  * the chart is a list that reads the same words, so nothing is only in the picture. `labels` prints each column's
  * value and name around it, for up to about 8 columns; without it only the first and last names show, each lined up
- * with its own column, and the chart is as wide as it needs to be.
+ * with its own column, and the chart is as wide as it needs to be. `fill` stretches the columns over the space they're
+ * given instead, closer together when there are many, on a baseline. `track` off is for a count, which has no whole to be a share of:
+ * the caller scales it to its own largest value and the columns stand on a baseline.
  */
 export function ColumnChart({
   label,
   columns,
   labels = false,
+  fill = false,
+  track = true,
   className,
 }: {
   label: string;
   columns: ChartColumn[];
   labels?: boolean;
+  fill?: boolean;
+  track?: boolean;
   /** Sets the track's height through `--column-height`; 64px without it. */
   className?: string;
 }) {
@@ -49,15 +58,23 @@ export function ColumnChart({
   return (
     <TooltipProvider delayDuration={100} skipDelayDuration={0}>
       <div className={cn("flex min-w-0 flex-col gap-1.5 [--column-height:--spacing(16)]", className)}>
-        <ul aria-label={label} className="m-0 flex list-none justify-between gap-1.5 p-0" role="list">
+        <ul
+          aria-label={label}
+          className={cn(
+            "m-0 flex list-none justify-between p-0",
+            columns.length > MANY ? "gap-0.5" : "gap-1.5",
+            (fill || !track) && "border-b border-border",
+          )}
+          role="list"
+        >
           {columns.map((column) => (
-            <li className={cn("flex min-w-0 flex-col items-center gap-1.5", labels ? "flex-1" : "w-6")} key={column.id}>
+            <li className={cn("flex min-w-0 flex-col items-center gap-1.5", labels || fill ? "flex-1" : "w-6")} key={column.id}>
               {labels ? (
                 <span aria-hidden="true" className="font-mono text-2xs leading-4 text-foreground-3">
                   {column.short ?? column.value}
                 </span>
               ) : null}
-              <Column column={column} />
+              <Column column={column} fill={fill} track={track} />
               {labels ? (
                 <span aria-hidden="true" className="line-clamp-2 h-8 max-w-full text-center text-2xs leading-4 text-muted-foreground">
                   {column.name}
@@ -77,14 +94,21 @@ export function ColumnChart({
   );
 }
 
-function Column({ column }: { column: ChartColumn }) {
+function Column({ column, fill, track }: { column: ChartColumn; fill: boolean; track: boolean }) {
   const { percent, value, name, current = false, href } = column;
-  const height = Math.min(100, Math.max(0, percent));
+  const height = Math.min(100, Math.max(0, percent ?? 0));
   // The whole track is the target, so a short column is as easy to reach as a tall one.
   const bar = (
-    <span className="relative block h-(--column-height) w-full max-w-6 overflow-hidden rounded-sm bg-fill">
+    <span
+      className={cn(
+        "relative block h-(--column-height) w-full overflow-hidden",
+        track && (fill ? "rounded-t-xs" : "rounded-sm"),
+        !fill && "max-w-6",
+        track && percent !== null && "bg-fill",
+      )}
+    >
       <span
-        className={cn(FILL, current ? "bg-foreground" : "bg-faint group-hover/column:bg-foreground-3")}
+        className={cn(FILL, !track && "rounded-t-xs", current ? "bg-foreground" : "bg-faint group-hover/column:bg-foreground-3")}
         data-current={current || undefined}
         data-slot="column-fill"
         style={{ height: `${height}%` }}

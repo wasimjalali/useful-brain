@@ -87,7 +87,6 @@ describe("mapSources", () => {
       }),
     );
     expect(view.counts).toEqual({ all: 3, active: 1, draft: 1, failed: 1 });
-    expect(view.documentCount).toBe(2);
     expect(view.rows[2]).toMatchObject({ errorMessage: "This file is empty.", chunks: null });
   });
 

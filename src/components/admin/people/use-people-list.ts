@@ -20,12 +20,11 @@ export type PeopleList = {
   retry: () => void;
 };
 
-type Answer = { query: string; rows: PersonView[]; matched: number; first: PeopleResponse };
+type Answer = { key: string; rows: PersonView[]; matched: number; first: PeopleResponse };
 
-async function fetchPage(query: string, offset: number, signal: AbortSignal): Promise<PeopleResponse> {
-  const response = await fetch(`/api/admin/people?${new URLSearchParams({ q: query, offset: String(offset) })}`, {
-    signal,
-  });
+async function fetchPage(query: string, admins: boolean, offset: number, signal: AbortSignal): Promise<PeopleResponse> {
+  const params = new URLSearchParams({ q: query, offset: String(offset), ...(admins ? { role: "admin" } : {}) });
+  const response = await fetch(`/api/admin/people?${params}`, { signal });
   if (!response.ok) {
     throw new Error(`people page failed with ${response.status}`);
   }
@@ -40,21 +39,24 @@ function unique(rows: PersonView[]): PersonView[] {
 /**
  * The People list: the first page comes with the screen, a search and further pages from the server. A reload of the
  * screen (`first` changes, after a change to someone) refetches every page on show. Only the newest request lands.
+ * `admins` keeps only the admins, on the server too, so one past the first page still shows.
  */
-export function usePeopleList(first: PeopleResponse, search: string): PeopleList {
+export function usePeopleList(first: PeopleResponse, search: string, admins: boolean): PeopleList {
   const query = search.trim();
+  // One list per search and filter: whatever belongs to another key is dropped.
+  const key = `${admins ? "admins" : "all"}:${query}`;
   const [answer, setAnswer] = useState<Answer | null>(null);
   // Carries the search and screen load it belongs to, so a new search or a reload drops it by itself.
-  const [failure, setFailure] = useState<{ query: string; first: PeopleResponse; attempt: number } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; first: PeopleResponse; attempt: number } | null>(null);
   const [more, setMore] = useState<"loading" | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
 
   const current =
-    answer?.query === query
+    answer?.key === key
       ? answer
-      : query === ""
-        ? { query, rows: first.people, matched: first.matched, first }
+      : query === "" && !admins
+        ? { key, rows: first.people, matched: first.matched, first }
         : null;
   // The first page needs no request; anything else does until it's answered from this load of the screen.
   const stale = current === null || current.first !== first;
@@ -74,15 +76,15 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
     for (let offset = PEOPLE_PAGE_SIZE; offset < sizeRef.current; offset += PEOPLE_PAGE_SIZE) offsets.push(offset);
     const timer = setTimeout(
       () => {
-        Promise.all(offsets.map((offset) => fetchPage(query, offset, controller.signal))).then(
+        Promise.all(offsets.map((offset) => fetchPage(query, admins, offset, controller.signal))).then(
           (pages) => {
             if (controller.signal.aborted) return;
-            setAnswer({ query, rows: unique(pages.flatMap((page) => page.people)), matched: pages[0]!.matched, first });
+            setAnswer({ key, rows: unique(pages.flatMap((page) => page.people)), matched: pages[0]!.matched, first });
           },
           (error: unknown) => {
             if (controller.signal.aborted) return;
             console.error("people search failed", error);
-            setFailure({ query, first, attempt });
+            setFailure({ key, first, attempt });
           },
         );
       },
@@ -93,8 +95,8 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
       clearTimeout(timer);
       controller.abort();
     };
-    // `stale` follows from `query` and `first`; listing it would refetch the moment an answer lands.
-  }, [query, first, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+    // `stale` follows from `key` and `first`; listing it would refetch the moment an answer lands.
+  }, [key, first, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function loadMore() {
     if (!current) return;
@@ -104,10 +106,10 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
     // Whatever cuts this page off (a search, a reload) frees the button and drops the error with it.
     controller.signal.addEventListener("abort", () => setMore(null));
     setMore("loading");
-    fetchPage(query, current.rows.length, controller.signal).then(
+    fetchPage(query, admins, current.rows.length, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
-        setAnswer({ query, rows: unique([...current.rows, ...page.people]), matched: page.matched, first });
+        setAnswer({ key, rows: unique([...current.rows, ...page.people]), matched: page.matched, first });
         setMore(null);
       },
       (error: unknown) => {
@@ -122,7 +124,7 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
     rows: current?.rows ?? unique([...first.people, ...(answer?.rows ?? [])]),
     matched: current?.matched ?? 0,
     searching: current === null,
-    failed: failure?.query === query && failure.first === first && failure.attempt === attempt,
+    failed: failure?.key === key && failure.first === first && failure.attempt === attempt,
     // Also while the rows on show are being refetched: a page appended to them would be out of date.
     loadingMore: more === "loading" || (current !== null && stale),
     moreFailed: more === "failed",

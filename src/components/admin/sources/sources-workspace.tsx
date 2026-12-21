@@ -203,32 +203,31 @@ export function SourcesWorkspace({
       {openDoc ? (
         <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
       ) : null}
-      {error ? (
-        <div className="px-12 pt-6">
-          <InlineAlert
-            action={
-              error.retry
-                ? {
-                    label: "Retry",
-                    onClick: () => {
-                      setError(null);
-                      setRetryToken((token) => token + 1);
-                    },
-                  }
-                : undefined
-            }
-          >
-            {error.message}
-          </InlineAlert>
-        </div>
-      ) : null}
       <SourcesView
         active={model.active}
         busy={busy}
         counts={model.counts}
-        documentCount={model.documentCount}
         draft={model.draft}
         filter={filter}
+        notice={
+          error ? (
+            <InlineAlert
+              action={
+                error.retry
+                  ? {
+                      label: "Retry",
+                      onClick: () => {
+                        setError(null);
+                        setRetryToken((token) => token + 1);
+                      },
+                    }
+                  : undefined
+              }
+            >
+              {error.message}
+            </InlineAlert>
+          ) : undefined
+        }
         draftHistory={model.draftHistory}
         onChangeReaders={(row) => {
           setError(null);

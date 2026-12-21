@@ -16,19 +16,19 @@ import {
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
 import { TextTip, Tip } from "@/ui/tip";
 
-const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 84px 76px";
+const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 76px";
 // Beside the docked reader the table narrows: Department, Chunks and Updated leave first, then Who can read, so the
-// titles keep their room and Status and the actions stay in view.
+// titles, with any status beside them, and the actions keep their room.
 const COMPACT_COLUMNS = {
-  under64rem: "minmax(0,1fr) 200px 84px 76px",
-  under42rem: "minmax(0,1fr) 84px 76px",
+  under64rem: "minmax(0,1fr) 200px 76px",
+  under42rem: "minmax(0,1fr) 76px",
 };
 
 // Every changeable row repeats these glyphs, so the table draws each once (see IconSprite).
 const ICONS = { "sources-icon-readers": SquarePenIcon, "sources-icon-delete": TrashIcon };
 
-const STATUS_LABEL: Record<SourceStatus, string> = {
-  active: "Active",
+/** What a row says beside its title. Active is the rule, so it says nothing. */
+const STATUS_LABEL: Record<Exclude<SourceStatus, "active">, string> = {
   draft: "Draft",
   failed: "Failed",
 };
@@ -62,11 +62,14 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
           </TextTip>
         </button>
       ) : (
-        <TextTip text={isPrivate ? undefined : title}>
-          <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
-            {title}
-          </span>
-        </TextTip>
+        <span className="flex min-w-0 items-center gap-2">
+          <TextTip text={isPrivate ? undefined : title}>
+            <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
+              {title}
+            </span>
+          </TextTip>
+          {row.status === "active" ? null : <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>}
+        </span>
       )}
       {sub ? (
         <TextTip text={sub}>
@@ -102,7 +105,6 @@ export function SourcesTable({ rows, actions }: { rows: SourceRowView[]; actions
             <span className="block text-right">Chunks</span>
           </TableHead>
           <TableHead className={HIDDEN_UNDER_64REM}>Updated</TableHead>
-          <TableHead>Status</TableHead>
           <TableHead>
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -115,9 +117,6 @@ export function SourcesTable({ rows, actions }: { rows: SourceRowView[]; actions
               <TableCell className={HIDDEN_UNDER_42REM}>{row.readers}</TableCell>
               <PlainTableCell className={`text-right text-[13px] ${HIDDEN_UNDER_64REM}`}>{row.chunks ?? 0}</PlainTableCell>
               <TableCell className={HIDDEN_UNDER_64REM}>{row.updatedLabel}</TableCell>
-              <PlainTableCell>
-                <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>
-              </PlainTableCell>
               {row.changeableReaders ? (
                 <TableRowActions>
                   <Tip text="Change readers">

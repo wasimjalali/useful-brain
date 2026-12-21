@@ -1,4 +1,3 @@
-import { CARD_TITLE, EvalsCard } from "@/components/admin/evals/evals-card";
 import { EvalRuns } from "@/components/admin/evals/eval-runs";
 import { HistoricalBenchmark } from "@/components/admin/evals/evals-view";
 import { RunEvalsButton } from "@/components/admin/evals/run-evals-button";
@@ -9,6 +8,7 @@ import { brainJson } from "@/lib/cf/brain-client";
 import type { EvalRunDetailResponse, EvalRunsResponse, EvalsAdminView } from "@/lib/contracts/admin-metrics";
 import { MANUAL_EVAL_SET } from "@/lib/eval/manual-eval-set";
 import { PageHeader } from "@/ui/page-header";
+import { Panel, PANEL_TITLE } from "@/ui/panel";
 import { RetryAlert } from "@/ui/retry-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 
@@ -59,17 +59,17 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
         {!runs.ok ? (
           <RetryAlert>{"Couldn't load eval runs."}</RetryAlert>
         ) : !newest || !selected ? (
-          <EvalsCard className="flex-row items-center gap-4 py-5" label="Runs">
+          <Panel className="flex-row items-center gap-4 py-5" label="Runs">
             <span className="grid size-10 flex-none place-items-center rounded-lg bg-fill text-foreground-3">
               <ClipboardCheckIcon className="size-5" />
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
-              <h2 className={CARD_TITLE}>No eval runs yet</h2>
+              <h2 className={PANEL_TITLE}>No eval runs yet</h2>
               <span className="text-sm leading-5 text-foreground-3">
                 {`A run asks ${MANUAL_EVAL_SET.length} questions and checks that each answer cites the right document, or says when there isn't enough evidence.`}
               </span>
             </span>
-          </EvalsCard>
+          </Panel>
         ) : (
           <>
             <RunStatus open={newest.id === selected.id} run={newest} />
@@ -83,10 +83,10 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
             ) : (
               <RetryAlert>{"Couldn't load this run."}</RetryAlert>
             )}
-            <EvalsCard label="Runs">
-              <h2 className={CARD_TITLE}>Runs</h2>
+            <Panel label="Runs">
+              <h2 className={PANEL_TITLE}>Runs</h2>
               <EvalRuns runs={rows} selectedId={selected.id} />
-            </EvalsCard>
+            </Panel>
           </>
         )}
         {campaign.ok ? (

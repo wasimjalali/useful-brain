@@ -288,11 +288,34 @@ describe("GET /admin/people search and pages", () => {
     expect(found.total).toBeGreaterThan(PEOPLE_PAGE_SIZE);
   });
 
+  it("counts the admins who can sign in, and lists only admins with role=admin", async () => {
+    await seedSessionUser({ id: "zz-admin", email: "zz-admin@paging.example", name: "Zz Late Admin", roles: ["standard", "admin"], departments: ["legal"] });
+    await seedSessionUser({ id: "zz-gone", email: "zz-gone@paging.example", name: "Zz Gone Admin", roles: ["standard", "admin"], departments: ["legal"] });
+    await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = 1 WHERE id = 'zz-gone'").run();
+    const everyone: PersonView[] = [];
+    const first = await list("offset=0");
+    for (let offset = 0; offset < first.total; offset += PEOPLE_PAGE_SIZE) everyone.push(...(await list(`offset=${offset}`)).people);
+    const admins = everyone.filter((p) => p.role === "admin" && p.removedAt === null);
+    const found = await list("role=admin");
+    expect(found.people.map((p) => p.id)).toEqual(admins.map((p) => p.id));
+    expect(found.people.map((p) => p.id)).toContain("zz-admin");
+    // A removed admin keeps the role for a re-enable, but isn't one now.
+    expect(everyone.find((p) => p.id === "zz-gone")).toMatchObject({ role: "admin" });
+    expect(found.people.map((p) => p.id)).not.toContain("zz-gone");
+    expect(found.matched).toBe(admins.length);
+    // The totals describe the workspace, whatever the filter.
+    expect(found.total).toBe(first.total);
+    expect(found.adminTotal).toBe(admins.length);
+    // With a search, both hold.
+    expect((await list("role=admin&q=zz%20late")).people.map((p) => p.id)).toEqual(["zz-admin"]);
+    expect((await list("role=admin&q=paged%20person")).matched).toBe(0);
+  });
+
   it.each(["%", "_", "' OR 1=1 --", "\\"])("reads %j as plain text", async (query) => {
     expect((await list(new URLSearchParams({ q: query }).toString())).matched).toBe(0);
   });
 
-  it.each(["offset=-1", "offset=1.5", "offset=abc", `q=${"a".repeat(PEOPLE_QUERY_MAX + 1)}`])(
+  it.each(["offset=-1", "offset=1.5", "offset=abc", "role=member", "role=", `q=${"a".repeat(PEOPLE_QUERY_MAX + 1)}`])(
     "refuses %s",
     async (query) => {
       expect((await get(`/admin/people?${query}`, cookies["member-jordan"])).status).toBe(400);
