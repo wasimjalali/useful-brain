@@ -119,7 +119,7 @@ describe("chat states copy", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
-    expect(screen.getByText(/^Every answer cites the/)).toHaveTextContent("Every answer cites the documents you can read.");
+    expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the documents you can read, with citations.");
     expect(screen.getByText("composer-slot")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));
     expect(onPick).toHaveBeenCalledWith("How long are system logs kept?");
@@ -128,7 +128,7 @@ describe("chat states copy", () => {
 
   it("EmptyState names how many documents the asker can read, linked to the Library", () => {
     const { rerender } = render(<EmptyState composer={null} documents={34} onPick={() => {}} suggestions={[]} />);
-    expect(screen.getByText(/^Every answer cites the/)).toHaveTextContent("Every answer cites the 34 documents you can read.");
+    expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the 34 documents you can read, with citations.");
     expect(screen.getByRole("link", { name: "34 documents" })).toHaveAttribute("href", "/library");
     rerender(<EmptyState composer={null} documents={1} onPick={() => {}} suggestions={[]} />);
     expect(screen.getByRole("link", { name: "1 document" })).toBeInTheDocument();

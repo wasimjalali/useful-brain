@@ -28,7 +28,7 @@ export function EmptyState({
     <div className="pt-44">
       <h1 className="m-0 text-3xl leading-10 font-semibold tracking-[-0.02em] text-foreground">Ask about {companyName}</h1>
       <p className="m-0 mt-1 text-[15px] leading-6 text-foreground-3">
-        Every answer cites the{" "}
+        Answers come from the{" "}
         {documents > 0 ? (
           <Link
             className="ub-ring rounded-xs text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-(--app-dur-tone) hover:decoration-foreground"
@@ -39,7 +39,7 @@ export function EmptyState({
         ) : (
           "documents"
         )}{" "}
-        you can read.
+        you can read, with citations.
       </p>
       <div className="mt-7">{composer}</div>
       <div className="mt-6">
