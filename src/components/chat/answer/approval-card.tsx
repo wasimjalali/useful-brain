@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 import { CircleCheckIcon, CircleXIcon, LockIcon, TicketIcon } from "@/components/icons";
 import {
   Confirmation,
@@ -12,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { appButton, Button } from "@/ui/button";
 import { StatusPill } from "@/ui/status";
 import type { ApprovalCardView } from "@/lib/contracts/chat-view";
+
+const subscribe = () => () => {};
 
 /** How the card's states map onto the tool approval states AI Elements' Confirmation knows. */
 function confirmationOf(approval: ApprovalCardView): { state: ConfirmationState; approved?: boolean } {
@@ -112,8 +116,9 @@ function Created({
   approval: Extract<ApprovalCardView, { status: "done" }>;
   onOpenTicket?: () => void;
 }) {
-  const created = new Date(approval.createdAt);
-  const time = `${String(created.getHours()).padStart(2, "0")}:${String(created.getMinutes()).padStart(2, "0")}`;
+  // The server doesn't know the viewer's time zone: it renders (and hydrates) UTC, then the browser shows local time.
+  const local = useSyncExternalStore(subscribe, () => true, () => false);
+  const time = `${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: local ? undefined : "UTC" }).format(approval.createdAt)}${local ? "" : " UTC"}`;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

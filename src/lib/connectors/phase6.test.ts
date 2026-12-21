@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { IdempotentExecutor, MemoryIdempotencyStore, approvalFromAttempt, mutatingIdempotencyKey } from "../agent/approvals";
 import { argumentFingerprint, toolPolicy } from "../agent/policy";
-import { startSyntheticMcp, toolText } from "./mcp-session";
+import { toolText } from "./mcp-session";
 import { ConnectorRegistryError, seedSyntheticConnectors } from "./registry";
+import { startSyntheticMcp } from "./synthetic-mcp";
 import {
   ActionSink,
   UNTRUSTED_CONNECTOR_PREFIX,
