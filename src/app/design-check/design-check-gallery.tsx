@@ -397,10 +397,16 @@ function AnswerAndEvidence() {
           <AnswerActions
             feedback={answerFeedback}
             latencyMs={1840}
-            onCopy={noop}
+            onCopy={async () => true}
             onFeedback={setAnswerFeedback}
             onRetry={noop}
-            passages={2}
+            steps={{
+              searches: 1,
+              steps: [
+                { step: "retrieve", durationMs: 420 },
+                { step: "generate", durationMs: 1310 },
+              ],
+            }}
           />
         </div>
         <div className="h-[560px] min-w-0">
@@ -565,9 +571,9 @@ export function DesignCheckGallery() {
             status: "pending",
             tool: "create_ticket",
             args: [
-              ["title", "Laptop return for Maya Chen"],
-              ["queue", "IT Support"],
-              ["priority", "P3"],
+              ["Title", "Laptop return for Maya Chen"],
+              ["Queue", "IT Support"],
+              ["Priority", "P3"],
             ],
           }}
           onApprove={noop}

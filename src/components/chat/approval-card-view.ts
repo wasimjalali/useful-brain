@@ -1,7 +1,13 @@
 import type { ApprovalView as ApprovalRecord } from "@/lib/contracts/approvals";
 import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
-const ARGUMENT_ORDER = ["desk", "priority", "customer", "subject"] as const;
+/** What the ticket will hold, in order, each with the name a person reads. */
+const ARGUMENTS = [
+  ["desk", "Desk"],
+  ["priority", "Priority"],
+  ["customer", "Customer"],
+  ["subject", "Subject"],
+] as const;
 
 /**
  * Card view of a stored approval. An approved record without its ticket yet
@@ -16,7 +22,7 @@ export function approvalCardView(approval: ApprovalRecord, now: number): Approva
       return {
         status: "pending",
         tool: approval.tool,
-        args: ARGUMENT_ORDER.map((key) => [key, approval.arguments[key]] as [string, string]),
+        args: ARGUMENTS.map(([key, label]) => [label, approval.arguments[key]] as [string, string]),
       };
     case "approved":
       return approval.ticket
