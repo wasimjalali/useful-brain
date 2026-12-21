@@ -51,6 +51,18 @@ describe("ActivityView", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
+  it("shows newer rows when the page is read again, and leaves a filtered list alone", async () => {
+    const view = render(<ActivityView initial={page()} />);
+    view.rerender(<ActivityView initial={page({ rows: [row("new"), row("a")] })} />);
+    expect(screen.getByText("Question new")).toBeInTheDocument();
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("down")] }) });
+    fireEvent.click(screen.getByRole("radio", { name: /Thumbs down/ }));
+    await waitFor(() => expect(screen.getByText("Question down")).toBeInTheDocument());
+    view.rerender(<ActivityView initial={page({ rows: [row("newest")] })} />);
+    expect(screen.getByText("Question down")).toBeInTheDocument();
+    expect(screen.queryByText("Question newest")).toBeNull();
+  });
+
   it("loads a trace only when a row opens, once", async () => {
     loadTrace.mockResolvedValue({ ok: true, data: [{ step: "retrieve", detail: "chunks: 6", duration: "420 ms" }] });
     render(<ActivityView initial={page()} />);

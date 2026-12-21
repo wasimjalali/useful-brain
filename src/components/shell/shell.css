@@ -308,17 +308,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: ub-page-in var(--app-dur-rise) var(--ease-out) both;
-  transition: opacity 120ms var(--ease-out);
 }
-.ub-page[data-leaving="true"] {
-  opacity: 0;
-}
-@keyframes ub-page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+/* A switch slow enough for a skeleton: it stands in for the page being left. */
+.ub-page[data-replaced] {
+  display: none;
 }
 
 /* Evidence sheet below 1200px: the base SheetContent, drawn as a floating stage. */
@@ -383,7 +376,6 @@
   .ub-shell[data-panel="expanded"] .ub-stage {
     transition: none;
   }
-  .ub-page,
   .ub-sheet-right {
     animation: none;
     transition: none;
