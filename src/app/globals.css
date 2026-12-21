@@ -580,7 +580,7 @@ body:has(.open-scope) {
 }
 
 /* An answer citation's quote card (src/components/chat/answer/cited-number.tsx): the passage, scrolled to the
-   relied-on sentence, at most about eight lines tall. A longer one scrolls, its cut edge fading out (scroll-fade);
+   relied-on sentence, at most about nine lines tall. A longer one scrolls, its cut edge fading out (scroll-fade);
    with reduced motion, which turns that scroll-driven fade off, the scrollbar shows it. */
 .ub-quote {
   margin: 0 14px;
@@ -589,7 +589,7 @@ body:has(.open-scope) {
   background: var(--fill);
 }
 .ub-quote-text {
-  max-height: 184px;
+  max-height: 212px;
   padding: 12px 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
