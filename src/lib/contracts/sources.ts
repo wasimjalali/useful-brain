@@ -114,6 +114,10 @@ export type PastGeneration = {
   chunks: number;
   /** Who made it live, when recorded. */
   promotedBy: string | null;
+  /** Documents it holds that the live generation doesn't: rolling back brings them back. */
+  comesBack: number;
+  /** Documents whose readers differ from the live generation's: rolling back restores the old ones. */
+  readersChanged: number;
 };
 
 export type DraftHistoryEntry = {

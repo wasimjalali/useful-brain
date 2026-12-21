@@ -693,7 +693,19 @@ describe("SourcesWorkspace admin changes", () => {
     documents: 60,
     chunks: 750,
     promotedBy: "Jordan Ellis",
+    comesBack: 0,
+    readersChanged: 0,
   };
+
+  it.each([
+    [0, 0, "live 1 Sep 2026 to 6 Sep 2026. The current generation stays"],
+    [1, 1, "6 Sep 2026. 1 document deleted since then comes back. 1 document gets its old readers back. The current"],
+    [3, 2, "6 Sep 2026. 3 documents deleted since then come back. 2 documents get their old readers back. The current"],
+  ])("says what a rollback undoes: %i deleted, %i with changed readers", (comesBack, readersChanged, text) => {
+    mount(sources({ pastGenerations: [{ ...past, comesBack, readersChanged }] }), actions());
+    fireEvent.click(within(screen.getByRole("region", { name: "Past generations" })).getByRole("button", { name: "Roll back" }));
+    expect(screen.getByRole("alertdialog", { name: "Roll back" })).toHaveTextContent(text);
+  });
 
   it("lists past generations without ids and rolls back once confirmed", async () => {
     const a = actions();

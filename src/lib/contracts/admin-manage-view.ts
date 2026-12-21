@@ -26,6 +26,8 @@ export type DraftGenerationView =
       documents: number;
       failed: number;
     }
+  /** Embedded and now being checked: nothing to promote until the checks finish. */
+  | { state: "checking"; id: string; summary: string }
   | { state: "checks_passed"; id: string; summary: string }
   /** `canRerun`: the checks failed on the search index lagging and can run again without rebuilding. */
   | { state: "checks_failed"; id: string; summary: string; canRerun: boolean }
@@ -57,6 +59,9 @@ export type PastGenerationView = {
   documents: number;
   chunks: number;
   promotedBy: string | null;
+  /** What rolling back to it undoes: deleted documents return and changed readers revert. */
+  comesBack: number;
+  readersChanged: number;
 };
 
 export type HistoryEntryView = {
