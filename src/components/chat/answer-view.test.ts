@@ -244,6 +244,7 @@ describe("evidence url state", () => {
       doc: "nw_x",
       c: 2,
       section: null,
+      m: null,
     });
     expect(parseEvidenceUrl(new URLSearchParams("doc=nw_x&section=%20Leave%20Entitlement%20"))).toMatchObject({
       doc: "nw_x",
@@ -258,6 +259,7 @@ describe("evidence url state", () => {
       doc: null,
       c: null,
       section: null,
+      m: null,
     });
     expect(parseEvidenceUrl(new URLSearchParams("c=abc"))).toMatchObject({ c: null });
   });
@@ -266,6 +268,7 @@ describe("evidence url state", () => {
     expect(applyEvidenceUrl("?settings=1", { evidence: true, doc: "nw_x", c: 1 })).toBe(
       "settings=1&evidence=cited&doc=nw_x&c=1",
     );
+    expect(applyEvidenceUrl("", { evidence: true, doc: "nw_x", c: 1, m: "msg-9" })).toBe("evidence=cited&doc=nw_x&c=1&m=msg-9");
     expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2&section=x", { evidence: false, doc: null, c: null })).toBe(
       "settings=1",
     );
