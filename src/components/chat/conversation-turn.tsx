@@ -8,7 +8,6 @@ import {
   NoEvidence,
   RestrictedNote,
   SourcesRow,
-  StepsLine,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
 import { paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
@@ -29,7 +28,8 @@ export type AssistantTurnProps = {
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
-  onCopy: () => void;
+  /** Resolves to whether the answer reached the clipboard. */
+  onCopy: () => Promise<boolean>;
   onFeedback: (value: FeedbackValue | null) => void;
   onRequestDocument: () => void;
   onApprove: () => void;
@@ -118,16 +118,23 @@ function AssistantBody({
           onOpenTicket={card.status === "done" ? () => onOpenTicket(card.ticketId) : undefined}
         />
       ) : null}
-      {sources.length > 0 ? <SourcesRow evidence={evidence} sources={sources} /> : null}
-      <AnswerActions
-        feedback={turn.feedback ?? null}
-        latencyMs={turn.latencyMs ?? undefined}
-        onCopy={onCopy}
-        onFeedback={stored ? onFeedback : undefined}
-        onRetry={onRetry}
-        passages={turn.passagesRetrieved ?? undefined}
-      />
-      {turn.steps ? <StepsLine steps={turn.steps} /> : null}
+      <div className="flex flex-col gap-2">
+        {sources.length > 0 ? (
+          <div className={reveal ? "settle-sources" : undefined}>
+            <SourcesRow evidence={evidence} sources={sources} />
+          </div>
+        ) : null}
+        <div className={reveal ? "settle-actions" : undefined}>
+          <AnswerActions
+            feedback={turn.feedback ?? null}
+            latencyMs={turn.latencyMs ?? undefined}
+            onCopy={onCopy}
+            onFeedback={stored ? onFeedback : undefined}
+            onRetry={onRetry}
+            steps={turn.steps ?? undefined}
+          />
+        </div>
+      </div>
       {actionError ? <ActionError message={actionError} /> : null}
     </>
   );

@@ -276,6 +276,9 @@ export type EvalCaseOutcome = {
   detail: string;
 };
 
+/** A case's detail once Brain dropped cited sources the viewing admin can't read. */
+export const HIDDEN_CITED_SOURCES_DETAIL = "Some cited sources are hidden because you can't read them.";
+
 export type EvalRunDetailResponse = {
   run: EvalRunListItem;
   cases: EvalCaseOutcome[];

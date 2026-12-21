@@ -39,6 +39,21 @@ async function ask(page: Page, question: string, settled: Locator): Promise<void
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 }
 
+/** At laptop widths a table's text column keeps room and nothing pushes the page sideways. */
+async function expectRoomAtLaptopWidths(page: Page, path: string, table: string, column: string): Promise<void> {
+  const before = page.viewportSize()!;
+  for (const width of [1024, 1152]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    await heading(page, table);
+    const header = page.getByRole("table", { name: table }).getByRole("columnheader", { name: column });
+    expect((await header.boundingBox())?.width, `${column} at ${width}px`).toBeGreaterThanOrEqual(140);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize(before);
+}
+
 test.describe("on the shared demo visitor", () => {
   test.use({ storageState: VISITOR });
 
@@ -204,10 +219,13 @@ test.describe("on the shared demo visitor", () => {
 
     async function viewAs(person: { name: string }): Promise<void> {
       await page.goto("/admin/people");
-      await page.getByRole("searchbox", { name: "Search name or email" }).fill(person.name);
+      await page.getByRole("searchbox", { name: "Search name, email or department" }).fill(person.name);
       await page.getByRole("button", { name: `View as ${person.name}`, exact: true }).click();
       await expect(page).toHaveURL(/\/chat\?viewAs=/);
     }
+
+    await expectRoomAtLaptopWidths(page, "/admin/people", "People", "Name");
+    await page.goto("/admin/people");
 
     const engineer = await pick("Engineering");
     const support = await pick("Support");
@@ -241,7 +259,7 @@ test.describe("on the shared demo visitor", () => {
     const benchmark = page.getByRole("region", { name: "Historical benchmark", exact: true });
     await expect(benchmark.getByRole("heading", { name: "Historical benchmark", exact: true })).toBeVisible();
     await expect(benchmark.getByText(/^Northwind live battery, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
-    await expect(page.getByRole("img", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
 
     const latest = page.getByRole("region", { name: "Last benchmark run by category" });
     for (const category of ["Factual", "Trap", "Permission", "Unanswerable", "Multi-hop"]) {
@@ -374,6 +392,9 @@ test.describe("on a visitor of its own", () => {
     await outcomes.getByRole("radio", { name: /^No evidence\s*1$/ }).click();
     await expect(dataRows(activity)).toHaveCount(1);
     await expect(dataRows(activity)).toContainText(action);
+
+    // With rows to show, the question keeps room at laptop widths.
+    await expectRoomAtLaptopWidths(page, "/admin/activity", "Activity", "Question");
 
     await page.goto("/admin/overview");
     await heading(page, "Overview");

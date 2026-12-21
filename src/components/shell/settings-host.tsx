@@ -26,9 +26,12 @@ export function SettingsHost({
   identity,
   onClose,
   onSaveWorkspace,
+  onSignOutFailed,
 }: {
   identity: WorkspaceIdentity | null;
   onClose: () => void;
+  /** The sign-out call itself failed (offline, a deploy), so the session is still open. */
+  onSignOutFailed: () => void;
   onSaveWorkspace: (branding: WorkspaceBranding) => Promise<string | null>;
 }) {
   const isAdmin = identity?.isAdmin === true;
@@ -104,6 +107,18 @@ export function SettingsHost({
     );
     return null;
   }
+
+  async function signOut() {
+    try {
+      await signOutAction();
+    } catch (error) {
+      console.error("sign_out_rejected", error);
+      onSignOutFailed();
+      return;
+    }
+    fullLoad("/login");
+  }
+
   return (
     <SettingsDialog
       account={mapAccount(identity, data?.totalDocuments)}
@@ -123,7 +138,7 @@ export function SettingsHost({
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSetSupportDesk={isAdmin ? setSupportDesk : undefined}
-      onSignOut={() => void signOutAction().then(() => fullLoad("/login"))}
+      onSignOut={() => void signOut()}
     />
   );
 }

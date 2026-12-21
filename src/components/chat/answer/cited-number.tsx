@@ -14,6 +14,9 @@ import { useCitationBinding } from "../evidence/citation-link";
 export const QUOTE_OPEN_MS = 180;
 export const QUOTE_CLOSE_MS = 140;
 
+/** Closes the quote card that's open now, if one is. Moving to another number swaps the cards without a new wait. */
+let closeOpenCard: (() => void) | null = null;
+
 function keyboardFocus(element: Element): boolean {
   try {
     return element.matches(":focus-visible");
@@ -26,7 +29,7 @@ function keyboardFocus(element: Element): boolean {
 /**
  * A citation number in an answer: a small outlined superscript. Hovering or focusing it opens a quote card under it
  * (above it when there's no room), placed from the number's own box, with the passage and the sentences the answer
- * relied on. A click, or the card's Open at passage, opens the reader there.
+ * relied on; the next number swaps the card at once. A click, or the card's Open at passage, opens the reader there.
  */
 export function CitedNumber({ n, display }: { n: number; display: number }) {
   const { active, onHover, onClick, preview } = useCitationBinding(n);
@@ -44,6 +47,19 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
     clear();
     timer.current = window.setTimeout(() => setOpen(next), ms);
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      clear();
+      setOpen(false);
+    };
+    closeOpenCard?.();
+    closeOpenCard = close;
+    return () => {
+      if (closeOpenCard === close) closeOpenCard = null;
+    };
+  }, [open]);
 
   // The relied-on sentence can sit deep in a long passage: bring it into the card's view.
   useEffect(() => {
@@ -73,7 +89,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
             if (keyboardFocus(event.target)) later(true, 0);
           }}
           onHover={onHover}
-          onMouseEnter={() => later(true, QUOTE_OPEN_MS)}
+          onMouseEnter={() => later(true, closeOpenCard ? 0 : QUOTE_OPEN_MS)}
           onMouseLeave={() => later(false, QUOTE_CLOSE_MS)}
           variant="sup"
         />
@@ -94,17 +110,19 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
             <span className="truncate text-[13px] font-semibold text-foreground">{passage.document}</span>
             <span className="truncate text-xs text-muted-foreground">{passage.section}</span>
           </div>
-          <div className="ub-quote-text" ref={quote}>
-            <Markdown
-              className="text-foreground-3"
-              look="passage"
-              marks={(passage.highlights ?? []).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
-              renderers={{ highlight: (_id, _first, children) => <Highlight active>{children}</Highlight> }}
-              text={passage.text}
-            />
+          <div className="ub-quote">
+            <div aria-label="Passage" className="ub-quote-text scroll-fade" ref={quote} role="group" tabIndex={0}>
+              <Markdown
+                className="text-foreground-3"
+                look="passage"
+                marks={(passage.highlights ?? []).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
+                renderers={{ highlight: (_id, _first, children) => <Highlight active>{children}</Highlight> }}
+                text={passage.text}
+              />
+            </div>
           </div>
           <div className="flex justify-end px-2.5 pt-2.5 pb-2.5">
-            <Button onClick={openReader} size={32} variant="primary">
+            <Button onClick={openReader} size={32} variant="ghost">
               Open at passage
             </Button>
           </div>

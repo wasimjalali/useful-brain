@@ -341,6 +341,15 @@
 .status-rise {
   animation: status-rise var(--app-dur-rise) var(--ease-out) both;
 }
+/* What stands under an answer that just arrived: its sources, then its actions, after its words (about 150 ms, see
+   reveal.ts) and all within 400 ms. Both are on the page from the start, so nothing under them moves. */
+.settle-sources,
+.settle-actions {
+  animation: status-rise 200ms var(--ease-out) 130ms both;
+}
+.settle-actions {
+  animation-delay: 200ms;
+}
 .pulse-dot {
   animation: pulse-dot 1.2s ease-in-out infinite;
 }
@@ -569,14 +578,27 @@ body:has(.open-scope) {
 }
 
 /* An answer citation's quote card (src/components/chat/answer/cited-number.tsx): the passage, scrolled to the
-   relied-on sentence, at most about eight lines tall. */
-.ub-quote-text {
-  max-height: 184px;
+   relied-on sentence, at most about eight lines tall. A longer one scrolls, its cut edge fading out (scroll-fade);
+   with reduced motion, which turns that scroll-driven fade off, the scrollbar shows it. */
+.ub-quote {
   margin: 0 14px;
-  padding: 12px 14px;
   overflow: hidden;
   border-radius: 12px;
   background: var(--fill);
+}
+.ub-quote-text {
+  max-height: 184px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-scroll-knob-active) transparent;
+}
+.ub-quote-text:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+  border-radius: 12px;
+  box-shadow: none;
 }
 
 /* The answer's sources row (src/components/chat/answer/sources-row.tsx): a pill per cited document, its citation

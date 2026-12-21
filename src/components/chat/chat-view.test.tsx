@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
@@ -28,8 +28,9 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { QUOTE_OPEN_MS } from "./answer/cited-number";
+import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
 import { ChatSession, type ChatActions } from "./chat-view";
+import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
 
@@ -196,6 +197,9 @@ function panel(): HTMLElement {
 const document_ = globalThis.document;
 
 let replaceState: ReturnType<typeof vi.spyOn>;
+
+// The page fetches the answer view once idle, before anyone can have an answer; late-parts.test.tsx covers the rest.
+beforeAll(warmLateParts);
 
 beforeEach(() => {
   nav.pathname = "/chat";
@@ -372,7 +376,7 @@ describe("answer", () => {
     });
     renderChat({ actions });
     askQuestion("How much parental leave do I get?");
-    expect(await screen.findByText("8 passages · 2.1 s")).toBeInTheDocument();
+    expect(await screen.findByText("Answered in 2.1 s")).toBeInTheDocument();
   });
 
   it("renders the host action note as plain text without a chip or a source", async () => {
@@ -725,6 +729,22 @@ describe("evidence panel", () => {
     });
   });
 
+  it.each([
+    ["names an earlier answer", "&m=msg-old", { messageId: "msg-old", citation: "[1]" }],
+    ["names no answer", "", { messageId: "msg-1", citation: "[1]" }],
+    ["names an answer this chat doesn't hold", "&m=msg-gone", {}],
+  ])("marks a passage link's own answer when it %s", async (_, m, spans) => {
+    const search = `evidence=cited&doc=bw_hr_parental_leave_policy&c=1${m}`;
+    nav.search = search;
+    window.history.replaceState(null, "", `/chat?${search}`);
+    const actions = makeActions();
+    const earlier = stored("turn-old", "Earlier?", answerFor("Earlier answer", { assistantMessageId: "msg-old" }));
+    renderChat({ actions, initialTurns: [earlier, turn()] });
+    expect(await within(panel()).findByRole("heading", { name: "Parental Leave Policy" })).toBeInTheDocument();
+    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy", ...spans });
+    expect(new URLSearchParams(window.location.search).get("m")).toBe("messageId" in spans ? spans.messageId : null);
+  });
+
   it("closes the evidence panel and reader when New chat starts, even with the old query string", async () => {
     nav.search = "evidence=cited&doc=bw_hr_parental_leave_policy";
     window.history.replaceState(null, "", "/chat?evidence=cited&doc=bw_hr_parental_leave_policy");
@@ -777,6 +797,30 @@ describe("evidence panel", () => {
       fireEvent.click(within(card).getByRole("button", { name: "Open at passage" }));
       expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
       expect(actions.loadDocument).toHaveBeenCalledWith(expect.objectContaining({ citation: "[2]" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moving to another number swaps the quote card at once, never two at a time", () => {
+    vi.useFakeTimers();
+    try {
+      renderChat({ initialTurns: [turn()] });
+      const number = (n: number) => screen.getAllByRole("button", { name: `Citation ${n}` })[0];
+      fireEvent.mouseEnter(number(1));
+      act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS));
+      expect(screen.getByRole("dialog", { name: "Citation 1" })).toBeInTheDocument();
+      fireEvent.mouseLeave(number(1));
+      fireEvent.mouseEnter(number(2));
+      act(() => vi.advanceTimersByTime(0));
+      expect(screen.getByRole("dialog", { name: "Citation 2" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Citation 1" })).toBeNull();
+      // Once the last card has closed, the next one waits for the pointer to rest again.
+      fireEvent.mouseLeave(number(2));
+      act(() => vi.advanceTimersByTime(QUOTE_CLOSE_MS));
+      fireEvent.mouseEnter(number(1));
+      act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS - 1));
+      expect(screen.queryByRole("dialog", { name: "Citation 1" })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -879,7 +923,7 @@ describe("approval", () => {
     renderChat({ initialTurns: [approvalTurn(pending)] });
     expect(screen.getByText("Needs your approval")).toBeInTheDocument();
     expect(screen.getByText("Halvorsen Freight")).toBeInTheDocument();
-    expect(screen.getByText("Approves these exact arguments only")).toBeInTheDocument();
+    expect(screen.getByText("Approves only this ticket. Any change asks again.")).toBeInTheDocument();
   });
 
   it("approves in order with the binding Brain returned, then shows the ticket", async () => {
@@ -1125,6 +1169,18 @@ describe("review fixes", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Open ticket/ }));
     expect(nav.push).toHaveBeenCalledWith("/tickets/SUP-4821");
+  });
+
+  it("Copy confirms only a copy that reached the clipboard", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Answer copied")).toBeInTheDocument();
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("The answer could not be copied.")).toBeInTheDocument();
+    expect(screen.queryByText("Answer copied")).toBeNull();
   });
 
   it("does not open the evidence panel for clicks that are not about citations", () => {
