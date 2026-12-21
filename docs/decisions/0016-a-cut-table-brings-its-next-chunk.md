@@ -1,4 +1,4 @@
-# 0014: A hit that stops inside a table brings the rest of the table
+# 0016: A hit that stops inside a table brings the rest of the table
 
 Date: 2026-12-21. Status: built (#209). Lane 4: changes a master plan contract and the retrieval profile.
 

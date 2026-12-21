@@ -7,7 +7,7 @@ Never call a change done from reading code alone. Prove it with automated checks
 ## 2. What tests to write
 
 - Vitest: component and logic tests in jsdom (`*.test.ts(x)` next to the code) and workerd tests for Brain and Ingestion (`workers/*/test/`), which run real D1 migrations in-process.
-- Playwright (`e2e/`) on the model-free demo stack: `visual.spec.ts` for each screen's look and axe, and the member and admin flow specs. Writes the demo refuses (sign-in, upload, approve, invite) stay at a lower layer until the preview specs land (#83).
+- Playwright (`e2e/`) on the model-free demo stack: `visual.spec.ts` for each screen's look and axe, and the member and admin flow specs. Writes the demo refuses (sign-in, upload, approve, invite) stay at a lower layer until the write-flow specs land (#150).
 - Property tests for parsers, chunking, ACL predicates and state logic. Differential tests when swapping a system (an embedder, a store, a model path).
 
 Test rules (every test is code someone reads, runs and fixes):
@@ -39,16 +39,16 @@ Test rules (every test is code someone reads, runs and fixes):
 
 - Any code change (laptop): `~/.agents/tools/light-lock.sh npx tsc --noEmit`, then the same for `npm run typecheck:workers`, `npm run lint` and `npm test`.
 - Wrangler config or bindings: the dry runs in CI, and `src/lib/cf/wrangler-config.test.ts` locally.
-- Prompt, retrieval or model change: a paid eval (needs Wasim's OK on the cap). No Brightwell harness yet; `npm run eval:northwind` fits Northwind stacks only. Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/brightwell/tuning-questions.json`).
+- Prompt, retrieval or model change: a paid eval (needs Wasim's OK on the cap). Brightwell runs on `live-brightwell-eval.ts` (`evals/README.md`). Follow the global `evals` skill; commit results under `evals/results/<date>-<topic>/` and the write-up under `evals/`. Never tune on the locked 120 questions; use a tuning set (`content/brightwell/tuning-questions.json`).
 
 **Narrow to fix, wide to prove, once.** The full suite is the proof and runs once, on the final commit, as the PR's own CI run.
 
 1. While coding, run only what you touch (`npx vitest run <file>`).
 2. Before every push, run the light set once, with the `Verified:` trailer already in the commit.
 3. Push once with every fix batched; don't push while a run on the branch is still going.
-4. On a failure, read the log first. No test results (cancelled, install or runner failure): re-run the failed job once. A test failed: re-run it on the same commit. Fails again: real, fix it. Passes: flaky; add it to `docs/backlog.md` with the run link. Never add retries or edit a test just to pass.
+4. On a failure, read the log first. No test results (cancelled, install or runner failure): re-run the failed job once. A test failed: re-run it on the same commit. Fails again: real, fix it. Passes: flaky; file a `backlog` issue with the run link. Never add retries or edit a test just to pass.
 
 ## 5. Live QA and visual proof
 
-- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against staging once the fleet's merge to `main` has deployed, never a local build, in a fresh context that isn't the builder. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
+- Live QA (user-facing or agent-behaviour changes): run the `live-qa` skill against staging once the merge to `main` has deployed, never a local build, in a fresh context that isn't the builder. Note `Live QA: PASS - <what you did>` on the PR plus the reel's local path (reels stay in gitignored `verify/<branch>/qa/`).
 - Visual proof (UI changes): the `e2e` job's screenshots (§2); `/open` must also read on a phone. Keep other screenshots in gitignored `verify/<branch>/`.

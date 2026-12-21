@@ -1,8 +1,7 @@
 # Backlog
 
-The one list of open work that isn't a roadmap theme: deferred review findings, known bugs, flakes and small follow-ups.
+**Closed to new items.** Open work lives in GitHub issues labelled `backlog`. These older items move there once the running fleet has landed, and then this file goes.
 
-- Add a line when a review, test run or live check finds something you don't fix in the same PR: what's wrong, where (file or spec) and where it came from (PR, review, run link).
 - Remove the line in the PR that fixes it. Done items don't stay here.
 - No hosts, account IDs, emails or secrets.
 
@@ -17,7 +16,7 @@ The one list of open work that isn't a roadmap theme: deferred review findings, 
 - `VECTORIZE_API_TOKEN` is now in the `staging` Environment (2026-12-12): after the next staging deploy, confirm `inventory_checked = 1` once (`docs/runbooks/operations.md`, redesign decision D20). Removing the orphan vectors it counts still needs an Ingestion delete path (#148 item 3).
 - Wasim: delete the archived Burooj GitHub repo (blocked on the `delete_repo` token scope). From `docs/history/burooj-migration-ledger.md`.
 - Search (Cmd+K): cmdk 1.1.1 marks the first row active but leaves the input's `aria-activedescendant` unset until the first arrow key, so a screen reader doesn't hear the preselected row (`src/components/search/search-dialog.tsx`). The same holds when new results replace the active row (#240): the first row looks active but `aria-activedescendant` still names the removed row until an arrow key. Fix upstream or in ui-base's `Command`. Found moving search to cmdk (#98, PR 3).
-- A search that finds only a later part of a table cut across chunks doesn't bring the earlier rows (decision 0014 looks forward only), and a table that runs past four further chunks stops there: the answer can still miss rows without saying so. No case seen in the Brightwell corpus, whose cut tables all run over two chunks. Found building #209 (2026-12-21).
+- A search that finds only a later part of a table cut across chunks doesn't bring the earlier rows (decision 0016 looks forward only), and a table that runs past four further chunks stops there: the answer can still miss rows without saying so. No case seen in the Brightwell corpus, whose cut tables all run over two chunks. Found building #209 (2026-12-21).
 - Search (Cmd+K): documents match through FTS5's porter stemmer but snippets mark words by prefix, so a stem-only match ("runs" finding "running") shows no mark (`src/lib/search/match.ts`). Found building body-text search (#152).
 - Decision 0004 says the 1024 to 1199px tier keeps its slide-over rail. Wasim's desktop-only direction for #98 PR 3 docks the rail at every width instead (the evidence sheet stays below 1200px). Update the record in a rules PR.
 - `@opennextjs/cloudflare` imports `esbuild` without declaring it, so `opennextjs-cloudflare build` (the e2e stack, `preview:cf`, the demo deploy) only works while npm happens to hoist an esbuild to the top of `node_modules` (wrangler's today). A clean install failed this way before wrangler's bump (CI run 48616004154). Pin `esbuild` as a dev dependency in a Lane 4 PR if it breaks again. Found building the UI suite (#98, PR 1).

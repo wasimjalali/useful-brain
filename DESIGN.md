@@ -2,7 +2,7 @@
 
 ## 1. The design bar
 
-Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty, error) with realistic Northwind content, full keyboard navigation, visible focus rings, reduced-motion support, and no clipped text or sideways scroll from phone to desktop widths.
+Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty, error) with realistic Brightwell content, full keyboard navigation, visible focus rings, reduced-motion support, and no clipped text or sideways scroll from 1024px up (`/open` also on a phone).
 
 Trust is the product: the evidence behind an answer is always one step away, refusals are honest and plain, and an action shows exactly what will happen before anyone approves it.
 

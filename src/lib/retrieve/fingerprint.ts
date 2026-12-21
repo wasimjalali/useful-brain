@@ -26,7 +26,7 @@ export const REAL_STACK_FINGERPRINT = {
   // The approved retrieval profile returns up to eight chunks. Raised from
   // the interim 3 through the 2026-08-30 Northwind eval pass.
   topK: 8,
-  // A hit that stops inside a table brings the chunks its table runs on into (decision 0014): at most this many a
+  // A hit that stops inside a table brings the chunks its table runs on into (decision 0016): at most this many a
   // search, after the ranked hits.
   tableContinuation: 4,
   parentExpansion: "off",
