@@ -26,6 +26,7 @@ import {
 } from "@/lib/contracts/people";
 import { departmentLabel } from "@/lib/labels";
 import { rejectedAction } from "@/lib/rag/app-errors";
+import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
 import { AccessDialog } from "./access-dialog";
@@ -44,6 +45,7 @@ import {
 } from "./people-mappers";
 import type { PeopleRowActions } from "./people-table";
 import { PeopleView } from "./people-view";
+import { usePeopleList, type PeopleList } from "./use-people-list";
 
 const DEPARTMENT_OPTIONS = ACCESS_DEPARTMENTS.map((value) => ({ value, label: departmentLabel(value) }));
 const ROLE_OPTIONS = ACCESS_ROLES.map((value) => ({ value, label: READ_ROLE_NAMES[value] }));
@@ -87,6 +89,43 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
   };
 }
 
+/** Says how much of the list is shown, and offers the rest: the next page, or a retry after a failed load. */
+function PeopleFooter({ list, noInvites, searched }: { list: PeopleList; noInvites: boolean; searched: boolean }) {
+  if (list.failed) {
+    return (
+      <div className="flex items-center justify-center gap-3">
+        <InlineAlert>Couldn&apos;t load people. Try again.</InlineAlert>
+        <Button onClick={list.retry} variant="secondary">
+          Retry search
+        </Button>
+      </div>
+    );
+  }
+  if (list.searching) return null;
+  if (list.matched === 0 && searched && noInvites) {
+    return <p className="text-center text-[13px] text-muted-foreground">No one matches.</p>;
+  }
+  const shown = list.rows.length;
+  if (shown >= list.matched) return null;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {list.moreFailed ? (
+        <p className="text-[13px] text-destructive" role="alert">
+          Couldn&apos;t load more people. Try again.
+        </p>
+      ) : null}
+      <p className="text-[13px] text-muted-foreground">
+        {searched
+          ? `Showing ${shown} of ${list.matched} matches.`
+          : `Showing ${shown} of ${list.matched}. Search to find anyone else.`}
+      </p>
+      <Button disabled={list.loadingMore} onClick={list.loadMore} variant="secondary">
+        Load more
+      </Button>
+    </div>
+  );
+}
+
 export function PeopleWorkspace({
   people,
   groups,
@@ -110,7 +149,8 @@ export function PeopleWorkspace({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [access, setAccess] = useState<{ person: PersonRowView; error?: string } | null>(null);
 
-  const peopleRows = useMemo(() => mapPeople(people.people), [people.people]);
+  const list = usePeopleList(people, tab === "people" ? query : "");
+  const peopleRows = useMemo(() => mapPeople(list.rows), [list.rows]);
   const inviteRows = useMemo(() => mapInvites(invites.invites), [invites.invites]);
   const groupRows = useMemo(() => mapGroups(groups.groups), [groups.groups]);
 
@@ -231,14 +271,8 @@ export function PeopleWorkspace({
   const confirmBusy =
     confirm !== null && pending.has(confirm.kind === "revoke" ? confirm.invite.id : confirm.person.id);
   const shownInvites = filterInvites(inviteRows, query);
-  // The list stops at PEOPLE_LIST_CAP rows; say so instead of letting the count and the rows disagree.
-  const unlisted = people.total - people.people.length;
-  const notices = [
-    notice ? <InlineAlert key="notice">{notice}</InlineAlert> : null,
-    tab === "people" && unlisted > 0 ? (
-      <InlineAlert key="unlisted">{`${unlisted} more people aren't shown. Search can't reach them yet.`}</InlineAlert>
-    ) : null,
-  ].filter(Boolean);
+  // Until the server answers a search, the matches among the rows already here stand in for it.
+  const shownPeople = list.searching ? filterPeople(peopleRows, query) : peopleRows;
 
   return (
     <>
@@ -247,14 +281,15 @@ export function PeopleWorkspace({
         groupCount={groupRows.length}
         groups={filterGroups(groupRows, query)}
         invites={shownInvites}
-        notice={notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : undefined}
+        footer={<PeopleFooter list={list} noInvites={shownInvites.length === 0} searched={query.trim() !== ""} />}
+        notice={notice ? <InlineAlert>{notice}</InlineAlert> : undefined}
         onInvite={() => setInviteOpen(true)}
         onQueryChange={setQuery}
         onTabChange={(next) => {
           setTab(next);
           setQuery("");
         }}
-        people={filterPeople(peopleRows, query)}
+        people={shownPeople}
         peopleCount={people.total + inviteRows.length}
         query={query}
         readableTotal={people.activeDocuments > 0 ? people.activeDocuments : undefined}

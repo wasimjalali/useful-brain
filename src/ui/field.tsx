@@ -159,12 +159,14 @@ export function SearchField({
   onChange,
   placeholder,
   width,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   width?: number;
+  maxLength?: number;
 }) {
   return (
     <InputGroup className={box({ size: 36 })} style={width ? { width, maxWidth: "100%" } : undefined}>
@@ -174,6 +176,7 @@ export function SearchField({
       <InputGroupInput
         aria-label={label}
         className={INPUT}
+        maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         type="search"

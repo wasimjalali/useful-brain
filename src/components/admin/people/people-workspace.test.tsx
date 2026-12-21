@@ -10,6 +10,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const people: PeopleResponse = {
+  matched: 3,
   total: 3,
   enabledTotal: 2,
   activeDocuments: 62,
@@ -70,9 +71,9 @@ beforeEach(() => {
 });
 
 describe("PeopleWorkspace", () => {
-  it("filters people client-side by name or email", () => {
+  it("shows the loaded matches by name, email or department at once", () => {
     mount();
-    fireEvent.change(screen.getByPlaceholderText("Search name or email"), { target: { value: "jordan" } });
+    fireEvent.change(screen.getByPlaceholderText("Search name, email or department"), { target: { value: "jordan" } });
     expect(screen.queryByText("Priya Shah")).not.toBeInTheDocument();
     expect(screen.getByText("Jordan Ellis")).toBeInTheDocument();
   });
@@ -81,18 +82,6 @@ describe("PeopleWorkspace", () => {
     mount();
     expect(screen.getByRole("tab", { name: /People\s*4/ })).toBeInTheDocument();
     expect(screen.getByText("new.hire@brightwell.example")).toBeInTheDocument();
-  });
-
-  it("says how many people the capped list leaves out", () => {
-    render(
-      <PeopleWorkspace actions={actionsWith()} groups={groups} invites={invites} people={{ ...people, total: 215 }} />,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("212 more people aren't shown. Search can't reach them yet.");
-  });
-
-  it("shows no cap notice when every person is listed", () => {
-    mount();
-    expect(screen.queryByText(/more people aren't shown/)).toBeNull();
   });
 
   it.each([
