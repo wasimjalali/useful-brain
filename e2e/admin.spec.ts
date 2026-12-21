@@ -175,6 +175,23 @@ test.describe("on the shared demo visitor", () => {
     await expect(documents.getByRole("columnheader", { name: "Department" })).toBeVisible();
   });
 
+  test("laptop widths keep names and questions readable", async ({ page }) => {
+    for (const width of [1024, 1152]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const [path, table, column] of [
+        ["/admin/people", "People", "Name"],
+        ["/admin/activity", "Activity", "Question"],
+      ] as const) {
+        await page.goto(path);
+        await heading(page, table);
+        const header = page.getByRole("table", { name: table }).getByRole("columnheader", { name: column });
+        expect((await header.boundingBox())?.width, `${column} at ${width}px`).toBeGreaterThanOrEqual(140);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
   test("People lists everyone with what they can read, and View as answers with that person's grants", async ({
     page,
   }) => {

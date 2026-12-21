@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/ui/button";
 import { Meter } from "@/ui/meter";
 import {
+  HIDDEN_UNDER_64REM,
   PlainTableCell,
   Table,
   TableBody,
@@ -27,6 +28,10 @@ import type { InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage
 import { TextTip, Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 112px 140px 150px 110px 168px";
+// Those fixed columns take all but a sliver of a laptop-width table. Under 64rem, Role moves under Department and the
+// readable bar gives way to its number, so Name keeps room.
+const COMPACT = "minmax(0,1fr) 104px 80px 104px 160px";
+const COMPACT_COLUMNS = { under64rem: COMPACT, under42rem: COMPACT };
 
 // Every row repeats these glyphs, so the table draws each once (see IconSprite).
 const ICONS = {
@@ -78,6 +83,18 @@ function Identity({ initials, title, subtitle, tag }: { initials: string; title:
           <span className="truncate text-xs leading-4 text-muted-foreground">{subtitle}</span>
         </TextTip>
       </span>
+    </PlainTableCell>
+  );
+}
+
+/** The department, with the role under it once the Role column is hidden. */
+function DepartmentCell({ department, role }: { department: string; role: string }) {
+  return (
+    <PlainTableCell className="flex min-w-0 flex-col gap-px">
+      <TextTip text={department}>
+        <span className="truncate text-[13px] leading-5">{department}</span>
+      </TextTip>
+      <span className="hidden truncate text-xs leading-4 text-muted-foreground @max-5xl:block">{role}</span>
     </PlainTableCell>
   );
 }
@@ -146,10 +163,10 @@ export function PeopleTable({
   return (
     <>
       <IconSprite icons={ICONS} />
-      <Table columns={COLUMNS} label="People">
+      <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="People">
         <TableHeaderRow>
           <TableHead>Name</TableHead>
-          <TableHead>Role</TableHead>
+          <TableHead className={HIDDEN_UNDER_64REM}>Role</TableHead>
           <TableHead>Department</TableHead>
           <TableHead>Documents readable</TableHead>
           <TableHead>Last active</TableHead>
@@ -174,13 +191,13 @@ export function PeopleTable({
                   tag={person.removed ? "Removed" : person.self ? "You" : undefined}
                   title={person.name}
                 />
-                <TableCell className="text-foreground-3">{person.role}</TableCell>
-                <TableCell>{person.department}</TableCell>
+                <TableCell className={cn("text-foreground-3", HIDDEN_UNDER_64REM)}>{person.role}</TableCell>
+                <DepartmentCell department={person.department} role={person.role} />
                 <PlainTableCell className="flex items-center gap-2.5">
                   <span className="min-w-[22px] text-[13px]">{person.readableCount}</span>
                   {readableTotal ? (
                     <Meter
-                      className="w-[72px]"
+                      className={cn("w-[72px]", HIDDEN_UNDER_64REM)}
                       label="Documents readable"
                       percent={Math.round((person.readableCount / readableTotal) * 100)}
                       tone="muted"
@@ -224,8 +241,8 @@ export function PeopleTable({
             return (
               <TableRow key={invite.id} tall>
                 <Identity initials={initialsOf(invite.email.replace(/@.*/, "").replace(/[._-]+/g, " "))} subtitle={`Invited by ${invite.createdBy}`} tag="Invited" title={invite.email} />
-                <TableCell>{invite.role}</TableCell>
-                <TableCell>{invite.department}</TableCell>
+                <TableCell className={HIDDEN_UNDER_64REM}>{invite.role}</TableCell>
+                <DepartmentCell department={invite.department} role={invite.role} />
                 <TableCell className="text-muted-foreground">Not joined yet</TableCell>
                 <TableCell>{invite.expiresLabel}</TableCell>
                 <TableRowActions>
