@@ -290,3 +290,25 @@ describe("ChatWorkspace thread scrolling", () => {
     expect(layout.top).toBe(1100);
   });
 });
+
+describe("ChatWorkspace early paragraphs", () => {
+  const live = { ...EMPTY_LIVE_TURN, seq: 6, step: "writing" as const, sources: { count: 1, titles: ["Leave Policy"] } };
+
+  it("draws checked paragraphs above the status line, with numbers that open nothing yet, and stays silent", async () => {
+    render(
+      <Thread
+        pendingQuestion="Q"
+        progress={{ ...live, paragraphs: [{ text: "Leave lasts sixteen weeks.", citations: ["[4]"] }, { text: "Remote work needs a form.", citations: ["[2]", "[4]"] }] }}
+      />,
+    );
+    const words = await screen.findByText(/Leave lasts sixteen weeks/);
+    // The composer has a status of its own, so find the turn's by its words.
+    const status = screen.getByText(/^Writing/).closest("[role=status]")!;
+    expect(words.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(words.closest("[aria-live]")).toHaveAttribute("aria-live", "off");
+    // Numbered by first citation, as the finished answer numbers them.
+    await vi.waitFor(() => expect([...document.querySelectorAll(".ub-cite")].map((chip) => chip.textContent)).toEqual(["1", "2", "1"]));
+    expect(screen.queryByRole("button", { name: /Citation/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Sources found" })).toBeNull();
+  });
+});

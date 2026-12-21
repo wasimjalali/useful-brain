@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 
-import type { AssistantTurn as AssistantTurnType } from "./conversation-turn";
+import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
 import type { EvidencePanel as EvidencePanelType } from "./evidence/evidence-panel";
 
@@ -57,6 +57,9 @@ function latePart<P extends object>(load: () => Promise<ComponentType<P>>) {
 export const [AssistantTurn, fetchAssistantTurn] = latePart<ComponentProps<typeof AssistantTurnType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./conversation-turn")).then((mod) => mod.AssistantTurn),
 );
+export const [LiveAnswer, fetchLiveAnswer] = latePart<ComponentProps<typeof LiveAnswerType>>(async () =>
+  (typeof window === "undefined" ? browserOnly() : import("./conversation-turn")).then((mod) => mod.LiveAnswer),
+);
 export const [EvidencePanel, fetchEvidencePanel] = latePart<ComponentProps<typeof EvidencePanelType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./evidence/evidence-panel")).then((mod) => mod.EvidencePanel),
 );
@@ -67,7 +70,7 @@ export const [DocumentReader, fetchDocumentReader] = latePart<ComponentProps<typ
 /** Fetches every late part. A head start only: if it fails, the part loads again when it's first shown. */
 export async function warmLateParts(): Promise<void> {
   try {
-    await Promise.all([fetchAssistantTurn(), fetchEvidencePanel(), fetchDocumentReader()]);
+    await Promise.all([fetchAssistantTurn(), fetchLiveAnswer(), fetchEvidencePanel(), fetchDocumentReader()]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
   }

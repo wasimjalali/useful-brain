@@ -67,3 +67,34 @@ describe("useRevealed", () => {
     expect(renderHook(() => useRevealed(text, true)).result.current).toEqual({ shown: text.length, done: true });
   });
 });
+
+describe("words already read", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("never play again: only what follows them reveals", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const read = "Opened products may be returned within 30 days.";
+    const all = `${read}\n\n${Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ")}`;
+    const { result } = renderHook(() => useRevealed(all, true, read.length));
+    expect(result.current.shown).toBeGreaterThan(read.length);
+    expect(result.current.done).toBe(false);
+    expect(renderHook(() => useRevealed(read, true, read.length)).result.current).toEqual({ shown: read.length, done: true });
+  });
+
+  it("text that grows keeps what is shown and reveals the rest", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const { result, rerender } = renderHook(({ text }) => useRevealed(text, true), { initialProps: { text: "One two three." } });
+    expect(result.current.done).toBe(true);
+    rerender({ text: "One two three.\n\nFour five six seven eight nine ten eleven twelve thirteen." });
+    expect(result.current.shown).toBeGreaterThanOrEqual("One two three.".length);
+    for (let tick = 0; tick < 12; tick++) {
+      act(() => vi.advanceTimersByTime(50));
+    }
+    expect(result.current.done).toBe(true);
+  });
+});

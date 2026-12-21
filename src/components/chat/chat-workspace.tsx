@@ -21,6 +21,7 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
+import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
@@ -150,6 +151,7 @@ export function ChatWorkspace({
                 {pendingQuestion ? (
                   <MessageScrollerItem className="flex flex-col gap-4">
                     <UserBubble>{pendingQuestion}</UserBubble>
+                    {live && live.paragraphs.length > 0 ? <LiveAnswer paragraphs={live.paragraphs} /> : null}
                     <StatusLine live={live} startedAt={startedAt} />
                     {stopError ? (
                       <p className="m-0 text-xs leading-4 text-destructive" role="alert">

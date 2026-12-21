@@ -2,11 +2,13 @@
  * Live turn events: what a running turn tells the person who asked, in order,
  * through the conversation Durable Object's publish and SSE stream (one channel per turn).
  *
- * The union is closed and host-written. No variant can hold model text, the
- * question, tool arguments or passage text: steps carry integer counts, and
- * "sources" carries the titles of documents this turn's search returned. The
- * search runs ACL first, so a title here is always one the asker may read; a
- * denied document never reaches an event (AGENTS.md section 6).
+ * The union is closed and host-written. Steps carry integer counts, "sources"
+ * carries the titles of documents this turn's search returned, and "paragraph"
+ * carries one finished paragraph of the answer, sent only after it passed the
+ * checks the stored answer must pass (decision 0015). No variant can hold a
+ * draft, the question, tool arguments or a passage. The search runs ACL first,
+ * so a title or a cited quote here is always from a document the asker may
+ * read; a denied document never reaches an event (AGENTS.md section 6).
  */
 import { parseBoundedId } from "./bounded-id";
 import { isTurnProgressCount } from "./turn-progress";
@@ -14,8 +16,13 @@ import { isTurnProgressCount } from "./turn-progress";
 /** The most titles a "sources" event carries, and the longest title kept. */
 export const MAX_SOURCE_TITLES = 8;
 export const MAX_SOURCE_TITLE_CHARS = 120;
-/** The most events one turn may publish. A turn sends about ten. */
+/** The most events one turn may publish. A turn sends about ten, and one for each early paragraph. */
 export const MAX_TURN_EVENTS = 64;
+/** The most paragraphs shown before the answer is finished, and the longest one: the rest waits for the whole answer. */
+export const MAX_EARLY_PARAGRAPHS = 24;
+export const MAX_PARAGRAPH_CHARS = 4000;
+const MAX_PARAGRAPH_CITATIONS = 99;
+const CITATION_LABEL = /^\[\d{1,2}\]$/;
 
 export type TurnEventStep =
   /** The turn holds its conversation's lock. A stored turn names its conversation. */
@@ -25,6 +32,8 @@ export type TurnEventStep =
   | { kind: "reading"; passages: number }
   | { kind: "writing" }
   | { kind: "checking" }
+  /** Paragraph `index` (from 0) of the answer, exactly as it will be stored: its text and its citation labels. */
+  | { kind: "paragraph"; index: number; text: string; citations: string[] }
   | { kind: "done" }
   | { kind: "failed" }
   | { kind: "cancelled" };
@@ -98,6 +107,15 @@ export function parseTurnEventStep(value: unknown): TurnEventStep | null {
         return null;
       }
       return { kind: "sources", count: step.count, titles: [...titles] as string[] };
+    }
+    case "paragraph": {
+      const { index, text, citations } = step;
+      if (!hasOnly(step, ["kind", "index", "text", "citations"])) return null;
+      if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= MAX_EARLY_PARAGRAPHS) return null;
+      if (typeof text !== "string" || !text.trim() || text.length > MAX_PARAGRAPH_CHARS) return null;
+      if (!Array.isArray(citations) || citations.length === 0 || citations.length > MAX_PARAGRAPH_CITATIONS) return null;
+      if (!citations.every((label) => typeof label === "string" && CITATION_LABEL.test(label))) return null;
+      return { kind: "paragraph", index, text, citations: [...citations] as string[] };
     }
     case "writing":
     case "checking":

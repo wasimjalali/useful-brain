@@ -6,6 +6,7 @@ Chat: ask a question and get a cited answer
   Path:     /chat, type a question, send
   Selector: the composer textbox, role "log" (the thread), role "status" in it (progress line), list "Sources found", buttons "Citation <n>", groups "Source: <document>" with buttons "Open citation <n>: <section>", button "Evidence, <n> passages"
   Expected: a progress line while the turn runs, then an answer where every paragraph cites current-turn evidence, with a small outlined number per citation in the text and a sources row under it: one pill per cited document (its name, then a button per citation in it, each named with its visible words), then "Evidence" with how many passages the search read; the turn persists with its evidence snapshot. The answer arrives only after its citations pass the check, then shows in a few quick steps in place (all within about 150 ms, chips with their words), its sources and actions settling in after them within 400 ms; reduced motion and stored answers show it at once.
+            With Brain's EARLY_PARAGRAPHS=on (decision 0015), a paragraph shows above the progress line as soon as it passes the same checks and nothing later can change it. Its numbers are the finished answer's, but open nothing until the answer is done. The finished answer takes its place without replaying it, and only what's new is revealed. A screen reader hears the answer once, when it's finished. Tables, refusals and answers in View as show only when finished.
             Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved; a retrieved chunk that stops inside a table brings the next ones, up to four a search and only those the asker may read, so no rows go missing: decision 0014), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped; rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             On a blank chat, the code that draws answers, the evidence panel and the reader loads once the page is idle, before a first answer can arrive; a panel opened sooner says "Loading" until it's there. If that code can't load, the panel closes with a toast and the next open tries again.
@@ -18,13 +19,15 @@ Chat: ask a question and get a cited answer
             src/app/chat-actions.test.ts, src/app/api/turns/[requestId]/route.test.ts,
             workers/brain/test/chat-progress.test.ts, workers/brain/test/conversations-d1.test.ts,
             src/lib/answer/contract.test.ts, workers/brain/test/table-continuation.test.ts,
+            src/lib/agent/early-paragraphs.test.ts, src/lib/models/streamed-chat.test.ts,
+            workers/brain/test/early-paragraphs.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
   Selector: role "status" in the thread, list "Sources found"
   Expected: Three decorative dots move with the displayed step. They breathe on start, sweep while searching, gather when sources arrive, highlight in sequence while reading, bounce while writing and converge while checking citations. They stay still for no sources or reduced motion.
-            The line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. Up to 4 source titles show as found, the rest counted; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
+            The line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. Up to 4 source titles show as found, the rest counted, until the answer's first paragraph shows; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
             The poll ends the turn as failed after 3 not-found or forbidden answers in a row (the turn is gone or isn't the asker's).
   Covered:  src/components/chat/live-turn.test.ts, src/components/chat/task-clock.test.tsx,
             src/components/chat/turn-feed.test.ts, src/components/chat/use-chat-turn.test.tsx,
@@ -78,9 +81,10 @@ Chat: honest refusal
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert"
-  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation; a stop is recorded as cancelled, never as an answer.
+  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation; a stop is recorded as cancelled, never as an answer. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored.
   Covered:  workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-cancellation.test.ts,
-            workers/brain/test/turn-availability.test.ts
+            workers/brain/test/turn-availability.test.ts, workers/brain/test/early-paragraphs.test.ts,
+            src/components/chat/use-chat-turn.test.tsx
 
 Chat: copy an answer
   Path:     an answer's actions row
