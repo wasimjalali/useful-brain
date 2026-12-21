@@ -669,6 +669,8 @@ function ChatView({
             />
           ) : null
         }
+        // In View as the count is the admin's own, so it isn't said for the person viewed as.
+        documents={viewAsId ? undefined : readable}
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => router.push("/admin/sources")}
         onStop={cancelAction ? () => void chat.stop() : undefined}

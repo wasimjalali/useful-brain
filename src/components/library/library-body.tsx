@@ -116,8 +116,10 @@ export function LibraryBody({
           ) : null}
         </EmptyState>
       ) : (
-        <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
-          <TableHeaderRow>
+        // Pulled out by the rows' own padding, so their text starts on the page's left edge and only the hover fill
+        // reaches past it.
+        <Table className="-mx-3 w-[calc(100%+1.5rem)]" columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
+          <TableHeaderRow className="mx-3 px-0">
             <TableHead>Document</TableHead>
             <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>
             <TableHead>

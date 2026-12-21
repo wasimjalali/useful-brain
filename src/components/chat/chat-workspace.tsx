@@ -36,6 +36,8 @@ type ChatWorkspaceProps = {
   scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
+  /** How many documents the asker can read, named in a new chat. Left out when it isn't known. */
+  documents?: number;
   onSubmit: (value: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
@@ -57,6 +59,7 @@ export function ChatWorkspace({
   placeholder,
   scope,
   suggestions,
+  documents,
   onSubmit,
   onStop,
   pendingQuestion,
@@ -82,6 +85,14 @@ export function ChatWorkspace({
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, [focusRequest]);
+
+  // A new chat is for typing: the field has focus from the start, unless the person is already somewhere else on the
+  // page that takes keys (a window over it, another field).
+  const blank = ready && !hasConversation;
+  useEffect(() => {
+    if (!blank || document.activeElement?.closest('[role="dialog"], input, textarea')) return;
+    fieldRef.current?.focus({ preventScroll: true });
+  }, [blank]);
 
   function send(value = question) {
     const next = withoutControls(value).trim();
@@ -133,6 +144,7 @@ export function ChatWorkspace({
           <div className="mx-auto w-full max-w-[768px] px-6">
             <EmptyState
               composer={composer}
+              documents={documents}
               idle={question === ""}
               onPick={pick}
               suggestions={suggestions}

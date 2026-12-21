@@ -1,17 +1,22 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 
+import { plural } from "./format";
 import { StarterQuestions } from "./starter-questions";
 
 export function EmptyState({
   composer,
+  documents = 0,
   suggestions,
   idle = true,
   onPick,
 }: {
   composer: ReactNode;
+  /** How many documents the asker can read, when that's known: named and linked to the Library. */
+  documents?: number;
   /** Every starter question the asker can be offered; four show at a time. */
   suggestions: SuggestionView[];
   /** Nothing is typed: the questions may turn over by themselves. */
@@ -21,9 +26,20 @@ export function EmptyState({
   const { companyName } = useWorkspaceBranding();
   return (
     <div className="pt-44">
-      <h1 className="m-0 text-2xl font-semibold leading-8 text-foreground">Ask about {companyName}</h1>
-      <p className="m-0 mt-1.5 text-[15px] leading-6 text-foreground-3">
-        Every answer cites the documents you can read.
+      <h1 className="m-0 text-3xl leading-10 font-semibold tracking-[-0.02em] text-foreground">Ask about {companyName}</h1>
+      <p className="m-0 mt-1 text-[15px] leading-6 text-foreground-3">
+        Every answer cites the{" "}
+        {documents > 0 ? (
+          <Link
+            className="ub-ring rounded-xs text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-(--app-dur-tone) hover:decoration-foreground"
+            href="/library"
+          >
+            {plural(documents, "document", "documents")}
+          </Link>
+        ) : (
+          "documents"
+        )}{" "}
+        you can read.
       </p>
       <div className="mt-7">{composer}</div>
       <div className="mt-6">

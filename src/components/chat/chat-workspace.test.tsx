@@ -65,6 +65,26 @@ function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onS
 const question = () => screen.getByRole("textbox", { name: "Question" });
 
 describe("ChatWorkspace composer focus and sending", () => {
+  it("starts a new chat with focus in the field, but a saved one leaves focus alone", () => {
+    const { unmount } = render(<LiveWorkspace onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+    unmount();
+    render(<LiveWorkspace hasTurns onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("Question")).not.toHaveFocus();
+  });
+
+  it("doesn't take focus from a window open over a new chat", () => {
+    render(
+      <div role="dialog">
+        <button type="button">Close</button>
+      </div>,
+    );
+    const close = screen.getByRole("button", { name: "Close" });
+    close.focus();
+    render(<LiveWorkspace onSubmit={vi.fn()} />);
+    expect(close).toHaveFocus();
+  });
+
   it("keeps focus in the field when the first question moves the composer to the dock", () => {
     const onSubmit = vi.fn();
     render(<LiveWorkspace onSubmit={onSubmit} />);

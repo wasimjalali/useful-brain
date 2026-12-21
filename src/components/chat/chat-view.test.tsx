@@ -220,7 +220,7 @@ describe("empty chat", () => {
       ],
     });
     expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
-    expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "34 documents" })).toHaveAttribute("href", "/library");
     expect(screen.getByPlaceholderText("Ask a question")).toBeInTheDocument();
     expect(screen.getByText("Engineering")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));
@@ -1045,6 +1045,8 @@ describe("view as", () => {
     vi.stubGlobal("fetch", fetchMock);
     const askAction = vi.fn<AskAction>(async () => actionSuccess(viewed));
     renderChat({ askAction, identity: admin });
+    // The count known here is the admin's own, so it isn't said for Priya.
+    expect(screen.queryByRole("link", { name: /documents?$/ })).toBeNull();
     askQuestion("What can you see?");
     await screen.findByText(/Priya sees this/);
     expect(askAction).toHaveBeenCalledWith(expect.objectContaining({ assumePrincipalId: "p1" }));

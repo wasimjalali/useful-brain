@@ -103,7 +103,7 @@
   --card-foreground: #ededed;
   --popover: #202020;
   --popover-foreground: #ededed;
-  --dialog: #171717;
+  --dialog: #1c1c1c;              /* a window: a step above the page it covers */
   --sidebar: #0f0f0f;
   --sidebar-foreground: #ededed;
 
@@ -135,7 +135,9 @@
   --scrim: rgb(0 0 0 / 0.55);
   --elevation-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --elevation-float: 0 0.5px 1px rgb(0 0 0 / 0.3), 0 3px 16px rgb(0 0 0 / 0.36);
-  --elevation-window: 0 0 0 1px var(--app-edge), var(--elevation-float), 0 24px 64px -24px rgb(0 0 0 / 0.35);
+  /* Shadows barely show on dark, so a window also catches light along its top edge. */
+  --elevation-window: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.1), var(--elevation-float),
+    0 24px 64px -24px rgb(0 0 0 / 0.7);
   --focus-halo: 0 0 0 3px rgb(255 255 255 / 0.09);
 
   --app-primary-hover: #ffffff;

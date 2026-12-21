@@ -5,8 +5,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Dialog as DialogRoot, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-/** The app's window look, shared with /design-check's still sample: a 16px card with the window shadow. */
-export const DIALOG_PANEL = "rounded-2xl bg-card text-foreground shadow-window";
+/** The app's window look, shared with /design-check's still sample: a 16px window, a step above the page in dark. */
+export const DIALOG_PANEL = "rounded-2xl bg-dialog text-foreground shadow-window [--app-ring-gap:var(--dialog)]";
 
 /**
  * The classes and placement every app window puts over a base content part (DialogContent or AlertDialogContent): no
