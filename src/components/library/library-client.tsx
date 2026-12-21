@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { requestDocumentByQuestionAction } from "@/app/library-actions";
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { markPagesChanged } from "@/components/shell/page-freshness";
 import { useShell } from "@/components/shell/shell-context";
 import type { LibraryDocument } from "@/lib/contracts/library";
 import { buildChips, filterDocuments, toRows } from "@/lib/library/mappers";
@@ -78,6 +79,7 @@ export function LibraryClient({
           const result = await requestDocumentByQuestionAction(question);
           setFailedQuery(result.ok ? null : question.trim());
           if (result.ok) {
+            markPagesChanged();
             setRequestedQueries((current) => new Set(current).add(question.trim()));
           }
         }}

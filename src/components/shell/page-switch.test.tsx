@@ -1,0 +1,158 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => import("./test-router"));
+vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
+vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
+
+import { recallChat, rememberChat } from "@/components/chat/chat-memory";
+import { actionSuccess } from "@/lib/rag/app-errors";
+import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+
+import { AppShell, SLOW_PAGE_MS } from "./app-shell";
+import { markPagesChanged, takeRefresh } from "./page-freshness";
+import { refreshed, TestApp } from "./test-router";
+import { admin, clearViewport, member } from "./test-support";
+
+const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updatedAt: Date.now() }];
+
+function shellOf(identity = member) {
+  const Shell = (children: ReactNode) => (
+    <AppShell
+      deleteConversationAction={async () => actionSuccess(null)}
+      embeddingStorageStatus={emptyEmbeddingStorageStatus}
+      identity={identity}
+      initialConversations={chats}
+      retrievalMode="keyword"
+      retrievalReady
+      workspace={DEFAULT_WORKSPACE_BRANDING}
+    >
+      {children}
+    </AppShell>
+  );
+  return Shell;
+}
+
+const rail = () => document.querySelector("#app-rail") as HTMLElement;
+const open = (name: string | RegExp) => act(async () => void fireEvent.click(within(rail()).getByRole("link", { name })));
+
+beforeEach(() => {
+  takeRefresh("/nowhere");
+  refreshed.mockClear();
+  clearViewport();
+});
+afterEach(() => vi.useRealTimers());
+
+describe("switching pages", () => {
+  it("has no loading.tsx under the workspace: its fallback paints on every switch and delays the page by 300 ms", () => {
+    const files = readdirSync(path.join(process.cwd(), "src/app/(app)"), { recursive: true }).map(String);
+    expect(files.filter((file) => path.basename(file) === "loading.tsx")).toEqual([]);
+  });
+
+  it("keeps the page being left whole until the next one is ready, and never paints a loading state", async () => {
+    vi.useFakeTimers();
+    let arrive: (page: ReactNode) => void = () => {};
+    const library = new Promise<ReactNode>((resolve) => (arrive = resolve));
+    render(<TestApp pages={(href) => (href === "/library" ? library : <p>the chat</p>)} shell={shellOf()} start="/chat" />);
+
+    const busy = vi.fn();
+    const observer = new MutationObserver(() => document.querySelector("[aria-busy]") && busy());
+    observer.observe(document.body, { attributes: true, childList: true, subtree: true });
+
+    await open("Library");
+    expect(screen.getByText("the chat")).toBeVisible();
+    // The rail answers the click before the page does.
+    expect(within(rail()).getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
+    await act(async () => vi.advanceTimersByTime(SLOW_PAGE_MS - 50));
+    expect(screen.getByText("the chat")).toBeVisible();
+    await act(async () => arrive(<p>the library</p>));
+    expect(screen.getByText("the library")).toBeVisible();
+    expect(screen.queryByText("the chat")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(SLOW_PAGE_MS * 2));
+    observer.disconnect();
+    expect(busy).not.toHaveBeenCalled();
+  });
+
+  it("shows the next page's skeleton once a switch is slow, then the page", async () => {
+    vi.useFakeTimers();
+    let arrive: (page: ReactNode) => void = () => {};
+    const library = new Promise<ReactNode>((resolve) => (arrive = resolve));
+    render(<TestApp pages={(href) => (href === "/library" ? library : <p>the chat</p>)} shell={shellOf()} start="/chat" />);
+    await open("Library");
+    await act(async () => vi.advanceTimersByTime(SLOW_PAGE_MS));
+    expect(document.querySelector(".ub-stage [aria-busy]")).toBeInTheDocument();
+    expect(screen.getByText("the chat").closest(".ub-page")).toHaveAttribute("data-replaced");
+    await act(async () => arrive(<p>the library</p>));
+    expect(document.querySelector(".ub-stage [aria-busy]")).toBeNull();
+    expect(screen.getByText("the library").closest(".ub-page")).not.toHaveAttribute("data-replaced");
+  });
+
+  it("never covers the blank chat New chat already shows, however slow its page is", async () => {
+    vi.useFakeTimers();
+    const pages = (href: string) => (href === "/chat" ? new Promise<ReactNode>(() => {}) : <p>the chat</p>);
+    render(<TestApp pages={pages} shell={shellOf()} start="/chat/c1" />);
+    await open(/New chat/);
+    await act(async () => vi.advanceTimersByTime(SLOW_PAGE_MS * 2));
+    expect(document.querySelector(".ub-stage [aria-busy]")).toBeNull();
+    expect(screen.getByText("the chat").closest(".ub-page")).not.toHaveAttribute("data-replaced");
+  });
+
+  it("reads a page again on its next visit after this tab changed something, once", async () => {
+    let version = 0;
+    const pages = vi.fn((href: string) => (href === "/library" ? <p>library v{(version += 1)}</p> : <p>the chat</p>));
+    render(<TestApp pages={pages} shell={shellOf()} start="/chat" />);
+    await open("Library");
+    expect(screen.getByText("library v1")).toBeInTheDocument();
+    await open(/New chat/);
+    await open("Library");
+    expect(screen.getByText("library v1")).toBeInTheDocument();
+    expect(refreshed).not.toHaveBeenCalled();
+
+    await open(/New chat/);
+    markPagesChanged();
+    await open("Library");
+    expect(await screen.findByText("library v2")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what a tab remembers", () => {
+  const remember = () => rememberChat({ id: "c1", turns: [], running: null });
+
+  it("goes when the person's access changes", async () => {
+    const pages = () => <p>page</p>;
+    const view = render(<TestApp pages={pages} shell={shellOf(member)} start="/chat" />);
+    remember();
+    view.rerender(<TestApp pages={pages} shell={shellOf({ ...member })} start="/chat" />);
+    expect(recallChat("c1")).not.toBeNull();
+    view.rerender(<TestApp pages={pages} shell={shellOf({ ...member, roles: ["hr_admin"] })} start="/chat" />);
+    expect(recallChat("c1")).toBeNull();
+    remember();
+    view.rerender(<TestApp pages={pages} shell={shellOf(admin)} start="/chat" />);
+    expect(recallChat("c1")).toBeNull();
+  });
+
+  it("goes, with every kept page, when View as starts and when it ends", async () => {
+    render(<TestApp pages={() => <p>page</p>} shell={shellOf(admin)} start="/chat" />);
+    remember();
+    await act(async () => window.history.pushState(null, "", "/chat?viewAs=p1"));
+    expect(recallChat("c1")).toBeNull();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    remember();
+    await act(async () => window.history.replaceState(null, "", "/chat"));
+    expect(recallChat("c1")).toBeNull();
+    expect(refreshed).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes for a deleted chat", async () => {
+    render(<TestApp pages={() => <p>page</p>} shell={shellOf()} start="/library" />);
+    remember();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" })));
+    expect(recallChat("c1")).toBeNull();
+  });
+});

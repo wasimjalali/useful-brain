@@ -387,6 +387,16 @@ test.describe("on a visitor of its own", () => {
     await expect(dataRows(activity)).toHaveCount(1);
     await expect(dataRows(activity)).toContainText(action);
     await expect(page).toHaveURL(/\/admin\/activity\?outcome=no_evidence$/);
+
+    // Back to it from another page, the kept copy settles on the outcome in the URL.
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await heading(page, "Overview");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/admin\/activity\?outcome=no_evidence$/);
+    await expect(outcomes.getByRole("radio", { name: /^No evidence\s*1$/ })).toBeChecked();
+    await expect(dataRows(activity)).toHaveCount(1);
+    await expect(dataRows(activity)).toContainText(action);
+
     await page.reload();
     await expect(outcomes.getByRole("radio", { name: /^No evidence\s*1$/ })).toBeChecked();
     await expect(dataRows(activity)).toHaveCount(1);

@@ -1,18 +1,20 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   loadActivityAction,
   loadActivityTraceAction,
   type ActivityPage,
 } from "@/app/admin-insights-actions";
-import { activityHref, emptyMessage } from "@/app/(app)/admin/activity/mappers";
+import { activityHref, emptyMessage, parseOutcome } from "@/app/(app)/admin/activity/mappers";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
+import { rejectedAction } from "@/lib/rag/app-errors";
 import { cn } from "@/lib/utils";
 
 import { ActivityEmpty } from "./activity-empty";
@@ -25,7 +27,32 @@ type Picked = { outcome: ActivityFilterValue; feedback: ActivityFeedbackFilterVa
 
 const EVERYTHING: Picked = { outcome: "all", feedback: "any" };
 
-export function ActivityView({ initial, initialOutcome = "all" }: { initial: ActivityPage | null; initialOutcome?: ActivityFilterValue }) {
+/**
+ * A newer first page over the rows on screen: what Load more added stays under it, with its cursor. If more than a
+ * page of questions came in since, the two don't meet, and the newer page starts the list over rather than hide a gap.
+ */
+function withNewer(page: ActivityPage | null, newer: ActivityPage): ActivityPage {
+  const last = newer.rows.at(-1)?.id;
+  const meets = page && newer.nextCursor ? page.rows.findIndex((row) => row.id === last) : -1;
+  if (!page || meets < 0) return newer;
+  return { ...newer, rows: [...newer.rows, ...page.rows.slice(meets + 1)], nextCursor: page.nextCursor };
+}
+
+/** A call that never reached the server (offline, a deploy) fails like any other load, not on the error page. */
+function load(filters: Picked, cursor: string | null) {
+  return loadActivityAction({ ...filters, cursor }).catch((error: unknown) => rejectedAction("activity_load", error));
+}
+
+export function ActivityView({
+  initial,
+  initialOutcome = "all",
+}: {
+  /** The first page of `initialOutcome`, or null if it couldn't load. A refresh or a link brings another while mounted. */
+  initial: ActivityPage | null;
+  initialOutcome?: ActivityFilterValue;
+}) {
+  const router = useRouter();
+  const urlOutcome = parseOutcome(useSearchParams().get("outcome") ?? undefined);
   const [page, setPage] = useState<ActivityPage | null>(initial);
   /** The filters the rows on screen belong to. */
   const [shown, setShown] = useState<Picked>({ outcome: initialOutcome, feedback: "any" });
@@ -39,6 +66,32 @@ export function ActivityView({ initial, initialOutcome = "all" }: { initial: Act
   const [traceFailed, setTraceFailed] = useState<Record<string, boolean | undefined>>({});
   const [moreFailed, setMoreFailed] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    // Rows for another outcome than the URL's were asked for before a pick moved on, and a pick in flight brings its own.
+    if (urlOutcome === initialOutcome && !picked) {
+      const first: Picked = { outcome: initialOutcome, feedback: "any" };
+      if (shown.outcome !== initialOutcome) {
+        // A link to another outcome.
+        setFailed(initial ? null : first);
+        if (initial) {
+          setShown(first);
+          setPage(initial);
+          setMoreFailed(false);
+        }
+      } else if (initial && shown.feedback === "any") {
+        // The same list, read again behind a kept copy. A failed read keeps the rows on screen.
+        setPage(withNewer(page, initial));
+        if (failed?.outcome === initialOutcome && failed.feedback === "any") setFailed(null);
+      }
+    }
+  }
+  // Next's kept copy of this page is from before a pick changed the URL, so going Back can paint another outcome's rows.
+  const [staleCopy] = useState(urlOutcome !== initialOutcome);
+  useEffect(() => {
+    if (staleCopy) router.refresh();
+  }, [router, staleCopy]);
   /** Counts filter picks, so rows that arrive after a newer pick are dropped instead of shown under it. */
   const picks = useRef(0);
 
@@ -47,7 +100,7 @@ export function ActivityView({ initial, initialOutcome = "all" }: { initial: Act
     picks.current += 1;
     const mine = picks.current;
     startTransition(async () => {
-      const result = await loadActivityAction({ ...next, cursor: null });
+      const result = await load(next, null);
       if (mine !== picks.current) return;
       setPicked(null);
       if (!result.ok) {
@@ -66,11 +119,14 @@ export function ActivityView({ initial, initialOutcome = "all" }: { initial: Act
   function loadMore(cursor: string | null) {
     const mine = picks.current;
     startTransition(async () => {
-      const result = await loadActivityAction({ ...shown, cursor });
+      const result = await load(shown, cursor);
       if (mine !== picks.current) return;
       setMoreFailed(!result.ok);
       if (result.ok) {
-        setPage((prev) => (prev ? { ...result.data, rows: [...prev.rows, ...result.data.rows] } : result.data));
+        // A refresh may have started the list over meanwhile: these rows then don't follow what's on screen.
+        setPage((prev) =>
+          prev?.nextCursor === cursor ? { ...result.data, rows: [...prev.rows, ...result.data.rows] } : prev,
+        );
       }
     });
   }
@@ -78,7 +134,8 @@ export function ActivityView({ initial, initialOutcome = "all" }: { initial: Act
   function loadTrace(id: string) {
     if (traces[id]) return;
     setTraceFailed((prev) => ({ ...prev, [id]: false }));
-    void loadActivityTraceAction(id).then((result) => {
+    const trace = loadActivityTraceAction(id).catch((error: unknown) => rejectedAction("activity_trace", error));
+    void trace.then((result) => {
       if (result.ok) {
         setTraces((prev) => ({ ...prev, [id]: result.data }));
       } else {

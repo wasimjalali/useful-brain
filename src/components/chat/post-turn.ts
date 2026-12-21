@@ -8,7 +8,8 @@ const FAILED: ActionResult<never> = {
   error: { code: "INTERNAL_ERROR", message: "The answer couldn't be generated.", retryable: true },
 };
 
-function isActionResult(value: unknown): value is ActionResult<GroundedAnswerResponse> {
+/** Whether a route handler's reply is an action's result, not an error page or a cut-off body. */
+export function isActionResult<T>(value: unknown): value is ActionResult<T> {
   if (!value || typeof value !== "object") return false;
   const record = value as { ok?: unknown; data?: unknown; error?: unknown };
   if (record.ok === true) return record.data !== undefined;
@@ -38,5 +39,5 @@ export const postTurn: AskAction = async (input) => {
   } catch {
     body = null;
   }
-  return isActionResult(body) ? body : FAILED;
+  return isActionResult<GroundedAnswerResponse>(body) ? body : FAILED;
 };

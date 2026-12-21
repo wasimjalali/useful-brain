@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { OFFLINE_MESSAGE, refusalMessage } from "@/components/auth/sign-in-error";
@@ -9,6 +8,7 @@ import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-tu
 import { Button } from "@/ui/button";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 export function AuthForm({
@@ -18,7 +18,6 @@ export function AuthForm({
   branding: WorkspaceBranding;
   turnstileSiteKey: string | null;
 }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,8 +49,7 @@ export function AuthForm({
         fail(await refusalMessage(response));
         return;
       }
-      router.push("/");
-      router.refresh();
+      fullLoad("/");
     } catch {
       fail(OFFLINE_MESSAGE);
     }

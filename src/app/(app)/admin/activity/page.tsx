@@ -18,7 +18,7 @@ export default async function ActivityPage({
     <ScrollPane className="flex-1">
       <PageHeader title="Activity" />
       <div className="px-12 pt-6 pb-10">
-        <ActivityView initial={initial.ok ? initial.data : null} initialOutcome={outcome} key={outcome} />
+        <ActivityView initial={initial.ok ? initial.data : null} initialOutcome={outcome} />
       </div>
     </ScrollPane>
   );
