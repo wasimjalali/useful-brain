@@ -9,7 +9,7 @@ Date: 2026-12-21. Status: accepted (Wasim, Lane 4).
 ## Decision
 
 - The agent that owns the work builds it or starts workers, and picks each worker's and reviewer's model and effort. Defaults live in the global setup (`~/.agents/docs/models/current.md`).
-- The limits in `REVIEW.md` §2 hold: a fresh context; Opus, Sonnet or Neon as reviewers (another model only as a stand-in for the second seat, never Carbon or Fable); a different model from the builder for Lane 2; two different models for Lane 3 and 4, neither the builder's, from two providers if possible; medium effort for most reviews, high for a tough one.
+- The limits in `REVIEW.md` §2 hold: a fresh context; Opus, Sonnet or Neon as reviewers (another model only as a stand-in for the second seat, never Carbon or Fable); a different model from the builder for Lane 2; two different models for Lane 3 and 4, neither the builder's, from two providers if possible (if several models built it, each part needs a reviewer whose model didn't write it); medium effort for most reviews, high for a tough one.
 - A fleet's two reviews ask different questions: one hunts bugs, one checks that every issue is solved.
 - Fable is the last resort, for what no other model could solve: one round at xhigh to investigate and fix, then a fresh Opus reviews the fix. It no longer reviews milestone plans.
 - The stuck rule counts fix attempts, not re-runs, and tries a different model before Fable.

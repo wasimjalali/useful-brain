@@ -15,18 +15,18 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
-**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without it, choose within these limits:
+**Reviewers.** The agent that owns the PR picks each reviewer's model and effort, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; the limits:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Reviewers are Opus, Sonnet or Neon. If one is down, another, never Carbon or Fable, takes the second seat.
+- Reviewers are Opus, Sonnet or Neon. If one is down, another (not Carbon or Fable) takes one seat.
 - Lane 2: a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
-- Lane 3 and 4: two models, neither the builder's, from two providers if possible.
+- Lane 3 and 4: two different models, not the builder's, from two providers if possible. If several built it, each part needs a reviewer whose model didn't write it.
 - Effort: medium for most, high for a tough one. If you can't meet these, stop and tell Wasim.
 
 **Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
 
 - PRs into a fleet merge on green `ci` and `pr-gates`, with no reviewer. A PR with a Lane 4 item still needs Wasim's recorded yes. The builder still updates the area's `docs/features/` file; live QA moves to the fleet.
-- The fleet's PR into `main` gets two reviews at once when it's open and green, by two reviewers picked as for Lane 3: one hunts bugs in the full diff (§5), the other checks the outcome (every issue is solved for the user, nothing is half-done). Rounds follow §4; fixes land on the fleet branch.
+- The fleet's PR into `main` gets two reviews at once when it's open and green, picked as for Lane 3: one hunts bugs in the full diff (§5), the other checks the outcome (every issue solved for the user, nothing half-done). Rounds follow §4; fixes land on the fleet branch.
 - The fleet's PR into `main` needs Wasim's yes on its content.
 
 ## 3. Lane 3 and Lane 4
