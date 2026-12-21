@@ -47,6 +47,8 @@ export type GroundedAnswerResponse = {
   extractionTruncatedCount?: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: string;
+  /** Unsaved turns only: the paragraphs shown before the answer was finished, and how long after the turn began. */
+  earlyParagraphs?: Array<{ text: string; citations: string[]; afterMs: number }>;
   /** Loopback-only retrieval principal this turn was scoped to, when assumed. */
   assumedPrincipal?: { userId: string; roles: string[]; departments: string[] };
 };

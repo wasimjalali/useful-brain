@@ -132,10 +132,12 @@ export function parseWorkersAiChatMessage(payload: unknown, modelId: string): As
 export function createWorkersAiChatStream(
   ai: WorkersAiChatRunner,
   reading: ChatResponseReading = WORKERS_AI_READING,
+  /** Send the message's text as it is written. The runner must read `onText` (`withStreamedChat`). */
+  streamText = false,
 ): StreamFunction<"openai-completions"> {
   return (model: Model<"openai-completions">, context: Context, options?: SimpleStreamOptions) => {
     const stream = createAssistantMessageEventStream();
-    void runChat(ai, reading, model, context, options, stream).catch((error) => {
+    void runChat(ai, reading, streamText, model, context, options, stream).catch((error) => {
       const reason = options?.signal?.aborted ? ("aborted" as const) : ("error" as const);
       const failed: AssistantMessage = {
         role: "assistant",
@@ -158,6 +160,7 @@ export function createWorkersAiChatStream(
 async function runChat(
   ai: WorkersAiChatRunner,
   reading: ChatResponseReading,
+  streamText: boolean,
   model: Model<"openai-completions">,
   context: Context,
   options: SimpleStreamOptions | undefined,
@@ -176,7 +179,31 @@ async function runChat(
   if (tools.length > 0) {
     payload.tools = tools;
   }
-  const response = await runUntilAborted(ai.run(model.id, payload, { signal: options?.signal }), options?.signal);
+  let written = "";
+  const soFar = (): AssistantMessage => ({
+    role: "assistant",
+    content: written ? [{ type: "text", text: written }] : [],
+    api: "openai-completions",
+    provider: reading.provider,
+    model: model.id,
+    usage: zeroUsage(),
+    stopReason: "pending",
+    timestamp: Date.now(),
+  });
+  const onText = (delta: string) => {
+    // A call that was given up on may still be read; its text goes nowhere.
+    if (options?.signal?.aborted) return;
+    if (!written) {
+      stream.push({ type: "start", partial: soFar() });
+      stream.push({ type: "text_start", contentIndex: 0, partial: soFar() });
+    }
+    written += delta;
+    stream.push({ type: "text_delta", contentIndex: 0, delta, partial: soFar() });
+  };
+  const response = await runUntilAborted(
+    ai.run(model.id, payload, { signal: options?.signal, ...(streamText ? { onText } : {}) }),
+    options?.signal,
+  );
   options?.signal?.throwIfAborted();
   const message: AssistantMessage = {
     ...parseWorkersAiChatMessage(response, model.id),
@@ -184,7 +211,11 @@ async function runChat(
     usage: reading.usage(response, model),
   };
   const doneReason = message.stopReason === "toolUse" ? ("toolUse" as const) : ("stop" as const);
-  stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
+  if (written) {
+    stream.push({ type: "text_end", contentIndex: 0, content: written, partial: soFar() });
+  } else {
+    stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
+  }
   stream.push({ type: "done", reason: doneReason, message });
   stream.end(message);
 }

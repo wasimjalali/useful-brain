@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { seededRandom } from "../../test/seeded-random";
 import {
+  MAX_EARLY_PARAGRAPHS,
+  MAX_PARAGRAPH_CHARS,
+  MAX_TURN_EVENTS,
   MAX_SOURCE_TITLE_CHARS,
   MAX_SOURCE_TITLES,
   isTerminalTurnEvent,
@@ -112,5 +115,30 @@ describe("published turn events", () => {
   it("name a channel by asker and request", () => {
     expect(turnChannelName("member-maya", "req-1")).toBe("turn:member-maya:req-1");
     expect(turnChannelName("member-maya", "req-1")).not.toBe(turnChannelName("member-priya", "req-1"));
+  });
+});
+
+describe("a paragraph step", () => {
+  const good = { kind: "paragraph", index: 0, text: "Leave lasts sixteen weeks.", citations: ["[1]", "[12]"] };
+
+  it("carries a cited paragraph and nothing else", () => {
+    expect(parseTurnEventStep(good)).toEqual(good);
+    expect(parseTurnEvent({ ...good, seq: 4, at: 1 })).toEqual({ ...good, seq: 4, at: 1 });
+    for (const bad of [
+      { ...good, citations: [] },
+      { ...good, citations: ["1"] },
+      { ...good, citations: "[1]" },
+      { ...good, text: "  " },
+      { ...good, text: "a".repeat(MAX_PARAGRAPH_CHARS + 1) },
+      { ...good, index: -1 },
+      { ...good, index: MAX_EARLY_PARAGRAPHS },
+      { ...good, passage: "the whole chunk" },
+    ]) {
+      expect(parseTurnEventStep(bad)).toBeNull();
+    }
+  });
+
+  it("leaves room for every other step of a turn, its end included", () => {
+    expect(MAX_EARLY_PARAGRAPHS).toBeLessThanOrEqual(MAX_TURN_EVENTS / 2);
   });
 });

@@ -233,9 +233,11 @@ describe("GET /config", () => {
   });
 
   it.each([
-    ["an unknown FIRST_SEARCH", { FIRST_SEARCH: "always" }, "FIRST_SEARCH must be one of model, host"],
-    ["FIRST_SEARCH=host on vertex-gateway", { ...gatewayEnv, FIRST_SEARCH: "host" }, "runs only on Workers AI"],
-  ])("fails every request, health included, on %s, and logs why", async (_label, extra, reason) => {
+    ["an unknown FIRST_SEARCH", { FIRST_SEARCH: "always" }, "FIRST_SEARCH must be one of model, host", "first_search_misconfigured"],
+    ["FIRST_SEARCH=host on vertex-gateway", { ...gatewayEnv, FIRST_SEARCH: "host" }, "runs only on Workers AI", "first_search_misconfigured"],
+    ["an unknown EARLY_PARAGRAPHS", { EARLY_PARAGRAPHS: "yes" }, "EARLY_PARAGRAPHS must be one of off, on", "early_paragraphs_misconfigured"],
+    ["EARLY_PARAGRAPHS=on on vertex-gateway", { ...gatewayEnv, EARLY_PARAGRAPHS: "on" }, "runs only on Workers AI", "early_paragraphs_misconfigured"],
+  ])("fails every request, health included, on %s, and logs why", async (_label, extra, reason, event) => {
     const broken = { ...sessionEnv, ...extra } as typeof env;
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
@@ -248,7 +250,7 @@ describe("GET /config", () => {
         expect(await response.json(), path).toMatchObject({ code: "INTERNAL_ERROR" });
       }
       const lines = logged.mock.calls.map(([line]) => String(line));
-      expect(lines.filter((line) => line.includes("first_search_misconfigured"))).toHaveLength(2);
+      expect(lines.filter((line) => line.includes(event))).toHaveLength(2);
       expect(lines.join("\n")).toContain(reason);
     } finally {
       logged.mockRestore();
