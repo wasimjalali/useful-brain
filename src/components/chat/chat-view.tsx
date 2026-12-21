@@ -502,12 +502,15 @@ function ChatView({
     });
   }, []);
 
-  async function copy(turn: ChatTurnState) {
+  /** Whether the answer reached the clipboard: Copy shows its check only then. */
+  async function copy(turn: ChatTurnState): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(plainText(turn));
       setActionError(turn.id, null);
+      return true;
     } catch {
       setActionError(turn.id, "The answer could not be copied.");
+      return false;
     }
   }
 
@@ -713,7 +716,7 @@ function ChatView({
                 }
                 now={now}
                 onApprove={() => void decide(turn, "approve")}
-                onCopy={() => void copy(turn)}
+                onCopy={() => copy(turn)}
                 onDeny={() => void decide(turn, "reject")}
                 onFeedback={(value) => void sendFeedback(turn, value)}
                 onOpenTicket={(ticketId) => router.push(`/tickets/${encodeURIComponent(ticketId)}`)}
