@@ -88,21 +88,24 @@ afterEach(() => {
 });
 
 describe("SourcesWorkspace rendering", () => {
-  it("shows the subtitle, counts and rows from the server data", () => {
+  it("shows the state, counts and rows from the server data", () => {
     mount(sources(), actions());
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
-    expect(screen.getByText("2 documents · readers only see the active generation")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "All documents are live" })).toBeInTheDocument();
     expect(screen.getByText("Leave Policy")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Active\s*2/ })).toBeInTheDocument();
   });
 
   it("filters by search and by status chip", () => {
-    mount(sources(), actions());
+    const both = sources();
+    mount({ ...both, documents: [...both.documents, { ...both.documents[0]!, id: "d-new", title: "New Draft", fileName: "new-draft.md", status: "draft" }] }, actions());
     fireEvent.change(screen.getByRole("searchbox", { name: "Search documents and file names" }), { target: { value: "expenses.pdf" } });
     expect(screen.queryByText("Leave Policy")).not.toBeInTheDocument();
     expect(screen.getByText("Expenses")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: /Draft\s*0/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Draft\s*1/ }));
     expect(screen.queryByText("Expenses")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all documents" }));
+    expect(screen.getByText("New Draft")).toBeInTheDocument();
+    expect(screen.getByText("Leave Policy")).toBeInTheDocument();
   });
 
   it("asks before a re-index, and Cancel starts nothing", async () => {
@@ -186,7 +189,7 @@ describe("SourcesWorkspace polling", () => {
     expect(screen.getByText("Embedding 30 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
     await tick(SOURCES_POLL_MS);
     expect(loadSources).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Checks passed")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
     await tick(SOURCES_POLL_MS * 5);
     expect(loadSources).toHaveBeenCalledTimes(2);
   });
@@ -258,7 +261,7 @@ describe("SourcesWorkspace promote and discard", () => {
     expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0");
     expect(a.loadSources).toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "A draft is ready to promote" })).not.toBeInTheDocument();
   });
 
   it("drops the kept pages after a change, and shows newer data when the page is read again", async () => {
@@ -280,7 +283,7 @@ describe("SourcesWorkspace promote and discard", () => {
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
     expect(screen.getByRole("alert")).toHaveTextContent("This draft hasn't passed its checks.");
-    expect(screen.getByText("Checks passed")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
   });
 
   it("asks before discarding and discards only after confirming", async () => {
@@ -618,6 +621,12 @@ const checksLagged = () =>
     },
   });
 
+/** Opens Past generations in the generation card. */
+function openPast(): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: /^Past generations/ }));
+  return screen.getByRole("region", { name: "Past generations" });
+}
+
 function rowOf(title: string): HTMLElement {
   return screen.getByText(title).closest("tr") as HTMLElement;
 }
@@ -715,14 +724,14 @@ describe("SourcesWorkspace admin changes", () => {
     [3, 2, "6 Sep 2026. 3 documents deleted since then come back. 2 documents get their old readers back. The current"],
   ])("says what a rollback undoes: %i deleted, %i with changed readers", (comesBack, readersChanged, text) => {
     mount(sources({ pastGenerations: [{ ...past, comesBack, readersChanged }] }), actions());
-    fireEvent.click(within(screen.getByRole("region", { name: "Past generations" })).getByRole("button", { name: "Roll back" }));
+    fireEvent.click(within(openPast()).getByRole("button", { name: "Roll back" }));
     expect(screen.getByRole("alertdialog", { name: "Roll back" })).toHaveTextContent(text);
   });
 
   it("lists past generations without ids and rolls back once confirmed", async () => {
     const a = actions();
     mount(sources({ pastGenerations: [past] }), a);
-    const list = screen.getByRole("region", { name: "Past generations" });
+    const list = openPast();
     expect(list).toHaveTextContent("Live 1 Sep 2026 to 6 Sep 2026");
     expect(list).toHaveTextContent("60 documents · 750 chunks · promoted by Jordan Ellis");
     expect(list).not.toHaveTextContent("g-old");
@@ -737,7 +746,7 @@ describe("SourcesWorkspace admin changes", () => {
   it("explains an open draft instead of rolling back", async () => {
     const a = actions();
     mount({ ...passed(), pastGenerations: [past] }, a);
-    fireEvent.click(within(screen.getByRole("region", { name: "Past generations" })).getByRole("button", { name: "Roll back" }));
+    fireEvent.click(within(openPast()).getByRole("button", { name: "Roll back" }));
     const dialog = screen.getByRole("alertdialog", { name: "A draft is open" });
     expect(within(dialog).queryByRole("button", { name: "Roll back" })).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));

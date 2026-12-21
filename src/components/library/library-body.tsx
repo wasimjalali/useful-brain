@@ -69,7 +69,6 @@ export function LibraryBody({
         width={340}
       />
       <FilterChips
-        gap={2}
         label="Filter by department"
         onChange={onDepartmentChange}
         options={chips
@@ -116,7 +115,7 @@ export function LibraryBody({
           ) : null}
         </EmptyState>
       ) : (
-        <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
+        <Table className="-mx-3 w-auto" columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
           <TableHeaderRow>
             <TableHead>Document</TableHead>
             <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>

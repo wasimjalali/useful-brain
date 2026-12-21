@@ -171,7 +171,7 @@ export function ActivityView({
       {error}
       <div
         aria-busy={picked !== null}
-        className={cn("transition-opacity duration-(--app-dur-tone)", picked && "opacity-50")}
+        className={cn("-mx-3 transition-opacity duration-(--app-dur-tone)", picked && "opacity-50")}
       >
         {page.rows.length === 0 ? (
           <ActivityEmpty message={emptyMessage(shown.outcome, shown.feedback)} onShowAll={() => pick(EVERYTHING)} />

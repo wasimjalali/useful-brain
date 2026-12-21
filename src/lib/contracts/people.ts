@@ -76,7 +76,7 @@ export type PersonView = {
   self: boolean;
 };
 
-/** `GET /admin/people?q=&offset=` (admin only): one page of the people matching `q`, everyone when it's empty. */
+/** `GET /admin/people?q=&offset=&role=admin` (admin only): one page of the people matching `q`, everyone when it's empty. `role=admin` keeps the admins who can sign in. */
 export type PeopleResponse = {
   people: PersonView[];
   /** Everyone matching the search, on every page. */
@@ -85,6 +85,8 @@ export type PeopleResponse = {
   total: number;
   /** People who can sign in: removed people left out. */
   enabledTotal: number;
+  /** The admins among them, whatever the search. */
+  adminTotal: number;
   activeDocuments: number;
 };
 

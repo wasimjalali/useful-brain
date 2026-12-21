@@ -6,8 +6,9 @@ Every People change below is admin only (members get 403), refused in the demo, 
 
 People: list people and groups
   Path:     /admin/people
-  Selector: searchbox "Search name, email or department", button "Load more"
-  Expected: each person's role (admin or member), every department, last active and readable count (with a "Documents readable" bar that reads "31 of 62"); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You". Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. Groups are Everyone, each department and each document-reader role, by name ("HR", "IT admins"), with the raw rule beside it. Under about 1024px of table width the role sits under the department and the readable bar gives way to its number, so names and emails keep room. The list comes 50 at a time: "Showing 50 of 149. Search to find anyone else." with Load more. Search (name, email or department) asks the server, so it reaches everyone; matches among the loaded rows show at once, and a change to a searched row leaves the search on show, up to date. A failed load offers a retry.
+  Selector: searchbox "Search name, email or department", radio group "Filter by role" (Everyone, Admins), button "Load more"
+  Expected: the page opens with how many people can sign in, then how many are admins, the open invites and when the next one expires. The table shows each person's role (admin or member), every department, last active and what they can read ("31 of 62", of the live documents); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You".
+            Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. Groups are Everyone, each department and each document-reader role, by name ("HR", "IT admins"), with the raw rule beside it. Under about 1024px of table width the role sits under the department, so names and emails keep room. The list comes 50 at a time: "Showing 50 of 149. Search to find anyone else." with Load more. Search (name, email or department) asks the server, so it reaches everyone, and so does Admins, which lists only enabled admins; matches among the loaded rows show at once, and a change to a searched row leaves the search on show, up to date. A failed load offers a retry.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-people.test.ts,
             workers/brain/test/readable-counts.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts,
@@ -38,8 +39,8 @@ People: invite someone
             workers/brain/test/invites.test.ts, workers/brain/test/admin-people.test.ts, e2e/admin.spec.ts
 
 People: open invites
-  Selector: rows tagged "Invited", buttons "New link for <email>" and "Revoke invite for <email>"
-  Expected: each open invite shows its email, role, department, expiry and who sent it. Only a hash of a link is stored, so a link can't be shown twice: New link replaces the invite with a fresh one (same email, role and department, a new 7-day expiry) and the old link stops working. Revoke asks first; a revoked invite can't be accepted, and an accepted one can't be revoked.
+  Selector: region "Waiting to join", buttons "Show N more", "New link for <email>" and "Revoke invite for <email>"
+  Expected: open invites have their own list above the people, the one that expires first on top, five until Show N more; the People tab doesn't count them. An expiry within two days is marked. Each open invite shows its email, role, department, expiry and who sent it. Only a hash of a link is stored, so a link can't be shown twice: New link replaces the invite with a fresh one (same email, role and department, a new 7-day expiry) and the old link stops working. Revoke asks first; a revoked invite can't be accepted, and an accepted one can't be revoked.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-workspace.test.tsx,
             workers/brain/test/admin-people.test.ts
 

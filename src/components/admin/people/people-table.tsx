@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/ui/button";
-import { Meter } from "@/ui/meter";
 import {
   HIDDEN_UNDER_42REM,
   HIDDEN_UNDER_64REM,
@@ -29,8 +28,8 @@ import type { InvitedRowView, PersonRowView } from "@/lib/contracts/admin-manage
 import { TextTip, Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 112px 140px 150px 110px 168px";
-// Those fixed columns take all but a sliver of a laptop-width table. Under 64rem, Role moves under Department and the
-// readable bar gives way to its number, so Name keeps room. Under 42rem (narrower than any app window) the readable
+// Those fixed columns take all but a sliver of a laptop-width table. Under 64rem, Role moves under Department,
+// so Name keeps room. Under 42rem (narrower than any app window) the readable
 // count and last active go too.
 const COMPACT_COLUMNS = {
   under64rem: "minmax(0,1fr) 104px 80px 104px 160px",
@@ -155,12 +154,10 @@ function PersonMenu({
 
 export function PeopleTable({
   people,
-  invites,
   readableTotal,
   actions,
 }: {
   people: PersonRowView[];
-  invites: InvitedRowView[];
   readableTotal?: number;
   actions: PeopleRowActions;
 }) {
@@ -172,7 +169,7 @@ export function PeopleTable({
           <TableHead>Name</TableHead>
           <TableHead className={HIDDEN_UNDER_64REM}>Role</TableHead>
           <TableHead>Department</TableHead>
-          <TableHead className={HIDDEN_UNDER_42REM}>Documents readable</TableHead>
+          <TableHead className={HIDDEN_UNDER_42REM}>Can read</TableHead>
           <TableHead className={HIDDEN_UNDER_42REM}>Last active</TableHead>
           <TableHead>
             <span className="sr-only">Actions</span>
@@ -197,19 +194,20 @@ export function PeopleTable({
                 />
                 <TableCell className={cn("text-foreground-3", HIDDEN_UNDER_64REM)}>{person.role}</TableCell>
                 <DepartmentCell department={person.department} role={person.role} />
-                <PlainTableCell className={cn("flex items-center gap-2.5", HIDDEN_UNDER_42REM)}>
-                  <span className="min-w-[22px] text-[13px]">{person.readableCount}</span>
+                <PlainTableCell className={cn("text-[13px] leading-5", HIDDEN_UNDER_42REM)}>
+                  {person.readableCount}
                   {readableTotal ? (
-                    <Meter
-                      className={cn("w-[72px]", HIDDEN_UNDER_64REM)}
-                      label="Documents readable"
-                      percent={Math.round((person.readableCount / readableTotal) * 100)}
-                      tone="muted"
-                      valueText={`${person.readableCount} of ${readableTotal}`}
-                    />
+                    <>
+                      {" "}
+                      <span className="text-muted-foreground">of {readableTotal}</span>
+                    </>
                   ) : null}
                 </PlainTableCell>
-                <TableCell className={HIDDEN_UNDER_42REM}>{person.lastActiveLabel}</TableCell>
+                <TableCell
+                  className={cn(person.lastActiveLabel === "Never" && "text-muted-foreground", HIDDEN_UNDER_42REM)}
+                >
+                  {person.lastActiveLabel}
+                </TableCell>
                 <TableRowActions>
                   {person.removed ? (
                     <Button
@@ -236,38 +234,6 @@ export function PeopleTable({
                       <PersonMenu busy={busy} onEditAccess={() => actions.onEditAccess(person)} onRemove={() => actions.onRemove(person)} onRoleChange={(role) => actions.onRoleChange(person, role)} person={person} />
                     </>
                   )}
-                </TableRowActions>
-              </TableRow>
-            );
-          })}
-          {invites.map((invite) => {
-            const busy = actions.pending.has(invite.id);
-            return (
-              <TableRow key={invite.id} tall>
-                <Identity initials={initialsOf(invite.email.replace(/@.*/, "").replace(/[._-]+/g, " "))} subtitle={`Invited by ${invite.createdBy}`} tag="Invited" title={invite.email} />
-                <TableCell className={HIDDEN_UNDER_64REM}>{invite.role}</TableCell>
-                <DepartmentCell department={invite.department} role={invite.role} />
-                <TableCell className={cn("text-muted-foreground", HIDDEN_UNDER_42REM)}>Not joined yet</TableCell>
-                <TableCell className={HIDDEN_UNDER_42REM}>{invite.expiresLabel}</TableCell>
-                <TableRowActions>
-                  <Button
-                    aria-label={`New link for ${invite.email}`}
-                    disabled={busy}
-                    onClick={() => actions.onRenewInvite(invite)}
-                    size={32}
-                    variant="secondary"
-                  >
-                    New link
-                  </Button>
-                  <Button
-                    aria-label={`Revoke invite for ${invite.email}`}
-                    disabled={busy}
-                    onClick={() => actions.onRevokeInvite(invite)}
-                    size={32}
-                    variant="secondary"
-                  >
-                    Revoke
-                  </Button>
                 </TableRowActions>
               </TableRow>
             );

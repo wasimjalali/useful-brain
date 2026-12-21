@@ -19,6 +19,8 @@ function noStore(body: BodyInit | null, status: number, contentType: string | nu
 export async function GET(request: Request): Promise<Response> {
   const asked = new URL(request.url).searchParams;
   const params = new URLSearchParams({ q: asked.get("q") ?? "", offset: asked.get("offset") ?? "0" });
+  const role = asked.get("role");
+  if (role !== null) params.set("role", role);
   let upstream: Response;
   try {
     upstream = await brainFetch(`/admin/people?${params}`);

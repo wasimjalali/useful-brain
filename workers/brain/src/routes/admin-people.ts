@@ -89,15 +89,16 @@ async function readObject(request: Request): Promise<Record<string, unknown>> {
   return body as Record<string, unknown>;
 }
 
-/** The search text and page start of `GET /admin/people`, or a 400. */
-function pageParams(url: string): { query: string; offset: number } {
+/** The search text, page start and role filter of `GET /admin/people`, or a 400. */
+function pageParams(url: string): { query: string; offset: number; admins: boolean } {
   const params = new URL(url).searchParams;
   const query = (params.get("q") ?? "").trim();
   const offset = params.get("offset") ?? "0";
-  if (query.length > PEOPLE_QUERY_MAX || !/^\d{1,6}$/.test(offset)) {
+  const role = params.get("role");
+  if (query.length > PEOPLE_QUERY_MAX || !/^\d{1,6}$/.test(offset) || (role !== null && role !== "admin")) {
     throw new WorkerValidationError("That search isn't valid.");
   }
-  return { query, offset: Number(offset) };
+  return { query, offset: Number(offset), admins: role === "admin" };
 }
 
 /** A list of distinct names from the access vocabulary, or a 400. */

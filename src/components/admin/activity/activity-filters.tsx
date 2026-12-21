@@ -42,9 +42,7 @@ export function ActivityFilters({
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-0.5">
         <FilterChips
-          gap={0.5}
           label="Filter by outcome"
-          look="quiet"
           onChange={onChange}
           options={filters.filter(inView).map(withDot)}
           value={value}
@@ -53,7 +51,6 @@ export function ActivityFilters({
           <FilterChipMenu
             kind="Outcome"
             label="More outcomes"
-            look="quiet"
             onChange={onChange}
             options={rare.map(withDot)}
             value={value}
@@ -61,9 +58,7 @@ export function ActivityFilters({
         ) : null}
       </div>
       <FilterChips
-        gap={0.5}
         label="Filter by feedback"
-        look="quiet"
         onChange={onFeedbackChange}
         options={feedbackFilters}
         value={feedback}

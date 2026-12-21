@@ -1,176 +1,169 @@
-import { CircleCheckIcon, CircleXIcon, ClockIcon } from "@/components/icons";
+import type { ReactNode } from "react";
+
+import { ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockIcon } from "@/components/icons";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
-import { Button } from "@/ui/button";
+import type { ActiveGenerationView, DraftGenerationView, PastGenerationView } from "@/lib/contracts/admin-manage-view";
 import { shortGenerationId } from "@/lib/labels";
+import { Button } from "@/ui/button";
 import { Meter } from "@/ui/meter";
-import { StatusDot } from "@/ui/status";
-import type { ActiveGenerationView, DraftGenerationView } from "@/lib/contracts/admin-manage-view";
+import { HEADLINE, Panel } from "@/ui/panel";
+import { Stat, StatList } from "@/ui/stat";
 import { Tip } from "@/ui/tip";
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs leading-4 font-medium text-muted-foreground">{label}</span>
-      <span className="text-base leading-5 font-medium">{children}</span>
-    </div>
-  );
+import { PastGenerations } from "./past-generations";
+
+type Lead = {
+  headline: string;
+  icon?: ReactNode;
+  /** The state in full: how far it is, what the checks found or why they failed. */
+  detail?: string;
+  /** What it means for readers, and what to do about it. */
+  next: string;
+};
+
+function progressOf(draft: Extract<DraftGenerationView, { state: "building" }>): number {
+  return draft.totalChunks > 0 ? Math.min(100, Math.round((draft.embeddedChunks / draft.totalChunks) * 100)) : 0;
 }
 
-function Progress({ percent }: { percent: number }) {
-  return (
-    <>
-      <Meter className="w-40 shrink-0" label="Embedding progress" percent={percent} />
-      <span className="w-9 text-right text-xs leading-4 text-muted-foreground">{percent}%</span>
-    </>
-  );
-}
-
-function DraftRow({
-  draft,
-  busy,
-  onPromote,
-  onDiscard,
-  onRerunChecks,
-}: {
-  draft: DraftGenerationView;
-  busy: boolean;
-  onPromote: () => void;
-  onDiscard: () => void;
-  onRerunChecks: () => void;
-}) {
-  const id = (
-    <Tip text={draft.id}>
-      <span className="font-mono text-xs leading-4 text-foreground-3">{shortGenerationId(draft.id)}</span>
-    </Tip>
-  );
-  const canPromote = draft.state === "checks_passed" && !busy;
-  const promote = (
-    <Button
-      disabled={!canPromote}
-      onClick={onPromote}
-      size={32}
-      variant={draft.state === "checks_passed" ? "primary" : "secondary"}
-    >
-      Promote draft
-    </Button>
-  );
-  const discard = (
-    <Button disabled={busy} onClick={onDiscard} size={32} variant="ghost">
-      Discard
-    </Button>
-  );
-
-  let lead: React.ReactNode;
-  let detail: string;
-  let tail: React.ReactNode;
-
-  if (draft.state === "building") {
-    const percent =
-      draft.totalChunks > 0
-        ? Math.min(100, Math.round((draft.embeddedChunks / draft.totalChunks) * 100))
-        : 0;
-    lead = (
-      <>
-        <Spinner className="text-foreground-3" label="Building draft" />
-        <span className="text-[13px] font-medium">{draft.label}</span>
-      </>
-    );
-    detail = `Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks · ${draft.documents} documents · ${draft.failed} failed`;
-    tail = (
-      <>
-        <Progress percent={percent} />
-        {discard}
-        {promote}
-      </>
-    );
-  } else {
-    const [icon, title] =
-      draft.state === "checking"
-        ? [<Spinner className="text-foreground-3" key="i" label="Running checks" />, "Running checks"]
-        : draft.state === "checks_passed"
-        ? [<CircleCheckIcon className="size-4 text-success" key="i" />, "Checks passed"]
-        : draft.state === "checks_failed"
-          ? [<CircleXIcon className="size-4 text-destructive" key="i" />, "Checks failed"]
-          : [<ClockIcon className="size-4 text-warning-text" key="i" />, "Checks paused"];
-    lead = (
-      <>
-        {icon}
-        <span className="text-[13px] font-medium">{title}</span>
-      </>
-    );
-    detail = draft.summary;
-    tail = (
-      <>
-        {draft.state === "checks_failed" && draft.canRerun ? (
-          <Button disabled={busy} onClick={onRerunChecks} size={32} variant="secondary">
-            Re-run checks
-          </Button>
-        ) : null}
-        {discard}
-        {promote}
-      </>
-    );
+function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null): Lead {
+  if (!draft) {
+    return active.documents === 0
+      ? { headline: "No documents are live yet", next: "Upload documents, then promote the draft they build." }
+      : { headline: "All documents are live", next: "Readers only see the active generation." };
   }
-
-  return (
-    <div className="flex items-center gap-3 border-t border-border py-3 pr-4 pl-5">
-      {lead}
-      {id}
-      <Tip text={detail}>
-        <span className="min-w-0 truncate text-[13px] text-foreground-3">{detail}</span>
-      </Tip>
-      <span className="flex-1" />
-      {tail}
-    </div>
-  );
+  switch (draft.state) {
+    case "building":
+      return {
+        headline: draft.label === "Re-index draft" ? "Building a re-index draft" : "Building a draft",
+        icon: <Spinner className="text-foreground-3" label="Building draft" />,
+        detail: `Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks · ${draft.documents} documents · ${draft.failed} failed`,
+        next: "Readers keep the active generation until you promote the draft.",
+      };
+    case "checking":
+      return {
+        headline: "Checking the draft",
+        icon: <Spinner className="text-foreground-3" label="Running checks" />,
+        detail: draft.summary,
+        next: "You can promote it once the checks pass.",
+      };
+    case "checks_passed":
+      return {
+        headline: "A draft is ready to promote",
+        icon: <CircleCheckIcon className="size-4 text-success" />,
+        detail: draft.summary,
+        next: "Readers switch to it as soon as you promote it.",
+      };
+    case "checks_failed":
+      return {
+        headline: "The draft can't go live",
+        icon: <CircleXIcon className="size-4 text-destructive" />,
+        detail: draft.summary,
+        next: draft.canRerun
+          ? "Readers still see the active generation."
+          : "Readers still see the active generation. Discard the draft to start again.",
+      };
+    case "paused":
+      return {
+        headline: "The draft's checks are paused",
+        icon: <ClockIcon className="size-4 text-warning-text" />,
+        detail: draft.summary,
+        next: "Readers still see the active generation.",
+      };
+  }
 }
 
+/**
+ * What readers see now, and the one draft that would change it. A draft leads, with its state in full and its
+ * actions; the active generation's facts sit under it, then the way back to an earlier one.
+ */
 export function GenerationCard({
   active,
   draft,
+  pastGenerations = [],
   busy = false,
   onPromote,
   onDiscard,
   onRerunChecks,
+  onRollback,
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
+  pastGenerations?: PastGenerationView[];
   /** True while a request on Sources is in flight. */
   busy?: boolean;
   onPromote: () => void;
   onDiscard: () => void;
   onRerunChecks: () => void;
+  onRollback: (generation: PastGenerationView) => void;
 }) {
+  const lead = leadFor(active, draft);
+  const ready = draft?.state === "checks_passed";
   return (
-    <section
-      aria-label="Generations"
-      className="rounded-2xl bg-fill-picked"
-      style={{ boxShadow: "0 0 0 1px var(--app-edge), var(--elevation-float)" }}
-    >
-      <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))] items-center px-5 py-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs leading-4 font-medium text-muted-foreground">Active generation</span>
-          <Tip text={active.id}>
-            <span className="inline-flex items-center gap-2 font-mono text-base leading-5 font-medium">
-              <StatusDot tone="success" />
-              {shortGenerationId(active.id)}
-            </span>
-          </Tip>
+    <Panel className="gap-5 py-5" label="Generations">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+          <h2 className={HEADLINE}>{lead.headline}</h2>
+          {lead.detail ? (
+            <div className="flex items-start gap-2 text-sm leading-5 text-foreground">
+              <span className="flex h-5 shrink-0 items-center">{lead.icon}</span>
+              <span className="min-w-0 wrap-anywhere">{lead.detail}</span>
+            </div>
+          ) : null}
+          <p className="m-0 text-sm leading-5 text-foreground-3">{lead.next}</p>
         </div>
-        <Fact label="Promoted">{active.promotedLabel}</Fact>
-        <Fact label="Documents">{active.documents}</Fact>
-        <Fact label="Chunks">{active.chunks}</Fact>
-        <Fact label="Retrieval">{active.retrieval}</Fact>
+        {draft ? (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {draft.state === "checks_failed" && draft.canRerun ? (
+              <Button disabled={busy} onClick={onRerunChecks} variant="secondary">
+                Re-run checks
+              </Button>
+            ) : null}
+            <Button disabled={busy} onClick={onDiscard} variant="secondary">
+              Discard
+            </Button>
+            <Button disabled={!ready || busy} onClick={onPromote} variant={ready ? "primary" : "secondary"}>
+              Promote draft
+            </Button>
+          </div>
+        ) : null}
       </div>
-      {draft ? (
-        <DraftRow
-          busy={busy}
-          draft={draft}
-          onDiscard={onDiscard}
-          onPromote={onPromote}
-          onRerunChecks={onRerunChecks}
-        />
+      {draft?.state === "building" ? (
+        <div className="flex items-center gap-3">
+          <Meter className="min-w-0 flex-1" label="Embedding progress" percent={progressOf(draft)} />
+          <span className="text-xs leading-4 text-foreground-3">{progressOf(draft)}%</span>
+        </div>
       ) : null}
-    </section>
+      <StatList className="border-t border-border pt-4.5 [grid-template-columns:repeat(auto-fit,minmax(--spacing(25),1fr))]">
+        <Stat hint={active.id} label="Active generation" mono value={shortGenerationId(active.id)} />
+        <Stat label="Promoted" value={active.promotedLabel} />
+        <Stat label="Documents" value={String(active.documents)} />
+        <Stat label="Chunks" value={String(active.chunks)} />
+        <Stat label="Retrieval" value={active.retrieval} />
+      </StatList>
+      {draft ? (
+        <p className="m-0 -mt-2 text-xs leading-4 text-muted-foreground">
+          {"Draft "}
+          <Tip text={draft.id}>
+            <span className="font-mono">{shortGenerationId(draft.id)}</span>
+          </Tip>
+        </p>
+      ) : null}
+      {pastGenerations.length > 0 ? (
+        <Collapsible className="-mb-1 border-t border-border pt-3">
+          <CollapsibleTrigger className="ub-ring group/past -ml-1 inline-flex items-center gap-1.5 rounded-sm px-1 py-1 text-sm leading-5 text-foreground-3 hover:text-foreground">
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-4 transition-transform duration-(--app-dur-color) group-data-[state=open]/past:rotate-90"
+            />
+            Past generations
+            <span className="text-muted-foreground">{pastGenerations.length}</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
+    </Panel>
   );
 }

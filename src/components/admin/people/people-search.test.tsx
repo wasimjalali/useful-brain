@@ -5,7 +5,8 @@ import type { PeopleResponse, PersonView } from "@/lib/contracts/people";
 
 import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate: vi.fn() }) }));
 
 function person(index: number, name = `Person ${index}`): PersonView {
   return { id: `p${index}`, name, email: `p${index}@brightwell.example`, role: "member", roles: ["standard"], departments: ["support"], readableDocuments: 3, lastActive: null, removedAt: null, self: false };
@@ -16,6 +17,7 @@ const page = (people: PersonView[], matched = people.length, total = 120): Peopl
   matched,
   total,
   enabledTotal: total,
+  adminTotal: 2,
   activeDocuments: 62,
 });
 
@@ -128,6 +130,24 @@ describe("People search and paging", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry search" }));
     await act(() => vi.advanceTimersByTimeAsync(150));
     await answer(1, page([]));
-    expect(screen.getByText("No one matches.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent('No one matches "nobody"');
+    fireEvent.click(screen.getByRole("button", { name: "Show everyone" }));
+    expect(screen.getByText("Person 0")).toBeInTheDocument();
+  });
+
+  it("asks the server for the admins, alone and with a search, so one past the first page shows", async () => {
+    render(screenFor(first));
+    fireEvent.click(screen.getByRole("radio", { name: /Admins\s*2/ }));
+    await act(() => vi.advanceTimersByTimeAsync(150));
+    expect(requests[0]!.url.search).toBe("?q=&offset=0&role=admin");
+    await answer(0, page([{ ...person(90, "Zara Quill"), role: "admin" }, { ...person(91, "Ada Lane"), role: "admin" }]));
+    expect(screen.getByText("Zara Quill")).toBeInTheDocument();
+    expect(screen.queryByText("Person 0")).not.toBeInTheDocument();
+    await type("ada");
+    expect(requests[1]!.url.search).toBe("?q=ada&offset=0&role=admin");
+    // Back to everyone needs no request: the first page is here already.
+    await type("");
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    expect(screen.getByText("Person 0")).toBeInTheDocument();
   });
 });

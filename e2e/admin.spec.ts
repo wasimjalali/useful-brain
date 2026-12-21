@@ -103,10 +103,10 @@ test.describe("on the shared demo visitor", () => {
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 
-  test("Sources shows the active generation, no open draft and a filterable document list", async ({ page }) => {
+  test("Sources shows the active generation, no open draft and a searchable document list", async ({ page }) => {
     await page.goto("/admin/sources");
     await heading(page, "Sources");
-    await expect(page.getByText(`${DOCUMENTS} documents · readers only see the active generation`)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "All documents are live", exact: true })).toBeVisible();
 
     // Exact: "Past generations" is a region of its own.
     const generations = page.getByRole("region", { name: "Generations", exact: true });
@@ -116,23 +116,11 @@ test.describe("on the shared demo visitor", () => {
     await expect(generations).toContainText(/Retrieval\s*Keyword/);
     await expect(page.getByRole("button", { name: "Promote draft" })).toHaveCount(0);
 
-    const filters = page.getByRole("radiogroup", { name: "Filter by status" });
-    const all = filters.getByRole("radio", { name: new RegExp(`^All\\s*${DOCUMENTS}$`) });
-    await expect(all).toBeChecked();
-    await expect(filters.getByRole("radio", { name: new RegExp(`^Active\\s*${DOCUMENTS}$`) })).toBeVisible();
-    await expect(filters.getByRole("radio", { name: /^Failed\s*0$/ })).toBeVisible();
-
+    // Every document is live, so there is no status to filter by and no row carries one.
+    await expect(page.getByRole("radiogroup", { name: "Filter by status" })).toHaveCount(0);
     const documents = page.getByRole("table", { name: "Documents" });
     await expect(dataRows(documents)).toHaveCount(DOCUMENTS);
-    await expect(documents.getByRole("cell", { name: "Active", exact: true })).toHaveCount(DOCUMENTS);
 
-    // The draft view: nothing is waiting for promotion.
-    const draft = filters.getByRole("radio", { name: /^Draft\s*0$/ });
-    await draft.click();
-    await expect(draft).toBeChecked();
-    await expect(dataRows(documents)).toHaveCount(0);
-
-    await all.click();
     await page.getByRole("searchbox", { name: "Search documents and file names" }).fill("parental-leave-policy.md");
     await expect(dataRows(documents)).toHaveCount(1);
     await expect(dataRows(documents)).toContainText("Parental Leave Policy");
@@ -143,7 +131,7 @@ test.describe("on the shared demo visitor", () => {
     await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();
 
     // With the reader docked, at its default width and at its narrowest, the table gives up secondary columns:
-    // every title stays readable and clickable, and Status stays clear of the reader.
+    // every title stays readable and clickable, and stays clear of the reader.
     await page.getByRole("searchbox", { name: "Search documents and file names" }).fill("");
     await expect(dataRows(documents)).toHaveCount(DOCUMENTS);
     const grip = page.getByRole("separator", { name: "Resize panel" });
@@ -152,13 +140,9 @@ test.describe("on the shared demo visitor", () => {
       const button = documents.getByRole("button", { name: title, exact: true });
       await expect(button).toBeVisible();
       const box = await button.boundingBox();
-      const status = await dataRows(documents)
-        .filter({ has: page.getByRole("button", { name: title, exact: true }) })
-        .getByRole("cell", { name: "Active", exact: true })
-        .boundingBox();
       const panel = await reader.boundingBox();
       expect(box!.width).toBeGreaterThan(120);
-      expect(status!.x + status!.width).toBeLessThanOrEqual(panel!.x);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x);
     };
     await titleRoom("Parental Leave Policy");
     await expect(documents.getByRole("columnheader", { name: "Department" })).toBeHidden();
@@ -201,9 +185,9 @@ test.describe("on the shared demo visitor", () => {
       const row = member(department);
       const label = await row.getByRole("button", { name: /^View as / }).getAttribute("aria-label");
       const name = (label ?? "").replace(/^View as /, "");
-      const bar = row.getByRole("progressbar", { name: "Documents readable" });
-      const [, readable] = /^(\d+) of (\d+)$/.exec((await bar.getAttribute("aria-valuetext")) ?? "") ?? [];
-      await expect(bar).toHaveAttribute("aria-valuetext", `${readable} of ${DOCUMENTS}`);
+      const count = await row.getByRole("cell", { name: new RegExp(`^\\d+ of ${DOCUMENTS}$`) }).innerText();
+      const [, readable] = /^(\d+) of /.exec(count) ?? [];
+      expect(readable).toBeDefined();
       expect(name).not.toBe("");
       return { name, readable: Number(readable) };
     }
@@ -283,7 +267,6 @@ test.describe("on the shared demo visitor", () => {
   }) => {
     await page.goto("/admin/sources");
     await heading(page, "Sources");
-    const draft = page.getByRole("radiogroup", { name: "Filter by status" }).getByRole("radio", { name: /^Draft\s*0$/ });
 
     // Re-index asks first; once confirmed, the demo refuses it.
     await page.getByRole("button", { name: "Re-index" }).click();
@@ -306,8 +289,8 @@ test.describe("on the shared demo visitor", () => {
     await upload.getByRole("button", { name: "Close" }).click();
     await expect(upload).toHaveCount(0);
     // No draft was opened, and the corpus is as it was.
-    await expect(draft).toBeVisible();
-    await expect(page.getByText(`${DOCUMENTS} documents · readers only see the active generation`)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "All documents are live", exact: true })).toBeVisible();
+    await expect(dataRows(page.getByRole("table", { name: "Documents" }))).toHaveCount(DOCUMENTS);
 
     await page.goto("/admin/people");
     await heading(page, "People");

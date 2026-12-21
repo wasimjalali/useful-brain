@@ -29,7 +29,7 @@ const actions = {
 
 describe("admin tables at a 1024px window", () => {
   it.each([
-    ["People", <PeopleTable actions={actions} invites={[]} key="p" people={[]} />, 16],
+    ["People", <PeopleTable actions={actions} key="p" people={[]} />, 16],
     ["Groups", <GroupsTable groups={[]} key="g" />, 16],
     ["Activity", <ActivityTable key="a" loadTrace={() => {}} rows={[]} traces={{}} />, 12],
   ])("%s keeps room for its text column", (name, table, gap) => {

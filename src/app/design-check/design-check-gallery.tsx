@@ -42,6 +42,7 @@ import type {
   GroupRowView,
   InvitedRowView,
   InviteState,
+  PastGenerationView,
   PersonRowView,
   SourceCounts,
   SourceRowView,
@@ -199,6 +200,10 @@ const DRAFT_BUILDING: DraftGenerationView = {
   failed: 0,
 };
 
+const PAST_GENERATIONS: PastGenerationView[] = [
+  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
+];
+
 const SOURCE_ROWS: SourceRowView[] = [
   {
     id: "s1",
@@ -244,7 +249,7 @@ const PEOPLE: PersonRowView[] = [
 ];
 
 const INVITES: InvitedRowView[] = [
-  { id: "i1", email: "new.hire@brightwell.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", createdBy: "Jordan Ellis" },
+  { id: "i1", email: "new.hire@brightwell.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", expiresSoon: true, createdBy: "Jordan Ellis" },
 ];
 
 const PEOPLE_ACTIONS: PeopleRowActions = {
@@ -627,7 +632,6 @@ export function DesignCheckGallery() {
           active={ACTIVE_GEN}
           busy={false}
           counts={SOURCE_COUNTS}
-          documentCount={65}
           draft={DRAFT_BUILDING}
           filter="all"
           onDiscard={noop}
@@ -643,7 +647,7 @@ export function DesignCheckGallery() {
           onUpload={noop}
           openId={null}
           draftHistory={[]}
-          pastGenerations={[]}
+          pastGenerations={PAST_GENERATIONS}
           query=""
           rows={SOURCE_ROWS}
           syncHistory={[]}
@@ -655,6 +659,7 @@ export function DesignCheckGallery() {
             onDiscard={noop}
             onPromote={noop}
             onRerunChecks={noop}
+            onRollback={noop}
           />
           <GenerationCard
             active={ACTIVE_GEN}
@@ -667,6 +672,7 @@ export function DesignCheckGallery() {
             onDiscard={noop}
             onPromote={noop}
             onRerunChecks={noop}
+            onRollback={noop}
           />
         </div>
       </Group>
@@ -674,6 +680,11 @@ export function DesignCheckGallery() {
       <Group title="Admin people">
         <PeopleView
           actions={PEOPLE_ACTIONS}
+          adminCount={4}
+          filter="all"
+          headline="147 people can sign in"
+          note="4 admins · 1 invite waiting, expires 19 Dec 2026"
+          onFilterChange={noop}
           groupCount={3}
           groups={GROUPS}
           invites={INVITES}
