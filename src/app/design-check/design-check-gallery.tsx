@@ -21,15 +21,6 @@ import {
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
-import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
-import { ActivityError } from "@/components/admin/activity/activity-error";
-import { ActivityFilters } from "@/components/admin/activity/activity-filters";
-import { ActivityTable } from "@/components/admin/activity/activity-table";
-import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
-import { EvalsSummary } from "@/components/admin/overview/evals-summary";
-import { KpiStrip } from "@/components/admin/overview/kpi-strip";
-import { SystemHealth } from "@/components/admin/overview/system-health";
-import { UnansweredList } from "@/components/admin/overview/unanswered-list";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
@@ -56,16 +47,8 @@ import type {
   SourceRowView,
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
-import type {
-  ActivityFilterView,
-  ActivityRowView,
-  EvalsSummaryView,
-  KpiView,
-  SystemRowView,
-  TraceStepView,
-  UnansweredView,
-} from "@/lib/contracts/admin-insights-view";
 
+import { ActivitySamples, OverviewSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
 
 const noop = () => {};
@@ -196,54 +179,6 @@ const CONNECTORS: SettingsConnector[] = [
   { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
   { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
-];
-
-const KPIS: KpiView[] = [
-  { id: "q", label: "Questions", value: "412", delta: "+18%", points: [40, 52, 47, 61, 58, 66, 72], startLabel: "Mon", endLabel: "Sun" },
-  { id: "a", label: "Answered with evidence", value: "96%", delta: "+2 pts", points: [92, 94, 93, 95, 96, 95, 96], startLabel: "Mon", endLabel: "Sun" },
-  { id: "n", label: "No evidence", value: "14", delta: "-3", points: [4, 3, 2, 3, 2, 1, 2], startLabel: "Mon", endLabel: "Sun" },
-  { id: "p", label: "Pending approvals", value: "2", delta: "0", points: [1, 2, 2, 1, 2, 2, 2], startLabel: "Mon", endLabel: "Sun" },
-];
-
-const SYSTEM_ROWS: SystemRowView[] = [
-  { id: "web", name: "Web", status: "ok" },
-  { id: "brain", name: "Brain", status: "ok" },
-  { id: "idx", name: "Index freshness", status: "warning", detail: "Draft g-9a41e2 paused" },
-  { id: "d1", name: "Operations D1", status: "ok", detail: "4 ms p95", mono: true },
-];
-
-const UNANSWERED: UnansweredView[] = [
-  { id: "u1", question: "Can contractors take parental leave?", meta: "Last asked 2h ago", asks: 6 },
-  { id: "u2", question: "What is the per diem for Lagos travel?", meta: "Last asked yesterday", asks: 3 },
-];
-
-const EVALS_SUMMARY: EvalsSummaryView = {
-  running: false,
-  latest: { passed: 9, total: 10, expectedCited: 7, expectedSources: 7, finishedAt: Date.UTC(2026, 9, 8, 9, 10) },
-};
-
-const ACTIVITY_FILTERS: ActivityFilterView[] = [
-  { value: "all", label: "All", count: 42 },
-  { value: "answered", label: "Answered", count: 30 },
-  { value: "no_evidence", label: "No evidence", count: 6 },
-  { value: "denied", label: "Denied", count: 2 },
-];
-
-const ACTIVITY_ROWS: ActivityRowView[] = [
-  { id: "a1", createdAt: Date.UTC(2026, 9, 8, 9, 14), person: "Maya Chen", question: "How much parental leave do I get?", outcome: "answered", sources: 2, latency: "1.8 s", feedback: "up" },
-  { id: "a2", createdAt: Date.UTC(2026, 9, 8, 9, 2), person: "Priya Shah", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: null, latency: "0.6 s", feedback: "down" },
-  { id: "a3", createdAt: Date.UTC(2026, 9, 8, 8, 47), person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latency: "2.4 s", feedback: null },
-];
-
-// A ticket turn: the proposal and its approval nest under Write answer, which opens because it has them.
-const TRACE_STEPS: TraceStepView[] = [
-  { step: "rewrite", detail: "queryTokens: 9", duration: "-" },
-  { step: "retrieve", detail: "mode: hybrid · generation: g-c305cf57 · readable: 148 · candidates: 12 · searches: 1", duration: "1320 ms" },
-  { step: "rerank", detail: "floor: 0.05 · chunk1: c-1 · score1: 0.91 · chunk2: c-2 · score2: 0.74", duration: "-" },
-  { step: "generate", detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1017 · citations: 1 · toolProposals: 1", duration: "1080 ms" },
-  { step: "tool call", detail: "tool: create_ticket", duration: "-" },
-  { step: "approval", detail: "state: pending", duration: "-" },
-  { step: "result", detail: "answerType: grounded", duration: "-" },
 ];
 
 const ACTIVE_GEN: ActiveGenerationView = {
@@ -676,12 +611,7 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Admin overview">
-        <KpiStrip kpis={KPIS} />
-        <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-          <SystemHealth rows={SYSTEM_ROWS} />
-          <UnansweredList items={UNANSWERED} onAddDocument={noop} />
-        </div>
-        <EvalsSummary onOpenEvals={noop} summary={EVALS_SUMMARY} />
+        <OverviewSamples />
       </Group>
 
       <Group title="Admin evals">
@@ -689,32 +619,7 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Admin activity">
-        <ActivityFilters
-          feedback="any"
-          feedbackFilters={[
-            { value: "any", label: "Any feedback" },
-            { value: "up", label: "Thumbs up", count: 4 },
-            { value: "down", label: "Thumbs down", count: 1 },
-          ]}
-          filters={ACTIVITY_FILTERS}
-          onChange={noop}
-          onFeedbackChange={noop}
-          value="all"
-        />
-        <ActivityTable
-          hasMore
-          loadTrace={noop}
-          onLoadMore={noop}
-          rows={ACTIVITY_ROWS}
-          traces={{}}
-        />
-        <Sample name="trace">
-          <div className="rounded-card bg-fill px-4 py-3.5">
-            <TraceTimeline steps={TRACE_STEPS} total="2.4 s" />
-          </div>
-        </Sample>
-        <ActivityEmpty message="No denied actions in the last 7 days" onShowAll={noop} />
-        <ActivityError onRetry={noop} />
+        <ActivitySamples />
       </Group>
 
       <Group title="Admin sources">

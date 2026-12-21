@@ -14,17 +14,34 @@ import { cn } from "@/lib/utils";
 
 // The chip look on the base Toggle and ToggleGroupItem: a soft chip that turns ink while pressed. The count is
 // secondary text, which keeps at least 5:1 on both the chip's fill and its hover fill, so hovering never dims it.
-const CHIP = [
-  "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm bg-fill px-2.5 py-0 text-sm font-normal text-foreground hover:text-foreground",
+const SHAPE = [
+  "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm py-0 text-sm font-normal hover:text-foreground",
   "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
-  "enabled:data-[state=off]:hover:bg-fill-hover",
-  "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-none",
   "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100",
 ].join(" ");
+const CHIP = [
+  SHAPE,
+  "bg-fill px-2.5 text-foreground enabled:data-[state=off]:hover:bg-fill-hover",
+  "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-none",
+].join(" ");
+// The quiet look, for filters over a list that matters more than they do: plain text until picked, then a soft fill.
+const QUIET = [
+  SHAPE,
+  "bg-transparent px-2 text-foreground-3 enabled:data-[state=off]:hover:bg-fill",
+  "data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:shadow-edge",
+].join(" ");
 
-function Count({ count }: { count?: number }) {
+export type FilterChipLook = "chip" | "quiet";
+const LOOK: Record<FilterChipLook, string> = { chip: CHIP, quiet: QUIET };
+
+function Count({ count, look = "chip" }: { count?: number; look?: FilterChipLook }) {
   return count === undefined ? null : (
-    <span className="text-foreground-3 group-disabled/chip:text-muted-foreground group-data-[state=on]/chip:font-normal group-data-[state=on]/chip:text-primary-foreground">
+    <span
+      className={cn(
+        "text-foreground-3 group-disabled/chip:text-muted-foreground group-data-[state=on]/chip:font-normal",
+        look === "chip" && "group-data-[state=on]/chip:text-primary-foreground",
+      )}
+    >
       {count}
     </span>
   );
@@ -45,7 +62,13 @@ export function FilterChip({ pressed = false, count, type = "button", children, 
   );
 }
 
-export type FilterChipOption<T extends string = string> = { value: T; label: ReactNode; count?: number };
+export type FilterChipOption<T extends string = string> = {
+  value: T;
+  label: ReactNode;
+  count?: number;
+  /** A status dot before the label, when the options are also a chart's legend. */
+  dot?: ReactNode;
+};
 
 /**
  * One filter from a row of chips, on the base ToggleGroup (single) with the ARIA radio pattern: arrows move to a chip
@@ -57,6 +80,7 @@ export function FilterChips<T extends string>({
   value,
   onChange,
   gap = 1.5,
+  look = "chip",
   className,
 }: {
   label: string;
@@ -64,6 +88,7 @@ export function FilterChips<T extends string>({
   value: T;
   onChange: (value: T) => void;
   gap?: number;
+  look?: FilterChipLook;
   className?: string;
 }) {
   return (
@@ -81,7 +106,7 @@ export function FilterChips<T extends string>({
     >
       {options.map((option) => (
         <ToggleGroupItem
-          className={CHIP}
+          className={LOOK[look]}
           key={option.value}
           // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked chip. While the
           // value is one these chips don't hold (FilterChipMenu's), Tab lands on a chip without picking it.
@@ -90,8 +115,9 @@ export function FilterChips<T extends string>({
           }}
           value={option.value}
         >
+          {option.dot}
           {option.label}
-          <Count count={option.count} />
+          <Count count={option.count} look={look} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -109,6 +135,7 @@ export function FilterChipMenu<T extends string>({
   options,
   value,
   onChange,
+  look = "chip",
 }: {
   label: string;
   /** What the options filter, for the picked chip's name ("Outcome"). */
@@ -116,6 +143,7 @@ export function FilterChipMenu<T extends string>({
   options: FilterChipOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  look?: FilterChipLook;
 }) {
   const picked = options.find((option) => option.value === value);
   return (
@@ -124,13 +152,20 @@ export function FilterChipMenu<T extends string>({
         <button
           aria-label={picked ? `${kind}: ${typeof picked.label === "string" ? picked.label : picked.value}` : label}
           className={cn(
-            CHIP,
+            LOOK[look],
             "ub-ring inline-flex items-center",
-            picked ? "bg-primary text-primary-foreground" : "bg-transparent text-foreground-3 hover:bg-fill-hover",
+            look === "quiet"
+              ? picked
+                ? "bg-fill text-foreground shadow-edge"
+                : "hover:bg-fill"
+              : picked
+                ? "bg-primary text-primary-foreground"
+                : "bg-transparent text-foreground-3 hover:bg-fill-hover",
           )}
           data-picked={picked ? "true" : undefined}
           type="button"
         >
+          {picked?.dot}
           {picked ? picked.label : label}
           <ChevronDownIcon aria-hidden="true" className="size-3.5" />
         </button>
@@ -145,6 +180,7 @@ export function FilterChipMenu<T extends string>({
         >
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.dot}
               <span className="flex-1">{option.label}</span>
               {option.count === undefined ? null : (
                 <span className="text-xs text-foreground-3">{option.count}</span>

@@ -1,12 +1,13 @@
 import Link from "next/link";
 
 import type { EvalHistoryPoint, EvalRunDetailView } from "@/app/(app)/admin/evals/mappers";
+import { cn } from "@/lib/utils";
 import { ColumnChart } from "@/ui/column-chart";
+import { HEADLINE, Panel } from "@/ui/panel";
 import { Stat, StatList } from "@/ui/stat";
 import { StatusDot } from "@/ui/status";
 
 import { LocalTime } from "../activity/local-time";
-import { EvalsCard } from "./evals-card";
 import { RunCases } from "./run-cases";
 import { runHref } from "./run-href";
 
@@ -29,7 +30,7 @@ export function RunReport({
 }) {
   const { change } = detail;
   return (
-    <EvalsCard className="gap-6 py-5" label="Run detail">
+    <Panel className="gap-6 py-5" label="Run detail">
       <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
         <div className="flex min-w-72 flex-1 flex-col">
           <p className="m-0 flex flex-wrap gap-x-1.5 text-xs leading-4 text-muted-foreground">
@@ -48,7 +49,7 @@ export function RunReport({
               </Link>
             )}
           </p>
-          <h2 className="mt-1.5 mb-0 text-3xl leading-10 font-semibold tracking-tight text-foreground">{detail.headline}</h2>
+          <h2 className={cn(HEADLINE, "mt-1.5")}>{detail.headline}</h2>
           {change ? (
             <div className="mt-1.5 flex items-baseline gap-2 text-sm leading-5 text-foreground">
               <StatusDot tone={change.tone} />
@@ -96,6 +97,6 @@ export function RunReport({
           <span className="font-mono text-2xs wrap-anywhere">{detail.versions}</span>
         </p>
       ) : null}
-    </EvalsCard>
+    </Panel>
   );
 }

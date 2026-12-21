@@ -1,4 +1,5 @@
 import { cva } from "class-variance-authority";
+import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Button as BaseButton } from "@/components/ui/button";
@@ -76,5 +77,31 @@ export function IconButton({ type = "button", ...props }: IconButtonProps) {
       variant="ghost"
       {...props}
     />
+  );
+}
+
+/** A Button's look on a link: for an action that goes to another page. */
+export function ButtonLink({
+  href,
+  variant = "secondary",
+  size = 34,
+  icon,
+  children,
+  "aria-label": label,
+}: {
+  href: string;
+  variant?: keyof typeof BASE_VARIANT;
+  size?: 32 | 34 | 36;
+  icon?: ReactNode;
+  children: ReactNode;
+  "aria-label"?: string;
+}) {
+  return (
+    <BaseButton asChild className={appButton({ variant, size, icon: Boolean(icon) })} variant={BASE_VARIANT[variant]}>
+      <Link aria-label={label} href={href}>
+        {icon}
+        {children}
+      </Link>
+    </BaseButton>
   );
 }

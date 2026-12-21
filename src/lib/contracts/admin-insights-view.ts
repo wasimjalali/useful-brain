@@ -2,16 +2,21 @@
 
 import type { ActivityOutcome } from "./admin-metrics";
 
+/** One day of a key number. `percent` is its column's height; null on a day with nothing to measure. */
+export type KpiDayView = { day: string; name: string; percent: number | null; value: string };
+
 export type KpiView = {
   id: string;
   label: string;
-  value: string;
+  /** Null when there's nothing to measure in the window. */
+  value: string | null;
   delta: string;
-  /** Daily values, oldest first. */
-  points: number[];
-  /** Labels under the sparkline, taken from the data. */
-  startLabel: string;
-  endLabel: string;
+  /** A second figure that explains the first; null when there's nothing to say. */
+  note: string | null;
+  /** Oldest first, every day of the window. */
+  days: KpiDayView[];
+  /** The columns are shares of 100%. Otherwise they're scaled to the largest day. */
+  share: boolean;
 };
 
 /** One fact in Overview's knowledge-base strip. `live` marks the active generation's state with a dot. */
@@ -20,8 +25,8 @@ export type FactView = { label: string; value: string; live?: boolean };
 export type UnansweredView = {
   id: string;
   question: string;
+  /** "Asked 3 times, last yesterday" and what else is known. */
   meta: string;
-  asks: number;
 };
 
 export type SystemRowView = {
@@ -32,6 +37,8 @@ export type SystemRowView = {
   /** Full value behind a shortened detail. */
   title?: string;
   mono?: boolean;
+  /** The screen where a problem with it can be looked into. */
+  href?: string;
 };
 
 export type EvalsSummaryView = {
@@ -42,6 +49,8 @@ export type EvalsSummaryView = {
     expectedCited: number;
     expectedSources: number;
     finishedAt: number;
+    /** Questions passed against the completed run of the same size before it; null with none to compare with. */
+    change: number | null;
   } | null;
   running: boolean;
 };

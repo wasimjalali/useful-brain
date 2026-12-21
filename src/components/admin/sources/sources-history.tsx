@@ -1,10 +1,9 @@
 import { RotateCcwIcon } from "@/components/icons";
 import type { HistoryEntryView, PastGenerationView } from "@/lib/contracts/admin-manage-view";
 import { Button } from "@/ui/button";
+import { SectionHeader } from "@/ui/section-header";
 import { StatusLabel } from "@/ui/status-label";
 import { Tip } from "@/ui/tip";
-
-import { SectionHeader } from "../overview/section-header";
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;

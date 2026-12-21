@@ -24,6 +24,18 @@ describe("ColumnChart", () => {
     expect(heights).toEqual(["0%", "100%"]);
   });
 
+  it("leaves a gap, not a zero, for a column with nothing to measure", () => {
+    const { container } = render(<ColumnChart columns={[column("a"), column("b", { percent: null, value: "No data" })]} label="Trend" />);
+    expect(screen.getByText("No data, Name b")).toBeInTheDocument();
+    const tracks = [...container.querySelectorAll("[data-slot=column-fill]")].map((fill) => fill.parentElement!);
+    expect(tracks.map((track) => track.classList.contains("bg-fill"))).toEqual([true, false]);
+  });
+
+  it("draws a count without a track, because it has no whole to be a share of", () => {
+    const { container } = render(<ColumnChart columns={[column("a")]} label="Trend" track={false} />);
+    expect(container.querySelector("[data-slot=column-fill]")!.parentElement).not.toHaveClass("bg-fill");
+  });
+
   it("opens a column's hint from the keyboard when it's a link", async () => {
     render(<ColumnChart columns={[column("a", { href: "/a" }), column("b", { href: "/b" })]} label="Trend" />);
     fireEvent.focus(screen.getByRole("link", { name: "Value a, Name a" }));

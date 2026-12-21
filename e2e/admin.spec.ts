@@ -64,17 +64,8 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Overview");
     await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
 
-    const kpis = page.getByRole("group", { name: "Key numbers" });
-    for (const label of [
-      "Questions",
-      "Answered with citations",
-      "No evidence",
-      "Median answer",
-      "p95 answer",
-      "Errors",
-      "Thumbs down",
-      "Keyword-only search",
-    ]) {
+    const kpis = page.getByRole("list", { name: "Key numbers" });
+    for (const label of ["Questions", "Answered with citations", "No evidence", "Median answer"]) {
       await expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
 
@@ -97,16 +88,16 @@ test.describe("on the shared demo visitor", () => {
     // always healthy.
     await expect(page.getByRole("listitem").filter({ hasText: "Corpus database" })).toContainText("Healthy");
     await expect(
-      page.getByRole("listitem").filter({ has: page.getByText("Index", { exact: true }) }),
+      page.getByRole("listitem").filter({ has: page.getByText("Active generation", { exact: true }) }).filter({ hasText: "Updated" }),
     ).toContainText(/Updated (just now|.+ ago)/);
     for (const absent of ["Workers AI", "AI Gateway", "Vector index", "Brain worker"]) {
       await expect(page.getByText(absent, { exact: true })).toHaveCount(0);
     }
 
-    // The demo can't run evals, so the card has no run to show.
-    await expect(page.getByText("No eval runs yet. Run the check from Evals.")).toBeVisible();
+    // The demo can't run evals, so the section has no run to show.
+    await expect(page.getByRole("region", { name: "Evals" })).toContainText("No eval runs yet");
 
-    await page.getByRole("button", { name: "Open evals" }).click();
+    await page.getByRole("link", { name: "Open evals" }).click();
     await expect(page).toHaveURL(/\/admin\/evals$/);
     await heading(page, "Evals");
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
@@ -388,17 +379,24 @@ test.describe("on a visitor of its own", () => {
     await expect(steps.filter({ hasText: "Result" }).first()).toBeVisible();
     await expect(trace).not.toContainText("18 weeks");
 
-    // The filter narrows the list to one outcome.
+    // No failure and no bad citation, so nothing is asked of the admin.
+    await expect(page.getByRole("heading", { name: "Nothing needs a look", level: 2 })).toBeVisible();
+
+    // The filter narrows the list to one outcome, and the URL keeps it over a reload.
     await outcomes.getByRole("radio", { name: /^No evidence\s*1$/ }).click();
     await expect(dataRows(activity)).toHaveCount(1);
     await expect(dataRows(activity)).toContainText(action);
+    await expect(page).toHaveURL(/\/admin\/activity\?outcome=no_evidence$/);
+    await page.reload();
+    await expect(outcomes.getByRole("radio", { name: /^No evidence\s*1$/ })).toBeChecked();
+    await expect(dataRows(activity)).toHaveCount(1);
 
     // With rows to show, the question keeps room at laptop widths.
     await expectRoomAtLaptopWidths(page, "/admin/activity", "Activity", "Question");
 
     await page.goto("/admin/overview");
     await heading(page, "Overview");
-    const kpis = page.getByRole("group", { name: "Key numbers" });
+    const kpis = page.getByRole("list", { name: "Key numbers" });
     await expect(kpis).toContainText(/Questions\s*2(?!\d)/);
     await expect(kpis).toContainText(/Answered with citations\s*50\.0%/);
     await expect(kpis).toContainText(/No evidence\s*1\s*50\.0% of questions/);
