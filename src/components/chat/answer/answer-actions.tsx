@@ -10,6 +10,7 @@ import type { ChatStepsView } from "@/lib/contracts/chat";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
 import { cn } from "@/lib/utils";
 import { iconButtonClass } from "@/ui/button";
+import { Tip } from "@/ui/tip";
 
 import { formatSeconds } from "./format";
 import { StepsList, stepsSummary } from "./steps-line";
@@ -19,9 +20,11 @@ export const COPIED_MS = 1500;
 
 function Action({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <MessageAction className={iconButtonClass} label={label} onClick={onClick} size="icon">
-      {children}
-    </MessageAction>
+    <Tip text={label}>
+      <MessageAction className={iconButtonClass} label={label} onClick={onClick} size="icon">
+        {children}
+      </MessageAction>
+    </Tip>
   );
 }
 
@@ -67,16 +70,14 @@ function Vote({ label, pressed, onPressedChange, children }: {
   children: ReactNode;
 }) {
   return (
-    <Toggle
-      asChild
-      className={cn(iconButtonClass, "size-8 px-0 data-[state=on]:bg-fill data-[state=on]:shadow-none")}
-      onPressedChange={onPressedChange}
-      pressed={pressed}
-    >
-      <MessageAction className={iconButtonClass} label={label} size="icon">
-        {children}
-      </MessageAction>
-    </Toggle>
+    // The hint writes its own data-state over the toggle's, so the pressed look comes from aria-pressed.
+    <Tip text={label}>
+      <Toggle asChild className={cn(iconButtonClass, "size-8 px-0")} onPressedChange={onPressedChange} pressed={pressed}>
+        <MessageAction className={iconButtonClass} label={label} size="icon">
+          {children}
+        </MessageAction>
+      </Toggle>
+    </Tip>
   );
 }
 
@@ -113,10 +114,10 @@ export function AnswerActions({
         </Action>
         {onFeedback ? (
           <>
-            <Vote label="Good" onPressedChange={(on) => onFeedback(on ? "up" : null)} pressed={feedback === "up"}>
+            <Vote label="Good answer" onPressedChange={(on) => onFeedback(on ? "up" : null)} pressed={feedback === "up"}>
               <ThumbsUpIcon className="size-4" />
             </Vote>
-            <Vote label="Bad" onPressedChange={(on) => onFeedback(on ? "down" : null)} pressed={feedback === "down"}>
+            <Vote label="Bad answer" onPressedChange={(on) => onFeedback(on ? "down" : null)} pressed={feedback === "down"}>
               <ThumbsDownIcon className="size-4" />
             </Vote>
           </>

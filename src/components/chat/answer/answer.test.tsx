@@ -249,15 +249,15 @@ describe("SourcesRow and AnswerActions", () => {
     expect(screen.getByText("Answered in 2.1 s")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Answered/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(onRetry).toHaveBeenCalled();
     expect(onFeedback).toHaveBeenCalledWith("up");
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
     rerender(
       <AnswerActions feedback="down" latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} />,
     );
-    expect(screen.getByRole("button", { name: "Bad" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Bad" }));
+    expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     expect(onFeedback).toHaveBeenLastCalledWith(null);
   });
 
