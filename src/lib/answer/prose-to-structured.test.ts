@@ -31,6 +31,15 @@ describe("structuredAnswerFromGroundedProse", () => {
     });
   });
 
+  it.each([
+    ["Employees accrue 1.5 days of leave per month. [1], [2]", "Employees accrue 1.5 days of leave per month."],
+    ["Employees accrue 1.5 days of leave per month.[1]; 〔2〕,[1]", "Employees accrue 1.5 days of leave per month."],
+    ["Employees accrue 1.5 days[1], paid monthly.[2]", "Employees accrue 1.5 days, paid monthly."],
+  ])("takes the commas between citation labels out with them: %s", (draft, text) => {
+    const twin = addCitationLabels([evidence[0], { ...evidence[0], rank: 2, chunkId: "handbook__body__004" }]);
+    expect(structuredAnswerFromGroundedProse(draft, twin).paragraphs).toEqual([{ text, citations: ["[1]", "[2]"] }]);
+  });
+
   it("returns insufficient evidence for host refusal strings", () => {
     expect(structuredAnswerFromGroundedProse(BRAIN_NOT_ENOUGH_EVIDENCE, evidence).answerType).toBe(
       "insufficient_evidence",
