@@ -17,7 +17,7 @@ vi.mock("./evidence/answer-evidence", () => ({
   },
 }));
 
-const props = { cited: [], retrieved: [], isAdmin: false, onClose: () => {}, onOpenDocument: () => {}, onOpenRetrieved: () => {} };
+const props = { answer: null, isAdmin: false, retrievalMode: "keyword", onClose: () => {}, onOpenDocument: () => {}, onOpenRetrieved: () => {} };
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

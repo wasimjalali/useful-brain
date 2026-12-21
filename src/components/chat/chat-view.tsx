@@ -24,8 +24,6 @@ import {
   displayNumbers,
   documentIdForCitation,
   paragraphViews,
-  readerFromDocument,
-  retrievedPassages,
   retrievalModeLabel,
   retrievalModeOf,
 } from "./answer-view";
@@ -361,11 +359,6 @@ function ChatView({
   const panelTurn =
     evidenceTurns.find((turn) => turn.id === panel.turnId) ?? evidenceTurns[evidenceTurns.length - 1] ?? null;
   const panelAnswer = panelTurn?.answer ?? null;
-  const cited = useMemo(() => (panelAnswer ? citedPassages(panelAnswer) : []), [panelAnswer]);
-  const retrieved = useMemo(
-    () => (panelAnswer ? retrievedPassages(panelAnswer, { isAdmin }) : []),
-    [panelAnswer, isAdmin],
-  );
 
   const fetchReader = useCallback(
     async (seq: number, documentId: string, n: number | null, turn: ChatTurnState | null) => {
@@ -376,24 +369,26 @@ function ChatView({
         ok: false,
         error: { code: "INTERNAL_ERROR", message: "The document could not be loaded.", retryable: true },
       };
-      let result: ActionResult<DocumentResponse>;
-      try {
-        result = await (load
+      const loaded = await Promise.all([
+        load
           ? load({
               documentId,
               ...(messageId && n !== null ? { messageId, citation: `[${n}]` } : {}),
             })
-          : Promise.resolve(failed));
-      } catch {
-        result = failed;
-      }
+          : failed,
+        import("./reader-view"),
+      ]).catch((error: unknown) => {
+        console.error("document_load_rejected", error);
+        return null;
+      });
       if (seq !== readerSeq.current) return;
-      if (!result.ok) {
-        const status = result.error.code === "NOT_FOUND" ? "missing" : "failed";
+      const [result, reading] = loaded ?? [failed, null];
+      if (!result.ok || !reading) {
+        const status = !result.ok && result.error.code === "NOT_FOUND" ? "missing" : "failed";
         setReader((current) => (current ? { ...current, status } : current));
         return;
       }
-      const { view, activeN } = readerFromDocument(result.data, display);
+      const { view, activeN } = reading.readerFromDocument(result.data, display);
       setTitles((current) => (current[documentId] === view.title ? current : { ...current, [documentId]: view.title }));
       setReader((current) =>
         current ? { ...current, status: "ready", view, title: view.title, activeN: current.activeN ?? activeN ?? current.n } : current,
@@ -870,26 +865,14 @@ function ChatView({
             />
           ) : (
             <AnswerEvidence
-              cited={cited}
-              generation={panelAnswer?.corpusGenerationId ?? undefined}
+              answer={panelAnswer}
               isAdmin={isAdmin}
               onClose={closePanel}
-              onOpenDocument={(n) => {
-                if (!panelAnswer || !panelTurn) return;
-                const documentId = documentIdForCitation(panelAnswer, n);
-                if (!documentId) return;
-                void openDocument(
-                  documentId,
-                  n,
-                  panelTurn,
-                  cited.find((passage) => passage.n === n)?.document ?? "",
-                );
-              }}
+              onOpenDocument={(n) => openCitation({ turnId: panelTurn?.id ?? null, n })}
               onOpenRetrieved={(row: RetrievedPassageView) => {
                 if (row.documentId) openDocument(row.documentId, null, panelTurn, row.document);
               }}
-              retrievalMode={retrievalModeLabel(panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}
-              retrieved={retrieved}
+              retrievalMode={shell.retrievalMode}
             />
           )}
         </CitationScope>
