@@ -1,8 +1,7 @@
 # Backlog
 
-The one list of open work that isn't a roadmap theme: deferred review findings, known bugs, flakes and small follow-ups.
+**Closed to new items.** Open work lives in GitHub issues labelled `backlog`. These older items move there once the running fleet has landed, and then this file goes.
 
-- Add a line when a review, test run or live check finds something you don't fix in the same PR: what's wrong, where (file or spec) and where it came from (PR, review, run link).
 - Remove the line in the PR that fixes it. Done items don't stay here.
 - No hosts, account IDs, emails or secrets.
 

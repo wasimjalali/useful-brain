@@ -15,13 +15,13 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
-**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without that file, use the strongest model you have at high effort. What always holds:
+**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without it, choose within these limits:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Every Lane 2 review, and at least one of the two Lane 3 or 4 reviews, is by Opus or a stronger model (listed there).
-- The two Lane 3 or 4 reviewers are different models, from different providers when one is available. If you can't meet these, stop and tell Wasim.
-
-The **decider** (round 3, §4) is the strongest model available that hasn't reviewed this PR.
+- Reviewers are Opus, Sonnet or Neon; others, never Fable, only take the second seat.
+- Lane 2: a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
+- Lane 3 and 4: two different models, neither the builder's (a fresh run of it only if no other provider is up).
+- Effort: medium for most, high for a tough one. If you can't meet these, stop and tell Wasim.
 
 **Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
 
@@ -46,15 +46,15 @@ The **decider** (round 3, §4) is the strongest model available that hasn't revi
 ## 4. Severity and the review cap
 
 - Critical / High (blocks merge): breaks a core flow, shows wrong data or takes a wrong action, an ACL leak, a security, privacy, money or data-loss risk, or a broken invariant or check. Each needs a concrete failure scenario (this input or state, that wrong result); without one it's Medium at most.
-- Medium: a real edge-case bug that doesn't break the main flow. Fix it if small, otherwise add it to `docs/backlog.md` and merge. Never a reason for another round.
+- Medium: a real edge-case bug that doesn't break the main flow. Fix it if small, otherwise file a `backlog` issue and merge. Never a reason for another round.
 - Low / Nit: style, naming, polish. At most 2 per review; never blocks.
-- A problem in code the PR didn't change goes in `docs/backlog.md`, unless the PR makes it reachable.
+- A problem in code the PR didn't change becomes a `backlog` issue, unless the PR makes it reachable.
 
 **At most 3 rounds:**
 
 1. Full review by the lane's reviewers.
 2. After the fix, each reviewer who raised a Critical/High checks only the new commits and confirms their own findings are closed. A new finding counts only if it's Critical/High and the fix caused it. A builder who disputes a finding sends that reviewer evidence, never dismisses it alone.
-3. A Critical/High still open goes to a fresh decider (§2) with the finding, the diff and both sides' notes. Real: the decider fixes it. Not real: dismissed with a written reason on the PR. Its call is final; if it can't settle it, send Wasim the stuck report.
+3. A Critical/High still open gets **one Fable round** (xhigh) with the finding, the diff and both sides' notes. Real: Fable investigates and fixes it, then a fresh Opus reviews that fix. Not real: Fable dismisses it with a reason. Still open: send Wasim the stuck report.
 
 ## 5. What to check (in order)
 
@@ -70,4 +70,4 @@ The **decider** (round 3, §4) is the strongest model available that hasn't revi
 
 Every finding cites `file:line`, severity and the exact failure mode. Close with a 2-to-4-line "Checked & OK" note naming the riskiest areas inspected and cleared (never a bare "looks good"). For Lane 3 and 4, also state the one fact the change is safe because of and how far it was proven (the `blast-radius` ladder: said, pointed at the line, walked, ran, reproduced in the app).
 
-Merge: squash-merge once the lane is satisfied, arming auto-merge on the exact reviewed head: `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Before any later push, run `gh pr merge <n> --disable-auto`; re-arm once CI is green again and one of the lane's reviewers has checked only the new commits. Never `--admin`. If a merge breaks staging or the demo, revert it through a PR.
+Merge the exact reviewed head once the lane is satisfied: `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Into a fleet, wait for green CI first: `--auto` merges there at once, even on red. Before any later push, run `gh pr merge <n> --disable-auto`; re-arm on green CI, after a reviewer (if the lane has any) checks the new commits. Never `--admin`. If a merge breaks staging or the demo, revert it through a PR.
