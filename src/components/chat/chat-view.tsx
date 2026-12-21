@@ -73,7 +73,7 @@ export type ChatViewProps = {
   /** The saved chat this page is for, or none for a blank chat. */
   conversationId?: string | null;
   /** With the newest turn, when it's still running: the page reattaches to it. */
-  initialConversation?: (ChatPaint & { title?: string }) | null;
+  initialConversation?: ChatPaint | null;
   loadError?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
@@ -265,6 +265,9 @@ function ChatView({
   // The chat Brain made for a new chat's first question, known before its answer arrives.
   const [startedId, setStartedId] = useState<string | null>(null);
 
+  // Its stored name, for a chat too old for the rail's list: it may have been renamed.
+  const savedTitle = stored?.title ?? initialConversation?.title;
+
   const chat = useChatTurn({
     askAction,
     cancelAction,
@@ -276,7 +279,7 @@ function ChatView({
     assumePrincipalId: viewAsId,
     getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
     onConversationChange: (id, turns) =>
-      shell.upsertConversation(id, deriveConversationTitle(turns[0]?.question ?? "")),
+      shell.upsertConversation(id, savedTitle ?? deriveConversationTitle(turns[0]?.question ?? "")),
     // The run's first step names a new chat's id: the rail lists it (with its answering dot) and the URL moves
     // while the answer is still being written, so a reload reattaches to it.
     onConversationStarted: (id, question) => {
@@ -307,8 +310,8 @@ function ChatView({
       pendingQuestion && pendingRequestId && startedAt !== null
         ? { requestId: pendingRequestId, question: pendingQuestion, startedAt }
         : null;
-    if (turns.length > 0 || running) rememberChat({ id: chatId, turns, running });
-  }, [chatId, pendingQuestion, pendingRequestId, startedAt, turns, viewAsId]);
+    if (turns.length > 0 || running) rememberChat({ id: chatId, title: savedTitle, turns, running });
+  }, [chatId, pendingQuestion, pendingRequestId, savedTitle, startedAt, turns, viewAsId]);
 
   function moveTo(id: string) {
     // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
@@ -682,6 +685,7 @@ function ChatView({
 
   const title = turns[0]
     ? (shell.conversations.find((conversation) => conversation.id === chat.conversationId)?.title ??
+      savedTitle ??
       deriveConversationTitle(turns[0].question))
     : "";
   const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;

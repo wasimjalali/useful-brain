@@ -86,6 +86,7 @@ describe("demo mode guard", () => {
     expect(demoRequestAllowed("GET", "/admin/people")).toBe(true);
     expect(demoRequestAllowed("POST", "/turns")).toBe(true);
     expect(demoRequestAllowed("DELETE", "/conversations/c-1")).toBe(true);
+    expect(demoRequestAllowed("PATCH", "/conversations/c-1")).toBe(true);
     expect(demoRequestAllowed("POST", "/messages/m-1/feedback")).toBe(true);
     expect(demoRequestAllowed("POST", "/knowledge/seed")).toBe(false);
     expect(demoRequestAllowed("POST", "/admin/invites")).toBe(false);

@@ -17,6 +17,8 @@ import { saveWorkspaceAction } from "@/app/settings-actions";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { cleanChatTitle } from "@/lib/chat/chat-title";
+import type { ConversationTitle } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
@@ -32,6 +34,7 @@ import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { PageSkeleton } from "./page-skeleton";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
+import { renameChat } from "./rename-chat";
 import {
   ShellContext,
   type ConversationSummary,
@@ -56,6 +59,8 @@ export type AppShellProps = {
   embeddingStorageStatus: EmbeddingStorageStatus;
   identity: WorkspaceIdentity | null;
   initialConversations: ConversationSummary[];
+  /** Defaults to PATCH /api/conversations/<id>. */
+  renameConversation?: (id: string, title: string) => Promise<ActionResult<ConversationTitle>>;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
   workspace: WorkspaceBranding;
@@ -66,6 +71,7 @@ export function AppShell({
   deleteConversationAction,
   identity,
   initialConversations,
+  renameConversation = renameChat,
   retrievalMode,
   retrievalReady,
   workspace: initialWorkspace,
@@ -295,6 +301,32 @@ export function AppShell({
     [conversations, deleteConversationAction, navigate, newChat, pathname, showToast],
   );
 
+  // The new name shows at once. If Brain refuses it, the old one comes back and the rail says why.
+  function rename(id: string, value: string) {
+    const title = cleanChatTitle(value);
+    const before = conversations.find((conversation) => conversation.id === id)?.title;
+    if (!title || before === undefined || title === before) return;
+    const show = (next: string, only?: string) =>
+      setConversations((current) =>
+        current.map((item) => (item.id === id && (only === undefined || item.title === only) ? { ...item, title: next } : item)),
+      );
+    const fail = (message: string) => {
+      show(before, title);
+      setConversationError(message);
+    };
+    setConversationError(null);
+    show(title);
+    renameConversation(id, title).then(
+      (result) => {
+        if (!result.ok) fail(result.error.message);
+      },
+      (error: unknown) => {
+        console.error("chat_rename_failed", error);
+        fail("Couldn't rename the chat. Try again.");
+      },
+    );
+  }
+
   const saveWorkspace = useCallback(
     async (branding: WorkspaceBranding) => {
       const result = await saveWorkspaceAction(branding);
@@ -394,6 +426,7 @@ export function AppShell({
             onDeleteConversation={removeConversation}
             onNavigate={navigate}
             onNewChat={newChat}
+            onRenameConversation={rename}
             onSearch={openSearch}
             onSettings={openSettings}
             pathname={activePath}

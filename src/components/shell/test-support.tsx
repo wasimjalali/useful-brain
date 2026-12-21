@@ -1,3 +1,4 @@
+import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
@@ -48,4 +49,10 @@ export function setViewport(width: number) {
 
 export function clearViewport() {
   Reflect.deleteProperty(window, "matchMedia");
+}
+
+/** Picks Rename or Delete from a chat's menu in the rail. */
+export function pickInChatMenu(title: string, item: "Rename" | "Delete") {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `More for ${title}` }), { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
 }

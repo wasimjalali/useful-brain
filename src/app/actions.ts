@@ -2,7 +2,7 @@
 
 
 import { brainJson } from "@/lib/cf/brain-client";
-import type { AskInput, TurnRequestBody } from "@/lib/contracts/chat";
+import type { AskInput, ConversationTitle, TurnRequestBody } from "@/lib/contracts/chat";
 import { actionFailure, actionSuccess, AppError, type ActionResult } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
@@ -85,6 +85,26 @@ export async function cancelGroundedQuestionAction(
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
       message: "The answer could not be stopped.",
+      retryable: true,
+    });
+  }
+}
+
+export async function renameConversationAction(
+  conversationId: string,
+  title: string,
+): Promise<ActionResult<ConversationTitle>> {
+  try {
+    return actionSuccess(
+      await brainJson<ConversationTitle>(`/conversations/${encodeURIComponent(conversationId)}`, {
+        method: "PATCH",
+        json: { title } satisfies ConversationTitle,
+      }),
+    );
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't rename the chat. Try again.",
       retryable: true,
     });
   }

@@ -8,7 +8,7 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 
 import { AppShell } from "@/components/shell/app-shell";
 import { TestApp, testRouter } from "@/components/shell/test-router";
-import { admin, clearViewport } from "@/components/shell/test-support";
+import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
@@ -218,7 +218,8 @@ describe("revisiting a chat", () => {
     renderApp();
     await open("Library");
     reread.c1 = never;
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Delete chat: Chat one" })));
+    pickInChatMenu("Chat one", "Delete");
+    await act(async () => {});
     // Back, say: it lands there without the rail.
     await act(async () => testRouter.push("/chat/c1"));
     expect(screen.getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeInTheDocument();

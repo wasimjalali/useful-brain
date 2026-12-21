@@ -3,12 +3,11 @@
 import { useSyncExternalStore } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { SettingsIcon, TrashIcon } from "@/components/icons";
+import { SettingsIcon } from "@/components/icons";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import {
   Sidebar,
   SidebarMenu,
-  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
@@ -22,6 +21,7 @@ import { KeyCombo } from "@/ui/kbd";
 
 import { useAnsweringChats } from "../chat/answering-store";
 
+import { ChatRow } from "./chat-row";
 import { prefetchSettings } from "./lazy-overlays";
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { NavLink } from "./nav-link";
@@ -40,6 +40,7 @@ export type RailProps = {
   onDeleteConversation: (id: string) => void;
   onNavigate: (href: string) => void;
   onNewChat: () => void;
+  onRenameConversation: (id: string, title: string) => void;
   onSearch: () => void;
   onSettings: () => void;
 };
@@ -61,6 +62,7 @@ export function Rail({
   onDeleteConversation,
   onNavigate,
   onNewChat,
+  onRenameConversation,
   onSearch,
   onSettings,
   pathname,
@@ -183,40 +185,17 @@ export function Rail({
             <section aria-label={group.label} className="ub-rail-section" key={group.label}>
               <p className="ub-rail-label">{group.label}</p>
               <SidebarMenu className="ub-rail-group">
-                {group.items.map((conversation) => {
-                  const active = pathname === `/chat/${conversation.id}`;
-                  return (
-                    <SidebarMenuItem className="ub-chat-wrap" key={conversation.id}>
-                      <SidebarMenuButton asChild className="ub-row ub-chat-row ub-ring" isActive={active}>
-                        <NavLink
-                          aria-current={active ? "page" : undefined}
-                          href={`/chat/${conversation.id}`}
-                          onNavigate={onNavigate}
-                        >
-                          <span className="ub-row-label">{conversation.title}</span>
-                          {answering.has(conversation.id) ? (
-                            <>
-                              <span
-                                aria-hidden="true"
-                                className="pulse-dot size-1.5 shrink-0 rounded-full bg-foreground-3"
-                                data-answering=""
-                              />
-                              <span className="sr-only">, answering</span>
-                            </>
-                          ) : null}
-                        </NavLink>
-                      </SidebarMenuButton>
-                      <SidebarMenuAction
-                        aria-label={`Delete chat: ${conversation.title}`}
-                        className="ub-chat-delete"
-                        onClick={() => onDeleteConversation(conversation.id)}
-                        type="button"
-                      >
-                        <TrashIcon className="size-3.5" />
-                      </SidebarMenuAction>
-                    </SidebarMenuItem>
-                  );
-                })}
+                {group.items.map((conversation) => (
+                  <ChatRow
+                    active={pathname === `/chat/${conversation.id}`}
+                    answering={answering.has(conversation.id)}
+                    conversation={conversation}
+                    key={conversation.id}
+                    onDelete={() => onDeleteConversation(conversation.id)}
+                    onNavigate={onNavigate}
+                    onRename={(title) => onRenameConversation(conversation.id, title)}
+                  />
+                ))}
               </SidebarMenu>
             </section>
           ))
