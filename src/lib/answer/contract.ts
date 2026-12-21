@@ -459,6 +459,21 @@ function pipeBlocks(passage: string): PipeBlock[] {
   return blocks.filter((block) => block.lines.length > 0);
 }
 
+/** Whether a passage stops inside a table: pipe-separated rows (a header or a row, and one more) run to its last line. */
+export function endsInTable(passage: string): boolean {
+  const closing = pipeBlocks(passage).at(-1);
+  return Boolean(closing?.atEnd && (closing.headed || closing.lines.length >= 2));
+}
+
+/**
+ * Whether a passage carries on the table the passage right before it stops in: it opens on rows, with no header of
+ * its own. Its first line may be the end of a row the chunk boundary cut.
+ */
+export function continuesTable(passage: string): boolean {
+  const opening = pipeBlocks(passage)[0];
+  return Boolean(opening && opening.start <= 1 && !opening.headed);
+}
+
 /** A table still open at the end of a passage: its header, and the rows each passage it runs through holds. */
 type RunningTable = { label: string[]; header: string[]; parts: Array<{ passage: string; rows: string[][] }> };
 

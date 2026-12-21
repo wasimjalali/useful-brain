@@ -10,6 +10,7 @@ import {
   type Principal,
 } from "../acl/access";
 import type { AclShape } from "../acl/acl-group";
+import { continuesTable, endsInTable } from "../answer/contract";
 import { EMBEDDING_MODEL } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { buildVectorizeQuery } from "./cloudflare-query";
@@ -284,24 +285,32 @@ export class CloudflareKnowledgePipeline {
       input.signal,
     );
     const final = reranked.slice(0, topK);
-    const byDocument = groupByDocument(allowed);
-    const hits: SearchHit[] = final.map((item) => {
-      const publish = principalHasFullDocumentAccess(
-        input.principal,
-        byDocument.get(item.chunk.documentId) ?? [],
-      );
+    const continued = await loadTableContinuations({
+      db: this.input.db,
+      generationId,
+      principal: input.principal,
+      final,
+      limit: fingerprint.tableContinuation ?? 0,
+    });
+    input.signal?.throwIfAborted();
+    const byDocument = groupByDocument([...allowed, ...continued.map((item) => item.chunk)]);
+    const hits: SearchHit[] = [
+      ...final.map((item) => ({ chunk: item.chunk, score: item.rerankScore ?? item.mergedScore })),
+      ...continued,
+    ].map(({ chunk, score }) => {
+      const publish = principalHasFullDocumentAccess(input.principal, byDocument.get(chunk.documentId) ?? []);
       return {
-        chunkId: item.chunk.chunkId,
-        content: expandParent(item.chunk.content),
-        score: item.rerankScore ?? item.mergedScore,
+        chunkId: chunk.chunkId,
+        content: expandParent(chunk.content),
+        score,
         citation: {
-          chunkId: item.chunk.chunkId,
-          documentId: item.chunk.documentId,
-          sourceName: item.chunk.sourceName,
-          sourcePath: item.chunk.sourcePath,
-          sectionHeading: item.chunk.sectionHeading,
-          charStart: publish ? item.chunk.charStart : null,
-          charEnd: publish ? item.chunk.charEnd : null,
+          chunkId: chunk.chunkId,
+          documentId: chunk.documentId,
+          sourceName: chunk.sourceName,
+          sourcePath: chunk.sourcePath,
+          sectionHeading: chunk.sectionHeading,
+          charStart: publish ? chunk.charStart : null,
+          charEnd: publish ? chunk.charEnd : null,
         },
       };
     });
@@ -350,19 +359,67 @@ async function loadAclShapes(db: CorpusSql, generationId: string) {
   }));
 }
 
+const SELECT_CHUNKS_SQL = `SELECT c.chunk_id, c.document_id, c.heading, c.content, c.chunk_index, c.start_offset, c.end_offset,
+              c.access_scope, c.allowed_roles, c.allowed_departments, c.metadata, d.path
+       FROM chunks c
+       LEFT JOIN documents d ON d.id = c.document_id`;
+
+/**
+ * The chunks the hits' tables run on into, best hit first, at most `limit`. Chunking can cut a long table, and a hit
+ * that stops inside one would answer "which days" with half the rows and no sign that more exist. Each chunk passes
+ * the same ACL filter as a candidate, sits right after the one before it in the same section, and opens on rows of
+ * that table; the first that doesn't ends the run. It wasn't ranked, so it carries the score of the hit it continues.
+ */
+async function loadTableContinuations(input: {
+  db: CorpusSql;
+  generationId: string;
+  principal: Principal;
+  final: ScoredChunk[];
+  limit: number;
+}): Promise<Array<{ chunk: ChunkRecord; score: number }>> {
+  const cut = input.limit > 0 ? input.final.filter((item) => endsInTable(item.chunk.content)) : [];
+  if (cut.length === 0) {
+    return [];
+  }
+  const ranges = cut.map(() => "(c.document_id = ? AND c.chunk_index BETWEEN ? AND ?)").join(" OR ");
+  // The unary + keeps SQLite on the document index: by generation it would read every chunk of the corpus.
+  const rows = await input.db
+    .prepare(`${SELECT_CHUNKS_SQL} WHERE +c.generation_id = ? AND (${ranges})`)
+    .bind(
+      input.generationId,
+      ...cut.flatMap(({ chunk }) => [chunk.documentId, chunk.chunkIndex + 1, chunk.chunkIndex + input.limit]),
+    )
+    .all<ChunkRow>();
+  const { allowed } = filterChunks(input.principal, rows.results.map(rowToChunk));
+  const seen = new Set(input.final.map((item) => item.chunk.chunkId));
+  const continued: Array<{ chunk: ChunkRecord; score: number }> = [];
+  for (const item of cut) {
+    for (let last = item.chunk; endsInTable(last.content); ) {
+      const next = allowed.find(
+        (chunk) =>
+          chunk.documentId === last.documentId &&
+          chunk.chunkIndex === last.chunkIndex + 1 &&
+          chunk.sectionHeading === last.sectionHeading &&
+          continuesTable(chunk.content),
+      );
+      // A chunk already among the hits carries on its own run.
+      if (!next || seen.has(next.chunkId)) break;
+      if (continued.length >= input.limit) return continued;
+      seen.add(next.chunkId);
+      continued.push({ chunk: next, score: item.rerankScore ?? item.mergedScore });
+      last = next;
+    }
+  }
+  return continued;
+}
+
 export async function loadChunks(db: CorpusSql, chunkIds: string[]): Promise<ChunkRecord[]> {
   if (chunkIds.length === 0) {
     return [];
   }
   const placeholders = chunkIds.map(() => "?").join(",");
   const rows = await db
-    .prepare(
-      `SELECT c.chunk_id, c.document_id, c.heading, c.content, c.chunk_index, c.start_offset, c.end_offset,
-              c.access_scope, c.allowed_roles, c.allowed_departments, c.metadata, d.path
-       FROM chunks c
-       LEFT JOIN documents d ON d.id = c.document_id
-       WHERE c.chunk_id IN (${placeholders})`,
-    )
+    .prepare(`${SELECT_CHUNKS_SQL} WHERE c.chunk_id IN (${placeholders})`)
     .bind(...chunkIds)
     .all<ChunkRow>();
   return rows.results.map(rowToChunk);
