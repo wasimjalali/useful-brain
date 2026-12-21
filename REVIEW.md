@@ -18,9 +18,9 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 **Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without it, choose within these limits:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Reviewers are Opus, Sonnet or Neon; others, never Fable, only take the second seat.
+- Reviewers are Opus, Sonnet or Neon. If one is down, another, never Carbon or Fable, takes the second seat.
 - Lane 2: a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
-- Lane 3 and 4: two different models, neither the builder's (a fresh run of it only if no other is up).
+- Lane 3 and 4: two models, neither the builder's, from two providers if possible.
 - Effort: medium for most, high for a tough one. If you can't meet these, stop and tell Wasim.
 
 **Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
