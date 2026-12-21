@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once, drops findings the code doesn't bear out and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants (`AGENTS.md` §6), not style. When the same class of defect recurs, propose a fix at the source (a type, a lint rule, a test) instead of adding rounds.
+Always read this file from `main`, never from the PR branch. When the PR is ready and CI is green, pick its lane, start the lane's fresh-context reviewer(s) and point them at this file on `main` and the PR diff. Each reviews the whole PR once, drops findings the code doesn't bear out and posts its verdict on the PR. Focus on real bugs, security holes and broken invariants, not style. When the same class of defect recurs, propose a fix at the source (a type, a lint rule, a test) instead of adding rounds.
 
 ## 2. Lanes and reviewers
 
@@ -11,15 +11,15 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 | Lane | When it applies | To merge |
 |---|---|---|
 | 1. Low | Non-policy docs, copy, tests outside Lane 3 paths, tiny scoped fixes | CI green + author self-check |
-| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review (below) with no open Critical/High + live QA noted (user-facing) + the area's `docs/features/` file updated |
+| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review (below) with no open Critical/High + live QA planned (user-facing: it runs on staging after the merge) + the area's `docs/features/` file updated |
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
 **Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; without that file, use the strongest model you have at high effort. What always holds:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Every Lane 2 review, and at least one of the two Lane 3 or 4 reviews, is by Opus or a model at least as strong.
-- The two Lane 3 or 4 reviewers are different models, from different providers when one is available.
+- Every Lane 2 review, and at least one of the two Lane 3 or 4 reviews, is by Opus or a stronger model (listed there).
+- The two Lane 3 or 4 reviewers are different models, from different providers when one is available. If you can't meet these, stop and tell Wasim.
 
 The **decider** (round 3, §4) is the strongest model available that hasn't reviewed this PR.
 
@@ -38,7 +38,7 @@ The **decider** (round 3, §4) is the strongest model available that hasn't revi
 1. The referee: `.github/`, `.githooks/`, `vitest.config.ts`, `workers/*/vitest.config.mts`, `eslint.config.mjs`, `tsconfig*.json`, existing check scripts, `package.json` `scripts`, or any check-weakening change (a deleted or skipped test, a lint-disable, a raised threshold, timeout or retry count). Adding or tightening a test is not Lane 4.
 2. The rules: `AGENTS.md`, `REVIEW.md`, `VERIFY.md`, `docs/decisions/`.
 3. Secrets and trust boundaries: auth and identity code (`src/lib/auth/`, `src/proxy.ts`, `src/app/api/auth/`, identity resolution in Brain), `wrangler*.jsonc` and `workers/*/wrangler*.jsonc`, `open-next.config.ts`, `next.config.ts`, security headers, and any dependency change (`package.json` dependencies, overrides or the lockfile).
-4. Money and irreversible steps: paid runs (`npm run eval:northwind` and other Workers AI campaigns), a migration that isn't purely additive, staging or demo deploys, new Cloudflare resources or paid tiers, deleting data, real outbound messages.
+4. Money and irreversible steps: paid runs (`npm run eval:northwind` and other Workers AI campaigns), a migration that isn't purely additive, manual deploys, new Cloudflare resources or paid tiers, deleting data, real outbound messages.
 5. The plan: a deviation from `docs/useful-brain-master-plan.md` or an approved plan, and Phase 7B (real company data, a production resource set, production traffic, retiring legacy resources).
 
 **How to ask Wasim:** Lane 4 items never stop other work. Build them, then bring them in one batch; anything blocking goes to him at once, on its own. Each item is a short plain note (what changed, why, the benefit, your recommendation), options first. Record his yes on the PR.
@@ -53,7 +53,7 @@ The **decider** (round 3, §4) is the strongest model available that hasn't revi
 **At most 3 rounds:**
 
 1. Full review by the lane's reviewers.
-2. After the fix, each reviewer who raised a Critical/High checks only the new commits and confirms their own findings are closed. A new finding counts only if it's Critical/High and the fix caused it.
+2. After the fix, each reviewer who raised a Critical/High checks only the new commits and confirms their own findings are closed. A new finding counts only if it's Critical/High and the fix caused it. A builder who disputes a finding sends that reviewer evidence, never dismisses it alone.
 3. A Critical/High still open goes to a fresh decider (§2) with the finding, the diff and both sides' notes. Real: the decider fixes it. Not real: dismissed with a written reason on the PR. Its call is final; if it can't settle it, send Wasim the stuck report.
 
 ## 5. What to check (in order)

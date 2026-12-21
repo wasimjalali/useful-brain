@@ -19,3 +19,4 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0011](0011-streamdown-markdown.md) | Answers, evidence passages and the document reader are drawn as Markdown by Streamdown, set up as the in-house agent runs it, with our own components; chips and highlights sit at offsets of the raw text |
 | [0012](0012-staging-sign-in-without-access.md) | Staging has no Cloudflare Access: the app's own sign-in is the only wall, guarded in the web Worker by Turnstile and a per-IP limit; new passwords need 12 characters; no two-factor |
 | [0013](0013-turn-events-over-sse.md) | Live turn progress streams over SSE from the conversation Durable Object's stored steps; the WebSocket fan-out, `/stream`, `/lock` and `/unlock` are gone (#251) |
+| [0014](0014-agents-pick-their-models.md) | The agent picks its workers and reviewers, model and effort, within the limits in `REVIEW.md` §2 |
