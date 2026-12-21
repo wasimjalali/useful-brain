@@ -30,6 +30,7 @@ export function ChatRow({
 }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [byKeyboard, setByKeyboard] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   // Enter and Escape put focus back on the row; a click elsewhere keeps the focus it gave.
@@ -38,9 +39,9 @@ export function ChatRow({
     if (focusLink) link.current?.focus();
   }, [focusLink]);
 
-  function toggleMenu() {
-    setMenuOpen(!menuOpen);
-    if (menuOpen) return;
+  function openMenu(withKey: boolean) {
+    setByKeyboard(withKey);
+    setMenuOpen(true);
     loadChatMenu().catch((error: unknown) => {
       console.error("chat_menu_load_failed", error);
       setMenuOpen(false);
@@ -90,7 +91,16 @@ export function ChatRow({
         aria-label={`More for ${conversation.title}`}
         className="ub-chat-more"
         data-state={menuOpen ? "open" : "closed"}
-        onClick={toggleMenu}
+        onClick={(event) => {
+          // A click with no count is Enter or Space.
+          if (menuOpen) setMenuOpen(false);
+          else openMenu(event.detail === 0);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" || menuOpen) return;
+          event.preventDefault();
+          openMenu(true);
+        }}
         ref={more}
         type="button"
       >
@@ -98,6 +108,7 @@ export function ChatRow({
       </SidebarMenuAction>
       <ChatMenu
         button={more}
+        byKeyboard={byKeyboard}
         label={`More for ${conversation.title}`}
         onDelete={onDelete}
         onOpenChange={setMenuOpen}
