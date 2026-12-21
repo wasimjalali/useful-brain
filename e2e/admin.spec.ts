@@ -241,7 +241,7 @@ test.describe("on the shared demo visitor", () => {
     const benchmark = page.getByRole("region", { name: "Historical benchmark", exact: true });
     await expect(benchmark.getByRole("heading", { name: "Historical benchmark", exact: true })).toBeVisible();
     await expect(benchmark.getByText(/^Northwind live battery, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
-    await expect(page.getByRole("img", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
 
     const latest = page.getByRole("region", { name: "Last benchmark run by category" });
     for (const category of ["Factual", "Trap", "Permission", "Unanswerable", "Multi-hop"]) {

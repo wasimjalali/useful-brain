@@ -1,7 +1,8 @@
-import type {
-  EvalCaseOutcome,
-  EvalRunListItem,
-  EvalRunStatus,
+import {
+  HIDDEN_CITED_SOURCES_DETAIL,
+  type EvalCaseOutcome,
+  type EvalRunListItem,
+  type EvalRunStatus,
 } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
 import type { EvalCaseResult } from "../eval/manual-eval-set";
@@ -76,8 +77,6 @@ export function toCaseOutcome(item: StoredEvalCase): EvalCaseOutcome {
     detail: item.detail,
   };
 }
-
-export const HIDDEN_CITED_SOURCES_DETAIL = "Some cited sources are hidden because you can't read them.";
 
 /**
  * Pure: a case as one viewer may see it. Cited sources they can't read are dropped, and the
