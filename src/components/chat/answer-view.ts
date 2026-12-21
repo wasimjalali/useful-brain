@@ -15,6 +15,8 @@ import { effectiveLabel } from "@/lib/library/mappers";
 import { findRelianceSentences, hasTableRows } from "@/lib/answer/sentence-match";
 import type { CitedRetrievalResult, GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
+import type { LiveParagraph } from "./live-turn";
+
 /** "[3]" becomes 3. Anything else is not a citation label. */
 export function labelNumber(label: string): number | null {
   const match = /^\[(\d+)\]$/.exec(label);
@@ -94,10 +96,10 @@ export function paragraphDisplayViews(answer: GroundedAnswerResponse): AnswerPar
   });
 }
 
-/** Citation numbers the answer relied on, in order of first citation. */
-function citedNumbers(answer: GroundedAnswerResponse): number[] {
+/** Citation numbers the paragraphs rely on, in order of first citation. */
+function citedNumbers(paragraphs: AnswerParagraphView[]): number[] {
   const order: number[] = [];
-  for (const paragraph of paragraphViews(answer)) {
+  for (const paragraph of paragraphs) {
     const valid = new Set(paragraph.citations);
     const inline = [...paragraph.text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])).filter((n) => valid.has(n));
     for (const n of [...inline, ...paragraph.citations]) {
@@ -109,13 +111,30 @@ function citedNumbers(answer: GroundedAnswerResponse): number[] {
 
 /** Retrieval citation number to the 1, 2, ... shown to the reader. Presentation only. */
 export function displayNumbers(answer: GroundedAnswerResponse): Map<number, number> {
-  return new Map(citedNumbers(answer).map((n, index) => [n, index + 1]));
+  return numbering(paragraphViews(answer));
+}
+
+function numbering(paragraphs: AnswerParagraphView[]): Map<number, number> {
+  return new Map(citedNumbers(paragraphs).map((n, index) => [n, index + 1]));
+}
+
+/**
+ * Paragraphs shown before the answer is finished. The finished answer starts with them and numbers count by first
+ * citation, so each chip already shows its final number.
+ */
+export function liveParagraphViews(paragraphs: LiveParagraph[]): AnswerParagraphView[] {
+  const views = paragraphs.map(({ text, citations }) => ({
+    text,
+    citations: citations.map(labelNumber).filter((n): n is number => n !== null),
+  }));
+  const display = Object.fromEntries(numbering(views));
+  return views.map((view) => ({ ...view, display }));
 }
 
 export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
   const byNumber = resultByNumber(answer.retrieval.results);
   const display = displayNumbers(answer);
-  return citedNumbers(answer).flatMap((n) => {
+  return citedNumbers(paragraphViews(answer)).flatMap((n) => {
     const result = byNumber.get(n);
     return result
       ? [
@@ -177,7 +196,7 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[
   const byNumber = resultByNumber(answer.retrieval.results);
   const paragraphs = paragraphViews(answer);
   const display = displayNumbers(answer);
-  return citedNumbers(answer).flatMap((n) => {
+  return citedNumbers(paragraphViews(answer)).flatMap((n) => {
     const result = byNumber.get(n);
     if (!result) {
       return [];
@@ -201,7 +220,7 @@ export function retrievedPassages(
   answer: GroundedAnswerResponse,
   { isAdmin }: { isAdmin: boolean },
 ): RetrievedPassageView[] {
-  const cited = new Set(citedNumbers(answer));
+  const cited = new Set(citedNumbers(paragraphViews(answer)));
   return answer.retrieval.results.map((result) => {
     const n = labelNumber(result.citationLabel);
     return {

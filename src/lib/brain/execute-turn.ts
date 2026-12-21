@@ -8,6 +8,7 @@ import {
   buildInsufficientEvidenceAnswer,
   structuredAnswerToText,
   type CitedRetrievalResult,
+  type GroundedAnswerParagraph,
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCallOrder } from "../agent/call-order";
@@ -47,11 +48,13 @@ import type { WorkersAiRunner, WorkersAiRunOptions } from "../embeddings/workers
 import { evalChatModel } from "../models/eval-override";
 import { workersAiChatModel } from "../models/workers-ai-chat-model";
 import { createWorkersAiChatStream } from "../models/workers-ai-chat";
+import { withStreamedChat } from "../models/streamed-chat";
 import {
   createWorkersAiCitationRepair,
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
 import { meteredChatRunner, TokenMeter } from "../models/token-usage";
@@ -128,6 +131,12 @@ export type ExecuteTurnInput = {
    */
   firstSearch?: FirstSearchMode;
   /**
+   * Whether the asker's live channel gets each paragraph as soon as it passes
+   * the answer's checks (Brain's EARLY_PARAGRAPHS). Unset is off. View as
+   * never passes it: its answer waits for the audit row.
+   */
+  earlyParagraphs?: EarlyParagraphsMode;
+  /**
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
    */
@@ -190,7 +199,7 @@ async function executeTurnFull(
   }
   // Every Workers AI call of the turn (chat, embedding, rerank) records its
   // outcome as a throttled health event.
-  const ai = input.ai ? withAiHealth(input.operations, input.ai) : undefined;
+  const ai = input.ai ? withAiHealth(input.operations, withStreamedChat(input.ai)) : undefined;
   // Passages in the first search of the run: what "reading" reports and what
   // is stored as passages_retrieved. Captured at the pipeline seam so no
   // agent internals are touched.
@@ -232,7 +241,17 @@ async function executeTurnFull(
   // Every chat call of the turn reports its tokens here; stored with the answer.
   const tokenMeter = new TokenMeter();
   const baseRuntime =
-    input.runtime ?? liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter, input.operations);
+    input.runtime ??
+    liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter, input.operations, input.earlyParagraphs === "on");
+  /** What was shown early and when, for an eval's timing. */
+  const shownEarly: NonNullable<GroundedAnswerResponse["earlyParagraphs"]> = [];
+  const onParagraph =
+    input.earlyParagraphs === "on"
+      ? ({ text, citations }: GroundedAnswerParagraph, index: number) => {
+          shownEarly.push({ text, citations, afterMs: Date.now() - turnStartedAt });
+          events.emit({ kind: "paragraph", index, text, citations });
+        }
+      : undefined;
 
   if (!persist) {
     // View as streams its steps like a stored turn; an eval has no channel.
@@ -261,6 +280,7 @@ async function executeTurnFull(
         // An ephemeral turn (View as, an unsaved eval turn) has no stored
         // conversation to show it is a first question, so the model searches.
         firstSearch: "model",
+        onParagraph,
       });
       // No caller can cancel an ephemeral turn, so an aborted run is a model
       // error or an exhausted wall-time budget. Like a failed search, it is
@@ -276,7 +296,7 @@ async function executeTurnFull(
         input.assumedPrincipal,
       );
       events.emit({ kind: "done" });
-      return response;
+      return onParagraph ? { ...response, earlyParagraphs: shownEarly } : response;
     } catch (error) {
       events.emit({ kind: "failed" });
       throw error;
@@ -475,6 +495,7 @@ async function executeTurnFull(
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),
       firstSearch,
+      onParagraph,
     });
     if (cancellationWatchError) {
       throw cancellationWatchError;
@@ -508,6 +529,10 @@ async function executeTurnFull(
           result,
         }));
       actionNote = approvalRecorded;
+      if (!approvalRecorded && result.earlyParagraphs > 0) {
+        // The refusal below would take back paragraphs the asker has read. The turn fails instead, and can be retried.
+        throw new WorkerUnavailableError();
+      }
       if (!approvalRecorded) {
         // A proposal that could not be recorded is a refusal: no card, no
         // half-recorded run, and no cited text the model wrote around it.
@@ -752,6 +777,8 @@ export function liveRuntime(
   meter: TokenMeter = new TokenMeter(),
   /** When given, every AI Gateway call records its outcome as an ai_gateway health event. */
   operations?: OperationsDatabase,
+  /** Stream the agent loop's text. `ai` must read `onText` (`withStreamedChat`). */
+  streamText = false,
 ): AgentRuntime | undefined {
   if (!ai) {
     return undefined;
@@ -776,7 +803,7 @@ export function liveRuntime(
   );
   return {
     model,
-    stream: createWorkersAiChatStream(runner, vertex ? VERTEX_GATEWAY_READING : undefined),
+    stream: createWorkersAiChatStream(runner, vertex ? VERTEX_GATEWAY_READING : undefined, streamText),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,

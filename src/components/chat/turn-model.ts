@@ -3,6 +3,8 @@ import type { AdminDiagnosticMatch, AssumedPersonEcho } from "@/lib/contracts/tu
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import type { ChatTurn } from "@/lib/rag/chat-history";
 
+import type { LiveParagraph } from "./live-turn";
+
 /** One question and its outcome, plus everything the stored message adds. */
 export type ChatTurnState = ChatTurn &
   Partial<ChatTurnExtras> & {
@@ -12,6 +14,8 @@ export type ChatTurnState = ChatTurn &
     errorCode?: AppErrorCode;
     assumedPerson?: AssumedPersonEcho;
     adminDiagnostic?: AdminDiagnosticMatch[];
+    /** Paragraphs the person read before this turn ended: its answer starts with them, and a failed or stopped turn keeps them. */
+    shownEarly?: LiveParagraph[];
   };
 
 /** Server id of the assistant message behind a turn, or null for a turn Brain never stored. */

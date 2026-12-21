@@ -52,7 +52,10 @@ const SCORED_AS: Record<BrightwellCategory, EvalCategory> = {
   permission: "permission",
 };
 
-export type BrightwellAnswerScore = Omit<NorthwindAnswerScore, "category"> & { category: BrightwellCategory };
+/** When the first paragraph was shown before the answer was finished, and how many were. Absent with the setting off. */
+type EarlyParagraphsScore = { earlyParagraphs?: { count: number; firstMs: number | null } };
+
+export type BrightwellAnswerScore = Omit<NorthwindAnswerScore, "category"> & { category: BrightwellCategory } & EarlyParagraphsScore;
 
 export function toEvalQuestion(question: BrightwellQuestion): EvalQuestion {
   return {
@@ -74,7 +77,10 @@ const BRIGHTWELL_ID_PREFIX = "bw_";
  * Scores one answer, failing the run (not the question) when the Brain retrieved a document from another corpus: a
  * Brain left with Northwind's generation must never be scored as Brightwell.
  */
-export function scoreBrightwellAnswer(question: EvalQuestion, answer: NorthwindAnswerForEval): NorthwindAnswerScore {
+export function scoreBrightwellAnswer(
+  question: EvalQuestion,
+  answer: NorthwindAnswerForEval,
+): NorthwindAnswerScore & EarlyParagraphsScore {
   const foreign = answer.retrieval.results
     .map((result) => result.documentId ?? "")
     .filter((id) => id && !id.startsWith(BRIGHTWELL_ID_PREFIX));
@@ -83,7 +89,17 @@ export function scoreBrightwellAnswer(question: EvalQuestion, answer: NorthwindA
       `${question.questionId}: the Brain retrieved ${foreign[0]}, which isn't a Brightwell document; run it on a fresh --persist-to`,
     );
   }
-  return scoreNorthwindAnswer(question, answer);
+  const score = scoreNorthwindAnswer(question, answer);
+  const early = answer.earlyParagraphs;
+  if (!early) return score;
+  // Decision 0015: the finished answer starts with exactly what was shown.
+  early.forEach((shown, index) => {
+    const stored = answer.structuredAnswer.paragraphs[index];
+    if (stored?.text !== shown.text || stored.citations.join() !== shown.citations.join()) {
+      throw new Error(`${question.questionId}: paragraph ${index} was shown and then changed`);
+    }
+  });
+  return { ...score, earlyParagraphs: { count: early.length, firstMs: early[0]?.afterMs ?? null } };
 }
 
 /**

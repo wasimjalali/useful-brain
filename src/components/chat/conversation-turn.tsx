@@ -10,7 +10,8 @@ import {
   SourcesRow,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
-import { paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
+import { liveParagraphViews, paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
+import type { LiveParagraph } from "./live-turn";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
@@ -40,6 +41,20 @@ export type AssistantTurnProps = {
   evidence?: { count: number; open: boolean; onToggle: () => void };
   className?: string;
 };
+
+/**
+ * The first paragraphs of an answer still being written, where the finished answer will stand. Silent to a screen
+ * reader: the finished answer takes this place and is read out once, whole.
+ */
+export function LiveAnswer({ paragraphs }: { paragraphs: LiveParagraph[] }) {
+  return (
+    <Message aria-live="off">
+      <MessageContent className="gap-4">
+        <AnswerText live paragraphs={liveParagraphViews(paragraphs)} reveal />
+      </MessageContent>
+    </Message>
+  );
+}
 
 /** The assistant side of one turn, as its message. The working state is the status line in the workspace. */
 export function AssistantTurn({ className, ...props }: AssistantTurnProps) {
@@ -75,14 +90,18 @@ function AssistantBody({
   const answer = turn.answer;
   if (!answer) {
     return (
-      <ErrorAlert
-        message={turn.error}
-        onRetry={onRetry}
-        onSignIn={onSignIn}
-        retryable={turn.errorRetryable !== false}
-        signedOut={turn.errorCode === "AUTH_REQUIRED"}
-        unavailable={turn.errorCode === "PROVIDER_TEMPORARY"}
-      />
+      <>
+        {/* Checked paragraphs the person has read stay, above the line that says the answer didn't finish. */}
+        {turn.shownEarly?.length ? <AnswerText live paragraphs={liveParagraphViews(turn.shownEarly)} /> : null}
+        <ErrorAlert
+          message={turn.error}
+          onRetry={onRetry}
+          onSignIn={onSignIn}
+          retryable={turn.errorRetryable !== false}
+          signedOut={turn.errorCode === "AUTH_REQUIRED"}
+          unavailable={turn.errorCode === "PROVIDER_TEMPORARY"}
+        />
+      </>
     );
   }
 
@@ -108,7 +127,7 @@ function AssistantBody({
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
-      <AnswerText paragraphs={paragraphDisplayViews(answer)} reveal={reveal} />
+      <AnswerText alreadyShown={turn.shownEarly?.length} paragraphs={paragraphDisplayViews(answer)} reveal={reveal} />
       {card ? (
         <ApprovalCard
           approval={card}

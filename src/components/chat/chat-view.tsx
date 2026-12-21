@@ -795,7 +795,7 @@ function ChatView({
               <TurnView
                 actionError={actionErrors[turn.id] ?? null}
                 approvalBusy={busyApprovals.has(turn.id)}
-                className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}
+                className={turn.id.startsWith("turn_") && turn.answer && !turn.shownEarly?.length ? "rise" : undefined}
                 documentsSearched={turn.assumedPerson?.readableDocuments ?? readable}
                 evidence={
                   hasEvidence(turn) && turn.answer

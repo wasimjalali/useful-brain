@@ -7,13 +7,18 @@ import { isTurnProgressCount, normalizeTurnStage } from "@/lib/cf/turn-progress"
 
 import { plural } from "./answer/format";
 
+/** A paragraph of the answer shown before the rest is finished, exactly as it will be stored. */
+export type LiveParagraph = { text: string; citations: string[] };
+
 /** The live steps a running turn has shown, folded from its events (or, as the fallback, its polled stage). */
 export type LiveTurn = {
   /** The newest step: what the status line says. */
-  step: Exclude<TurnEventKind, "done" | "failed" | "cancelled"> | null;
+  step: Exclude<TurnEventKind, "paragraph" | "done" | "failed" | "cancelled"> | null;
   documents: number | null;
   sources: { count: number; titles: string[] } | null;
   passages: number | null;
+  /** The answer's first paragraphs, once they passed its checks. The finished answer starts with exactly these. */
+  paragraphs: LiveParagraph[];
   /** How the turn ended, once it has. */
   end: "done" | "failed" | "cancelled" | null;
   /** The newest seq folded in; older or repeated events change nothing. */
@@ -25,6 +30,7 @@ export const EMPTY_LIVE_TURN: LiveTurn = {
   documents: null,
   sources: null,
   passages: null,
+  paragraphs: [],
   end: null,
   seq: 0,
 };
@@ -45,6 +51,11 @@ export function applyTurnEvent(live: LiveTurn, event: TurnEvent): LiveTurn {
       return { ...next, step: "sources", sources: { count: event.count, titles: event.titles } };
     case "reading":
       return { ...next, step: "reading", passages: event.passages };
+    case "paragraph":
+      // One that was lost on the way leaves a gap: what follows waits for the whole answer.
+      return event.index === live.paragraphs.length
+        ? { ...next, paragraphs: [...live.paragraphs, { text: event.text, citations: event.citations }] }
+        : next;
     default:
       return { ...next, step: event.kind as LiveTurn["step"] };
   }
