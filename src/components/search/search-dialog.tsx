@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useState, type ComponentType, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
+import { Fragment, memo, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
 
 import {
   CornerDownLeftIcon,
   FileTextIcon,
   MessageSquareIcon,
 } from "@/components/icons";
+import { Markdown, type MarkRenderers } from "@/components/markdown/markdown";
 import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
 import { ariaShortcut, shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { isShortcut } from "@/components/shell/shortcuts";
@@ -22,7 +23,7 @@ import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd, KeyCombo } from "@/ui/kbd";
-import { SEARCH_QUERY_MAX, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
+import { SEARCH_QUERY_MAX, type MarkedText, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
 import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
 import { cn } from "@/lib/utils";
 
@@ -404,9 +405,27 @@ function previewOf(
   }
 }
 
+const PLAIN_MARKS: MarkRenderers = { highlight: (_id, _first, children) => <mark>{children}</mark> };
+
+/** A document's matched passage, whole, as Markdown (a table stays a table) with its matches marked. */
+const Passage = memo(function Passage({ passage }: { passage: MarkedText }) {
+  return (
+    <Markdown
+      className="app-search-preview-body"
+      look="passage"
+      marks={passage.matches.map(([start, end], id) => ({ kind: "highlight", start, end, id }))}
+      renderers={PLAIN_MARKS}
+      text={passage.text}
+    />
+  );
+});
+
+/** How far down the pane, as a share of its height, a first match may sit before the pane scrolls to it. */
+const MATCH_FOLD = 0.6;
+
 /**
- * The active row, larger, beside the list: a document's matched section and passage with Open at this section and
- * Ask about this; a chat's matching message; what a page or an action is for. Its buttons do what Enter and Cmd+Enter
+ * The active row, larger, beside the list: a document's matched section and whole passage, scrolled to its first match
+ * when that is further down, with Open at this section and Ask about this; a chat's matching message; what a page or an action is for. Its buttons do what Enter and Cmd+Enter
  * do from the field, for the pointer.
  */
 function PreviewPane({
@@ -425,6 +444,18 @@ function PreviewPane({
   onRunAction: (id: string) => void;
 }) {
   const isMac = useIsMac();
+  const pane = useRef<HTMLElement>(null);
+  const shownId = preview ? `${preview.kind}:${preview.row.id}` : null;
+  const passage = preview?.kind === "document" ? preview.row.passage : null;
+  useLayoutEffect(() => {
+    const element = pane.current;
+    if (!element) return;
+    element.scrollTop = 0;
+    const mark = [...element.querySelectorAll(".app-search-preview-body mark")].find((each) => each.textContent);
+    if (!mark) return;
+    const down = mark.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    if (down > element.clientHeight * MATCH_FOLD) element.scrollTop = down - element.clientHeight / 3;
+  }, [shownId, passage]);
   if (!preview) return <div aria-hidden="true" className="app-search-preview" />;
   let kicker: string;
   let title: ReactNode;
@@ -436,7 +467,7 @@ function PreviewPane({
       // The section under the document's name; a match before the first heading shows the name alone.
       kicker = row.section ? row.title : "Document";
       title = row.section ?? row.title;
-      body = row.snippet ? <Marked ranges={row.snippet.matches} text={row.snippet.text} /> : null;
+      body = row.passage ? <Passage passage={row.passage} /> : null;
       actions = (
         <>
           <Button onClick={() => onOpenDocument(row.id, row.section)} size={32} variant="primary">
@@ -456,7 +487,11 @@ function PreviewPane({
       const { row } = preview;
       kicker = row.dateLabel ? `Chat · ${row.dateLabel}` : "Chat";
       title = row.title;
-      body = row.snippet ? <Marked ranges={row.snippet.matches} text={row.snippet.text} /> : null;
+      body = row.snippet ? (
+        <p className="app-search-preview-body">
+          <Marked ranges={row.snippet.matches} text={row.snippet.text} />
+        </p>
+      ) : null;
       actions = (
         <Button onClick={() => onOpenChat(row.id)} size={32} variant="primary">
           Open chat
@@ -468,7 +503,7 @@ function PreviewPane({
       const { row } = preview;
       kicker = "Page";
       title = row.label;
-      body = row.description;
+      body = <p className="app-search-preview-body">{row.description}</p>;
       actions = (
         <Button onClick={() => onOpenPage(row.href)} size={32} variant="primary">
           {`Go to ${row.label}`}
@@ -480,7 +515,7 @@ function PreviewPane({
       const { row } = preview;
       kicker = "Action";
       title = row.label;
-      body = row.description;
+      body = <p className="app-search-preview-body">{row.description}</p>;
       actions = (
         <Button onClick={() => onRunAction(row.id)} size={32} variant="primary">
           {row.label}
@@ -498,11 +533,12 @@ function PreviewPane({
       onKeyDown={(event) => {
         if (event.key === "Enter" && event.target !== event.currentTarget) event.stopPropagation();
       }}
+      ref={pane}
     >
-      <span className="truncate text-xs leading-4 text-muted-foreground">{kicker}</span>
+      <span className="shrink-0 truncate text-xs leading-4 text-muted-foreground">{kicker}</span>
       <h3 className="app-search-preview-title">{title}</h3>
-      {body ? <p className="app-search-preview-body">{body}</p> : null}
-      <div className="mt-2 flex flex-wrap gap-2">{actions}</div>
+      {body}
+      <div className="app-search-preview-actions">{actions}</div>
     </section>
   );
 }

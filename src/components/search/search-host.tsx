@@ -161,6 +161,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
     department: hit.department ? departmentLabel(hit.department) : "General",
     section: hit.section,
     snippet: hit.snippet,
+    passage: hit.passage,
   }));
   const pages = palettePages(identity?.isAdmin ?? false).filter((page) =>
     matchesEvery([page.label, ...page.keywords], terms),

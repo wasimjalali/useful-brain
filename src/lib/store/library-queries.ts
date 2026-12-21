@@ -408,7 +408,7 @@ function sectionOf(heading: string, title: string): string | null {
 
 /**
  * Documents by their body text (chunks_fts), title and headings (document_catalog_fts), any word matching as a word
- * prefix. One row per document with its best passage as the snippet. The ACL predicate is in every SQL statement:
+ * prefix. One row per document with its best passage, cut to a snippet and whole. The ACL predicate is in every SQL statement:
  * a chunk or catalog row of a document the caller can't read never leaves the database, so neither does its text.
  * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls.
  */
@@ -512,6 +512,7 @@ export async function searchDocuments(
       titleMatches: findMatches(candidate.title, terms, "prefix"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
       snippet: shown ? snippetAround(shown.content, terms, "prefix") : null,
+      passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "prefix") } : null,
     };
   });
 }

@@ -159,8 +159,12 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
       text: "Every eligible parent receives sixteen weeks of fully paid leave.",
       matches: [[59, 64]],
     },
+    passage: {
+      text: "Every eligible parent receives sixteen weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 16 | Full |\n| 17 to 26 | Unpaid leave |",
+      matches: [[59, 64], [136, 141]],
+    },
   },
-  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null },
+  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null, passage: null },
 ];
 
 const ACCOUNT: SettingsAccount = {
