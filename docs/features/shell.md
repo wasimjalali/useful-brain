@@ -60,9 +60,25 @@ Shell: shortcuts and layers
             src/components/shell/lazy-overlays.test.tsx, src/components/shell/rail.test.tsx,
             e2e/workspace-member-flows.spec.ts
 
+Shell: rename a chat
+  Path:     rail, a chat row's menu, Rename
+  Selector: button "More for <title>", menuitem "Rename", textbox "Rename <title>"
+  Expected: the name is edited in its row, all selected. Enter or leaving the field saves, Escape doesn't, and after
+            either key focus is back on the row. The new name shows at once in the rail and as the open chat's heading,
+            and stays through later answers. Names are trimmed, up to 80 characters, with control characters and runs
+            of space as one space; an empty or unchanged one changes nothing. Brain renames only the person's own chat
+            (anyone else's, or one that isn't there, gets the same refusal). If it fails, the old name comes back and
+            the rail says why. Renaming doesn't move the chat up. The menu's code loads when a row is hovered or
+            focused: opened before it's here, the menu shows when it arrives, and if that fails a toast says so.
+            Opened with Enter, Space or the down arrow, the menu starts on Rename.
+  Covered:  src/components/shell/rail.test.tsx, src/components/shell/chat-row.test.tsx,
+            src/components/shell/app-shell.test.tsx, src/lib/chat/chat-title.test.ts,
+            src/app/api/conversations/[id]/route.test.ts, workers/brain/test/conversation-rename.test.ts,
+            e2e/workspace-member-flows.spec.ts
+
 Shell: delete a chat from the rail
-  Path:     rail, chat row menu
-  Selector: button "Delete chat: <title>", role "status" (the toasts), buttons "Undo" and "Dismiss"
+  Path:     rail, a chat row's menu, Delete
+  Selector: button "More for <title>", menuitem "Delete", role "status" (the toasts), buttons "Undo" and "Dismiss"
   Expected: the chat leaves the rail and its page at once and a "Chat deleted." toast offers Undo. Brain deletes it
             only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
             is dismissed, or the page goes away: a reload or closing the tab ends it at once); Undo puts it back where it

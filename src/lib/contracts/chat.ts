@@ -17,6 +17,9 @@ export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 /** POST /messages/:id/feedback body. DELETE /messages/:id/feedback has no body. */
 export type FeedbackBody = { value: FeedbackValue };
 
+/** PATCH /conversations/:id body, and its answer: the name as stored. */
+export type ConversationTitle = { title: string };
+
 /** POST /messages/:id/request-document has no body; the question is derived server-side. */
 export type RequestDocumentResponse = { requested: true };
 

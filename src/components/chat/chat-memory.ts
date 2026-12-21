@@ -3,7 +3,7 @@ import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 
 /** A conversation as a chat view paints it. */
-export type ChatPaint = { id: string; turns: ChatTurnState[]; running?: RunningTurnView | null };
+export type ChatPaint = { id: string; title?: string; turns: ChatTurnState[]; running?: RunningTurnView | null };
 
 const MAX_CHATS = 40;
 
@@ -37,5 +37,5 @@ export function forgetChats(): void {
 }
 
 export function paintOf(view: ConversationView): ChatPaint {
-  return { id: view.id, turns: view.turns as ChatTurnState[], running: view.running ?? null };
+  return { id: view.id, title: view.title, turns: view.turns as ChatTurnState[], running: view.running ?? null };
 }

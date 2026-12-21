@@ -32,9 +32,9 @@ vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), s
 
 import { ChatComposer } from "@/components/chat/chat-composer";
 
-import { AppShell } from "./app-shell";
+import { AppShell, type AppShellProps } from "./app-shell";
 import { ShellPanel, useShell } from "./shell-context";
-import { admin, clearViewport, member, setViewport } from "./test-support";
+import { admin, clearViewport, member, pickInChatMenu, setViewport } from "./test-support";
 
 const conversation = {
   id: "c1",
@@ -47,6 +47,7 @@ type ShellOptions = {
   identity?: typeof member;
   children?: React.ReactNode;
   deleteConversationAction?: () => Promise<ReturnType<typeof actionSuccess<null>>>;
+  renameConversation?: AppShellProps["renameConversation"];
   workspace?: WorkspaceBranding;
 };
 
@@ -57,6 +58,7 @@ function shellElement(options: ShellOptions = {}) {
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={options.identity ?? member}
       initialConversations={[conversation]}
+      renameConversation={options.renameConversation}
       retrievalMode="keyword"
       retrievalReady
       workspace={options.workspace ?? DEFAULT_WORKSPACE_BRANDING}
@@ -314,7 +316,7 @@ describe("settings and chats", () => {
     nav.pathname = "/chat/c1";
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     renderShell({ deleteConversationAction });
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     expect(screen.queryByRole("link", { name: "Parental leave" })).toBeNull();
     expect(nav.push).toHaveBeenCalledWith("/chat");
     expect(deleteConversationAction).not.toHaveBeenCalled();
@@ -331,7 +333,7 @@ describe("settings and chats", () => {
   it("deletes a chat waiting on its toast when the page goes away (reload or tab close)", async () => {
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     renderShell({ deleteConversationAction });
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     expect(deleteConversationAction).not.toHaveBeenCalled();
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
@@ -344,7 +346,7 @@ describe("settings and chats", () => {
   it("an unmount alone (StrictMode remounts in development) deletes nothing", async () => {
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     const { unmount } = render(<StrictMode>{shellElement({ deleteConversationAction })}</StrictMode>);
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     unmount();
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
@@ -357,7 +359,7 @@ describe("settings and chats", () => {
     nav.pathname = "/chat/c1";
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     renderShell({ deleteConversationAction });
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
     expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
     expect(nav.push).toHaveBeenLastCalledWith("/chat/c1");
@@ -370,7 +372,7 @@ describe("settings and chats", () => {
     vi.useFakeTimers();
     const deleteConversationAction = vi.fn(async () => actionSuccess(null));
     renderShell({ deleteConversationAction });
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     const toast = screen.getByText("Chat deleted.").closest("[data-toast]") as HTMLElement;
     await act(async () => vi.advanceTimersByTime(3_000));
     fireEvent.pointerEnter(toast);
@@ -462,12 +464,46 @@ describe("settings and chats", () => {
     renderShell({
       deleteConversationAction: deleteConversationAction as never,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" }));
+    pickInChatMenu("Parental leave", "Delete");
     await act(async () => {
       fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Dismiss" }));
     });
     expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Could not delete.");
+  });
+
+  describe("renaming a chat", () => {
+    const rename = async (title: string) => {
+      pickInChatMenu("Parental leave", "Rename");
+      const field = screen.getByRole("textbox", { name: "Rename Parental leave" });
+      fireEvent.change(field, { target: { value: title } });
+      await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+    };
+
+    it("shows the cleaned name at once, keeps it through a later answer, and doesn't send an unchanged or empty one", async () => {
+      const renameConversation = vi.fn(async (_id: string, title: string) => actionSuccess({ title }));
+      function Answer() {
+        const { upsertConversation } = useShell();
+        return <button onClick={() => upsertConversation("c1", "Named after its question")}>answer</button>;
+      }
+      renderShell({ renameConversation, children: <Answer /> });
+      await rename("  ");
+      await rename("Parental leave");
+      expect(renameConversation).not.toHaveBeenCalled();
+      await rename(" Leave  in Lisbon ");
+      expect(renameConversation).toHaveBeenCalledExactlyOnceWith("c1", "Leave in Lisbon");
+      fireEvent.click(screen.getByRole("button", { name: "answer" }));
+      expect(screen.getByRole("link", { name: "Leave in Lisbon" })).toBeInTheDocument();
+    });
+
+    it("puts the old name back and says why when it fails", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      renderShell({ renameConversation: vi.fn(async () => Promise.reject(new Error("offline"))) });
+      await rename("Leave in Lisbon");
+      expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't rename the chat. Try again.");
+      error.mockRestore();
+    });
   });
 
   it("shows the admin group to an admin only", () => {

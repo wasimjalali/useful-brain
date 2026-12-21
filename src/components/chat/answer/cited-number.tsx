@@ -9,6 +9,7 @@ import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
 
 import { useCitationBinding } from "../evidence/citation-link";
+import { highlightRanges } from "../highlight-ranges";
 
 /** How long the pointer rests on a number before its quote card opens, and how long the card waits after it leaves. */
 export const QUOTE_OPEN_MS = 180;
@@ -115,7 +116,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
               <Markdown
                 className="text-foreground-3"
                 look="passage"
-                marks={(passage.highlights ?? []).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
+                marks={highlightRanges(passage.text, passage.citing).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
                 renderers={{ highlight: (_id, _first, children) => <Highlight active>{children}</Highlight> }}
                 text={passage.text}
               />

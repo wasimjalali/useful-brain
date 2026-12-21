@@ -17,7 +17,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { AppShell, SLOW_PAGE_MS } from "./app-shell";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { refreshed, TestApp } from "./test-router";
-import { admin, clearViewport, member } from "./test-support";
+import { admin, clearViewport, member, pickInChatMenu } from "./test-support";
 
 const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updatedAt: Date.now() }];
 
@@ -152,7 +152,8 @@ describe("what a tab remembers", () => {
   it("goes for a deleted chat", async () => {
     render(<TestApp pages={() => <p>page</p>} shell={shellOf()} start="/library" />);
     remember();
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Delete chat: Parental leave" })));
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => {});
     expect(recallChat("c1")).toBeNull();
   });
 });

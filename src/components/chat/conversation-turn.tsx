@@ -10,8 +10,9 @@ import {
   SourcesRow,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
-import { liveParagraphViews, paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
+import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
 import type { LiveParagraph } from "./live-turn";
+import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";

@@ -122,7 +122,7 @@ describe("SearchHost actions and pages", () => {
   it("runs New chat, Settings and the theme switch", () => {
     render(<SearchHost onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("option", { name: /New chat/ }));
-    expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
+    expect(newChat).toHaveBeenCalledWith({ chosen: true, pushUrl: false });
     expect(navigate).toHaveBeenCalledWith("/chat");
     fireEvent.click(screen.getByRole("option", { name: "Settings" }));
     expect(openSettings).toHaveBeenCalledOnce();

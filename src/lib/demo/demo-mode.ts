@@ -57,6 +57,7 @@ export function assertDemoConfiguration(env: {
 const VISITOR_WRITES: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   { method: "POST", pattern: /^\/turns$/ },
   { method: "POST", pattern: /^\/cancel$/ },
+  { method: "PATCH", pattern: /^\/conversations\/[^/]+$/ },
   { method: "DELETE", pattern: /^\/conversations\/[^/]+$/ },
   { method: "POST", pattern: /^\/messages\/[^/]+\/feedback$/ },
   { method: "DELETE", pattern: /^\/messages\/[^/]+\/feedback$/ },
