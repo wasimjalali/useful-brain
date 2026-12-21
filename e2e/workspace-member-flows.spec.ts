@@ -582,6 +582,7 @@ test("a chat can be deleted and brought back from the keyboard alone", async ({ 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
