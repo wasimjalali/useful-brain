@@ -44,9 +44,9 @@ function unique(rows: PersonView[]): PersonView[] {
 export function usePeopleList(first: PeopleResponse, search: string): PeopleList {
   const query = search.trim();
   const [answer, setAnswer] = useState<Answer | null>(null);
-  // Both carry the search and screen load they belong to, so a new search or a reload drops them by itself.
+  // Carries the search and screen load it belongs to, so a new search or a reload drops it by itself.
   const [failure, setFailure] = useState<{ query: string; first: PeopleResponse; attempt: number } | null>(null);
-  const [more, setMore] = useState<{ query: string; first: PeopleResponse; state: "loading" | "failed" } | null>(null);
+  const [more, setMore] = useState<"loading" | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
 
@@ -101,8 +101,9 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const here = { query, first };
-    setMore({ ...here, state: "loading" });
+    // Whatever cuts this page off (a search, a reload) frees the button and drops the error with it.
+    controller.signal.addEventListener("abort", () => setMore(null));
+    setMore("loading");
     fetchPage(query, current.rows.length, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
@@ -112,12 +113,10 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
       (error: unknown) => {
         if (controller.signal.aborted) return;
         console.error("loading more people failed", error);
-        setMore({ ...here, state: "failed" });
+        setMore("failed");
       },
     );
   }
-
-  const moreState = more?.query === query && more.first === first ? more.state : null;
 
   return {
     rows: current?.rows ?? unique([...first.people, ...(answer?.rows ?? [])]),
@@ -125,8 +124,8 @@ export function usePeopleList(first: PeopleResponse, search: string): PeopleList
     searching: current === null,
     failed: failure?.query === query && failure.first === first && failure.attempt === attempt,
     // Also while the rows on show are being refetched: a page appended to them would be out of date.
-    loadingMore: moreState === "loading" || (current !== null && stale),
-    moreFailed: moreState === "failed",
+    loadingMore: more === "loading" || (current !== null && stale),
+    moreFailed: more === "failed",
     loadMore,
     retry: () => setAttempt((count) => count + 1),
   };

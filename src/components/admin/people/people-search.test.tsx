@@ -73,6 +73,15 @@ describe("People search and paging", () => {
     expect(screen.getByText("Person 51")).toBeInTheDocument();
   });
 
+  it("offers Load more again after a search cuts a page load off", async () => {
+    render(screenFor(first));
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await type("za");
+    expect(requests[0]!.signal.aborted).toBe(true);
+    await type("");
+    expect(screen.getByRole("button", { name: "Load more" })).toBeEnabled();
+  });
+
   it("finds someone past the first page, and drops an answer to an older search", async () => {
     render(screenFor(first));
     await type("za");
