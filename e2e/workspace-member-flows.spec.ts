@@ -13,6 +13,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 import { DEMO_QUESTIONS, type DemoQuestion } from "../src/lib/demo/demo-script";
 import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
+import { findStarter } from "./support";
 
 const MEMBER = "playwright/.auth/member.json";
 const NOT_ENOUGH_EVIDENCE = "I couldn't find this in the documents you can read, so I won't guess.";
@@ -72,7 +73,7 @@ const TURN_DONE = { timeout: 30_000 };
 /** Picks a starter, which fills the composer, sends it, and waits until the cited answer is done: its actions show. */
 async function askStarter(page: Page, item: DemoQuestion): Promise<void> {
   await newChat(page);
-  await page.getByRole("button", { name: new RegExp(`^${escape(item.question)}`) }).click();
+  await (await findStarter(page, item.question)).click();
   await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue(item.question);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
