@@ -38,6 +38,7 @@ function renderRail(props: Partial<RailProps> = {}) {
   const handlers = {
     onDeleteConversation: vi.fn(),
     onNavigate: vi.fn(),
+    onMenuFailed: vi.fn(),
     onNewChat: vi.fn(),
     onRenameConversation: vi.fn(),
     onSearch: vi.fn(),
@@ -75,6 +76,7 @@ describe("Rail", () => {
           now={now}
           onDeleteConversation={vi.fn()}
           onNavigate={vi.fn()}
+          onMenuFailed={vi.fn()}
           onNewChat={vi.fn()}
           onRenameConversation={vi.fn()}
           onSearch={vi.fn()}
@@ -227,6 +229,7 @@ describe("Rail", () => {
         now={NOW}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
+        onMenuFailed={vi.fn()}
         onNewChat={vi.fn()}
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
@@ -250,6 +253,7 @@ describe("Rail", () => {
         now={NOW}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
+        onMenuFailed={vi.fn()}
         onNewChat={vi.fn()}
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}

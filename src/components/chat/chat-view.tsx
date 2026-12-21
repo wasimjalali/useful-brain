@@ -26,6 +26,7 @@ import {
   paragraphViews,
   readerFromDocument,
   retrievedPassages,
+  retrievalModeLabel,
   retrievalModeOf,
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
@@ -33,10 +34,9 @@ import { NEW_CHAT } from "./drafts";
 import { ChatWorkspace } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
-import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
-import { AssistantTurn, DocumentReader, EvidencePanel, warmLateParts } from "./late-parts";
+import { AnswerEvidence, AssistantTurn, DocumentReader, ReaderIndex, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 import { useSavedChat } from "./use-saved-chat";
@@ -560,7 +560,7 @@ function ChatView({
       const answer = turn && hasEvidence(turn) ? turn.answer : null;
       const passage = answer ? citedPassages(answer).find((candidate) => candidate.n === key.n) : null;
       return passage
-        ? { document: passage.document, section: passage.section, text: passage.text, highlights: passage.highlights }
+        ? { document: passage.document, section: passage.section, text: passage.text, citing: passage.citing }
         : null;
     },
     [turns],
@@ -869,7 +869,7 @@ function ChatView({
               }
             />
           ) : (
-            <EvidencePanel
+            <AnswerEvidence
               cited={cited}
               generation={panelAnswer?.corpusGenerationId ?? undefined}
               isAdmin={isAdmin}

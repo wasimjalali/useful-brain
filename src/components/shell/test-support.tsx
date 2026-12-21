@@ -3,6 +3,8 @@ import { vi } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 
+import { loadChatMenu } from "./lazy-chat-menu";
+
 export const member: WorkspaceIdentity = {
   id: "maya",
   kind: "user",
@@ -51,8 +53,11 @@ export function clearViewport() {
   Reflect.deleteProperty(window, "matchMedia");
 }
 
+// A row fetches its menu's code when it's hovered or focused. Tests that use a menu start with it there.
+await loadChatMenu();
+
 /** Picks Rename or Delete from a chat's menu in the rail. */
 export function pickInChatMenu(title: string, item: "Rename" | "Delete") {
-  fireEvent.pointerDown(screen.getByRole("button", { name: `More for ${title}` }), { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
   fireEvent.click(screen.getByRole("menuitem", { name: item }));
 }

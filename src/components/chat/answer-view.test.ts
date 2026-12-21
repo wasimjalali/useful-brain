@@ -7,7 +7,6 @@ import {
   citedPassages,
   displayNumbers,
   paragraphDisplayViews,
-  highlightRanges,
   labelNumber,
   paragraphViews,
   withTableHeader,
@@ -17,6 +16,7 @@ import {
   retrievedPassages,
   sourceRefs,
 } from "./answer-view";
+import { highlightRanges } from "./highlight-ranges";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 
 function result(rank: number, label: string, extra: Record<string, unknown> = {}) {

@@ -39,6 +39,8 @@ export type RailProps = {
   pathname: string;
   onDeleteConversation: (id: string) => void;
   onNavigate: (href: string) => void;
+  /** A chat's menu couldn't be opened. */
+  onMenuFailed: () => void;
   onNewChat: () => void;
   onRenameConversation: (id: string, title: string) => void;
   onSearch: () => void;
@@ -61,6 +63,7 @@ export function Rail({
   now,
   onDeleteConversation,
   onNavigate,
+  onMenuFailed,
   onNewChat,
   onRenameConversation,
   onSearch,
@@ -192,6 +195,7 @@ export function Rail({
                     conversation={conversation}
                     key={conversation.id}
                     onDelete={() => onDeleteConversation(conversation.id)}
+                    onMenuFailed={onMenuFailed}
                     onNavigate={onNavigate}
                     onRename={(title) => onRenameConversation(conversation.id, title)}
                   />
