@@ -12,11 +12,11 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
-// The wordmark's serif, one static cut: it only ever draws the product name, at 17px Medium. The variable file with
-// its optical-size axis is 129 KB; this one is 23 KB.
+// The wordmark's serif. Variable with its optical-size axis, so the browser picks the text cut in the rail and the
+// display cut at large sizes.
 const newsreader = Newsreader({
   subsets: ["latin"],
-  weight: "500",
+  axes: ["opsz"],
   variable: "--font-newsreader",
   display: "swap",
 });

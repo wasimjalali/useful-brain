@@ -12,8 +12,8 @@ const KB = 1000;
 
 /** Set just above what the build measured on 2026-12-21, so ordinary edits fit and a new library doesn't. */
 export const BUDGETS = [
-  { name: "New chat", route: "(app)/chat", scripts: 250 * KB, fonts: 50 * KB },
-  { name: "Saved chat", route: "(app)/chat/[id]", scripts: 360 * KB, fonts: 50 * KB },
+  { name: "New chat", route: "(app)/chat", scripts: 250 * KB, fonts: 160 * KB },
+  { name: "Saved chat", route: "(app)/chat/[id]", scripts: 360 * KB, fonts: 160 * KB },
 ];
 
 function readJson(path) {
