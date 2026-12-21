@@ -309,6 +309,40 @@ describe("reindex draft", () => {
   });
 });
 
+describe("reindex of text read from a picture", () => {
+  it("writes its bare rows as a table, and leaves a table and typed documents as they are", async () => {
+    const rows = "Closures\nDate | Office\n2027-01-01 | Denver\n2027-01-18 | Dublin";
+    const table = "Closures\n\n| Date | Office |\n|---|---|\n| 2027-01-01 | Denver |\n| 2027-01-18 | Dublin |";
+    const file = (documentId: string, name: string, body: string) => ({
+      ...ACTIVE_DOCUMENTS[0],
+      documentId,
+      sourcePath: `brightwell/hr/${name}`,
+      body,
+    });
+    const seeded = await seedCorpusDocuments({
+      db: db(),
+      documents: [file("base-closures", "closures.png", rows), file("base-done", "done.jpg", table), file("base-notes", "notes.md", rows)],
+    });
+    await promoteGeneration(db(), seeded.generationId);
+    const { draft } = await ensureOpenDraft(db(), { kind: "reindex", createdBy: "admin-test" });
+    await runWorkflow(draft.generationId);
+    const bodies = await env.CORPUS_DB.prepare("SELECT document_id, body FROM document_bodies WHERE generation_id = ?")
+      .bind(draft.generationId)
+      .all<{ document_id: string; body: string }>();
+    expect(Object.fromEntries(bodies.results.map((row) => [row.document_id, row.body]))).toEqual({
+      "base-closures": table,
+      "base-done": table,
+      "base-notes": rows,
+    });
+    const chunk = await env.CORPUS_DB.prepare(
+      "SELECT content, start_offset, end_offset FROM chunks WHERE generation_id = ? AND document_id = 'base-closures'",
+    )
+      .bind(draft.generationId)
+      .first<{ content: string; start_offset: number; end_offset: number }>();
+    expect(table.slice(chunk!.start_offset, chunk!.end_offset)).toBe(chunk!.content);
+  });
+});
+
 describe("draft that waits for the daily check budget", () => {
   it("keeps its owner waiting and runs the checks in the next window instead of staying paused", async () => {
     const now = Date.now();

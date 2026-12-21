@@ -7,10 +7,12 @@ import {
   answerFromEvidence,
   buildInsufficientEvidenceAnswer,
   structuredAnswerToText,
+  type CitedRetrievalResult,
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCallOrder } from "../agent/call-order";
 import { createCreateTicketTool } from "../connectors/tools";
+import type { ChatEvidenceRow } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
 import { AI_GATEWAY_SERVICE } from "../models/ai-health";
 import { withAiHealth } from "../models/ai-health-wrap";
@@ -266,8 +268,10 @@ async function executeTurnFull(
       if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
         throw new WorkerUnavailableError();
       }
+      // Nothing is stored, so no later read of the conversation can name the documents: the response does.
+      const evidence = await withDocumentTitles(corpusForTitles, generationIdValue, result.evidence);
       const response = withTurnDiagnostics(
-        responseFromAgent(input.question, result.finalResponse, result.evidence, result.model),
+        responseFromAgent(input.question, result.finalResponse, evidence, result.model),
         result,
         input.assumedPrincipal,
       );
@@ -671,6 +675,28 @@ function knowledgeGenerationId(input: ExecuteTurnInput): Promise<string | null> 
     return Promise.resolve(null);
   }
   return activeGenerationId(input.corpus as unknown as SqlExecutor);
+}
+
+/**
+ * The evidence with each document's catalog title, as a stored conversation returns it. Every row came from this
+ * turn's authorized search, so the reader may see its document's title. A failed lookup leaves the file names.
+ */
+async function withDocumentTitles(
+  corpus: SqlExecutor | undefined,
+  generationId: string | null,
+  evidence: CitedRetrievalResult[],
+): Promise<CitedRetrievalResult[]> {
+  const ids = [...new Set(evidence.flatMap((item) => (item.documentId ? [item.documentId] : [])))];
+  if (!corpus || !generationId || ids.length === 0) {
+    return evidence;
+  }
+  try {
+    const titles = await loadCatalogTitles(corpus, generationId, ids);
+    return evidence.map((item): ChatEvidenceRow => ({ ...item, documentTitle: titles.get(item.documentId ?? "") ?? null }));
+  } catch {
+    console.error("evidence_titles_load_failed");
+    return evidence;
+  }
 }
 
 type ScopableSearch = {
