@@ -8,4 +8,4 @@ Where the current truth lives. Start with the root guides; come here for everyth
 - Evals: [../evals/README.md](../evals/README.md) (write-ups and frozen results).
 - [images/readme/](images/readme/): the README's screenshots, copied from the e2e suite's Linux baselines.
 - [decisions/](decisions/README.md): one record per decision.
-- Plans: active in [plans/](plans/README.md), finished in [history/](history/README.md) (read those for why, not for what's current).
+- Plans: new ones live in GitHub issues; the last two plan files are in [plans/](plans/README.md), finished ones in [history/](history/README.md) (read those for why, not for what's current).
