@@ -768,3 +768,59 @@ describe("useChatTurn stored extras", () => {
     expect(result.current.turns[0].latencyMs).toBeUndefined();
   });
 });
+
+describe("useChatTurn early paragraphs", () => {
+  afterEach(() => resetAnswering());
+
+  const first = { text: "Opened products may be returned within 30 days.", citations: ["[1]"] };
+
+  function asking(askAction: AskAction, extra: Partial<Parameters<typeof useChatTurn>[0]> = {}) {
+    const seams = liveSeams();
+    const hook = renderHook(() => useChatTurn({ askAction, follow: seams.follow, poll: seams.poll, ...extra }));
+    return { seams, result: hook.result };
+  }
+
+  it("shows each paragraph as it arrives, and the answer remembers what was read", async () => {
+    let finish!: (value: ActionResult<GroundedAnswerResponse>) => void;
+    const { seams, result } = asking(() => new Promise((resolve) => (finish = resolve)));
+    act(() => void result.current.submit("question"));
+    seams.emit({ kind: "writing" });
+    seams.emit({ kind: "paragraph", index: 0, ...first });
+    expect(result.current.live).toMatchObject({ step: "writing", paragraphs: [first] });
+    await act(async () => finish(actionSuccess(answer)));
+    expect(result.current.live).toBeNull();
+    expect(result.current.turns[0]).toMatchObject({ answer, shownEarly: [first] });
+  });
+
+  it("keeps what was read when the turn fails", async () => {
+    let fail!: (error: Error) => void;
+    const { seams, result } = asking(() => new Promise((_resolve, reject) => (fail = reject)));
+    act(() => void result.current.submit("question"));
+    seams.emit({ kind: "paragraph", index: 0, ...first });
+    await act(async () => fail(new Error("gone")));
+    expect(result.current.turns[0]).toMatchObject({ answer: null, shownEarly: [first] });
+  });
+
+  it("keeps what was read on Stop, and shows nothing that lands after it", async () => {
+    const cancelAction = vi.fn(async () => actionSuccess({ conversationId: "c-1" }));
+    const { seams, result } = asking(vi.fn(never), { cancelAction });
+    act(() => void result.current.submit("question"));
+    seams.emit({ kind: "paragraph", index: 0, ...first });
+    await act(async () => result.current.stop());
+    expect(result.current.live).toBeNull();
+    expect(result.current.turns[0]).toMatchObject({ cancelled: true, shownEarly: [first] });
+  });
+
+  it("carries nothing over to the next turn", async () => {
+    let finish!: (value: ActionResult<GroundedAnswerResponse>) => void;
+    const { seams, result } = asking(() => new Promise((resolve) => (finish = resolve)));
+    act(() => void result.current.submit("one"));
+    seams.emit({ kind: "paragraph", index: 0, ...first });
+    await act(async () => finish(actionSuccess(answer)));
+    act(() => void result.current.submit("two"));
+    expect(result.current.live?.paragraphs).toEqual([]);
+    await act(async () => finish(actionSuccess(answer)));
+    expect(result.current.turns[0]).toMatchObject({ shownEarly: [first] });
+    expect(result.current.turns[1]).not.toHaveProperty("shownEarly");
+  });
+});

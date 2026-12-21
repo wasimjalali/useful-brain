@@ -9,6 +9,7 @@ import {
 } from "../../../src/lib/auth/worker-identity";
 import { hasOperatorAccess, isAdminPrincipal, requireAdmin } from "../../../src/lib/auth/admin";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
+import { EarlyParagraphsConfigError, resolveEarlyParagraphs } from "../../../src/lib/agent/early-paragraphs";
 import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/agent/first-search";
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
@@ -120,6 +121,8 @@ export { ConversationRunLock, ApprovalWorkflow };
 export type BrainEnv = ChatBackendEnv & {
   /** Who makes the first search of a conversation's first question: model (unset) or host. */
   FIRST_SEARCH?: string;
+  /** Whether the asker sees each paragraph once it is checked: off or on. */
+  EARLY_PARAGRAPHS?: string;
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -246,6 +249,7 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     chatBackend: resolveChatBackend(env),
     // The demo's scripted runtime makes its own searches.
     firstSearch: isDemoMode(env) ? "model" : resolveFirstSearch(env),
+    earlyParagraphs: isDemoMode(env) ? "off" : resolveEarlyParagraphs(env),
     // The demo has no model binding: the scripted runtime answers instead.
     runtime: isDemoMode(env) ? createDemoRuntime() : undefined,
     lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
@@ -333,8 +337,9 @@ const brainWorker = {
       assertDemoConfiguration(env);
       // A chat backend that can't run fails every request, health included.
       const chatBackend = resolveChatBackend(env);
-      // So does an unknown FIRST_SEARCH.
+      // So does an unknown FIRST_SEARCH or EARLY_PARAGRAPHS.
       resolveFirstSearch(env);
+      resolveEarlyParagraphs(env);
       const demo = isDemoMode(env);
       const path = new URL(request.url).pathname;
       const publicHealth = request.method === "GET" && path === "/health";
@@ -1200,6 +1205,9 @@ const brainWorker = {
       if (error instanceof FirstSearchConfigError) {
         console.error(JSON.stringify({ event: "first_search_misconfigured", requestId, detail: error.message }));
       }
+      if (error instanceof EarlyParagraphsConfigError) {
+        console.error(JSON.stringify({ event: "early_paragraphs_misconfigured", requestId, detail: error.message }));
+      }
       writeOperationalLog({
         requestId,
         operation,
@@ -1233,6 +1241,7 @@ const brainWorker = {
               // Eval steps answer on the same backend as live turns.
               chatBackend: resolveChatBackend(env),
               firstSearch: resolveFirstSearch(env),
+              earlyParagraphs: resolveEarlyParagraphs(env),
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
             },
           });

@@ -166,6 +166,52 @@ describe("revisiting a chat", () => {
     expect(screen.getAllByText("a slow question")).toHaveLength(1);
   });
 
+  it("keeps a half-written answer when the person leaves the chat and comes back", async () => {
+    const feeds: Array<{ url: string; closed: boolean; send: (event: object) => Promise<void> }> = [];
+    class Feed {
+      listeners: Record<string, (event: { data: string }) => void> = {};
+      own;
+      constructor(url: string) {
+        const send = (event: object) => act(async () => this.listeners.turn({ data: JSON.stringify(event) }));
+        this.own = { url, closed: false, send };
+        feeds.push(this.own);
+      }
+      addEventListener(type: string, listener: (event: { data: string }) => void) {
+        this.listeners[type] = listener;
+      }
+      close() {
+        this.own.closed = true;
+      }
+    }
+    vi.stubGlobal("EventSource", Feed);
+    const shown = { seq: 1, at: 1, kind: "paragraph", index: 0, text: "Leave lasts sixteen weeks.", citations: ["[1]"] };
+    const running = { requestId: "r1", question: "a slow question", startedAt: Date.now() };
+    brain.c1 = view("c1", [turn("m1", "first question")], running);
+    renderApp();
+    await feeds[0].send(shown);
+    expect(await screen.findByText(/Leave lasts sixteen weeks/)).toBeInTheDocument();
+
+    await open("Library");
+    expect(feeds[0].closed).toBe(true);
+    await open(/^Chat one/);
+    // The channel replays from the start: the same paragraph, once.
+    expect(feeds.at(-1)!.url).toBe("/api/turns/r1/events?after=0");
+    await feeds.at(-1)!.send(shown);
+    expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+
+    // It fails in the end: what was read stays, and still does after another visit settles on the stored turn.
+    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    await feeds.at(-1)!.send({ seq: 2, at: 2, kind: "failed" });
+    await waitFor(() => expect(screen.getAllByText(/stopped before it finished/)).toHaveLength(2));
+    expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+    await open("Library");
+    const before = rereads("c1");
+    await open(/^Chat one/);
+    await waitFor(() => expect(rereads("c1")).toBe(before + 1));
+    await act(async () => {});
+    expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+  });
+
   it("picks up a turn that started elsewhere", async () => {
     renderApp();
     await open("Library");

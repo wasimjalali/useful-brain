@@ -14,6 +14,9 @@ import type { Model, StreamFunction } from "@earendil-works/pi-ai";
 
 import type { Principal } from "../acl/access";
 import { PROMPT_VERSION, type CitedRetrievalResult } from "../answer/contract";
+import { answerFromEvidence, type GroundedAnswerParagraph } from "../answer/contract";
+import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
+import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
 import { hintedUncitedDocuments } from "./pointer-completion";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
@@ -66,6 +69,8 @@ export type KnowledgeRunResult = {
   vectorDegradedCount: number;
   /** Quote-extraction calls that ran out of completion budget before answering. */
   extractionTruncatedCount: number;
+  /** How many of the answer's paragraphs were shown before it was finished (`onParagraph`). The answer starts with them. */
+  earlyParagraphs: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
 };
@@ -336,9 +341,17 @@ export async function runKnowledgeAgent(input: {
    * into a query. Defaults to "model".
    */
   firstSearch?: FirstSearchMode;
+  /**
+   * Turns early paragraphs on: called with each paragraph once it passed the
+   * finished answer's checks and nothing later in the run can change it, in
+   * the answer's order from 0. The runtime must stream its text for a
+   * paragraph to arrive while the model still writes.
+   */
+  onParagraph?: (paragraph: GroundedAnswerParagraph, index: number) => void;
 }): Promise<KnowledgeRunResult> {
   const budgets = new BudgetTracker();
   const evidenceLedger = createLedger();
+  const early = input.onParagraph ? new EarlyParagraphs(input.onParagraph) : null;
   // One extraction store per run: the repair passes below share it, so
   // identical model requests invoke the provider once and reuse the
   // response. A fresh map per call keeps reuse from ever crossing turns,
@@ -500,6 +513,32 @@ export async function runKnowledgeAgent(input: {
       throw error;
     }
   };
+  /**
+   * The checks a finished answer must pass, for a draft still being written: grounding over this run's transcript,
+   * then the paragraphs it is stored as. Null when this model call may show nothing early: no evidence yet, a search
+   * that failed (the turn will be unavailable) or a search the cap blocked (the draft may become a refusal).
+   */
+  const earlyCheck = (messages: AgentMessage[]): ProseCheck | null => {
+    if (
+      evidenceLedger.byLabel.size === 0 ||
+      budgetBlockedCallIds.size > 0 ||
+      evidenceLedger.searchError ||
+      toolCallsFromMessages(messages.slice(priorMessageCount)).some(
+        (call) => call.tool === SEARCH_KNOWLEDGE_TOOL && call.status === "error",
+      )
+    ) {
+      return null;
+    }
+    const transcript = toTranscript(messages);
+    const evidence = evidenceFromLedger(evidenceLedger);
+    return (prose) =>
+      enforceBrainGrounding(
+        { profile: "brain", validToolNames: [...allowed] },
+        { finalResponse: prose, messages: transcript, rewriteTranscript: false },
+      ) === prose
+        ? answerParagraphs(prose, evidence)
+        : null;
+  };
   const agent = new Agent({
     initialState: {
       systemPrompt:
@@ -522,7 +561,8 @@ export async function runKnowledgeAgent(input: {
         hostSearchPending = false;
         return hostFirstSearchStream(nextModel, input.question, signal);
       }
-      return streamFn(nextModel, context, { ...streamOptions, signal });
+      const stream = streamFn(nextModel, context, { ...streamOptions, signal });
+      return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;
     },
     toolExecution: "parallel",
     beforeToolCall: async (context, signal) => {
@@ -668,6 +708,10 @@ export async function runKnowledgeAgent(input: {
       },
     );
   let grounded = enforce(rawFinal);
+  if (early && early.released.length > 0) {
+    // Paragraphs the asker has seen stay: the answer is them, then what else of the draft holds up.
+    grounded = continueReleased(early.prose, rawFinal, evidenceLedger, enforce);
+  }
   const evidence = evidenceFromLedger(evidenceLedger);
   let refusalReason: KnowledgeRunResult["refusalReason"];
   // After a soft search cap block the run had fewer searches than the model
@@ -917,13 +961,30 @@ export async function runKnowledgeAgent(input: {
     !searchFailed &&
     !refusalFinal &&
     evidence.length > 0;
-  if (
+  const covers =
     canCover &&
     answerProse(grounded) &&
     (isMultiPartQuestion(input.question) ||
       hintedUncitedDocuments(input.question, grounded, evidence).length > 0) &&
-    new Set(evidence.map((item) => item.documentId)).size >= 2
+    new Set(evidence.map((item) => item.documentId)).size >= 2;
+  const recorded = toolCallsFromMessages(agent.state.messages);
+  const pendingApproval = recorded.some((call) => call.status === "pending_approval");
+  // The draft passed every check and only the coverage pass, which adds
+  // paragraphs after it, is left. Not beside a proposed action: one that
+  // can't be recorded turns the turn into a refusal.
+  if (
+    early &&
+    answerProse(grounded) &&
+    !searchFailed &&
+    !budgetErrorMessage &&
+    !agent.state.errorMessage &&
+    !input.abort?.signal.aborted &&
+    !wall.aborted &&
+    !pendingApproval
   ) {
+    early.releaseFinished(answerParagraphs(grounded, evidence) ?? [], covers);
+  }
+  if (covers && typeof grounded === "string") {
     try {
       budgets.assertWithinWallTime();
       budgets.noteTurn();
@@ -961,8 +1022,15 @@ export async function runKnowledgeAgent(input: {
     budgetErrorMessage = "interactive wall time budget exhausted";
   }
 
-  const recorded = toolCallsFromMessages(agent.state.messages);
-  const pendingApproval = recorded.some((call) => call.status === "pending_approval");
+  const aborted =
+    Boolean(agent.state.errorMessage) ||
+    Boolean(budgetErrorMessage) ||
+    input.abort?.signal.aborted === true ||
+    wall.aborted;
+  if (early && early.released.length > 0 && !aborted && !searchFailed) {
+    early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
+  }
+
   return {
     finalResponse:
       (budgetErrorMessage || searchFailed ? BRAIN_KNOWLEDGE_UNAVAILABLE : grounded) ??
@@ -971,11 +1039,7 @@ export async function runKnowledgeAgent(input: {
       input.captureMessages === false
         ? []
         : snapshotAgentMessages(agent.state.messages),
-    aborted:
-      Boolean(agent.state.errorMessage) ||
-      Boolean(budgetErrorMessage) ||
-      input.abort?.signal.aborted === true ||
-      wall.aborted,
+    aborted,
     pendingApproval,
     pendingApprovalBinding,
     toolCalls: recorded,
@@ -985,8 +1049,41 @@ export async function runKnowledgeAgent(input: {
     evidence,
     vectorDegradedCount: evidenceLedger.vectorDegradedCount,
     extractionTruncatedCount,
+    earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed ? undefined : refusalReason,
   };
+}
+
+/** The paragraphs grounded prose is stored as (`completeTurn` runs the same two steps), or null for a refusal. */
+function answerParagraphs(prose: string, evidence: CitedRetrievalResult[]): GroundedAnswerParagraph[] | null {
+  const answer = answerFromEvidence(structuredJsonFromGroundedProse(prose, evidence), evidence);
+  return answer.answerType === "grounded" ? answer.paragraphs : null;
+}
+
+/**
+ * The final prose of a run that already showed `shown`: that prose, then the rest of the draft as it stands, with its
+ * citations completed, or its verbatim quotes, whichever first passes grounding, or nothing more. The same passes a
+ * draft with nothing shown goes through, on the rest only.
+ */
+function continueReleased(
+  shown: string,
+  draft: string,
+  ledger: TurnEvidenceLedger,
+  enforce: (prose: string) => string | null | undefined,
+): string {
+  // A run that went on after the message that showed them (a ticket call sent back) may repeat paragraphs.
+  const keys = new Set(shown.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()));
+  const rest = draft.startsWith(shown)
+    ? draft.slice(shown.length).trim()
+    : draft
+        .split(/\n\s*\n/u)
+        .filter((paragraph) => !keys.has(paragraph.trim()))
+        .join("\n\n");
+  for (const more of [rest, completeProseCitations(rest, ledger), salvageVerbatimQuotes(rest, ledger)]) {
+    const whole = `${shown}\n\n${more}`;
+    if (more && enforce(whole) === whole) return whole;
+  }
+  return shown;
 }
 
 function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] {

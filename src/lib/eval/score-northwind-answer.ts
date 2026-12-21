@@ -15,6 +15,7 @@ export type NorthwindAnswerForEval = {
     }>;
   };
   vectorDegradedCount?: number;
+  earlyParagraphs?: Array<{ text: string; citations: string[]; afterMs: number }>;
   refusalReason?: string;
 };
 

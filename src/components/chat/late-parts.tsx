@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 
-import type { AssistantTurn as AssistantTurnType } from "./conversation-turn";
+import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
 import type { ReaderIndex as ReaderIndexType } from "./evidence/reader-index";
@@ -58,6 +58,9 @@ function latePart<P extends object>(load: () => Promise<ComponentType<P>>) {
 export const [AssistantTurn, fetchAssistantTurn] = latePart<ComponentProps<typeof AssistantTurnType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./conversation-turn")).then((mod) => mod.AssistantTurn),
 );
+export const [LiveAnswer, fetchLiveAnswer] = latePart<ComponentProps<typeof LiveAnswerType>>(async () =>
+  (typeof window === "undefined" ? browserOnly() : import("./conversation-turn")).then((mod) => mod.LiveAnswer),
+);
 export const [AnswerEvidence, fetchAnswerEvidence] = latePart<ComponentProps<typeof AnswerEvidenceType>>(async () =>
   (typeof window === "undefined" ? browserOnly() : import("./evidence/answer-evidence")).then((mod) => mod.AnswerEvidence),
 );
@@ -71,7 +74,13 @@ export const [ReaderIndex, fetchReaderIndex] = latePart<ComponentProps<typeof Re
 /** Fetches every late part. A head start only: if it fails, the part loads again when it's first shown. */
 export async function warmLateParts(): Promise<void> {
   try {
-    await Promise.all([fetchAssistantTurn(), fetchAnswerEvidence(), fetchDocumentReader(), fetchReaderIndex()]);
+    await Promise.all([
+      fetchAssistantTurn(),
+      fetchLiveAnswer(),
+      fetchAnswerEvidence(),
+      fetchDocumentReader(),
+      fetchReaderIndex(),
+    ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
   }
