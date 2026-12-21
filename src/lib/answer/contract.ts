@@ -293,7 +293,7 @@ export function withoutMarkers(text: string): string {
   return text.replace(MARKERS, "");
 }
 
-const DELIMITER_CELL = /^:?-+:?$/u;
+export const DELIMITER_CELL = /^:?-+:?$/u;
 /** Headers a model gives the column it puts its citation labels in; such a column holds nothing else. */
 const CITATION_HEADERS = new Set(["", "source", "sources", "citation", "citations", "ref", "refs", "reference", "references"]);
 
@@ -312,7 +312,7 @@ export function tableRowCells(line: string): string[] {
  * folded. Signs, symbols, punctuation and a lone footnote star stay, so "-24", "24%", "20*" or "✅" never match a
  * bare value or an empty cell.
  */
-function cellKey(cell: string): string {
+export function cellKey(cell: string): string {
   return withoutMarkers(cell)
     .replace(/\\\|/gu, "|")
     .replace(/(\*\*|__|\*|_|`)(.+?)\1/gu, "$2")
