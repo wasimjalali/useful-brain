@@ -427,6 +427,9 @@ export function AppShell({
             now={now}
             onDeleteConversation={removeConversation}
             onNavigate={navigate}
+            onMenuFailed={() =>
+              showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
+            }
             onNewChat={() => newChat({ chosen: true })}
             onRenameConversation={rename}
             onSearch={openSearch}

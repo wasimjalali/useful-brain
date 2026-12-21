@@ -1,7 +1,6 @@
 import type {
   AnswerParagraphView,
   CitedPassageView,
-  HighlightRange,
   ReaderDocumentView,
   ReaderMarkView,
   ReaderSectionView,
@@ -12,7 +11,6 @@ import type { ChatEvidenceRow } from "@/lib/contracts/chat";
 import type { DocumentReaders, DocumentResponse } from "@/lib/contracts/library";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import { effectiveLabel } from "@/lib/library/mappers";
-import { findRelianceSentences, hasTableRows } from "@/lib/answer/sentence-match";
 import type { CitedRetrievalResult, GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 /** "[3]" becomes 3. Anything else is not a citation label. */
@@ -131,49 +129,10 @@ export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
   });
 }
 
-const STOP_LENGTH = 4;
+/** A cited passage and the paragraphs that cite it, from which highlight-ranges.ts finds the sentences relied on. */
+export type CitedPassage = Omit<CitedPassageView, "highlights"> & { citing: string[] };
 
-function contentWords(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((word) => word.length >= STOP_LENGTH);
-}
-
-/**
- * Sentences of a passage the answer relied on, found by word overlap with the
- * paragraphs that cite it. No overlap means no highlight, never a guess. A passage
- * with a table is matched row by row, as the reader matches it.
- */
-export function highlightRanges(chunkText: string, citingParagraphs: string[]): HighlightRange[] {
-  if (!chunkText || citingParagraphs.length === 0) {
-    return [];
-  }
-  if (hasTableRows(chunkText)) {
-    const found = citingParagraphs.flatMap((paragraph) => findRelianceSentences(chunkText, paragraph));
-    const unique = new Map(found.map((range) => [range.start, range]));
-    return [...unique.values()].sort((a, b) => a.start - b.start);
-  }
-  const answerWords = new Set(contentWords(citingParagraphs.join(" ").replace(/\[\d+\]/g, " ")));
-  const scored: Array<{ range: HighlightRange; score: number; words: number }> = [];
-  for (const match of chunkText.matchAll(/[^.!?\n]+[.!?]*/g)) {
-    const raw = match[0];
-    const lead = raw.length - raw.trimStart().length;
-    const sentence = raw.trim();
-    const words = contentWords(sentence);
-    if (!sentence || words.length === 0) {
-      continue;
-    }
-    const hits = words.filter((word) => answerWords.has(word)).length;
-    const start = (match.index ?? 0) + lead;
-    scored.push({ range: { start, end: start + sentence.length }, score: hits / words.length, words: hits });
-  }
-  const strong = scored.filter((s) => s.score >= 0.6 && s.words >= 2);
-  if (strong.length > 0) {
-    return strong.map((s) => s.range);
-  }
-  const best = [...scored].sort((a, b) => b.score - a.score)[0];
-  return best && best.score >= 0.4 && best.words >= 2 ? [best.range] : [];
-}
-
-export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[] {
+export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
   const byNumber = resultByNumber(answer.retrieval.results);
   const paragraphs = paragraphViews(answer);
   const display = displayNumbers(answer);
@@ -182,7 +141,6 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[
     if (!result) {
       return [];
     }
-    const citing = paragraphs.filter((p) => p.citations.includes(n)).map((p) => p.text);
     return [
       {
         n,
@@ -191,7 +149,7 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassageView[
         document: documentName(result),
         section: result.section,
         text: result.text,
-        highlights: highlightRanges(result.text, citing),
+        citing: paragraphs.filter((p) => p.citations.includes(n)).map((p) => p.text),
       },
     ];
   });
@@ -297,4 +255,8 @@ export function readerFromDocument(
  */
 export function retrievalModeOf(answer: GroundedAnswerResponse): "hybrid" | "keyword" {
   return answer.retrieval.results.some((result) => typeof result.vectorScore === "number") ? "hybrid" : "keyword";
+}
+
+export function retrievalModeLabel(mode: "hybrid" | "keyword"): string {
+  return mode === "hybrid" ? "Hybrid search" : "Keyword search";
 }

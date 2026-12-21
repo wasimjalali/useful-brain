@@ -68,8 +68,10 @@ Shell: rename a chat
             and stays through later answers. Names are trimmed, up to 80 characters, with control characters and runs
             of space as one space; an empty or unchanged one changes nothing. Brain renames only the person's own chat
             (anyone else's, or one that isn't there, gets the same refusal). If it fails, the old name comes back and
-            the rail says why. Renaming doesn't move the chat up.
-  Covered:  src/components/shell/rail.test.tsx, src/components/shell/app-shell.test.tsx, src/lib/chat/chat-title.test.ts,
+            the rail says why. Renaming doesn't move the chat up. The menu's code loads when a row is hovered or
+            focused: opened before it's here, the menu shows when it arrives, and if that fails a toast says so.
+  Covered:  src/components/shell/rail.test.tsx, src/components/shell/chat-row.test.tsx,
+            src/components/shell/app-shell.test.tsx, src/lib/chat/chat-title.test.ts,
             src/app/api/conversations/[id]/route.test.ts, workers/brain/test/conversation-rename.test.ts,
             e2e/workspace-member-flows.spec.ts
 

@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { loadDocumentAction } from "@/app/chat-actions";
-import { readerFromDocument } from "@/components/chat/answer-view";
+import { readerFromDocument, retrievalModeLabel } from "@/components/chat/answer-view";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
 
 import { DocumentReader } from "./document-reader";
-import { ReaderIndex, retrievalModeLabel } from "./reader-index";
+import { ReaderIndex } from "./reader-index";
 
 type Loaded =
   | { status: "loading" }

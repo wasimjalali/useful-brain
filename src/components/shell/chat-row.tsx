@@ -3,16 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { EllipsisIcon } from "@/components/icons";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { CHAT_TITLE_MAX } from "@/lib/chat/chat-title";
 
+import { ChatMenu, loadChatMenu, prefetchChatMenu, RenameField } from "./lazy-chat-menu";
 import { NavLink } from "./nav-link";
 import type { ConversationSummary } from "./shell-context";
 
@@ -22,6 +15,7 @@ export function ChatRow({
   answering,
   conversation,
   onDelete,
+  onMenuFailed,
   onNavigate,
   onRename,
 }: {
@@ -29,16 +23,30 @@ export function ChatRow({
   answering: boolean;
   conversation: ConversationSummary;
   onDelete: () => void;
+  /** The menu's code couldn't be fetched (offline, a deploy). */
+  onMenuFailed: () => void;
   onNavigate: (href: string) => void;
   onRename: (title: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   // Enter and Escape put focus back on the row; a click elsewhere keeps the focus it gave.
   const [focusLink, setFocusLink] = useState(false);
   useEffect(() => {
     if (focusLink) link.current?.focus();
   }, [focusLink]);
+
+  function toggleMenu() {
+    setMenuOpen(!menuOpen);
+    if (menuOpen) return;
+    loadChatMenu().catch((error: unknown) => {
+      console.error("chat_menu_load_failed", error);
+      setMenuOpen(false);
+      onMenuFailed();
+    });
+  }
 
   if (renaming) {
     return (
@@ -55,7 +63,7 @@ export function ChatRow({
     );
   }
   return (
-    <SidebarMenuItem className="ub-chat-wrap">
+    <SidebarMenuItem className="ub-chat-wrap" onFocus={prefetchChatMenu} onPointerEnter={prefetchChatMenu}>
       <SidebarMenuButton asChild className="ub-row ub-chat-row ub-ring" isActive={active}>
         <NavLink
           aria-current={active ? "page" : undefined}
@@ -76,64 +84,29 @@ export function ChatRow({
           ) : null}
         </NavLink>
       </SidebarMenuButton>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuAction aria-label={`More for ${conversation.title}`} className="ub-chat-more" type="button">
-            <EllipsisIcon className="size-3.5" />
-          </SidebarMenuAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem
-            onSelect={() => {
-              setFocusLink(false);
-              setRenaming(true);
-            }}
-          >
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onDelete} variant="destructive">
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <SidebarMenuAction
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        aria-label={`More for ${conversation.title}`}
+        className="ub-chat-more"
+        data-state={menuOpen ? "open" : "closed"}
+        onClick={toggleMenu}
+        ref={more}
+        type="button"
+      >
+        <EllipsisIcon className="size-3.5" />
+      </SidebarMenuAction>
+      <ChatMenu
+        button={more}
+        label={`More for ${conversation.title}`}
+        onDelete={onDelete}
+        onOpenChange={setMenuOpen}
+        onRename={() => {
+          setFocusLink(false);
+          setRenaming(true);
+        }}
+        open={menuOpen}
+      />
     </SidebarMenuItem>
-  );
-}
-
-/** Enter or leaving the field saves, Escape doesn't. */
-function RenameField({ onDone, title }: { onDone: (title: string | null, byKey: boolean) => void; title: string }) {
-  const [value, setValue] = useState(title);
-  const field = useRef<HTMLInputElement>(null);
-  // Removing the field blurs it, after Enter or Escape already answered.
-  const done = useRef(false);
-  useEffect(() => {
-    field.current?.focus();
-    field.current?.select();
-  }, []);
-  function finish(result: string | null, byKey: boolean) {
-    if (done.current) return;
-    done.current = true;
-    onDone(result, byKey);
-  }
-  return (
-    <Input
-      aria-label={`Rename ${title}`}
-      maxLength={CHAT_TITLE_MAX}
-      onBlur={() => finish(value, false)}
-      onChange={(event) => setValue(event.target.value)}
-      onKeyDown={(event) => {
-        // An IME's Enter picks a word; it doesn't save.
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Enter") finish(value, true);
-        if (event.key === "Escape") {
-          // This Escape is the field's: it must not close the side panel too.
-          event.preventDefault();
-          finish(null, true);
-        }
-      }}
-      ref={field}
-      size="sm"
-      value={value}
-    />
   );
 }

@@ -9,10 +9,6 @@ import { Tip } from "@/ui/tip";
 
 import { CopyIdButton } from "./copy-id-button";
 
-export function retrievalModeLabel(mode: "hybrid" | "keyword"): string {
-  return mode === "hybrid" ? "Hybrid search" : "Keyword search";
-}
-
 /**
  * Admins only, in the expanded reader's details column and collapsed by default: how the document is indexed. The
  * generation shows when the reader came from an answer, whose snapshot names it.
