@@ -280,6 +280,21 @@ export function SourcesWorkspace({
  * What each step asks before it runs. Re-index and roll back can't run while a draft is open, so for those the
  * window explains what to do first instead of offering a step the server would refuse.
  */
+/** What a rollback does, naming what it undoes: deleted documents return and changed readers revert. */
+function rollbackBody({ liveLabel, comesBack, readersChanged }: PastGenerationView): string {
+  const was = liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced");
+  return [
+    `Readers switch back to the generation that was ${was}.`,
+    comesBack === 1 && "1 document deleted since then comes back.",
+    comesBack > 1 && `${comesBack} documents deleted since then come back.`,
+    readersChanged === 1 && "1 document gets its old readers back.",
+    readersChanged > 1 && `${readersChanged} documents get their old readers back.`,
+    "The current generation stays available to roll back to.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function StepDialog({
   step,
   draftOpen,
@@ -347,7 +362,7 @@ function StepDialog({
       ) : (
         <ConfirmDialog
           {...shared}
-          body={`Readers switch back to the generation that was ${step.generation.liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced")}. The current generation stays available to roll back to.`}
+          body={rollbackBody(step.generation)}
           confirmLabel="Roll back"
           title="Roll back"
         />
