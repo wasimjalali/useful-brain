@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { loadDocumentAction } from "@/app/chat-actions";
-import { readerFromDocument, retrievalModeLabel } from "@/components/chat/answer-view";
+import { retrievalModeLabel } from "@/components/chat/answer-view";
+import { readerFromDocument } from "@/components/chat/reader-view";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
 

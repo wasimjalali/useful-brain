@@ -10,13 +10,12 @@ import {
   labelNumber,
   paragraphViews,
   withTableHeader,
-  readerFromDocument,
-  readersPhrase,
   retrievalModeOf,
   retrievedPassages,
   sourceRefs,
 } from "./answer-view";
 import { highlightRanges } from "./highlight-ranges";
+import { readerFromDocument, readersPhrase } from "./reader-view";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 
 function result(rank: number, label: string, extra: Record<string, unknown> = {}) {

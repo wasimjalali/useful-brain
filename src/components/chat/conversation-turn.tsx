@@ -10,7 +10,8 @@ import {
   SourcesRow,
 } from "./answer";
 import { approvalCardView } from "./approval-card-view";
-import { paragraphDisplayViews, readersPhrase, sourceRefs } from "./answer-view";
+import { paragraphDisplayViews, sourceRefs } from "./answer-view";
+import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";

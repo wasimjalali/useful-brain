@@ -2,18 +2,41 @@
 
 import { useMemo, type ComponentProps } from "react";
 
-import type { CitedPassage } from "../answer-view";
+import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
+
+import { citedPassages, retrievalModeLabel, retrievalModeOf, retrievedPassages } from "../answer-view";
 import { highlightRanges } from "../highlight-ranges";
 import { EvidencePanel } from "./evidence-panel";
 
-/** The evidence panel for an answer: finds the sentences each cited passage was relied on for, then draws it. */
+type PanelProps = ComponentProps<typeof EvidencePanel>;
+
+/** The evidence panel for one answer: its cited passages, each with the sentences it was relied on for, and its search. */
 export function AnswerEvidence({
-  cited,
+  answer,
+  retrievalMode,
   ...props
-}: Omit<ComponentProps<typeof EvidencePanel>, "cited"> & { cited: CitedPassage[] }) {
-  const passages = useMemo(
-    () => cited.map(({ citing, ...passage }) => ({ ...passage, highlights: highlightRanges(passage.text, citing) })),
-    [cited],
+}: Omit<PanelProps, "cited" | "retrieved" | "generation" | "retrievalMode"> & {
+  answer: GroundedAnswerResponse | null;
+  /** How the workspace searches now, for when there's no answer to read it from. */
+  retrievalMode: "hybrid" | "keyword";
+}) {
+  const { isAdmin } = props;
+  const cited = useMemo(
+    () =>
+      (answer ? citedPassages(answer) : []).map(({ citing, ...passage }) => ({
+        ...passage,
+        highlights: highlightRanges(passage.text, citing),
+      })),
+    [answer],
   );
-  return <EvidencePanel {...props} cited={passages} />;
+  const retrieved = useMemo(() => (answer ? retrievedPassages(answer, { isAdmin }) : []), [answer, isAdmin]);
+  return (
+    <EvidencePanel
+      {...props}
+      cited={cited}
+      generation={answer?.corpusGenerationId ?? undefined}
+      retrievalMode={retrievalModeLabel(answer ? retrievalModeOf(answer) : retrievalMode)}
+      retrieved={retrieved}
+    />
+  );
 }
