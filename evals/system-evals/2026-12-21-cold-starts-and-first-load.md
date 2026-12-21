@@ -67,6 +67,8 @@ Measured from Next's build manifests by `scripts/check-first-load.mjs`: every sc
 - **`parse5` and `marked` are gone.** Streamdown imports both and our renderer never calls either.
 - **The wordmark's font is one static cut**, 24 KB instead of 132 KB: it only ever draws the product name at 17px Medium.
 
+These landed in two steps. The script changes came first (#278): a new chat at 391 KB (-32%) and a saved chat at 497 KB (-14%), with fonts still at 155 KB. The font came later, on its own, because it draws the name 3px wider and moves every screen's baseline.
+
 The build now fails when either chat passes its budget.
 
 ## Honest caveats

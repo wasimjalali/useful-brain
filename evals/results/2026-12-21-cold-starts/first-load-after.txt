@@ -3,3 +3,6 @@ ok   New chat scripts: 236.4 KB of 250 KB
 ok   New chat fonts: 46.9 KB of 50 KB
 ok   Saved chat scripts: 342.9 KB of 360 KB
 ok   Saved chat fonts: 46.9 KB of 50 KB
+
+Note: measured with the script and font changes together. The 46.9 KB font figure and its 50 KB budget landed with the
+later perf/wordmark-font change; after #278 alone, fonts were 155 KB with a 160 KB budget.
