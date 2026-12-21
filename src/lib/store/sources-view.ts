@@ -6,6 +6,7 @@ import type {
   SourcesDocument,
   SourcesDraft,
   SourcesResponse,
+  SourcesSummaryResponse,
   SyncHistoryEntry,
 } from "../contracts/sources";
 import { uploadErrorMessage } from "../ingest/error-codes";
@@ -409,6 +410,12 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
     createdAt: row.created_at,
     finishedAt: row.finished_at,
   }));
+}
+
+/** The active generation's facts, without reading the document list or history. */
+export async function buildSourcesSummary(db: SqlExecutor): Promise<SourcesSummaryResponse> {
+  const activeId = await activeGenerationId(db);
+  return { active: activeId ? await loadActive(db, activeId) : null };
 }
 
 export async function buildSourcesView(db: SqlExecutor): Promise<SourcesResponse> {

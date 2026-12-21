@@ -305,6 +305,7 @@ describe("demo admin pages without a model", () => {
     "/admin/activity?range=7d",
     "/admin/health",
     "/admin/sources",
+    "/admin/sources/summary",
     "/admin/people",
     "/knowledge",
     "/library",
