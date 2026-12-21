@@ -70,6 +70,7 @@ Shell: rename a chat
             (anyone else's, or one that isn't there, gets the same refusal). If it fails, the old name comes back and
             the rail says why. Renaming doesn't move the chat up. The menu's code loads when a row is hovered or
             focused: opened before it's here, the menu shows when it arrives, and if that fails a toast says so.
+            Opened with Enter, Space or the down arrow, the menu starts on Rename.
   Covered:  src/components/shell/rail.test.tsx, src/components/shell/chat-row.test.tsx,
             src/components/shell/app-shell.test.tsx, src/lib/chat/chat-title.test.ts,
             src/app/api/conversations/[id]/route.test.ts, workers/brain/test/conversation-rename.test.ts,

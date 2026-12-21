@@ -46,21 +46,45 @@ it("a menu whose code can't be fetched says so, and closes", async () => {
   error.mockRestore();
 });
 
-it("a menu opened before its code is here opens when it arrives, and its button closes it", async () => {
+it("a menu opened with a key before its code is here starts on Rename when it arrives, and its button closes it", async () => {
   const { more } = renderRow();
   // Focus alone fetches the code.
   act(() => more.focus());
   await vi.waitFor(() => expect(code.settle).toHaveLength(2));
-  fireEvent.click(more);
+  fireEvent.click(more, { detail: 0 });
   expect(screen.queryByRole("menu")).toBeNull();
   await act(async () => {
     code.settle[1]();
     await loadChatMenu();
   });
   expect(screen.getByRole("menu", { name: "More for Leave" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Rename" })).toHaveFocus();
   fireEvent.pointerDown(more);
-  fireEvent.click(more);
+  fireEvent.click(more, { detail: 1 });
   expect(screen.queryByRole("menu")).toBeNull();
   // Radix gives focus back a moment after its menu closes.
   await vi.waitFor(() => expect(more).toHaveFocus());
+});
+
+it("with its code here, every key that opens it starts on Rename, and a pointer doesn't", async () => {
+  const { more } = renderRow();
+  const rename = () => screen.getByRole("menuitem", { name: "Rename" });
+  const close = async () => {
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await vi.waitFor(() => expect(more).toHaveFocus());
+  };
+  act(() => more.focus());
+  for (const open of [
+    () => fireEvent.click(more, { detail: 0 }),
+    () => fireEvent.keyDown(more, { key: "ArrowDown" }),
+    () => fireEvent.click(more, { detail: 0 }),
+  ]) {
+    open();
+    expect(rename()).toHaveFocus();
+    await close();
+  }
+  fireEvent.pointerMove(more);
+  fireEvent.click(more, { detail: 1 });
+  expect(rename()).not.toHaveFocus();
+  expect(screen.getByRole("menu")).toHaveFocus();
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ import { CHAT_TITLE_MAX } from "@/lib/chat/chat-title";
  */
 export function ChatMenu({
   button,
+  byKeyboard,
   label,
   onDelete,
   onOpenChange,
@@ -24,6 +25,8 @@ export function ChatMenu({
   open,
 }: {
   button: RefObject<HTMLButtonElement | null>;
+  /** Opened with a key: focus starts on the first item. */
+  byKeyboard: boolean;
   label: string;
   onDelete: () => void;
   onOpenChange: (open: boolean) => void;
@@ -32,6 +35,13 @@ export function ChatMenu({
 }) {
   // Set when a click elsewhere closed the menu: that click chose where focus goes.
   const leftFor = useRef(false);
+  // Radix does this only for a key press it heard itself, and the one that opened the menu can come before this code.
+  const focusFirst = useCallback(
+    (item: HTMLDivElement | null) => {
+      if (byKeyboard) item?.focus({ preventScroll: true });
+    },
+    [byKeyboard],
+  );
   return (
     <DropdownMenu modal={false} onOpenChange={onOpenChange} open={open}>
       <DropdownMenuTrigger asChild>
@@ -52,7 +62,9 @@ export function ChatMenu({
           else leftFor.current = true;
         }}
       >
-        <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename} ref={focusFirst}>
+          Rename
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDelete} variant="destructive">
           Delete
         </DropdownMenuItem>
