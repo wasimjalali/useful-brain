@@ -35,8 +35,8 @@ Chat: live progress
 Chat: reattach after a reload
   Path:     reload /chat/<id> (or open it from the rail) while its newest answer is still running
   Selector: role "status" in the thread
-  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached.
-  Covered:  src/components/chat/use-chat-turn.test.tsx, workers/brain/test/turn-events.test.ts
+  Expected: the question shows as pending with its live steps replayed and the clock counting from the turn's start; when the turn ends the stored answer shows (revealed if it finished while watched), or says it couldn't be loaded. A turn older than 10 minutes isn't reattached. Going back to a chat in the same tab does the same behind what it last showed (see "Shell: fast first paint and instant switching").
+  Covered:  src/components/chat/use-chat-turn.test.tsx, src/components/chat/chat-revisit.test.tsx, workers/brain/test/turn-events.test.ts
 
 Chat: a finished answer's steps
   Path:     any stored answer
@@ -48,7 +48,8 @@ Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)
   Selector: textbox "Question", button "Send" (turns into "Stop" while an answer runs)
   Expected: Enter sends and Shift+Enter adds a line; an IME Enter (isComposing or key code 229) and empty or whitespace text never send; disabled until sources are ready; Send turns into Stop on the same button, which calls stop once and is disabled while stopping; focus stays in the field after sending, after Stop and when a picked suggestion fills it; pasted and sent control characters become spaces; the field caps at 2,000 characters, shows a count from 1,800 and says when a paste was cut, in a status region that's always on the page; it grows to 192px, then scrolls, shrinks when cleared and is measured again when its column changes width.
-  Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
+            An unsent question is kept for each chat, and one for the blank chat, while the tab lives: switching chats or pages and coming back finds it. It goes on send, on sign-in or sign-out and on a reload. New chat always starts blank, and View as neither shows nor keeps one.
+  Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-revisit.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
 Chat: starter questions

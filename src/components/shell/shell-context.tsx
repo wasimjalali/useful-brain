@@ -37,11 +37,19 @@ export type ShellContextValue = {
   upsertConversation: (id: string, title: string) => void;
   /** Takes the chat off the rail at once; Brain deletes it when its Undo toast ends. */
   removeConversation: (id: string) => void;
+  /** Chats deleted in this tab, their Undo still open or not: they never show again unless Undo or a failure brings one back. */
+  deletedChats: ReadonlySet<string>;
   conversationError: string | null;
   /** Bumped by New chat so a mounted chat view resets even on the same URL. */
   newChatNonce: number;
+  /** New chat was chosen on the page still on screen: its blank chat is on the way. */
+  newChatChosen: boolean;
   /** pushUrl: false skips the /chat history entry when the caller navigates itself. */
   newChat: (options?: { pushUrl?: boolean }) => void;
+  /** Goes to a page of the app. The rail follows at once, and a page slow to arrive shows its skeleton. */
+  navigate: (href: string) => void;
+  /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
+  navigated: boolean;
   openSearch: () => void;
   openSettings: () => void;
   panelHost: HTMLElement | null;

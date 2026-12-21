@@ -108,6 +108,14 @@ describe("People search and paging", () => {
     expect(screen.getByRole("cell", { name: "Admin" })).toBeInTheDocument();
   });
 
+  it("shows the newer first page when the screen is read again behind a cached one", () => {
+    const view = render(screenFor(first));
+    view.rerender(screenFor(page([person(0, "Renamed Person"), person(1)], 2, 2)));
+    expect(screen.getByText("Renamed Person")).toBeInTheDocument();
+    expect(screen.queryByText("Person 49")).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+
   it("says when no one matches, and offers a retry when the search fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(screenFor(first));

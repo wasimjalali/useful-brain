@@ -454,6 +454,44 @@ test("the chat's title stays its heading at 1100px wide, below the evidence stag
   await expect(page.getByRole("heading", { level: 1, name: question, exact: true })).toBeVisible();
 });
 
+test("going back to a chat or a page paints it without waiting on the server", async ({ page }) => {
+  const question = "Who orders the coffee in the Lisbon office?";
+  await askOffScript(page, question);
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const chat = page.getByRole("log").getByText(question);
+  const library = page.getByRole("heading", { level: 1, name: "Library", exact: true });
+  // The first visits bring the pages.
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+  await rail.getByRole("link", { name: question }).click();
+  await expect(chat).toBeVisible();
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+
+  // From here the server never answers for a page or a chat, so what shows comes from this tab.
+  await page.route(
+    (url) => !url.pathname.startsWith("/_next/"),
+    async (route) => {
+      const headers = route.request().headers();
+      if (headers["rsc"] === undefined && !route.request().url().includes("/api/conversations/")) await route.continue();
+    },
+  );
+  const row = rail.getByRole("link", { name: question });
+  await row.click();
+  await expect(chat).toBeInViewport();
+  await expect(row).toBeFocused();
+  await expect(page.locator(".ub-stage [aria-busy='true']")).toHaveCount(0);
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+  await expect(page.locator(".ub-stage [aria-busy='true']")).toHaveCount(0);
+  await page.goBack();
+  await expect(chat).toBeInViewport();
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await page.goForward();
+  await expect(library).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("deleting a chat removes it from the rail at once, Undo brings it back, and the delete lands when the toast ends", async ({ page }) => {
   const question = "Who waters the plants in the Lisbon office?";
   await askOffScript(page, question);

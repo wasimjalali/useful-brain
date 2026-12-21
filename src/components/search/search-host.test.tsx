@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SearchResponse } from "@/lib/contracts/library";
 
-const push = vi.fn();
+const navigate = vi.fn();
 const newChat = vi.fn();
 const openSettings = vi.fn();
 const setChoice = vi.fn();
@@ -16,10 +16,9 @@ const conversations = [
   { id: "c3", title: "Laptop order", createdAt: 0, updatedAt: Date.now() - 3 * DAY },
   { id: "c4", title: "Leave carryover", createdAt: 0, updatedAt: Date.now() - 9 * DAY },
 ];
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "light", resolved: "light", setChoice }) }));
 vi.mock("@/components/shell/shell-context", () => ({
-  useShell: () => ({ newChat, openSettings, conversations, identity: { isAdmin: shell.isAdmin } }),
+  useShell: () => ({ navigate, newChat, openSettings, conversations, identity: { isAdmin: shell.isAdmin } }),
 }));
 
 import { chatHits, groupChatsByTitle, SearchHost } from "./search-host";
@@ -53,7 +52,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  push.mockReset();
+  navigate.mockReset();
   newChat.mockReset();
   openSettings.mockReset();
   setChoice.mockReset();
@@ -118,14 +117,14 @@ describe("SearchHost actions and pages", () => {
     type("upload");
     fireEvent.click(screen.getByRole("option", { name: "Sources" }));
     expect(onClose).toHaveBeenCalled();
-    expect(push).toHaveBeenCalledWith("/admin/sources");
+    expect(navigate).toHaveBeenCalledWith("/admin/sources");
   });
 
   it("runs New chat, Settings and the theme switch", () => {
     render(<SearchHost onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("option", { name: /New chat/ }));
     expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
-    expect(push).toHaveBeenCalledWith("/chat");
+    expect(navigate).toHaveBeenCalledWith("/chat");
     fireEvent.click(screen.getByRole("option", { name: "Settings" }));
     expect(openSettings).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("option", { name: "Switch to dark theme" }));
@@ -243,18 +242,18 @@ describe("SearchHost searching", () => {
     const input = type("question");
     await settle();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(push).toHaveBeenLastCalledWith("/chat/c9");
+    expect(navigate).toHaveBeenLastCalledWith("/chat/c9");
     expect(onClose).toHaveBeenCalled();
     expect(newChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     // The reader opens at the section the match is in.
-    expect(push).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
+    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
-    expect(push).toHaveBeenLastCalledWith("/chat?scope=d1");
-    // A fresh chat, so the scope applies to the first turn, and push follows, so no extra /chat history entry.
+    expect(navigate).toHaveBeenLastCalledWith("/chat?scope=d1");
+    // A fresh chat, so the scope applies to the first turn, and navigate follows, so no extra /chat history entry.
     expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
-    expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder.at(-1)!);
+    expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder.at(-1)!);
   });
 
   it("shows a failed search as an alert, not as no results", async () => {

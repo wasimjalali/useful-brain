@@ -1,10 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsHost } from "@/components/shell/settings-host";
 import { admin, member } from "@/components/shell/test-support";
 
-const signOutAction = vi.fn();
+const signOutAction = vi.fn(async () => {});
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 const loadAdminSettingsAction = vi.fn();
 const setSupportDeskAction = vi.fn();
 
@@ -42,7 +44,7 @@ beforeEach(() => {
 
 describe("SettingsHost", () => {
   it("never shows the total or admin sections to a member and never calls the admin endpoints", () => {
-    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     expect(loadAdminSettingsAction).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
@@ -53,7 +55,7 @@ describe("SettingsHost", () => {
   it("shows an admin the total and the live config", async () => {
     loadAdminSettingsAction.mockResolvedValue({ ok: true, data: adminData });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByText("34 of 62")).toBeInTheDocument();
@@ -71,7 +73,7 @@ describe("SettingsHost", () => {
     });
     setSupportDeskAction.mockResolvedValueOnce({ ok: true, data: { status: "revoked" } });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -95,7 +97,7 @@ describe("SettingsHost", () => {
       error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
     });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
@@ -109,7 +111,7 @@ describe("SettingsHost", () => {
     loadAdminSettingsAction.mockRejectedValueOnce(new Error("network down"));
     loadAdminSettingsAction.mockResolvedValueOnce({ ok: true, data: adminData });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
     expect(screen.queryByText("Loading settings")).toBeNull();
@@ -123,7 +125,7 @@ describe("SettingsHost", () => {
   it("opens at full size at once, with skeleton rows in the admin sections until their data arrives", async () => {
     let resolve: (value: unknown) => void = () => {};
     loadAdminSettingsAction.mockReturnValue(new Promise((done) => (resolve = done)));
-    render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+    render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
     expect(screen.getByRole("status")).toHaveTextContent("Loading settings");
@@ -140,7 +142,7 @@ describe("SettingsHost", () => {
     });
     loadAdminSettingsAction.mockResolvedValueOnce({ ok: true, data: adminData });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     await act(async () => {
@@ -156,7 +158,7 @@ describe("SettingsHost", () => {
       error: { code: "FORBIDDEN", message: "You cannot access that resource.", retryable: false },
     });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     expect(screen.getByRole("alert")).toHaveTextContent("You cannot access that resource.");
@@ -169,7 +171,7 @@ describe("SettingsHost", () => {
       error: { code: "INTERNAL_ERROR", message: "Couldn't load settings.", retryable: true },
     });
     await act(async () => {
-      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+      render(<SettingsHost identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
@@ -177,10 +179,22 @@ describe("SettingsHost", () => {
     expect(signOutAction).toHaveBeenCalledOnce();
   });
 
-  it("signs out through the existing logout action", () => {
-    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
+  it("signs out through the existing logout action, then loads /login as a new document so nothing kept in this tab outlives the session", async () => {
+    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOutAction).toHaveBeenCalledOnce();
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/login"));
+  });
+
+  it("reports a sign-out that never reached the server, and stays on the page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    signOutAction.mockRejectedValueOnce(new Error("network down"));
+    const onSignOutFailed = vi.fn();
+    render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={onSignOutFailed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(onSignOutFailed).toHaveBeenCalledOnce());
+    expect(fullLoad).not.toHaveBeenCalled();
   });
 });
