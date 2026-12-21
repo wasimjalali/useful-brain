@@ -3,7 +3,7 @@
  * highlight them server-side.
  */
 
-import { cellKey, DELIMITER_CELL, tableRanges, tableRowCells } from "./contract";
+import { cellKey, DELIMITER_CELL, tableRanges, tableRowCells, withoutMarkers } from "./contract";
 
 export function normalizeForEvidenceMatch(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -43,7 +43,6 @@ type AnswerTable = { header: string[]; rows: string[][] };
 
 const PIPE = /(?<!\\)\|/u;
 const CLOSING_PIPE = /(?<!\\)\|$/u;
-const MARKERS = /\[\d{1,2}\]|〔\d{1,2}〕/gu;
 
 type Line = SentenceRange & { text: string; cells: string[] };
 
@@ -111,7 +110,7 @@ function chunkTables(chunkText: string): ChunkTables {
 
 /** A paragraph's tables (Markdown, or bare copied rows) and the words around them. */
 function paragraphParts(paragraphText: string): { tables: AnswerTable[]; prose: string } {
-  const lines = paragraphText.replace(MARKERS, "").split("\n");
+  const lines = withoutMarkers(paragraphText).split("\n");
   const keys = (line: string) => tableRowCells(line).map(cellKey);
   const tables: AnswerTable[] = [];
   const prose: string[] = [];

@@ -44,6 +44,12 @@ describe("findRelianceSentences on tables", () => {
     expect(picked(POLICY, table(["Priority", "Resolution"], ["P1", "4 hours"]))).toEqual(["| P1 | 1 hour | 4 hours |"]);
   });
 
+  it("reads copied rows whose citations are written as a run", () => {
+    expect(picked(CALENDAR, "2027-07-05 | Mon | Independence Day | Closed | Open [1], [2]")).toEqual([
+      "2027-07-05 | Mon | Independence Day | Closed | Open",
+    ]);
+  });
+
   it("counts no header-only match", () => {
     expect(picked(POLICY, table(["Priority", "First response", "Resolution"], ["Gold", "2 weeks", "3 weeks"]))).toEqual([]);
     expect(picked(POLICY, "| Priority | First response | Resolution |")).toEqual([]);

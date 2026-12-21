@@ -422,6 +422,8 @@ describe("images and scanned pages go through the vision model", () => {
     expect(await failureOf(() => extractUploadText("o.png", image, empty.ai))).toBe("NO_TEXT");
     const fenced = fakeVision({ response: "```markdown\n| a | b |\n```" });
     expect((await extractUploadText("o.png", image, fenced.ai)).text).toBe("| a | b |");
+    const bare = fakeVision({ response: "Office | Days\nDublin | 24\nDenver | 18" });
+    expect((await extractUploadText("o.png", image, bare.ai)).text).toBe("| Office | Days |\n|---|---|\n| Dublin | 24 |\n| Denver | 18 |");
     const broken = fakeVision({ result: "?" });
     await expect(extractUploadText("o.png", image, broken.ai)).rejects.not.toBeInstanceOf(UploadFailure);
   });
