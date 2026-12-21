@@ -45,7 +45,7 @@ function change(
   previous: number | null,
   { unit, up, down, before }: { unit: string; up: string; down: string; before: string },
 ): string {
-  if (current === null || previous === null) return `No data ${before}`;
+  if (current === null || previous === null) return `No data for ${before}`;
   const diff = Math.round((current - previous) * 10) / 10;
   return diff === 0 ? "No change" : `${Math.abs(diff).toFixed(1)} ${unit} ${diff > 0 ? up : down}`;
 }
@@ -79,7 +79,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       value: String(c.questions),
       delta:
         p.questions === 0
-          ? `No questions ${before}`
+          ? `No questions in ${before}`
           : growth === 0
             ? `Same as ${before}`
             : `${Math.abs(growth)}% ${growth > 0 ? "more" : "fewer"} than ${before}`,

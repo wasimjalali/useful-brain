@@ -9,13 +9,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(field?: React.ReactNode) {
+function setup(field?: React.ReactNode, onUndo = () => false) {
   const onSearch = vi.fn();
   const onNewChat = vi.fn();
   render(
     <>
       {field}
-      <GlobalShortcuts onNewChat={onNewChat} onSearch={onSearch} onUndo={() => false} />
+      <GlobalShortcuts onNewChat={onNewChat} onSearch={onSearch} onUndo={onUndo} />
     </>,
   );
   return { onSearch, onNewChat };
@@ -48,6 +48,18 @@ describe("GlobalShortcuts", () => {
     // A Latin letter is taken as typed, wherever it sits (a Dvorak K is on another key).
     press({ key: "t", code: "KeyK", ctrlKey: true });
     expect(onSearch).toHaveBeenCalledOnce();
+  });
+
+  // Deleting the open chat lands on a new one with its empty composer focused.
+  it("undoes from the composer while it's empty, and leaves Ctrl+Z to it once there's text", () => {
+    const onUndo = vi.fn(() => true);
+    setup(<textarea aria-label="Question" data-composer="true" />, onUndo);
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Question");
+    expect(press({ key: "z", ctrlKey: true }, field).defaultPrevented).toBe(true);
+    expect(onUndo).toHaveBeenCalledOnce();
+    field.value = "Half a question";
+    expect(press({ key: "z", ctrlKey: true }, field).defaultPrevented).toBe(false);
+    expect(onUndo).toHaveBeenCalledOnce();
   });
 
   it("acts once for a held key", () => {

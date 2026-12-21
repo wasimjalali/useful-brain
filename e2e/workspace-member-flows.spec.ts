@@ -591,3 +591,23 @@ test("a chat can be deleted and brought back from the keyboard alone", async ({ 
   await expect(row).toBeFocused();
   await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });
+
+test("deleting a chat opened by its address leaves Ctrl+Z working from the new chat's empty field", async ({ page }) => {
+  const question = "Who repairs the clock in the Porto office?";
+  await askOffScript(page, question);
+  const chat = page.url();
+  // The chat's own page, not the new chat it was asked in: deleting it mounts a new chat, which takes the focus.
+  await page.reload();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
+  const row = page.getByRole("complementary", { name: "Workspace" }).getByRole("link", { name: question });
+  await row.hover();
+  await page.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
+
+  await page.keyboard.press("Control+z");
+  await expect(page).toHaveURL(chat);
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
+});

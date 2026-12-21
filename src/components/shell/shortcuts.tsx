@@ -41,7 +41,7 @@ export function isShortcut(event: KeyboardEvent, letter: "k" | "n" | "z"): boole
 /**
  * ⌘K opens search from anywhere, a text field included (it means nothing in one); the open search closes itself on
  * ⌘K. ⌘N starts a new chat, from the composer but not from other text fields. ⌘Z presses Undo on the newest toast that
- * has it; in any text field, or with no such toast, it stays the browser's. Ctrl replaces ⌘ off the Mac. A held key
+ * has it; in a text field (an empty composer aside), or with no such toast, it stays the browser's. Ctrl replaces ⌘ off the Mac. A held key
  * acts once.
  */
 export function GlobalShortcuts({
@@ -69,9 +69,12 @@ export function GlobalShortcuts({
       if (!search && !undo && !isShortcut(event, "n")) {
         return;
       }
-      // The composer is the one text field that still lets ⌘N through.
-      const composer = event.target instanceof HTMLElement && event.target.dataset.composer === "true";
-      if (!search && isEditable(event.target) && (undo || !composer)) {
+      // The composer is the one text field that still lets ⌘N through, and ⌘Z while it's empty: deleting the open chat
+      // leaves the focus there, and an empty field has nothing of its own the person is likely to want back.
+      const composer =
+        event.target instanceof HTMLTextAreaElement && event.target.dataset.composer === "true" ? event.target : null;
+      const letsThrough = composer !== null && (!undo || composer.value === "");
+      if (!search && isEditable(event.target) && !letsThrough) {
         return;
       }
       // An open dialog or sheet owns the keyboard.
