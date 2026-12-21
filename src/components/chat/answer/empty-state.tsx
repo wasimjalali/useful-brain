@@ -1,11 +1,25 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { SuggestionView } from "@/lib/contracts/chat-view";
+import { NavLink } from "@/components/shell/nav-link";
+import { useShell } from "@/components/shell/shell-context";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 
 import { plural } from "./format";
 import { StarterQuestions } from "./starter-questions";
+
+function LibraryLink({ documents }: { documents: number }) {
+  const { navigate } = useShell();
+  return (
+    <NavLink
+      className="ub-ring rounded-xs text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-(--app-dur-tone) hover:decoration-foreground"
+      href="/library"
+      onNavigate={navigate}
+    >
+      {plural(documents, "document", "documents")}
+    </NavLink>
+  );
+}
 
 export function EmptyState({
   composer,
@@ -30,12 +44,7 @@ export function EmptyState({
       <p className="m-0 mt-1 text-[15px] leading-6 text-foreground-3">
         Answers come from the{" "}
         {documents > 0 ? (
-          <Link
-            className="ub-ring rounded-xs text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-(--app-dur-tone) hover:decoration-foreground"
-            href="/library"
-          >
-            {plural(documents, "document", "documents")}
-          </Link>
+          <LibraryLink documents={documents} />
         ) : (
           "documents"
         )}{" "}

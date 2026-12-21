@@ -556,6 +556,29 @@ describe("no evidence", () => {
     expect(screen.queryByRole("button", { name: /^Evidence/ })).toBeNull();
   });
 
+  it("puts the refused question back in the field to edit, with focus at its end", () => {
+    renderChat({ initialTurns: [refusalTurn] });
+    fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Question" });
+    expect(field).toHaveValue(refusalTurn.question);
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(refusalTurn.question.length);
+  });
+
+  it("searches the documents for the refused question", async () => {
+    setViewport(1440);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ chats: [], documents: [] })));
+    try {
+      renderChat({ initialTurns: [refusalTurn] });
+      fireEvent.click(screen.getByRole("button", { name: "Search documents" }));
+      const search = await screen.findByRole("dialog", { name: "Search" });
+      expect(await within(search).findByRole("combobox")).toHaveValue(refusalTurn.question);
+      expect(within(search).getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("requests the document once and ends in a disabled Requested state", async () => {
     const actions = makeActions();
     renderChat({ actions, initialTurns: [refusalTurn] });
@@ -1095,6 +1118,14 @@ describe("view as", () => {
     fireEvent.click(screen.getByRole("button", { name: "Exit" }));
     expect(screen.queryByText("Viewing as Priya Shah")).toBeNull();
     expect(screen.getByPlaceholderText("Ask a question")).toBeInTheDocument();
+  });
+
+  it("offers to edit a refused question but not to search for it, which would read with the admin's own rights", async () => {
+    nav.search = "viewAs=p1";
+    renderChat({ askAction: async () => actionSuccess(refusal), identity: admin });
+    askQuestion("What can you see?");
+    expect(await screen.findByRole("button", { name: "Edit question" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Search documents" })).toBeNull();
   });
 
   it("tells the admin which restricted document would have matched", () => {

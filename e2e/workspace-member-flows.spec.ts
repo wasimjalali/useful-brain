@@ -127,6 +127,10 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await expect(thread.getByRole("group", { name: /^Source: / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Evidence/ })).toHaveCount(0);
 
+  // Edit question keeps the question: it goes back in the field, ready to ask in other words.
+  await thread.getByRole("button", { name: "Edit question" }).click();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue("What is on the cafeteria menu on Fridays?");
+
   await thread.getByRole("button", { name: "Request this document" }).click();
   await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
   await expect(thread.getByText("Admins see it under Unanswered questions.")).toBeVisible();

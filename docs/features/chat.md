@@ -71,9 +71,9 @@ Chat: ask about one document
 
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
-  Selector: button "Request this document"
-  Expected: the not-enough-evidence answer, no invented citations, and a document request when a restricted document likely holds the answer.
-  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
+  Selector: buttons "Edit question", "Search documents" and "Request this document"
+  Expected: the not-enough-evidence answer with how many documents were searched, no invented citations, and three next steps. Edit question puts the question back in the field with the cursor at its end. Search documents opens Search on its Documents tab with the question already searched for (not in View as: search reads with the admin's own rights). Request this document asks an admin for it, once, and becomes "Requested"; the other two stay.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: retry, cancel and unavailable
@@ -90,7 +90,7 @@ Chat: copy an answer
   Covered:  src/components/chat/answer/answer.test.tsx, src/components/chat/chat-view.test.tsx
 
 Chat: feedback
-  Selector: buttons "Good" and "Bad"
+  Selector: buttons "Good answer" and "Bad answer"
   Expected: one vote per person per answer, which they can switch or clear.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-feedback.test.ts
 

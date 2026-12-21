@@ -561,8 +561,8 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="No evidence">
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested />
       </Group>
 
       <Group title="Error">

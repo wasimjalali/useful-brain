@@ -30,7 +30,7 @@ import {
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
 import { NEW_CHAT } from "./drafts";
-import { ChatWorkspace } from "./chat-workspace";
+import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
 import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
@@ -252,6 +252,8 @@ function ChatView({
   onExitViewAs: () => void;
 }) {
   const shell = useShell();
+  const questionField = useRef<QuestionField>(null);
+  const editQuestion = useCallback((question: string) => questionField.current?.edit(question), []);
   const searchParams = useSearchParams();
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
@@ -746,6 +748,7 @@ function ChatView({
         }
         // In View as the count is the admin's own, so it isn't said for the person viewed as.
         documents={viewAsId ? undefined : readable}
+        field={questionField}
         draftKey={viewAsId ? null : (chatId ?? NEW_CHAT)}
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => shell.navigate("/admin/sources")}
@@ -815,8 +818,10 @@ function ChatView({
                 onFeedback={(value) => void sendFeedback(turn, value)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
+                onEditQuestion={() => editQuestion(turn.question)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
+                onSearchDocuments={viewAsId ? undefined : () => shell.searchDocuments(turn.question)}
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
                 turn={turn}

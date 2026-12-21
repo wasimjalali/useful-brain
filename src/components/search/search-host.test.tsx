@@ -133,6 +133,14 @@ describe("SearchHost actions and pages", () => {
 });
 
 describe("SearchHost searching", () => {
+  it("opens on Documents, already searching for a question, cut to the longest query search takes", async () => {
+    render(<SearchHost documentsFor={`When is leave paid? ${"x".repeat(250)}`} onClose={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    await settle();
+    expect(queries()).toEqual([`When is leave paid? ${"x".repeat(180)}`]);
+    expect(options()).toHaveLength(1);
+  });
+
   it("previews each document's whole passage as the arrows move, without asking the server again", async () => {
     const second = {
       ...result.documents[0],

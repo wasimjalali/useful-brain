@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { LayersIcon } from "@/components/icons";
 import {
@@ -25,7 +25,12 @@ import { readDraft, writeDraft } from "./drafts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
+/** The question field, for a control elsewhere in the thread. */
+export type QuestionField = { edit: (question: string) => void };
+
 type ChatWorkspaceProps = {
+  /** Lets an answer put its question back in the field. */
+  field?: Ref<QuestionField>;
   /** Banner above the head (View as). */
   banner?: ReactNode;
   /** Which chat an unsent question is kept for, or null to keep none (View as). */
@@ -56,6 +61,7 @@ type ChatWorkspaceProps = {
 
 export function ChatWorkspace({
   banner,
+  field,
   draftKey = null,
   title,
   children,
@@ -128,6 +134,7 @@ export function ChatWorkspace({
     setQuestion(picked);
     setFocusRequest((n) => n + 1);
   }
+  useImperativeHandle(field, () => ({ edit: pick }));
 
   const composer = (
     <ChatComposer

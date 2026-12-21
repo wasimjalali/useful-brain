@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ShellContext, type ShellContextValue } from "@/components/shell/shell-context";
 import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
 import { CitationLinkProvider } from "../evidence/citation-link";
@@ -127,9 +129,17 @@ describe("chat states copy", () => {
   });
 
   it("EmptyState names how many documents the asker can read, linked to the Library", () => {
-    const { rerender } = render(<EmptyState composer={null} documents={34} onPick={() => {}} suggestions={[]} />);
+    const navigate = vi.fn();
+    const inShell = ({ children }: { children: ReactNode }) => (
+      <ShellContext value={{ navigate } as unknown as ShellContextValue}>{children}</ShellContext>
+    );
+    const { rerender } = render(<EmptyState composer={null} documents={34} onPick={() => {}} suggestions={[]} />, {
+      wrapper: inShell,
+    });
     expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the 34 documents you can read, with citations.");
     expect(screen.getByRole("link", { name: "34 documents" })).toHaveAttribute("href", "/library");
+    fireEvent.click(screen.getByRole("link", { name: "34 documents" }));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/library");
     rerender(<EmptyState composer={null} documents={1} onPick={() => {}} suggestions={[]} />);
     expect(screen.getByRole("link", { name: "1 document" })).toBeInTheDocument();
   });
@@ -140,18 +150,21 @@ describe("chat states copy", () => {
   });
 
   it("NoEvidence: request flow ends in a disabled Requested pill and note", () => {
-    const onRequest = vi.fn();
+    const [onEdit, onRequest] = [vi.fn(), vi.fn()];
     const { rerender } = render(
-      <NoEvidence documentsSearched={34} latencyMs={1400} onRequest={onRequest} requested={false} />,
+      <NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested={false} />,
     );
     expect(screen.getByText("I couldn't find this in the documents you can read, so I won't guess.")).toBeInTheDocument();
     expect(screen.getByText("Searched 34 documents · 1.4 s")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     expect(onRequest).toHaveBeenCalledTimes(1);
-    rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onRequest={onRequest} requested />);
+    rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested />);
     expect(screen.queryByRole("button", { name: "Request this document" })).not.toBeInTheDocument();
     expect(screen.getByText("Requested")).toBeInTheDocument();
     expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
+    // Asking again stays possible after the request.
+    fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
   it("ErrorAlert is an alert with exact copy and Retry", () => {
