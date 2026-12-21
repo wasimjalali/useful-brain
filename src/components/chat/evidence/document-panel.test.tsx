@@ -39,7 +39,7 @@ const handbook: DocumentResponse = {
 function renderPanel(identity = member, onClose = vi.fn()) {
   render(
     <AppShell
-      deleteConversationAction={async () => actionSuccess(null)}
+      deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}
       initialConversations={[]}
@@ -69,7 +69,7 @@ function Opener() {
 function renderOpener() {
   render(
     <AppShell
-      deleteConversationAction={async () => actionSuccess(null)}
+      deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}
       initialConversations={[]}

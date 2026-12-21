@@ -74,11 +74,12 @@ export function Table({
 
 export function TableHeaderRow({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <BaseTableHeader className="block" role="rowgroup">
+    <BaseTableHeader className="block [&_tr]:border-b-0" role="rowgroup">
       <BaseTableRow
         role="row"
         className={cn(
-          "grid h-8 items-center gap-x-4 border-b border-border px-3 text-xs font-medium text-muted-foreground [grid-template-columns:var(--table-cols)] hover:bg-transparent",
+          // The line starts and ends with the text: only a hovered row's fill hangs out past it.
+          "relative grid h-8 items-center gap-x-4 border-0 px-3 text-xs font-medium text-muted-foreground [grid-template-columns:var(--table-cols)] after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border hover:bg-transparent",
           className,
         )}
       >

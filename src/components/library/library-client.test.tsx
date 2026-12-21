@@ -34,7 +34,7 @@ const push = nav.push;
 function inShell(ui: ReactElement, identity = member) {
   return (
     <AppShell
-      deleteConversationAction={async () => actionSuccess(null)}
+      deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}
       initialConversations={[]}

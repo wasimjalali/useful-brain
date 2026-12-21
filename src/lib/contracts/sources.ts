@@ -114,6 +114,10 @@ export type PastGeneration = {
   chunks: number;
   /** Who made it live, when recorded. */
   promotedBy: string | null;
+  /** Documents it holds that the live generation doesn't: rolling back brings them back. */
+  comesBack: number;
+  /** Documents whose readers differ from the live generation's: rolling back restores the old ones. */
+  readersChanged: number;
 };
 
 export type DraftHistoryEntry = {
@@ -147,6 +151,9 @@ export type SourcesResponse = {
   /** Closed drafts and connector syncs, newest first. */
   history: { drafts: DraftHistoryEntry[]; syncs: SyncHistoryEntry[] };
 };
+
+/** `GET /admin/sources/summary` (admin only): the active generation alone, for pages that list nothing. */
+export type SourcesSummaryResponse = Pick<SourcesResponse, "active">;
 
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };

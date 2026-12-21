@@ -2,10 +2,20 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Button, IconButton } from "./button";
+import { Button, ButtonLink, IconButton } from "./button";
 import { CitationChip } from "./citation-chip";
 import { FilterChip, FilterChips } from "./filter-chip";
 import { XIcon } from "@/components/icons";
+
+describe("ButtonLink", () => {
+  it("is a link that looks like a button", () => {
+    render(<ButtonLink href="/admin/sources">Add document</ButtonLink>);
+    const link = screen.getByRole("link", { name: "Add document" });
+    expect(link).toHaveAttribute("href", "/admin/sources");
+    expect(link).toHaveAttribute("data-variant", "soft");
+    expect(link).not.toHaveAttribute("type");
+  });
+});
 
 describe("Button", () => {
   it.each([

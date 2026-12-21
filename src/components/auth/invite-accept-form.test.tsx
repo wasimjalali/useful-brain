@@ -4,17 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { InviteAcceptForm } from "./invite-accept-form";
+import { OFFLINE_MESSAGE, UNAVAILABLE_MESSAGE } from "./sign-in-error";
 
-const push = vi.fn();
-const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("next/script", () => ({ default: () => null }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
   delete window.turnstile;
-  push.mockClear();
-  refresh.mockClear();
+  fullLoad.mockClear();
 });
 
 function fill() {
@@ -35,7 +34,7 @@ describe("InviteAcceptForm", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={null} />);
     fill();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat"));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/chat"));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/auth/invite");
     expect(JSON.parse(init.body as string)).toEqual({ token: "t0ken", name: "Ana Lima", password: "long-enough-1" });
@@ -45,15 +44,20 @@ describe("InviteAcceptForm", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "This invite link is no longer valid." }), { status: 400 })));
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={null} />);
     fill();
-    expect(await screen.findByText("This invite link is no longer valid.")).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("This invite link is no longer valid."));
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("This invite link is no longer valid.");
+    expect(fullLoad).not.toHaveBeenCalled();
   });
 
-  it("shows the generic message when the request throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("net"); }));
+  it.each([
+    ["the connection drops", async () => { throw new TypeError("net"); }, OFFLINE_MESSAGE],
+    ["the service is down", async () => new Response(JSON.stringify({ message: "x" }), { status: 503 }), UNAVAILABLE_MESSAGE],
+  ])("doesn't call a good link invalid when %s", async (_case, respond, message) => {
+    vi.stubGlobal("fetch", vi.fn(respond));
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={null} />);
     fill();
-    expect(await screen.findByText("This invite link is no longer valid.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+    expect(screen.queryByText("This invite link is no longer valid.")).toBeNull();
   });
 
   it("toggles password visibility", () => {
@@ -62,9 +66,25 @@ describe("InviteAcceptForm", () => {
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
   });
 
-  it("asks for at least 12 characters", () => {
+  it("says the 12 character rule before typing, and refuses a short password without a request", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t" turnstileSiteKey={null} />);
-    expect(screen.getByLabelText("Password")).toHaveAttribute("minLength", "12");
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("minLength", "12");
+    expect(password).toHaveAccessibleDescription("At least 12 characters");
+    fireEvent.change(password, { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(password).toHaveAccessibleDescription("Use at least 12 characters.");
+    expect(password).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("says it's creating the account while the request runs", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t" turnstileSiteKey={null} />);
+    fill();
+    expect(await screen.findByRole("button", { name: "Creating account" })).toBeDisabled();
   });
 
   it("sends an invite Turnstile token once Cloudflare issues one", async () => {
@@ -84,7 +104,7 @@ describe("InviteAcceptForm", () => {
     expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
     act(() => (options.callback as (token: string) => void)("tok"));
     fill();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat"));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/chat"));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
       token: "t0ken",

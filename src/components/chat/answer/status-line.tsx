@@ -54,7 +54,8 @@ function useHeldStatus(live: LiveTurn | null, minMs: number) {
 export function StatusLine({ live, startedAt }: { live: LiveTurn | null; startedAt: number | null }) {
   const { words, ripple } = useHeldStatus(live, MIN_DWELL_MS);
   const elapsed = useElapsed(words === null ? null : startedAt);
-  const titles = live?.sources?.titles ?? [];
+  // The answer's own words take the names' place.
+  const titles = live?.paragraphs.length ? [] : (live?.sources?.titles ?? []);
   const more = (live?.sources?.count ?? 0) - Math.min(titles.length, SHOWN_SOURCES);
   return (
     <div className="flex min-h-8 flex-col gap-2 py-1">
@@ -81,7 +82,7 @@ export function StatusLine({ live, startedAt }: { live: LiveTurn | null; started
         <ul aria-label="Sources found" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {titles.slice(0, SHOWN_SOURCES).map((title) => (
             <li
-              className="step-in max-w-60 truncate rounded-md bg-fill px-2 py-0.5 text-xs leading-5 text-foreground-3"
+              className="status-rise max-w-60 truncate rounded-md bg-fill px-2 py-0.5 text-xs leading-5 text-foreground-3"
               key={title}
             >
               {title}

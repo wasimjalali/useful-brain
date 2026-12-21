@@ -26,12 +26,17 @@ Shell: open the workspace
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
-Shell: fast first paint and chat switching
-  Path:     open any workspace page cold, or switch chats in the rail
-  Selector: the busy skeletons ([aria-busy="true"]) that the real page replaces
-  Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Any other page shows a quiet skeleton, never a blank screen. A saved chat shows a thread skeleton (question, answer lines, composer dock) at once, and its conversation loads without waiting on the starter questions, which join when Brain answers.
+Shell: fast first paint and instant switching
+  Path:     open any workspace page cold, or switch pages and chats in the rail
+  Selector: the rail's links; the busy skeletons ([aria-busy="true"]) on a full page load or a slow switch
+  Expected: the shell's skeleton (rail rows and an empty stage) goes out with the first bytes while the identity and chat list load, then the real shell streams in over it. Its page shows a quiet skeleton (a thread for a saved chat), never a blank screen. A saved chat loads without waiting on the starter questions, which join when Brain answers.
+            Switching never paints a loading state on the way: the rail marks the clicked row at once, the page being left stays whole until the next one is ready, and only a switch slower than 400 ms shows the next page's skeleton. There's no fade in or out. A link loads its page once the pointer or focus rests on it for 60 ms, or when pressed.
+            Going back to a page visited in the last minute, or a chat visited in the last 30, paints what this tab last showed without asking the server. A chat is then read again behind the paint and settles on what's stored: an answer that finished elsewhere joins, a running turn reattaches, and a refusal (deleted, or no longer yours) replaces it. If that read fails, a toast says so. Another page is read again behind the paint after this tab changed something it can show (a question, a vote, a request, an approval, a draft, a setting), or when its copy was prefetched over 30 seconds ago.
+            What the tab remembers goes when the person signs in or out (both load a new document), when their access changes, and when View as starts or ends. A deleted chat never paints again unless it's restored, and View as is never remembered.
             The whole shell (identity, chats, workspace names and, for admins, the corpus status without its inventory) is one Brain call with one sign-in check, shared by the layout, the tab title, the admin gate and the home redirect. Every page-load route takes at most 3 sequential database round trips (opening a chat with citations 4), whatever the workspace's size: People takes the same number for 10 people or 200.
-  Covered:  src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts, src/app/shell-data.test.ts,
+  Covered:  src/components/shell/page-switch.test.tsx, src/components/shell/page-freshness.test.ts, src/components/shell/nav-link.test.tsx,
+            src/components/chat/chat-revisit.test.tsx, src/app/api/conversations/[id]/route.test.ts, next.config.test.ts,
+            e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts, src/app/shell-data.test.ts,
             workers/brain/test/shell.test.ts, workers/brain/test/page-round-trips.test.ts
 
 Shell: chats still answering
@@ -55,17 +60,37 @@ Shell: shortcuts and layers
             src/components/shell/lazy-overlays.test.tsx, src/components/shell/rail.test.tsx,
             e2e/workspace-member-flows.spec.ts
 
+Shell: rename a chat
+  Path:     rail, a chat row's menu, Rename
+  Selector: button "More for <title>", menuitem "Rename", textbox "Rename <title>"
+  Expected: the name is edited in its row, all selected. Enter or leaving the field saves, Escape doesn't, and after
+            either key focus is back on the row. The new name shows at once in the rail and as the open chat's heading,
+            and stays through later answers. Names are trimmed, up to 80 characters, with control characters and runs
+            of space as one space; an empty or unchanged one changes nothing. Brain renames only the person's own chat
+            (anyone else's, or one that isn't there, gets the same refusal). If it fails, the old name comes back and
+            the rail says why. Renaming doesn't move the chat up. The menu's code loads when a row is hovered or
+            focused: opened before it's here, the menu shows when it arrives, and if that fails a toast says so.
+            Opened with Enter, Space or the down arrow, the menu starts on Rename.
+  Covered:  src/components/shell/rail.test.tsx, src/components/shell/chat-row.test.tsx,
+            src/components/shell/app-shell.test.tsx, src/lib/chat/chat-title.test.ts,
+            src/app/api/conversations/[id]/route.test.ts, workers/brain/test/conversation-rename.test.ts,
+            e2e/workspace-member-flows.spec.ts
+
 Shell: delete a chat from the rail
-  Path:     rail, chat row menu
-  Selector: button "Delete chat: <title>", role "status" (the toasts), buttons "Undo" and "Dismiss"
+  Path:     rail, a chat row's menu, Delete
+  Selector: button "More for <title>", menuitem "Delete", role "status" (the toasts), buttons "Undo" and "Dismiss"
   Expected: the chat leaves the rail and its page at once and a "Chat deleted." toast offers Undo. Brain deletes it
             only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
-            is dismissed, or the page goes away: a reload or closing the tab ends it at once); Undo puts it back where it
-            was and reopens it if it was open. A failed delete puts the chat
-            back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
+            is dismissed, or the page goes away: a reload or closing the tab ends it at once, and the request goes out
+            with keepalive, so it finishes after the tab is gone; only a crash or no connection at that moment keeps
+            the chat). Undo puts it back where it was and reopens it if it was open. Focus moves to the next chat, or
+            to New chat after the last one. Cmd+Z (Ctrl+Z off the Mac) undoes the newest delete, except in a text
+            field, where it stays the field's own. After Undo focus is on the chat it brought back, unless it was
+            already in the page. A failed delete puts the chat back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
             someone else." with New chat, the same words for someone else's chat.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/workspace-load-error.test.tsx,
-            src/app/chat-actions.test.ts, e2e/workspace-member-flows.spec.ts
+            src/app/chat-actions.test.ts, src/app/api/conversations/[id]/route.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Shell: toasts
   Path:     anywhere in the workspace

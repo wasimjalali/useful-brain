@@ -2,17 +2,15 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-import type { HighlightRange } from "@/lib/contracts/chat-view";
-
 /** A citation is identified by its turn and its number: every turn has a [1]. */
 export type CitationKey = { turnId: string | null; n: number };
 
-/** What a citation's quote card shows: the passage it points at, with the sentences relied on. */
+/** What a citation's quote card shows: the passage it points at, and the paragraphs citing it, to mark what they used. */
 export type CitationPreview = {
   document: string;
   section: string;
   text: string;
-  highlights?: HighlightRange[];
+  citing: string[];
 };
 
 type CitationLinkStore = {

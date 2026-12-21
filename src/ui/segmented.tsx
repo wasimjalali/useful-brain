@@ -15,8 +15,9 @@ export type SegmentedOption = {
 
 // The segmented look on both base parts: a soft track, the picked option a raised, lighter step. Each option keeps a
 // 28px floor and normal weight until picked. The picked focus ring sits outside the raise. Neither the track nor an
-// option shrinks or wraps: a label stays on one line however narrow the row.
-const TRACK = "shrink-0 gap-0.5 bg-fill p-0.75";
+// option shrinks or wraps: a label stays on one line however narrow the row. In dark, light rises: the track sinks
+// to the ground's black and the picked option takes the fill, or it would look pressed in.
+const TRACK = "shrink-0 gap-0.5 bg-fill p-0.75 dark:bg-background";
 const OPTION =
   "min-h-7 shrink-0 gap-1.5 whitespace-nowrap px-3 py-0 text-sm font-normal text-foreground-3 hover:text-foreground disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
 
@@ -37,7 +38,7 @@ function TabOptions({ label, options }: { label: string; options: SegmentedOptio
         <TabsTrigger
           // A tab with no TabsContent would point at a missing panel, which axe flags.
           aria-controls={undefined}
-          className={`${OPTION} h-auto flex-none border-0 data-active:font-medium group-data-[variant=default]/tabs-list:data-active:shadow-picked group-data-[variant=default]/tabs-list:data-active:focus-visible:shadow-picked-focus`}
+          className={`${OPTION} h-auto flex-none border-0 data-active:font-medium dark:data-active:bg-fill group-data-[variant=default]/tabs-list:data-active:shadow-picked group-data-[variant=default]/tabs-list:data-active:focus-visible:shadow-picked-focus`}
           disabled={option.disabled}
           key={option.value}
           value={option.value}
@@ -87,7 +88,7 @@ export function Segmented({
     >
       {options.map((option) => (
         <ToggleGroupItem
-          className={`${OPTION} data-[state=on]:font-medium data-[state=on]:shadow-picked data-[state=on]:focus-visible:shadow-picked-focus`}
+          className={`${OPTION} data-[state=on]:font-medium dark:data-[state=on]:bg-fill data-[state=on]:shadow-picked data-[state=on]:focus-visible:shadow-picked-focus`}
           disabled={option.disabled}
           key={option.value}
           // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked option.

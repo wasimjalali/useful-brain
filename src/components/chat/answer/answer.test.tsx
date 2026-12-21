@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ShellContext, type ShellContextValue } from "@/components/shell/shell-context";
 import type { ApprovalCardView } from "@/lib/contracts/chat-view";
 
 import { CitationLinkProvider } from "../evidence/citation-link";
-import { AnswerActions } from "./answer-actions";
+import { AnswerActions, COPIED_MS } from "./answer-actions";
 import { AnswerText } from "./answer-text";
 import { ApprovalCard } from "./approval-card";
 import { EmptyState } from "./empty-state";
@@ -13,7 +15,7 @@ import { NoEvidence } from "./no-evidence";
 import { MAX_STEPS } from "../reveal";
 import { RestrictedNote } from "./restricted-note";
 import { SourcesRow } from "./sources-row";
-import { StepsLine, stepsSummary } from "./steps-line";
+import { stepsSummary } from "./steps-line";
 import { StatusLine } from "./status-line";
 import { EMPTY_LIVE_TURN, type LiveTurn } from "../live-turn";
 import { UserBubble } from "./user-bubble";
@@ -119,11 +121,27 @@ describe("chat states copy", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
-    expect(screen.getByText("Every answer cites the documents you can read.")).toBeInTheDocument();
+    expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the documents you can read, with citations.");
     expect(screen.getByText("composer-slot")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));
     expect(onPick).toHaveBeenCalledWith("How long are system logs kept?");
     expect(screen.getByText("Engineering")).toBeInTheDocument();
+  });
+
+  it("EmptyState names how many documents the asker can read, linked to the Library", () => {
+    const navigate = vi.fn();
+    const inShell = ({ children }: { children: ReactNode }) => (
+      <ShellContext value={{ navigate } as unknown as ShellContextValue}>{children}</ShellContext>
+    );
+    const { rerender } = render(<EmptyState composer={null} documents={34} onPick={() => {}} suggestions={[]} />, {
+      wrapper: inShell,
+    });
+    expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the 34 documents you can read, with citations.");
+    expect(screen.getByRole("link", { name: "34 documents" })).toHaveAttribute("href", "/library");
+    fireEvent.click(screen.getByRole("link", { name: "34 documents" }));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/library");
+    rerender(<EmptyState composer={null} documents={1} onPick={() => {}} suggestions={[]} />);
+    expect(screen.getByRole("link", { name: "1 document" })).toBeInTheDocument();
   });
 
   it("UserBubble renders the message", () => {
@@ -132,18 +150,21 @@ describe("chat states copy", () => {
   });
 
   it("NoEvidence: request flow ends in a disabled Requested pill and note", () => {
-    const onRequest = vi.fn();
+    const [onEdit, onRequest] = [vi.fn(), vi.fn()];
     const { rerender } = render(
-      <NoEvidence documentsSearched={34} latencyMs={1400} onRequest={onRequest} requested={false} />,
+      <NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested={false} />,
     );
     expect(screen.getByText("I couldn't find this in the documents you can read, so I won't guess.")).toBeInTheDocument();
     expect(screen.getByText("Searched 34 documents · 1.4 s")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     expect(onRequest).toHaveBeenCalledTimes(1);
-    rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onRequest={onRequest} requested />);
+    rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested />);
     expect(screen.queryByRole("button", { name: "Request this document" })).not.toBeInTheDocument();
     expect(screen.getByText("Requested")).toBeInTheDocument();
     expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
+    // Asking again stays possible after the request.
+    fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
   it("ErrorAlert is an alert with exact copy and Retry", () => {
@@ -232,25 +253,53 @@ describe("SourcesRow and AnswerActions", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("AnswerActions: meta, feedback pressed state and callbacks", () => {
-    const [onCopy, onRetry, onFeedback] = [vi.fn(), vi.fn(), vi.fn()];
+  it("AnswerActions: time taken, feedback pressed state and callbacks", () => {
+    const [onCopy, onRetry, onFeedback] = [vi.fn(async () => true), vi.fn(), vi.fn()];
     const { rerender } = render(
-      <AnswerActions feedback={null} latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} passages={8} />,
+      <AnswerActions feedback={null} latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} />,
     );
-    expect(screen.getByText("8 passages · 2.1 s")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    // No stored steps: the time is plain text, not a button that opens nothing.
+    expect(screen.getByText("Answered in 2.1 s")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Answered/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
-    expect(onCopy).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(onRetry).toHaveBeenCalled();
     expect(onFeedback).toHaveBeenCalledWith("up");
-    expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
     rerender(
-      <AnswerActions feedback="down" latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} passages={8} />,
+      <AnswerActions feedback="down" latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} />,
     );
-    expect(screen.getByRole("button", { name: "Bad" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Bad" }));
+    expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     expect(onFeedback).toHaveBeenLastCalledWith(null);
+  });
+
+  it("Copy says so for a moment once the answer is copied, and each copy starts that moment again", async () => {
+    vi.useFakeTimers();
+    try {
+      const onCopy = vi.fn(async () => true);
+      render(<AnswerActions feedback={null} onCopy={onCopy} onRetry={() => {}} />);
+      const copy = screen.getByRole("button", { name: "Copy" });
+      const press = () => act(async () => void fireEvent.click(copy));
+      expect(screen.queryByText("Answer copied")).toBeNull();
+      await press();
+      expect(screen.getByText("Answer copied")).toHaveAttribute("aria-live", "polite");
+      act(() => vi.advanceTimersByTime(COPIED_MS - 100));
+      await press();
+      act(() => vi.advanceTimersByTime(COPIED_MS - 100));
+      expect(screen.getByText("Answer copied")).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(100));
+      expect(screen.queryByText("Answer copied")).toBeNull();
+      expect(screen.getByRole("button", { name: "Copy" })).toBe(copy);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Copy never claims a copy that failed", async () => {
+    render(<AnswerActions feedback={null} onCopy={async () => false} onRetry={() => {}} />);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copy" })));
+    expect(screen.queryByText("Answer copied")).toBeNull();
   });
 });
 
@@ -259,8 +308,8 @@ describe("ApprovalCard", () => {
     status: "pending",
     tool: "create_ticket",
     args: [
-      ["desk", "Support"],
-      ["priority", "P1"],
+      ["Desk", "Support"],
+      ["Priority", "P1"],
     ],
   };
 
@@ -270,9 +319,9 @@ describe("ApprovalCard", () => {
     expect(screen.getByText("Needs your approval")).toBeInTheDocument();
     expect(screen.getByText("Create ticket")).toBeInTheDocument();
     expect(screen.queryByText("create_ticket")).toBeNull();
-    expect(screen.getByText("priority")).toBeInTheDocument();
+    expect(screen.getByText("Priority")).toBeInTheDocument();
     expect(screen.getByText("P1")).toBeInTheDocument();
-    expect(screen.getByText("Approves these exact arguments only")).toBeInTheDocument();
+    expect(screen.getByText("Approves only this ticket. Any change asks again.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Approve and run" }));
     fireEvent.click(screen.getByRole("button", { name: "Deny" }));
     expect(onApprove).toHaveBeenCalled();
@@ -460,33 +509,44 @@ describe("AnswerText reveal", () => {
   });
 });
 
-describe("StepsLine", () => {
-  it("sums up the stored steps and opens to each one's time", () => {
-    const steps = {
-      searches: 2,
-      steps: [
-        { step: "rewrite" as const, durationMs: 120 },
-        { step: "retrieve" as const, durationMs: 840 },
-        { step: "retrieve" as const, durationMs: 610 },
-        { step: "generate" as const, durationMs: 2300 },
-        { step: "result" as const, durationMs: null },
-      ],
-    };
-    render(<StepsLine steps={steps} />);
-    const trigger = screen.getByRole("button", { name: /Searched 2 times, 4 steps/ });
+describe("an answer's steps", () => {
+  const actions = { feedback: null, onCopy: async () => true, onRetry: () => {} };
+  const steps = {
+    searches: 2,
+    steps: [
+      { step: "rewrite" as const, durationMs: 120 },
+      { step: "retrieve" as const, durationMs: 840 },
+      { step: "retrieve" as const, durationMs: 610 },
+      { step: "generate" as const, durationMs: 2300 },
+      { step: "result" as const, durationMs: null },
+    ],
+  };
+
+  it("open from the time the answer took, one row per step", () => {
+    render(<AnswerActions {...actions} latencyMs={4600} steps={steps} />);
+    const trigger = screen.getByRole("button", { name: "Answered in 4.6 s" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    // One line: a narrow column cuts the summary with an ellipsis rather than wrapping it.
-    expect(screen.getByText("Searched 2 times, 4 steps")).toHaveClass("truncate");
+    // One line: a narrow column cuts it with an ellipsis rather than wrapping it.
+    expect(screen.getByText("Answered in 4.6 s")).toHaveClass("truncate");
+    expect(screen.queryByText("Wrote the answer")).toBeNull();
     fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText("Searched")).toHaveLength(2);
     expect(screen.getByText("Wrote the answer")).toBeInTheDocument();
     expect(screen.getByText("2.3 s")).toBeInTheDocument();
   });
 
-  it("says once for one search and shows nothing without steps", () => {
+  it("fall back to their summary when the answer's time isn't known", () => {
+    render(<AnswerActions {...actions} steps={steps} />);
+    expect(screen.getByRole("button", { name: "Searched 2 times, 4 steps" })).toBeInTheDocument();
+  });
+
+  it("say once for one search, and an answer without steps has nothing to open", () => {
     expect(stepsSummary({ searches: 1, steps: [{ step: "retrieve", durationMs: 10 }] })).toBe("Searched once, 1 step");
     expect(stepsSummary({ searches: 0, steps: [{ step: "generate", durationMs: 10 }] })).toBe("1 step");
     expect(stepsSummary({ searches: 0, steps: [{ step: "result", durationMs: null }] })).toBeNull();
-    const { container } = render(<StepsLine steps={{ searches: 0, steps: [] }} />);
-    expect(container).toBeEmptyDOMElement();
+    render(<AnswerActions {...actions} latencyMs={900} steps={{ searches: 0, steps: [] }} />);
+    expect(screen.getByText("Answered in 0.9 s")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Answered/ })).toBeNull();
   });
 });

@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthForm } from "@/components/auth/auth-form";
+import { OFFLINE_MESSAGE, UNAVAILABLE_MESSAGE } from "@/components/auth/sign-in-error";
 import { TURNSTILE_FAILED_MESSAGE } from "@/components/auth/use-turnstile";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 const scriptProps: { onError?: () => void } = {};
 vi.mock("next/script", () => ({
   default: (props: { onError?: () => void }) => {
@@ -58,6 +60,15 @@ describe("AuthForm", () => {
     expect(screen.getByLabelText("Password")).toBeInvalid();
   });
 
+  it("loads the app as a new document after signing in, so nothing an earlier person left in this tab is reused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/"));
+  });
+
   it("announces a failed sign-in to screen readers", async () => {
     vi.stubGlobal(
       "fetch",
@@ -71,6 +82,26 @@ describe("AuthForm", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Wrong email or password."),
     );
+  });
+
+  it("tells a dropped connection from a fault on our side, and puts focus back on the password", async () => {
+    const fetchMock = vi.fn<() => Promise<Response>>(async () => { throw new TypeError("net"); });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(OFFLINE_MESSAGE));
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+    fetchMock.mockResolvedValueOnce(new Response("<html>bad gateway</html>", { status: 502 }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(UNAVAILABLE_MESSAGE));
+  });
+
+  it("says it's signing in while the request runs", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("button", { name: "Signing in" })).toBeDisabled();
   });
 
   describe("with Turnstile", () => {

@@ -7,11 +7,11 @@ import {
   setAccessAction,
   setRoleAction,
 } from "@/app/admin-people-actions";
-import { InlineAlert } from "@/ui/inline-alert";
 import { PeopleWorkspace } from "@/components/admin/people/people-workspace";
-import { PageBody } from "@/components/shell/page-body";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { GroupsResponse, OpenInvitesResponse, PeopleResponse } from "@/lib/contracts/people";
+import { PageHeader } from "@/ui/page-header";
+import { RetryAlert } from "@/ui/retry-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +30,12 @@ export default async function PeoplePage() {
   }
   if (!data) {
     return (
-      <PageBody>
-        <InlineAlert>Couldn&apos;t load people. Try again.</InlineAlert>
-      </PageBody>
+      <ScrollPane className="flex-1">
+        <PageHeader title="People" />
+        <div className="px-12 pt-6">
+          <RetryAlert>{"Couldn't load people."}</RetryAlert>
+        </div>
+      </ScrollPane>
     );
   }
   return (

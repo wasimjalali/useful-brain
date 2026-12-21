@@ -36,6 +36,15 @@ const EMPTY: Record<ActivityOutcome, string> = {
   error: "No errors",
 };
 
+/** The outcome a link names (Overview links to the failed answers); anything else shows them all. */
+export function parseOutcome(value: string | string[] | undefined): ActivityFilterValue {
+  return ACTIVITY_OUTCOMES.find((outcome) => outcome === value) ?? "all";
+}
+
+export function activityHref(outcome: ActivityFilterValue): string {
+  return outcome === "all" ? "/admin/activity" : `/admin/activity?outcome=${outcome}`;
+}
+
 /** The empty state's title for the picked outcome and feedback. */
 export function emptyMessage(outcome: ActivityFilterValue, feedback: ActivityFeedbackFilterValue = "any"): string {
   const thumbs = feedback === "up" ? "thumbs up" : "thumbs down";

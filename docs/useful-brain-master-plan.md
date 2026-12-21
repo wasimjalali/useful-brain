@@ -245,7 +245,7 @@ The starting retrieval profile is inherited from the measured Burooj stack, then
 7. Fuse dense and keyword channels, starting at 0.70 vector and 0.30 keyword.
 8. Rerank the leading 20 candidates with `@cf/baai/bge-reranker-base` after ACL filtering.
 9. Apply an eval-calibrated absolute reranker relevance floor.
-10. Return up to eight chunks. Parent expansion ships off.
+10. Return up to eight ranked chunks, then up to four chunks that a ranked chunk's table runs on into, each through the same ACL filter ([decision 0016](decisions/0016-a-cut-table-brings-its-next-chunk.md)). Parent expansion ships off.
 
 The first embedding candidate was Workers AI `@cf/qwen/qwen3-embedding-0.6b` at 1024 dimensions because Burooj already measured it on the real D1 and Vectorize stack. It was replaced on 2026-10-25 by `@cf/baai/bge-m3` (1024 dimensions, cosine) after Northwind evals. The model is a measured default, not an irreversible choice. Changing the model or dimension creates a new Vectorize index and corpus generation.
 

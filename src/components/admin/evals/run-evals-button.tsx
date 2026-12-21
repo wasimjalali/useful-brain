@@ -44,7 +44,7 @@ export function RunEvalsButton({
   return (
     <div className="flex items-center gap-3">
       {error ? (
-        <p className="m-0 text-xs leading-4 text-destructive" role="alert">
+        <p className="m-0 max-w-72 text-right text-xs leading-4 text-destructive" role="alert">
           {error}
         </p>
       ) : null}

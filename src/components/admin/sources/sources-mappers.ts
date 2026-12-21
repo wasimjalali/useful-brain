@@ -44,7 +44,11 @@ function recallLabel(recall: number): string {
 }
 
 function mapDraft(draft: SourcesDraft): DraftGenerationView {
-  if (draft.state === "building" || draft.state === "checking") {
+  const size = `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}, ${draft.totalChunks} chunks`;
+  if (draft.state === "checking") {
+    return { state: "checking", id: draft.id, summary: size };
+  }
+  if (draft.state === "building") {
     return {
       state: "building",
       id: draft.id,
@@ -56,9 +60,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
     };
   }
   if (draft.state === "checks_passed") {
-    const parts = [
-      `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}, ${draft.totalChunks} chunks`,
-    ];
+    const parts = [size];
     if (draft.checks) {
       if (draft.checks.reconciled) parts.push("reconciled");
       parts.push(`ACL leaks ${draft.checks.aclLeaks}`);
@@ -123,6 +125,8 @@ function mapPastGeneration(generation: PastGeneration): PastGenerationView {
     documents: generation.documents,
     chunks: generation.chunks,
     promotedBy: generation.promotedBy,
+    comesBack: generation.comesBack,
+    readersChanged: generation.readersChanged,
   };
 }
 
@@ -203,7 +207,6 @@ export type SourcesViewModel = {
   draft: DraftGenerationView | null;
   rows: SourceRowView[];
   counts: SourceCounts;
-  documentCount: number;
   pastGenerations: PastGenerationView[];
   draftHistory: HistoryEntryView[];
   syncHistory: HistoryEntryView[];
@@ -226,7 +229,6 @@ export function mapSources(response: SourcesResponse): SourcesViewModel {
     draft: draft ? mapDraft(draft) : null,
     rows,
     counts: { all: rows.length, active: count("active"), draft: count("draft"), failed: count("failed") },
-    documentCount: rows.length - count("failed"),
     pastGenerations: response.pastGenerations.map(mapPastGeneration),
     draftHistory: response.history.drafts.map(mapDraftHistory),
     syncHistory: response.history.syncs.map(mapSyncHistory),

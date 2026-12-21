@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 
 import { ChatWorkspace } from "./chat-workspace";
+import { NEW_CHAT, readDraft, writeDraft } from "./drafts";
 import { EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
 
 const SUGGESTIONS = [
@@ -39,6 +40,22 @@ describe("ChatWorkspace starter questions", () => {
   });
 });
 
+it("a question typed while a new chat's first answer starts moves to that chat's draft", () => {
+  const workspace = (draftKey: string) => (
+    <ChatWorkspace draftKey={draftKey} hasTurns={false} live={null} onSubmit={vi.fn()} pendingQuestion="First" placeholder="Ask" ready startedAt={null} suggestions={[]} title="">
+      {null}
+    </ChatWorkspace>
+  );
+  const { rerender } = render(workspace(NEW_CHAT));
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "and then" } });
+  expect(readDraft(NEW_CHAT)).toBe("and then");
+  rerender(workspace("c5"));
+  expect(screen.getByLabelText("Question")).toHaveValue("and then");
+  expect(readDraft("c5")).toBe("and then");
+  expect(readDraft(NEW_CHAT)).toBe("");
+  writeDraft("c5", "");
+});
+
 /** A workspace whose sends start an answer, as the chat page does: the first one moves the composer to the dock. */
 function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onSubmit: (value: string) => void }) {
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
@@ -65,6 +82,26 @@ function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onS
 const question = () => screen.getByRole("textbox", { name: "Question" });
 
 describe("ChatWorkspace composer focus and sending", () => {
+  it("starts a new chat with focus in the field, but a saved one leaves focus alone", () => {
+    const { unmount } = render(<LiveWorkspace onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+    unmount();
+    render(<LiveWorkspace hasTurns onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("Question")).not.toHaveFocus();
+  });
+
+  it("doesn't take focus from a window open over a new chat", () => {
+    render(
+      <div role="dialog">
+        <button type="button">Close</button>
+      </div>,
+    );
+    const close = screen.getByRole("button", { name: "Close" });
+    close.focus();
+    render(<LiveWorkspace onSubmit={vi.fn()} />);
+    expect(close).toHaveFocus();
+  });
+
   it("keeps focus in the field when the first question moves the composer to the dock", () => {
     const onSubmit = vi.fn();
     render(<LiveWorkspace onSubmit={onSubmit} />);
@@ -288,5 +325,27 @@ describe("ChatWorkspace thread scrolling", () => {
     fireEvent.keyDown(question(), { key: "Enter" });
     await frames();
     expect(layout.top).toBe(1100);
+  });
+});
+
+describe("ChatWorkspace early paragraphs", () => {
+  const live = { ...EMPTY_LIVE_TURN, seq: 6, step: "writing" as const, sources: { count: 1, titles: ["Leave Policy"] } };
+
+  it("draws checked paragraphs above the status line, with numbers that open nothing yet, and stays silent", async () => {
+    render(
+      <Thread
+        pendingQuestion="Q"
+        progress={{ ...live, paragraphs: [{ text: "Leave lasts sixteen weeks.", citations: ["[4]"] }, { text: "Remote work needs a form.", citations: ["[2]", "[4]"] }] }}
+      />,
+    );
+    const words = await screen.findByText(/Leave lasts sixteen weeks/);
+    // The composer has a status of its own, so find the turn's by its words.
+    const status = screen.getByText(/^Writing/).closest("[role=status]")!;
+    expect(words.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(words.closest("[aria-live]")).toHaveAttribute("aria-live", "off");
+    // Numbered by first citation, as the finished answer numbers them.
+    await vi.waitFor(() => expect([...document.querySelectorAll(".ub-cite")].map((chip) => chip.textContent)).toEqual(["1", "2", "1"]));
+    expect(screen.queryByRole("button", { name: /Citation/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Sources found" })).toBeNull();
   });
 });

@@ -117,7 +117,7 @@ describe("table rows copied without a whole table", () => {
     expect(asMarkdownTable("| Toronto | 20 |\n| London | 18 |", [middle])).toBeNull();
     const head = "Leave by office\n| Office | Annual | Sick |\n|---|---|---|";
     const tail = "| Dublin | 24 | 8 |\n| Toronto | 20 | 9 |\n| London | 18 | 7 |";
-    expect(asMarkdownTable("| Toronto | 20 | 9 |\n| London | 18 | 7 |", [tail], new Map([[tail, head]]))).toBe(
+    expect(asMarkdownTable("| Toronto | 20 | 9 |\n| London | 18 | 7 |", [tail], new Map([[tail, [head]]]))).toBe(
       "| Office | Annual | Sick |\n| --- | --- | --- |\n| Toronto | 20 | 9 |\n| London | 18 | 7 |",
     );
   });
@@ -143,7 +143,7 @@ describe("table rows copied without a whole table", () => {
   it("never writes a data row as the header when a chunk opens on the cut tail of a row", () => {
     const tail = "8\nDublin | 24 | 9\nToronto | 20 | 7\nLondon | 25 | 6";
     expect(asMarkdownTable("Toronto | 20 | 7\nLondon | 25 | 6", [tail])).toBeNull();
-    expect(asMarkdownTable("Toronto | 20 | 7\nLondon | 25 | 6", [tail], new Map([[tail, "Office | Annual | Sick\nParis | 25 | 8"]]))).toBeNull();
+    expect(asMarkdownTable("Toronto | 20 | 7\nLondon | 25 | 6", [tail], new Map([[tail, ["Office | Annual | Sick\nParis | 25 | 8"]]]))).toBeNull();
   });
 
   it("never lets a line of labels cite a paragraph that already has its own", () => {

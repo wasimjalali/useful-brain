@@ -46,11 +46,13 @@ export function prefersReducedMotion(): boolean {
  * person watches (`animate`) shows in a few quick steps, the first words at once; a
  * stored answer, a reopened chat and anyone who asks for reduced motion get
  * all of it at once. Decided once, when the answer first shows; once started
- * it runs to the end. `text` is the plain text the words are counted in.
+ * it runs to the end. `text` is the plain text the words are counted in, and
+ * `from` how much of it the person has already read: that part never plays
+ * again.
  */
-export function useRevealed(text: string, animate: boolean): { shown: number; done: boolean } {
+export function useRevealed(text: string, animate: boolean, from = 0): { shown: number; done: boolean } {
   const [reveals] = useState(() => animate && !prefersReducedMotion());
-  const [n, setN] = useState(() => (reveals ? nextShown(text, 0) : text.length));
+  const [n, setN] = useState(() => (reveals ? nextShown(text, from) : text.length));
   const shown = reveals ? Math.min(n, text.length) : text.length;
   const done = shown >= text.length;
   useEffect(() => {

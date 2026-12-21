@@ -108,18 +108,18 @@ describe("Markdown tables in grounding", () => {
 
   it("reads a chunk that opens inside a table under the header its document's previous chunk ends with", () => {
     expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL])).toBe(false);
-    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(true);
+    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, [CLOSURES_HEAD]]]))).toBe(true);
     // The header lends names only: rows still come from the cited chunk, read through the right columns.
-    expect(textSupportedByPassages("| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(false);
-    expect(textSupportedByPassages("| Date | Toronto |\n|---|---|\n| 2027-10-25 | Closed |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(false);
+    expect(textSupportedByPassages("| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, [CLOSURES_HEAD]]]))).toBe(false);
+    expect(textSupportedByPassages("| Date | Toronto |\n|---|---|\n| 2027-10-25 | Closed |", [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, [CLOSURES_HEAD]]]))).toBe(false);
     // A lender whose table stops before its end, or a cited chunk that opens with prose, borrows nothing.
-    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, `${CLOSURES_HEAD}\nClosed days are paid.`]]))).toBe(false);
-    expect(textSupportedByPassages(TAIL_TABLE, [`Later dates:\n${CLOSURES_TAIL}`], new Map([[`Later dates:\n${CLOSURES_TAIL}`, CLOSURES_HEAD]]))).toBe(false);
+    expect(textSupportedByPassages(TAIL_TABLE, [CLOSURES_TAIL], new Map([[CLOSURES_TAIL, [`${CLOSURES_HEAD}\nClosed days are paid.`]]]))).toBe(false);
+    expect(textSupportedByPassages(TAIL_TABLE, [`Later dates:\n${CLOSURES_TAIL}`], new Map([[`Later dates:\n${CLOSURES_TAIL}`, [CLOSURES_HEAD]]]))).toBe(false);
   });
 
   it("reads one table across both chunks it was split into", () => {
     const both = "| Date | Occasion |\n|---|---|\n| 2027-01-01 | New Year's Day |\n| 2027-10-25 | October Bank Holiday |";
-    expect(textSupportedByPassages(both, [CLOSURES_HEAD, CLOSURES_TAIL], new Map([[CLOSURES_TAIL, CLOSURES_HEAD]]))).toBe(true);
+    expect(textSupportedByPassages(both, [CLOSURES_HEAD, CLOSURES_TAIL], new Map([[CLOSURES_TAIL, [CLOSURES_HEAD]]]))).toBe(true);
     expect(textSupportedByPassages(both, [CLOSURES_HEAD])).toBe(false);
   });
 
@@ -146,10 +146,28 @@ describe("Markdown tables in grounding", () => {
     expect(textSupportedByPassages("| Name | Days |\n|---|---|\n| Eng | 5 |", [twoTables])).toBe(false);
   });
 
+  it("checks and shows a table inside a quote as the table it is", () => {
+    const ledger = createLedger();
+    appendSearchHit(ledger, { chunkId: "leave", documentId: "leave", version: null, section: "Annual leave", text: LEAVE });
+    const quoted = (rows: string) => `> | Office | Annual leave days |\n> |---|---|\n${rows}`;
+    const draft = quoted("> | Dublin, Ireland (EUR) | 24 |\n[1]");
+    expect(markersValidForLedger(draft, ledger)).toBe(true);
+    expect(structuredAnswerFromGroundedProse(draft, evidence).paragraphs).toEqual([
+      { text: "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |", citations: ["[1]"] },
+    ]);
+    expect(markersValidForLedger(quoted("> | Dublin, Ireland (EUR) | 18 |[1]"), ledger)).toBe(false);
+    // A cell that starts with ">" keeps it: only a paragraph quoted on every line loses its quote marks.
+    const over = "| Size | Fee |\n|---|---|\n| Large | 5 |\n| > 5 | 9 |";
+    expect(textSupportedByPassages("Size | Fee\n---|---\n> 5 | 9", [over])).toBe(true);
+    expect(textSupportedByPassages("Size | Fee\n---|---\n5 | 9", [over])).toBe(false);
+  });
+
   it("drops only a citation column from the stored table", () => {
     const notes = "| Office | Annual leave days | Notes |\n|---|---|---|\n| Dublin, Ireland (EUR) | 24 | |[1]";
     const structured = structuredAnswerFromGroundedProse(notes, evidence);
     expect(structured.paragraphs[0]?.text.split("\n")[0]).toBe("| Office | Annual leave days | Notes |");
+    const listed = "| Office | Annual leave days | Source |\n|---|---|---|\n| Dublin, Ireland (EUR) | 24 | [1], [2] |";
+    expect(structuredAnswerFromGroundedProse(listed, evidence).paragraphs[0]?.text.split("\n")[0]).toBe("| Office | Annual leave days |");
   });
 
   it("binds no column under a header the source repeats, so no column orders are tried", () => {

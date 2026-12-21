@@ -195,6 +195,7 @@ describe("admin gate", () => {
     ["PUT", "/admin/uploads/ub-x/files/uf-x", { body: bytes(5) }],
     ["GET", "/admin/uploads/ub-x"],
     ["GET", "/admin/sources"],
+    ["GET", "/admin/sources/summary"],
     ["POST", "/admin/drafts/g-x/promote", {}],
     ["POST", "/admin/drafts/g-x/discard", {}],
     ["POST", "/admin/reindex", {}],
@@ -664,6 +665,12 @@ describe("GET /admin/uploads/:batchId", () => {
 });
 
 describe("GET /admin/sources", () => {
+  it("the summary route carries the same active generation, and nothing else", async () => {
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    const summary = await (await call("/admin/sources/summary", admin())).json();
+    expect(summary).toEqual({ active: view.active });
+  });
+
   it("summarizes the active generation and hides private-owner titles", async () => {
     const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(view.active).toMatchObject({ id: activeId, documents: CORPUS_DOCUMENT_IDS.length, retrieval: "keyword" });
@@ -1407,6 +1414,33 @@ describe("rolling back to a past generation", () => {
     return generationId;
   }
   const rollback = (id: string) => call(`/admin/generations/${id}/rollback`, admin(), { method: "POST" });
+
+  it("counts the documents deleted and readers changed since each past generation", async () => {
+    const newer = await promoteNewer();
+    const [deleted, changed, ...kept] = CORPUS_DOCUMENT_IDS;
+    // The live generation: every document but the deleted one, one of them with other readers.
+    const columns = `title, department, access_scope, allowed_roles, allowed_departments, chunk_count, file_name, updated_at`;
+    for (const id of [changed!, ...kept]) {
+      await env.CORPUS_DB.prepare(
+        `INSERT INTO document_catalog (document_id, generation_id, ${columns})
+         SELECT document_id, ?, ${columns} FROM document_catalog WHERE generation_id = ? AND document_id = ?`,
+      )
+        .bind(newer, activeId, id)
+        .run();
+    }
+    await env.CORPUS_DB.prepare(
+      `UPDATE document_catalog SET access_scope = 'role', allowed_roles = '["executive"]'
+       WHERE generation_id = ? AND document_id = ?`,
+    )
+      .bind(newer, changed)
+      .run();
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(deleted).toBeDefined();
+    expect(view.pastGenerations.find((generation) => generation.id === activeId)).toMatchObject({
+      comesBack: 1,
+      readersChanged: 1,
+    });
+  });
 
   it("points readers back at the retained generation, archives the newer one and audits it once", async () => {
     const newer = await promoteNewer();

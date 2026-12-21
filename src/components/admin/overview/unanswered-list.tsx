@@ -1,51 +1,55 @@
-import { Item, ItemGroup } from "@/components/ui/item";
-import { Button } from "@/ui/button";
+"use client";
+
+import { useState } from "react";
+
+import { uploadHref } from "@/app/(app)/admin/overview/mappers";
 import { UploadIcon } from "@/components/icons";
 import type { UnansweredView } from "@/lib/contracts/admin-insights-view";
+import { Button, ButtonLink } from "@/ui/button";
+import { SectionHeader } from "@/ui/section-header";
+import { TextTip } from "@/ui/tip";
 
-import { SectionHeader } from "./section-header";
+/** Rows before Show more: the questions asked most, without pushing the rest of the page away. */
+const SHOWN = 5;
 
-export function UnansweredList({
-  items,
-  onAddDocument,
-}: {
-  items: UnansweredView[];
-  onAddDocument: (item: UnansweredView) => void;
-}) {
+/** What people asked and got no answer to, the most asked first, each with the way to add the missing document. */
+export function UnansweredList({ items, days }: { items: UnansweredView[]; days: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, SHOWN);
   return (
-    <section className="flex min-w-0 flex-col">
-      <SectionHeader
-        right={<span className="text-muted-foreground">Asks</span>}
-        title="Unanswered questions"
-      >
-        <span className="text-xs leading-4 text-muted-foreground">What to add next</span>
-      </SectionHeader>
-      <ItemGroup className="gap-0">
-        {items.map((item) => (
-          <Item
-            className="group -mx-3 grid w-auto min-h-[60px] grid-cols-[minmax(0,1fr)_auto_40px] gap-4 border-0 px-3 py-2 text-[length:inherit] duration-[120ms] hover:bg-fill focus-within:bg-fill"
-            key={item.id}
-            role="listitem"
-          >
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate text-base leading-5 text-foreground">{item.question}</span>
-              <span className="text-xs leading-4 text-muted-foreground">{item.meta}</span>
-            </div>
-            <span className="flex min-w-[116px] justify-end opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100">
-              <Button
+    <section aria-label="Unanswered questions" className="flex min-w-0 flex-col">
+      <SectionHeader title="Unanswered questions" />
+      {items.length === 0 ? (
+        <p className="m-0 py-3.5 text-sm leading-5 text-foreground-3">{`None in the last ${days} days`}</p>
+      ) : (
+        <ul aria-label="Unanswered questions" className="m-0 list-none p-0">
+          {shown.map((item) => (
+            <li className="flex items-center gap-4 border-b border-border py-3" key={item.id}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <TextTip text={item.question}>
+                  <span className="line-clamp-2 text-base leading-5 wrap-anywhere text-foreground">{item.question}</span>
+                </TextTip>
+                <span className="text-xs leading-4 text-muted-foreground">{item.meta}</span>
+              </div>
+              <ButtonLink
                 aria-label={`Add document for: ${item.question}`}
+                href={uploadHref(item.question)}
                 icon={<UploadIcon className="size-3.5" />}
-                onClick={() => onAddDocument(item)}
                 size={32}
-                variant="secondary"
               >
                 Add document
-              </Button>
-            </span>
-            <span className="text-right text-base leading-5 font-medium text-foreground">{item.asks}</span>
-          </Item>
-        ))}
-      </ItemGroup>
+              </ButtonLink>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length < items.length ? (
+        <div className="-ml-3 pt-2">
+          <Button onClick={() => setAll(true)} size={32} variant="ghost">
+            {`Show ${items.length - SHOWN} more`}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

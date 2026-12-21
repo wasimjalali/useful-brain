@@ -17,11 +17,14 @@ export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 /** POST /messages/:id/feedback body. DELETE /messages/:id/feedback has no body. */
 export type FeedbackBody = { value: FeedbackValue };
 
+/** PATCH /conversations/:id body, and its answer: the name as stored. */
+export type ConversationTitle = { title: string };
+
 /** POST /messages/:id/request-document has no body; the question is derived server-side. */
 export type RequestDocumentResponse = { requested: true };
 
 export type Suggestion = { text: string; department: string };
-/** GET /suggestions: up to four, all drawn from documents the caller can read. */
+/** GET /suggestions: the whole curated pool (the client deals four at a time), all drawn from documents the caller can read. */
 export type SuggestionsResponse = { suggestions: Suggestion[] };
 
 /** A hand-set principal. Brain honours it in loopback identity mode only and ignores it in session mode. */

@@ -28,11 +28,17 @@ export type TurnEventPublishResult =
   | { ok: true; seq: number }
   | { ok: false; status: 400 | 409 };
 
-const SCHEMA = `CREATE TABLE IF NOT EXISTS run_lock (
+/** Only acquire creates this: turn channels and reads never hold a lock. */
+const RUN_LOCK_SCHEMA = `CREATE TABLE IF NOT EXISTS run_lock (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   run_id TEXT NOT NULL,
-  acquired_at INTEGER NOT NULL
+  acquired_at INTEGER NOT NULL,
+  cancelled INTEGER NOT NULL DEFAULT 0,
+  stage TEXT,
+  stage_n INTEGER
 )`;
+
+type RunLockRow = { run_id: string; cancelled: number; stage: string | null; stage_n: number | null };
 
 /** A turn channel's published steps, in order. Only per-turn instances write here. */
 const TURN_EVENTS_SCHEMA = `CREATE TABLE IF NOT EXISTS turn_events (
@@ -63,11 +69,14 @@ export class ConversationRunLock extends DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.blockConcurrencyWhile(async () => {
-      this.ctx.storage.sql.exec(SCHEMA);
       const columns = this.ctx.storage.sql
         .exec<{ name: string }>("PRAGMA table_info(run_lock)")
         .toArray()
         .map((row) => row.name);
+      // No table yet: acquire creates it whole. Older tables gain what they lack.
+      if (columns.length === 0) {
+        return;
+      }
       if (!columns.includes("cancelled")) {
         this.ctx.storage.sql.exec(
           "ALTER TABLE run_lock ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0",
@@ -86,11 +95,26 @@ export class ConversationRunLock extends DurableObject {
     });
   }
 
-  private currentRunId(): string | undefined {
-    const row = this.ctx.storage.sql
-      .exec<{ run_id: string }>("SELECT run_id FROM run_lock WHERE id = 1")
+  private hasTable(name: "run_lock" | "turn_events"): boolean {
+    return (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name)
+        .toArray().length > 0
+    );
+  }
+
+  /** The held lock, or undefined when none is held or no run ever took one. */
+  private lockRow(): RunLockRow | undefined {
+    if (!this.hasTable("run_lock")) {
+      return undefined;
+    }
+    return this.ctx.storage.sql
+      .exec<RunLockRow>("SELECT run_id, cancelled, stage, stage_n FROM run_lock WHERE id = 1")
       .toArray()[0];
-    return row?.run_id;
+  }
+
+  private currentRunId(): string | undefined {
+    return this.lockRow()?.run_id;
   }
 
   async acquire(runId: string): Promise<ConversationLockResult> {
@@ -108,6 +132,7 @@ export class ConversationRunLock extends DurableObject {
       if (!result.ok) {
         return result;
       }
+      this.ctx.storage.sql.exec(RUN_LOCK_SCHEMA);
       this.ctx.storage.sql.exec(
         `INSERT INTO run_lock (id, run_id, acquired_at, cancelled, stage, stage_n) VALUES (1, ?, ?, 0, NULL, NULL)
          ON CONFLICT(id) DO UPDATE SET run_id = excluded.run_id, acquired_at = excluded.acquired_at, cancelled = 0, stage = NULL, stage_n = NULL`,
@@ -143,10 +168,7 @@ export class ConversationRunLock extends DurableObject {
   }
 
   async cancelled(): Promise<boolean> {
-    const row = this.ctx.storage.sql
-      .exec<{ cancelled: number }>("SELECT cancelled FROM run_lock WHERE id = 1")
-      .toArray()[0];
-    return row?.cancelled === 1;
+    return this.lockRow()?.cancelled === 1;
   }
 
   async cancel(runId: string): Promise<ConversationLockResult> {
@@ -197,11 +219,7 @@ export class ConversationRunLock extends DurableObject {
       return { ok: false, status: 400 };
     }
     return this.ctx.storage.transactionSync(() => {
-      const row = this.ctx.storage.sql
-        .exec<{ run_id: string; stage: string | null; stage_n: number | null }>(
-          "SELECT run_id, stage, stage_n FROM run_lock WHERE id = 1",
-        )
-        .toArray()[0];
+      const row = this.lockRow();
       if (!row || row.run_id !== requested) {
         return { ok: false as const, status: 409 as const };
       }
@@ -216,9 +234,7 @@ export class ConversationRunLock extends DurableObject {
       // reading stage stored, so the poll can still report what was read.
       const carried =
         normalized === "writing" && current === "reading"
-          ? (turnStageCount("reading", (this.ctx.storage.sql
-              .exec<{ stage_n: number | null }>("SELECT stage_n FROM run_lock WHERE id = 1")
-              .toArray()[0])?.stage_n) ?? null)
+          ? (turnStageCount("reading", row.stage_n) ?? null)
           : storedCount;
       this.ctx.storage.sql.exec(
         "UPDATE run_lock SET stage = ?, stage_n = ? WHERE id = 1",
@@ -230,11 +246,7 @@ export class ConversationRunLock extends DurableObject {
   }
 
   async progress(): Promise<{ runId: string | null; stage: TurnStage | null; count: number | null }> {
-    const row = this.ctx.storage.sql
-      .exec<{ run_id: string; stage: string | null; stage_n: number | null }>(
-        "SELECT run_id, stage, stage_n FROM run_lock WHERE id = 1",
-      )
-      .toArray()[0];
+    const row = this.lockRow();
     const stage = normalizeTurnStage(row?.stage);
     const count = stage ? turnStageCount(stage === "writing" ? "reading" : stage, row?.stage_n) : null;
     return {
@@ -301,11 +313,7 @@ export class ConversationRunLock extends DurableObject {
   private readTurnEvents(after: number): TurnEvent[] {
     // Only publish creates the table: a read of a channel that never published (or
     // that the alarm cleared) stores nothing, so it leaves nothing behind to clean.
-    const exists =
-      this.ctx.storage.sql
-        .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'turn_events'")
-        .toArray().length > 0;
-    if (!exists) {
+    if (!this.hasTable("turn_events")) {
       return [];
     }
     return this.ctx.storage.sql
@@ -320,22 +328,13 @@ export class ConversationRunLock extends DurableObject {
    * only its steps.
    */
   async alarm(): Promise<void> {
-    const tables = new Set(
-      this.ctx.storage.sql
-        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
-        .toArray()
-        .map((row) => row.name),
-    );
-    const held =
-      tables.has("run_lock") &&
-      this.ctx.storage.sql.exec("SELECT run_id FROM run_lock WHERE id = 1").toArray().length > 0;
-    if (held) {
-      if (tables.has("turn_events")) {
+    if (this.lockRow()) {
+      if (this.hasTable("turn_events")) {
         this.ctx.storage.sql.exec("DELETE FROM turn_events");
       }
       return;
     }
-    // Drops every table; a later publish creates turn_events again.
+    // Drops every table; a later publish or acquire creates its own again.
     await this.ctx.storage.deleteAll();
   }
 

@@ -15,7 +15,7 @@ function setup(field?: React.ReactNode) {
   render(
     <>
       {field}
-      <GlobalShortcuts onNewChat={onNewChat} onSearch={onSearch} />
+      <GlobalShortcuts onNewChat={onNewChat} onSearch={onSearch} onUndo={() => false} />
     </>,
   );
   return { onSearch, onNewChat };
