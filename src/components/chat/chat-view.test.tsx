@@ -229,7 +229,7 @@ describe("empty chat", () => {
 
   it("shows no suggestion rows when there are none", () => {
     renderChat({ suggestions: [] });
-    expect(within(screen.getByRole("main")).queryByRole("list")).toBeEmptyDOMElement();
+    expect(within(screen.getByRole("main")).queryByRole("list")).toBeNull();
   });
 
   it("shows a setup state when an admin's corpus has no active generation", () => {
@@ -1013,6 +1013,17 @@ describe("view as", () => {
     expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
     // Brain stored nothing, so there is nothing to give feedback on.
     expect(screen.queryByRole("button", { name: "Good" })).toBeNull();
+  });
+
+  it("a View as answer's citations and sources open its document by title", async () => {
+    nav.search = "viewAs=p1";
+    const loadDocument = vi.fn(async () => ({ ok: false as const, error: { code: "NOT_FOUND" as const, message: "", retryable: false } }));
+    renderChat({ askAction: async () => actionSuccess(viewed), actions: makeActions({ loadDocument }), identity: admin });
+    askQuestion("What can you see?");
+    await screen.findByText(/Priya sees this/);
+    expect(screen.getByRole("group", { name: "Source: Parental Leave Policy" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Citation 1" }));
+    await vi.waitFor(() => expect(loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy" }));
   });
 
   it("New chat ends View as", async () => {
