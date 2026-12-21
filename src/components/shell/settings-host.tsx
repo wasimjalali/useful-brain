@@ -23,11 +23,14 @@ type AdminState =
  * fill in place when their data arrives, or show the error with Retry.
  */
 export function SettingsHost({
+  beforeSignOut,
   identity,
   onClose,
   onSaveWorkspace,
   onSignOutFailed,
 }: {
+  /** Finishes what still needs the session. */
+  beforeSignOut: () => Promise<void>;
   identity: WorkspaceIdentity | null;
   onClose: () => void;
   /** The sign-out call itself failed (offline, a deploy), so the session is still open. */
@@ -110,6 +113,7 @@ export function SettingsHost({
 
   async function signOut() {
     try {
+      await beforeSignOut();
       await signOutAction();
     } catch (error) {
       console.error("sign_out_rejected", error);

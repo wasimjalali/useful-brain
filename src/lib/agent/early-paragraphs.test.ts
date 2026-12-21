@@ -258,6 +258,23 @@ describe("early paragraphs", () => {
     expect(texts(stored.paragraphs)).toEqual([LEAVE]);
   });
 
+  it.each([
+    ["a refusal", `${BRAIN_NOT_ENOUGH_EVIDENCE}\n\nLet me look again.`],
+    ["longer text than its first paragraph", `${"Let me look at this from another side. ".repeat(8)}\n\nOne moment.`],
+  ])("judges the next message by itself after one that searched again beside %s", async (_label, first) => {
+    let atEnd: string[] = [];
+    const seen: string[] = [];
+    await run(
+      [
+        search(),
+        { text: pieces(first), calls: search("s-2").calls },
+        { text: pieces(`${LEAVE}[1]\n\n${REMOTE}[2]`), beforeEnd: () => (atEnd = [...seen]) },
+      ],
+      { onShown: ({ text }) => seen.push(text) },
+    );
+    expect(atEnd).toEqual([LEAVE]);
+  });
+
   it("keeps a proposed ticket beside what it showed", async () => {
     const { result, shown } = await run([
       search(),

@@ -584,8 +584,7 @@ test("a chat can be deleted and brought back from the keyboard alone", async ({ 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
-  // Focus is on the next chat, or on New chat when this was the last one: never lost.
-  await expect(page.locator("#app-rail a:focus")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
 
   await page.keyboard.press("Control+z");
   await expect(row).toBeFocused();
@@ -608,6 +607,6 @@ test("deleting a chat opened by its address leaves Ctrl+Z working from the new c
 
   await page.keyboard.press("Control+z");
   await expect(page).toHaveURL(chat);
-  await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
   await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });

@@ -93,6 +93,18 @@ describe("withStreamedChat", () => {
     expect(seen).toHaveLength(3);
   });
 
+  it("closes the model's stream when it can't be read on", async () => {
+    let cancelled = false;
+    const open = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new TextEncoder().encode('data: {"error":{"message":"overloaded"}}\n\n')),
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    await expect(runner(open).ai.run("m", {}, { onText: () => undefined })).rejects.toThrow(/chat stream/);
+    expect(cancelled).toBe(true);
+  });
+
   it("leaves a call that doesn't ask for its text as it was", async () => {
     const { ai, calls } = runner({ data: [[1]] });
     const options = { signal: new AbortController().signal };

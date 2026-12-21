@@ -112,6 +112,9 @@ export class EarlyParagraphs {
     check: ProseCheck | null,
     signal: AbortSignal | undefined,
   ): Promise<void> {
+    // Each model message is a draft of its own; what one released still ends early release for good.
+    this.checkedTo = 0;
+    this.closed = this.released.length > 0;
     let text = "";
     for await (const event of inner) {
       if (event.type === "text_start" || event.type === "text_end") continue;

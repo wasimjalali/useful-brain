@@ -82,6 +82,10 @@ Measurement notes:
   later changes, and none did. Brain's own logs weren't counted for `early_paragraphs_failed`.
 - **Repeatability:** two runs a side, fewer than the five the measurement guide asks for, on a Mac whose load kept
   falling. Read the speeds as indicative. The lead is safer, because both of its times come from the same turn.
+- **A bug found after the runs:** when the model wrote something beside a second search, what was learned from that text
+  held back the next message's paragraphs until the answer was done. Those turns showed their first paragraph later than
+  they could have, so the lead here may be a little low. It's fixed and not measured again: it doesn't touch the score,
+  which is what kept this off.
 - **Relevance:** a local Brain, not staging. Whether Cloudflare's edge delivers the paragraph events one by one wasn't
   tested.
 

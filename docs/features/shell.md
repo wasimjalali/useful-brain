@@ -84,11 +84,12 @@ Shell: delete a chat from the rail
             is dismissed, or the page goes away: a reload or closing the tab ends it at once, and the request goes out
             with keepalive, so it finishes after the tab is gone; only a crash or no connection at that moment keeps
             the chat). Undo puts it back where it was and reopens it if it was open. Focus moves to the next chat, or
-            to New chat after the last one; if the open chat was deleted, the new chat's empty question field can take
-            it. Cmd+Z (Ctrl+Z off the Mac) undoes the newest delete, from that empty field too. In a field with text,
-            and in any other field, it stays the field's own. After Undo focus is on the chat it brought back, unless it was
-            already in the page. A failed delete puts the chat back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
-            someone else." with New chat, the same words for someone else's chat.
+            to New chat after the last one; if the open chat was deleted, to the new chat's question field. Cmd+Z
+            (Ctrl+Z off the Mac) undoes the newest delete, from that field too while it's empty. In a field with text,
+            and in any other field, it stays the field's own. After Undo focus is on the chat it brought back, unless
+            it was already in a page that stays. Signing out ends every toast first, so a waiting delete still goes
+            through. A failed delete puts the chat back and shows the error. The deleted chat's address says "You can't
+            open this chat. It was deleted or belongs to someone else." with New chat, the same words for someone else's chat.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/workspace-load-error.test.tsx,
             src/app/chat-actions.test.ts, src/app/api/conversations/[id]/route.test.ts,
             e2e/workspace-member-flows.spec.ts
