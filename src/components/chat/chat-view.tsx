@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
@@ -9,10 +9,12 @@ import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { departmentLabel } from "@/lib/labels";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
-import type { FeedbackValue, RunningTurnView } from "@/lib/contracts/chat";
+import type { ConversationView, FeedbackValue } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
-import type { ActionResult } from "@/lib/rag/app-errors";
+import { markPagesChanged } from "@/components/shell/page-freshness";
+import { fullLoad } from "@/lib/full-load";
+import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
 import { UserBubble, ViewAsBanner } from "./answer";
@@ -25,6 +27,7 @@ import {
   retrievedPassages,
   retrievalModeOf,
 } from "./answer-view";
+import { rememberChat, type ChatPaint } from "./chat-memory";
 import { ChatWorkspace } from "./chat-workspace";
 import { AssistantTurn } from "./conversation-turn";
 import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
@@ -33,6 +36,7 @@ import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
+import { useSavedChat } from "./use-saved-chat";
 import {
   useChatTurn,
   type AskAction,
@@ -65,13 +69,10 @@ export type ChatViewProps = {
   askAction?: AskAction;
   cancelAction?: CancelAction;
   actions?: Partial<ChatActions>;
-  initialConversation?: {
-    id: string;
-    title: string;
-    turns: ChatTurnState[];
-    /** The newest turn, still running: the page reattaches to it. */
-    running?: RunningTurnView | null;
-  } | null;
+  /** The saved chat this page is for, or none for a blank chat. */
+  conversationId?: string | null;
+  /** With the newest turn, when it's still running: the page reattaches to it. */
+  initialConversation?: (ChatPaint & { title?: string }) | null;
   loadError?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
@@ -84,14 +85,14 @@ export type ChatViewProps = {
 const APPROVAL_POLL_MS = 1000;
 const APPROVAL_POLL_TRIES = 15;
 
-
 /**
  * The chat for `/chat` and `/chat/[id]`. After the first answer the URL moves
  * to the conversation with history.replaceState, which Next folds into
  * usePathname without remounting, so the answer never flashes.
  */
 export function ChatSession(props: ChatViewProps) {
-  const { newChatNonce, newChat } = useShell();
+  const { newChatNonce, newChatChosen, newChat, navigated, deletedChats, showToast } = useShell();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   // /chat?viewAs=<principalId> comes from the People page. Exit remembers which
   // id was dismissed so the same URL does not bring it back.
@@ -109,11 +110,30 @@ export function ChatSession(props: ChatViewProps) {
   // after that the query string still names the previous chat's reader.
   const [firstNonce] = useState(newChatNonce);
   const seedFromUrl = newChatNonce === firstNonce;
-  const key = `${props.initialConversation ? props.initialConversation.id : `new:${newChatNonce}`}:${viewAsId ?? ""}`;
+  const savedId = props.conversationId ?? null;
+  // Only an in-app switch can paint an old copy; a full page load's is new. Read once: it's how this chat was reached.
+  const [reread] = useState(navigated);
+  const saved = useSavedChat({
+    id: savedId,
+    page: { conversation: props.initialConversation ?? null, error: props.loadError ?? null },
+    reread: reread && viewAsId === null,
+    onRereadFailed: () =>
+      showToast({ key: "chat-reread", text: "Couldn't check this chat for newer answers. Reload to see them.", tone: "error" }),
+  });
+  // New chat chosen here: the blank chat shows at once, while its own page is on the way. The path alone would be late:
+  // it changes together with the page.
+  const leftForNew = savedId !== null && !seedFromUrl && (newChatChosen || pathname === "/chat");
+  const deleted = savedId !== null && deletedChats.has(savedId);
+  const conversation = leftForNew || deleted ? null : saved.painted;
+  const loadError = leftForNew ? null : deleted ? CHAT_UNAVAILABLE_MESSAGE : saved.error;
+  const key = `${conversation ? conversation.id : `new:${newChatNonce}`}:${viewAsId ?? ""}`;
   return (
     <ChatView
       key={key}
       {...props}
+      initialConversation={conversation}
+      loadError={loadError}
+      stored={conversation ? saved.stored : null}
       onExitViewAs={() => {
         setDismissedViewAs(viewAsParam);
         window.history.replaceState(null, "", window.location.pathname);
@@ -200,7 +220,7 @@ function plainText(turn: ChatTurnState): string {
 }
 
 function ChatView({
-  askAction = postTurn,
+  askAction: ask = postTurn,
   cancelAction,
   actions = {},
   initialConversation = null,
@@ -209,14 +229,16 @@ function ChatView({
   suggestions: suggestionSource = NO_SUGGESTIONS,
   viewAsId,
   seedFromUrl,
+  stored,
   onExitViewAs,
 }: ChatViewProps & {
   scopeDocumentId: string | null;
   viewAsId: string | null;
   seedFromUrl: boolean;
+  /** What Brain has stored for a chat painted from memory, once it was read again. */
+  stored: ConversationView | null;
   onExitViewAs: () => void;
 }) {
-  const router = useRouter();
   const shell = useShell();
   const searchParams = useSearchParams();
   const isAdmin = shell.identity?.isAdmin === true;
@@ -225,6 +247,22 @@ function ChatView({
   // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
   const [droppedScope, setDroppedScope] = useState<string | null>(null);
   const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
+
+  // Asked, retried or stopped in this view: its running turn is newer than what the reread found.
+  const acted = useRef(false);
+  const askAction = useCallback<AskAction>(
+    async (input) => {
+      acted.current = true;
+      try {
+        return await ask(input);
+      } finally {
+        markPagesChanged();
+      }
+    },
+    [ask],
+  );
+  // The chat Brain made for a new chat's first question, known before its answer arrives.
+  const [startedId, setStartedId] = useState<string | null>(null);
 
   const chat = useChatTurn({
     askAction,
@@ -242,11 +280,34 @@ function ChatView({
     // while the answer is still being written, so a reload reattaches to it.
     onConversationStarted: (id, question) => {
       shell.upsertConversation(id, deriveConversationTitle(question));
+      setStartedId(id);
       moveTo(id);
     },
     onNavigate: (id) => moveTo(id),
   });
-  const { turns, patchTurn } = chat;
+  const { turns, patchTurn, settle } = chat;
+
+  // Settle on the stored chat, once. While an answer asked here is running it waits: that answer places itself after
+  // the turns it was asked under, and would drop newer ones.
+  const settled = useRef<ConversationView | null>(null);
+  const waiting = chat.pendingQuestion !== null;
+  useEffect(() => {
+    if (!stored || settled.current === stored || (acted.current && waiting)) return;
+    settled.current = stored;
+    settle(stored, !acted.current);
+  }, [settle, stored, waiting]);
+
+  // Remember what's on screen for the next visit. View as is never remembered.
+  const chatId = chat.conversationId ?? startedId;
+  const { pendingQuestion, pendingRequestId, startedAt } = chat;
+  useEffect(() => {
+    if (!chatId || viewAsId) return;
+    const running =
+      pendingQuestion && pendingRequestId && startedAt !== null
+        ? { requestId: pendingRequestId, question: pendingQuestion, startedAt }
+        : null;
+    if (turns.length > 0 || running) rememberChat({ id: chatId, turns, running });
+  }, [chatId, pendingQuestion, pendingRequestId, startedAt, turns, viewAsId]);
 
   function moveTo(id: string) {
     // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
@@ -521,6 +582,7 @@ function ChatView({
       patchTurn(turn.id, { feedback: previous });
       setActionError(turn.id, "Your feedback could not be saved.");
     } else {
+      markPagesChanged();
       setActionError(turn.id, null);
     }
   }
@@ -533,6 +595,7 @@ function ChatView({
       setActionError(turn.id, "The request could not be sent.");
       return;
     }
+    markPagesChanged();
     patchTurn(turn.id, { documentRequested: true });
     setActionError(turn.id, null);
   }
@@ -585,6 +648,7 @@ function ChatView({
         setActionError(turn.id, "The decision could not be recorded.");
         return;
       }
+      markPagesChanged();
       for (let attempt = 0; attempt < APPROVAL_POLL_TRIES; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
         if (!mounted.current) return;
@@ -658,8 +722,15 @@ function ChatView({
           ) : null
         }
         hasTurns={visibleTurns.length > 0}
-        onOpenKnowledge={() => router.push("/admin/sources")}
-        onStop={cancelAction ? () => void chat.stop() : undefined}
+        onOpenKnowledge={() => shell.navigate("/admin/sources")}
+        onStop={
+          cancelAction
+            ? () => {
+                acted.current = true;
+                void chat.stop();
+              }
+            : undefined
+        }
         onSubmit={(value) => void chat.submit(value)}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
@@ -716,8 +787,8 @@ function ChatView({
                 onCopy={() => void copy(turn)}
                 onDeny={() => void decide(turn, "reject")}
                 onFeedback={(value) => void sendFeedback(turn, value)}
-                onOpenTicket={(ticketId) => router.push(`/tickets/${encodeURIComponent(ticketId)}`)}
-                onSignIn={() => router.push("/login")}
+                onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
+                onSignIn={() => fullLoad("/login")}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 reveal={turn.id === chat.freshTurnId}
@@ -741,7 +812,7 @@ function ChatView({
               onAsk={() => {
                 // Only the query changes on /chat, which keeps this chat mounted: start a new one first.
                 shell.newChat({ pushUrl: false });
-                router.push(`/chat?scope=${encodeURIComponent(reader.documentId)}`);
+                shell.navigate(`/chat?scope=${encodeURIComponent(reader.documentId)}`);
               }}
               onBack={panelTurn ? () => setReader(null) : undefined}
               onClose={closePanel}

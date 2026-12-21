@@ -1,10 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsHost } from "@/components/shell/settings-host";
 import { admin, member } from "@/components/shell/test-support";
 
-const signOutAction = vi.fn();
+const signOutAction = vi.fn(async () => {});
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 const loadAdminSettingsAction = vi.fn();
 const setSupportDeskAction = vi.fn();
 
@@ -177,10 +179,11 @@ describe("SettingsHost", () => {
     expect(signOutAction).toHaveBeenCalledOnce();
   });
 
-  it("signs out through the existing logout action", () => {
+  it("signs out through the existing logout action, then loads /login as a new document so nothing kept in this tab outlives the session", async () => {
     render(<SettingsHost identity={member} onClose={vi.fn()} onSaveWorkspace={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOutAction).toHaveBeenCalledOnce();
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/login"));
   });
 });

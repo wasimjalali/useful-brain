@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
@@ -8,6 +7,7 @@ import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-tu
 import { Button } from "@/ui/button";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 export function AuthForm({
@@ -17,7 +17,6 @@ export function AuthForm({
   branding: WorkspaceBranding;
   turnstileSiteKey: string | null;
 }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +43,7 @@ export function AuthForm({
         turnstile.reset();
         return;
       }
-      router.push("/");
-      router.refresh();
+      fullLoad("/");
     } catch {
       setError("The request could not be completed.");
       setPending(false);

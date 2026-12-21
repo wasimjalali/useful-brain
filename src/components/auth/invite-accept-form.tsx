@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ProofStage } from "@/components/auth/proof-stage";
@@ -9,6 +8,7 @@ import { Button } from "@/ui/button";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { Field, PasswordField } from "@/ui/field";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 const INVALID = "This invite link is no longer valid.";
@@ -22,7 +22,6 @@ export function InviteAcceptForm({
   token: string;
   turnstileSiteKey: string | null;
 }) {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -51,8 +50,7 @@ export function InviteAcceptForm({
         turnstile.reset();
         return;
       }
-      router.push("/chat");
-      router.refresh();
+      fullLoad("/chat");
     } catch {
       setError(INVALID);
       setPending(false);

@@ -6,9 +6,12 @@ import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
 import { loadAdminSettingsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+
+import { markPagesChanged } from "./page-freshness";
 
 type AdminState =
   | { status: "loading" }
@@ -85,6 +88,7 @@ export function SettingsHost({
     if (!result.ok) {
       return result.error.message;
     }
+    markPagesChanged();
     setAdmin((current) =>
       current.status === "ready"
         ? {
@@ -119,7 +123,7 @@ export function SettingsHost({
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSetSupportDesk={isAdmin ? setSupportDesk : undefined}
-      onSignOut={() => void signOutAction()}
+      onSignOut={() => void signOutAction().then(() => fullLoad("/login"))}
     />
   );
 }

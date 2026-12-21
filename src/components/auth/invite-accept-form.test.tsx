@@ -5,16 +5,14 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { InviteAcceptForm } from "./invite-accept-form";
 
-const push = vi.fn();
-const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("next/script", () => ({ default: () => null }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
   delete window.turnstile;
-  push.mockClear();
-  refresh.mockClear();
+  fullLoad.mockClear();
 });
 
 function fill() {
@@ -35,7 +33,7 @@ describe("InviteAcceptForm", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={null} />);
     fill();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat"));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/chat"));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/auth/invite");
     expect(JSON.parse(init.body as string)).toEqual({ token: "t0ken", name: "Ana Lima", password: "long-enough-1" });
@@ -46,7 +44,7 @@ describe("InviteAcceptForm", () => {
     render(<InviteAcceptForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={null} />);
     fill();
     expect(await screen.findByText("This invite link is no longer valid.")).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    expect(fullLoad).not.toHaveBeenCalled();
   });
 
   it("shows the generic message when the request throws", async () => {
@@ -84,7 +82,7 @@ describe("InviteAcceptForm", () => {
     expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
     act(() => (options.callback as (token: string) => void)("tok"));
     fill();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat"));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/chat"));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
       token: "t0ken",

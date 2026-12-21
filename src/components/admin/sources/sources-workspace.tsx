@@ -16,6 +16,7 @@ import type {
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { markPagesChanged } from "@/components/shell/page-freshness";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { ReadersDialog } from "./readers-dialog";
@@ -61,6 +62,12 @@ export function SourcesWorkspace({
 }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
+  // A refresh of the page (it was painted from the browser's cache, or something changed here) brings newer data.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setData(initial);
+  }
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
@@ -102,6 +109,8 @@ export function SourcesWorkspace({
           return;
         }
         setData(result.data);
+        // Overview shows the draft too.
+        markPagesChanged();
         const state = result.data.draft?.state;
         if ((state === "building" || state === "checking") && polls < SOURCES_MAX_POLLS) {
           next();
@@ -141,6 +150,8 @@ export function SourcesWorkspace({
         return false;
       }
       await reload();
+      // Overview, the Library and Activity show this change too: their kept pages go.
+      router.refresh();
       return true;
     } finally {
       busyRef.current = false;

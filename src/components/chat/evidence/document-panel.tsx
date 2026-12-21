@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { loadDocumentAction } from "@/app/chat-actions";
@@ -38,7 +37,6 @@ export function DocumentPanel({
   onClose: () => void;
   onCopyLink?: () => void;
 }) {
-  const router = useRouter();
   const shell = useShell();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [expanded, setExpanded] = useState(false);
@@ -71,7 +69,7 @@ export function DocumentPanel({
         doc={loaded.status === "ready" ? loaded.view : placeholder(title)}
         expanded={isExpanded}
         loading={loaded.status === "loading"}
-        onAsk={() => router.push(`/chat?scope=${encodeURIComponent(documentId)}`)}
+        onAsk={() => shell.navigate(`/chat?scope=${encodeURIComponent(documentId)}`)}
         onClose={onClose}
         onCopyLink={onCopyLink}
         onExpandedChange={shell.panelDocked ? setExpanded : undefined}

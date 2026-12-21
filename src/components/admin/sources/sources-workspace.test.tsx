@@ -261,6 +261,18 @@ describe("SourcesWorkspace promote and discard", () => {
     expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
   });
 
+  it("drops the kept pages after a change, and shows newer data when the page is read again", async () => {
+    const a = actions({ loadSources: vi.fn(async () => ok(sources())) });
+    const view = mount(passed(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Promote" }));
+    await tick(0);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.rerender(<SourcesWorkspace actions={a} initial={sources({ documents: sources().documents.slice(1) })} peopleTotal={148} />);
+    expect(screen.queryByText("Leave Policy")).toBeNull();
+    expect(screen.getByText("Expenses")).toBeInTheDocument();
+  });
+
   it("keeps the draft and shows Brain's message when promote is refused", async () => {
     const a = actions({ promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")) });
     mount(passed(), a);

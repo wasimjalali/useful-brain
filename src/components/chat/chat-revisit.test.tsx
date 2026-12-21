@@ -1,0 +1,249 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => import("@/components/shell/test-router"));
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
+
+import { AppShell } from "@/components/shell/app-shell";
+import { TestApp, testRouter } from "@/components/shell/test-router";
+import { admin, clearViewport } from "@/components/shell/test-support";
+import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
+import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+
+import { resetAnswering } from "./answering-store";
+import { forgetChats, recallChat } from "./chat-memory";
+import { ChatSession } from "./chat-view";
+import type { ChatTurnState } from "./turn-model";
+import type { AskAction } from "./use-chat-turn";
+
+/** A stored turn Brain refused, whose text is all these tests need. */
+const turn = (id: string, question: string): ChatTurnState => ({
+  id,
+  question,
+  answer: null,
+  error: `failed: ${question}`,
+  answerType: null,
+  latencyMs: null,
+  passagesRetrieved: null,
+  feedback: null,
+  documentRequested: false,
+});
+
+const view = (id: string, turns: ChatTurnState[], running: RunningTurnView | null = null) =>
+  ({ id, title: "Saved chat", turns, running }) as unknown as ConversationView;
+
+/** What Brain has stored, and what a reread of each chat answers instead, when a test sets it. */
+let brain: Record<string, ConversationView>;
+let reread: Record<string, () => Promise<ActionResult<ConversationView>>>;
+let requests: string[];
+const loadDocument = vi.fn(async () => actionFailure(new AppError("NOT_FOUND", "x", false)));
+
+beforeEach(() => {
+  clearViewport();
+  forgetChats();
+  resetAnswering();
+  fullLoad.mockClear();
+  loadDocument.mockClear();
+  brain = { c1: view("c1", [turn("m1", "first question")]), c2: view("c2", [turn("m9", "another chat")]) };
+  reread = {};
+  requests = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requests.push(url);
+      const id = /^\/api\/conversations\/([^/]+)$/.exec(url)?.[1];
+      // The feed of a running turn: open, with nothing to say.
+      if (!id) return new Promise<Response>(() => {});
+      return Response.json(await (reread[id]?.() ?? actionSuccess(brain[id])));
+    }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const rail = () => document.querySelector("#app-rail") as HTMLElement;
+const open = (name: string | RegExp) => act(async () => void fireEvent.click(within(rail()).getByRole("link", { name })));
+
+function renderApp({
+  start = "/chat/c1",
+  askAction,
+  blankPage,
+}: { start?: string; askAction?: AskAction; blankPage?: Promise<ReactNode> } = {}) {
+  // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
+  const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
+    if (href === "/chat" && blankPage) return blankPage;
+    const id = /^\/chat\/([^?]+)/.exec(href)?.[1] ?? null;
+    if (!href.startsWith("/chat")) return <p>the library</p>;
+    return (
+      <ChatSession
+        actions={{ loadConversation: async (chatId) => actionSuccess(brain[chatId]), loadDocument }}
+        askAction={askAction ?? (async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)))}
+        conversationId={id}
+        initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
+      />
+    );
+  });
+  const now = Date.now();
+  render(
+    <TestApp
+      pages={pages}
+      shell={(children) => (
+        <AppShell
+          deleteConversationAction={async () => actionSuccess(null)}
+          embeddingStorageStatus={emptyEmbeddingStorageStatus}
+          identity={admin}
+          initialConversations={[
+            { id: "c1", title: "Chat one", createdAt: now, updatedAt: now },
+            { id: "c2", title: "Chat two", createdAt: now, updatedAt: now },
+          ]}
+          retrievalMode="keyword"
+          retrievalReady
+          workspace={DEFAULT_WORKSPACE_BRANDING}
+        >
+          {children}
+        </AppShell>
+      )}
+      start={start}
+    />,
+  );
+  return { pages };
+}
+
+const never = () => new Promise<never>(() => {});
+const rereads = (id: string) => requests.filter((url) => url === `/api/conversations/${id}`).length;
+
+describe("revisiting a chat", () => {
+  it("paints it at once with no page request, before the reread answers", async () => {
+    const { pages } = renderApp();
+    // A full page load is new: it isn't read twice.
+    expect(rereads("c1")).toBe(0);
+    await open("Chat two");
+    expect(screen.getByText("another chat")).toBeInTheDocument();
+    reread.c1 = never;
+    pages.mockClear();
+    await open(/^Chat one/);
+    expect(screen.getByText("first question")).toBeInTheDocument();
+    expect(pages).not.toHaveBeenCalled();
+    expect(rereads("c1")).toBe(1);
+  });
+
+  it("settles on an answer that finished while the person was elsewhere", async () => {
+    renderApp();
+    await open("Library");
+    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "asked in another tab")]);
+    await open(/^Chat one/);
+    expect(await screen.findByText("asked in another tab")).toBeInTheDocument();
+    expect(screen.getAllByText("first question")).toHaveLength(1);
+  });
+
+  it("reattaches to a turn still running, and drops one that has ended", async () => {
+    const running = { requestId: "r1", question: "a slow question", startedAt: Date.now() };
+    brain.c1 = view("c1", [turn("m1", "first question")], running);
+    renderApp();
+    expect(screen.getByText("a slow question")).toBeInTheDocument();
+    await open("Library");
+    reread.c1 = never;
+    await open(/^Chat one/);
+    expect(screen.getByText("a slow question")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+
+    await open("Library");
+    delete reread.c1;
+    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    await open(/^Chat one/);
+    await waitFor(() => expect(recallChat("c1")).toMatchObject({ running: null }));
+    expect(screen.getAllByText("a slow question")).toHaveLength(1);
+  });
+
+  it("picks up a turn that started elsewhere", async () => {
+    renderApp();
+    await open("Library");
+    brain.c1 = view("c1", [turn("m1", "first question")], { requestId: "r2", question: "asked elsewhere", startedAt: Date.now() });
+    await open(/^Chat one/);
+    expect(await screen.findByText("asked elsewhere")).toBeInTheDocument();
+  });
+
+  it("keeps a question asked here while the reread was on its way", async () => {
+    let answer: (value: ActionResult<ConversationView>) => void = () => {};
+    renderApp({ askAction: never });
+    await open("Library");
+    reread.c1 = () => new Promise((resolve) => (answer = resolve));
+    await open(/^Chat one/);
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "asked just now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => answer(actionSuccess(brain.c1)));
+    expect(screen.getByText("asked just now")).toBeInTheDocument();
+    expect(screen.getByText("first question")).toBeInTheDocument();
+  });
+
+  it.each(["FORBIDDEN", "NOT_FOUND"] as const)("a %s reread replaces the chat and forgets what's remembered", async (code) => {
+    renderApp();
+    await open("Library");
+    expect(recallChat("c1")).not.toBeNull();
+    reread.c1 = async () => actionFailure(new AppError(code, "You can't open this chat.", false));
+    await open(/^Chat one/);
+    expect(await screen.findByText("You can't open this chat.")).toBeInTheDocument();
+    expect(screen.queryByText("first question")).toBeNull();
+    expect(recallChat("c1")).toBeNull();
+  });
+
+  it("an ended session goes to sign-in as a full page load", async () => {
+    renderApp();
+    await open("Library");
+    reread.c1 = async () => actionFailure(new AppError("AUTH_REQUIRED", "Sign in.", false));
+    await open(/^Chat one/);
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/login"));
+  });
+
+  it("says so when the reread fails, and keeps the chat", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderApp();
+    await open("Library");
+    reread.c1 = async () => {
+      throw new Error("offline");
+    };
+    await open(/^Chat one/);
+    expect(await screen.findByText("Couldn't check this chat for newer answers. Reload to see them.")).toBeInTheDocument();
+    expect(screen.getByText("first question")).toBeInTheDocument();
+    error.mockRestore();
+  });
+
+  it("a deleted chat never paints again, even from the page the browser kept", async () => {
+    renderApp();
+    await open("Library");
+    reread.c1 = never;
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Delete chat: Chat one" })));
+    // Back, say: it lands there without the rail.
+    await act(async () => testRouter.push("/chat/c1"));
+    expect(screen.getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText("first question")).toBeNull();
+  });
+
+  it("a link to a document opens the reader over the remembered chat", async () => {
+    renderApp();
+    await open("Library");
+    reread.c1 = never;
+    await act(async () => testRouter.push("/chat/c1?evidence=cited&doc=d1"));
+    expect(screen.getByText("first question")).toBeInTheDocument();
+    expect(loadDocument).toHaveBeenCalledExactlyOnceWith({ documentId: "d1" });
+    expect(await screen.findByText("This document isn't available")).toBeInTheDocument();
+    expect(window.location.search).toContain("doc=d1");
+  });
+
+  it("New chat blanks an open chat at once, before its page arrives", async () => {
+    renderApp({ blankPage: never() });
+    await open(/New chat/);
+    expect(screen.queryByText("first question")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
+  });
+
+  it("View as is never remembered", async () => {
+    renderApp({ start: "/chat/c1?viewAs=p1" });
+    await act(async () => {});
+    expect(recallChat("c1")).toBeNull();
+  });
+});

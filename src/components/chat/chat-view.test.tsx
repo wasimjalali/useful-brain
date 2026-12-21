@@ -16,6 +16,9 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
+
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import type { ApprovalView as ApprovalRecord } from "@/lib/contracts/approvals";
@@ -1211,7 +1214,7 @@ describe("review fixes", () => {
       const alert = await screen.findByRole("alert");
       expect(within(alert).queryByRole("button", { name: "Retry" })).toBeNull();
       fireEvent.click(within(alert).getByRole("button", { name: "Sign in" }));
-      expect(nav.push).toHaveBeenCalledWith("/login");
+      expect(fullLoad).toHaveBeenCalledWith("/login");
     });
 
     it("shows a non-retryable reason without Retry", async () => {

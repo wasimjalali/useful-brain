@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
@@ -101,8 +100,7 @@ export function documentHref(id: string, section: string | null): string {
 }
 
 export function SearchHost({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
-  const { conversations, identity, newChat, openSettings } = useShell();
+  const { conversations, identity, navigate, newChat, openSettings } = useShell();
   const { resolved, setChoice } = useTheme();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<PaletteTab>("all");
@@ -195,15 +193,15 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
 
   function go(href: string) {
     onClose();
-    router.push(href);
+    navigate(href);
   }
 
   function runAction(id: string) {
     onClose();
     if (id === "new-chat") {
-      // router.push follows, so skip the history entry newChat would add.
+      // A navigation follows, so skip the history entry newChat would add.
       newChat({ pushUrl: false });
-      router.push("/chat");
+      navigate("/chat");
     } else if (id === "settings") {
       openSettings();
     } else if (id === "theme") {
