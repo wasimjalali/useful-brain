@@ -49,6 +49,16 @@ Chat: composer
   Covered:  src/components/chat/chat-composer.test.tsx, src/components/chat/chat-workspace.test.tsx,
             e2e/composer.spec.ts
 
+Chat: starter questions
+  Path:     /chat, a new chat (not a scoped one)
+  Selector: list with four buttons "<question> <department>", button "Shuffle"
+  Expected: four questions under the composer, drawn from a curated pool of 26 across eight departments. Brain sends every one whose document the asker can read (the retrieval ACL predicate decides), so Shuffle needs no second call; the demo offers its six scripted ones. Each new chat opens on a fresh four, from different departments when the pool has them, and no question comes back in the tab until all have shown. Picking one fills the composer and focuses it.
+            Shuffle swaps in four others, row by row in under 400 ms, keeps focus on itself and reads the new ones out politely. It isn't offered when four or fewer can be read. The list keeps its height, and the server renders only its space, so nothing jumps.
+            Left alone, one row at a time turns over every 8 s until each question has shown once. It holds still while a question is typed, the pointer or keyboard focus is on the list or the tab is hidden, and stays still with reduced motion or once Shuffle was used.
+  Covered:  src/components/chat/answer/starter-questions.test.tsx, src/components/chat/answer/starter-deck.test.ts,
+            src/lib/store/suggestions.test.ts, workers/brain/test/chat-suggestions.test.ts,
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
 Chat: ask about one document
   Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
   Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"

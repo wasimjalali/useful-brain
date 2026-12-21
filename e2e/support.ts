@@ -1,7 +1,7 @@
 // Shared helpers for the UI suite. The axe filter and the readiness wait follow ui-base's regression suite
 // (~/Developer/ui-base/registry/regression/e2e/ui), adapted to screens that need clicks to reach.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { NodeResult, Result } from "axe-core";
 
 export const THEMES = ["light", "dark"] as const;
@@ -12,6 +12,24 @@ export const VISITOR = "playwright/.auth/visitor.json";
 
 /** Pages that always render light (src/lib/theme-key.ts LIGHT_ONLY_PATHS): shot once, in light. */
 export const LIGHT_ONLY = new Set(["/open", "/design-check"]);
+
+/** Makes the app's shuffles deal the same questions on every run, for shots. Call it before the first visit. */
+export async function fixShuffle(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+}
+
+/** The starter question's button in a new chat, shuffling until it's offered: the demo's six show four at a time. */
+export async function findStarter(page: Page, question: string): Promise<Locator> {
+  const starters = page.getByRole("main").getByRole("listitem").getByRole("button");
+  await expect(starters).toHaveCount(4);
+  const starter = page.getByRole("main").getByRole("button", { name: question });
+  // Six questions, none twice until all have shown: the second set always has the two the first one lacked.
+  if ((await starter.count()) === 0) await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+  await expect(starter).toBeVisible();
+  return starter;
+}
 
 /** How a screen settles; see settle. */
 export type SettleOptions = {
