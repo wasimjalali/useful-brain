@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
   // Do not let `next dev`/`next build` append its agent-rules block to the
   // project-owned AGENTS.md, which otherwise dirties the working tree.
   agentRules: false,
+  turbopack: {
+    // Two libraries Streamdown imports and our renderer never calls: streamdown-unused.ts says why.
+    resolveAlias: {
+      "rehype-raw": "./src/components/markdown/streamdown-unused.ts",
+      marked: "./src/components/markdown/streamdown-unused.ts",
+    },
+  },
 };
 
 export default nextConfig;
