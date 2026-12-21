@@ -17,7 +17,9 @@ import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
 
-import { EmptyState, StatusLine, UserBubble } from "./answer";
+import { EmptyState } from "./answer/empty-state";
+import { StatusLine } from "./answer/status-line";
+import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
