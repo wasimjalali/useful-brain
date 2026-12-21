@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => import("@/components/shell/test-router"));
 const fullLoad = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/full-load", () => ({ fullLoad }));
+// Search reads the theme for its theme action; jsdom has no matchMedia for the system theme.
+vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { AppShell } from "@/components/shell/app-shell";
 import { TestApp, testRouter } from "@/components/shell/test-router";
@@ -67,6 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const STARTER = { question: "How long are system logs kept?", department: "Engineering" };
+
 const rail = () => document.querySelector("#app-rail") as HTMLElement;
 const open = (name: string | RegExp) => act(async () => void fireEvent.click(within(rail()).getByRole("link", { name })));
 
@@ -85,6 +89,7 @@ function renderApp({
         actions={{ loadConversation: async (chatId) => actionSuccess(brain[chatId]), loadDocument }}
         askAction={askAction ?? (async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)))}
         conversationId={id}
+        suggestions={[STARTER]}
         initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
       />
     );
@@ -266,14 +271,54 @@ describe("revisiting a chat", () => {
       expect(field()).toHaveValue("");
     });
 
-    it("doesn't come back in a chat started on purpose", async () => {
+    const byRail = () => open(/New chat/);
+    const byShortcut = () => act(async () => void fireEvent.keyDown(document.body, { key: "n", ctrlKey: true }));
+    const bySearch = async () => {
+      await act(async () => void fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }));
+      const row = await screen.findByRole("option", { name: /^New chat/ });
+      await act(async () => void fireEvent.click(row));
+    };
+
+    it.each([
+      ["the rail", byRail],
+      ["the shortcut", byShortcut],
+      ["Search", bySearch],
+    ])("New chat from %s brings back the blank chat's, and empties it when already there", async (_from, newChat) => {
       renderApp({ start: "/chat" });
       type("half a thought");
-      await open(/New chat/);
+      await open("Chat one");
+      await newChat();
+      expect(field()).toHaveValue("half a thought");
+      await open("Library");
+      await newChat();
+      expect(field()).toHaveValue("half a thought");
+      await newChat();
       expect(field()).toHaveValue("");
       await open("Library");
-      await open(/New chat/);
+      await newChat();
       expect(field()).toHaveValue("");
+    });
+
+    it("comes back after View as, which never showed it", async () => {
+      renderApp({ start: "/chat" });
+      type("my own question");
+      await act(async () => testRouter.push("/chat?viewAs=p1"));
+      await byRail();
+      expect(field()).toHaveValue("my own question");
+    });
+
+    it("stays when the open chat is deleted, and a starter question replaces it", async () => {
+      renderApp({ start: "/chat" });
+      type("half a thought");
+      await open("Chat one");
+      pickInChatMenu("Chat one", "Delete");
+      await act(async () => {});
+      expect(field()).toHaveValue("half a thought");
+      fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept\?/ }));
+      expect(field()).toHaveValue(STARTER.question);
+      await open("Library");
+      await byRail();
+      expect(field()).toHaveValue(STARTER.question);
     });
 
     it("is neither shown nor kept in View as", async () => {

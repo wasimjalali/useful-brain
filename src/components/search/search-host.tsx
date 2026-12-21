@@ -200,7 +200,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
     onClose();
     if (id === "new-chat") {
       // A navigation follows, so skip the history entry newChat would add.
-      newChat({ pushUrl: false });
+      newChat({ chosen: true, pushUrl: false });
       navigate("/chat");
     } else if (id === "settings") {
       openSettings();

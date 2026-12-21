@@ -44,8 +44,11 @@ export type ShellContextValue = {
   newChatNonce: number;
   /** New chat was chosen on the page still on screen: its blank chat is on the way. */
   newChatChosen: boolean;
-  /** pushUrl: false skips the /chat history entry when the caller navigates itself. */
-  newChat: (options?: { pushUrl?: boolean }) => void;
+  /**
+   * Puts the blank chat on screen, with the unsent question left in it. `chosen`: the person picked New chat itself,
+   * which on the blank chat empties it. pushUrl: false skips the /chat history entry when the caller navigates itself.
+   */
+  newChat: (options?: { chosen?: boolean; pushUrl?: boolean }) => void;
   /** Goes to a page of the app. The rail follows at once, and a page slow to arrive shows its skeleton. */
   navigate: (href: string) => void;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */

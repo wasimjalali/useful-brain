@@ -165,9 +165,11 @@ export function AppShell({
   }
 
   const activePath = switching ? targetPath : freshFromPath !== null ? "/chat" : pathname;
-  const newChat = useCallback((options?: { pushUrl?: boolean }) => {
-    // A new chat started on purpose starts blank. Going back to one keeps what was typed.
-    writeDraft(NEW_CHAT, "");
+  const newChat = useCallback((options?: { chosen?: boolean; pushUrl?: boolean }) => {
+    // Coming from anywhere else, New chat brings back the question left in the blank chat. View as shows no draft, so
+    // it counts as elsewhere.
+    const { pathname: at, search } = window.location;
+    if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
@@ -425,7 +427,7 @@ export function AppShell({
             now={now}
             onDeleteConversation={removeConversation}
             onNavigate={navigate}
-            onNewChat={newChat}
+            onNewChat={() => newChat({ chosen: true })}
             onRenameConversation={rename}
             onSearch={openSearch}
             onSettings={openSettings}
@@ -467,7 +469,7 @@ export function AppShell({
 
         <GlobalShortcuts
           onNewChat={() => {
-            newChat();
+            newChat({ chosen: true });
             navigate("/chat");
           }}
           onSearch={openSearch}
