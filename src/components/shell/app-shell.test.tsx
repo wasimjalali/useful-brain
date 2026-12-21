@@ -33,6 +33,7 @@ vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), s
 import { ChatComposer } from "@/components/chat/chat-composer";
 
 import { AppShell, type AppShellProps } from "./app-shell";
+import { deleteChat } from "./chat-requests";
 import { ShellPanel, useShell } from "./shell-context";
 import { admin, clearViewport, member, pickInChatMenu, setViewport } from "./test-support";
 
@@ -46,18 +47,19 @@ const conversation = {
 type ShellOptions = {
   identity?: typeof member;
   children?: React.ReactNode;
-  deleteConversationAction?: () => Promise<ReturnType<typeof actionSuccess<null>>>;
+  deleteConversation?: (id: string) => Promise<ReturnType<typeof actionSuccess<null>>>;
   renameConversation?: AppShellProps["renameConversation"];
+  initialConversations?: (typeof conversation)[];
   workspace?: WorkspaceBranding;
 };
 
 function shellElement(options: ShellOptions = {}) {
   return (
     <AppShell
-      deleteConversationAction={options.deleteConversationAction ?? (async () => actionSuccess(null))}
+      deleteConversation={options.deleteConversation ?? (async () => actionSuccess(null))}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={options.identity ?? member}
-      initialConversations={[conversation]}
+      initialConversations={options.initialConversations ?? [conversation]}
       renameConversation={options.renameConversation}
       retrievalMode="keyword"
       retrievalReady
@@ -314,76 +316,152 @@ describe("settings and chats", () => {
 
   it("deletes a chat with Undo: it leaves the rail and its page at once, and Brain deletes it when the toast is dismissed", async () => {
     nav.pathname = "/chat/c1";
-    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
-    renderShell({ deleteConversationAction });
+    const deleteConversation = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversation });
     pickInChatMenu("Parental leave", "Delete");
     expect(screen.queryByRole("link", { name: "Parental leave" })).toBeNull();
     expect(nav.push).toHaveBeenCalledWith("/chat");
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
     const toasts = screen.getByRole("status");
     expect(toasts).toHaveAttribute("aria-live", "polite");
     expect(toasts).toHaveTextContent("Chat deleted.");
     await act(async () => {
       fireEvent.click(within(toasts).getByRole("button", { name: "Dismiss" }));
     });
-    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    expect(deleteConversation).toHaveBeenCalledWith("c1");
     expect(toasts).not.toHaveTextContent("Chat deleted.");
   });
 
   it("deletes a chat waiting on its toast when the page goes away (reload or tab close)", async () => {
-    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
-    renderShell({ deleteConversationAction });
+    const deleteConversation = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversation });
     pickInChatMenu("Parental leave", "Delete");
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
     });
-    expect(deleteConversationAction).toHaveBeenCalledOnce();
-    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    expect(deleteConversation).toHaveBeenCalledOnce();
+    expect(deleteConversation).toHaveBeenCalledWith("c1");
     expect(screen.getByRole("status")).not.toHaveTextContent("Chat deleted.");
   });
 
+  it("sends that delete with keepalive, so it outlives the tab", async () => {
+    const fetchMock = vi.fn(async () => Response.json(actionSuccess(null)));
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ deleteConversation: deleteChat });
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      "/api/conversations/c1",
+      expect.objectContaining({ method: "DELETE", keepalive: true, headers: { "content-type": "application/json" } }),
+    );
+  });
+
   it("an unmount alone (StrictMode remounts in development) deletes nothing", async () => {
-    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
-    const { unmount } = render(<StrictMode>{shellElement({ deleteConversationAction })}</StrictMode>);
+    const deleteConversation = vi.fn(async () => actionSuccess(null));
+    const { unmount } = render(<StrictMode>{shellElement({ deleteConversation })}</StrictMode>);
     pickInChatMenu("Parental leave", "Delete");
     unmount();
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
     });
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
   });
 
   it("Undo puts the chat back and reopens it, and Brain never deletes it", async () => {
     vi.useFakeTimers();
     nav.pathname = "/chat/c1";
-    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
-    renderShell({ deleteConversationAction });
+    const deleteConversation = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversation });
     pickInChatMenu("Parental leave", "Delete");
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
     expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
     expect(nav.push).toHaveBeenLastCalledWith("/chat/c1");
     await act(async () => vi.advanceTimersByTime(60_000));
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 
   it("deletes when the toast runs out, and a pointer over the toast pauses the countdown", async () => {
     vi.useFakeTimers();
-    const deleteConversationAction = vi.fn(async () => actionSuccess(null));
-    renderShell({ deleteConversationAction });
+    const deleteConversation = vi.fn(async () => actionSuccess(null));
+    renderShell({ deleteConversation });
     pickInChatMenu("Parental leave", "Delete");
     const toast = screen.getByText("Chat deleted.").closest("[data-toast]") as HTMLElement;
     await act(async () => vi.advanceTimersByTime(3_000));
     fireEvent.pointerEnter(toast);
     await act(async () => vi.advanceTimersByTime(30_000));
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
     fireEvent.pointerLeave(toast);
     await act(async () => vi.advanceTimersByTime(3_900));
-    expect(deleteConversationAction).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTime(200));
-    expect(deleteConversationAction).toHaveBeenCalledWith("c1");
+    expect(deleteConversation).toHaveBeenCalledWith("c1");
     vi.useRealTimers();
+  });
+
+  describe("from the keyboard", () => {
+    const three = ["One", "Two", "Three"].map((title, index) => ({
+      id: `k${index + 1}`,
+      title,
+      createdAt: Date.now() - index,
+      updatedAt: Date.now() - index,
+    }));
+    const rail = () => document.querySelector("#app-rail") as HTMLElement;
+    const link = (name: string | RegExp) => within(rail()).getByRole("link", { name });
+    const remove = async (title: string) => {
+      pickInChatMenu(title, "Delete");
+      // Radix gives focus back a moment after its menu closes; the menu's row is gone, so it mustn't take it.
+      await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    };
+
+    it("moves focus to the next chat after a delete, and to New chat after the last one", async () => {
+      renderShell({ initialConversations: three });
+      await remove("Two");
+      expect(link("Three")).toHaveFocus();
+      await remove("Three");
+      expect(link(/New chat/)).toHaveFocus();
+    });
+
+    it("Ctrl+Z undoes the newest delete first and lands on the chat it brought back", async () => {
+      const deleteConversation = vi.fn(async () => actionSuccess(null));
+      renderShell({ deleteConversation, initialConversations: three });
+      await remove("One");
+      await remove("Two");
+      const [older, newer] = screen.getAllByRole("button", { name: "Undo" });
+      expect(older).not.toHaveAttribute("aria-keyshortcuts");
+      expect(newer).toHaveAttribute("aria-keyshortcuts", "Control+Z");
+      expect(press("z", { ctrlKey: true }, link("Three")).defaultPrevented).toBe(true);
+      expect(link("Two")).toHaveFocus();
+      expect(within(rail()).queryByRole("link", { name: "One" })).toBeNull();
+      press("z", { ctrlKey: true }, link("Two"));
+      expect(link("One")).toHaveFocus();
+      // Nothing left to undo: the key is the browser's again.
+      expect(press("z", { ctrlKey: true }, link("One")).defaultPrevented).toBe(false);
+      expect(deleteConversation).not.toHaveBeenCalled();
+    });
+
+    it("leaves Ctrl+Z to a text field, the composer included, and ignores a held key", async () => {
+      renderShell({
+        children: (
+          <ChatComposer onChange={() => {}} onSend={() => {}} pending={false} placeholder="Ask" value="typed" />
+        ),
+      });
+      await remove("Parental leave");
+      expect(press("z", { ctrlKey: true }, screen.getByLabelText("Question")).defaultPrevented).toBe(false);
+      press("z", { ctrlKey: true, repeat: true });
+      expect(within(rail()).queryByRole("link", { name: "Parental leave" })).toBeNull();
+    });
+
+    it("Undo leaves focus alone for someone already back in the page", async () => {
+      renderShell({ children: <button>in the page</button> });
+      await remove("Parental leave");
+      const button = screen.getByRole("button", { name: "in the page" });
+      button.focus();
+      press("z", { ctrlKey: true }, button);
+      expect(link("Parental leave")).toBeInTheDocument();
+      expect(button).toHaveFocus();
+    });
   });
 
   it("closes a crashed panel with a toast and keeps the page", () => {
@@ -457,12 +535,12 @@ describe("settings and chats", () => {
   });
 
   it("puts the chat back and shows the error when the delete fails", async () => {
-    const deleteConversationAction = vi.fn(async () => ({
+    const deleteConversation = vi.fn(async () => ({
       ok: false as const,
       error: { code: "INTERNAL_ERROR" as const, message: "Could not delete.", retryable: true },
     }));
     renderShell({
-      deleteConversationAction: deleteConversationAction as never,
+      deleteConversation: deleteConversation as never,
     });
     pickInChatMenu("Parental leave", "Delete");
     await act(async () => {

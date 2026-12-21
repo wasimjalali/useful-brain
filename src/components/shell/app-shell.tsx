@@ -28,13 +28,13 @@ import { forgetChat, forgetChats } from "../chat/chat-memory";
 import { NEW_CHAT, writeDraft } from "../chat/drafts";
 
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
+import { deleteChat, renameChat } from "./chat-requests";
 import { conversationIdFromPath, routeFamily } from "./nav";
 import { OverlayBoundary } from "./overlay-boundary";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { PageSkeleton } from "./page-skeleton";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
-import { renameChat } from "./rename-chat";
 import {
   ShellContext,
   type ConversationSummary,
@@ -53,9 +53,12 @@ const RAIL_WIDTH = 258;
 /** How long a switch may take before a skeleton replaces the page being left. Most switches never get here. */
 export const SLOW_PAGE_MS = 400;
 
+const railLinks = () => [...document.querySelectorAll<HTMLElement>("#app-rail a")];
+
 export type AppShellProps = {
   children: ReactNode;
-  deleteConversationAction: (conversationId: string) => Promise<ActionResult<null>>;
+  /** Defaults to DELETE /api/conversations/<id>. */
+  deleteConversation?: (id: string) => Promise<ActionResult<null>>;
   embeddingStorageStatus: EmbeddingStorageStatus;
   identity: WorkspaceIdentity | null;
   initialConversations: ConversationSummary[];
@@ -68,7 +71,7 @@ export type AppShellProps = {
 
 export function AppShell({
   children,
-  deleteConversationAction,
+  deleteConversation = deleteChat,
   identity,
   initialConversations,
   renameConversation = renameChat,
@@ -252,6 +255,15 @@ export function AppShell({
 
   const [deletedChats, setDeletedChats] = useState<ReadonlySet<string>>(new Set());
 
+  // Deleting a chat or undoing it takes the focused control off the page. Focus goes to this rail link once the rail
+  // has changed, so the keyboard carries on from there.
+  const focusInRail = useRef<string | null>(null);
+  useEffect(() => {
+    const href = focusInRail.current;
+    focusInRail.current = null;
+    if (href) railLinks().find((link) => link.getAttribute("href") === href)?.focus();
+  }, [conversations]);
+
   // Delete with Undo: the chat leaves the rail (and its page) at once, and Brain deletes it only once the toast ends
   // (it times out or is dismissed). Undo puts it back where it was. A failed delete puts it back and says why.
   const removeConversation = useCallback(
@@ -270,6 +282,9 @@ export function AppShell({
             : [...current.slice(0, index), removed, ...current.slice(index)],
         );
       };
+      // The next chat down, as the rail orders them. Chats are the only links after a chat, so past the last: New chat.
+      const links = railLinks().map((link) => link.getAttribute("href"));
+      focusInRail.current = links[links.indexOf(`/chat/${id}`) + 1] ?? "/chat";
       forgetChat(id);
       setDeletedChats((current) => new Set(current).add(id));
       setConversationError(null);
@@ -286,21 +301,27 @@ export function AppShell({
         key: `chat-delete-${id}`,
         text: "Chat deleted.",
         onUndo: () => {
+          // Someone already busy in the page or its panel keeps their place.
+          const at = document.activeElement;
+          if (!at || at === document.body || at.closest("#app-rail, [data-toast-stack]")) focusInRail.current = `/chat/${id}`;
           restore();
           // Back to the chat only from the blank chat the delete left; elsewhere, Undo doesn't move anyone.
           if (wasOpen && window.location.pathname === "/chat") navigate(`/chat/${id}`);
         },
         onDone: () => {
-          deleteConversationAction(id).then(
+          deleteConversation(id).then(
             (result) => {
               if (!result.ok) fail(result.error.message);
             },
-            () => fail("Couldn't delete the chat. Try again."),
+            (error: unknown) => {
+              console.error("chat_delete_failed", error);
+              fail("Couldn't delete the chat. Try again.");
+            },
           );
         },
       });
     },
-    [conversations, deleteConversationAction, navigate, newChat, pathname, showToast],
+    [conversations, deleteConversation, navigate, newChat, pathname, showToast],
   );
 
   // The new name shows at once. If Brain refuses it, the old one comes back and the rail says why.
@@ -473,6 +494,7 @@ export function AppShell({
             navigate("/chat");
           }}
           onSearch={openSearch}
+          onUndo={toastStack.undoNewest}
         />
 
         {searchOpen ? (

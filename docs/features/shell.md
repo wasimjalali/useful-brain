@@ -78,12 +78,16 @@ Shell: delete a chat from the rail
   Selector: button "More for <title>", menuitem "Delete", role "status" (the toasts), buttons "Undo" and "Dismiss"
   Expected: the chat leaves the rail and its page at once and a "Chat deleted." toast offers Undo. Brain deletes it
             only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
-            is dismissed, or the page goes away: a reload or closing the tab ends it at once); Undo puts it back where it
-            was and reopens it if it was open. A failed delete puts the chat
-            back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
+            is dismissed, or the page goes away: a reload or closing the tab ends it at once, and the request goes out
+            with keepalive, so it finishes after the tab is gone; only a crash or no connection at that moment keeps
+            the chat). Undo puts it back where it was and reopens it if it was open. Focus moves to the next chat, or
+            to New chat after the last one. Cmd+Z (Ctrl+Z off the Mac) undoes the newest delete, except in a text
+            field, where it stays the field's own. After Undo focus is on the chat it brought back, unless it was
+            already in the page. A failed delete puts the chat back and shows the error. Its old address then says "You can't open this chat. It was deleted or belongs to
             someone else." with New chat, the same words for someone else's chat.
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/workspace-load-error.test.tsx,
-            src/app/chat-actions.test.ts, e2e/workspace-member-flows.spec.ts
+            src/app/chat-actions.test.ts, src/app/api/conversations/[id]/route.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Shell: toasts
   Path:     anywhere in the workspace

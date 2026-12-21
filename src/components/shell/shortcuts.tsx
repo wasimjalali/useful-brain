@@ -8,10 +8,6 @@ function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
-  // The composer is the one text field that still lets ⌘N through.
-  if (target.dataset.composer === "true") {
-    return false;
-  }
   return (
     target.isContentEditable ||
     target.tagName === "INPUT" ||
@@ -37,26 +33,30 @@ function isLetter(event: KeyboardEvent, letter: string): boolean {
 }
 
 /** ⌘ + letter on a Mac, Ctrl + letter elsewhere, with no other modifier. */
-export function isShortcut(event: KeyboardEvent, letter: "k" | "n"): boolean {
+export function isShortcut(event: KeyboardEvent, letter: "k" | "n" | "z"): boolean {
   const modifier = detectMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   return modifier && !event.altKey && !event.shiftKey && isLetter(event, letter);
 }
 
 /**
  * ⌘K opens search from anywhere, a text field included (it means nothing in one); the open search closes itself on
- * ⌘K. ⌘N starts a new chat, from the composer but not from other text fields. Ctrl replaces ⌘ off the Mac. A held key
+ * ⌘K. ⌘N starts a new chat, from the composer but not from other text fields. ⌘Z presses Undo on the newest toast that
+ * has it; in any text field, or with no such toast, it stays the browser's. Ctrl replaces ⌘ off the Mac. A held key
  * acts once.
  */
 export function GlobalShortcuts({
   onNewChat,
   onSearch,
+  onUndo,
 }: {
   onNewChat: () => void;
   onSearch: () => void;
+  /** Undoes the newest toast and says whether there was one to undo. */
+  onUndo: () => boolean;
 }) {
-  const handlers = useRef({ onNewChat, onSearch });
+  const handlers = useRef({ onNewChat, onSearch, onUndo });
   useEffect(() => {
-    handlers.current = { onNewChat, onSearch };
+    handlers.current = { onNewChat, onSearch, onUndo };
   });
 
   useEffect(() => {
@@ -65,14 +65,21 @@ export function GlobalShortcuts({
         return;
       }
       const search = isShortcut(event, "k");
-      if (!search && !isShortcut(event, "n")) {
+      const undo = isShortcut(event, "z");
+      if (!search && !undo && !isShortcut(event, "n")) {
         return;
       }
-      if (!search && isEditable(event.target)) {
+      // The composer is the one text field that still lets ⌘N through.
+      const composer = event.target instanceof HTMLElement && event.target.dataset.composer === "true";
+      if (!search && isEditable(event.target) && (undo || !composer)) {
         return;
       }
       // An open dialog or sheet owns the keyboard.
       if (modalLayerOpen()) {
+        return;
+      }
+      if (undo) {
+        if (!event.repeat && handlers.current.onUndo()) event.preventDefault();
         return;
       }
       event.preventDefault();
