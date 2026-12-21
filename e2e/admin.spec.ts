@@ -219,7 +219,7 @@ test.describe("on the shared demo visitor", () => {
 
     async function viewAs(person: { name: string }): Promise<void> {
       await page.goto("/admin/people");
-      await page.getByRole("searchbox", { name: "Search name or email" }).fill(person.name);
+      await page.getByRole("searchbox", { name: "Search name, email or department" }).fill(person.name);
       await page.getByRole("button", { name: `View as ${person.name}`, exact: true }).click();
       await expect(page).toHaveURL(/\/chat\?viewAs=/);
     }
