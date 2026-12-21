@@ -36,14 +36,11 @@ import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import { DEMO_QUESTIONS } from "../../../../src/lib/demo/demo-script";
 
 /** The demo offers exactly its scripted questions, all of them. */
-const DEMO_SUGGESTIONS = {
-  curated: DEMO_QUESTIONS.map(({ question, department, documentId }) => ({
-    text: question,
-    department,
-    documentId,
-  })),
-  max: DEMO_QUESTIONS.length,
-};
+const DEMO_SUGGESTIONS = DEMO_QUESTIONS.map(({ question, department, documentId }) => ({
+  text: question,
+  department,
+  documentId,
+}));
 
 /** The slice of the Brain env the chat routes read. */
 export type ChatRouteEnv = {

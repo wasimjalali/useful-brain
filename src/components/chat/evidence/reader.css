@@ -240,6 +240,10 @@
 .ub-disclosure:hover {
   color: var(--foreground);
 }
+/* In the reader's details, its label lines up with "Details" above. */
+.ub-reader-about .ub-disclosure {
+  padding-inline: 0;
+}
 .ub-disclosure-strong {
   margin-top: 0;
   color: var(--foreground);

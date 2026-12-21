@@ -46,10 +46,52 @@ describe("split tables lend a header only from the chunk right before (round-3 d
     appendSearchHit(l3, hit("p26__body__000", "p26", "| Office | Annual leave days |\n|---|---|\n| Dublin | 24 |\n| Denver | 18 |"));
     expect(markersValidForLedger("| Office | Annual leave days |\n|---|---|\n| Dublin | 24 |\n| Denver | 15 |[1][2]", l3)).toBe(false);
   });
+  it("reads a table's third chunk and later under the header the unbroken run before it leads back to", () => {
+    const middle = "| Analyst | 700 |\n| Tester | 650 |";
+    const last = "| Writer | 600 |\n| Editor | 620 |";
+    const table = (rows: string) => `| Role | Day rate incl. VAT |\n|---|---|\n${rows}`;
+    const chunks = (...texts: Array<[number, string]>) => {
+      const l = createLedger();
+      for (const [index, text] of texts) appendSearchHit(l, hit(`rates__rates__00${index}`, "rates", text));
+      return l;
+    };
+    const whole = chunks([3, A_HEAD], [4, middle], [5, last]);
+    expect(markersValidForLedger(`${table("| Writer | 600 |\n| Editor | 620 |")}[3]`, whole)).toBe(true);
+    // Rows of the whole table read together once each chunk that holds them is cited, and only then.
+    const across = table("| Engineer | 1200 |\n| Tester | 650 |\n| Writer | 600 |");
+    expect(markersValidForLedger(`${across}[1][2][3]`, whole)).toBe(true);
+    expect(markersValidForLedger(`${across}[1][3]`, whole)).toBe(false);
+    expect(completeProseCitations(table("| Writer | 600 |"), whole)).toBe(`${table("| Writer | 600 |")}[3]`);
+    // A gap in the run, or a middle chunk that isn't table rows to its end, lends nothing.
+    expect(markersValidForLedger(`${table("| Writer | 600 |")}[2]`, chunks([3, A_HEAD], [5, last]))).toBe(false);
+    const broken = chunks([3, A_HEAD], [4, `${middle}\nRates exclude travel.`], [5, last]);
+    expect(markersValidForLedger(`${table("| Writer | 600 |")}[3]`, broken)).toBe(false);
+  });
+  it("lends nothing through a chunk whose one line above its rows may be a title or a cut row", () => {
+    const cut = "650\n| Analyst | 700 |\n| Tester | 640 |";
+    const l = createLedger();
+    appendSearchHit(l, hit("rates__rates__003", "rates", A_HEAD));
+    appendSearchHit(l, hit("rates__rates__004", "rates", cut));
+    appendSearchHit(l, hit("rates__rates__005", "rates", "| Writer | 600 |\n| Editor | 620 |"));
+    // Neither a data row of that chunk nor the earlier header may head the rows below it.
+    expect(markersValidForLedger("| Analyst | 700 |\n|---|---|\n| Writer | 600 |[3]", l)).toBe(false);
+    expect(markersValidForLedger("| Role | Day rate incl. VAT |\n|---|---|\n| Writer | 600 |[3]", l)).toBe(false);
+  });
+  it("reads the evidence once however many paragraphs an answer has", () => {
+    const reads = (paragraphs: number) => {
+      let count = 0;
+      const l = createLedger();
+      const identity = hit("rates__rates__003", "rates", A_HEAD);
+      appendSearchHit(l, Object.defineProperty({ ...identity }, "text", { get: () => ((count += 1), A_HEAD) }));
+      completeProseCitations(Array.from({ length: paragraphs }, (_, n) => `| Role | Day rate incl. VAT |\n|---|---|\n| Nobody ${n} | 1 |`).join("\n\n"), l);
+      return count;
+    };
+    expect(reads(40)).toBe(reads(1));
+  });
   it("drops cut rows", () => {
     const HEAD = "Cal\nDate | Day | Occasion | Denver | Dublin | Toronto\n2027-08-02 | Mon | August Bank Holiday";
     const TAIL = "/ Civic Holiday | Open | Closed | Closed\n2027-10-25 | Mon | October Bank Holiday | Open | Closed | Open";
-    expect(textSupportedByPassages("| Occasion | Denver |\n|---|---|\n| Closed | Closed |", [TAIL], new Map([[TAIL, HEAD]]))).toBe(false);
+    expect(textSupportedByPassages("| Occasion | Denver |\n|---|---|\n| Closed | Closed |", [TAIL], new Map([[TAIL, [HEAD]]]))).toBe(false);
   });
   it("real chunker: every row of a long table can be cited as a table from the chunks that hold it", () => {
     for (const delimiter of [true, false]) for (const lead of ["Day rates by role.\n\n", ""]) {
@@ -59,7 +101,8 @@ describe("split tables lend a header only from the chunk right before (round-3 d
       const chunks = chunkDocument({ documentId: "rates", content: `# Rates\n\n${lead}${table}\n` });
       const l = createLedger();
       for (const c of chunks) appendSearchHit(l, { chunkId: c.chunkId, documentId: c.documentId, version: null, section: c.sectionHeading, text: c.content });
-      const stats = { chunks: chunks.length, ids: chunks.slice(0, 2).map((c) => c.chunkId), ok: 0, refused: 0, wrong: 0 };
+      const stats = { ok: 0, refused: 0, wrong: 0 };
+      expect(chunks.length).toBeGreaterThan(2);
       [...l.byLabel.entries()].forEach(([label, id]) => {
         const mine = rows.filter((r) => id.text.split("\n").some((ln) => ln.trim() === line(r)));
         if (mine.length === 0) return;
@@ -72,6 +115,8 @@ describe("split tables lend a header only from the chunk right before (round-3 d
       });
       expect(stats.wrong).toBe(0);
       expect(stats.ok).toBeGreaterThan(0);
+      // The delimiter row makes the header certain, so every chunk down to the last can be cited as a table.
+      if (delimiter) expect(stats.refused).toBe(0);
     }
   });
 });

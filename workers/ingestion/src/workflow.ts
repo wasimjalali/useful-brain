@@ -41,6 +41,7 @@ import {
   type VectorPort,
 } from "../../../src/lib/ingest/draft-index";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
@@ -794,11 +795,13 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       r2Key: `corpus/${generationId}/${documentId}.md`,
       fileName: row.file_name,
     };
+    // A re-index reads the stored text, not the file: text read from a picture gets its tables written here too.
+    const body = isImageFile(row.file_name) ? pipeTables(row.body).text : row.body;
     const context = this.context();
     const written = await writeDocumentChunks(context, {
       generationId,
       doc,
-      body: row.body,
+      body,
       documentSourceId: null,
     });
     for (let from = 0; from < written.chunkCount; from += EMBED_RANGE) {
@@ -810,7 +813,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         reuseFromGenerationId: null,
       });
     }
-    await finalizeDocument(context, { generationId, doc, body: row.body, department: row.department });
+    await finalizeDocument(context, { generationId, doc, body, department: row.department });
     return { chunks: written.chunkCount };
   }
 

@@ -21,7 +21,7 @@ export type FeedbackBody = { value: FeedbackValue };
 export type RequestDocumentResponse = { requested: true };
 
 export type Suggestion = { text: string; department: string };
-/** GET /suggestions: up to four, all drawn from documents the caller can read. */
+/** GET /suggestions: the whole curated pool (the client deals four at a time), all drawn from documents the caller can read. */
 export type SuggestionsResponse = { suggestions: Suggestion[] };
 
 /** A hand-set principal. Brain honours it in loopback identity mode only and ignores it in session mode. */

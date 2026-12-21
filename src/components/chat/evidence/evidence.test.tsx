@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -543,6 +543,24 @@ describe("DocumentReader", () => {
     expect(cells[0].querySelector("button")).toHaveAccessibleName("Citation 1");
     expect(container).not.toHaveTextContent("|");
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows bare rows read from a picture as a table, the stored span still on its row, and leaves typed documents as written", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const text = ["Closures", "Date | Office", "2027-01-01 | Denver", "2027-01-18 | Dublin", "Closed days are paid."].join("\n");
+    const start = text.indexOf("2027-01-18");
+    const marks = [{ start, end: text.indexOf("\n", start), citation: 1 }];
+    const read = (fileName: string) =>
+      render(
+        <CitationLinkProvider>
+          <DocumentReader activeN={1} doc={{ ...doc, fileName, sections: [{ heading: "Closures", text, marks }] }} onClose={() => {}} />
+        </CitationLinkProvider>,
+      ).container;
+    const picture = read("office-closures.png");
+    expect([...picture.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["Date", "Office"]);
+    expect([...picture.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["2027-01-18", "Dublin"]);
+    cleanup();
+    expect(read("office-closures.md").querySelector("table")).toBeNull();
   });
 
   it("highlights a span that crosses bold text in every piece, with one number", () => {
