@@ -148,6 +148,9 @@ export type SourcesResponse = {
   history: { drafts: DraftHistoryEntry[]; syncs: SyncHistoryEntry[] };
 };
 
+/** `GET /admin/sources/summary` (admin only): the active generation alone, for pages that list nothing. */
+export type SourcesSummaryResponse = Pick<SourcesResponse, "active">;
+
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };
 export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string };
