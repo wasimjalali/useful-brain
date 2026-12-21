@@ -1,0 +1,21 @@
+lab-cold.mjs in CI run 50902478482, times in ms, 15 fresh processes each: median (min to max).
+web-a and brain-a: fleet base fae8c59 as deployed. web-b and brain-b: the same with minify and keep_names false.
+web-c: the new browser code (PR #278) as deployed. web-d: web-c with minify and keep_names false.
+
+web-a bytes 8913110 gzip 1942390
+web-b bytes 5487633 gzip 1621113
+web-c bytes 8954238 gzip 1958079
+web-d bytes 5488624 gzip 1631474
+brain-a bytes 1996862 gzip 402776
+brain-b bytes 908069 gzip 263047
+empty /              up p50 36 (35 to 37)        first request p50 2 (1 to 3)           third p50 0 (0 to 1)           status 200
+web-a /login         up p50 258 (250 to 262)     first request p50 167 (162 to 179)     third p50 13 (12 to 14)        status 200
+web-a /api/health    up p50 257 (251 to 260)     first request p50 79 (77 to 81)        third p50 4 (4 to 4)           status 200
+web-b /login         up p50 187 (184 to 195)     first request p50 271 (267 to 288)     third p50 11 (10 to 12)        status 200
+web-b /api/health    up p50 187 (183 to 189)     first request p50 178 (176 to 185)     third p50 4 (4 to 5)           status 200
+web-c /login         up p50 258 (257 to 262)     first request p50 167 (164 to 171)     third p50 13 (12 to 15)        status 200
+web-c /api/health    up p50 259 (254 to 264)     first request p50 80 (78 to 82)        third p50 4 (4 to 4)           status 200
+web-d /login         up p50 188 (186 to 192)     first request p50 272 (266 to 284)     third p50 11 (10 to 12)        status 200
+web-d /api/health    up p50 188 (184 to 192)     first request p50 181 (178 to 183)     third p50 5 (4 to 6)           status 200
+brain-a /health      up p50 109 (107 to 117)     first request p50 3 (3 to 5)           third p50 1 (1 to 3)           status 200
+brain-b /health      up p50 93 (92 to 98)        first request p50 3 (3 to 37)          third p50 1 (1 to 4)           status 200
