@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
@@ -27,6 +27,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { QUOTE_OPEN_MS } from "./answer/cited-number";
 import { ChatSession, type ChatActions } from "./chat-view";
+import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
 
@@ -193,6 +194,9 @@ function panel(): HTMLElement {
 const document_ = globalThis.document;
 
 let replaceState: ReturnType<typeof vi.spyOn>;
+
+// The page fetches the answer view once idle, before anyone can have an answer; late-parts.test.tsx covers the rest.
+beforeAll(warmLateParts);
 
 beforeEach(() => {
   nav.pathname = "/chat";

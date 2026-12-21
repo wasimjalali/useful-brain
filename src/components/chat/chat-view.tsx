@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
@@ -15,7 +15,8 @@ import type { DocumentResponse } from "@/lib/contracts/library";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
-import { UserBubble, ViewAsBanner } from "./answer";
+import { UserBubble } from "./answer/user-bubble";
+import { ViewAsBanner } from "./answer/view-as-banner";
 import {
   citedPassages,
   displayNumbers,
@@ -26,11 +27,12 @@ import {
   retrievalModeOf,
 } from "./answer-view";
 import { ChatWorkspace } from "./chat-workspace";
-import { AssistantTurn } from "./conversation-turn";
-import { CitationLinkProvider, CitationScope, DocumentReader, EvidencePanel } from "./evidence";
+import type { AssistantTurnProps } from "./conversation-turn";
+import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
 import { ReaderIndex, retrievalModeLabel } from "./evidence/reader-index";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
+import { AssistantTurn, DocumentReader, EvidencePanel, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
 import { messageIdOf, type ChatTurnState } from "./turn-model";
 import {
@@ -75,6 +77,8 @@ export type ChatViewProps = {
   loadError?: string | null;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
+  /** Draws one answer. Left out, its code loads late, once the page is idle (late-parts.tsx). */
+  turnView?: ComponentType<AssistantTurnProps>;
 };
 
 /**
@@ -207,6 +211,7 @@ function ChatView({
   loadError = null,
   scopeDocumentId,
   suggestions: suggestionSource = NO_SUGGESTIONS,
+  turnView: TurnView = AssistantTurn,
   viewAsId,
   seedFromUrl,
   onExitViewAs,
@@ -222,6 +227,11 @@ function ChatView({
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
+  // Safari has no requestIdleCallback.
+  useEffect(() => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => void warmLateParts(), { timeout: 2000 });
+    else setTimeout(() => void warmLateParts(), 200);
+  }, []);
   // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
   const [droppedScope, setDroppedScope] = useState<string | null>(null);
   const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
@@ -697,7 +707,7 @@ function ChatView({
           >
             <UserBubble>{turn.question}</UserBubble>
             <CitationScope turnId={turn.id}>
-              <AssistantTurn
+              <TurnView
                 actionError={actionErrors[turn.id] ?? null}
                 approvalBusy={busyApprovals.has(turn.id)}
                 className={turn.id.startsWith("turn_") && turn.answer ? "rise" : undefined}

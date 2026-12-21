@@ -1,5 +1,5 @@
 import { loadConversationViewAction } from "@/app/chat-actions";
-import { ChatSession } from "@/components/chat/chat-view";
+import { SavedChatSession } from "@/components/chat/saved-chat-session";
 
 import { chatPageProps } from "../chat-page-props";
 
@@ -13,7 +13,7 @@ export default async function ConversationPage({
   const { id } = await params;
   const result = await loadConversationViewAction(id);
   return (
-    <ChatSession
+    <SavedChatSession
       {...chatPageProps}
       initialConversation={result.ok ? result.data : null}
       key={id}
