@@ -61,7 +61,9 @@ export function mapInvites(invites: OpenInviteView[]): InvitedRowView[] {
 
 export function filterInvites(invites: InvitedRowView[], query: string): InvitedRowView[] {
   const needle = query.trim().toLowerCase();
-  return needle ? invites.filter((invite) => invite.email.toLowerCase().includes(needle)) : invites;
+  return needle
+    ? invites.filter((invite) => [invite.email, invite.department].some((text) => text.toLowerCase().includes(needle)))
+    : invites;
 }
 
 /** "Priya Shah" as "Priya", for confirmation text. */
@@ -103,7 +105,9 @@ export function filterPeople(people: PersonRowView[], query: string): PersonRowV
   }
   return people.filter(
     (person) =>
-      person.name.toLowerCase().includes(needle) || person.email.toLowerCase().includes(needle),
+      person.name.toLowerCase().includes(needle) ||
+      person.email.toLowerCase().includes(needle) ||
+      person.department.toLowerCase().includes(needle),
   );
 }
 

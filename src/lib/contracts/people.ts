@@ -54,7 +54,9 @@ export function isReadRole(value: unknown): value is ReadRole {
 }
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const PEOPLE_LIST_CAP = 200;
+/** One page of `GET /admin/people`. */
+export const PEOPLE_PAGE_SIZE = 50;
+export const PEOPLE_QUERY_MAX = 100;
 export const OPEN_INVITES_CAP = 200;
 
 export type PersonView = {
@@ -74,8 +76,11 @@ export type PersonView = {
   self: boolean;
 };
 
+/** `GET /admin/people?q=&offset=` (admin only): one page of the people matching `q`, everyone when it's empty. */
 export type PeopleResponse = {
   people: PersonView[];
+  /** Everyone matching the search, on every page. */
+  matched: number;
   /** Everyone the list could show, removed people included. */
   total: number;
   /** People who can sign in: removed people left out. */

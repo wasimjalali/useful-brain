@@ -80,6 +80,7 @@ const BUDGETS: Record<string, number> = {
   "/admin/sources": 3,
   "/admin/sources/summary": 3,
   "/admin/people": 2,
+  "/admin/people?q=round&offset=10": 2,
   "/admin/groups": 2,
   "/admin/invites": 2,
   "/admin/overview?range=7d": 3,

@@ -31,6 +31,7 @@ const DEPARTMENTS = ["finance", "hr", "support", "engineering", "operations", "s
 
 function peopleAt(count: number): PeopleResponse {
   return {
+    matched: count,
     total: count,
     enabledTotal: count - 3,
     activeDocuments: 182,

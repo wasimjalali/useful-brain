@@ -12,6 +12,7 @@ import type {
   PeopleTab,
   PersonRowView,
 } from "@/lib/contracts/admin-manage-view";
+import { PEOPLE_QUERY_MAX } from "@/lib/contracts/people";
 
 import { GroupsTable } from "./groups-table";
 import { PeopleTable, type PeopleRowActions } from "./people-table";
@@ -26,6 +27,7 @@ export function PeopleView({
   groups,
   readableTotal,
   notice,
+  footer,
   actions,
   onTabChange,
   onQueryChange,
@@ -44,6 +46,8 @@ export function PeopleView({
   readableTotal?: number;
   /** A refused or failed change, shown above the table. */
   notice?: ReactNode;
+  /** Under the people table: how many are shown, and the way to more. */
+  footer?: ReactNode;
   actions: PeopleRowActions;
   onTabChange: (tab: PeopleTab) => void;
   onQueryChange: (query: string) => void;
@@ -79,9 +83,10 @@ export function PeopleView({
           value={tab}
         />
         <SearchField
-          label={tab === "people" ? "Search name or email" : "Search groups"}
+          label={tab === "people" ? "Search name, email or department" : "Search groups"}
           onChange={onQueryChange}
-          placeholder={tab === "people" ? "Search name or email" : "Search groups"}
+          maxLength={PEOPLE_QUERY_MAX}
+          placeholder={tab === "people" ? "Search name, email or department" : "Search groups"}
           value={query}
           width={300}
         />
@@ -93,6 +98,7 @@ export function PeopleView({
         ) : (
           <GroupsTable groups={groups} />
         )}
+        {tab === "people" && footer ? <div className="px-3 pt-4">{footer}</div> : null}
       </div>
     </div>
   );

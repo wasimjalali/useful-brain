@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { OFFLINE_MESSAGE, refusalMessage } from "@/components/auth/sign-in-error";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-turnstile";
 import { Button } from "@/ui/button";
@@ -27,8 +28,16 @@ export function AuthForm({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setError(null);
     setPending(true);
+    const fail = (message: string) => {
+      setError(message);
+      setPending(false);
+      turnstile.reset();
+      // The button was disabled while the request ran, which drops focus: the next try starts at the password.
+      form.querySelector<HTMLInputElement>("input[name=password]")?.focus();
+    };
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
@@ -37,19 +46,14 @@ export function AuthForm({
           turnstileSiteKey ? { email, password, turnstileToken: turnstile.token } : { email, password },
         ),
       });
-      const payload = (await response.json().catch(() => null)) as { message?: string } | null;
       if (!response.ok) {
-        setError(typeof payload?.message === "string" ? payload.message : "The request could not be completed.");
-        setPending(false);
-        turnstile.reset();
+        fail(await refusalMessage(response));
         return;
       }
       router.push("/");
       router.refresh();
     } catch {
-      setError("The request could not be completed.");
-      setPending(false);
-      turnstile.reset();
+      fail(OFFLINE_MESSAGE);
     }
   }
 
@@ -69,6 +73,7 @@ export function AuthForm({
           <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
             <Field
               autoComplete="email"
+              autoFocus
               label="Email"
               name="email"
               onChange={(event) => setEmail(event.target.value)}
@@ -94,7 +99,7 @@ export function AuthForm({
             </p>
             {turnstile.widget}
             <Button disabled={pending || !turnstile.ready} size={36} style={{ height: 44, marginTop: 4 }} type="submit" variant="primary">
-              Sign in
+              {pending ? "Signing in" : "Sign in"}
             </Button>
           </form>
           <p className="text-xs leading-[18px] text-muted-foreground">
