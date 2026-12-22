@@ -181,7 +181,7 @@ describe("chat states copy", () => {
     const onExit = vi.fn();
     render(
       <>
-        <ViewAsBanner department="Support" documentCount={34} name="Priya Shah" onExit={onExit} />
+        <ViewAsBanner onExit={onExit} person={{ id: "p1", displayName: "Priya Shah", department: "Support", readableDocuments: 34 }} />
         <RestrictedNote readers="HR" title="Salary Bands" />
       </>,
     );

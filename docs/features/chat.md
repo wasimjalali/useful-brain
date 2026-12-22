@@ -136,5 +136,5 @@ Chat: document reader
 
 Chat: View as banner
   Path:     an admin using View as from People
-  Expected: a banner names the person; answers use their grants; nothing is stored, so the question isn't in Activity (each use is audited instead). Citations and sources work as in any answer and name documents by title. New chat (the rail, Cmd+N, Search) and Exit end it.
+  Expected: a banner names the person, their department and how many documents they can read, from the blank chat on (after a reload it says "Viewing as someone else" until the first answer); answers use their grants; nothing is stored, so the question isn't in Activity (each use is audited instead). Citations and sources work as in any answer and name documents by title. New chat (the rail, Cmd+N, Search) and Exit end it.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts

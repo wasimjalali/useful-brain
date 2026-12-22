@@ -217,14 +217,16 @@ describe("mapSources admin changes and history", () => {
   });
 
   it("labels past generations by dates, and by replacement alone when the promotion predates the record", () => {
-    const [known, older] = mapSources(
+    const [known, older, short] = mapSources(
       response({
         pastGenerations: [
           { id: "g1", promotedAt: Date.UTC(2026, 8, 1), replacedAt: NOW, documents: 3, chunks: 9, promotedBy: "Jordan Ellis", comesBack: 2, readersChanged: 1 },
           { id: "g0", promotedAt: null, replacedAt: Date.UTC(2026, 8, 1), documents: 2, chunks: 5, promotedBy: null, comesBack: 0, readersChanged: 0 },
+          { id: "g-1", promotedAt: Date.UTC(2026, 7, 3, 9), replacedAt: Date.UTC(2026, 7, 3, 17), documents: 2, chunks: 5, promotedBy: null, comesBack: 0, readersChanged: 0 },
         ],
       }),
     ).pastGenerations;
+    expect(short.liveLabel).toBe("Live on 3 Aug 2026");
     expect(known.liveLabel).toBe("Live 1 Sep 2026 to 6 Sep 2026");
     expect(older.liveLabel).toBe("Replaced 1 Sep 2026");
     expect(older.promotedBy).toBeNull();

@@ -115,13 +115,17 @@ function mapRow(document: SourcesDocument): SourceRowView {
   };
 }
 
+function liveLabel({ promotedAt, replacedAt }: PastGeneration): string {
+  const until = utcDayLabel(replacedAt);
+  if (promotedAt === null) return `Replaced ${until}`;
+  const from = utcDayLabel(promotedAt);
+  return from === until ? `Live on ${from}` : `Live ${from} to ${until}`;
+}
+
 function mapPastGeneration(generation: PastGeneration): PastGenerationView {
   return {
     id: generation.id,
-    liveLabel:
-      generation.promotedAt === null
-        ? `Replaced ${utcDayLabel(generation.replacedAt)}`
-        : `Live ${utcDayLabel(generation.promotedAt)} to ${utcDayLabel(generation.replacedAt)}`,
+    liveLabel: liveLabel(generation),
     documents: generation.documents,
     chunks: generation.chunks,
     promotedBy: generation.promotedBy,

@@ -7,8 +7,8 @@ import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
-import { departmentLabel } from "@/lib/labels";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
+import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { ConversationView, FeedbackValue } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
@@ -700,7 +700,8 @@ function ChatView({
   }
 
   // --- view as -------------------------------------------------------------
-  const echo = [...turns].reverse().find((turn) => turn.assumedPerson)?.assumedPerson;
+  // Brain's word on who it is, once it has answered. Before that, the person picked on People.
+  const viewed = [...turns].reverse().find((turn) => turn.assumedPerson)?.assumedPerson ?? viewedPerson(viewAsId);
 
   const title = turns[0]
     ? (shell.conversations.find((conversation) => conversation.id === chat.conversationId)?.title ??
@@ -708,8 +709,8 @@ function ChatView({
       deriveConversationTitle(turns[0].question))
     : "";
   const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;
-  const placeholder = echo
-    ? `Ask as ${echo.displayName}`
+  const placeholder = viewed
+    ? `Ask as ${viewed.displayName}`
     : turns.length > 0 || chat.pendingQuestion
       ? "Ask a follow-up"
       : showScope
@@ -736,14 +737,7 @@ function ChatView({
     >
       <ChatWorkspace
         banner={
-          echo ? (
-            <ViewAsBanner
-              department={echo.department ? departmentLabel(echo.department) : "No department"}
-              documentCount={echo.readableDocuments}
-              name={echo.displayName}
-              onExit={onExitViewAs}
-            />
-          ) : null
+          viewAsId ? <ViewAsBanner onExit={onExitViewAs} person={viewed} /> : null
         }
         // In View as the count is the admin's own, so it isn't said for the person viewed as.
         documents={viewAsId ? undefined : readable}

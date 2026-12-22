@@ -28,6 +28,12 @@ export function AuthForm({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
+    // Said here, so an empty try never reads as a wrong password or spends the single-use bot check.
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
+      form.querySelector<HTMLInputElement>(`input[name=${email.trim() ? "password" : "email"}]`)?.focus();
+      return;
+    }
     setError(null);
     setPending(true);
     const fail = (message: string) => {

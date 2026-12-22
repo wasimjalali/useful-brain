@@ -1,16 +1,15 @@
 import { EyeIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import type { AssumedPersonEcho } from "@/lib/contracts/turn";
+import { departmentLabel } from "@/lib/labels";
 
 export function ViewAsBanner({
-  name,
-  department,
-  documentCount,
+  person,
   onExit,
 }: {
-  name: string;
-  department: string;
-  documentCount: number;
+  /** Null until an answer names them (a reload of a blank View as chat). */
+  person: AssumedPersonEcho | null;
   onExit: () => void;
 }) {
   return (
@@ -20,8 +19,12 @@ export function ViewAsBanner({
     >
       <EyeIcon className="size-4" />
       <span className="flex-1 truncate">
-        <strong className="font-semibold">Viewing as {name}</strong> · {department} · {documentCount}{" "}
-        {documentCount === 1 ? "document" : "documents"}
+        <strong className="font-semibold">Viewing as {person?.displayName ?? "someone else"}</strong> ·{" "}
+        {person
+          ? `${person.department ? departmentLabel(person.department) : "No department"} · ${person.readableDocuments} ${
+              person.readableDocuments === 1 ? "document" : "documents"
+            }`
+          : "Answers use their access, not yours"}
       </span>
       <Button
         className="ub-ring h-7 rounded-lg bg-primary-foreground px-3 text-[13px] font-medium text-primary hover:bg-primary-foreground"

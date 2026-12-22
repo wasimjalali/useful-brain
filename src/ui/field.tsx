@@ -184,7 +184,8 @@ export function SearchField({
       </InputGroupAddon>
       <InputGroupInput
         aria-label={label}
-        className={INPUT}
+        // The browser's own clear button would sit beside ours.
+        className={`${INPUT} [&::-webkit-search-cancel-button]:hidden`}
         maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
