@@ -24,7 +24,7 @@ import { admin, clearViewport, member, pickInChatMenu } from "./test-support";
 
 const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updatedAt: Date.now() }];
 
-function shellOf(identity = member) {
+function shellOf(identity: typeof member | null = member) {
   const Shell = (children: ReactNode) => (
     <AppShell
       deleteConversation={async () => actionSuccess(null)}
@@ -174,6 +174,8 @@ describe("what a tab remembers", () => {
     const pages = () => <p>page</p>;
     const view = render(<TestApp pages={pages} shell={shellOf(member)} start="/library?q=leave" />);
     view.rerender(<TestApp pages={pages} shell={shellOf({ ...member, roles: ["hr_admin"] })} start="/library?q=leave" />);
+    // Brain can't say who it is for a moment.
+    view.rerender(<TestApp pages={pages} shell={shellOf(null)} start="/library?q=leave" />);
     expect(fullLoad).not.toHaveBeenCalled();
     view.rerender(<TestApp pages={pages} shell={shellOf(admin)} start="/library?q=leave" />);
     expect(fullLoad).toHaveBeenCalledExactlyOnceWith("/library?q=leave");

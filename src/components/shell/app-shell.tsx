@@ -258,7 +258,8 @@ export function AppShell({
   const lastAsker = useRef({ asker, access, viewAs });
   useEffect(() => {
     const last = lastAsker.current;
-    lastAsker.current = { asker, access, viewAs };
+    // A failed read of who's asking doesn't forget who it was.
+    lastAsker.current = { asker: asker ?? last.asker, access, viewAs };
     // Someone else signed in from another tab. The rail, drafts and everything else here belong to the last person.
     if (last.asker !== null && asker !== null && last.asker !== asker) {
       fullLoad(`${window.location.pathname}${window.location.search}`);
