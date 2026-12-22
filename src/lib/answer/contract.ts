@@ -1,7 +1,9 @@
+import type { InForce } from "./in-force";
+
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "I do not have enough retrieved evidence to answer that question.";
 
-export const PROMPT_VERSION = "grounded-answer.v15";
+export const PROMPT_VERSION = "grounded-answer.v17";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -21,6 +23,8 @@ export type RetrievalResultForAnswer = {
   keywordScore?: number | null;
   fusedScore?: number | null;
   rerankScore?: number | null;
+  /** Set on every item, or on none: only a turn whose evidence needs the version rule (`needsInForceRule`) has it. */
+  inForce?: InForce;
 };
 
 export type CitedRetrievalResult = RetrievalResultForAnswer & {
@@ -113,6 +117,9 @@ export function formatEvidenceForPrompt(evidence: CitedRetrievalResult[]) {
         `${item.citationLabel} ${item.source} > ${item.section}`,
         `Chunk ID: ${item.chunkId}`,
         ...(item.documentId ? [`Document ID: ${item.documentId}`] : []),
+        ...(item.inForce
+          ? [`Status: ${item.inForce.status}`, `Effective date: ${item.inForce.effectiveDate ?? "unknown"}`]
+          : []),
         `Score: ${item.score.toFixed(3)}`,
         `Text: ${item.text}`,
       ].join("\n"),

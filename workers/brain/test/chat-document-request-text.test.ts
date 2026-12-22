@@ -27,7 +27,7 @@ describe("POST /document-requests", () => {
   });
 
   it("rejects a missing, non-string, too short and too long question before storage", async () => {
-    for (const json of [{}, { question: 5 }, { question: null }, { question: "  a  " }, { question: "ab" }, { question: "x".repeat(301) }]) {
+    for (const json of [{}, { question: 5 }, { question: null }, { question: "  a  " }, { question: "ab" }, { question: "x".repeat(301) }, { question: `ab c${" ".repeat(2000)}` }]) {
       const res = await call("/document-requests", cookies["member-maya"], { json });
       expect(res.status, JSON.stringify(json)).toBe(400);
     }
@@ -67,7 +67,7 @@ describe("POST /document-requests", () => {
     expect(stored).not.toContain("evil");
   });
 
-  it("caps free-text requests at 50 per principal; a repeat of a stored one still succeeds", async () => {
+  it("caps open free-text requests at 50 per principal; a repeat of an open one still succeeds, and an outcome frees a place", async () => {
     const stored = (await rows("member-priya")).filter((r) => r.message_id === null).length;
     for (let index = 0; index < 50 - stored; index += 1) {
       const res = await call("/document-requests", cookies["member-priya"], {
@@ -81,6 +81,14 @@ describe("POST /document-requests", () => {
     expect(repeat.status).toBe(200);
     expect((await rows("member-priya")).filter((r) => r.message_id === null)).toHaveLength(50);
     expect((await rows("member-priya")).map((r) => r.question_normalized)).not.toContain("one more than the cap");
+    // A resolved one no longer counts, and asking for it again needs a place of its own.
+    await env.OPERATIONS_DB.prepare(
+      `UPDATE document_requests SET status = 'declined', resolved_at = 1 WHERE principal_id = 'member-priya' AND question_normalized = 'cap question number 3'`,
+    ).run();
+    const freed = await call("/document-requests", cookies["member-priya"], { json: { question: "one more than the cap" } });
+    expect(freed.status).toBe(200);
+    const again = await call("/document-requests", cookies["member-priya"], { json: { question: "cap question number 3" } });
+    expect(again.status).toBe(400);
     // Another principal is unaffected.
     expect((await call("/document-requests", cookies["member-maya"], { json: { question: "unrelated request" } })).status).toBe(200);
   });

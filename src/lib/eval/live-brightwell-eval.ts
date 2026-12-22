@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { SeedDocumentInput } from "../store/corpus-seed";
 import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
@@ -66,6 +67,8 @@ export function toEvalQuestion(question: BrightwellQuestion): EvalQuestion {
     expectedDocumentIds: question.expectedDocumentIds,
     expectedSections: question.expectedSections,
     forbiddenDocumentIds: question.forbiddenDocumentIds,
+    mustNotCiteDocumentIds: question.mustNotCiteDocumentIds,
+    expectedFacts: question.expectedFacts,
     note: question.note,
   };
 }
@@ -125,7 +128,8 @@ export async function assertBrightwellCorpus(brainUrl: string, seedIds: string[]
   }
 }
 
-export function brightwellOutputPaths(model: string, questionsFile?: string) {
+/** `lockedDir` keeps another harness's locked set, such as the conversations, off this one's files. */
+export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked") {
   const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}`;
   // Tuning sets sit one folder down, so no file name can land on the locked run's outputs.
   const dir = questionsFile
@@ -135,7 +139,7 @@ export function brightwellOutputPaths(model: string, questionsFile?: string) {
         "tuning",
         path.basename(questionsFile).replace(/\.json$/i, "").replace(/[^a-zA-Z0-9.-]+/g, "-"),
       )
-    : path.join(EVAL_OUTPUT_DIR, "brightwell", "locked");
+    : path.join(EVAL_OUTPUT_DIR, "brightwell", lockedDir);
   return {
     checkpoint: path.join(dir, `live-checkpoint${suffix}.json`),
     summary: path.join(dir, `live-summary${suffix}.json`),
@@ -144,7 +148,7 @@ export function brightwellOutputPaths(model: string, questionsFile?: string) {
   };
 }
 
-export function parseBrightwellArgs(argv: string[]) {
+export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCKED_FILE) {
   const value = (flag: string) => {
     const index = argv.indexOf(flag);
     if (index < 0) return undefined;
@@ -159,7 +163,7 @@ export function parseBrightwellArgs(argv: string[]) {
   if (model && expectModel) throw new Error("--model sends an override and --expect-model sends none: pick one");
   const questions = value("--questions");
   const questionsFile = questions ? path.resolve(questions) : undefined;
-  if (questionsFile && canonicalPath(questionsFile) === canonicalPath(BRIGHTWELL_LOCKED_FILE)) {
+  if (questionsFile && canonicalPath(questionsFile) === canonicalPath(lockedFile)) {
     throw new Error("--questions is for tuning sets; run the locked set without it");
   }
   return {
@@ -220,18 +224,21 @@ export function summarizeBrightwell(results: BrightwellAnswerScore[], questions:
   };
 }
 
-function writeJson(file: string, value: unknown) {
+export function writeJson(file: string, value: unknown) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function main() {
-  const args = parseBrightwellArgs(process.argv.slice(2));
-  const { questions } = loadBrightwellQuestions(args.questionsFile ?? BRIGHTWELL_LOCKED_FILE);
+/** A corpus with its own questions, run and scored like the locked 120. `lockedDir` is its output folder. */
+export type EvalSet = { corpus: string; seed: SeedDocumentInput[]; questionsFile: string; lockedDir: string };
+
+export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
+  const args = parseBrightwellArgs(argv, set.questionsFile);
+  const { questions } = loadBrightwellQuestions(args.questionsFile ?? set.questionsFile);
   if (questions.length === 0) throw new Error("the question file has no questions");
   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
-  const paths = brightwellOutputPaths(model, args.questionsFile);
-  const seed = brightwellSeedDocuments();
+  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir);
+  const { seed } = set;
   const seedIds = seed.map((document) => document.documentId);
   const evalQuestions = questions.map(toEvalQuestion);
   await assertBrightwellCorpus(args.brainUrl, seedIds);
@@ -259,7 +266,7 @@ async function main() {
   if (notice) process.stderr.write(notice);
   const unavailable = results.filter((result) => result.answerType === "unavailable").length;
   const provenance = {
-    corpus: "brightwell",
+    corpus: set.corpus,
     model,
     ...(args.questionsFile ? { questionsFile: path.relative(process.cwd(), args.questionsFile) } : {}),
     ...harnessProvenance(),
@@ -278,7 +285,10 @@ async function main() {
 
 const entry = process.argv[1]?.replace(/\\/g, "/");
 if (entry?.endsWith("live-brightwell-eval.ts") || entry?.endsWith("live-brightwell-eval.js")) {
-  main().catch((error) => {
+  runEvalSet(
+    { corpus: "brightwell", seed: brightwellSeedDocuments(), questionsFile: BRIGHTWELL_LOCKED_FILE, lockedDir: "locked" },
+    process.argv.slice(2),
+  ).catch((error) => {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });

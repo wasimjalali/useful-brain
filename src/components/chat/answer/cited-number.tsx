@@ -9,6 +9,7 @@ import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
 
 import { useCitationBinding } from "../evidence/citation-link";
+import { ReviewOverdue } from "../evidence/review-overdue";
 import { highlightRanges } from "../highlight-ranges";
 
 /** How long the pointer rests on a number before its quote card opens, and how long the card waits after it leaves. */
@@ -110,6 +111,12 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
           <div className="flex min-w-0 flex-col px-3.5 pt-3 pb-2.5 leading-[17px]">
             <span className="truncate text-[13px] font-semibold text-foreground">{passage.document}</span>
             <span className="truncate text-xs text-muted-foreground">{passage.section}</span>
+            {passage.effective || passage.reviewOverdue ? (
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1.5 text-xs text-muted-foreground">
+                {passage.effective}
+                {passage.reviewOverdue ? <ReviewOverdue /> : null}
+              </span>
+            ) : null}
           </div>
           <div className="ub-quote">
             <div aria-label="Passage" className="ub-quote-text scroll-fade" ref={quote} role="group" tabIndex={0}>

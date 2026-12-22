@@ -195,7 +195,7 @@ export const ACTIVE_DOCUMENTS: SeedDocumentInput[] = [
     allowedRoles: [],
     allowedDepartments: [],
     body: "# Employee Handbook\n\n## Hours\n\nCore hours are ten to four.\n\n## Leave\n\nLeave is twenty five days.",
-    metadata: { department: "hr", version: "1.0", effective_date: "2026-02-01" },
+    metadata: { department: "hr", version: "1.0", effective_date: "2026-02-01", review_by: "2027-02-01" },
   },
   {
     documentId: "base-salary",

@@ -1,7 +1,7 @@
 "use client";
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -112,6 +112,16 @@ const UNANSWERED = [
   { question: "Is there parking at the Toronto office?", asks: 1, lastAskedAt: NOW - 3 * DAY, requests: 0 },
 ];
 
+const REQUESTS = {
+  generatedAt: NOW,
+  groups: [
+    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], askedAfter: [], lastAskedAt: NOW - 3_600_000 },
+    { ids: ["dr-3"], wordings: ["And for Toronto?"], askedAfter: ["Is there parking at the Dublin office?"], lastAskedAt: NOW - 40 * DAY },
+  ],
+  draftOpen: true,
+  canResolve: true,
+};
+
 export function OverviewSamples() {
   return (
     <div className="flex flex-col gap-10">
@@ -124,6 +134,7 @@ export function OverviewSamples() {
           }),
         )}
         kpis={ok(mapKpis(OVERVIEW))}
+        requests={ok(mapOpenRequests(REQUESTS))}
         status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS)}
         system={system(SYNC_FAILED)}
         tokens={ok({
@@ -141,12 +152,12 @@ export function OverviewSamples() {
 }
 
 const ROWS: ActivityRow[] = [
-  { messageId: "a1", createdAt: NOW - 40 * 60_000, person: "Maya Chen", question: "How much parental leave do I get, and when am I eligible?", outcome: "answered", sources: 2, latencyMs: 1800, feedback: "up" },
-  { messageId: "a2", createdAt: NOW - 70 * 60_000, person: "Priya Raman", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: 0, latencyMs: 640, feedback: "down" },
-  { messageId: "a3", createdAt: NOW - 95 * 60_000, person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latencyMs: 2400, feedback: null },
-  { messageId: "a4", createdAt: NOW - DAY, person: "Sam Okafor", question: "What is the refund window for an annual plan that was upgraded halfway through the year?", outcome: "error", sources: 0, latencyMs: 30_200, feedback: null },
-  { messageId: "a5", createdAt: NOW - DAY - 9 * 60_000, person: "Maya Chen", question: "Who approves travel over 5,000 dollars?", outcome: "answered", sources: 1, latencyMs: 2100, feedback: null },
-  { messageId: "a6", createdAt: NOW - DAY - 50 * 60_000, person: "Alex Moreau", question: "What does the security policy say about USB drives?", outcome: "invalid_citation", sources: 3, latencyMs: 3300, feedback: null },
+  { messageId: "a1", createdAt: NOW - 40 * 60_000, person: "Maya Chen", question: "How much parental leave do I get, and when am I eligible?", outcome: "answered", sources: 2, latencyMs: 1800, feedback: "up", feedbackReason: null },
+  { messageId: "a2", createdAt: NOW - 70 * 60_000, person: "Priya Raman", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: 0, latencyMs: 640, feedback: "down", feedbackReason: null },
+  { messageId: "a3", createdAt: NOW - 95 * 60_000, person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latencyMs: 2400, feedback: null, feedbackReason: null },
+  { messageId: "a4", createdAt: NOW - DAY, person: "Sam Okafor", question: "What is the refund window for an annual plan that was upgraded halfway through the year?", outcome: "error", sources: 0, latencyMs: 30_200, feedback: null, feedbackReason: null },
+  { messageId: "a5", createdAt: NOW - DAY - 9 * 60_000, person: "Maya Chen", question: "Who approves travel over 5,000 dollars?", outcome: "answered", sources: 1, latencyMs: 2100, feedback: null, feedbackReason: null },
+  { messageId: "a6", createdAt: NOW - DAY - 50 * 60_000, person: "Alex Moreau", question: "What does the security policy say about USB drives?", outcome: "invalid_citation", sources: 3, latencyMs: 3300, feedback: null, feedbackReason: null },
 ];
 
 const FILTERS = mapFilters(212, {
@@ -178,7 +189,7 @@ export function ActivitySamples() {
         <ActivitySummary feedback="any" filters={FILTERS} value="all" />
         <ActivityFilters
           feedback="any"
-          feedbackFilters={mapFeedbackFilters({ up: 22, down: 3 })}
+          feedbackFilters={mapFeedbackFilters({ up: 22, down: 3, wrong: 0, outdated: 0, incomplete: 0, missing_source: 0 })}
           filters={FILTERS}
           onChange={noop}
           onFeedbackChange={noop}

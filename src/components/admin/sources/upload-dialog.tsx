@@ -26,8 +26,12 @@ import {
   type UploadScope,
   type UploadStage,
 } from "@/lib/contracts/admin-manage-view";
-import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
+import type { DocumentDates } from "@/lib/contracts/library";
+import { UPLOAD_MAX_BYTES, type ReplacedDatesChoice, type UploadDatesNeeded } from "@/lib/contracts/sources";
 import { Tip } from "@/ui/tip";
+
+import { DateFields } from "./date-fields";
+import { DatesQuestion } from "./dates-question";
 
 const STAGES: UploadStage[] = ["parsing", "chunking", "embedding", "ready"];
 const STAGE_LABEL: Record<UploadStage, string> = {
@@ -181,6 +185,10 @@ export function UploadDialog({
   onToggleGroup,
   onFilesAdded,
   onRemoveFile,
+  dates,
+  onDatesChange,
+  datesNeeded,
+  onAnswerDates,
   locked = false,
   onCancel,
   onSubmit,
@@ -199,24 +207,54 @@ export function UploadDialog({
   onFilesAdded: (files: File[]) => void;
   /** Called to drop a failed file from the list. */
   onRemoveFile?: (id: string) => void;
-  /** True once a file has started: its readers can no longer change. */
+  /** The dates every file added from now on gets. */
+  dates: DocumentDates;
+  onDatesChange: (dates: DocumentDates) => void;
+  /** Files waiting for an answer: they replace documents that have these other dates. */
+  datesNeeded?: UploadDatesNeeded["datesNeeded"];
+  onAnswerDates: (choice: ReplacedDatesChoice) => void;
+  /** True once a file has started: its readers and dates can no longer change. */
   locked?: boolean;
   onCancel: () => void;
   onSubmit: () => void;
-  /** The unanswered question the upload is for, from Overview's Add document. */
+  /** The unanswered or requested question the upload is for, from Overview's Add document. */
   question?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const datesRef = useRef<HTMLDivElement>(null);
   const [rejections, setRejections] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
 
   const readyCount = files.filter((file) => file.stage === "ready").length;
   const allReady = files.length > 0 && readyCount === files.length;
+  // Files waiting for an answer about dates haven't started: the dates it's about can still change.
+  const datesFixed = locked && !datesNeeded;
   const groups = scope === "roles" ? roles : departments;
+
+  /**
+   * A half-typed date reads as empty, so a file started now would silently go without it. Says so and returns false.
+   */
+  function datesFinished(): boolean {
+    if (!datesRef.current?.querySelector("input:invalid")) {
+      return true;
+    }
+    setRejections(["Finish or clear the date you started, then try again."]);
+    return false;
+  }
+
+  /** Picking readers starts the files that waited for them. */
+  function pickReaders(pick: () => void) {
+    if (files.length === 0) {
+      pick();
+    } else if (datesFinished()) {
+      setRejections([]);
+      pick();
+    }
+  }
 
   function receive(list: FileList | File[] | null | undefined) {
     const picked = Array.from(list ?? []);
-    if (picked.length === 0) {
+    if (picked.length === 0 || !datesFinished()) {
       return;
     }
     const { accepted, rejections: rejected } = validateUploadFiles(
@@ -256,10 +294,20 @@ export function UploadDialog({
       <div className="flex flex-col gap-5 px-6">
         {question ? (
           <p className="m-0 flex flex-col gap-0.5 rounded-card bg-fill px-3.5 py-2.5 text-[13px] leading-5">
-            <span className="text-xs leading-4 text-muted-foreground">Unanswered question</span>
+            <span className="text-xs leading-4 text-muted-foreground">Question</span>
             <span className="text-foreground">{question}</span>
           </p>
         ) : null}
+        {/* Above the drop zone: a dropped file starts at once, with the dates set by then. */}
+        <div ref={datesRef}>
+          <DateFields
+            disabled={datesFixed}
+            hint={datesFixed || datesNeeded ? undefined : "Optional. Set them before you add files: every file gets both."}
+            onChange={onDatesChange}
+            value={dates}
+          />
+        </div>
+
         <div
           className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card text-center"
           data-testid="dropzone"
@@ -305,6 +353,8 @@ export function UploadDialog({
           </ul>
         ) : null}
 
+        {datesNeeded ? <DatesQuestion dates={dates} files={datesNeeded} onAnswer={(choice) => (datesFinished() ? onAnswerDates(choice) : undefined)} /> : null}
+
         {files.length > 0 ? (
           <ul aria-label="Files" className="flex flex-col">
             {files.map((file) => (
@@ -320,7 +370,7 @@ export function UploadDialog({
           <div className="w-max">
             <Segmented
               label="Who can read these"
-              onChange={(value) => onScopeChange(value as UploadScope)}
+              onChange={(value) => pickReaders(() => onScopeChange(value as UploadScope))}
               options={locked ? SCOPES.map((option) => ({ ...option, disabled: true })) : SCOPES}
               value={scope}
             />
@@ -333,7 +383,7 @@ export function UploadDialog({
             <FilterChipGroup
               disabled={locked}
               label={scope === "roles" ? "Roles" : "Departments"}
-              onToggle={onToggleGroup}
+              onToggle={(group) => pickReaders(() => onToggleGroup(group))}
               options={groups}
               value={selectedGroups}
             />
@@ -341,7 +391,9 @@ export function UploadDialog({
         </FieldSet>
 
         {locked ? (
-          <span className="-mt-3 text-xs leading-4 text-muted-foreground">Readers are fixed once a file starts uploading.</span>
+          <span className="-mt-3 text-xs leading-4 text-muted-foreground">
+            {datesFixed ? "Readers and dates are fixed once a file starts uploading." : "Readers are fixed once a file is added."}
+          </span>
         ) : null}
 
         <div className="flex items-start gap-2 text-[13px] leading-5 text-foreground-3">

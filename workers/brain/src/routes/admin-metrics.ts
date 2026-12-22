@@ -70,14 +70,7 @@ function json(body: unknown, requestId: string, status = 200): Response {
   return response;
 }
 
-function requireSevenDays(url: URL): void {
-  const range = url.searchParams.get("range") ?? "7d";
-  if (range !== "7d") {
-    throw new WorkerValidationError();
-  }
-}
-
-/** Overview and Unanswered read 7 or 30 days; any other range is refused. */
+/** Overview, Unanswered and Activity read 7 or 30 days; any other range is refused. */
 function requireRange(url: URL): AdminRange {
   const range = parseAdminRange(url.searchParams.get("range"));
   if (!range) {
@@ -474,7 +467,7 @@ export async function handleAdminMetricsRoute(input: {
   }
 
   if (path === "/admin/activity") {
-    requireSevenDays(url);
+    const range = requireRange(url);
     const outcomeParam = url.searchParams.get("outcome");
     if (outcomeParam !== null && outcomeParam !== "" && !ACTIVITY_OUTCOMES.includes(outcomeParam as ActivityOutcome)) {
       throw new WorkerValidationError();
@@ -495,6 +488,7 @@ export async function handleAdminMetricsRoute(input: {
     }
     const body = await loadActivity(operations, {
       now,
+      range,
       outcome: outcomeParam ? (outcomeParam as ActivityOutcome) : null,
       feedback: feedbackParam ? (feedbackParam as ActivityFeedback) : null,
       cursor,

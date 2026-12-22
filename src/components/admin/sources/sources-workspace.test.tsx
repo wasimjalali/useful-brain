@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SourcesResponse, UploadRequest, UploadStatus } from "@/lib/contracts/sources";
+import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
 import { SourcesWorkspace, SOURCES_MAX_POLLS, SOURCES_POLL_MS, type SourcesActions } from "./sources-workspace";
@@ -17,8 +17,8 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
     active: { id: "g-c305cf57", promotedAt: NOW, documents: 62, chunks: 787, retrieval: "hybrid" },
     draft: null,
     documents: [
-      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active" },
-      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active" },
+      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active" },
+      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active" },
     ],
     pastGenerations: [],
     history: { drafts: [], syncs: [] },
@@ -412,6 +412,123 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.getByRole("button", { name: "Add to draft" })).toBeDisabled();
   });
 
+  const setDate = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("sends the batch's dates with its files and fixes them once a file starts", async () => {
+    const a = actions();
+    mount(sources(), a, { initialUploadOpen: true });
+    setDate("Effective", "2026-03-01");
+    addFiles([md("a.md")]);
+    await tick(0);
+    expect(a.createUpload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ dates: { effectiveDate: "2026-03-01", reviewBy: null } }),
+    );
+    expect(screen.getByLabelText("Effective")).toBeDisabled();
+    expect(screen.getByLabelText("Review by")).toBeDisabled();
+  });
+
+  it.each([
+    ["Keep dates", "keep"],
+    ["Replace dates", "replace"],
+  ] as const)("asks once before replacing old dates, then resends the same request: %s", async (button, choice) => {
+    const createUpload = vi.fn(async (request: UploadRequest) =>
+      ok<UploadResponse>(
+        request.replacedDates
+          ? { batchId: "b1", files: request.files.map((file, index) => ({ id: `f${index}`, name: file.name })) }
+          : { datesNeeded: [{ name: "a.md", effectiveDate: "2025-01-01", reviewBy: null }] },
+      ),
+    );
+    const a = actions({ createUpload });
+    mount(sources(), a, { initialUploadOpen: true });
+    addFiles([md("a.md"), md("b.md")]);
+    await tick(0);
+    const question = screen.getByRole("alert");
+    expect(question).toHaveTextContent("1 file replaces a document that has dates");
+    expect(question).toHaveTextContent("a.mdEffective 1 Jan 2025, no review date");
+    expect(question).toHaveTextContent("Replace clears them unless you set new ones above.");
+    expect(screen.getAllByText("Waiting for your answer")).toHaveLength(2);
+    expect(a.putFile).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await tick(0);
+    expect(createUpload).toHaveBeenCalledTimes(2);
+    expect(createUpload.mock.calls[1]![0]).toEqual({ ...createUpload.mock.calls[0]![0], replacedDates: choice });
+    expect(a.putFile).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: button })).not.toBeInTheDocument();
+    expect(screen.queryByText("Waiting for your answer")).not.toBeInTheDocument();
+  });
+
+  it("takes new dates while it asks, sends them with the answer, then fixes them", async () => {
+    const createUpload = vi.fn(async (request: UploadRequest) =>
+      ok<UploadResponse>(
+        request.replacedDates
+          ? { batchId: "b1", files: [{ id: "f0", name: "a.md" }] }
+          : { datesNeeded: [{ name: "a.md", effectiveDate: "2025-01-01", reviewBy: null }] },
+      ),
+    );
+    mount(sources(), actions({ createUpload }), { initialUploadOpen: true });
+    addFiles([md("a.md")]);
+    await tick(0);
+    setDate("Effective", "2026-03-01");
+    fireEvent.click(screen.getByRole("button", { name: "Replace dates" }));
+    await tick(0);
+    expect(createUpload.mock.calls[1]![0]).toEqual({
+      ...createUpload.mock.calls[0]![0],
+      dates: { effectiveDate: "2026-03-01", reviewBy: null },
+      replacedDates: "replace",
+    });
+    expect(screen.getByLabelText("Effective")).toBeDisabled();
+  });
+
+  it("asks about each batch in turn when more files are added before the answer", async () => {
+    const createUpload = vi.fn(async (request: UploadRequest) =>
+      ok<UploadResponse>(
+        request.replacedDates
+          ? { batchId: `b-${request.files[0]!.name}`, files: [{ id: "f0", name: request.files[0]!.name }] }
+          : { datesNeeded: [{ name: request.files[0]!.name, effectiveDate: "2025-01-01", reviewBy: null }] },
+      ),
+    );
+    mount(sources(), actions({ createUpload }), { initialUploadOpen: true });
+    addFiles([md("a.md")]);
+    await tick(0);
+    addFiles([md("b.md")]);
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("a.md");
+    fireEvent.click(screen.getByRole("button", { name: "Keep dates" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("b.md");
+    fireEvent.click(screen.getByRole("button", { name: "Replace dates" }));
+    await tick(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(createUpload.mock.calls.map(([request]) => [request.files[0]!.name, request.replacedDates])).toEqual([
+      ["a.md", undefined],
+      ["b.md", undefined],
+      ["a.md", "keep"],
+      ["b.md", "replace"],
+    ]);
+  });
+
+  it("starts nothing while a date is half typed", async () => {
+    const a = actions();
+    mount(sources(), a, { initialUploadOpen: true });
+    // jsdom has no half-typed state, so the input reports itself invalid as a browser's does.
+    (screen.getByLabelText("Effective") as HTMLInputElement).setCustomValidity("incomplete");
+    addFiles([md("a.md")]);
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish or clear the date you started, then try again.");
+    expect(a.createUpload).not.toHaveBeenCalled();
+  });
+
+  it("fails the files when the request itself rejects, so they can be removed and tried again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = actions({ createUpload: vi.fn(async () => Promise.reject(new Error("offline"))) });
+    mount(sources(), a, { initialUploadOpen: true });
+    addFiles([md("a.md")]);
+    await tick(0);
+    expect(screen.getByRole("button", { name: "Remove a.md" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Effective")).toBeEnabled();
+  });
+
   it("marks a file failed when its upload is refused and still sends the others", async () => {
     const putFile = vi.fn(async (_b: string, fileId: string) =>
       fileId === "f0" ? { ok: false as const, message: "The request is invalid." } : { ok: true as const },
@@ -598,10 +715,10 @@ describe("SourcesWorkspace upload", () => {
 const changeable = (over: Partial<SourcesResponse> = {}) =>
   sources({
     documents: [
-      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active", changeable: true },
-      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active", changeable: true },
-      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, status: "active", source: "brightwell/handbook" },
-      { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, status: "active", changeable: true, pendingChange: "readers" },
+      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true },
+      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true },
+      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", source: "brightwell/handbook" },
+      { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true, pendingChange: "readers" },
     ],
     ...over,
   });
@@ -648,14 +765,14 @@ describe("SourcesWorkspace admin changes", () => {
   it("offers row actions only on documents an admin can change, and labels a pending change", () => {
     mount(changeable(), actions());
     expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Delete Leave Policy" })).toBeInTheDocument();
-    expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Change readers of Leave Policy" })).toBeInTheDocument();
+    expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Edit readers and dates of Leave Policy" })).toBeInTheDocument();
     // Synced from GitHub: changed there, not here.
     // (Its title still opens the reader; only the change actions are left out.)
-    expect(within(rowOf("Runbook")).queryByRole("button", { name: /^(Delete|Change readers)/ })).not.toBeInTheDocument();
+    expect(within(rowOf("Runbook")).queryByRole("button", { name: /^(Delete|Edit readers)/ })).not.toBeInTheDocument();
     // Already changed in the open draft.
     // (Its title still opens the reader; only the change actions are left out.)
-    expect(within(rowOf("Bonus Plan")).queryByRole("button", { name: /^(Delete|Change readers)/ })).not.toBeInTheDocument();
-    expect(within(rowOf("Bonus Plan")).getByText("New readers in the draft")).toBeInTheDocument();
+    expect(within(rowOf("Bonus Plan")).queryByRole("button", { name: /^(Delete|Edit readers)/ })).not.toBeInTheDocument();
+    expect(within(rowOf("Bonus Plan")).getByText("New readers or dates in the draft")).toBeInTheDocument();
   });
 
   it("asks before deleting a document and sends only the confirmed one", async () => {
@@ -679,30 +796,30 @@ describe("SourcesWorkspace admin changes", () => {
   it("changes readers through the dialog, starting from the current ones", async () => {
     const a = actions();
     mount(changeable(), a);
-    fireEvent.click(screen.getByRole("button", { name: "Change readers of Expenses" }));
-    const dialog = screen.getByRole("dialog", { name: "Change readers of Expenses" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit readers and dates of Expenses" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit readers and dates of Expenses" });
     expect(within(dialog).getByRole("radio", { name: "Departments" })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Finance" })).toHaveAttribute("aria-pressed", "true");
     // Same readers: nothing to save.
-    expect(within(dialog).getByRole("button", { name: "Save readers" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "HR" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save readers" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await tick(0);
-    expect(a.setDocumentReaders).toHaveBeenCalledExactlyOnceWith("d2", { kind: "departments", names: ["finance", "hr"] });
+    expect(a.setDocumentReaders).toHaveBeenCalledExactlyOnceWith("d2", { kind: "departments", names: ["finance", "hr"] }, undefined);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps the readers dialog open with Brain's refusal", async () => {
     const a = actions({ setDocumentReaders: vi.fn(async () => fail("The open draft is past adding changes. Promote or discard it first.")) });
     mount(changeable(), a);
-    fireEvent.click(screen.getByRole("button", { name: "Change readers of Leave Policy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit readers and dates of Leave Policy" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: "Roles" }));
-    expect(within(dialog).getByRole("button", { name: "Save readers" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Managers" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save readers" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await tick(0);
-    expect(a.setDocumentReaders).toHaveBeenCalledWith("d1", { kind: "roles", names: ["manager"] });
+    expect(a.setDocumentReaders).toHaveBeenCalledWith("d1", { kind: "roles", names: ["manager"] }, undefined);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The open draft is past adding changes.");
   });

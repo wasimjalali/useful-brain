@@ -1,6 +1,7 @@
 import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/lib/contracts/chat-view";
 import type { DocumentReaders, DocumentResponse } from "@/lib/contracts/library";
 import { departmentLabel, roleLabel } from "@/lib/labels";
+import { isReviewOverdue } from "@/lib/document-dates";
 import { effectiveLabel } from "@/lib/library/mappers";
 
 import { labelNumber } from "./answer-view";
@@ -48,6 +49,20 @@ function sectionView(
   return { heading, text, marks };
 }
 
+/**
+ * The effective date the reader shows: the cited version's when it was opened from an answer. When the live version,
+ * whose text the reader shows, has another, both are told apart.
+ */
+function effectiveView({
+  effectiveDate: live,
+  citedDates,
+}: DocumentResponse): Pick<ReaderDocumentView, "effective" | "effectiveNow"> {
+  if (!citedDates || citedDates.effectiveDate === live) {
+    return { effective: effectiveLabel(live) };
+  }
+  return { effective: `${effectiveLabel(citedDates.effectiveDate)} when answered`, effectiveNow: effectiveLabel(live) };
+}
+
 /** Reader view of a stored document, with the relied-on spans marked in place. */
 export function readerFromDocument(
   doc: DocumentResponse,
@@ -59,10 +74,14 @@ export function readerFromDocument(
     view: {
       title: doc.title,
       version: doc.version ?? NOT_SET,
-      effective: effectiveLabel(doc.effectiveDate),
+      ...effectiveView(doc),
+      reviewBy: effectiveLabel(doc.reviewBy),
+      reviewOverdue: isReviewOverdue(doc.reviewBy),
       readableBy: readersLabel(doc.readers),
       owner: doc.ownerDepartment ? departmentLabel(doc.ownerDepartment) : NOT_SET,
       fileName: doc.fileName,
+      ...(doc.hasOriginal ? { originalHref: `/api/documents/${encodeURIComponent(doc.id)}/original` } : {}),
+      chunkCount: doc.chunkCount,
       sections: doc.sections.map((section, index) =>
         sectionView(
           section.heading,

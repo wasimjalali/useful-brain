@@ -53,6 +53,10 @@ export type ShellContextValue = {
   navigate: (href: string) => void;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
+  /** The newest request outcome this tab has shown (its `resolvedAt`), 0 before any. */
+  outcomesSeenThrough: number;
+  /** Your requests is on screen with outcomes up to this one: the dots go. */
+  markOutcomesSeen: (through: number) => void;
   openSearch: () => void;
   /** Opens Search on its Documents tab with `question` already searched for. */
   searchDocuments: (question: string) => void;

@@ -1,0 +1,306 @@
+{
+  "corpus": "policy-dates",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "harnessGitSha": "382243d2a089bc9d14bd6a514f5d395a19b02391",
+  "harnessDirty": false,
+  "seedDigest": "64f6f427b960607d66f08a44c80e19d89e4a96b47c50bfa547fa841e90272097",
+  "questionSetDigest": "31889a42f1c59410e559b1ffc7996719",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v16|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-022c259e-b7f6-4517-b5cc-22362e25ff02",
+  "latency": {
+    "count": 15,
+    "total": 15,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 2630,
+    "p50Ms": 2342,
+    "p95Ms": 4015
+  },
+  "results": [
+    {
+      "questionId": "dates-old-new-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_meal_allowance_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_meal_allowance_policy",
+        "bw_dates_a_meal_allowance_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_meal_allowance_policy."
+    },
+    {
+      "questionId": "dates-old-new-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_parking_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_parking_policy",
+        "bw_dates_a_parking_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_parking_policy."
+    },
+    {
+      "questionId": "dates-old-new-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_home_office_equipment_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_home_office_equipment_policy",
+        "bw_dates_a_home_office_equipment_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_home_office_equipment_policy."
+    },
+    {
+      "questionId": "dates-future-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_mileage_reimbursement_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_mileage_reimbursement_policy",
+        "bw_dates_b_mileage_reimbursement_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_mileage_reimbursement_policy."
+    },
+    {
+      "questionId": "dates-asked-future-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_mileage_reimbursement_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_mileage_reimbursement_policy",
+        "bw_dates_b_mileage_reimbursement_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_mileage_reimbursement_policy."
+    },
+    {
+      "questionId": "dates-future-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_laptop_replacement_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_laptop_replacement_policy",
+        "bw_dates_b_laptop_replacement_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_laptop_replacement_policy."
+    },
+    {
+      "questionId": "dates-asked-future-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_laptop_replacement_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_laptop_replacement_policy",
+        "bw_dates_b_laptop_replacement_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_laptop_replacement_policy."
+    },
+    {
+      "questionId": "dates-future-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_visitor_badge_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_visitor_badge_policy",
+        "bw_dates_a_visitor_badge_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_visitor_badge_policy."
+    },
+    {
+      "questionId": "dates-asked-future-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_visitor_badge_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_visitor_badge_policy",
+        "bw_dates_a_visitor_badge_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_visitor_badge_policy."
+    },
+    {
+      "questionId": "dates-undated-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_equipment_loan_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_equipment_loan_policy",
+        "bw_dates_a_equipment_loan_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_equipment_loan_policy."
+    },
+    {
+      "questionId": "dates-undated-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_training_budget_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_training_budget_policy",
+        "bw_dates_a_employee_handbook",
+        "bw_dates_b_home_office_equipment_policy",
+        "bw_dates_a_home_office_equipment_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_training_budget_policy."
+    },
+    {
+      "questionId": "dates-undated-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_workshop_tool_loan_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_workshop_tool_loan_policy",
+        "bw_dates_a_equipment_loan_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_workshop_tool_loan_policy."
+    },
+    {
+      "questionId": "dates-other-topic-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_employee_referral_bonus_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_employee_referral_bonus_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_employee_referral_bonus_policy."
+    },
+    {
+      "questionId": "dates-other-topic-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_meeting_room_booking_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_meeting_room_booking_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_meeting_room_booking_policy."
+    },
+    {
+      "questionId": "dates-other-topic-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_demo_unit_return_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_demo_unit_return_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_demo_unit_return_policy."
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "content/brightwell/tuning-follow-up-questions.json",
+  "harnessGitSha": "519ba9c5b7c25decfc3bc04e2523218c21df0018",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "47ad228461de35dbce8715b5358e65f4",
+  "pipelineVersion": "grounded-answer.v15|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-0b2b12f3-b608-4015-8917-b3e663db2aba",
+  "latency": {
+    "count": 9,
+    "total": 9,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 2865,
+    "p50Ms": 2995,
+    "p95Ms": 3613
+  },
+  "live": {
+    "total": 9,
+    "scored": 9,
+    "passed": 9,
+    "failed": 0,
+    "passRate": 1,
+    "byCategory": {
+      "single_doc": {
+        "scored": 8,
+        "passed": 8,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 1,
+        "passed": 1,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 1,
+    "unavailable": 0,
+    "refusedWithEvidence": 1,
+    "goldRetrievedUncitedCount": 1,
+    "citedOtherCount": 0,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [],
+    "followUps": {
+      "scored": 5,
+      "passed": 5
+    },
+    "byKind": {
+      "opening": {
+        "scored": 4,
+        "passed": 4
+      },
+      "pronoun": {
+        "scored": 1,
+        "passed": 1
+      },
+      "place": {
+        "scored": 1,
+        "passed": 1
+      },
+      "topic_switch": {
+        "scored": 1,
+        "passed": 1
+      },
+      "correction": {
+        "scored": 1,
+        "passed": 1
+      },
+      "unanswerable": {
+        "scored": 1,
+        "passed": 1
+      }
+    },
+    "conversations": {
+      "total": 4,
+      "passed": 4
+    }
+  }
+}

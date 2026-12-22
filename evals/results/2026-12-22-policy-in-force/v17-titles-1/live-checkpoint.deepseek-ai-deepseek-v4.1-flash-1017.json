@@ -1,0 +1,73 @@
+{
+  "harnessVersion": 4,
+  "brainUrl": "http://127.0.0.1:8789",
+  "generationId": "g-b94ceac0-62c8-4d27-99e5-8b55bb495955",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "questionSetDigest": "eb897a5429cbf078c65b38a2ddc0ad5a",
+  "scoreUnavailable": false,
+  "results": [
+    {
+      "questionId": "dates-title-1",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_bicycle_allowance_policy_2026"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_bicycle_allowance_policy",
+        "bw_dates_a_bicycle_allowance_policy_2026"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_bicycle_allowance_policy_2026."
+    },
+    {
+      "questionId": "dates-title-2",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_b_weekend_support_policy_v2_final"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_b_weekend_support_policy_v2_final",
+        "bw_dates_a_weekend_support_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_b_weekend_support_policy_v2_final."
+    },
+    {
+      "questionId": "dates-title-3",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_dates_a_conference_attendance_policy_v3"
+      ],
+      "retrievedDocumentIds": [
+        "bw_dates_a_conference_attendance_policy_v3",
+        "bw_dates_b_conference_attendance_policy_2031"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_dates_a_conference_attendance_policy_v3."
+    }
+  ],
+  "latenciesMs": {
+    "dates-title-1": 2831,
+    "dates-title-2": 3107,
+    "dates-title-3": 1649
+  }
+}

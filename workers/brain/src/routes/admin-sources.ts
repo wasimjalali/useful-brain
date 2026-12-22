@@ -6,10 +6,12 @@ import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import type {
   DocumentChangeResponse,
+  DocumentReadersRequest,
   DraftActionResponse,
   ReindexResponse,
   RollbackResponse,
   SourcesResponse,
+  UploadDatesNeeded,
   UploadFileAccepted,
   UploadReaders,
 } from "../../../../src/lib/contracts/sources";
@@ -17,6 +19,7 @@ import { DRAFT_CHECKS_PER_DAY, startOfUtcDay } from "../../../../src/lib/ingest/
 import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
 import {
+  parseDocumentDates,
   parseUploadRequest,
   readersToAcl,
   MAX_UPLOAD_BYTES,
@@ -47,13 +50,16 @@ import {
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
 import { buildSourcesSummary, buildSourcesView } from "../../../../src/lib/store/sources-view";
+import type { DatesRow } from "../../../../src/lib/store/document-catalog";
 import {
+  assertReplacedDatesChosen,
   createUploadBatch,
   getUploadBatch,
   getUploadFile,
   getUploadStatus,
   recordUploadedObject,
   resolveUploadReplay,
+  UploadDatesNeededError,
   UploadDocumentInDraftError,
 } from "../../../../src/lib/store/uploads";
 
@@ -241,12 +247,15 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
   }
 }
 
-function parseReadersBody(body: unknown): { readers: UploadReaders } {
-  const record = body as { readers?: unknown } | null;
+function parseReadersBody(body: unknown): DocumentReadersRequest {
+  const record = body as { readers?: unknown; dates?: unknown } | null;
   if (!record || typeof record !== "object" || !record.readers) {
     throw new WorkerValidationError();
   }
-  return { readers: record.readers as UploadReaders };
+  return {
+    readers: record.readers as UploadReaders,
+    ...(record.dates === undefined ? {} : { dates: parseDocumentDates(record.dates) }),
+  };
 }
 
 /** A refusal the admin can act on: 409 with a message the screen shows as is. */
@@ -265,14 +274,14 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
   const row = activeId
     ? await corpus
         .prepare(
-          `SELECT k.access_scope, k.allowed_roles, k.allowed_departments,
+          `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
                   EXISTS (
                     SELECT 1 FROM documents d JOIN connectors c ON c.source_id = d.source_id WHERE d.id = k.document_id
                   ) AS synced
            FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
         )
         .bind(activeId, documentId)
-        .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number }>()
+        .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number } & DatesRow>()
     : null;
   if (!row) {
     throw new WorkerNotFoundError();
@@ -288,9 +297,13 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
     row.access_scope === change.acl.accessScope &&
     JSON.stringify((JSON.parse(row.allowed_roles) as string[]).slice().sort()) === JSON.stringify(change.acl.allowedRoles) &&
     JSON.stringify((JSON.parse(row.allowed_departments) as string[]).slice().sort()) ===
-      JSON.stringify(change.acl.allowedDepartments)
+      JSON.stringify(change.acl.allowedDepartments) &&
+    (!change.dates ||
+      (row.effective_date === change.dates.effectiveDate && row.review_by === change.dates.reviewBy))
   ) {
-    return "This document already has these readers.";
+    return change.dates
+      ? "This document already has these readers and dates."
+      : "This document already has these readers.";
   }
   return null;
 }
@@ -416,10 +429,11 @@ export async function handleAdminSourcesRoute(input: {
 
   if (documentAction) {
     const documentId = boundedId(documentAction[1], "document id");
-    const change: DocumentChange =
-      documentAction[2] === "remove"
-        ? { kind: "remove" }
-        : { kind: "readers", acl: readersToAcl((parseReadersBody(await readJson(request))).readers) };
+    let change: DocumentChange = { kind: "remove" };
+    if (documentAction[2] === "readers") {
+      const { readers, dates } = parseReadersBody(await readJson(request));
+      change = { kind: "readers", acl: readersToAcl(readers), ...(dates ? { dates } : {}) };
+    }
     const queue = requireQueue(env);
     const refusal = await changeRefusal(corpus, documentId, change);
     if (refusal) {
@@ -479,7 +493,14 @@ export async function handleAdminSourcesRoute(input: {
     const body = parseUploadRequest(await readJson(request));
     const acl = readersToAcl(body.readers);
     const queue = requireQueue(env);
-    const request_ = { createdBy: principal.id, acl, idempotencyKey: body.idempotencyKey, files: body.files };
+    const request_ = {
+      createdBy: principal.id,
+      acl,
+      idempotencyKey: body.idempotencyKey,
+      files: body.files,
+      dates: body.dates,
+      replacedDates: body.replacedDates,
+    };
     // A replay is answered from what it created. It never opens a draft or
     // queues a job of its own; it only finishes a publish the first attempt lost.
     const replay = await resolveUploadReplay(corpus, request_);
@@ -488,13 +509,21 @@ export async function handleAdminSourcesRoute(input: {
       done("admin-uploads-replay");
       return json({ batchId: replay.batchId, files: replay.files }, requestId);
     }
-    const { draft } = await ensureOpenDraft(corpus, { kind: "upload", createdBy: principal.id });
-    assertAcceptsUploads(draft);
-    // Rows first, queue second: a job must never start before the files it waits for exist.
+    let generationId: string;
     let batch: Awaited<ReturnType<typeof createUploadBatch>>;
     try {
-      batch = await createUploadBatch(corpus, { generationId: draft.generationId, ...request_ });
+      // Asked against the live generation first, so a question opens no draft; the store asks again against the draft's base.
+      await assertReplacedDatesChosen(corpus, await activeGenerationId(corpus), request_);
+      const { draft } = await ensureOpenDraft(corpus, { kind: "upload", createdBy: principal.id });
+      assertAcceptsUploads(draft);
+      generationId = draft.generationId;
+      // Rows first, queue second: a job must never start before the files it waits for exist.
+      batch = await createUploadBatch(corpus, { generationId, ...request_ });
     } catch (error) {
+      if (error instanceof UploadDatesNeededError) {
+        done("admin-uploads-dates-needed");
+        return json({ datesNeeded: error.datesNeeded } satisfies UploadDatesNeeded, requestId);
+      }
       if (error instanceof UploadDocumentInDraftError) {
         // The one validation failure the admin can act on, so its message is shown.
         return json(
@@ -505,7 +534,7 @@ export async function handleAdminSourcesRoute(input: {
       }
       throw error;
     }
-    await publishPendingJobs(corpus, queue, draft.generationId, { requestId, started });
+    await publishPendingJobs(corpus, queue, generationId, { requestId, started });
     done("admin-uploads-create");
     return json(batch, requestId);
   }

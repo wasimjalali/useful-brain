@@ -1,6 +1,7 @@
 /** Wire contracts for the admin Overview, Unanswered, Health, Activity and Evals read-outs. */
+import { FEEDBACK_REASONS, FEEDBACK_VALUES, type FeedbackReason, type FeedbackValue } from "./chat";
 
-/** Overview and Unanswered read the last 7 or 30 days; Activity reads 7. */
+/** Overview, Unanswered and Activity read the last 7 or 30 days. */
 export type AdminRange = "7d" | "30d";
 
 export const ADMIN_RANGE_DAYS: Record<AdminRange, number> = { "7d": 7, "30d": 30 };
@@ -151,8 +152,9 @@ export const ACTIVITY_OUTCOMES: readonly ActivityOutcome[] = [
   "error",
 ];
 
-export type ActivityFeedback = "up" | "down";
-export const ACTIVITY_FEEDBACK: readonly ActivityFeedback[] = ["up", "down"];
+/** What the feedback filter can pick: a vote, or one reason among the down votes. */
+export type ActivityFeedback = FeedbackValue | FeedbackReason;
+export const ACTIVITY_FEEDBACK: readonly ActivityFeedback[] = [...FEEDBACK_VALUES, ...FEEDBACK_REASONS];
 
 export type ActivityRow = {
   messageId: string;
@@ -163,11 +165,13 @@ export type ActivityRow = {
   sources: number;
   latencyMs: number | null;
   /** The asker's thumbs up or down, null when they gave none. */
-  feedback: ActivityFeedback | null;
+  feedback: FeedbackValue | null;
+  /** Why it was bad, when the asker said. Only a down vote has one. */
+  feedbackReason: FeedbackReason | null;
 };
 
 export type ActivityResponse = {
-  range: "7d";
+  range: AdminRange;
   /** Outcome counts honour the feedback filter; feedback counts honour the outcome filter. */
   total: number;
   counts: Record<ActivityOutcome, number>;

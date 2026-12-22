@@ -67,6 +67,8 @@ function sourcesAt(count: number): SourcesResponse {
           : { kind: "departments" as const, names: [DEPARTMENTS[index % DEPARTMENTS.length]] },
       chunks: 4 + (index % 12),
       updatedAt: NOW - index * 86_400_000,
+      effectiveDate: null,
+      reviewBy: null,
       status: "active" as const,
       changeable: index % 30 !== 29,
     })),

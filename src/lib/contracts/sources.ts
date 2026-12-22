@@ -1,6 +1,6 @@
 /** Wire contracts for Sources, uploads and the draft pipeline (admin only). */
 
-import type { DocumentReaders } from "./library";
+import type { DocumentDates, DocumentReaders } from "./library";
 
 export type UploadReaders =
   | { kind: "everyone" }
@@ -16,12 +16,28 @@ export type UploadRequest = {
   readers: UploadReaders;
   idempotencyKey: string;
   files: { name: string; size: number }[];
+  /** One pair for the whole batch. Absent: no dates. */
+  dates?: DocumentDates;
+  /**
+   * For files that replace a document with dates: `keep` leaves each such document its own old pair, `replace` gives it
+   * the batch's (which clears them when the batch has none). Without it, an upload that would change such dates is
+   * answered with `UploadDatesNeeded` and creates nothing.
+   */
+  replacedDates?: ReplacedDatesChoice;
 };
+
+export type ReplacedDatesChoice = "keep" | "replace";
 
 export type UploadCreated = {
   batchId: string;
   files: { id: string; name: string }[];
 };
+
+/** Nothing was created: these files replace documents whose dates (given here) differ from the batch's. */
+export type UploadDatesNeeded = { datesNeeded: ({ name: string } & DocumentDates)[] };
+
+/** `POST /admin/uploads`. Ask, then send the same request again with `replacedDates`. */
+export type UploadResponse = UploadCreated | UploadDatesNeeded;
 
 export type UploadStage = "parsing" | "chunking" | "embedding" | "ready" | "failed";
 
@@ -99,9 +115,9 @@ export type SourcesDocument = {
   source?: string;
   /** An active document an admin can remove or give new readers through the draft: not private, not synced. */
   changeable?: boolean;
-  /** What the open draft does to this active document. */
+  /** What the open draft does to this active document. `readers` covers its dates too. */
   pendingChange?: "remove" | "readers";
-};
+} & DocumentDates;
 
 /** A generation that was live before and is kept, so readers can be pointed back at it. */
 export type PastGeneration = {
@@ -159,4 +175,5 @@ export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };
 export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string };
 export type RollbackResponse = { ok: true; generationId: string };
-export type DocumentReadersRequest = { readers: UploadReaders };
+/** `dates` sets both dates (null clears one). Absent: the document keeps the dates it has. */
+export type DocumentReadersRequest = { readers: UploadReaders; dates?: DocumentDates };

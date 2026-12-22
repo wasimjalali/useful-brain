@@ -18,7 +18,17 @@ type Loaded =
 
 /** The reader's body while the document loads: the title the caller knows, nothing else yet. */
 function placeholder(title: string): ReaderDocumentView {
-  return { title, version: "", effective: "", readableBy: { label: "", everyone: false }, owner: "", fileName: "", sections: [] };
+  return {
+    title,
+    version: "",
+    effective: "",
+    reviewBy: "",
+    reviewOverdue: false,
+    readableBy: { label: "", everyone: false },
+    owner: "",
+    fileName: "",
+    sections: [],
+  };
 }
 
 /**
@@ -64,7 +74,11 @@ export function DocumentPanel({
         activeN={null}
         adminDetails={
           shell.identity?.isAdmin ? (
-            <ReaderIndex documentId={documentId} retrievalMode={retrievalModeLabel(shell.retrievalMode)} />
+            <ReaderIndex
+              chunkCount={loaded.status === "ready" ? loaded.view.chunkCount : undefined}
+              documentId={documentId}
+              retrievalMode={retrievalModeLabel(shell.retrievalMode)}
+            />
           ) : undefined
         }
         doc={loaded.status === "ready" ? loaded.view : placeholder(title)}

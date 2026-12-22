@@ -8,8 +8,8 @@ import type {
   ReindexResponse,
   RollbackResponse,
   SourcesResponse,
-  UploadCreated,
   UploadRequest,
+  UploadResponse,
   UploadStatus,
 } from "@/lib/contracts/sources";
 import { AppError, actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
@@ -68,11 +68,12 @@ export async function removeDocumentAction(documentId: string): Promise<ActionRe
 export async function setDocumentReadersAction(
   documentId: string,
   readers: DocumentReadersRequest["readers"],
+  dates?: DocumentReadersRequest["dates"],
 ): Promise<ActionResult<DocumentChangeResponse>> {
-  return run("Couldn't change the readers.", () =>
+  return run("Couldn't save the changes.", () =>
     brainJson<DocumentChangeResponse>(`/admin/documents/${pathId(documentId)}/readers`, {
       method: "POST",
-      json: { readers } satisfies DocumentReadersRequest,
+      json: { readers, dates } satisfies DocumentReadersRequest,
     }),
   );
 }
@@ -83,14 +84,16 @@ export async function rollbackAction(generationId: string): Promise<ActionResult
   );
 }
 
-export async function createUploadAction(request: UploadRequest): Promise<ActionResult<UploadCreated>> {
+export async function createUploadAction(request: UploadRequest): Promise<ActionResult<UploadResponse>> {
   return run("Couldn't start the upload.", () =>
-    brainJson<UploadCreated>("/admin/uploads", {
+    brainJson<UploadResponse>("/admin/uploads", {
       method: "POST",
       json: {
         readers: request.readers,
         idempotencyKey: request.idempotencyKey,
         files: request.files.map((file) => ({ name: file.name, size: file.size })),
+        dates: request.dates,
+        replacedDates: request.replacedDates,
       },
     }),
   );

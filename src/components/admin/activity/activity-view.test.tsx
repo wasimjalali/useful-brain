@@ -32,7 +32,7 @@ const feedbackFilters = [
   { value: "down" as const, label: "Thumbs down", count: 0 },
 ];
 const row = (id: string) => ({
-  id, createdAt: 0, person: "Maya", question: `Question ${id}`, outcome: "answered" as const, sources: 1, latency: "3.4 s", feedback: null,
+  id, createdAt: 0, person: "Maya", question: `Question ${id}`, outcome: "answered" as const, sources: 1, latency: "3.4 s", feedback: null, feedbackReason: null
 });
 const page = (over: Partial<ActivityPage> = {}): ActivityPage => ({ rows: [row("a")], filters, feedbackFilters, nextCursor: "c1", ...over });
 
@@ -50,7 +50,7 @@ describe("ActivityView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: null });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: null, range: "7d" });
   });
 
   it("appends the next page using the cursor", async () => {
@@ -59,7 +59,7 @@ describe("ActivityView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
     expect(screen.getByText("Question a")).toBeInTheDocument();
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: "c1" });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: "c1", range: "7d" });
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("ActivityView", () => {
     // The next page still starts where the last one ended.
     loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("d")] }) });
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    await waitFor(() => expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: "c2" }));
+    await waitFor(() => expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: "c2", range: "7d" }));
     await waitFor(() => expect(screen.getByText("Question d")).toBeInTheDocument());
 
     view.rerender(<ActivityView initial={page({ rows: [row("x"), row("y")] })} />);
@@ -204,11 +204,11 @@ describe("ActivityView", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "More outcomes" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Denied/ }));
     await waitFor(() => expect(screen.getByText("No denied actions in the last 7 days")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "denied", feedback: "any", cursor: null });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "denied", feedback: "any", cursor: null, range: "7d" });
     loadActivity.mockResolvedValueOnce({ ok: true, data: page() });
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null });
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null, range: "7d" });
   });
 
   it("filters by feedback, keeps the outcome and Show all clears both", async () => {
@@ -216,11 +216,11 @@ describe("ActivityView", () => {
     render(<ActivityView initial={page()} />);
     fireEvent.click(screen.getByRole("radio", { name: /Thumbs down/ }));
     await waitFor(() => expect(screen.getByText("No thumbs down in the last 7 days")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "down", cursor: null });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "down", cursor: null, range: "7d" });
     loadActivity.mockResolvedValueOnce({ ok: true, data: page() });
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null });
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null, range: "7d" });
   });
 
   it("shows a pick at once, keeps the rows until the new ones arrive and puts the outcome in the URL", async () => {
@@ -247,7 +247,7 @@ describe("ActivityView", () => {
     loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("b")] }) });
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "any", cursor: null });
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "any", cursor: null, range: "7d" });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -261,7 +261,7 @@ describe("ActivityView", () => {
     await act(async () => slow({ ok: true, data: page({ rows: [row("older")] }) }));
     await waitFor(() => expect(screen.getByText("Question newer")).toBeInTheDocument());
     expect(screen.queryByText("Question older")).toBeNull();
-    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "up", cursor: null });
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "up", cursor: null, range: "7d" });
   });
 
   it("opens on the outcome from the URL, and loads more of it", async () => {
@@ -272,7 +272,7 @@ describe("ActivityView", () => {
     expect(screen.getByRole("radio", { name: /Error/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
-    expect(loadActivity).toHaveBeenCalledWith({ outcome: "error", feedback: "any", cursor: "c1" });
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "error", feedback: "any", cursor: "c1", range: "7d" });
   });
 
   it("retries a failed trace instead of caching the failure", async () => {

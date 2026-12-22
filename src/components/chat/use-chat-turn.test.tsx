@@ -9,7 +9,7 @@ import type { TurnEvent, TurnEventStep } from "@/lib/cf/turn-events";
 import { answeringChats, resetAnswering } from "./answering-store";
 import { EMPTY_LIVE_TURN } from "./live-turn";
 import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
-import { useChatTurn, type AskAction } from "./use-chat-turn";
+import { useChatTurn, type AskAction, type CancelAction, type StoppedTurn } from "./use-chat-turn";
 
 const answer: GroundedAnswerResponse = {
   question: "Can customers return opened products?",
@@ -396,6 +396,33 @@ describe("useChatTurn live steps", () => {
     expect(answeringNow()).not.toContain("c-1");
   });
 
+  it("reveals a reattached retry's answer in its question's place, not the last answer", async () => {
+    const seams = liveSeams();
+    const paragraph = { text: "Opened products may be returned within 30 days.", citations: ["[1]"] };
+    const last = { id: "m-2", question: "later", answer, error: null };
+    const loadConversation = vi.fn(async () =>
+      actionSuccess({ id: "c-1", title: "Q", turns: [{ id: "m-3", question: "Q", answer, error: null }, last] } as never),
+    );
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: vi.fn(never),
+        initialConversationId: "c-1",
+        initialTurns: [{ id: "m-1", question: "Q", answer: null, error: "x" }, last],
+        initialRunning: { requestId: "r-1", question: "Q", startedAt: Date.now() },
+        loadConversation,
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    await act(async () => {
+      seams.emit({ kind: "paragraph", index: 0, ...paragraph });
+      seams.emit({ kind: "done" });
+    });
+    expect(result.current.freshTurnId).toBe("m-3");
+    expect(result.current.turns[0]).toMatchObject({ id: "m-3", shownEarly: [paragraph] });
+    expect(result.current.turns[1]).not.toHaveProperty("shownEarly");
+  });
+
   it("says so when a reattached turn ends but its answer can't be loaded", async () => {
     const seams = liveSeams();
     const loadConversation = vi.fn(async () => {
@@ -513,14 +540,9 @@ describe("useChatTurn turns, stop and first-answer path", () => {
     );
   });
 
-  it("routes to the stopped conversation once the abandoned answer lands", async () => {
+  it("routes to the stopped conversation as soon as the stop is confirmed", async () => {
     let resolveAsk: (value: ActionResult<GroundedAnswerResponse>) => void = () => {};
-    const askAction = vi.fn(
-      () =>
-        new Promise<ActionResult<GroundedAnswerResponse>>((resolve) => {
-          resolveAsk = resolve;
-        }),
-    );
+    const askAction = vi.fn<AskAction>(() => new Promise((resolve) => (resolveAsk = resolve)));
     const cancelAction = vi.fn(async () =>
       actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }),
     );
@@ -534,16 +556,51 @@ describe("useChatTurn turns, stop and first-answer path", () => {
     await act(async () => {
       await result.current.stop();
     });
-    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledWith("conversation-cancelled");
     await act(async () => {
       resolveAsk({
         ok: false,
-        error: { code: "CANCELLED", message: "Stopped.", retryable: false },
+        error: { code: "CANCELLED", message: "Stopped.", retryable: true },
       });
     });
-    expect(onNavigate).toHaveBeenCalledWith("conversation-cancelled");
-    // The late result must not add a second turn to the stopped conversation.
+    // The late result must not add a second turn to the stopped conversation, or move the address again.
     expect(result.current.turns).toHaveLength(1);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a stop confirmed after the chat was left lists it in the rail but leaves the address alone", async () => {
+    let confirm: (value: ActionResult<StoppedTurn>) => void = () => {};
+    const cancelAction = vi.fn<CancelAction>(() => new Promise((resolve) => (confirm = resolve)));
+    const onNavigate = vi.fn();
+    const onConversationChange = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useChatTurn({ askAction: vi.fn(never), cancelAction, onNavigate, onConversationChange }),
+    );
+    act(() => void result.current.submit("question"));
+    act(() => void result.current.stop());
+    unmount();
+    await act(async () => confirm(actionSuccess({ conversationId: "c-1", runId: "m-stopped" })));
+    expect(onConversationChange).toHaveBeenCalledWith("c-1", [expect.objectContaining({ question: "question" })]);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["confirmed", actionSuccess({ conversationId: "conversation-1", runId: "m-stopped" })],
+    ["refused", { ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "Could not stop.", retryable: true } }],
+  ])("a stop %s after the next question was asked leaves that question alone", async (_, outcome) => {
+    let confirm: (value: ActionResult<StoppedTurn>) => void = () => {};
+    const cancelAction = vi.fn<CancelAction>(() => new Promise((resolve) => (confirm = resolve)));
+    const answers: Array<(value: ActionResult<GroundedAnswerResponse>) => void> = [];
+    const askAction = vi.fn<AskAction>(() => new Promise((resolve) => answers.push(resolve)));
+    const { result } = renderHook(() => useChatTurn({ askAction, cancelAction }));
+    act(() => void result.current.submit("first"));
+    act(() => void result.current.stop());
+    await act(async () => answers[0]({ ok: false, error: { code: "CANCELLED", message: "Stopped.", retryable: true } }));
+    act(() => void result.current.submit("second"));
+    await act(async () => confirm(outcome));
+    expect(result.current).toMatchObject({ pendingQuestion: "second", stopError: null, isStopping: false });
+    await act(async () => answers[1](actionSuccess(answer)));
+    expect(result.current.turns.map((turn) => [turn.question, turn.answer !== null])).toEqual([["first", false], ["second", true]]);
   });
 
   it("starts from server-loaded turns and conversation id", async () => {

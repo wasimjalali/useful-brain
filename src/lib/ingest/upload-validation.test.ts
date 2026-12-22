@@ -4,6 +4,7 @@ import { aclGroupKey } from "../acl/acl-group";
 import { WorkerValidationError } from "../cf/worker-errors";
 import {
   MAX_UPLOAD_BYTES,
+  parseDocumentDates,
   parseUploadRequest,
   readersToAcl,
   uploadDocumentId,
@@ -58,6 +59,38 @@ describe("upload request validation", () => {
     expect(() => parseUploadRequest({ ...base, readers: { kind: "departments", names: [] } })).toThrow(
       WorkerValidationError,
     );
+  });
+});
+
+describe("document dates", () => {
+  it("takes real calendar days and null, and nothing else", () => {
+    for (const day of ["2026-01-31", "2028-02-29", "1999-12-31"]) {
+      expect(parseDocumentDates({ effectiveDate: day, reviewBy: null })).toEqual({ effectiveDate: day, reviewBy: null });
+      expect(parseDocumentDates({ effectiveDate: null, reviewBy: day })).toEqual({ effectiveDate: null, reviewBy: day });
+    }
+    const invalid = [
+      "2026-02-29", "2026-02-30", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "2026-1-2", "02/01/2026",
+      "2026-01-02T00:00:00Z", " 2026-01-02", "2026-01-02\n", "20260102", "", "soon", 20260102, true, {},
+    ];
+    for (const day of invalid) {
+      expect(() => parseDocumentDates({ effectiveDate: day, reviewBy: null }), String(day)).toThrow(WorkerValidationError);
+      expect(() => parseDocumentDates({ effectiveDate: null, reviewBy: day }), String(day)).toThrow(WorkerValidationError);
+    }
+  });
+
+  it("refuses a pair that leaves a date out, so a request can't clear one by forgetting it", () => {
+    for (const dates of [{}, { effectiveDate: "2026-01-02" }, { reviewBy: "2026-01-02" }, null, [], "2026-01-02"]) {
+      expect(() => parseDocumentDates(dates)).toThrow(WorkerValidationError);
+    }
+  });
+
+  it("are optional on an upload, and so is the choice for replaced dates", () => {
+    expect(parseUploadRequest(base)).toEqual(base);
+    const dated = { ...base, dates: { effectiveDate: "2026-01-02", reviewBy: "2027-01-02" }, replacedDates: "keep" };
+    expect(parseUploadRequest(dated)).toEqual(dated);
+    for (const replacedDates of ["merge", null, true]) {
+      expect(() => parseUploadRequest({ ...base, replacedDates })).toThrow(WorkerValidationError);
+    }
   });
 });
 

@@ -13,12 +13,16 @@ import {
   UPLOAD_ROLES,
   type UploadScope,
 } from "@/lib/contracts/admin-manage-view";
+import type { DocumentDates } from "@/lib/contracts/library";
 import type { UploadReaders } from "@/lib/contracts/sources";
+import { sameDates } from "@/lib/document-dates";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { FilterChipGroup } from "@/ui/filter-chip";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Segmented } from "@/ui/segmented";
+
+import { DateFields } from "./date-fields";
 
 const SCOPES = [
   { value: "everyone", label: "Everyone" },
@@ -33,12 +37,13 @@ function sameReaders(left: UploadReaders, right: UploadReaders | null): boolean 
 }
 
 /**
- * Change who can read one document. The choice goes into the draft like an upload: readers keep the old ones
- * until the draft passes its checks and is promoted.
+ * Edit who can read one document and its dates. The change goes into the draft like an upload: readers see nothing
+ * new until the draft passes its checks and is promoted.
  */
 export function ReadersDialog({
   title,
   initial,
+  initialDates,
   peopleCount,
   busy,
   error,
@@ -47,26 +52,30 @@ export function ReadersDialog({
 }: {
   title: string;
   initial: UploadReaders;
+  initialDates: DocumentDates;
   /** People who can sign in, or null when unknown: the label then names no number. */
   peopleCount: number | null;
   busy: boolean;
   /** Why the last save was refused, shown here because the page behind is covered. */
   error: string | null;
-  onSave: (readers: UploadReaders) => void;
+  /** `dates` only when they changed: without them the document keeps its own. */
+  onSave: (readers: UploadReaders, dates?: DocumentDates) => void;
   onClose: () => void;
 }) {
   const start = groupsFor(initial);
   const [scope, setScope] = useState<UploadScope>(start.scope);
   const [groups, setGroups] = useState<string[]>(start.groups);
+  const [dates, setDates] = useState(initialDates);
   const readers = readersFor(scope, groups);
-  const canSave = readers !== null && !sameReaders(initial, readers) && !busy;
+  const datesChanged = !sameDates(initialDates, dates);
+  const canSave = readers !== null && (datesChanged || !sameReaders(initial, readers)) && !busy;
   const options = scope === "roles" ? UPLOAD_ROLES : UPLOAD_DEPARTMENTS;
 
   return (
     <Dialog onClose={onClose} top={96} width={520}>
       <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
         <DialogTitle className="flex-1 truncate text-lg leading-6 font-semibold tracking-[-0.01em]">
-          Change readers of {title}
+          Edit readers and dates of {title}
         </DialogTitle>
         <DialogClose asChild>
           <IconButton aria-label="Close">
@@ -78,7 +87,7 @@ export function ReadersDialog({
         className="flex flex-col gap-5 px-6 pb-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (readers && canSave) onSave(readers);
+          if (readers && canSave) onSave(readers, datesChanged ? dates : undefined);
         }}
       >
         <FieldSet className="gap-2.5">
@@ -112,10 +121,11 @@ export function ReadersDialog({
             />
           )}
         </FieldSet>
+        <DateFields disabled={busy} onChange={setDates} value={dates} />
         {error ? <InlineAlert>{error}</InlineAlert> : null}
         <div className="flex items-start gap-2 text-[13px] leading-5 text-foreground-3">
           <LayersIcon className="mt-0.5 size-[15px] shrink-0" />
-          <span>The change goes into a draft. Readers keep the current access until you promote it.</span>
+          <span>The change goes into a draft. Nothing changes for readers until you promote it.</span>
         </div>
         <DialogFooter className="pt-1">
           <DialogClose asChild>
@@ -124,7 +134,7 @@ export function ReadersDialog({
             </Button>
           </DialogClose>
           <Button disabled={!canSave} size={36} type="submit" variant="primary">
-            Save readers
+            Save changes
           </Button>
         </DialogFooter>
       </form>

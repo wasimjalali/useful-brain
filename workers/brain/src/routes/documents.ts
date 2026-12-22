@@ -2,12 +2,15 @@ import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-i
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { isAdminPrincipal } from "../../../../src/lib/auth/admin";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import type { SearchResponse } from "../../../../src/lib/contracts/library";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
+import { attachmentDisposition } from "../../../../src/lib/store/originals";
 import {
   documentResponse,
+  loadCitedDates,
   listLibrary,
   loadReadableDocument,
   loadReliedOnSpans,
@@ -16,7 +19,12 @@ import {
 } from "../../../../src/lib/store/library-queries";
 import { searchTerms } from "../../../../src/lib/search/match";
 
-type LibraryEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown };
+type LibraryEnv = {
+  CORPUS_DB?: unknown;
+  OPERATIONS_DB: unknown;
+  /** Not bound in the demo, which stores no files. */
+  SOURCES?: { get(key: string): Promise<{ body: ReadableStream; size: number } | null> };
+};
 
 const MIN_QUERY = 2;
 const MAX_QUERY = 200;
@@ -28,7 +36,21 @@ function json(body: unknown, requestId: string): Response {
 }
 
 /**
- * Library list, document reader and global search. Returns null for paths it
+ * The stored file as a download that no browser opens or runs in the app's origin: always an attachment of an opaque
+ * type. The body is R2's own stream, never read here.
+ */
+function originalResponse(object: { body: ReadableStream; size: number }, fileName: string, requestId: string): Response {
+  const headers = withRequestId(new Headers(), requestId);
+  headers.set("content-type", "application/octet-stream");
+  headers.set("content-disposition", attachmentDisposition(fileName));
+  headers.set("content-length", String(object.size));
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("cache-control", "no-store");
+  return new Response(object.body, { headers });
+}
+
+/**
+ * Library list, document reader with its original file, and global search. Returns null for paths it
  * does not own. Every corpus read applies the caller's ACL in SQL against the
  * active generation, so an unreadable id is indistinguishable from an unknown one.
  */
@@ -44,7 +66,7 @@ export async function handleLibraryRoute(input: {
   if (request.method !== "GET") {
     return null;
   }
-  const documentMatch = path.match(/^\/documents\/([^/]+)$/);
+  const documentMatch = path.match(/^\/documents\/([^/]+?)(\/original)?$/);
   if (path !== "/library" && path !== "/search" && !documentMatch) {
     return null;
   }
@@ -99,7 +121,21 @@ export async function handleLibraryRoute(input: {
     throw new WorkerNotFoundError();
   }
   const loaded = await loadReadableDocument(corpus, generationId, reader, documentId);
+  if (documentMatch![2]) {
+    const object = loaded.originalKey && env.SOURCES ? await env.SOURCES.get(loaded.originalKey) : null;
+    if (!object) {
+      throw new WorkerNotFoundError();
+    }
+    const { fileName } = documentResponse(loaded);
+    done("document-original");
+    return originalResponse(object, fileName, requestId);
+  }
   const response = documentResponse(loaded);
+  // Offered only where this worker can serve it.
+  response.hasOriginal &&= env.SOURCES !== undefined;
+  if (isAdminPrincipal(principal)) {
+    response.chunkCount = loaded.row.chunk_count;
+  }
   const messageParam = url.searchParams.get("message");
   if (messageParam !== null) {
     let messageId: string;
@@ -119,6 +155,10 @@ export async function handleLibraryRoute(input: {
     );
     if (spans) {
       response.spans = spans;
+    }
+    const citedDates = await loadCitedDates(operations, corpus, reader, documentId, messageId);
+    if (citedDates) {
+      response.citedDates = citedDates;
     }
   }
   done("document");

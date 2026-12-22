@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
@@ -121,9 +121,11 @@ const document: DocumentResponse = {
   title: "Parental Leave Policy",
   version: "2.0",
   effectiveDate: "2026-02-01",
+  reviewBy: null,
   ownerDepartment: "HR",
   fileName: "parental-leave-policy.md",
   readers: { kind: "everyone", names: [] },
+  hasOriginal: false,
   sections: [{ heading: "Paid Leave Duration", text: "Eligible employees receive sixteen weeks of fully paid leave." }],
   spans: [{ section: 0, start: 0, end: 61, citation: "[1]", active: true }],
 };
@@ -131,7 +133,7 @@ const document: DocumentResponse = {
 function makeActions(overrides: Partial<ChatActions> = {}): ChatActions {
   return {
     setFeedback: vi.fn(async () => actionSuccess(null)),
-    requestDocument: vi.fn(async () => actionSuccess(null)),
+    requestDocument: vi.fn(async () => actionSuccess({ requested: true as const })),
     loadDocument: vi.fn(async () => actionSuccess(document)),
     loadConversation: vi.fn(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
     startApproval: vi.fn(async () =>
@@ -439,6 +441,17 @@ describe("working state", () => {
     await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });
 
+  it("disables Retry on every older turn while an answer runs", async () => {
+    const failed: ChatTurnState = { id: "m-failed", question: "older", answer: null, error: null, cancelled: true };
+    renderChat({ askAction: () => new Promise(() => {}), initialTurns: [failed, stored("msg-1", "answered", grounded)] });
+    const retries = () => screen.getAllByRole("button", { name: "Retry" });
+    expect(retries()).toHaveLength(2);
+    for (const button of retries()) expect(button).toBeEnabled();
+    askQuestion("newer");
+    await screen.findByText("newer");
+    for (const button of retries()) expect(button).toBeDisabled();
+  });
+
   it("turns Send into Stop and cancels by request id, then offers a retry", async () => {
     const askAction = vi.fn<AskAction>(() => new Promise(() => undefined));
     const cancelAction = vi.fn<CancelAction>(async () => actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }));
@@ -507,21 +520,64 @@ describe("feedback", () => {
     await screen.findByText(/You get sixteen weeks/);
 
     fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "up");
+    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "up", null);
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", null);
+    await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", null, null));
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down");
+    await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", null));
   });
 
   it("shows feedback saved earlier when a conversation reloads", () => {
     renderChat({ initialTurns: [stored("msg-1", "q", grounded, { feedback: "down" })] });
     expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("offers reasons after a down vote, and saves a pick, a change and a clear", async () => {
+    const actions = makeActions();
+    renderChat({ actions, initialTurns: [stored("msg-1", "q", grounded)] });
+    const chip = (name: string) => screen.getByRole("button", { name });
+    expect(screen.queryByRole("group", { name: /What was wrong/ })).toBeNull();
+
+    fireEvent.click(chip("Bad answer"));
+    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", null);
+    for (const [name, sent] of [["Wrong", "wrong"], ["Outdated", "outdated"], ["Outdated", null]] as const) {
+      fireEvent.click(chip(name));
+      await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", sent));
+    }
+    fireEvent.click(chip("Good answer"));
+    expect(screen.queryByRole("group", { name: /What was wrong/ })).toBeNull();
+  });
+
+  it("saves one vote at a time, so quick clicks end with the last choice", async () => {
+    const replies: Array<(ok: boolean) => void> = [];
+    const setFeedback = vi.fn<ChatActions["setFeedback"]>(
+      () =>
+        new Promise((resolve) => {
+          replies.push((ok) =>
+            resolve(ok ? actionSuccess(null) : actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
+          );
+        }),
+    );
+    renderChat({ actions: makeActions({ setFeedback }), initialTurns: [stored("msg-1", "q", grounded)] });
+    for (const name of ["Bad answer", "Wrong", "Incomplete"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(setFeedback).toHaveBeenCalledTimes(1);
+    await act(async () => replies[0](true));
+    expect(setFeedback).toHaveBeenCalledTimes(2);
+    expect(setFeedback).toHaveBeenLastCalledWith("msg-1", "down", "incomplete");
+    // The last save fails: the answer shows what is stored, the vote with no reason.
+    await act(async () => replies[1](false));
+    expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Incomplete" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows a stored reason when a conversation reloads", () => {
+    renderChat({ initialTurns: [stored("msg-1", "q", grounded, { feedback: "down", feedbackReason: "outdated" })] });
+    expect(screen.getByRole("button", { name: "Outdated" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("puts the button back and says so when saving fails", async () => {
@@ -586,13 +642,32 @@ describe("no evidence", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await screen.findByText("Requested");
     expect(actions.requestDocument).toHaveBeenCalledWith("msg-refusal");
-    expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
+    expect(screen.getByText(/What happens to it shows in Library/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
   });
 
   it("shows an already requested document as Requested after a reload", () => {
     renderChat({ initialTurns: [{ ...refusalTurn, documentRequested: true }] });
     expect(screen.getByText("Requested")).toBeInTheDocument();
+  });
+
+  it("shows the outcome when an admin resolved the request after this refusal was read", async () => {
+    const actions = makeActions({
+      requestDocument: vi.fn(async () => actionSuccess({ requested: false as const, outcome: "declined" as const })),
+    });
+    renderChat({ actions, initialTurns: [refusalTurn] });
+    fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
+    expect(await screen.findByText("Declined")).toBeInTheDocument();
+    expect(screen.queryByText("Requested")).toBeNull();
+  });
+
+  it("a refusal from after the outcome is requested again", async () => {
+    const actions = makeActions();
+    renderChat({ actions, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome: "answered", refusedAgain: true } }] });
+    fireEvent.click(screen.getByRole("button", { name: "Request again" }));
+    await screen.findByText("Requested");
+    expect(actions.requestDocument).toHaveBeenCalledWith("msg-refusal");
+    expect(screen.queryByText(/your last request/)).toBeNull();
   });
 
   it("keeps the button and says so when the request fails", async () => {
@@ -810,13 +885,15 @@ describe("evidence panel", () => {
   it("hovering a number shows its quote card, and Open at passage opens the reader there", async () => {
     vi.useFakeTimers();
     const actions = makeActions();
+    const dated = turn();
+    Object.assign(dated.answer!.retrieval.results[1], { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" });
     try {
-      renderChat({ actions, initialTurns: [turn()] });
+      renderChat({ actions, initialTurns: [dated] });
       fireEvent.mouseEnter(screen.getAllByRole("button", { name: "Citation 2" })[0]);
       expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
       act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS));
       const card = screen.getByRole("dialog", { name: "Citation 2" });
-      expect(card).toHaveTextContent("Employee HandbookEligibility");
+      expect(card).toHaveTextContent("Employee HandbookEligibilityEffective 1 May 2024Review overdue");
       expect(card.querySelector("mark")).not.toBeNull();
       fireEvent.click(within(card).getByRole("button", { name: "Open at passage" }));
       expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
@@ -869,6 +946,40 @@ describe("evidence panel", () => {
     expect(await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(scroll.mock.contexts.some((element) => (element as HTMLElement).dataset?.section === "0")).toBe(true);
     expect(window.location.search).toContain("section=Paid+Leave+Duration");
+  });
+
+  it("a citation without a highlight keeps its section in the address, and a reload opens there", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const scrolledToSection = () => scroll.mock.contexts.some((element) => (element as HTMLElement).dataset?.section === "1");
+    const sections = [{ heading: "Overview", text: "What this covers." }, ...document.sections];
+    const actions = makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, sections, spans: [] })) });
+    const first = renderChat({ actions, initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    expect(await within(panel()).findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(scrolledToSection()).toBe(true);
+    const address = window.location.search;
+    expect(address).toContain("c=1");
+    expect(address).toContain("section=Paid+Leave+Duration");
+    // Our own write comes back as the page's search params: the reader stays on its citation.
+    nav.search = address.slice(1);
+    first.rerenderChat();
+    expect(window.location.search).toBe(address);
+    first.unmount();
+
+    scroll.mockClear();
+    renderChat({ actions, initialTurns: [turn()] });
+    expect(await within(panel()).findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(scrolledToSection()).toBe(true);
+    expect(window.location.search).toBe(address);
+  });
+
+  it("a citation with a highlight keeps only its number in the address", async () => {
+    renderChat({ initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    await within(panel()).findByRole("group", { name: "Citations" });
+    expect(window.location.search).toContain("c=1");
+    expect(window.location.search).not.toContain("section=");
   });
 
   it("goes back to the passage when the citation the reader is on is clicked again", async () => {
@@ -1099,6 +1210,21 @@ describe("view as", () => {
     expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
     // Brain stored nothing, so there is nothing to give feedback on.
     expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+  });
+
+  it("a View as refusal has no request of its own: nothing is asked in the other person's name", async () => {
+    nav.search = "viewAs=p1";
+    const refused = answerFor("Not enough evidence.", {
+      assistantMessageId: undefined,
+      conversationId: undefined,
+      structuredAnswer: { answerType: "insufficient_evidence", paragraphs: [] },
+      ...{ assumedPerson: { id: "p1", displayName: "Priya Shah", department: "Support", readableDocuments: 34 } },
+    } as never);
+    renderChat({ askAction: async () => actionSuccess(refused), identity: admin });
+    askQuestion("Is there a gym?");
+    await screen.findByText(/I couldn't find this/);
+    expect(screen.getByRole("button", { name: "Edit question" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Request/ })).toBeNull();
   });
 
   it("names the person picked on People before the first answer, and says View as is on after a reload", () => {

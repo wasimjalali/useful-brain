@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 import ActivityPage from "./page";
 
 const rows: Rows = {
-  rows: [{ id: "a", createdAt: 0, person: "Maya", question: "Question a", outcome: "error", sources: 1, latency: "3.4 s", feedback: "down" }],
+  rows: [{ id: "a", createdAt: 0, person: "Maya", question: "Question a", outcome: "error", sources: 1, latency: "3.4 s", feedback: "down", feedbackReason: null }],
   filters: [
     { value: "all", label: "All", count: 3 },
     { value: "error", label: "Error", count: 1 },
@@ -36,7 +36,7 @@ it("a refresh after a pick changed the URL keeps the feedback filter and the ope
   fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
   await waitFor(() => expect(window.location.search).toBe("?outcome=error"));
   fireEvent.click(screen.getByRole("radio", { name: /Thumbs down/ }));
-  await waitFor(() => expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "down", cursor: null }));
+  await waitFor(() => expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "down", cursor: null, range: "7d" }));
   fireEvent.click(screen.getByRole("button", { name: /Question a/ }));
   await waitFor(() => expect(screen.getByText("0.4 s")).toBeInTheDocument());
 

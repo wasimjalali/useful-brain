@@ -1,8 +1,9 @@
-import { readableDocumentPredicate, type Principal } from "../acl/access";
+import { readableCatalogRow, readableDocumentPredicate, type Principal } from "../acl/access";
 import { WorkerNotFoundError } from "../cf/worker-errors";
 import { findRelianceSentences } from "../answer/sentence-match";
 import type {
   ChatSearchHit,
+  DocumentDates,
   DocumentReaders,
   DocumentResponse,
   DocumentSearchHit,
@@ -12,25 +13,25 @@ import type {
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
 import type { SqlExecutor } from "./corpus-d1";
-import { fileNameOf } from "./document-catalog";
+import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
-
+import { originalKeySql } from "./originals";
 
 type CatalogRow = {
   document_id: string;
   title: string;
   department: string | null;
   version: string | null;
-  effective_date: string | null;
   headings_json: string;
   access_scope: string;
   allowed_roles: string;
   allowed_departments: string;
   file_name: string;
-};
+  chunk_count: number;
+} & DatesRow;
 
-const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date,
-  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name`;
+const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date, c.review_by,
+  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name, c.chunk_count`;
 
 function parseList(value: string): string[] {
   try {
@@ -72,7 +73,7 @@ export async function listLibrary(
     title: row.title,
     department: row.department,
     readers: readersOf(row),
-    effectiveDate: row.effective_date,
+    ...datesOf(row),
     headings: parseList(row.headings_json),
   }));
 }
@@ -164,6 +165,8 @@ export function splitSections(body: string, fallbackHeading: string): ParsedSect
 
 type LoadedDocument = {
   row: CatalogRow;
+  /** Where its original file is stored; null when it has none. Never leaves the server. */
+  originalKey: string | null;
   body: string;
   reconstructed: boolean;
   sections: ParsedSection[];
@@ -176,20 +179,22 @@ export async function loadReadableDocument(
   documentId: string,
 ): Promise<LoadedDocument> {
   const readable = readableDocumentPredicate(generationId, principal);
+  const original = originalKeySql(generationId, documentId);
   const row = await db
     .prepare(
-      `SELECT ${CATALOG_COLUMNS}, b.body AS body, b.reconstructed AS reconstructed
+      `SELECT ${CATALOG_COLUMNS}, b.body AS body, b.reconstructed AS reconstructed, ${original.sql} AS original_key
        FROM document_catalog c
        JOIN document_bodies b ON b.document_id = c.document_id AND b.generation_id = c.generation_id
        WHERE c.document_id = ? AND ${readable.sql}`,
     )
-    .bind(documentId, ...readable.params)
-    .first<CatalogRow & { body: string; reconstructed: number }>();
+    .bind(...original.params, documentId, ...readable.params)
+    .first<CatalogRow & { body: string; reconstructed: number; original_key: string | null }>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
   return {
     row,
+    originalKey: row.original_key,
     body: row.body,
     reconstructed: row.reconstructed === 1,
     sections: splitSections(row.body, row.title),
@@ -202,13 +207,109 @@ export function documentResponse(loaded: LoadedDocument): DocumentResponse {
     id: row.document_id,
     title: row.title,
     version: row.version,
-    effectiveDate: row.effective_date,
+    ...datesOf(row),
     ownerDepartment: row.department,
     // A synced document stores its repository path; the contract names the file alone.
     fileName: fileNameOf(row.file_name),
     readers: readersOf(row),
     sections: loaded.sections.map(({ heading, text }) => ({ heading, text })),
+    hasOriginal: loaded.originalKey !== null,
   };
+}
+
+/**
+ * The dates of the version of this document the caller's own message cited,
+ * read from the generation that answer used: the live version may have others
+ * since. Null when the message isn't the caller's or didn't cite the document,
+ * and when the caller can't read that version now.
+ */
+export async function loadCitedDates(
+  operations: OperationsDatabase,
+  corpus: SqlExecutor,
+  principal: Principal,
+  documentId: string,
+  messageId: string,
+): Promise<DocumentDates | null> {
+  // One answer reads one generation, so any of its citations of the document names it.
+  const cited = await operations
+    .prepare(
+      `SELECT e.generation_id FROM evidence_snapshots e
+       JOIN messages m ON m.id = e.message_id
+       JOIN conversations cv ON cv.id = m.conversation_id
+       WHERE e.message_id = ? AND e.document_id = ? AND e.generation_id IS NOT NULL AND cv.owner_principal_id = ?
+       LIMIT 1`,
+    )
+    .bind(messageId, documentId, principal.userId)
+    .first<{ generation_id: string }>();
+  if (!cited) {
+    return null;
+  }
+  const readable = readableDocumentPredicate(cited.generation_id, principal);
+  const row = await corpus
+    .prepare(
+      `SELECT c.effective_date, c.review_by FROM document_catalog c WHERE c.document_id = ? AND ${readable.sql}`,
+    )
+    .bind(documentId, ...readable.params)
+    .first<DatesRow>();
+  return row ? datesOf(row) : null;
+}
+
+export type EvidenceDates = { effectiveDate: string | null; reviewBy: string | null };
+
+export const evidenceDatesKey = (generationId: string, documentId: string) => `${generationId}|${documentId}`;
+
+/**
+ * What a quote card may say about each cited document's dates, by `evidenceDatesKey`: the effective date of the
+ * version it was cited from, and the live version's review date (a document reviewed since is no longer overdue).
+ * Both versions must be readable by the principal now, as when they open the document from the card; one that's
+ * restricted, deleted or unknown has no entry.
+ */
+export async function loadEvidenceDates(
+  corpus: SqlExecutor,
+  principal: Principal,
+  cited: Iterable<{ generationId: string; documentId: string }>,
+): Promise<Map<string, EvidenceDates>> {
+  const pairs = new Map(
+    [...cited].map(({ generationId, documentId }) => [
+      evidenceDatesKey(generationId, documentId),
+      [generationId, documentId],
+    ]),
+  );
+  if (pairs.size === 0) {
+    return new Map();
+  }
+  const readable = readableCatalogRow(principal);
+  const [versions, live] = await Promise.all([
+    corpus
+      .prepare(
+        `SELECT c.generation_id, c.document_id, c.effective_date FROM json_each(?) p
+         JOIN document_catalog c
+           ON c.generation_id = json_extract(p.value, '$[0]') AND c.document_id = json_extract(p.value, '$[1]')
+         WHERE ${readable.sql}`,
+      )
+      .bind(JSON.stringify([...pairs.values()]), ...readable.params)
+      .all<{ generation_id: string; document_id: string; effective_date: string | null }>(),
+    corpus
+      .prepare(
+        `SELECT c.document_id, c.review_by FROM corpus_state s
+         JOIN document_catalog c ON c.generation_id = s.active_generation_id
+         WHERE s.singleton = 1 AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}`,
+      )
+      .bind(JSON.stringify([...new Set([...pairs.values()].map(([, documentId]) => documentId))]), ...readable.params)
+      .all<{ document_id: string; review_by: string | null }>(),
+  ]);
+  const reviewBy = new Map(live.results.map((row) => [row.document_id, row.review_by]));
+  const dates = new Map<string, EvidenceDates>();
+  for (const row of versions.results) {
+    const review = reviewBy.get(row.document_id);
+    if (review !== undefined) {
+      dates.set(evidenceDatesKey(row.generation_id, row.document_id), {
+        effectiveDate: row.effective_date,
+        reviewBy: review,
+      });
+    }
+  }
+  return dates;
 }
 
 type MessageRow = { structured_paragraphs_json: string | null };

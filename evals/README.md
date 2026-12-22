@@ -6,6 +6,8 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-22 | System | [The policy in force](system-evals/2026-12-22-policy-in-force.md) | Dates reach the model only when two versions of a policy, or an upcoming one, are in the evidence (v17, #318): 5/15 to 15/15 on a new dates set, twice; locked 116/120 against 113 and 117 before, 0 leaks. A first version (v16) put the rule in every prompt and missed its gate |
+| 2026-12-22 | System | [Follow-up questions](system-evals/2026-12-22-follow-up-questions.md) | First measurement of multi-turn chat: 8 locked conversations, 20/20 turns twice, tuning 9/9; no fix needed (#317) |
 | 2026-12-21 | System | [Showing paragraphs early](system-evals/2026-12-21-early-paragraphs.md) | `EARLY_PARAGRAPHS=on` (#292) on Brightwell, 2 runs per mode: 117/117 off, 115/115 on, 0 leaks; the first paragraph came 0.30 s before the full answer at the median, so it stays off. The off runs cover the table rule of #274: tables 10/10, recall 1.000; $0.78 |
 | 2026-12-21 | System | [Cold starts and first load](system-evals/2026-12-21-cold-starts-and-first-load.md) | Slow first responses are cold starts of the web Worker: 25 of 88 requests on new connections, 2 of 78 on a kept one (each the first). In a lab, cold web 417 to 377 ms and Brain 112 to 84 ms; minifying made it worse. A new chat downloads 579 to 283 KB of scripts and fonts first, a saved one 389 KB |
 | 2026-12-19 | System | [Host-first search](system-evals/2026-12-19-host-first-search.md) | `FIRST_SEARCH=host` (#234) on Brightwell, 2 runs per mode: p50 3.73 s to 2.75 s and 1 fewer DeepSeek call per turn, but 116/114 to 114/113, the same 3 answerable questions lost in both host runs, tables and images down, 0 leaks; stays `model`; $0.67 |
@@ -95,3 +97,24 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --exp
 ```
 
 For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).
+
+The live follow-up eval asks short Brightwell conversations (`content/brightwell/follow-up-questions.json`, 8 locked; `tuning-follow-up-questions.json`, 4 tuning) on the same kind of Brain:
+
+```bash
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789                                                                   # the 8 locked conversations
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789 --questions content/brightwell/tuning-follow-up-questions.json   # the 4 tuning ones
+```
+
+They run as saved conversations of the loopback user, with that user's rights and no assumed person (whose history is empty on purpose). Before each follow-up the harness reads the conversation back and stops unless Brain holds every earlier answer. A turn passes on citing a gold document and stating every expected fact; an unanswerable one passes only by abstaining. The findings count openings and follow-ups apart, by kind, with the full text of each failed answer. A second run overwrites the first, so copy `eval-output/brightwell/follow-up-locked/` between runs. An unavailable turn is retried as the same saved turn, then stops the run; the answers so far stay in the checkpoint file, and there is no `--resume`.
+
+The live policy-dates eval checks that an answer quotes the version of a policy that is in effect. It has a corpus of its own (`content/policy-dates`, 30 short synthetic documents, 15 questions and 3 tuning ones), so start its Brain on a fresh `--persist-to` that never held Brightwell; the harness seeds it and stops on any other corpus:
+
+```bash
+npx wrangler dev --config workers/brain/wrangler.jsonc --port 8789 --persist-to <fresh dir>
+npx jiti src/lib/eval/live-policy-dates-eval.ts --live http://127.0.0.1:8789                                                                  # the 15 questions
+npx jiti src/lib/eval/live-policy-dates-eval.ts --live http://127.0.0.1:8789 --questions content/policy-dates/title-variant-questions.json   # the 3 title-variant ones
+```
+
+Three questions each: an old and a current version (`dates-old-new`), a current and a future one (`dates-future`), the same pair asked about the future one (`dates-asked-future`), an undated right document (`dates-undated`) and a newer document on another topic (`dates-other-topic`). Their dates sit only in the metadata, never in a title, path or body, and the future ones are in 2030 or later. The 3 tuning questions (`dates-title`) are about versions told apart in the title: a year, "v2 (final)", "v3". A question passes on citing the right document, stating its fact and not citing the other one. Results land in `eval-output/brightwell/policy-dates/` (the tuning file's under `eval-output/brightwell/tuning/title-variant-questions/`); the findings record the prompt version, so a run on an older Brain can't pass for a new one.
+
+Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed) and `must_not_cite_document_ids` (documents it may retrieve but not cite).

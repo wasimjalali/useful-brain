@@ -4,7 +4,7 @@ import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals, Unan
 
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -121,6 +121,29 @@ describe("mapUnanswered", () => {
   });
 });
 
+describe("mapOpenRequests", () => {
+  it("heads a group with its newest wording and says how many people asked, and when last", () => {
+    const now = Date.UTC(2026, 9, 8, 12);
+    const view = mapOpenRequests({
+      generatedAt: now,
+      draftOpen: true,
+      canResolve: false,
+      groups: [
+        { ids: ["dr-2", "dr-1"], wordings: ["Is there parking?", "is there PARKING?"], askedAfter: ["Is there a gym?"], lastAskedAt: now - 86_400_000 },
+        { ids: ["dr-3"], wordings: ["Gym"], askedAfter: [], lastAskedAt: now - 40 * 86_400_000 },
+      ],
+    });
+    expect(view).toEqual({
+      draftOpen: true,
+      canResolve: false,
+      items: [
+        { requestIds: ["dr-2", "dr-1"], question: "Is there parking?", wordings: ["Is there parking?", "is there PARKING?"], askedAfter: ["Is there a gym?"], meta: "2 people asked, last yesterday" },
+        { requestIds: ["dr-3"], question: "Gym", wordings: ["Gym"], askedAfter: [], meta: "1 person asked, 40 days ago" },
+      ],
+    });
+  });
+});
+
 describe("mapHealth", () => {
   const now = Date.UTC(2026, 9, 8, 12);
   const row = (over: Partial<HealthRow>): HealthRow => ({ service: "corpus_db", status: "ok", detail: "ok", ...over });
@@ -225,5 +248,15 @@ describe("mapFacts", () => {
   });
   it("says so when nothing is live", () => {
     expect(mapFacts(sources(null))).toEqual([{ label: "Active generation", value: "None yet", live: false }]);
+  });
+});
+
+describe("the thumbs-down note", () => {
+  it("links to the period's bad answers, and only when there are some", () => {
+    const totals = { questions: 4, grounded: 4, groundedPercent: 100, noEvidence: 0, medianLatencyMs: null, latencySamples: 0, p95LatencyMs: null, errors: 0, rated: 2, thumbsDown: 1, retrievals: 0, keywordOnly: 0 };
+    const kpi = (thumbsDown: number) =>
+      mapKpis({ range: "30d", generatedAt: 0, current: { ...totals, thumbsDown }, previous: totals, daily: [] })[1];
+    expect(kpi(1).noteHref).toBe("/admin/activity?feedback=down&range=30d");
+    expect(kpi(0).noteHref).toBeUndefined();
   });
 });

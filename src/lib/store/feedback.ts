@@ -1,4 +1,4 @@
-import type { FeedbackValue } from "../contracts/chat";
+import type { FeedbackReason, FeedbackValue } from "../contracts/chat";
 import { parseBoundedId } from "../cf/bounded-id";
 import type { OperationsDatabase } from "./conversations";
 
@@ -7,6 +7,7 @@ export type OwnedAssistantMessage = {
   status: string;
   answerType: string | null;
   parentUserMessageId: string | null;
+  createdAt: number;
 };
 
 /**
@@ -22,34 +23,42 @@ export async function loadOwnedAssistantMessage(
   const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
   const row = await db
     .prepare(
-      `SELECT m.id, m.status, m.answer_type, m.parent_user_message_id
+      `SELECT m.id, m.status, m.answer_type, m.parent_user_message_id, m.created_at
        FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        WHERE m.id = ? AND m.role = 'assistant' AND c.owner_principal_id = ?`,
     )
     .bind(messageId, ownerPrincipalId)
-    .first<{ id: string; status: string; answer_type: string | null; parent_user_message_id: string | null }>();
+    .first<{
+      id: string;
+      status: string;
+      answer_type: string | null;
+      parent_user_message_id: string | null;
+      created_at: number;
+    }>();
   return row
     ? {
         id: row.id,
         status: row.status,
         answerType: row.answer_type,
         parentUserMessageId: row.parent_user_message_id,
+        createdAt: row.created_at,
       }
     : null;
 }
 
 export async function upsertFeedback(
   db: OperationsDatabase,
-  input: { messageId: string; principalId: string; value: FeedbackValue; now: number },
+  input: { messageId: string; principalId: string; value: FeedbackValue; reason: FeedbackReason | null; now: number },
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO message_feedback (message_id, principal_id, value, created_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(message_id, principal_id) DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+      `INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(message_id, principal_id)
+       DO UPDATE SET value = excluded.value, reason = excluded.reason, created_at = excluded.created_at`,
     )
-    .bind(input.messageId, input.principalId, input.value, input.now)
+    .bind(input.messageId, input.principalId, input.value, input.reason, input.now)
     .run();
 }
 

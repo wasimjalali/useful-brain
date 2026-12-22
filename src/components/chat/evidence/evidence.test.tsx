@@ -264,16 +264,17 @@ describe("EvidencePanel", () => {
 
 describe("ReaderIndex", () => {
   it("shows admins how the document is indexed, collapsed, with its id to copy", () => {
-    render(<ReaderIndex documentId="bw_hr_parental_leave_policy" generation="g-c305cf57" retrievalMode="Keyword search" />);
+    render(<ReaderIndex chunkCount={7} documentId="bw_hr_parental_leave_policy" generation="g-c305cf57" retrievalMode="Keyword search" />);
     const toggle = screen.getByRole("button", { name: /Index/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
-    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Generation", "Document ID"]);
+    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Generation", "Chunks", "Document ID"]);
+    expect(screen.getByText("Chunks").nextElementSibling).toHaveTextContent("7");
     expect(screen.getByText("bw_hr_parental_leave_policy")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
   });
 
-  it("leaves the generation out when it isn't known", () => {
+  it("leaves the generation and the chunks out when they aren't known", () => {
     render(<ReaderIndex documentId="bw_x" retrievalMode="Hybrid search" />);
     fireEvent.click(screen.getByRole("button", { name: /Index/ }));
     expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Document ID"]);
@@ -284,6 +285,8 @@ const doc: ReaderDocumentView = {
   title: "Parental Leave Policy",
   version: "2.0",
   effective: "1 Feb 2026",
+  reviewBy: "Not set",
+  reviewOverdue: false,
   readableBy: { label: "Everyone", everyone: true },
   owner: "HR",
   fileName: "parental-leave-policy-2026-with-a-long-name.md",
@@ -339,7 +342,7 @@ describe("DocumentReader", () => {
     );
     const about = screen.getByRole("complementary", { name: "About this document" });
     const terms = [...about.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective", "File"]);
+    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective", "Review by", "File"]);
     // The whole file name, wrapping rather than cut short.
     expect(within(about).getByText("parental-leave-policy-2026-with-a-long-name.md")).toHaveClass("ub-kv-wrap");
     expect(within(about).getByText("2.0")).toBeInTheDocument();
@@ -347,6 +350,27 @@ describe("DocumentReader", () => {
     expect(screen.getByRole("button", { name: "Ask about this" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
     expect(onExpanded).toHaveBeenLastCalledWith(false);
+  });
+
+  it("says the dates and an overdue review beside the page too, and tells a cited version's effective date from the live one's", () => {
+    const overdue = { ...doc, effective: "1 May 2024 when answered", effectiveNow: "1 Feb 2026", reviewBy: "1 Aug 2026", reviewOverdue: true };
+    const reader = (expanded: boolean) => (
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={overdue} expanded={expanded} onClose={() => {}} />
+      </CitationLinkProvider>
+    );
+    const { rerender } = render(reader(false));
+    expect(screen.getByText("Review overdue")).toBeInTheDocument();
+    expect(screen.getByText("Effective: 1 May 2024 when answered, now 1 Feb 2026")).toBeInTheDocument();
+    rerender(reader(true));
+    expect(screen.queryByText(/^Effective: /)).toBeNull();
+    // Told once: in the details column, not under the title too.
+    expect(within(screen.getByRole("complementary", { name: "About this document" })).getByText("Review overdue")).toBeInTheDocument();
+    expect(screen.getAllByText("Review overdue")).toHaveLength(1);
+    const rows = [...document.querySelectorAll(".ub-kv dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(rows).toContainEqual(["Effective", "1 May 2024 when answered"]);
+    expect(rows).toContainEqual(["Effective now", "1 Feb 2026"]);
+    expect(rows).toContainEqual(["Review by", "1 Aug 2026Review overdue"]);
   });
 
   it("offers no Expand where the panel can't expand (the sheet)", () => {
@@ -370,6 +394,17 @@ describe("DocumentReader", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link to passage" }));
     expect([onBack, onClose, onCopy].every((f) => f.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("offers the original in More only when the document has one, also on a page with no link to copy", async () => {
+    const { rerender } = render(<DocumentReader activeN={null} doc={doc} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
+    rerender(<DocumentReader activeN={null} doc={{ ...doc, originalHref: "/api/documents/upl-1/original" }} onClose={() => {}} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
+    const item = await screen.findByRole("menuitem", { name: "Download original" });
+    expect(item).toHaveAttribute("href", "/api/documents/upl-1/original");
+    expect(item).toHaveAttribute("download");
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
   it("steps through the document's citations in reading order, wrapping at the ends", () => {

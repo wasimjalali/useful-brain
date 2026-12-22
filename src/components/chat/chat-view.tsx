@@ -9,7 +9,7 @@ import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import { viewedPerson } from "@/lib/chat/viewed-person";
-import type { ConversationView, FeedbackValue } from "@/lib/contracts/chat";
+import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
@@ -45,10 +45,18 @@ import {
   type LoadConversationAction,
 } from "./use-chat-turn";
 
+type Vote = { value: FeedbackValue | null; reason: FeedbackReason | null };
+/** A vote being saved: `wanted` is the newest choice. */
+type FeedbackSave = { wanted: Vote };
+
 /** The server actions the chat page calls besides asking and stopping. */
 export type ChatActions = {
-  setFeedback: (messageId: string, value: FeedbackValue | null) => Promise<ActionResult<null>>;
-  requestDocument: (messageId: string) => Promise<ActionResult<null>>;
+  setFeedback: (
+    messageId: string,
+    value: FeedbackValue | null,
+    reason: FeedbackReason | null,
+  ) => Promise<ActionResult<null>>;
+  requestDocument: (messageId: string) => Promise<ActionResult<RequestDocumentResponse>>;
   loadDocument: (input: {
     documentId: string;
     messageId?: string;
@@ -182,6 +190,8 @@ const EMPTY_READER: ReaderDocumentView = {
   title: "",
   version: "",
   effective: "",
+  reviewBy: "",
+  reviewOverdue: false,
   readableBy: { label: "", everyone: false },
   owner: "",
   fileName: "",
@@ -442,8 +452,8 @@ function ChatView({
       new URLSearchParams({ doc: urlDoc, ...(urlC ? { c: urlC } : {}), ...(urlSection ? { section: urlSection } : {}) }),
     );
     if (urlDoc === readerDocumentId) {
-      // The same document at another section (search): move the open reader there.
-      if (parsed.section && parsed.section !== readerSection) {
+      // The same document at another section (search): move the open reader there. With a citation it's our own write.
+      if (parsed.c === null && parsed.section && parsed.section !== readerSection) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setReader((current) =>
           current ? { ...current, n: null, activeN: null, visit: current.visit + 1, section: parsed.section ?? null } : current,
@@ -485,19 +495,21 @@ function ChatView({
   // The panel state lives in the URL without navigating.
   const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
   const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
+  // A citation with a highlight is its own place in the document; without one, the section is what a reload opens at.
+  const highlighted = reader?.view?.sections.some((section) => section.marks.some((mark) => mark.citation === reader.activeN));
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
       c: panel.open && reader?.activeN ? reader.activeN : null,
-      section: panel.open && reader && reader.activeN === null ? reader.section : null,
+      section: panel.open && reader && !highlighted ? reader.section : null,
       m: panel.open && reader?.activeN ? readerMessage : null,
     });
     const target = `${window.location.pathname}${next ? `?${next}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [panel.open, reader, readerMessage]);
+  }, [highlighted, panel.open, reader, readerMessage]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;
@@ -562,9 +574,7 @@ function ChatView({
       const turn = key.turnId ? turns.find((candidate) => candidate.id === key.turnId) : null;
       const answer = turn && hasEvidence(turn) ? turn.answer : null;
       const passage = answer ? citedPassages(answer).find((candidate) => candidate.n === key.n) : null;
-      return passage
-        ? { document: passage.document, section: passage.section, text: passage.text, citing: passage.citing }
-        : null;
+      return passage ?? null;
     },
     [turns],
   );
@@ -580,6 +590,7 @@ function ChatView({
 
   // --- per-turn actions ----------------------------------------------------
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
+  const feedbackSaves = useRef(new Map<string, FeedbackSave>());
   const setActionError = useCallback((turnId: string, message: string | null) => {
     setActionErrors((current) => {
       const next = { ...current };
@@ -601,19 +612,36 @@ function ChatView({
     }
   }
 
-  async function sendFeedback(turn: ChatTurnState, value: FeedbackValue | null) {
+  /**
+   * One save at a time per answer, so quick clicks end with the last choice stored: a click during a save only changes
+   * what goes next. A failed save shows the vote that is stored.
+   */
+  async function sendFeedback(turn: ChatTurnState, value: FeedbackValue | null, reason: FeedbackReason | null) {
     const id = messageIdOf(turn);
     if (!id || !actions.setFeedback) return;
-    const previous = turn.feedback ?? null;
-    patchTurn(turn.id, { feedback: value });
-    const result = await actions.setFeedback(id, value).catch(() => null);
-    if (!result || !result.ok) {
-      patchTurn(turn.id, { feedback: previous });
-      setActionError(turn.id, "Your feedback could not be saved.");
-    } else {
-      markPagesChanged();
-      setActionError(turn.id, null);
+    patchTurn(turn.id, { feedback: value, feedbackReason: reason });
+    const waiting = feedbackSaves.current.get(id);
+    if (waiting) {
+      waiting.wanted = { value, reason };
+      return;
     }
+    const save: FeedbackSave = { wanted: { value, reason } };
+    feedbackSaves.current.set(id, save);
+    let stored: Vote = { value: turn.feedback ?? null, reason: turn.feedbackReason ?? null };
+    let sending: Vote;
+    let saved: boolean;
+    do {
+      sending = save.wanted;
+      const result = await actions.setFeedback(id, sending.value, sending.reason).catch(() => null);
+      saved = result?.ok === true;
+      if (saved) {
+        stored = sending;
+        markPagesChanged();
+      }
+    } while (save.wanted !== sending);
+    feedbackSaves.current.delete(id);
+    if (!saved) patchTurn(turn.id, { feedback: stored.value, feedbackReason: stored.reason });
+    setActionError(turn.id, saved ? null : "Your feedback could not be saved.");
   }
 
   async function requestDocument(turn: ChatTurnState) {
@@ -625,7 +653,14 @@ function ChatView({
       return;
     }
     markPagesChanged();
-    patchTurn(turn.id, { documentRequested: true });
+    // An admin may have resolved the request since this refusal was read: then the outcome shows, not a new request.
+    const { data } = result;
+    patchTurn(
+      turn.id,
+      data.requested
+        ? { documentRequested: true, requestOutcome: undefined }
+        : { documentRequested: false, requestOutcome: { outcome: data.outcome, refusedAgain: false } },
+    );
     setActionError(turn.id, null);
   }
 
@@ -815,12 +850,13 @@ function ChatView({
                 onApprove={() => void decide(turn, "approve")}
                 onCopy={() => copy(turn)}
                 onDeny={() => void decide(turn, "reject")}
-                onFeedback={(value) => void sendFeedback(turn, value)}
+                onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
                 onEditQuestion={() => editQuestion(turn.question)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
+                retryDisabled={chat.pendingQuestion !== null}
                 onSearchDocuments={viewAsId ? undefined : () => shell.searchDocuments(turn.question)}
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
@@ -858,6 +894,7 @@ function ChatView({
               adminDetails={
                 isAdmin ? (
                   <ReaderIndex
+                    chunkCount={reader.view?.chunkCount}
                     documentId={reader.documentId}
                     generation={reader.turnId ? (panelAnswer?.corpusGenerationId ?? undefined) : undefined}
                     retrievalMode={retrievalModeLabel(reader.turnId && panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}

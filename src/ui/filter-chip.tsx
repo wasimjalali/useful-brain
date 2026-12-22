@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { CheckIcon, ChevronDownIcon } from "@/components/icons";
 import {
@@ -8,57 +8,16 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { CHIP, CHIP_SHAPE, ChipCount } from "@/ui/chip";
 
-// The chip look on the base Toggle and ToggleGroupItem, for a pick of many in a form: a soft chip that turns ink
-// while pressed. The count is secondary text, which keeps at least 5:1 on both the chip's fill and its hover fill, so
-// hovering never dims it.
-const SHAPE = [
-  "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm py-0 text-sm font-normal hover:text-foreground",
-  "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
-  "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100",
-].join(" ");
-const CHIP = [
-  SHAPE,
-  "bg-fill px-2.5 text-foreground enabled:data-[state=off]:hover:bg-fill-hover",
-  "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-none",
-].join(" ");
 // The quiet look, for filters over a list that matters more than they do: plain text until picked, then a soft fill.
 const QUIET = [
-  SHAPE,
+  CHIP_SHAPE,
   "bg-transparent px-2 text-foreground-3 enabled:data-[state=off]:hover:bg-fill",
   "data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:shadow-edge",
 ].join(" ");
-
-function Count({ count, onInk = false }: { count?: number; /** The chip turns ink while pressed. */ onInk?: boolean }) {
-  return count === undefined ? null : (
-    <span
-      className={cn(
-        "text-foreground-3 group-disabled/chip:text-muted-foreground group-data-[state=on]/chip:font-normal",
-        onInk && "group-data-[state=on]/chip:text-primary-foreground",
-      )}
-    >
-      {count}
-    </span>
-  );
-}
-
-type FilterChipProps = Omit<ComponentProps<"button">, "className"> & {
-  pressed?: boolean;
-  count?: number;
-};
-
-/** One chip on the base Toggle, for a pick of many. The caller owns the state through `pressed` and `onClick`. */
-export function FilterChip({ pressed = false, count, type = "button", children, ...props }: FilterChipProps) {
-  return (
-    <Toggle className={CHIP} pressed={pressed} type={type} {...props}>
-      {children}
-      <Count count={count} onInk />
-    </Toggle>
-  );
-}
 
 export type FilterChipOption<T extends string = string> = {
   value: T;
@@ -111,7 +70,7 @@ export function FilterChips<T extends string>({
         >
           {option.dot}
           {option.label}
-          <Count count={option.count} />
+          <ChipCount count={option.count} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

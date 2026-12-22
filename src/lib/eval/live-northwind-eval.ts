@@ -20,6 +20,7 @@ import {
   type NorthwindAnswerForEval,
   type NorthwindAnswerScore,
 } from "./score-northwind-answer";
+import type { FailedTurnRef } from "../rag/app-errors";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CHAT_MODEL_ID } from "../models/selection";
 
@@ -101,6 +102,9 @@ export function questionSetDigest(questions: EvalQuestion[]): string {
     expected: question.expectedDocumentIds,
     forbidden: question.forbiddenDocumentIds,
     sections: question.expectedSections,
+    // Left out when undefined, so older sets keep their digest.
+    mustNotCite: question.mustNotCiteDocumentIds,
+    facts: question.expectedFacts,
     principal: question.principal,
   }));
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex").slice(0, 32);
@@ -203,18 +207,24 @@ export class BrainTurnUnavailable extends Error {
 }
 
 /**
- * True when a 503 body is the Brain's own unavailable error. A platform or
- * proxy 503 (an HTML page, an empty body) is not the Brain reporting an
- * unavailable turn and must keep stopping the run.
+ * The Brain's own error body, or null. A platform or proxy 503 (an HTML page,
+ * an empty body) is not the Brain reporting an unavailable turn and must keep
+ * stopping the run.
  */
-async function isBrainUnavailableBody(response: Response): Promise<boolean> {
+async function brainErrorBody(response: Response): Promise<{ code?: unknown; turn?: FailedTurnRef } | null> {
   try {
-    const body = (await response.json()) as { code?: unknown };
-    return body?.code === "UNAVAILABLE";
+    return (await response.json()) as { code?: unknown; turn?: FailedTurnRef } | null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/**
+ * A request, or how to build each attempt's. A saved turn needs the second
+ * form: its failed attempt is stored, so the next one retries that turn
+ * instead of sending the same request id again.
+ */
+type BrainRequest = RequestInit | ((failedTurn: FailedTurnRef | undefined) => RequestInit);
 
 /**
  * Retries 429 and 5xx with backoff, then throws with every attempt's status.
@@ -223,10 +233,12 @@ async function isBrainUnavailableBody(response: Response): Promise<boolean> {
  * scored by default: the run stops loudly and can resume with --resume once
  * the Brain is healthy. With --score-unavailable it is scored as a failure.
  */
-export async function brainJson<T>(brainUrl: string, pathName: string, init: RequestInit = {}): Promise<T> {
+export async function brainJson<T>(brainUrl: string, pathName: string, request: BrainRequest = {}): Promise<T> {
   const statuses: number[] = [];
+  let failedTurn: FailedTurnRef | undefined;
   let lastUnavailableBody = false;
   for (let attempt = 0; attempt < BRAIN_ATTEMPTS; attempt += 1) {
+    const init = typeof request === "function" ? request(failedTurn) : request;
     const response = await fetch(`${brainUrl}${pathName}`, {
       ...init,
       headers: {
@@ -236,7 +248,9 @@ export async function brainJson<T>(brainUrl: string, pathName: string, init: Req
     });
     if (response.status === 429 || response.status >= 500) {
       statuses.push(response.status);
-      lastUnavailableBody = response.status === 503 && (await isBrainUnavailableBody(response));
+      const body = await brainErrorBody(response);
+      lastUnavailableBody = response.status === 503 && body?.code === "UNAVAILABLE";
+      failedTurn = body?.turn ?? failedTurn;
       if (attempt < BRAIN_ATTEMPTS - 1) {
         await sleep(1000 * 2 ** attempt);
       }
@@ -261,10 +275,10 @@ export async function brainJson<T>(brainUrl: string, pathName: string, init: Req
 export async function liveTurn(
   brainUrl: string,
   questionId: string,
-  init: RequestInit,
+  request: BrainRequest,
 ): Promise<GroundedAnswerResponse> {
   try {
-    return await brainJson<GroundedAnswerResponse>(brainUrl, "/turns", init);
+    return await brainJson<GroundedAnswerResponse>(brainUrl, "/turns", request);
   } catch (error) {
     const message = `${questionId}: ${error instanceof Error ? error.message : String(error)}`;
     throw error instanceof BrainTurnUnavailable ? new BrainTurnUnavailable(message) : new Error(message);
@@ -293,7 +307,7 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function toEvalAnswer(response: GroundedAnswerResponse): NorthwindAnswerForEval {
+export function toEvalAnswer(response: GroundedAnswerResponse): NorthwindAnswerForEval {
   return {
     answer: response.answer,
     structuredAnswer: response.structuredAnswer,
@@ -336,7 +350,7 @@ async function promoteGeneration(brainUrl: string, generationId: string): Promis
  * finishes the generation and reports it as readyVersionId. Never reseed on
  * a timeout; poll for the ready generation and promote it instead.
  */
-async function ensureSeeded(
+export async function ensureSeeded(
   brainUrl: string,
   seedDocuments: () => Promise<unknown[]> = async () => (await import("./northwind-seed")).northwindSeedDocuments(),
 ): Promise<string> {
@@ -381,6 +395,31 @@ async function ensureSeeded(
     }
   }
   throw new Error("seed did not produce a ready generation before the polling deadline");
+}
+
+/**
+ * The answer-pipeline build a turn ran on. Fails closed: a turn answered by
+ * another model, by a Brain that reports no pipeline version, or by another
+ * build than the run's earlier turns (one run or across a resume) is never
+ * scored.
+ */
+export function confirmedPipelineVersion(
+  questionId: string,
+  response: GroundedAnswerResponse,
+  expectedModel: string,
+  pipelineVersion: string | undefined,
+): string {
+  if (response.answerModel !== expectedModel) {
+    throw new Error(`${questionId}: Brain answered with ${response.answerModel}, expected ${expectedModel}`);
+  }
+  if (!response.promptVersion || !response.retrievalConfigVersion) {
+    throw new Error(`${questionId}: Brain did not report its pipeline version`);
+  }
+  const responseVersion = `${response.promptVersion}|${response.retrievalConfigVersion}`;
+  if (pipelineVersion !== undefined && pipelineVersion !== responseVersion) {
+    throw new Error(`${questionId}: Brain pipeline changed mid-run (${responseVersion} vs ${pipelineVersion})`);
+  }
+  return responseVersion;
 }
 
 /** What another corpus's harness swaps into the live layer; Northwind's are the defaults. */
@@ -495,30 +534,7 @@ export async function runLiveLayer(
         })`,
       );
     }
-    if (response.answerModel !== expectedModel) {
-      // Fail closed: never score a turn answered by a different model than
-      // the one this run is evaluating.
-      throw new Error(
-        `${question.questionId}: Brain answered with ${response.answerModel}, expected ${expectedModel}`,
-      );
-    }
-    if (!response.promptVersion || !response.retrievalConfigVersion) {
-      // Fail closed: a Brain build that does not echo its pipeline version
-      // cannot be pinned, so its rows must not be recorded as pinned.
-      throw new Error(
-        `${question.questionId}: Brain did not report its pipeline version`,
-      );
-    }
-    const responseVersion = `${response.promptVersion}|${response.retrievalConfigVersion}`;
-    if (pipelineVersion === undefined) {
-      pipelineVersion = responseVersion;
-    } else if (pipelineVersion !== responseVersion) {
-      // Fail closed: never mix rows produced by different Brain builds in
-      // one run or across a resume.
-      throw new Error(
-        `${question.questionId}: Brain pipeline changed mid-run (${responseVersion} vs ${pipelineVersion})`,
-      );
-    }
+    pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion);
     const scored = score(question, toEvalAnswer(response));
     results.push(scored);
     writeJson(paths.checkpoint, {

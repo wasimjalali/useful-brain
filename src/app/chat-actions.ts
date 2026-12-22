@@ -5,10 +5,13 @@ import type { ApprovalBinding } from "@/lib/agent/policy";
 import type {
   ConversationView,
   FeedbackBody,
+  FeedbackReason,
   FeedbackValue,
+  RequestDocumentResponse,
   Suggestion,
   SuggestionsResponse,
 } from "@/lib/contracts/chat";
+import { FEEDBACK_REASONS } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import {
   actionFailure,
@@ -45,13 +48,17 @@ export async function loadSuggestionsAction(): Promise<ActionResult<Suggestion[]
 export async function setFeedbackAction(
   messageId: string,
   value: FeedbackValue | null,
+  reason: FeedbackReason | null,
 ): Promise<ActionResult<null>> {
   if (!validId(messageId) || (value !== null && value !== "up" && value !== "down")) {
     return invalid();
   }
+  if (reason !== null && (value !== "down" || !FEEDBACK_REASONS.includes(reason))) {
+    return invalid();
+  }
   try {
     const path = `/messages/${encodeURIComponent(messageId)}/feedback`;
-    await brainJson(path, value === null ? { method: "DELETE" } : { method: "POST", json: { value } satisfies FeedbackBody });
+    await brainJson(path, value === null ? { method: "DELETE" } : { method: "POST", json: (value === "down" ? { value, reason: reason ?? undefined } : { value }) satisfies FeedbackBody });
     return actionSuccess(null);
   } catch (error) {
     return actionFailure(error, {
@@ -62,16 +69,17 @@ export async function setFeedbackAction(
   }
 }
 
-export async function requestDocumentAction(messageId: string): Promise<ActionResult<null>> {
+export async function requestDocumentAction(messageId: string): Promise<ActionResult<RequestDocumentResponse>> {
   if (!validId(messageId)) {
     return invalid();
   }
   try {
-    await brainJson(`/messages/${encodeURIComponent(messageId)}/request-document`, {
-      method: "POST",
-      json: {},
-    });
-    return actionSuccess(null);
+    return actionSuccess(
+      await brainJson<RequestDocumentResponse>(`/messages/${encodeURIComponent(messageId)}/request-document`, {
+        method: "POST",
+        json: {},
+      }),
+    );
   } catch (error) {
     return actionFailure(error, {
       code: "INTERNAL_ERROR",

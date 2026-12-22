@@ -246,6 +246,7 @@ describe("host grounding finalizer", () => {
     const ledger = createLedger();
     const budgets = new BudgetTracker();
     const tool = createSearchKnowledgeTool({
+      today: "2026-12-22",
       pipeline: {
         search: async ({ query }) => {
           const alpha = query.includes("alpha");

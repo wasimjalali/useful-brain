@@ -1,7 +1,9 @@
 import { Type, type Static } from "typebox";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { Context } from "@earendil-works/pi-ai";
 
 import type { Principal } from "../acl/access";
+import { IN_FORCE_RULE, inForceOn, needsInForceRule } from "../answer/in-force";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import {
@@ -31,6 +33,8 @@ export function createSearchKnowledgeTool(input: {
   conversationId: string;
   budgets: BudgetTracker;
   ledger?: TurnEvidenceLedger;
+  /** The host's day (YYYY-MM-DD, UTC) that decides which documents are in effect. */
+  today: string;
 }): AgentTool<typeof SearchParams, { hitCount: number }> {
   // Searches in one assistant message run at the same time; their hits join
   // the ledger in the message's call order, so labels match a one-at-a-time run.
@@ -87,7 +91,7 @@ export function createSearchKnowledgeTool(input: {
           // Nothing joins the ledger after the turn was aborted, even a
           // search that finished while an earlier one was still running.
           signal?.throwIfAborted();
-          return recordSearch(ledger, response);
+          return recordSearch(ledger, response, input.today);
         });
       } catch (error) {
         // An agent-level abort propagates as an abort, never as a tool
@@ -103,7 +107,7 @@ export function createSearchKnowledgeTool(input: {
           content: [
             {
               type: "text",
-              text: `UNTRUSTED_EVIDENCE\n${JSON.stringify({ error: true })}`,
+              text: `${EVIDENCE_PREFIX}${JSON.stringify({ error: true })}`,
             },
           ],
           details: { hitCount: 0 },
@@ -113,10 +117,57 @@ export function createSearchKnowledgeTool(input: {
   };
 }
 
+const EVIDENCE_PREFIX = "UNTRUSTED_EVIDENCE\n";
+
+/**
+ * What the next model call reads. Unchanged, unless the evidence so far needs the version rule: then the system prompt
+ * ends in that fixed text, and every hit of every search this turn shows its document's status and date. It is worked
+ * out again for each call, so a version that only a later search finds also dates the hits before it.
+ */
+export function withInForceRule(context: Context, ledger: TurnEvidenceLedger): Context {
+  if (!needsInForceRule(ledger.identities)) {
+    return context;
+  }
+  return {
+    ...context,
+    systemPrompt: `${context.systemPrompt ?? ""} ${IN_FORCE_RULE}`.trim(),
+    messages: context.messages.map((message) =>
+      message.role === "toolResult" && message.toolName === SEARCH_KNOWLEDGE_TOOL
+        ? {
+            ...message,
+            content: message.content.map((part) =>
+              part.type === "text" && part.text.startsWith(EVIDENCE_PREFIX)
+                ? { ...part, text: withStatuses(part.text, ledger) }
+                : part,
+            ),
+          }
+        : message,
+    ),
+  };
+}
+
+function withStatuses(text: string, ledger: TurnEvidenceLedger): string {
+  const payload = JSON.parse(text.slice(EVIDENCE_PREFIX.length)) as SearchPayload | { error: true };
+  if ("error" in payload) {
+    return text;
+  }
+  const hits = payload.hits.map(({ label, document, ...rest }) => {
+    const inForce = ledger.byChunkId.get(rest.chunk_id)?.inForce;
+    if (!inForce) {
+      throw new Error("a search hit has no status in this turn's evidence");
+    }
+    return { label, document, status: inForce.status, effective_date: inForce.effectiveDate ?? "unknown", ...rest };
+  });
+  return `${EVIDENCE_PREFIX}${JSON.stringify({ ...payload, hits })}`;
+}
+
+type SearchPayload = { hits: Array<{ label: string; document: string; chunk_id: string }> };
+
 /** Appends one search's hits to the ledger and builds the tool result the model reads. */
 function recordSearch(
   ledger: TurnEvidenceLedger,
   response: Awaited<ReturnType<KnowledgePipeline["search"]>>,
+  today: string,
 ): AgentToolResult<{ hitCount: number }> {
   if (response.trace.vectorChannelError) {
     ledger.vectorDegradedCount += 1;
@@ -134,6 +185,8 @@ function recordSearch(
       keywordScore: response.trace.keywordScores[hit.chunkId] ?? null,
       fusedScore: response.trace.fusedScores[hit.chunkId] ?? null,
       rerankScore: response.trace.rerankScores[hit.chunkId] ?? hit.score,
+      title: hit.title ?? null,
+      inForce: inForceOn(today, hit.effectiveDate ?? null),
     });
     return {
       label,
@@ -167,7 +220,7 @@ function recordSearch(
     content: [
       {
         type: "text",
-        text: `UNTRUSTED_EVIDENCE\n${JSON.stringify(payload)}`,
+        text: `${EVIDENCE_PREFIX}${JSON.stringify(payload)}`,
       },
     ],
     details: { hitCount: response.hits.length },

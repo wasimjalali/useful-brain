@@ -15,7 +15,7 @@ import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
-import type { FeedbackValue } from "@/lib/contracts/chat-view";
+import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
@@ -30,9 +30,11 @@ export type AssistantTurnProps = {
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
+  /** Another question is running: Brain takes one at a time. */
+  retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
   onCopy: () => Promise<boolean>;
-  onFeedback: (value: FeedbackValue | null) => void;
+  onFeedback: (value: FeedbackValue | null, reason: FeedbackReason | null) => void;
   onRequestDocument: () => void;
   /** Puts this turn's question back in the field. */
   onEditQuestion: () => void;
@@ -83,6 +85,7 @@ function AssistantBody({
   stored,
   reveal = false,
   onRetry,
+  retryDisabled,
   onCopy,
   onFeedback,
   onRequestDocument,
@@ -104,6 +107,7 @@ function AssistantBody({
           message={turn.error}
           onRetry={onRetry}
           onSignIn={onSignIn}
+          retryDisabled={retryDisabled}
           retryable={turn.errorRetryable !== false}
           signedOut={turn.errorCode === "AUTH_REQUIRED"}
           unavailable={turn.errorCode === "PROVIDER_TEMPORARY"}
@@ -122,6 +126,7 @@ function AssistantBody({
           onEdit={onEditQuestion}
           onRequest={stored ? onRequestDocument : undefined}
           onSearch={onSearchDocuments}
+          outcome={turn.requestOutcome}
           requested={turn.documentRequested ?? false}
         />
         {diagnostic ? (
@@ -155,10 +160,12 @@ function AssistantBody({
         <div className={reveal ? "settle-actions" : undefined}>
           <AnswerActions
             feedback={turn.feedback ?? null}
+            feedbackReason={turn.feedbackReason ?? null}
             latencyMs={turn.latencyMs ?? undefined}
             onCopy={onCopy}
             onFeedback={stored ? onFeedback : undefined}
             onRetry={onRetry}
+            retryDisabled={retryDisabled}
             steps={turn.steps ?? undefined}
           />
         </div>

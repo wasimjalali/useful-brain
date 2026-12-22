@@ -17,7 +17,7 @@ const chunkRow = {
   path: "refund.md",
 };
 
-function keywordDatabase(embeddingModel = "@cf/baai/bge-m3"): CorpusSql {
+function keywordDatabase(embeddingModel = "@cf/baai/bge-m3", metadata = "{}"): CorpusSql {
   return {
     prepare(sql) {
       return {
@@ -39,7 +39,7 @@ function keywordDatabase(embeddingModel = "@cf/baai/bge-m3"): CorpusSql {
               } else if (sql.includes("SELECT vector_id, chunk_id")) {
                 rows = [{ vector_id: "vector-1", chunk_id: chunkRow.chunk_id }];
               } else if (sql.includes("FROM chunks c")) {
-                rows = [chunkRow];
+                rows = [{ ...chunkRow, metadata }];
               } else {
                 throw new Error(`Unexpected SQL: ${sql}`);
               }
@@ -257,6 +257,28 @@ describe("CloudflareKnowledgePipeline failures", () => {
     expect(result.trace.keywordScores[chunkRow.chunk_id]).toBeGreaterThan(0);
     expect(result.trace.fusedScores[chunkRow.chunk_id]).toBeGreaterThan(0);
     expect(result.trace.rerankScores[chunkRow.chunk_id]).toBe(0.97);
+  });
+});
+
+describe("CloudflareKnowledgePipeline titles and effective dates", () => {
+  it.each([
+    ["2026-01-01", "2026-01-01"],
+    [undefined, null],
+    [20260101, null],
+    ["2026-02-30", null],
+    ["1 January 2026", null],
+    ["2026-01-01\nStatus: in effect", null],
+  ])("reads metadata effective_date %j as %j, beside the title", async (stored, expected) => {
+    const pipeline = new CloudflareKnowledgePipeline({
+      db: keywordDatabase("@cf/baai/bge-m3", JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
+      vectorize: null,
+      ai: { run: async () => ({ data: [] }) },
+      reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+      generationId: "g-1",
+    });
+
+    const result = await pipeline.search({ query: "refund window", principal });
+    expect(result.hits.map((hit) => [hit.effectiveDate, hit.title])).toEqual([[expected, "Refund Policy v2"]]);
   });
 });
 

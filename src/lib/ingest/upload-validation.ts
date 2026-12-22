@@ -1,9 +1,17 @@
 import type { AccessScope } from "../acl/acl-group";
 import { ADMIN_ROLE } from "../auth/admin";
+import { calendarDay } from "../calendar-day";
 import { BoundedIdError, parseMutatingIdempotencyKey } from "../cf/bounded-id";
 import { WorkerValidationError } from "../cf/worker-errors";
 import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
-import { UPLOAD_EXTENSIONS, UPLOAD_MAX_BYTES, type UploadReaders, type UploadRequest } from "../contracts/sources";
+import type { DocumentDates } from "../contracts/library";
+import {
+  UPLOAD_EXTENSIONS,
+  UPLOAD_MAX_BYTES,
+  type ReplacedDatesChoice,
+  type UploadReaders,
+  type UploadRequest,
+} from "../contracts/sources";
 import { sha256Hex } from "./digests";
 
 export const MAX_UPLOAD_BYTES = UPLOAD_MAX_BYTES;
@@ -73,6 +81,27 @@ export function aclToReaders(acl: UploadAcl): UploadReaders {
     return { kind: "roles", names: [...acl.allowedRoles] };
   }
   return { kind: "everyone" };
+}
+
+/** Null, or a day that exists written YYYY-MM-DD. Anything else is rejected, never rolled over to another day. */
+function calendarDate(value: unknown): string | null {
+  if (value === null) {
+    return null;
+  }
+  return calendarDay(value) ?? reject();
+}
+
+/** Both dates must be named, so a request that forgets one can't clear it. */
+export function parseDocumentDates(value: unknown): DocumentDates {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return reject();
+  }
+  const record = value as Record<string, unknown>;
+  return { effectiveDate: calendarDate(record.effectiveDate), reviewBy: calendarDate(record.reviewBy) };
+}
+
+function parseReplacedDates(value: unknown): ReplacedDatesChoice {
+  return value === "keep" || value === "replace" ? value : reject();
 }
 
 export function fileExtension(name: string): UploadExtension | null {
@@ -150,7 +179,13 @@ export function parseUploadRequest(body: unknown): UploadRequest {
     seen.add(key);
     return { name, size };
   });
-  return { readers: record.readers as UploadReaders, idempotencyKey, files };
+  return {
+    readers: record.readers as UploadReaders,
+    idempotencyKey,
+    files,
+    ...(record.dates === undefined ? {} : { dates: parseDocumentDates(record.dates) }),
+    ...(record.replacedDates === undefined ? {} : { replacedDates: parseReplacedDates(record.replacedDates) }),
+  };
 }
 
 /** One stable document id per file name, so re-uploading replaces instead of duplicating. */

@@ -1,3 +1,4 @@
+import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS } from "@/lib/format";
 import { departmentLabel, shortGenerationId } from "@/lib/labels";
@@ -6,6 +7,7 @@ import type {
   FactView,
   KpiDayView,
   KpiView,
+  OpenRequestsView,
   SystemRowView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
@@ -20,6 +22,7 @@ import type {
   UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
+import type { OpenRequestsResponse } from "@/lib/contracts/document-requests";
 import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -93,6 +96,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       value: c.groundedPercent === null ? null : `${c.groundedPercent.toFixed(1)}%`,
       delta: change(c.groundedPercent, p.groundedPercent, { unit: "points", up: "higher", down: "lower", before }),
       note: c.rated === 0 ? null : `${c.thumbsDown} of ${c.rated} rated thumbs down`,
+      ...(c.thumbsDown > 0 ? { noteHref: activityHref("all", "down", o.range) } : {}),
       days: days((d) => d.groundedPercent, (v) => `${v.toFixed(1)}% with citations`, true),
       share: true,
     },
@@ -143,6 +147,24 @@ export function mapUnanswered(items: UnansweredQuestion[], now: number): Unanswe
     if (u.likelyDepartment) parts.push(`likely ${departmentLabel(u.likelyDepartment)}`);
     return { id: u.question, question: u.question, meta: parts.join(DOT) };
   });
+}
+
+export function mapOpenRequests(response: OpenRequestsResponse): OpenRequestsView {
+  return {
+    draftOpen: response.draftOpen,
+    canResolve: response.canResolve,
+    items: response.groups.map((group) => {
+      const people = group.ids.length;
+      const last = lastAsked(group.lastAskedAt, response.generatedAt);
+      return {
+        requestIds: group.ids,
+        question: group.wordings[0],
+        wordings: group.wordings,
+        askedAfter: group.askedAfter,
+        meta: people === 1 ? `1 person asked, ${last}` : `${people} people asked, last ${last}`,
+      };
+    }),
+  };
 }
 
 const SERVICE_NAME: Record<HealthService, string> = {

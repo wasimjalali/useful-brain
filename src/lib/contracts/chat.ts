@@ -4,6 +4,7 @@
  */
 import type { CitedRetrievalResult } from "../answer/contract";
 import type { ApprovalView } from "./approvals";
+import type { RequestOutcome } from "./document-requests";
 import type { ConversationAnswerType } from "../store/conversations";
 import type { TurnStepName } from "./admin-metrics";
 import type { Conversation, ChatTurn } from "../rag/chat-history";
@@ -14,14 +15,21 @@ export type { ConversationAnswerType };
 export const FEEDBACK_VALUES = ["up", "down"] as const;
 export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 
-/** POST /messages/:id/feedback body. DELETE /messages/:id/feedback has no body. */
-export type FeedbackBody = { value: FeedbackValue };
+/** Why an answer was bad. Optional, and only ever stored with a down vote. */
+export const FEEDBACK_REASONS = ["wrong", "outdated", "incomplete", "missing_source"] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
+
+/** POST /messages/:id/feedback body: the whole vote, so a body with no reason clears one. DELETE has no body. */
+export type FeedbackBody = { value: "up" } | { value: "down"; reason?: FeedbackReason };
 
 /** PATCH /conversations/:id body, and its answer: the name as stored. */
 export type ConversationTitle = { title: string };
 
-/** POST /messages/:id/request-document has no body; the question is derived server-side. */
-export type RequestDocumentResponse = { requested: true };
+/**
+ * POST /messages/:id/request-document has no body; the question is derived server-side. `outcome`: an admin resolved
+ * the request after this refusal, so nothing new was asked.
+ */
+export type RequestDocumentResponse = { requested: true } | { requested: false; outcome: RequestOutcome };
 
 export type Suggestion = { text: string; department: string };
 /** GET /suggestions: the whole curated pool (the client deals four at a time), all drawn from documents the caller can read. */
@@ -62,6 +70,10 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   documentId?: string | null;
   /** Title from the document catalog, or null when the catalog has no row. */
   documentTitle: string | null;
+  /** The cited version's effective date. Null when it has none or the reader can't read that version now. */
+  effectiveDate?: string | null;
+  /** The live version's review date, as the reader shows: whether the document is overdue is about it as it is now. */
+  reviewBy?: string | null;
 };
 
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */
@@ -71,7 +83,14 @@ export type ChatTurnExtras = {
   latencyMs: number | null;
   passagesRetrieved: number | null;
   feedback: FeedbackValue | null;
+  feedbackReason?: FeedbackReason | null;
+  /** An open request covers this refusal's question. */
   documentRequested: boolean;
+  /**
+   * How the person's request for this refusal's question ended. `refusedAgain`: this refusal came after the outcome,
+   * so the outcome doesn't speak for it and the document can be requested again.
+   */
+  requestOutcome?: { outcome: RequestOutcome; refusedAgain: boolean };
   /** The proposed action of this message, owner-only. */
   approval?: ApprovalView;
   /** What the run did, from its stored trace: names and durations only. Absent when no trace was stored. */

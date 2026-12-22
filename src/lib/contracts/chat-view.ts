@@ -23,7 +23,7 @@ export type SuggestionView = {
   department: string;
 };
 
-export type { FeedbackValue } from "./chat";
+export type { FeedbackReason, FeedbackValue } from "./chat";
 
 /** Character range inside a passage that the answer relied on. */
 export type HighlightRange = { start: number; end: number };
@@ -70,11 +70,20 @@ export type ReaderSectionView = {
 export type ReaderDocumentView = {
   title: string;
   version: string;
+  /** The effective date for the details list, "Not set" without one. */
   effective: string;
+  /** The live version's effective date, only when the answer the reader came from used a version with another. */
+  effectiveNow?: string;
+  reviewBy: string;
+  reviewOverdue: boolean;
   readableBy: { label: string; everyone: boolean };
   owner: string;
   /** The file it was indexed from, shown whole in the expanded reader's details. */
   fileName: string;
+  /** Where its original file downloads from; absent when none is stored. */
+  originalHref?: string;
+  /** Admins only: the chunks the live version is indexed as. */
+  chunkCount?: number;
   sections: ReaderSectionView[];
 };
 
