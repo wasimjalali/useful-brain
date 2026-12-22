@@ -489,7 +489,7 @@ describe("useChatTurn turns, stop and first-answer path", () => {
   it("stops an in-flight answer by its request id and keeps a cancelled turn", async () => {
     const askAction = vi.fn(never);
     const cancelAction = vi.fn(async () =>
-      actionSuccess({ conversationId: "conversation-cancelled" }),
+      actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }),
     );
     const onConversationChange = vi.fn();
     const { result } = renderHook(() =>
@@ -522,7 +522,7 @@ describe("useChatTurn turns, stop and first-answer path", () => {
         }),
     );
     const cancelAction = vi.fn(async () =>
-      actionSuccess({ conversationId: "conversation-cancelled" }),
+      actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }),
     );
     const onNavigate = vi.fn();
     const { result } = renderHook(() =>
@@ -802,7 +802,7 @@ describe("useChatTurn early paragraphs", () => {
   });
 
   it("keeps what was read on Stop, and shows nothing that lands after it", async () => {
-    const cancelAction = vi.fn(async () => actionSuccess({ conversationId: "c-1" }));
+    const cancelAction = vi.fn(async () => actionSuccess({ conversationId: "c-1", runId: "m-stopped" }));
     const { seams, result } = asking(vi.fn(never), { cancelAction });
     act(() => void result.current.submit("question"));
     seams.emit({ kind: "paragraph", index: 0, ...first });

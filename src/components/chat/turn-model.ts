@@ -20,6 +20,12 @@ export type ChatTurnState = ChatTurn &
     shownEarly?: LiveParagraph[];
   };
 
+const UNSAVED = "unsaved_";
+
+/** Ids of remembered turns Brain never stored: never a message id. */
+export const unsavedTurnId = (index: number) => `${UNSAVED}${index}`;
+export const isUnsavedTurn = (turn: ChatTurnState) => turn.id.startsWith(UNSAVED);
+
 /** Server id of the assistant message behind a turn, or null for a turn Brain never stored. */
 export function messageIdOf(turn: ChatTurnState): string | null {
   return turn.answer?.assistantMessageId ?? turn.messageId ?? null;

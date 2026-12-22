@@ -75,6 +75,21 @@ describe("People search and paging", () => {
     expect(screen.getByText("Person 51")).toBeInTheDocument();
   });
 
+  it("doesn't get stuck on repeats when someone joins between two pages", async () => {
+    render(screenFor({ ...first, matched: 51 }));
+    const loadMore = () => fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    loadMore();
+    // Someone sorting first joined: every row moved down one, so the next page opens with one already shown.
+    await answer(0, page([person(49), person(50)], 101));
+    expect(screen.getByText("Showing 51 of 101. Search to find anyone else.")).toBeInTheDocument();
+    loadMore();
+    expect(requests[1]!.url.search).toBe("?q=&offset=52");
+    await answer(1, page(Array.from({ length: 49 }, (_, index) => person(index + 51)), 101));
+    // The one who joined sorts before what's loaded. No page is left, so nothing offers one.
+    expect(screen.getByText("Showing 100 of 101. Search to find anyone else.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
   it("offers Load more again after a search cuts a page load off", async () => {
     render(screenFor(first));
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));

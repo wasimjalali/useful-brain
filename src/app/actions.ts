@@ -73,10 +73,10 @@ export async function askGroundedQuestion(input: AskInput): Promise<ActionResult
 
 export async function cancelGroundedQuestionAction(
   requestId: string,
-): Promise<ActionResult<{ conversationId: string }>> {
+): Promise<ActionResult<{ conversationId: string; runId: string }>> {
   try {
     return actionSuccess(
-      await brainJson<{ conversationId: string }>("/cancel", {
+      await brainJson<{ conversationId: string; runId: string }>("/cancel", {
         method: "POST",
         json: { requestId },
       }),

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("./test-router"));
 vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { recallChat, rememberChat } from "@/components/chat/chat-memory";
@@ -22,7 +24,7 @@ import { admin, clearViewport, member, pickInChatMenu } from "./test-support";
 
 const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updatedAt: Date.now() }];
 
-function shellOf(identity = member) {
+function shellOf(identity: typeof member | null = member) {
   const Shell = (children: ReactNode) => (
     <AppShell
       deleteConversation={async () => actionSuccess(null)}
@@ -45,6 +47,7 @@ const open = (name: string | RegExp) => act(async () => void fireEvent.click(wit
 beforeEach(() => {
   takeRefresh("/nowhere");
   refreshed.mockClear();
+  fullLoad.mockClear();
   clearViewport();
 });
 afterEach(() => vi.useRealTimers());
@@ -165,6 +168,26 @@ describe("what a tab remembers", () => {
     remember();
     view.rerender(<TestApp pages={pages} shell={shellOf(admin)} start="/chat" />);
     expect(recallChat("c1")).toBeNull();
+  });
+
+  it("loads a new document when someone else signed in from another tab, not when the same person's access changes", () => {
+    const pages = () => <p>page</p>;
+    const view = render(<TestApp pages={pages} shell={shellOf(member)} start="/library?q=leave" />);
+    view.rerender(<TestApp pages={pages} shell={shellOf({ ...member, roles: ["hr_admin"] })} start="/library?q=leave" />);
+    // Brain can't say who it is for a moment.
+    view.rerender(<TestApp pages={pages} shell={shellOf(null)} start="/library?q=leave" />);
+    expect(fullLoad).not.toHaveBeenCalled();
+    view.rerender(<TestApp pages={pages} shell={shellOf(admin)} start="/library?q=leave" />);
+    expect(fullLoad).toHaveBeenCalledExactlyOnceWith("/library?q=leave");
+  });
+
+  it("reads Activity and Overview again once a chat is deleted for good", async () => {
+    render(<TestApp pages={() => <p>page</p>} shell={shellOf()} start="/chat" />);
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => {});
+    expect(takeRefresh("/admin/activity")).toBe(false);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Dismiss" })));
+    expect(takeRefresh("/admin/activity")).toBe(true);
   });
 
   it("goes, with every kept page, when View as starts and when it ends", async () => {
