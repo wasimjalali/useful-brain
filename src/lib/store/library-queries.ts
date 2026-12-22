@@ -15,7 +15,7 @@ import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts
 import type { SqlExecutor } from "./corpus-d1";
 import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
-
+import { originalKeySql } from "./originals";
 
 type CatalogRow = {
   document_id: string;
@@ -27,10 +27,11 @@ type CatalogRow = {
   allowed_roles: string;
   allowed_departments: string;
   file_name: string;
+  chunk_count: number;
 } & DatesRow;
 
 const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date, c.review_by,
-  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name`;
+  c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name, c.chunk_count`;
 
 function parseList(value: string): string[] {
   try {
@@ -164,6 +165,8 @@ export function splitSections(body: string, fallbackHeading: string): ParsedSect
 
 type LoadedDocument = {
   row: CatalogRow;
+  /** Where its original file is stored; null when it has none. Never leaves the server. */
+  originalKey: string | null;
   body: string;
   reconstructed: boolean;
   sections: ParsedSection[];
@@ -176,20 +179,22 @@ export async function loadReadableDocument(
   documentId: string,
 ): Promise<LoadedDocument> {
   const readable = readableDocumentPredicate(generationId, principal);
+  const original = originalKeySql(generationId, documentId);
   const row = await db
     .prepare(
-      `SELECT ${CATALOG_COLUMNS}, b.body AS body, b.reconstructed AS reconstructed
+      `SELECT ${CATALOG_COLUMNS}, b.body AS body, b.reconstructed AS reconstructed, ${original.sql} AS original_key
        FROM document_catalog c
        JOIN document_bodies b ON b.document_id = c.document_id AND b.generation_id = c.generation_id
        WHERE c.document_id = ? AND ${readable.sql}`,
     )
-    .bind(documentId, ...readable.params)
-    .first<CatalogRow & { body: string; reconstructed: number }>();
+    .bind(...original.params, documentId, ...readable.params)
+    .first<CatalogRow & { body: string; reconstructed: number; original_key: string | null }>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
   return {
     row,
+    originalKey: row.original_key,
     body: row.body,
     reconstructed: row.reconstructed === 1,
     sections: splitSections(row.body, row.title),
@@ -208,6 +213,7 @@ export function documentResponse(loaded: LoadedDocument): DocumentResponse {
     fileName: fileNameOf(row.file_name),
     readers: readersOf(row),
     sections: loaded.sections.map(({ heading, text }) => ({ heading, text })),
+    hasOriginal: loaded.originalKey !== null,
   };
 }
 

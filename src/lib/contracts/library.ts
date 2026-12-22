@@ -47,6 +47,10 @@ export type DocumentResponse = {
   fileName: string;
   readers: DocumentReaders;
   sections: DocumentSection[];
+  /** The file it was indexed from is stored, so /documents/<id>/original serves it. A seeded document has none. */
+  hasOriginal: boolean;
+  /** How many chunks the live version is indexed as. Sent to admins only. */
+  chunkCount?: number;
   /** Present only when the message cited this document and the body is exact. */
   spans?: DocumentSpan[];
   /**

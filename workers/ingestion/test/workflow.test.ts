@@ -19,6 +19,7 @@ import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { claimDiscard, closeDraft, ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { purgeDiscardedDraft } from "../../../src/lib/ingest/draft-index";
 import { requestDocumentChange, requestRecheck, type DocumentChange } from "../../../src/lib/store/draft-actions";
+import { originalKeySql } from "../../../src/lib/store/originals";
 import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import {
   advanceStage,
@@ -753,5 +754,93 @@ describe("document dates", () => {
       expect(await activeGenerationId(db())).toBe(active.generationId);
       expect(await datesOf(active.generationId, "base-handbook")).toEqual(SEEDED);
     }
+  });
+});
+
+describe("the original file of a document", () => {
+  const by = { adminPrincipalId: "admin-test", requestId: "req-original" };
+  const originalOf = async (generationId: string, documentId: string) => {
+    const original = originalKeySql(generationId, documentId);
+    return (await env.CORPUS_DB.prepare(`SELECT ${original.sql} AS k`).bind(...original.params).first<{ k: string | null }>())!.k;
+  };
+  const live = async (documentId: string) => originalOf((await activeGenerationId(db()))!, documentId);
+  async function promoteDraft(generationId: string) {
+    // The checks can't pass here (no retrieval model), so the draft is made ready by hand.
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId).run();
+    await promoteGeneration(db(), generationId);
+    await closeDraft(db(), generationId);
+  }
+  async function reindexed() {
+    const { draft } = await ensureOpenDraft(db(), { kind: "reindex", createdBy: "admin-test" });
+    await runWorkflow(draft.generationId);
+    await promoteDraft(draft.generationId);
+    return draft.generationId;
+  }
+
+  it("stays the uploaded one through a re-index, a copy with new readers and dates, and a rollback", async () => {
+    const s = await setup([{ name: "Plan.md", bytes: enc("# Plan\n\nThe plan.") }]);
+    await runDraftThenFiles(s);
+    const file = (await stageOf(s.batch.files[0].id))!;
+    await promoteDraft(s.draft.generationId);
+    expect(await live(file.document_id)).toBe(file.r2_key);
+
+    const second = await reindexed();
+    expect(await live(file.document_id)).toBe(file.r2_key);
+    // A seeded document never had a file.
+    expect(await live("base-handbook")).toBeNull();
+
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    const change = await requestDocumentChange(db(), {
+      generationId: draft.generationId,
+      documentId: file.document_id,
+      change: {
+        kind: "readers",
+        acl: { accessScope: "public", allowedRoles: [], allowedDepartments: [] },
+        dates: { effectiveDate: "2026-05-01", reviewBy: null },
+      },
+      by,
+    });
+    await runWorkflow(draft.generationId);
+    await runWorkflow((change as { actionId: string }).actionId);
+    await promoteDraft(draft.generationId);
+    expect(await live(file.document_id)).toBe(file.r2_key);
+
+    await rollbackGeneration(db(), second, Date.now(), by);
+    expect(await live(file.document_id)).toBe(file.r2_key);
+  });
+
+  it("is found for a document re-indexed before re-indexing kept its key, and is the newest file after a replacement", async () => {
+    const s = await setup([{ name: "Plan.md", bytes: enc("# Plan\n\nThe plan.") }]);
+    await runDraftThenFiles(s);
+    const file = (await stageOf(s.batch.files[0].id))!;
+    await promoteDraft(s.draft.generationId);
+    const old = await reindexed();
+    await env.CORPUS_DB.prepare("UPDATE document_versions SET r2_key = 'corpus/' || generation_id || '/' || document_id || '.md' WHERE generation_id = ?")
+      .bind(old)
+      .run();
+    expect(await live(file.document_id)).toBe(file.r2_key);
+    // The next re-index writes the key it found.
+    const healed = await reindexed();
+    const version = await env.CORPUS_DB.prepare("SELECT r2_key FROM document_versions WHERE generation_id = ? AND document_id = ?")
+      .bind(healed, file.document_id)
+      .first<{ r2_key: string }>();
+    expect(version?.r2_key).toBe(file.r2_key);
+
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    const bytes = enc("# Plan\n\nThe new plan.");
+    const batch = await createUploadBatch(db(), {
+      generationId: draft.generationId,
+      createdBy: "admin-test",
+      acl: readersToAcl({ kind: "everyone" }),
+      idempotencyKey: `batch-${crypto.randomUUID()}`,
+      files: [{ name: "Plan.md", size: bytes.byteLength }],
+    });
+    const key = `uploads/${draft.generationId}/${batch.batchId}/${batch.files[0].id}`;
+    await env.SOURCES.put(key, bytes);
+    await recordUploadedObject(db(), batch.files[0].id, key);
+    await runWorkflow(draft.generationId);
+    await runWorkflow(batch.files[0].id);
+    expect(await originalOf(draft.generationId, file.document_id)).toBe(key);
+    expect(await live(file.document_id)).toBe(file.r2_key);
   });
 });

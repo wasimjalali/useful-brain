@@ -15,10 +15,13 @@ import { CopyIdButton } from "./copy-id-button";
  */
 export function ReaderIndex({
   documentId,
+  chunkCount,
   generation,
   retrievalMode,
 }: {
   documentId: string;
+  /** The live version's; absent until the document has loaded. */
+  chunkCount?: number;
   generation?: string;
   retrievalMode: string;
 }) {
@@ -43,6 +46,14 @@ export function ReaderIndex({
                 <Tip text={generation}>
                   <span className="font-mono text-[11px]">{shortGenerationId(generation)}</span>
                 </Tip>
+              </dd>
+            </>
+          ) : null}
+          {chunkCount !== undefined ? (
+            <>
+              <dt>Chunks</dt>
+              <dd>
+                <span>{chunkCount}</span>
               </dd>
             </>
           ) : null}

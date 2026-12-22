@@ -80,6 +80,8 @@ export function readerFromDocument(
       readableBy: readersLabel(doc.readers),
       owner: doc.ownerDepartment ? departmentLabel(doc.ownerDepartment) : NOT_SET,
       fileName: doc.fileName,
+      ...(doc.hasOriginal ? { originalHref: `/api/documents/${encodeURIComponent(doc.id)}/original` } : {}),
+      chunkCount: doc.chunkCount,
       sections: doc.sections.map((section, index) =>
         sectionView(
           section.heading,
