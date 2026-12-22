@@ -1,0 +1,99 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "evals/results/2026-12-22-policy-in-force/bw060x10.json",
+  "harnessGitSha": "e478336073395be2dd1c8f2317b1d349a44cc582",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "d503a2e0028c01c39bfb174ba13c32bf",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-3d7b94d0-5bbe-43bb-a6ce-0d045d354e05",
+  "latency": {
+    "count": 10,
+    "total": 10,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 10651,
+    "p50Ms": 11873,
+    "p95Ms": 15291
+  },
+  "live": {
+    "total": 10,
+    "scored": 10,
+    "passed": 6,
+    "failed": 4,
+    "passRate": 0.6,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 10,
+        "passed": 6,
+        "citedOther": 6
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 1,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 4,
+    "citedOtherCount": 6,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "bw060r00",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+      },
+      {
+        "questionId": "bw060r03",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+      },
+      {
+        "questionId": "bw060r05",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+      },
+      {
+        "questionId": "bw060r08",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+      }
+    ]
+  }
+}

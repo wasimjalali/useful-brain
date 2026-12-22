@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-22 | System | [The policy in force](system-evals/2026-12-22-policy-in-force.md) | Dates reach the model only when two versions of a policy, or an upcoming one, are in the evidence (v17, #318): 5/15 to 15/15 on a new dates set, twice; locked 116/120 against 113 and 117 before, 0 leaks. A first version (v16) put the rule in every prompt and missed its gate |
 | 2026-12-22 | System | [Follow-up questions](system-evals/2026-12-22-follow-up-questions.md) | First measurement of multi-turn chat: 8 locked conversations, 20/20 turns twice, tuning 9/9; no fix needed (#317) |
 | 2026-12-21 | System | [Showing paragraphs early](system-evals/2026-12-21-early-paragraphs.md) | `EARLY_PARAGRAPHS=on` (#292) on Brightwell, 2 runs per mode: 117/117 off, 115/115 on, 0 leaks; the first paragraph came 0.30 s before the full answer at the median, so it stays off. The off runs cover the table rule of #274: tables 10/10, recall 1.000; $0.78 |
 | 2026-12-21 | System | [Cold starts and first load](system-evals/2026-12-21-cold-starts-and-first-load.md) | Slow first responses are cold starts of the web Worker: 25 of 88 requests on new connections, 2 of 78 on a kept one (each the first). In a lab, cold web 417 to 377 ms and Brain 112 to 84 ms; minifying made it worse. A new chat downloads 579 to 283 KB of scripts and fonts first, a saved one 389 KB |

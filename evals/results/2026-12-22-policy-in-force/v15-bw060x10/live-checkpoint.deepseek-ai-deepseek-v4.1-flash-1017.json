@@ -1,0 +1,269 @@
+{
+  "harnessVersion": 4,
+  "brainUrl": "http://127.0.0.1:8789",
+  "generationId": "g-3d7b94d0-5bbe-43bb-a6ce-0d045d354e05",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "pipelineVersion": "grounded-answer.v15|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "questionSetDigest": "d503a2e0028c01c39bfb174ba13c32bf",
+  "scoreUnavailable": false,
+  "results": [
+    {
+      "questionId": "bw060r00",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_sales_partner_program_policy",
+        "bw_legal_subprocessor_register"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw060r01",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_subprocessor_register",
+        "bw_legal_data_processing_addendum_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw060r02",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_contract_review_and_approval",
+        "bw_legal_data_processing_addendum_handbook",
+        "bw_sales_partner_program_policy",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw060r03",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_sales_proposal_and_quote_process",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_finance_vendor_payment_calendar",
+        "bw_sales_partner_program_policy",
+        "bw_legal_subprocessor_register"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_finance_procurement_forms_guide"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+    },
+    {
+      "questionId": "bw060r04",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_sales_proposal_and_quote_process",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_data_processing_addendum_handbook",
+        "bw_legal_contract_review_and_approval",
+        "bw_legal_subprocessor_register",
+        "bw_legal_privacy_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_finance_procurement_forms_guide"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+    },
+    {
+      "questionId": "bw060r05",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_subprocessor_register"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw060r06",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_subprocessor_register",
+        "bw_legal_data_processing_addendum_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_finance_procurement_forms_guide"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+    },
+    {
+      "questionId": "bw060r07",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_sales_proposal_and_quote_process",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_contract_review_and_approval",
+        "bw_legal_data_processing_addendum_handbook",
+        "bw_sales_partner_program_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_finance_procurement_forms_guide"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+    },
+    {
+      "questionId": "bw060r08",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_subprocessor_register",
+        "bw_legal_data_processing_addendum_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bw060r09",
+      "category": "multi_hop",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_procurement_forms_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_subprocessor_register"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    }
+  ],
+  "latenciesMs": {
+    "bw060r00": 8989,
+    "bw060r01": 10373,
+    "bw060r02": 10575,
+    "bw060r03": 10099,
+    "bw060r04": 11226,
+    "bw060r05": 11288,
+    "bw060r06": 11462,
+    "bw060r07": 8544,
+    "bw060r08": 11656,
+    "bw060r09": 10430
+  }
+}
