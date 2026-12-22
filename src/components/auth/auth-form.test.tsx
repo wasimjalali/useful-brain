@@ -60,6 +60,19 @@ describe("AuthForm", () => {
     expect(screen.getByLabelText("Password")).toBeInvalid();
   });
 
+  it("asks for what's missing instead of sending an empty sign-in", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter your email and password.");
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("loads the app as a new document after signing in, so nothing an earlier person left in this tab is reused", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
@@ -88,6 +101,8 @@ describe("AuthForm", () => {
     const fetchMock = vi.fn<() => Promise<Response>>(async () => { throw new TypeError("net"); });
     vi.stubGlobal("fetch", fetchMock);
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(OFFLINE_MESSAGE));
     expect(screen.getByLabelText("Password")).toHaveFocus();
@@ -100,6 +115,8 @@ describe("AuthForm", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     expect(screen.getByLabelText("Email")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("button", { name: "Signing in" })).toBeDisabled();
   });

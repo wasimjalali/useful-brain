@@ -539,7 +539,7 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Banners and notes">
-        <ViewAsBanner department="Support" documentCount={112} name="Priya Shah" onExit={noop} />
+        <ViewAsBanner onExit={noop} person={{ id: "p1", displayName: "Priya Shah", department: "Support", readableDocuments: 112 }} />
         <RestrictedNote readers="Executives and HR" title="Executive compensation review" />
       </Group>
 

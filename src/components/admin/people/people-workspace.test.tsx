@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { GroupsResponse, OpenInvitesResponse, PeopleResponse } from "@/lib/contracts/people";
 
 import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
@@ -241,6 +242,7 @@ describe("PeopleWorkspace", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "View as Jordan Ellis" }));
     expect(navigate).toHaveBeenCalledWith("/chat?viewAs=p%2F2");
+    expect(viewedPerson("p/2")).toMatchObject({ id: "p/2", displayName: "Jordan Ellis" });
   });
 
   it("invite success shows an absolute link and expiry", async () => {

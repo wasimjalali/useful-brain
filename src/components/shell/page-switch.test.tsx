@@ -16,6 +16,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { AppShell, SLOW_PAGE_MS } from "./app-shell";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
+import { useShell } from "./shell-context";
 import { refreshed, TestApp } from "./test-router";
 import { admin, clearViewport, member, pickInChatMenu } from "./test-support";
 
@@ -118,6 +119,35 @@ describe("switching pages", () => {
     await open("Library");
     expect(await screen.findByText("library v2")).toBeInTheDocument();
     expect(refreshed).toHaveBeenCalledOnce();
+  });
+});
+
+describe("back to the chat just left, before the new chat's page arrives", () => {
+  // What the chat page asks before it blanks itself (chat-view.tsx).
+  function Chat() {
+    return <p>{useShell().newChatChosen ? "blank chat" : "saved chat"}</p>;
+  }
+  const never = new Promise<ReactNode>(() => {});
+  const mount = () => render(<TestApp pages={(href) => (href === "/chat" ? never : <Chat />)} shell={shellOf()} start="/chat/c1" />);
+
+  it("shows it again when its row is clicked", async () => {
+    mount();
+    await open(/New chat/);
+    expect(screen.getByText("blank chat")).toBeVisible();
+    await open("Parental leave");
+    expect(screen.getByText("saved chat")).toBeVisible();
+    expect(window.location.pathname).toBe("/chat/c1");
+    expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows it again when its delete is undone", async () => {
+    mount();
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => {});
+    expect(screen.getByText("blank chat")).toBeVisible();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+    expect(screen.getByText("saved chat")).toBeVisible();
+    expect(window.location.pathname).toBe("/chat/c1");
   });
 });
 

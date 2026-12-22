@@ -25,6 +25,7 @@ import {
   type RenewInviteResult,
   type SetAccessRequest,
 } from "@/lib/contracts/people";
+import { rememberViewedPerson } from "@/lib/chat/viewed-person";
 import { departmentLabel } from "@/lib/labels";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
@@ -222,7 +223,15 @@ export function PeopleWorkspace({
 
   const rowActions: PeopleRowActions = {
     pending,
-    onViewAs: (person) => navigate(`/chat?viewAs=${encodeURIComponent(person.id)}`),
+    onViewAs: (person) => {
+      rememberViewedPerson({
+        id: person.id,
+        displayName: person.name,
+        department: person.departments[0] ?? null,
+        readableDocuments: person.readableCount,
+      });
+      navigate(`/chat?viewAs=${encodeURIComponent(person.id)}`);
+    },
     onRoleChange: (person, role) => {
       if (role === "Member") {
         setConfirm({ kind: "demote", person });

@@ -26,6 +26,7 @@ import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { rememberViewedPerson } from "@/lib/chat/viewed-person";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
@@ -1098,6 +1099,28 @@ describe("view as", () => {
     expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
     // Brain stored nothing, so there is nothing to give feedback on.
     expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+  });
+
+  it("names the person picked on People before the first answer, and says View as is on after a reload", () => {
+    nav.search = "viewAs=p1";
+    rememberViewedPerson({ id: "p1", displayName: "Priya Shah", department: "Support", readableDocuments: 34 });
+    const { unmount } = renderChat({ identity: admin });
+    expect(screen.getByText("Viewing as Priya Shah")).toBeInTheDocument();
+    expect(screen.getByText(/Support · 34 documents/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
+    unmount();
+    // Another id, or a tab that remembers nobody: never the wrong name.
+    nav.search = "viewAs=p2";
+    renderChat({ identity: admin });
+    expect(screen.getByText("Viewing as someone else")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Exit" }));
+    expect(screen.queryByText("Viewing as someone else")).toBeNull();
+  });
+
+  it("never tells a member they're viewing as someone, whatever the address says", () => {
+    nav.search = "viewAs=p2";
+    renderChat();
+    expect(screen.queryByText("Viewing as someone else")).toBeNull();
   });
 
   it("a View as answer's citations and sources open its document by title", async () => {
