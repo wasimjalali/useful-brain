@@ -44,7 +44,12 @@ describe("loadCorpusStatus", () => {
       .bind(Date.now() + 1, Date.now() + 1)
       .run();
     await same();
-    expect((await loadCorpusStatus(env.CORPUS_DB, "keyword")).embeddingStorageStatus.activeVersionId).toBe(generationId);
+    // The live documents still answer while a draft waits, so chat stays open.
+    expect((await loadCorpusStatus(env.CORPUS_DB, "keyword")).embeddingStorageStatus).toMatchObject({
+      activeVersionId: generationId,
+      readyVersionId: "g-ready-later",
+      corpusStatus: "active",
+    });
   });
 });
 

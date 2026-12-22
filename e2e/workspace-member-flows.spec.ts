@@ -669,3 +669,11 @@ test("deleting a chat opened by its address leaves Ctrl+Z working from the new c
   await expect(row).toBeFocused();
   await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });
+
+// Only a real server render shows it: the notice once crashed there while its component tests passed. The demo has no
+// invites to check, so it says it couldn't; a dead link gets the same notice in other words.
+test("an invite link that isn't open gets a notice and no form", async ({ page }) => {
+  await page.goto("/invite/not-a-real-token");
+  await expect(page.getByRole("heading", { level: 1, name: "We couldn't check this invite link" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});

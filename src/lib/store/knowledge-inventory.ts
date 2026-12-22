@@ -56,7 +56,8 @@ function parseMetadata(value: string): Record<string, unknown> {
 
 /**
  * The status half of `loadKnowledgeInventory` (the same numbers it reports) without loading a document or chunk:
- * one statement, so the shell's setup notice costs one round trip.
+ * one statement, so the shell's setup notice costs one round trip. Both describe the live generation when there is one:
+ * a draft waiting to be promoted never makes the workspace look not set up.
  */
 export async function loadCorpusStatus(
   db: SqlExecutor,
@@ -67,7 +68,7 @@ export async function loadCorpusStatus(
       `WITH ids AS (
          SELECT (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) AS active_id,
                 (SELECT id FROM corpus_generations WHERE state = 'ready' ORDER BY updated_at DESC LIMIT 1) AS ready_id
-       ), target AS (SELECT active_id, ready_id, COALESCE(ready_id, active_id) AS generation_id FROM ids)
+       ), target AS (SELECT active_id, ready_id, COALESCE(active_id, ready_id) AS generation_id FROM ids)
        SELECT t.active_id, t.ready_id, t.generation_id,
               (SELECT state FROM corpus_generations WHERE id = t.generation_id) AS state,
               (SELECT COUNT(DISTINCT d.id) FROM documents d JOIN chunks c ON c.document_id = d.id
@@ -117,7 +118,7 @@ export async function loadKnowledgeInventory(
       `SELECT id FROM corpus_generations WHERE state = 'ready' ORDER BY updated_at DESC LIMIT 1`,
     )
     .first<{ id: string }>();
-  const generationId = ready?.id ?? activeId ?? null;
+  const generationId = activeId ?? ready?.id ?? null;
   if (!generationId) {
     return {
       documents: [],

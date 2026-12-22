@@ -22,7 +22,8 @@ Auth: a dead invite link
   Path:     /invite/<token>
   Selector: headings "This invite link is no longer valid" and "We couldn't check this invite link"
   Expected: opening a used, expired, revoked, replaced or made-up link says it's no longer valid and to ask the admin for a new one, with no form; all of them read the same. Opening counts against the same per-IP limit as sign-in and accept, so past it the page says "Too many attempts" and never that the link is dead. A check that fails says it couldn't check and to reload. Opening a good link doesn't use it up.
-  Covered:  src/app/invite/[token]/page.test.tsx, workers/brain/test/invites.test.ts, workers/brain/test/demo-mode.test.ts
+  Covered:  src/app/invite/[token]/page.test.tsx, workers/brain/test/invites.test.ts, workers/brain/test/demo-mode.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Auth: accept an invite
   Path:     /invite/<token>
