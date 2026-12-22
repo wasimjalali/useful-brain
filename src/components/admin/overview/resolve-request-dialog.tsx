@@ -45,6 +45,15 @@ export function ResolveRequestDialog({
               </li>
             ))}
           </ul>
+          {item.askedAfter.length > 0 ? (
+            <ul aria-label="Asked after" className="m-0 flex list-none flex-col gap-1 p-0">
+              {item.askedAfter.map((question) => (
+                <li className="text-xs leading-4 wrap-anywhere text-foreground-3" key={question}>
+                  Asked after: {question}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <p className="m-0 text-xs leading-4 text-muted-foreground">{item.meta}</p>
         </div>
         {draftOpen ? (

@@ -352,7 +352,7 @@ describe("DocumentReader", () => {
     expect(onExpanded).toHaveBeenLastCalledWith(false);
   });
 
-  it("says a review is overdue beside the page too, and tells a cited version's effective date from the live one's", () => {
+  it("says the dates and an overdue review beside the page too, and tells a cited version's effective date from the live one's", () => {
     const overdue = { ...doc, effective: "1 May 2024 when answered", effectiveNow: "1 Feb 2026", reviewBy: "1 Aug 2026", reviewOverdue: true };
     const reader = (expanded: boolean) => (
       <CitationLinkProvider>
@@ -361,7 +361,9 @@ describe("DocumentReader", () => {
     );
     const { rerender } = render(reader(false));
     expect(screen.getByText("Review overdue")).toBeInTheDocument();
+    expect(screen.getByText("Effective: 1 May 2024 when answered, now 1 Feb 2026")).toBeInTheDocument();
     rerender(reader(true));
+    expect(screen.queryByText(/^Effective: /)).toBeNull();
     // Told once: in the details column, not under the title too.
     expect(within(screen.getByRole("complementary", { name: "About this document" })).getByText("Review overdue")).toBeInTheDocument();
     expect(screen.getAllByText("Review overdue")).toHaveLength(1);

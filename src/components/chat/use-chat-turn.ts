@@ -317,6 +317,9 @@ export function useChatTurn({
     [loadConversation],
   );
 
+  /** The request this view sent last. A stop that lands after a newer one leaves that one alone. */
+  const lastAsked = useRef<string | null>(null);
+
   const submit = useCallback(
     async (
       rawValue: string,
@@ -336,6 +339,7 @@ export function useChatTurn({
             )
           : [...priorTurns, turn];
 
+      lastAsked.current = requestId;
       setStopError(null);
       pendingQuestionRef.current = question;
       setPendingQuestion(question);
@@ -492,26 +496,24 @@ export function useChatTurn({
     setIsStopping(true);
     const question = pendingQuestion;
     const guardToken = guard.current;
-    let result: Awaited<ReturnType<CancelAction>>;
+    const asked = lastAsked.current;
+    let result: Awaited<ReturnType<CancelAction>> | null = null;
     try {
       result = await cancelAction(pendingRequestId);
     } catch {
-      setStopError("The answer could not be stopped.");
-      setIsStopping(false);
-      return;
+      // Said below, like a refused stop.
     }
-    if (!result.ok) {
-      setStopError(result.error.message);
-      setIsStopping(false);
-      return;
-    }
-    // The person left while the stop was on its way: the rail lists the chat, but the address is no longer this one's.
+    setIsStopping(false);
+    // The stopped answer ended first and the person has asked again: what's on screen is about the new question.
+    if (lastAsked.current !== asked) return;
+    // The person left while the stop was on its way: the rail lists the chat, and nothing here is about it any more.
     const left = guard.current !== guardToken;
-    guard.current += 1;
+    if (!result?.ok) {
+      if (!left) setStopError(result ? result.error.message : "The answer could not be stopped.");
+      return;
+    }
     turnSeq.current += 1;
     endTurnAnswering(pendingRequestId);
-    resumedRef.current = null;
-    pendingQuestionRef.current = null;
     const stoppedTurn: ChatTurnState = {
       id: `turn_${turnSeq.current}`,
       question,
@@ -524,15 +526,18 @@ export function useChatTurn({
     const nextTurns = retryingTurnId
       ? turns.map((turn) => (turn.id === retryingTurnId ? retried(turn, stoppedTurn) : turn))
       : [...turns, stoppedTurn];
+    latest.current.onConversationChange?.(result.data.conversationId, nextTurns);
+    if (left) return;
+    guard.current += 1;
+    resumedRef.current = null;
+    pendingQuestionRef.current = null;
     setTurns(nextTurns);
     setPendingQuestion(null);
     setPendingRequestId(null);
     setStartedAt(null);
     setRetryingTurnId(null);
-    setIsStopping(false);
     setConversationId(result.data.conversationId);
-    latest.current.onConversationChange?.(result.data.conversationId, nextTurns);
-    if (!left) latest.current.onNavigate?.(result.data.conversationId);
+    latest.current.onNavigate?.(result.data.conversationId);
   }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, shownBy, turns]);
 
   /**

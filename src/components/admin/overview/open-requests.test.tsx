@@ -17,9 +17,10 @@ const parking = {
   requestIds: ["dr-1", "dr-2"],
   question: "Is there parking?",
   wordings: ["Is there parking?", "is there PARKING?"],
+  askedAfter: ["Where is the Dublin office?"],
   meta: "2 people asked, last today",
 };
-const gym = { requestIds: ["dr-3"], question: "Gym", wordings: ["Gym"], meta: "1 person asked, today" };
+const gym = { requestIds: ["dr-3"], question: "Gym", wordings: ["Gym"], askedAfter: [], meta: "1 person asked, today" };
 const view = (over: Partial<OpenRequestsView> = {}): OpenRequestsView => ({
   items: [parking, gym],
   draftOpen: false,
@@ -43,7 +44,10 @@ describe("OpenRequests", () => {
     resolveRequestsAction.mockResolvedValue(actionSuccess({ resolved: 2 }));
     render(<OpenRequests requests={view()} />);
     const dialog = openDialog();
-    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(parking.wordings);
+    const listed = (name: string) =>
+      within(within(dialog).getByRole("list", { name })).getAllByRole("listitem").map((item) => item.textContent);
+    expect(listed("What people asked")).toEqual(parking.wordings);
+    expect(listed("Asked after")).toEqual(["Asked after: Where is the Dublin office?"]);
     expect(within(dialog).queryByRole("note")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Mark answered" }));
 

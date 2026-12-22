@@ -160,6 +160,7 @@ export function mapOpenRequests(response: OpenRequestsResponse): OpenRequestsVie
         requestIds: group.ids,
         question: group.wordings[0],
         wordings: group.wordings,
+        askedAfter: group.askedAfter,
         meta: people === 1 ? `1 person asked, ${last}` : `${people} people asked, last ${last}`,
       };
     }),

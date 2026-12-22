@@ -100,6 +100,33 @@ describe("open requests", () => {
     expect(await refusal(trains, maya)).toMatchObject({ documentRequested: true });
   });
 
+  it("shows what a follow-up was asked after, and sends its asker back to that chat", async () => {
+    const at = Date.now() - 1000;
+    const first = await refuse("member-maya", "And for Dublin?", at);
+    await askFrom(maya, first);
+    expect((await open()).groups[0].askedAfter).toEqual([]);
+    expect((await own(maya))[0].followUpIn).toBeNull();
+    await env.OPERATIONS_DB.batch(
+      [
+        ["early", "Where do we have offices?", at - 30],
+        ["before", "What is the meal allowance in Denver?", at - 20],
+        ["again", "and for dublin?", at - 10],
+        ["later", "Who is the CEO?", at + 10],
+      ].map(([id, content, created]) =>
+        env.OPERATIONS_DB.prepare(
+          `INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at)
+           VALUES (?, ?, 'user', ?, 'completed', ?, ?)`,
+        ).bind(`${first}-${id}`, `conv-${first}`, content, created, created),
+      ),
+    );
+    await askFrom(priya, await refuse("member-priya", "And for Dublin?"));
+    expect((await open()).groups).toMatchObject([{ wordings: ["And for Dublin?"], askedAfter: ["What is the meal allowance in Denver?"] }]);
+    expect((await own(maya))[0].followUpIn).toBe(`conv-${first}`);
+    expect((await own(priya))[0].followUpIn).toBeNull();
+    expect((await call(`/conversations/conv-${first}`, maya, { method: "DELETE" })).status).toBe(200);
+    expect((await own(maya))[0].followUpIn).toBeNull();
+  });
+
   it("says when a draft is open", async () => {
     expect((await open()).draftOpen).toBe(false);
     await env.CORPUS_DB.batch([

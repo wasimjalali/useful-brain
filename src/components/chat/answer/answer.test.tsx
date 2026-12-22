@@ -170,7 +170,7 @@ describe("chat states copy", () => {
   it.each([
     ["answered", false, "Answered", null, "Ask again", /marked your request answered/],
     ["declined", false, "Declined", null, "Edit question", /declined your request/],
-    ["answered", true, null, "Request again", "Edit question", /still isn't in what you can read/],
+    ["answered", true, null, "Request again", "Edit question", /still can't find an answer in what you can read/],
     ["declined", true, null, "Request again", "Edit question", /declined your last request/],
   ] as const)("NoEvidence: %s, refused again %s", (outcome, refusedAgain, pill, request, edit, note) => {
     render(

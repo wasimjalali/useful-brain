@@ -289,7 +289,9 @@ async function executeTurnFull(
         throw new WorkerUnavailableError();
       }
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
-      const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, result.evidence);
+      // `inForce` was for the model: like a stored answer, this one doesn't carry it.
+      const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
+      const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
       const response = withTurnDiagnostics(
         responseFromAgent(input.question, result.finalResponse, evidence, result.model),
         result,

@@ -19,6 +19,11 @@ export type OwnRequest = {
   resolvedAt: number | null;
   /** Resolved, and Your requests hasn't shown it yet. */
   unseen: boolean;
+  /**
+   * The chat it was asked in, when another question came before it there: "And for Dublin?" only makes sense in that
+   * chat. Null for a first question, a Library request and a deleted chat.
+   */
+  followUpIn: string | null;
 };
 
 /** GET /document-requests: the caller's own requests only, the latest news first. */
@@ -36,6 +41,8 @@ export type OpenRequestGroup = {
   ids: string[];
   /** Each different wording, the newest first. */
   wordings: string[];
+  /** What was asked just before it in each chat, the newest first: what a follow-up like "And for Dublin?" is about. */
+  askedAfter: string[];
   lastAskedAt: number;
 };
 

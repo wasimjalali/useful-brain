@@ -113,9 +113,9 @@ const READER_DOC: ReaderDocumentView = {
 };
 
 const OWN_REQUESTS: OwnRequest[] = [
-  { id: "dr-1", question: "Can contractors take parental leave?", status: "answered", createdAt: Date.UTC(2026, 9, 6), resolvedAt: Date.UTC(2026, 9, 8), unseen: true },
-  { id: "dr-2", question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", status: "open", createdAt: Date.UTC(2026, 9, 7), resolvedAt: null, unseen: false },
-  { id: "dr-3", question: "Executive bonus plan", status: "declined", createdAt: Date.UTC(2026, 9, 1), resolvedAt: Date.UTC(2026, 9, 5), unseen: false },
+  { id: "dr-1", question: "Can contractors take parental leave?", status: "answered", createdAt: Date.UTC(2026, 9, 6), resolvedAt: Date.UTC(2026, 9, 8), unseen: true, followUpIn: null },
+  { id: "dr-2", question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", status: "open", createdAt: Date.UTC(2026, 9, 7), resolvedAt: null, unseen: false, followUpIn: null },
+  { id: "dr-3", question: "Executive bonus plan", status: "declined", createdAt: Date.UTC(2026, 9, 1), resolvedAt: Date.UTC(2026, 9, 5), unseen: false, followUpIn: null },
 ];
 const LIBRARY_ROWS: LibraryRowView[] = [
   { id: "d1", title: "Parental Leave Policy", readers: "Everyone", effective: "1 Mar 2026" },

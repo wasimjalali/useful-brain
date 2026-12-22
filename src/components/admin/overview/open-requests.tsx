@@ -78,6 +78,13 @@ export function OpenRequests({ requests }: { requests: OpenRequestsView }) {
                 <TextTip text={item.question}>
                   <span className="line-clamp-2 text-base leading-5 wrap-anywhere text-foreground">{item.question}</span>
                 </TextTip>
+                {item.askedAfter.length > 0 ? (
+                  <TextTip text={item.askedAfter[0]}>
+                    <span className="truncate text-xs leading-4 text-foreground-3">
+                      Asked after: {item.askedAfter[0]}
+                    </span>
+                  </TextTip>
+                ) : null}
                 <span className="text-xs leading-4 text-muted-foreground">{item.meta}</span>
               </div>
               <div className="flex shrink-0 items-center gap-2">

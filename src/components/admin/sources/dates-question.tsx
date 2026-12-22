@@ -5,9 +5,9 @@ import { Button } from "@/ui/button";
 import { TextTip } from "@/ui/tip";
 
 function replaceEffect({ effectiveDate, reviewBy }: DocumentDates): string {
-  if (effectiveDate === null && reviewBy === null) return "Replace clears them, because no dates are set below.";
-  if (effectiveDate === null || reviewBy === null) return "Replace uses the date set below and clears the other one.";
-  return "Replace uses the dates set below.";
+  if (effectiveDate === null && reviewBy === null) return "Replace clears them unless you set new ones above.";
+  if (effectiveDate === null || reviewBy === null) return "Replace uses the date set above and clears the other one.";
+  return "Replace uses the dates set above.";
 }
 
 /** Asked once per batch: its files replace documents that have other dates, and nothing uploads until one wins. */

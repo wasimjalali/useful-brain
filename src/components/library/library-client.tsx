@@ -128,9 +128,10 @@ export function LibraryClient({
       {view === "requests" ? (
         <div className="px-12 pt-3 pb-8">
           <YourRequests
-            onAskAgain={(question) => {
-              writeDraft(NEW_CHAT, question);
-              shell.navigate("/chat");
+            onAskAgain={({ question, followUpIn }) => {
+              // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered.
+              writeDraft(followUpIn ?? NEW_CHAT, question);
+              shell.navigate(followUpIn ? `/chat/${encodeURIComponent(followUpIn)}` : "/chat");
             }}
             requests={requests}
           />

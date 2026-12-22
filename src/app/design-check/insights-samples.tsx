@@ -115,8 +115,8 @@ const UNANSWERED = [
 const REQUESTS = {
   generatedAt: NOW,
   groups: [
-    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], lastAskedAt: NOW - 3_600_000 },
-    { ids: ["dr-3"], wordings: ["Parking at the Toronto office"], lastAskedAt: NOW - 40 * DAY },
+    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], askedAfter: [], lastAskedAt: NOW - 3_600_000 },
+    { ids: ["dr-3"], wordings: ["And for Toronto?"], askedAfter: ["Is there parking at the Dublin office?"], lastAskedAt: NOW - 40 * DAY },
   ],
   draftOpen: true,
   canResolve: true,
