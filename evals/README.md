@@ -105,4 +105,13 @@ npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789 --ques
 
 They run as saved conversations of the loopback user, with that user's rights and no assumed person (whose history is empty on purpose). Before each follow-up the harness reads the conversation back and stops unless Brain holds every earlier answer. A turn passes on citing a gold document and stating every expected fact; an unanswerable one passes only by abstaining. The findings count openings and follow-ups apart, by kind, with the full text of each failed answer. A second run overwrites the first, so copy `eval-output/brightwell/follow-up-locked/` between runs. An unavailable turn is retried as the same saved turn, then stops the run; the answers so far stay in the checkpoint file, and there is no `--resume`.
 
+The live policy-dates eval checks that an answer quotes the version of a policy that is in effect. It has a corpus of its own (`content/policy-dates`, 24 short synthetic documents, 15 questions), so start its Brain on a fresh `--persist-to` that never held Brightwell; the harness seeds it and stops on any other corpus:
+
+```bash
+npx wrangler dev --config workers/brain/wrangler.jsonc --port 8789 --persist-to <fresh dir>
+npx jiti src/lib/eval/live-policy-dates-eval.ts --live http://127.0.0.1:8789
+```
+
+Three questions each: an old and a current version (`dates-old-new`), a current and a future one (`dates-future`), the same pair asked about the future one (`dates-asked-future`), an undated right document (`dates-undated`) and a newer document on another topic (`dates-other-topic`). The dates sit only in the metadata, never in a title, path or body, and the future ones are in 2030 or later. A question passes on citing the right document, stating its fact and not citing the other one. Results land in `eval-output/brightwell/policy-dates/`; the findings record the prompt version, so a run on an older Brain can't pass for a new one.
+
 Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed) and `must_not_cite_document_ids` (documents it may retrieve but not cite).

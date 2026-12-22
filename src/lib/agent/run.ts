@@ -15,6 +15,7 @@ import type { Model, StreamFunction } from "@earendil-works/pi-ai";
 import type { Principal } from "../acl/access";
 import { PROMPT_VERSION, type CitedRetrievalResult } from "../answer/contract";
 import { answerFromEvidence, type GroundedAnswerParagraph } from "../answer/contract";
+import { IN_FORCE_RULE } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
@@ -137,6 +138,7 @@ export const LIVE_KNOWLEDGE_SYSTEM_PROMPT = [
   "Write each copied sentence as its own paragraph followed only by its label. Do not add headings, bold labels, surrounding quotation marks, file paths, section names or commentary around it.",
   "When the asked facts are rows of one evidence table, or the user asks for a table, answer with one Markdown table instead of one paragraph per row: copy the table's header row exactly, add a delimiter row, then copy each answering row whole. You may leave out columns, but never rename a header or change a cell. Put the labels of every evidence item the rows come from once, on the line right under the table's last row, with no blank line between.",
   "Every evidence item names its document. When more than one item states a fact, quote and cite the item from the dedicated policy document for that topic rather than a handbook, guide or neighboring policy, or cite both labels.",
+  IN_FORCE_RULE,
   "Do not paraphrase, infer or combine separate evidence spans into one sentence. Every paragraph must include a citation label from this turn.",
   "Answer only the exact fact the question asks. A sentence about a different program, plan, metric, document or policy than the one asked is not an answer, even when it looks similar. A number, timeframe or rule stated for one named process is not evidence for a different process: a patch-availability window for supported product versions does not answer an internal remediation deadline, a hiring referral bonus does not answer a customer referral payout, and a neighboring policy restating another document's rule does not replace that document. When evidence states that two similar-sounding programs, policies or processes are different, treat them as different: answer each only from its own document, never from the other's numbers or rules. A deadline that tells customers what they receive is not our internal deadline to act. Follow attribution pointers: when a document says its rule or window comes from another policy, quote and cite that policy, not the restating document. When the evidence states the asked number or rule only for a different program or process than the one asked about, reply exactly with the not-enough-evidence sentence.",
   "When the user asks you to open a support ticket, first call search_knowledge for the rule that decides the priority, then call create_ticket in the same message as the cited sentences that explain the priority. Never invent create_ticket arguments: use only the customer, priority and subject the user gave or the evidence states, and if one is missing do not call create_ticket. Never call create_ticket for a question.",
@@ -311,6 +313,7 @@ export async function runKnowledgeAgent(input: {
    */
   extraTools?: AgentTool[];
   approval?: ApprovalBinding | null;
+  /** The host's clock, for the approval check and for which documents are in effect today. Defaults to now. */
   now?: number;
   runtime?: AgentRuntime;
   /**
@@ -385,6 +388,7 @@ export async function runKnowledgeAgent(input: {
         conversationId: input.conversationId,
         budgets,
         ledger: evidenceLedger,
+        today: new Date(input.now ?? Date.now()).toISOString().slice(0, 10),
       }),
       ...(input.extraTools ?? []),
     ];
@@ -1103,5 +1107,6 @@ function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] 
       keywordScore: identity.keywordScore ?? null,
       fusedScore: identity.fusedScore ?? null,
       rerankScore: identity.rerankScore ?? identity.score ?? null,
+      inForce: identity.inForce,
     }));
 }

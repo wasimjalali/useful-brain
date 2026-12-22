@@ -7,6 +7,7 @@ import {
   textSupportedByPassages,
   withoutMarkers,
 } from "../answer/contract";
+import type { InForce } from "../answer/in-force";
 
 export const SEARCH_KNOWLEDGE_TOOL = "search_knowledge";
 
@@ -59,6 +60,7 @@ export type EvidenceIdentity = {
   keywordScore?: number | null;
   fusedScore?: number | null;
   rerankScore?: number | null;
+  inForce?: InForce;
 };
 
 export type TurnEvidenceLedger = {

@@ -2,6 +2,7 @@ import { Type, type Static } from "typebox";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 import type { Principal } from "../acl/access";
+import { inForceOn } from "../answer/in-force";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import {
@@ -31,6 +32,8 @@ export function createSearchKnowledgeTool(input: {
   conversationId: string;
   budgets: BudgetTracker;
   ledger?: TurnEvidenceLedger;
+  /** The host's day (YYYY-MM-DD, UTC) that decides which documents are in effect. */
+  today: string;
 }): AgentTool<typeof SearchParams, { hitCount: number }> {
   // Searches in one assistant message run at the same time; their hits join
   // the ledger in the message's call order, so labels match a one-at-a-time run.
@@ -87,7 +90,7 @@ export function createSearchKnowledgeTool(input: {
           // Nothing joins the ledger after the turn was aborted, even a
           // search that finished while an earlier one was still running.
           signal?.throwIfAborted();
-          return recordSearch(ledger, response);
+          return recordSearch(ledger, response, input.today);
         });
       } catch (error) {
         // An agent-level abort propagates as an abort, never as a tool
@@ -117,11 +120,13 @@ export function createSearchKnowledgeTool(input: {
 function recordSearch(
   ledger: TurnEvidenceLedger,
   response: Awaited<ReturnType<KnowledgePipeline["search"]>>,
+  today: string,
 ): AgentToolResult<{ hitCount: number }> {
   if (response.trace.vectorChannelError) {
     ledger.vectorDegradedCount += 1;
   }
   const hits = response.hits.map((hit) => {
+    const inForce = inForceOn(today, hit.effectiveDate ?? null);
     const label = appendSearchHit(ledger, {
       chunkId: hit.chunkId,
       documentId: hit.citation.documentId,
@@ -134,12 +139,15 @@ function recordSearch(
       keywordScore: response.trace.keywordScores[hit.chunkId] ?? null,
       fusedScore: response.trace.fusedScores[hit.chunkId] ?? null,
       rerankScore: response.trace.rerankScores[hit.chunkId] ?? hit.score,
+      inForce,
     });
     return {
       label,
       // Document identity leads each hit so the model can tell a
       // dedicated policy document from a handbook or neighbor.
       document: hit.citation.sourceName,
+      status: inForce.status,
+      effective_date: inForce.effectiveDate ?? "unknown",
       section: hit.citation.sectionHeading,
       chunk_id: hit.chunkId,
       content: hit.content,

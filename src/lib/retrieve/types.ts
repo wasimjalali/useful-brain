@@ -44,6 +44,8 @@ export type SearchHit = {
   chunkId: string;
   content: string;
   score: number;
+  /** The document's effective date from its chunk metadata, only as a real YYYY-MM-DD day. Absent or null is unknown. */
+  effectiveDate?: string | null;
   citation: SearchCitation;
 };
 

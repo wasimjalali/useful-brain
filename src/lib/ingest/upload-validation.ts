@@ -1,5 +1,6 @@
 import type { AccessScope } from "../acl/acl-group";
 import { ADMIN_ROLE } from "../auth/admin";
+import { calendarDay } from "../calendar-day";
 import { BoundedIdError, parseMutatingIdempotencyKey } from "../cf/bounded-id";
 import { WorkerValidationError } from "../cf/worker-errors";
 import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
@@ -87,11 +88,7 @@ function calendarDate(value: unknown): string | null {
   if (value === null) {
     return null;
   }
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return reject();
-  }
-  const day = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value ? reject() : value;
+  return calendarDay(value) ?? reject();
 }
 
 /** Both dates must be named, so a request that forgets one can't clear it. */

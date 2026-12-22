@@ -11,6 +11,7 @@ import {
 } from "../acl/access";
 import type { AclShape } from "../acl/acl-group";
 import { continuesTable, endsInTable } from "../answer/contract";
+import { calendarDay } from "../calendar-day";
 import { EMBEDDING_MODEL } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { buildVectorizeQuery } from "./cloudflare-query";
@@ -303,6 +304,7 @@ export class CloudflareKnowledgePipeline {
         chunkId: chunk.chunkId,
         content: expandParent(chunk.content),
         score,
+        effectiveDate: calendarDay(chunk.metadata?.effective_date),
         citation: {
           chunkId: chunk.chunkId,
           documentId: chunk.documentId,
