@@ -1,0 +1,246 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "content/brightwell/tuning-follow-up-questions.json",
+  "harnessGitSha": "519ba9c5b7c25decfc3bc04e2523218c21df0018",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "47ad228461de35dbce8715b5358e65f4",
+  "pipelineVersion": "grounded-answer.v15|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-0b2b12f3-b608-4015-8917-b3e663db2aba",
+  "latency": {
+    "count": 9,
+    "total": 9,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 2865,
+    "p50Ms": 2995,
+    "p95Ms": 3613
+  },
+  "results": [
+    {
+      "questionId": "ft01-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_travel_policy.",
+      "conversationId": "ft01",
+      "kind": "opening",
+      "query": "What is the daily meal per diem for travel in the United States?",
+      "answer": "United States $70 [1]",
+      "latencyMs": 3507
+    },
+    {
+      "questionId": "ft01-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_travel_policy.",
+      "conversationId": "ft01",
+      "kind": "place",
+      "query": "And in Dublin?",
+      "answer": "Dublin and Ireland €320 [1]\n\nDublin and Europe €80 [1]",
+      "latencyMs": 3531
+    },
+    {
+      "questionId": "ft02-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_on_call_rotation",
+        "bw_engineering_postmortem_inc_20931",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_support_support_channels_and_hours",
+        "bw_engineering_incident_severity_and_escalation"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_on_call_rotation.",
+      "conversationId": "ft02",
+      "kind": "opening",
+      "query": "How quickly does an on-call engineer have to acknowledge a page?",
+      "answer": "On-call engineers must acknowledge a page within **10 minutes**. [1]",
+      "latencyMs": 1832
+    },
+    {
+      "questionId": "ft02-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_hybrid_and_remote_work_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_employee_handbook",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_hybrid_and_remote_work_policy.",
+      "conversationId": "ft02",
+      "kind": "topic_switch",
+      "query": "Separate question: how long can I work from another country?",
+      "answer": "You can work from a country other than your home country for up to 60 days in any 12-month period, with your manager's approval. [1]",
+      "latencyMs": 2995
+    },
+    {
+      "questionId": "ft02-t3",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_hybrid_and_remote_work_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_relocation_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_hybrid_and_remote_work_policy.",
+      "conversationId": "ft02",
+      "kind": "pronoun",
+      "query": "Does anyone have to approve that?",
+      "answer": "You can work from a country other than your home country for up to 60 days in any 12-month period, with your manager's approval. [1]\n\nYour manager must record the approval in PeopleDesk before you travel. [1]",
+      "latencyMs": 3613
+    },
+    {
+      "questionId": "ft03-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_learning_and_development_budget"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_learning_and_development_budget",
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_learning_and_development_budget.",
+      "conversationId": "ft03",
+      "kind": "opening",
+      "query": "How much unused learning budget rolls over to next year?",
+      "answer": "Up to $600 of unused budget rolls over to the next year only. In Dublin the rollover limit is €550, and in Toronto it is CA$800. [1]",
+      "latencyMs": 2281
+    },
+    {
+      "questionId": "ft03-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_learning_and_development_budget"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_learning_and_development_budget",
+        "bw_hr_employee_handbook",
+        "bw_hr_perks_and_allowances"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_learning_and_development_budget.",
+      "conversationId": "ft03",
+      "kind": "correction",
+      "query": "Sorry, I should have said I'm in Toronto.",
+      "answer": "In Dublin the rollover limit is €550, and in Toronto it is CA$800. [1]",
+      "latencyMs": 2551
+    },
+    {
+      "questionId": "ft04-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_parental_leave_policy.",
+      "conversationId": "ft04",
+      "kind": "opening",
+      "query": "How many weeks of paid parental leave do I get?",
+      "answer": "Each eligible parent receives 18 weeks of parental leave at full base pay. [3]",
+      "latencyMs": 2302
+    },
+    {
+      "questionId": "ft04-t2",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "conversationId": "ft04",
+      "kind": "unanswerable",
+      "query": "How many people took it in 2025?",
+      "answer": "I do not have enough retrieved evidence to answer that question.",
+      "latencyMs": 3172
+    }
+  ]
+}
