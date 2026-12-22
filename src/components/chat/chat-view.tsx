@@ -894,6 +894,7 @@ function ChatView({
               adminDetails={
                 isAdmin ? (
                   <ReaderIndex
+                    chunkCount={reader.view?.chunkCount}
                     documentId={reader.documentId}
                     generation={reader.turnId ? (panelAnswer?.corpusGenerationId ?? undefined) : undefined}
                     retrievalMode={retrievalModeLabel(reader.turnId && panelAnswer ? retrievalModeOf(panelAnswer) : shell.retrievalMode)}

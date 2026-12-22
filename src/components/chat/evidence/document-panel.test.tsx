@@ -34,6 +34,7 @@ const handbook: DocumentResponse = {
   ownerDepartment: "hr",
   fileName: "employee-handbook.md",
   readers: { kind: "everyone", names: [] },
+  hasOriginal: false,
   sections: [{ heading: "Working hours", text: "Core hours run from ten to four." }],
 };
 
