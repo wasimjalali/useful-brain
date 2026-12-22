@@ -3,6 +3,7 @@ import { WorkerNotFoundError } from "../cf/worker-errors";
 import { findRelianceSentences } from "../answer/sentence-match";
 import type {
   ChatSearchHit,
+  DocumentDates,
   DocumentReaders,
   DocumentResponse,
   DocumentSearchHit,
@@ -12,7 +13,7 @@ import type {
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
 import type { SqlExecutor } from "./corpus-d1";
-import { fileNameOf } from "./document-catalog";
+import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
 
 
@@ -21,15 +22,14 @@ type CatalogRow = {
   title: string;
   department: string | null;
   version: string | null;
-  effective_date: string | null;
   headings_json: string;
   access_scope: string;
   allowed_roles: string;
   allowed_departments: string;
   file_name: string;
-};
+} & DatesRow;
 
-const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date,
+const CATALOG_COLUMNS = `c.document_id, c.title, c.department, c.version, c.effective_date, c.review_by,
   c.headings_json, c.access_scope, c.allowed_roles, c.allowed_departments, c.file_name`;
 
 function parseList(value: string): string[] {
@@ -72,7 +72,7 @@ export async function listLibrary(
     title: row.title,
     department: row.department,
     readers: readersOf(row),
-    effectiveDate: row.effective_date,
+    ...datesOf(row),
     headings: parseList(row.headings_json),
   }));
 }
@@ -202,13 +202,50 @@ export function documentResponse(loaded: LoadedDocument): DocumentResponse {
     id: row.document_id,
     title: row.title,
     version: row.version,
-    effectiveDate: row.effective_date,
+    ...datesOf(row),
     ownerDepartment: row.department,
     // A synced document stores its repository path; the contract names the file alone.
     fileName: fileNameOf(row.file_name),
     readers: readersOf(row),
     sections: loaded.sections.map(({ heading, text }) => ({ heading, text })),
   };
+}
+
+/**
+ * The dates of the version of this document the caller's own message cited,
+ * read from the generation that answer used: the live version may have others
+ * since. Null when the message isn't the caller's or didn't cite the document,
+ * and when the caller can't read that version now.
+ */
+export async function loadCitedDates(
+  operations: OperationsDatabase,
+  corpus: SqlExecutor,
+  principal: Principal,
+  documentId: string,
+  messageId: string,
+): Promise<DocumentDates | null> {
+  // One answer reads one generation, so any of its citations of the document names it.
+  const cited = await operations
+    .prepare(
+      `SELECT e.generation_id FROM evidence_snapshots e
+       JOIN messages m ON m.id = e.message_id
+       JOIN conversations cv ON cv.id = m.conversation_id
+       WHERE e.message_id = ? AND e.document_id = ? AND e.generation_id IS NOT NULL AND cv.owner_principal_id = ?
+       LIMIT 1`,
+    )
+    .bind(messageId, documentId, principal.userId)
+    .first<{ generation_id: string }>();
+  if (!cited) {
+    return null;
+  }
+  const readable = readableDocumentPredicate(cited.generation_id, principal);
+  const row = await corpus
+    .prepare(
+      `SELECT c.effective_date, c.review_by FROM document_catalog c WHERE c.document_id = ? AND ${readable.sql}`,
+    )
+    .bind(documentId, ...readable.params)
+    .first<DatesRow>();
+  return row ? datesOf(row) : null;
 }
 
 type MessageRow = { structured_paragraphs_json: string | null };

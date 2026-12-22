@@ -15,6 +15,8 @@ function doc(over: Partial<SourcesDocument> = {}): SourcesDocument {
     readers: { kind: "everyone", names: [] },
     chunks: 4,
     updatedAt: NOW,
+    effectiveDate: null,
+    reviewBy: null,
     status: "active",
     ...over,
   };

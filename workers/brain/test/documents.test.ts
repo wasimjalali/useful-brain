@@ -3,8 +3,9 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { DocumentResponse } from "../../../src/lib/contracts/library";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
-import { seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
@@ -96,6 +97,7 @@ describe("GET /documents/:id content", () => {
       title: "Incident Runbook",
       version: "2.0",
       effectiveDate: null,
+      reviewBy: null,
       ownerDepartment: "engineering",
       fileName: "incident-runbook.md",
       readers: { kind: "departments", names: ["engineering"] },
@@ -218,6 +220,38 @@ describe("GET /documents/:id?message= spans", () => {
     const response = await call("/documents/doc-eng-runbook?message=msg-maya-other", cookies["member-maya"]);
     expect(response.status).toBe(200);
     expect(((await response.json()) as DocumentResponse).spans).toBeUndefined();
+  });
+
+  it("gives the dates of the version the answer cited beside the live one's, to its owner alone", async () => {
+    // The same handbook in an older generation, with the dates it had then.
+    const older = await seedCorpusDocuments({
+      db: env.CORPUS_DB,
+      documents: [{ ...CORPUS_DOCUMENTS[0], metadata: { department: "hr", effective_date: "2024-05-01", review_by: "2025-05-01" } }],
+    });
+    await seedMessage({
+      conversationId: "conv-maya-dates",
+      messageId: "msg-maya-dates",
+      owner: "member-maya",
+      citedDocumentId: "doc-public-handbook",
+      paragraphText: paragraph,
+    });
+    await env.OPERATIONS_DB.prepare("UPDATE evidence_snapshots SET generation_id = ? WHERE message_id = 'msg-maya-dates'")
+      .bind(older.generationId)
+      .run();
+    const open = async (path: string) => (await (await call(path, cookies["member-maya"])).json()) as DocumentResponse;
+    expect(await open("/documents/doc-public-handbook?message=msg-maya-dates")).toMatchObject({
+      effectiveDate: "2026-01-01",
+      reviewBy: "2027-01-01",
+      citedDates: { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" },
+    });
+    // Without the message, or for a document it didn't cite, there is no cited version.
+    expect((await open("/documents/doc-public-handbook")).citedDates).toBeUndefined();
+    expect((await open("/documents/doc-eng-runbook?message=msg-maya-dates")).citedDates).toBeUndefined();
+    // A cited version the caller can't read now keeps its dates to itself.
+    await env.CORPUS_DB.prepare(
+      `UPDATE document_catalog SET access_scope = 'department', allowed_departments = '["finance"]' WHERE generation_id = ?`,
+    ).bind(older.generationId).run();
+    expect((await open("/documents/doc-public-handbook?message=msg-maya-dates")).citedDates).toBeUndefined();
   });
 
   it("returns no spans when the body is reconstructed", async () => {

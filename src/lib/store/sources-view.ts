@@ -11,9 +11,11 @@ import type {
 } from "../contracts/sources";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
+import { datesOf, type DatesRow } from "./document-catalog";
 import { readersOf } from "./library-queries";
 
 const PRIVATE_TITLE = "Private document";
+const NO_DATES = { effectiveDate: null, reviewBy: null };
 
 type CatalogRow = {
   document_id: string;
@@ -27,7 +29,7 @@ type CatalogRow = {
   updated_at: number;
   source_name: string | null;
   synced: number;
-};
+} & DatesRow;
 
 type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string };
 
@@ -46,6 +48,7 @@ function sourceName(sourceIdSql: string): string {
 
 const CATALOG_SELECT = `SELECT c.document_id, c.title, c.file_name, c.department, c.access_scope,
   c.allowed_roles, c.allowed_departments, c.chunk_count, c.updated_at,
+  c.effective_date, c.review_by,
   ${sourceName("(SELECT d.source_id FROM documents d WHERE d.id = c.document_id)")} AS source_name,
   EXISTS (
     SELECT 1 FROM documents d JOIN connectors k ON k.source_id = d.source_id WHERE d.id = c.document_id
@@ -64,6 +67,7 @@ function toDocument(row: CatalogRow, status: SourcesDocument["status"]): Sources
     fileName: isPrivate ? "" : row.file_name,
     department: isPrivate ? null : row.department,
     readers: readersOf(row),
+    ...(isPrivate ? NO_DATES : datesOf(row)),
     chunks: row.chunk_count,
     updatedAt: row.updated_at,
     status,
@@ -212,7 +216,8 @@ type UploadRow = {
   allowed_roles: string;
   allowed_departments: string;
   source_name: string | null;
-};
+  replaced_dates: string | null;
+} & DatesRow;
 
 async function loadDocuments(
   db: SqlExecutor,
@@ -227,6 +232,7 @@ async function loadDocuments(
           .prepare(
             `SELECT f.id, f.file_name, f.document_id, f.stage, f.error_code, f.chunks_total, f.updated_at,
                     b.access_scope, b.allowed_roles, b.allowed_departments,
+                    b.effective_date, b.review_by, b.replaced_dates,
                     ${sourceName("b.source_id")} AS source_name
              FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
              WHERE b.generation_id = ? ORDER BY f.created_at, f.rowid`,
@@ -263,6 +269,7 @@ async function loadDocuments(
           fileName: file.file_name,
           department: null,
           readers: readersOf(file),
+          ...NO_DATES,
           chunks: 0,
           updatedAt: file.updated_at,
           status: "failed",
@@ -272,6 +279,8 @@ async function loadDocuments(
         continue;
       }
       const row = draftRows.get(file.document_id);
+      const live = byId.get(file.document_id);
+      const keepsDates = file.replaced_dates === "keep" && live && (live.effectiveDate || live.reviewBy);
       byId.set(
         file.document_id,
         row
@@ -282,6 +291,7 @@ async function loadDocuments(
               fileName: file.file_name,
               department: null,
               readers: readersOf(file),
+              ...(keepsDates ? { effectiveDate: live.effectiveDate, reviewBy: live.reviewBy } : datesOf(file)),
               chunks: file.chunks_total ?? 0,
               updatedAt: file.updated_at,
               status: "draft",

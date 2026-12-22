@@ -1,11 +1,13 @@
+import type { DocumentDates } from "../contracts/library";
 import type { UploadAcl } from "../ingest/upload-validation";
 import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
 import { newBoundedId } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
+import { datesOf, type DatesRow } from "./document-catalog";
 
 /**
  * Admin changes that go through the draft (migration corpus 0008): remove a
- * document, change a document's readers, re-run a draft's checks. Brain records
+ * document, change a document's readers and dates, re-run a draft's checks. Brain records
  * the request and its audit row in one batch; the ingestion workflow applies it
  * to the draft's own rows and then lets the draft finish, so the change passes
  * the same reconciliation and ACL checks as an upload before anyone can promote
@@ -27,9 +29,12 @@ export type DraftActionRow = {
   requested_by: string;
   created_at: number;
   finished_at: number | null;
-};
+  /** 1 when a reader change also sets both dates (null clears one), 0 when it leaves them. */
+  sets_dates: number;
+} & DatesRow;
 
-export type DocumentChange = { kind: "remove" } | { kind: "readers"; acl: UploadAcl };
+/** A reader change without `dates` leaves the document's dates as they are. */
+export type DocumentChange = { kind: "remove" } | { kind: "readers"; acl: UploadAcl; dates?: DocumentDates };
 
 type Statement = ReturnType<SqlExecutor["prepare"]>;
 
@@ -60,6 +65,11 @@ function readersOfAction(row: DraftActionRow): UploadAcl | null {
   };
 }
 
+/** The dates a reader change sets, or null when it leaves them. */
+export function datesOfAction(row: DraftActionRow): DocumentDates | null {
+  return row.sets_dates === 1 ? datesOf(row) : null;
+}
+
 function sameChange(row: DraftActionRow, change: DocumentChange): boolean {
   if (row.kind !== change.kind || row.status === "failed") {
     return false;
@@ -67,7 +77,13 @@ function sameChange(row: DraftActionRow, change: DocumentChange): boolean {
   if (change.kind === "remove") {
     return true;
   }
-  return JSON.stringify(readersOfAction(row)) === JSON.stringify(change.acl);
+  const dates = datesOfAction(row);
+  return (
+    JSON.stringify(readersOfAction(row)) === JSON.stringify(change.acl) &&
+    (dates !== null) === (change.dates !== undefined) &&
+    dates?.effectiveDate === change.dates?.effectiveDate &&
+    dates?.reviewBy === change.dates?.reviewBy
+  );
 }
 
 export type DocumentChangeOutcome =
@@ -88,6 +104,7 @@ export async function requestDocumentChange(
   const { generationId, documentId, change } = input;
   const actionId = newBoundedId("da");
   const acl = change.kind === "readers" ? change.acl : null;
+  const dates = change.kind === "readers" ? change.dates : undefined;
   const guard: SqlCondition = {
     sql: `${BUILDING_UPLOAD_DRAFT} AND NOT ${DOCUMENT_HELD}`,
     params: [generationId, generationId, documentId, generationId, documentId],
@@ -99,15 +116,16 @@ export async function requestDocumentChange(
       action: change.kind === "remove" ? "document.remove" : "document.readers",
       targetType: "document",
       targetId: documentId,
-      // The readers the live generation gives the document, read inside the batch.
+      // The readers and dates the live generation gives the document, read inside the batch.
       before: new AuditSql(
         `SELECT json_object('accessScope', access_scope, 'allowedRoles', json(allowed_roles),
-                            'allowedDepartments', json(allowed_departments))
+                            'allowedDepartments', json(allowed_departments),
+                            'effectiveDate', effective_date, 'reviewBy', review_by)
          FROM document_catalog
          WHERE generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) AND document_id = ?`,
         [documentId],
       ),
-      after: { generationId, ...(acl ? { readers: acl } : { removed: true }) },
+      after: { generationId, ...(acl ? { readers: acl, ...(dates ? { dates } : {}) } : { removed: true }) },
       requestId: input.by.requestId,
     },
     guard,
@@ -119,8 +137,8 @@ export async function requestDocumentChange(
       .prepare(
         `INSERT INTO draft_actions (
            id, generation_id, kind, document_id, access_scope, allowed_roles, allowed_departments,
-           status, requested_by, created_at
-         ) SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE ${audit.ifAudited.sql}`,
+           sets_dates, effective_date, review_by, status, requested_by, created_at
+         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE ${audit.ifAudited.sql}`,
       )
       .bind(
         actionId,
@@ -130,6 +148,9 @@ export async function requestDocumentChange(
         acl?.accessScope ?? null,
         acl ? JSON.stringify(acl.allowedRoles) : null,
         acl ? JSON.stringify(acl.allowedDepartments) : null,
+        dates ? 1 : 0,
+        dates?.effectiveDate ?? null,
+        dates?.reviewBy ?? null,
         input.by.adminPrincipalId,
         now,
         ...(audit.ifAudited.params as string[]),

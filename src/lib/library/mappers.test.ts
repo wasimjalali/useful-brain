@@ -11,6 +11,7 @@ const doc = (over: Partial<LibraryDocument>): LibraryDocument => ({
   department: "HR",
   readers: { kind: "everyone", names: [] },
   effectiveDate: null,
+  reviewBy: null,
   headings: [],
   ...over,
 });
