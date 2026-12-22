@@ -150,7 +150,11 @@ export function AppShell({
     (href: string) => {
       setTarget(href);
       setSlowTarget(null);
-      startSwitch(() => router.push(href));
+      startSwitch(() => {
+        // Back to the same chat before /chat arrives (Undo, or its row): the path never changes, so the marker goes here.
+        if (href.split("?")[0] !== "/chat") setFreshFromPath(null);
+        router.push(href);
+      });
     },
     [router],
   );
