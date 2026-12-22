@@ -1,7 +1,7 @@
 "use client";
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -112,6 +112,16 @@ const UNANSWERED = [
   { question: "Is there parking at the Toronto office?", asks: 1, lastAskedAt: NOW - 3 * DAY, requests: 0 },
 ];
 
+const REQUESTS = {
+  generatedAt: NOW,
+  groups: [
+    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], lastAskedAt: NOW - 3_600_000 },
+    { ids: ["dr-3"], wordings: ["Parking at the Toronto office"], lastAskedAt: NOW - 40 * DAY },
+  ],
+  draftOpen: true,
+  canResolve: true,
+};
+
 export function OverviewSamples() {
   return (
     <div className="flex flex-col gap-10">
@@ -124,6 +134,7 @@ export function OverviewSamples() {
           }),
         )}
         kpis={ok(mapKpis(OVERVIEW))}
+        requests={ok(mapOpenRequests(REQUESTS))}
         status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS)}
         system={system(SYNC_FAILED)}
         tokens={ok({

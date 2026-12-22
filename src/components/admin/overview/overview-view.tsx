@@ -6,6 +6,7 @@ import type {
   EvalsSummaryView,
   FactView,
   KpiView,
+  OpenRequestsView,
   SystemRowView,
   TokenUsageView,
   UnansweredView,
@@ -16,6 +17,7 @@ import { SectionHeader } from "@/ui/section-header";
 import { EvalsSummary } from "./evals-summary";
 import { KnowledgeBase } from "./knowledge-base";
 import { KpiStrip } from "./kpi-strip";
+import { OpenRequests } from "./open-requests";
 import { StatusPanel } from "./status-panel";
 import { TokenUsage } from "./token-usage";
 import { UnansweredList } from "./unanswered-list";
@@ -36,6 +38,7 @@ export function OverviewView({
   days,
   facts,
   kpis,
+  requests,
   unanswered,
   system,
   evals,
@@ -46,6 +49,8 @@ export function OverviewView({
   days: number;
   facts: CardState<FactView[]>;
   kpis: CardState<KpiView[]>;
+  /** Every open request, whatever the period. */
+  requests: CardState<OpenRequestsView>;
   unanswered: CardState<UnansweredView[]>;
   system: CardState<SystemRowView[]>;
   evals: CardState<EvalsSummaryView>;
@@ -57,11 +62,18 @@ export function OverviewView({
       <StatusPanel status={status} system={system} />
       {kpis.ok ? <KpiStrip kpis={kpis.data} /> : <RetryAlert>{"Couldn't load the key numbers."}</RetryAlert>}
       <div className="grid gap-x-12 gap-y-10 pt-5 @min-[880px]:grid-cols-[minmax(0,1fr)_--spacing(80)]">
-        {unanswered.ok ? (
-          <UnansweredList days={days} items={unanswered.data} />
-        ) : (
-          <FailedSection title="Unanswered questions">{"Couldn't load unanswered questions."}</FailedSection>
-        )}
+        <div className="flex min-w-0 flex-col gap-10">
+          {requests.ok ? (
+            <OpenRequests requests={requests.data} />
+          ) : (
+            <FailedSection title="Open requests">{"Couldn't load the open requests."}</FailedSection>
+          )}
+          {unanswered.ok ? (
+            <UnansweredList days={days} items={unanswered.data} />
+          ) : (
+            <FailedSection title="Unanswered questions">{"Couldn't load unanswered questions."}</FailedSection>
+          )}
+        </div>
         {/* One column beside the questions; side by side under them on a narrow page. */}
         <div className="grid min-w-0 content-start gap-x-12 gap-y-9 [grid-template-columns:repeat(auto-fit,minmax(--spacing(70),1fr))]">
           {evals.ok ? (

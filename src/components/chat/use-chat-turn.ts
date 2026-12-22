@@ -72,6 +72,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     steps: stored.steps ?? local.steps,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
+    requestOutcome: stored.requestOutcome ?? local.requestOutcome,
     answer:
       local.answer && stored.answer
         ? {
@@ -132,7 +133,6 @@ export function useChatTurn({
   // answer from an abandoned conversation is dropped instead of landing here.
   const guard = useRef(0);
   const turnSeq = useRef(0);
-  const stoppedRouteRef = useRef<string | null>(null);
   const resumedRef = useRef<string | null>(resumable?.requestId ?? null);
   const pendingQuestionRef = useRef<string | null>(resumable?.question ?? null);
   /** The paragraphs the running turn has shown: its turn keeps them, however it ends. */
@@ -143,9 +143,9 @@ export function useChatTurn({
   }, []);
   /** The running turn's chat in the rail's answering set, while this session follows it. */
   const answeringRef = useRef<{ conversationId: string; requestId: string } | null>(null);
-  const latest = useRef({ onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation });
+  const latest = useRef({ turns, onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation });
   useEffect(() => {
-    latest.current = { onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation };
+    latest.current = { turns, onConversationChange, onConversationStarted, onNavigate, getAssumedPrincipal, loadConversation };
   });
 
   const markTurnAnswering = useCallback((id: string, requestId: string) => {
@@ -173,7 +173,6 @@ export function useChatTurn({
   useEffect(
     () => () => {
       guard.current += 1;
-      stoppedRouteRef.current = null;
       handOffAnswering();
     },
     [handOffAnswering],
@@ -204,11 +203,12 @@ export function useChatTurn({
       if (guard.current !== guardToken || resumedRef.current !== requestId) return;
       resumedRef.current = null;
       if (loaded?.ok) {
-        const stored = withMessageIds(loaded.data.turns as ChatTurnState[]).map((turn, index, all) =>
-          index === all.length - 1 ? { ...turn, ...shownBy(requestId) } : turn,
-        );
-        setTurns(stored);
-        if (end === "done") setFreshTurnId(stored[stored.length - 1]?.id ?? null);
+        const stored = withMessageIds(loaded.data.turns as ChatTurnState[]);
+        // The newest turn this view didn't have. Not always the last: a retry stands in its question's place.
+        const known = new Set(latest.current.turns.flatMap((turn) => [turn.id, messageIdOf(turn)]));
+        const ended = stored.findLast((turn) => !known.has(turn.id));
+        setTurns(stored.map((turn) => (turn === ended ? { ...turn, ...shownBy(requestId) } : turn)));
+        if (end === "done") setFreshTurnId(ended?.id ?? null);
       } else {
         turnSeq.current += 1;
         const question = pendingQuestionRef.current ?? "";
@@ -286,13 +286,6 @@ export function useChatTurn({
     };
   }, [endTurnAnswering, finishResumed, follow, markTurnAnswering, pendingRequestId, poll, pollable]);
 
-  const finishStoppedRoute = useCallback(() => {
-    const id = stoppedRouteRef.current;
-    if (!id) return;
-    stoppedRouteRef.current = null;
-    latest.current.onNavigate?.(id);
-  }, []);
-
   /** What was changed here on each turn (a vote, a request, an approval): newer than a stored copy read meanwhile. */
   const patches = useRef(new Map<string, Partial<ChatTurnState>>());
   const patchTurn = useCallback((turnId: string, patch: Partial<ChatTurnState>) => {
@@ -343,7 +336,6 @@ export function useChatTurn({
             )
           : [...priorTurns, turn];
 
-      stoppedRouteRef.current = null;
       setStopError(null);
       pendingQuestionRef.current = question;
       setPendingQuestion(question);
@@ -363,10 +355,7 @@ export function useChatTurn({
           ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
           ...(conversationId === null && scopeDocumentId ? { scopeDocumentId } : {}),
         });
-        if (guard.current !== guardToken) {
-          finishStoppedRoute();
-          return;
-        }
+        if (guard.current !== guardToken) return;
         turnSeq.current += 1;
 
         if (!result.ok) {
@@ -419,10 +408,7 @@ export function useChatTurn({
           }
         }
       } catch {
-        if (guard.current !== guardToken) {
-          finishStoppedRoute();
-          return;
-        }
+        if (guard.current !== guardToken) return;
         turnSeq.current += 1;
         setTurns(
           place({
@@ -450,7 +436,6 @@ export function useChatTurn({
       conversationId,
       endTurnAnswering,
       enrich,
-      finishStoppedRoute,
       markTurnAnswering,
       pendingQuestion,
       scopeDocumentId,
@@ -506,6 +491,7 @@ export function useChatTurn({
     setStopError(null);
     setIsStopping(true);
     const question = pendingQuestion;
+    const guardToken = guard.current;
     let result: Awaited<ReturnType<CancelAction>>;
     try {
       result = await cancelAction(pendingRequestId);
@@ -519,6 +505,8 @@ export function useChatTurn({
       setIsStopping(false);
       return;
     }
+    // The person left while the stop was on its way: the rail lists the chat, but the address is no longer this one's.
+    const left = guard.current !== guardToken;
     guard.current += 1;
     turnSeq.current += 1;
     endTurnAnswering(pendingRequestId);
@@ -544,7 +532,7 @@ export function useChatTurn({
     setIsStopping(false);
     setConversationId(result.data.conversationId);
     latest.current.onConversationChange?.(result.data.conversationId, nextTurns);
-    stoppedRouteRef.current = result.data.conversationId;
+    if (!left) latest.current.onNavigate?.(result.data.conversationId);
   }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, shownBy, turns]);
 
   /**
@@ -583,7 +571,6 @@ export function useChatTurn({
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
-    stoppedRouteRef.current = null;
     handOffAnswering();
     resumedRef.current = null;
     pendingQuestionRef.current = null;

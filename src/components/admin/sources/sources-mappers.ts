@@ -1,4 +1,5 @@
 import { utcDayLabel } from "@/lib/format";
+import { isReviewOverdue } from "@/lib/document-dates";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   ActiveGenerationView,
@@ -94,7 +95,7 @@ function pickableReaders(readers: SourcesDocument["readers"]): UploadReaders | n
 
 const PENDING_LABEL: Record<NonNullable<SourcesDocument["pendingChange"]>, string> = {
   remove: "Removed in the draft",
-  readers: "New readers in the draft",
+  readers: "New readers or dates in the draft",
 };
 
 function mapRow(document: SourcesDocument): SourceRowView {
@@ -111,6 +112,8 @@ function mapRow(document: SourcesDocument): SourceRowView {
     updatedLabel: utcDayLabel(document.updatedAt),
     status: document.status,
     changeableReaders: document.changeable && !document.pendingChange ? pickableReaders(document.readers) : null,
+    dates: { effectiveDate: document.effectiveDate, reviewBy: document.reviewBy },
+    reviewOverdue: isReviewOverdue(document.reviewBy),
     pendingLabel: document.pendingChange ? PENDING_LABEL[document.pendingChange] : null,
   };
 }

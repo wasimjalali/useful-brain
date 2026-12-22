@@ -1,4 +1,4 @@
-import { readableDocumentPredicate, type Principal } from "../acl/access";
+import { readableCatalogRow, readableDocumentPredicate, type Principal } from "../acl/access";
 import { WorkerNotFoundError } from "../cf/worker-errors";
 import { findRelianceSentences } from "../answer/sentence-match";
 import type {
@@ -246,6 +246,64 @@ export async function loadCitedDates(
     .bind(documentId, ...readable.params)
     .first<DatesRow>();
   return row ? datesOf(row) : null;
+}
+
+export type EvidenceDates = { effectiveDate: string | null; reviewBy: string | null };
+
+export const evidenceDatesKey = (generationId: string, documentId: string) => `${generationId}|${documentId}`;
+
+/**
+ * What a quote card may say about each cited document's dates, by `evidenceDatesKey`: the effective date of the
+ * version it was cited from, and the live version's review date (a document reviewed since is no longer overdue).
+ * Both versions must be readable by the principal now, as when they open the document from the card; one that's
+ * restricted, deleted or unknown has no entry.
+ */
+export async function loadEvidenceDates(
+  corpus: SqlExecutor,
+  principal: Principal,
+  cited: Iterable<{ generationId: string; documentId: string }>,
+): Promise<Map<string, EvidenceDates>> {
+  const pairs = new Map(
+    [...cited].map(({ generationId, documentId }) => [
+      evidenceDatesKey(generationId, documentId),
+      [generationId, documentId],
+    ]),
+  );
+  if (pairs.size === 0) {
+    return new Map();
+  }
+  const readable = readableCatalogRow(principal);
+  const [versions, live] = await Promise.all([
+    corpus
+      .prepare(
+        `SELECT c.generation_id, c.document_id, c.effective_date FROM json_each(?) p
+         JOIN document_catalog c
+           ON c.generation_id = json_extract(p.value, '$[0]') AND c.document_id = json_extract(p.value, '$[1]')
+         WHERE ${readable.sql}`,
+      )
+      .bind(JSON.stringify([...pairs.values()]), ...readable.params)
+      .all<{ generation_id: string; document_id: string; effective_date: string | null }>(),
+    corpus
+      .prepare(
+        `SELECT c.document_id, c.review_by FROM corpus_state s
+         JOIN document_catalog c ON c.generation_id = s.active_generation_id
+         WHERE s.singleton = 1 AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}`,
+      )
+      .bind(JSON.stringify([...new Set([...pairs.values()].map(([, documentId]) => documentId))]), ...readable.params)
+      .all<{ document_id: string; review_by: string | null }>(),
+  ]);
+  const reviewBy = new Map(live.results.map((row) => [row.document_id, row.review_by]));
+  const dates = new Map<string, EvidenceDates>();
+  for (const row of versions.results) {
+    const review = reviewBy.get(row.document_id);
+    if (review !== undefined) {
+      dates.set(evidenceDatesKey(row.generation_id, row.document_id), {
+        effectiveDate: row.effective_date,
+        reviewBy: review,
+      });
+    }
+  }
+  return dates;
 }
 
 type MessageRow = { structured_paragraphs_json: string | null };

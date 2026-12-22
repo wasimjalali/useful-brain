@@ -179,6 +179,7 @@ describe("a live turn's steps", () => {
     const rows = answer.retrieval.results as ChatEvidenceRow[];
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.documentTitle && !row.documentTitle.endsWith(".md"))).toBe(true);
+    expect(rows.every((row) => row.effectiveDate === "2026-01-01")).toBe(true);
     const events = await channel(JORDAN.id, "ev-view-as").turnEvents();
     expect(events[0]).toEqual(expect.objectContaining({ kind: "started" }));
     expect(events[0]).not.toHaveProperty("conversationId");

@@ -153,6 +153,25 @@ export async function createInvite(
 
 type InviteRow = { id: string; email: string; role: string; department: string };
 
+/** The one rule for a link that can still be accepted: well formed, unused and unexpired. */
+async function findOpenInvite(db: OperationsDatabase, token: unknown, now: number): Promise<InviteRow | null> {
+  if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) {
+    return null;
+  }
+  return db
+    .prepare(
+      `SELECT id, email, role, department FROM invites
+       WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?`,
+    )
+    .bind(await sha256Hex(token), now)
+    .first<InviteRow>();
+}
+
+/** Read only, so opening a link never uses it up. Every kind of bad token is just "not open". */
+export async function isInviteOpen(db: OperationsDatabase, token: unknown, now = Date.now()): Promise<boolean> {
+  return Boolean(await findOpenInvite(db, token, now));
+}
+
 export async function acceptInvite(
   db: OperationsDatabase,
   input: { token?: unknown; name?: unknown; password?: unknown },
@@ -160,20 +179,11 @@ export async function acceptInvite(
 ): Promise<AuthSessionResult> {
   // Input checks that say nothing about whether the token exists come first.
   const password = normalizePassword(input.password);
-  if (typeof input.token !== "string" || !TOKEN_PATTERN.test(input.token)) {
-    throw new InviteInvalidError();
-  }
   // No failure counter: a miss writes nothing, so an unauthenticated caller cannot
   // grow the database. Token entropy (256-bit random) is the defence; on staging the
-  // web Worker's sign-in guard also rate limits /api/auth/invite per IP (decision 0012).
-  const tokenDigest = await sha256Hex(input.token);
-  const invite = await db
-    .prepare(
-      `SELECT id, email, role, department FROM invites
-       WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?`,
-    )
-    .bind(tokenDigest, now)
-    .first<InviteRow>();
+  // web Worker's sign-in guard also rate limits the invite page and /api/auth/invite
+  // per IP (decision 0012).
+  const invite = await findOpenInvite(db, input.token, now);
   if (!invite) {
     throw new InviteInvalidError();
   }

@@ -34,6 +34,7 @@ async function LoadedShell({ children }: { children: ReactNode }) {
       initialConversations={data.conversations}
       retrievalMode={data.retrievalMode}
       retrievalReady={data.retrievalReady}
+      unseenOutcomeAt={data.unseenOutcomeAt}
       workspace={data.workspace}
     >
       {data.error ? <WorkspaceLoadError message={data.error} /> : children}

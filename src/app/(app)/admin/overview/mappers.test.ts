@@ -4,7 +4,7 @@ import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals, Unan
 
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -118,6 +118,29 @@ describe("mapUnanswered", () => {
     expect(mapUnanswered([q({ asks: 1, requests: 0, likelyDepartment: undefined })], now)[0].meta).toBe("Asked once, today");
     expect(mapUnanswered([q({ requests: 2, lastAskedAt: now - 3 * 86_400_000 })], now)[0].meta).toBe("Asked 3 times, last 3 days ago · 2 document requests · likely HR");
     expect(mapUnanswered([q({ lastAskedAt: now - 86_400_000 })], now)[0].meta).toContain("yesterday");
+  });
+});
+
+describe("mapOpenRequests", () => {
+  it("heads a group with its newest wording and says how many people asked, and when last", () => {
+    const now = Date.UTC(2026, 9, 8, 12);
+    const view = mapOpenRequests({
+      generatedAt: now,
+      draftOpen: true,
+      canResolve: false,
+      groups: [
+        { ids: ["dr-2", "dr-1"], wordings: ["Is there parking?", "is there PARKING?"], lastAskedAt: now - 86_400_000 },
+        { ids: ["dr-3"], wordings: ["Gym"], lastAskedAt: now - 40 * 86_400_000 },
+      ],
+    });
+    expect(view).toEqual({
+      draftOpen: true,
+      canResolve: false,
+      items: [
+        { requestIds: ["dr-2", "dr-1"], question: "Is there parking?", wordings: ["Is there parking?", "is there PARKING?"], meta: "2 people asked, last yesterday" },
+        { requestIds: ["dr-3"], question: "Gym", wordings: ["Gym"], meta: "1 person asked, 40 days ago" },
+      ],
+    });
   });
 });
 

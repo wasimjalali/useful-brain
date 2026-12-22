@@ -6,6 +6,7 @@ import type {
   ConversationView,
   FeedbackBody,
   FeedbackValue,
+  RequestDocumentResponse,
   Suggestion,
   SuggestionsResponse,
 } from "@/lib/contracts/chat";
@@ -62,16 +63,17 @@ export async function setFeedbackAction(
   }
 }
 
-export async function requestDocumentAction(messageId: string): Promise<ActionResult<null>> {
+export async function requestDocumentAction(messageId: string): Promise<ActionResult<RequestDocumentResponse>> {
   if (!validId(messageId)) {
     return invalid();
   }
   try {
-    await brainJson(`/messages/${encodeURIComponent(messageId)}/request-document`, {
-      method: "POST",
-      json: {},
-    });
-    return actionSuccess(null);
+    return actionSuccess(
+      await brainJson<RequestDocumentResponse>(`/messages/${encodeURIComponent(messageId)}/request-document`, {
+        method: "POST",
+        json: {},
+      }),
+    );
   } catch (error) {
     return actionFailure(error, {
       code: "INTERNAL_ERROR",

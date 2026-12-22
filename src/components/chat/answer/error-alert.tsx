@@ -9,6 +9,7 @@ export function ErrorAlert({
   onSignIn,
   message,
   retryable = true,
+  retryDisabled = false,
   signedOut = false,
   unavailable = false,
 }: {
@@ -17,6 +18,7 @@ export function ErrorAlert({
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
   retryable?: boolean;
+  retryDisabled?: boolean;
   signedOut?: boolean;
   /** Retrieval or the model was down: say so instead of "stopped". */
   unavailable?: boolean;
@@ -26,7 +28,7 @@ export function ErrorAlert({
       ? { label: "Sign in", onClick: onSignIn }
       : undefined
     : retryable
-      ? { label: "Retry", onClick: onRetry }
+      ? { label: "Retry", onClick: onRetry, disabled: retryDisabled }
       : undefined;
   return (
     <div className="flex flex-col gap-3">

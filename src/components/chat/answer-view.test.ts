@@ -103,6 +103,15 @@ describe("sourceRefs and passages", () => {
     expect(Object.keys(passages[0]).some((key) => /score|generation/i.test(key))).toBe(false);
   });
 
+  it("carries a cited document's dates, and none when Brain sent none", () => {
+    const dated = answer();
+    Object.assign(dated.retrieval.results[0], { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" });
+    expect(citedPassages(dated).map((passage) => [passage.effective, passage.reviewOverdue])).toEqual([
+      ["Effective 1 May 2024", true],
+      [null, false],
+    ]);
+  });
+
   it("marks cited rows in the retrieved list and hides scores from members", () => {
     const rows = retrievedPassages(answer(), { isAdmin: false });
     expect(rows.map((row) => [row.rank, row.cited])).toEqual([
@@ -170,6 +179,7 @@ describe("readerFromDocument", () => {
     title: "Parental Leave Policy",
     version: "2.0",
     effectiveDate: "2026-02-01",
+    reviewBy: null,
     ownerDepartment: "HR",
     fileName: "parental-leave-policy.md",
     readers: { kind: "everyone", names: [] },
@@ -196,6 +206,18 @@ describe("readerFromDocument", () => {
     expect(activeN).toBe(1);
   });
 
+  it("shows the cited version's effective date beside the live one, and judges the review by the live version", () => {
+    const cited = { ...doc, reviewBy: "9999-01-01", citedDates: { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" } };
+    expect(readerFromDocument(cited).view).toMatchObject({
+      effective: "1 May 2024 when answered",
+      effectiveNow: "1 Feb 2026",
+      reviewOverdue: false,
+    });
+    const same = readerFromDocument({ ...doc, reviewBy: "2025-05-01", citedDates: { effectiveDate: "2026-02-01", reviewBy: null } });
+    expect(same.view).toMatchObject({ effective: "1 Feb 2026", reviewOverdue: true });
+    expect(same.view.effectiveNow).toBeUndefined();
+  });
+
   it("keeps each section's text whole and marks its spans in place", () => {
     const { view } = readerFromDocument(doc);
     expect(view.sections[0]).toEqual({
@@ -213,6 +235,7 @@ describe("readerFromDocument", () => {
       ...doc,
       version: null,
       effectiveDate: null,
+      reviewBy: null,
       ownerDepartment: null,
       readers: { kind: "departments", names: ["HR", "Finance"] },
       spans: undefined,
@@ -309,6 +332,7 @@ describe("display numbers", () => {
         title: "T",
         version: null,
         effectiveDate: null,
+        reviewBy: null,
         ownerDepartment: "hr",
         readers: { kind: "everyone", names: [] },
         sections: [{ heading: "H", text: "Alpha beta." }],

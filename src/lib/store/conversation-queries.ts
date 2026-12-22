@@ -6,12 +6,15 @@ import type {
   FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
+import type { Principal } from "../acl/access";
+import type { RequestOutcome } from "../contracts/document-requests";
 import type { TurnStepName } from "../contracts/admin-metrics";
 import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { normalizeRequestQuestion } from "./document-requests";
+import { evidenceDatesKey, loadEvidenceDates } from "./library-queries";
 import {
   assertConversationOwner,
   ConversationStoreError,
@@ -89,6 +92,28 @@ export async function listRecentConversations(
   }));
 }
 
+type RequestRow = { question_normalized: string } & (
+  | { status: "open"; resolved_at: null }
+  | { status: RequestOutcome; resolved_at: number }
+);
+
+/** What a refusal says about the person's request for its question. */
+function requestStateOf(
+  assistant: AssistantRow,
+  request: RequestRow | undefined,
+): Pick<ChatTurnView, "documentRequested" | "requestOutcome"> {
+  if (assistant.answer_type !== "insufficient_evidence" || !request) {
+    return { documentRequested: false };
+  }
+  if (request.status === "open") {
+    return { documentRequested: true };
+  }
+  return {
+    documentRequested: false,
+    requestOutcome: { outcome: request.status, refusedAgain: assistant.created_at >= request.resolved_at },
+  };
+}
+
 const ANSWER_TYPES: readonly string[] = [
   "grounded",
   "insufficient_evidence",
@@ -156,8 +181,11 @@ export async function loadConversationForUi(
   conversationId: string,
   ownerPrincipalId: string,
   corpus?: SqlExecutor,
-  /** Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `now` is for tests. */
-  options: { diagnostics?: boolean; now?: number } = {},
+  /**
+   * Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `reader` is whose read
+   * rights the cited documents' dates are read with; without one there are no dates. `now` is for tests.
+   */
+  options: { diagnostics?: boolean; reader?: Principal; now?: number } = {},
 ): Promise<ConversationView> {
   const diagnostics = options.diagnostics === true;
   // Three waves of reads. The owner check runs beside the first and must pass before anything is returned: a
@@ -250,15 +278,15 @@ export async function loadConversationForUi(
         .bind(...batch)
         .all<{ message_id: string; step: TurnStepName; duration_ms: number | null; detail_json: string }>(),
     ),
-    // Whether a document was already requested for the same normalized question (a request covers every ask).
+    // The caller's own request for the same question, open or resolved (a request covers every ask).
     inChunks(insufficientQuestions, (batch) =>
       db
         .prepare(
-          `SELECT question_normalized FROM document_requests
+          `SELECT question_normalized, status, resolved_at FROM document_requests
            WHERE principal_id = ? AND question_normalized IN (${batch.map(() => "?").join(",")})`,
         )
         .bind(ownerPrincipalId, ...batch)
-        .all<{ question_normalized: string }>(),
+        .all<RequestRow>(),
     ),
   ]);
   const evidenceByMessage = new Map<string, EvidenceRow[]>();
@@ -277,10 +305,19 @@ export async function loadConversationForUi(
     }
     stepsByMessage.set(row.message_id, view);
   }
-  const requestedQuestions = new Set(requestRows.map((row) => row.question_normalized));
-  // Third wave: cited documents' titles and the owner-only view of each proposed action.
-  const [documentTitles, approvals] = await Promise.all([
-    loadDocumentTitles(corpus, [...evidenceByMessage.values()].flat()),
+  const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
+  // Third wave: cited documents' titles and dates, and the owner-only view of each proposed action.
+  const [documentTitles, documentDates, approvals] = await Promise.all([
+    loadDocumentTitles(corpus, evidenceRows),
+    corpus && options.reader
+      ? loadEvidenceDates(
+          corpus,
+          options.reader,
+          evidenceRows.flatMap(({ generation_id: generationId, document_id: documentId }) =>
+            generationId && documentId ? [{ generationId, documentId }] : [],
+          ),
+        )
+      : null,
     Promise.all(
       runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
     ),
@@ -321,8 +358,11 @@ export async function loadConversationForUi(
       )
       .map((assistant) => assistant.id),
   );
+  // In the order the questions were asked: a retried question keeps its place, however late its answer came.
+  const asked = new Map(messages.results.map((row, index) => [row.id, index]));
+  const askedAt = (assistant: AssistantRow) => asked.get(assistant.parent_user_message_id ?? "") ?? -1;
   const turns: ChatTurnView[] = [];
-  for (const assistant of assistants.results) {
+  for (const assistant of [...assistants.results].sort((a, b) => askedAt(a) - askedAt(b))) {
     const parent = assistant.parent_user_message_id
       ? byId.get(assistant.parent_user_message_id)
       : null;
@@ -381,9 +421,7 @@ export async function loadConversationForUi(
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,
       feedback: feedbackByMessage.get(assistant.id) ?? null,
-      documentRequested:
-        assistant.answer_type === "insufficient_evidence" &&
-        requestedQuestions.has(normalizeRequestQuestion(question)),
+      ...requestStateOf(assistant, requestByQuestion.get(normalizeRequestQuestion(question))),
       question,
       answer: {
         question,
@@ -407,6 +445,9 @@ export async function loadConversationForUi(
               item.document_id && item.generation_id
                 ? (documentTitles.get(`${item.generation_id}|${item.document_id}`) ?? null)
                 : null,
+            ...(item.document_id && item.generation_id
+              ? documentDates?.get(evidenceDatesKey(item.generation_id, item.document_id))
+              : undefined),
             vectorScore: diagnostics ? item.vector_score : null,
             keywordScore: diagnostics ? item.keyword_score : null,
             fusedScore: diagnostics ? item.fused_score : null,

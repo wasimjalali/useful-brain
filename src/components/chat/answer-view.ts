@@ -5,6 +5,8 @@ import type {
   SourceRefView,
 } from "@/lib/contracts/chat-view";
 import type { ChatEvidenceRow } from "@/lib/contracts/chat";
+import { isReviewOverdue } from "@/lib/document-dates";
+import { effectiveLabel } from "@/lib/library/mappers";
 import type { CitedRetrievalResult, GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 import type { LiveParagraph } from "./live-turn";
@@ -143,7 +145,13 @@ export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
 }
 
 /** A cited passage and the paragraphs that cite it, from which highlight-ranges.ts finds the sentences relied on. */
-export type CitedPassage = Omit<CitedPassageView, "highlights"> & { citing: string[] };
+export type CitedPassage = Omit<CitedPassageView, "highlights"> & {
+  citing: string[];
+  /** "Effective 9 Jan 2026" for the cited version; null when it has no date the reader may see. */
+  effective: string | null;
+  /** The document is past its Review by date. */
+  reviewOverdue: boolean;
+};
 
 export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
   const byNumber = resultByNumber(answer.retrieval.results);
@@ -154,6 +162,7 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
     if (!result) {
       return [];
     }
+    const { effectiveDate, reviewBy } = result as ChatEvidenceRow;
     return [
       {
         n,
@@ -162,6 +171,8 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
         document: documentName(result),
         section: result.section,
         text: result.text,
+        effective: effectiveDate ? `Effective ${effectiveLabel(effectiveDate)}` : null,
+        reviewOverdue: isReviewOverdue(reviewBy ?? null),
         citing: paragraphs.filter((p) => p.citations.includes(n)).map((p) => p.text),
       },
     ];

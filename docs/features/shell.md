@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Shell: open the workspace
   Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie, public hosts to /open)
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
-  Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name (the two-pages mark with the name in the serif wordmark); members land in chat, an admin with no ready corpus lands in Sources.
+  Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name (the two-pages mark with the name in the serif wordmark); a dot on Library means a request of theirs was answered or declined ([Library](library.md)); members land in chat, an admin with no ready corpus lands in Sources.
             Chats are grouped Today, Previous 7 days and Older by the viewer's calendar day. The server renders in UTC,
             so its HTML and the hydration over it group by the UTC day, then the rail regroups by the local one: a full
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either

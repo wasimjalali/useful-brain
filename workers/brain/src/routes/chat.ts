@@ -12,7 +12,9 @@ import {
 import {
   DOCUMENT_REQUEST_MAX_CHARS,
   DOCUMENT_REQUEST_MIN_CHARS,
+  REQUEST_WORDING_MAX_CHARS,
   type DocumentRequestResponse,
+  type OwnRequestsResponse,
 } from "../../../../src/lib/contracts/document-requests";
 import {
   FEEDBACK_VALUES,
@@ -24,7 +26,9 @@ import {
 import { renameConversation } from "../../../../src/lib/store/conversation-queries";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
+  listOwnRequests,
   loadParentQuestion,
+  markOutcomesSeen,
   normalizeRequestQuestion,
   recordDocumentRequest,
 } from "../../../../src/lib/store/document-requests";
@@ -190,23 +194,23 @@ function parseFeedbackValue(body: unknown): FeedbackValue {
   return value as FeedbackValue;
 }
 
-/** Free-text document requests one principal may hold. A repeat of a stored one is not new. */
+/** Free-text document requests one principal may have open. A repeat of an open one is not new. */
 const MAX_FREE_TEXT_DOCUMENT_REQUESTS = 50;
 
-/** The question of a free-text document request: a string of 3 to 300 characters once whitespace is collapsed. */
+/** A free-text document request in the asker's words: 3 to 300 characters once whitespace is collapsed. */
 function parseDocumentRequestQuestion(body: unknown): string {
   const question =
     body && typeof body === "object" && !Array.isArray(body)
       ? (body as { question?: unknown }).question
       : undefined;
-  if (typeof question !== "string") {
+  if (typeof question !== "string" || question.length > REQUEST_WORDING_MAX_CHARS) {
     throw new WorkerValidationError();
   }
   const collapsed = question.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (collapsed.length < DOCUMENT_REQUEST_MIN_CHARS || collapsed.length > DOCUMENT_REQUEST_MAX_CHARS) {
     throw new WorkerValidationError();
   }
-  return normalizeRequestQuestion(collapsed);
+  return question;
 }
 
 /** Chat routes. Returns null when the path is not one of them. */
@@ -289,6 +293,28 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
     return jsonResponse({ ok: true }, requestId);
   }
 
+  if (path === "/document-requests" && request.method === "GET") {
+    const requests = await listOwnRequests(operations(env), principal.id);
+    log("own-document-requests");
+    return jsonResponse({ requests } satisfies OwnRequestsResponse, requestId);
+  }
+
+  if (path === "/document-requests/seen" && request.method === "POST") {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      throw new WorkerValidationError();
+    }
+    const through = (body as { through?: unknown } | null)?.through;
+    if (typeof through !== "number" || !Number.isSafeInteger(through) || through < 0) {
+      throw new WorkerValidationError();
+    }
+    await markOutcomesSeen(operations(env), { principalId: principal.id, through, now: Date.now() });
+    log("document-request-outcomes-seen");
+    return jsonResponse({ ok: true }, requestId);
+  }
+
   if (path === "/document-requests" && request.method === "POST") {
     let body: unknown;
     try {
@@ -296,23 +322,28 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
     } catch {
       throw new WorkerValidationError();
     }
-    const questionNormalized = parseDocumentRequestQuestion(body);
+    const question = parseDocumentRequestQuestion(body);
     const held = await operations(env)
       .prepare(
         `SELECT
-           (SELECT COUNT(*) FROM document_requests WHERE principal_id = ? AND message_id IS NULL) AS free_text,
-           EXISTS (SELECT 1 FROM document_requests WHERE principal_id = ? AND question_normalized = ?) AS stored`,
+           (SELECT COUNT(*) FROM document_requests
+             WHERE principal_id = ? AND message_id IS NULL AND status = 'open') AS free_text,
+           EXISTS (SELECT 1 FROM document_requests
+             WHERE principal_id = ? AND question_normalized = ? AND status = 'open') AS stored`,
       )
-      .bind(principal.id, principal.id, questionNormalized)
+      .bind(principal.id, principal.id, normalizeRequestQuestion(question))
       .first<{ free_text: number; stored: number }>();
     if (held && !held.stored && held.free_text >= MAX_FREE_TEXT_DOCUMENT_REQUESTS) {
       throw new WorkerValidationError("You have too many open document requests.");
     }
+    // Asked now, so a request that was already resolved opens again.
+    const now = Date.now();
     await recordDocumentRequest(operations(env), {
       principalId: principal.id,
       messageId: null,
-      questionNormalized,
-      now: Date.now(),
+      question,
+      askedAt: now,
+      now,
     });
     log("document-request");
     return jsonResponse({ requested: true } satisfies DocumentRequestResponse, requestId);
@@ -329,18 +360,19 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
       throw new WorkerValidationError();
     }
     const question = await loadParentQuestion(operations(env), message.parentUserMessageId);
-    const questionNormalized = question ? normalizeRequestQuestion(question) : "";
-    if (!questionNormalized) {
+    if (!question || !normalizeRequestQuestion(question)) {
       throw new WorkerValidationError();
     }
-    await recordDocumentRequest(operations(env), {
+    const status = await recordDocumentRequest(operations(env), {
       principalId: principal.id,
       messageId,
-      questionNormalized,
+      question,
+      askedAt: message.createdAt,
       now: Date.now(),
     });
     log("request-document");
-    return jsonResponse({ requested: true } satisfies RequestDocumentResponse, requestId);
+    const body: RequestDocumentResponse = status === "open" ? { requested: true } : { requested: false, outcome: status };
+    return jsonResponse(body, requestId);
   }
 
   return null;

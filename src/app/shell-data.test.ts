@@ -33,6 +33,7 @@ const shell = (identity: WorkspaceIdentity, corpusState: ReturnType<typeof corpu
   conversations: [],
   workspace,
   corpus: corpusState,
+  unseenOutcomeAt: null,
 });
 
 beforeEach(() => {
