@@ -11,7 +11,7 @@ import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 import { FEEDBACK_REASON_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { iconButtonClass } from "@/ui/button";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChip } from "@/ui/chip";
 import { Tip } from "@/ui/tip";
 
 import { formatSeconds } from "./format";
