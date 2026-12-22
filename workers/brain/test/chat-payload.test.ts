@@ -26,6 +26,7 @@ type Turn = {
   question: string;
   error: string | null;
   cancelled?: boolean;
+  errorRetryable?: boolean;
   answerType?: string;
   latencyMs?: number | null;
   passagesRetrieved?: number | null;
@@ -180,5 +181,6 @@ describe("GET /conversations/:id additive fields", () => {
     expect(shown.id).toBe(turn.assistantMessageId);
     expect(shown.answer).toBeNull();
     expect(shown.cancelled).toBe(true);
+    expect(shown.errorRetryable).toBe(true);
   });
 });

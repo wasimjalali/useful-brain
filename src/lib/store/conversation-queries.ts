@@ -341,7 +341,7 @@ export async function loadConversationForUi(
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
         errorRetryable:
-          assistant.error_code === "RATE_LIMITED" || assistant.error_code === "PROVIDER_TEMPORARY",
+          cancelled || assistant.error_code === "RATE_LIMITED" || assistant.error_code === "PROVIDER_TEMPORARY",
         // Only the unavailable code reaches the client: it picks the copy.
         ...(assistant.error_code === "PROVIDER_TEMPORARY" ? { errorCode: "PROVIDER_TEMPORARY" as const } : {}),
         cancelled,
