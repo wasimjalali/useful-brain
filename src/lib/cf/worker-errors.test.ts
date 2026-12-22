@@ -74,11 +74,11 @@ describe("worker error contracts", () => {
     expect(response.status).toBe(429);
   });
 
-  it("maps an operator stop to a non-retryable cancellation", () => {
+  it("maps an operator stop to a cancellation that can be retried", () => {
     expect(toPublicWorkerError(new WorkerCancelledError(), "req-stop")).toEqual({
       code: "CANCELLED",
       message: "The answer was stopped.",
-      retryable: false,
+      retryable: true,
       requestId: "req-stop",
     });
     expect(workerErrorResponse(new WorkerCancelledError(), "req-stop").status).toBe(409);

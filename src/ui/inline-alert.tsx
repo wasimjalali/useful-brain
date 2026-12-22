@@ -16,7 +16,7 @@ export function InlineAlert({
   action,
 }: {
   children: ReactNode;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
   return (
     <Alert
@@ -36,6 +36,7 @@ export function InlineAlert({
               appButton({ variant: "secondary", size: 32, icon: false }),
               "bg-fill-picked shadow-picked hover:bg-fill-picked enabled:hover:opacity-86 focus-visible:shadow-picked-focus enabled:active:bg-fill-picked",
             )}
+            disabled={action.disabled}
             onClick={action.onClick}
             type="button"
             variant="soft"

@@ -442,8 +442,8 @@ function ChatView({
       new URLSearchParams({ doc: urlDoc, ...(urlC ? { c: urlC } : {}), ...(urlSection ? { section: urlSection } : {}) }),
     );
     if (urlDoc === readerDocumentId) {
-      // The same document at another section (search): move the open reader there.
-      if (parsed.section && parsed.section !== readerSection) {
+      // The same document at another section (search): move the open reader there. With a citation it's our own write.
+      if (parsed.c === null && parsed.section && parsed.section !== readerSection) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setReader((current) =>
           current ? { ...current, n: null, activeN: null, visit: current.visit + 1, section: parsed.section ?? null } : current,
@@ -485,19 +485,21 @@ function ChatView({
   // The panel state lives in the URL without navigating.
   const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
   const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
+  // A citation with a highlight is its own place in the document; without one, the section is what a reload opens at.
+  const highlighted = reader?.view?.sections.some((section) => section.marks.some((mark) => mark.citation === reader.activeN));
   useEffect(() => {
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
       c: panel.open && reader?.activeN ? reader.activeN : null,
-      section: panel.open && reader && reader.activeN === null ? reader.section : null,
+      section: panel.open && reader && !highlighted ? reader.section : null,
       m: panel.open && reader?.activeN ? readerMessage : null,
     });
     const target = `${window.location.pathname}${next ? `?${next}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [panel.open, reader, readerMessage]);
+  }, [highlighted, panel.open, reader, readerMessage]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;
@@ -821,6 +823,7 @@ function ChatView({
                 onEditQuestion={() => editQuestion(turn.question)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
+                retryDisabled={chat.pendingQuestion !== null}
                 onSearchDocuments={viewAsId ? undefined : () => shell.searchDocuments(turn.question)}
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
