@@ -21,8 +21,10 @@ import {
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
+import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
+import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
 import { PeopleView } from "@/components/admin/people/people-view";
 import { GenerationCard } from "@/components/admin/sources/generation-card";
@@ -110,6 +112,11 @@ const READER_DOC: ReaderDocumentView = {
   ],
 };
 
+const OWN_REQUESTS: OwnRequest[] = [
+  { id: "dr-1", question: "Can contractors take parental leave?", status: "answered", createdAt: Date.UTC(2026, 9, 6), resolvedAt: Date.UTC(2026, 9, 8), unseen: true },
+  { id: "dr-2", question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", status: "open", createdAt: Date.UTC(2026, 9, 7), resolvedAt: null, unseen: false },
+  { id: "dr-3", question: "Executive bonus plan", status: "declined", createdAt: Date.UTC(2026, 9, 1), resolvedAt: Date.UTC(2026, 9, 5), unseen: false },
+];
 const LIBRARY_ROWS: LibraryRowView[] = [
   { id: "d1", title: "Parental Leave Policy", readers: "Everyone", effective: "1 Mar 2026" },
   { id: "d2", title: "P1 Incident Response", readers: "Support, Engineering", effective: "12 Jan 2026" },
@@ -513,6 +520,9 @@ export function DesignCheckGallery() {
       <Group title="No evidence">
         <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested={false} />
         <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: false }} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "declined", refusedAgain: false }} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: true }} requested={false} />
       </Group>
 
       <Group title="Error">
@@ -590,6 +600,8 @@ export function DesignCheckGallery() {
           query="sabbatical"
           rows={[]}
         />
+        <YourRequests onAskAgain={noop} requests={OWN_REQUESTS} />
+        <YourRequests onAskAgain={noop} requests={[]} />
       </Group>
 
       <Group title="Evidence loading and member view">

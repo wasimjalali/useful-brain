@@ -190,6 +190,7 @@ describe("OverviewView", () => {
         evals={failed}
         facts={ok([{ label: "Documents", value: "91" }])}
         kpis={ok([kpi("a")])}
+        requests={ok({ items: [], draftOpen: false, canResolve: true })}
         status={healthy}
         system={ok([{ id: "c", name: "Corpus database", status: "ok" as const }])}
         tokens={ok(null)}
@@ -207,11 +208,12 @@ describe("OverviewView", () => {
 
   it("names each failed card in its own alert", () => {
     render(
-      <OverviewView days={7} status={healthy} evals={failed} facts={failed} kpis={failed} system={failed} tokens={failed} unanswered={failed} />,
+      <OverviewView days={7} status={healthy} evals={failed} facts={failed} kpis={failed} requests={failed} system={failed} tokens={failed} unanswered={failed} />,
     );
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
       "Couldn't load system health.Retry",
       "Couldn't load the key numbers.Retry",
+      "Couldn't load the open requests.Retry",
       "Couldn't load unanswered questions.Retry",
       "Couldn't load the latest eval run.Retry",
       "Couldn't load the knowledge base facts.Retry",

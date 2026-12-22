@@ -126,6 +126,7 @@ function AssistantBody({
           onEdit={onEditQuestion}
           onRequest={stored ? onRequestDocument : undefined}
           onSearch={onSearchDocuments}
+          outcome={turn.requestOutcome}
           requested={turn.documentRequested ?? false}
         />
         {diagnostic ? (

@@ -4,6 +4,7 @@
  */
 import type { CitedRetrievalResult } from "../answer/contract";
 import type { ApprovalView } from "./approvals";
+import type { RequestOutcome } from "./document-requests";
 import type { ConversationAnswerType } from "../store/conversations";
 import type { TurnStepName } from "./admin-metrics";
 import type { Conversation, ChatTurn } from "../rag/chat-history";
@@ -20,8 +21,11 @@ export type FeedbackBody = { value: FeedbackValue };
 /** PATCH /conversations/:id body, and its answer: the name as stored. */
 export type ConversationTitle = { title: string };
 
-/** POST /messages/:id/request-document has no body; the question is derived server-side. */
-export type RequestDocumentResponse = { requested: true };
+/**
+ * POST /messages/:id/request-document has no body; the question is derived server-side. `outcome`: an admin resolved
+ * the request after this refusal, so nothing new was asked.
+ */
+export type RequestDocumentResponse = { requested: true } | { requested: false; outcome: RequestOutcome };
 
 export type Suggestion = { text: string; department: string };
 /** GET /suggestions: the whole curated pool (the client deals four at a time), all drawn from documents the caller can read. */
@@ -75,7 +79,13 @@ export type ChatTurnExtras = {
   latencyMs: number | null;
   passagesRetrieved: number | null;
   feedback: FeedbackValue | null;
+  /** An open request covers this refusal's question. */
   documentRequested: boolean;
+  /**
+   * How the person's request for this refusal's question ended. `refusedAgain`: this refusal came after the outcome,
+   * so the outcome doesn't speak for it and the document can be requested again.
+   */
+  requestOutcome?: { outcome: RequestOutcome; refusedAgain: boolean };
   /** The proposed action of this message, owner-only. */
   approval?: ApprovalView;
   /** What the run did, from its stored trace: names and durations only. Absent when no trace was stored. */

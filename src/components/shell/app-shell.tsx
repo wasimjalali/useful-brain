@@ -67,6 +67,8 @@ export type AppShellProps = {
   renameConversation?: (id: string, title: string) => Promise<ActionResult<ConversationTitle>>;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
+  /** When the person's newest unseen request outcome was set: Library gets a dot. */
+  unseenOutcomeAt?: number | null;
   workspace: WorkspaceBranding;
 };
 
@@ -78,6 +80,7 @@ export function AppShell({
   renameConversation = renameChat,
   retrievalMode,
   retrievalReady,
+  unseenOutcomeAt = null,
   workspace: initialWorkspace,
 }: AppShellProps) {
   const router = useRouter();
@@ -91,6 +94,12 @@ export function AppShell({
   const [search, setSearch] = useState<{ documentsFor?: string } | null>(null);
   const [now] = useState(() => Date.now());
   const [workspace, setWorkspace] = useState(initialWorkspace);
+  // Compared by time, not cleared: a refresh that brings a newer outcome shows the dot again.
+  const [outcomesSeenThrough, setOutcomesSeenThrough] = useState(0);
+  const markOutcomesSeen = useCallback(
+    (through: number) => setOutcomesSeenThrough((current) => Math.max(current, through)),
+    [],
+  );
   const toastStack = useToastStack();
   const showToast = toastStack.show;
   /** Chat deletes on their way to Brain. */
@@ -422,6 +431,8 @@ export function AppShell({
       newChat,
       navigate,
       navigated,
+      outcomesSeenThrough,
+      markOutcomesSeen,
       openSearch,
       searchDocuments,
       openSettings,
@@ -443,6 +454,8 @@ export function AppShell({
       identity,
       newChat,
       newChatNonce,
+      outcomesSeenThrough,
+      markOutcomesSeen,
       openSearch,
       searchDocuments,
       openSettings,
@@ -473,6 +486,7 @@ export function AppShell({
             identity={identity}
             now={now}
             onDeleteConversation={removeConversation}
+            newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}
             onNavigate={navigate}
             onMenuFailed={() =>
               showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })

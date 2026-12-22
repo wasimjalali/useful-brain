@@ -98,6 +98,7 @@ import {
 } from "../../../src/lib/models/chat-backend";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
+import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
@@ -105,6 +106,7 @@ import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
+import { handleAdminDocumentRequestsRoute } from "./routes/admin-document-requests";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
 import { handleAdminSourcesRoute, runSourcesMaintenance, type SourcesEnv } from "./routes/admin-sources";
@@ -586,7 +588,7 @@ const brainWorker = {
         operation = "shell";
         // One sign-in check for the whole app shell; every read below runs side by side.
         const retrievalMode: CorpusStatus["retrievalMode"] = env.VECTORIZE ? "hybrid" : "keyword";
-        const [identity, conversations, workspace, corpus] = await Promise.all([
+        const [identity, conversations, workspace, corpus, unseenOutcomeAt] = await Promise.all([
           identityBody(env, principal),
           listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase),
@@ -596,6 +598,7 @@ const brainWorker = {
             : env.CORPUS_DB
               ? loadCorpusStatus(env.CORPUS_DB as SqlExecutor, retrievalMode)
               : { embeddingStorageStatus: NO_CORPUS_STATUS, retrievalMode },
+          latestUnseenOutcomeAt(env.OPERATIONS_DB as OperationsDatabase, principal.id),
         ]);
         writeOperationalLog({
           requestId,
@@ -604,7 +607,7 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return json({ identity, conversations, workspace, corpus } satisfies ShellResponse, requestId);
+        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt } satisfies ShellResponse, requestId);
       }
 
       if (path === "/approvals/start" && request.method === "POST") {
@@ -1164,6 +1167,11 @@ const brainWorker = {
       });
       if (peopleResponse) {
         return peopleResponse;
+      }
+
+      const documentRequestsResponse = await handleAdminDocumentRequestsRoute({ request, path, env, principal, requestId, started });
+      if (documentRequestsResponse) {
+        return documentRequestsResponse;
       }
 
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });

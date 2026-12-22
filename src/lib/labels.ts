@@ -50,3 +50,6 @@ const MODEL_NAMES: Record<string, string> = {
 export function modelDisplayName(id: string): string {
   return MODEL_NAMES[id] ?? id;
 }
+
+/** A document request's state, as the asker and the admin read it. */
+export const REQUEST_STATUS_LABEL = { open: "Open", answered: "Answered", declined: "Declined" } as const;

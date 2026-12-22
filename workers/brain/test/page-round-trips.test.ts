@@ -87,6 +87,8 @@ const BUDGETS: Record<string, number> = {
   "/admin/overview?range=30d": 3,
   "/admin/unanswered?range=7d": 2,
   "/admin/unanswered?range=30d": 2,
+  "/admin/document-requests": 2,
+  "/document-requests": 2,
   "/admin/health": 3,
   "/admin/evals/runs": 2,
   "/admin/activity": 3,

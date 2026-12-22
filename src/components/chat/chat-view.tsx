@@ -9,7 +9,7 @@ import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import { viewedPerson } from "@/lib/chat/viewed-person";
-import type { ConversationView, FeedbackValue } from "@/lib/contracts/chat";
+import type { ConversationView, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
@@ -48,7 +48,7 @@ import {
 /** The server actions the chat page calls besides asking and stopping. */
 export type ChatActions = {
   setFeedback: (messageId: string, value: FeedbackValue | null) => Promise<ActionResult<null>>;
-  requestDocument: (messageId: string) => Promise<ActionResult<null>>;
+  requestDocument: (messageId: string) => Promise<ActionResult<RequestDocumentResponse>>;
   loadDocument: (input: {
     documentId: string;
     messageId?: string;
@@ -627,7 +627,14 @@ function ChatView({
       return;
     }
     markPagesChanged();
-    patchTurn(turn.id, { documentRequested: true });
+    // An admin may have resolved the request since this refusal was read: then the outcome shows, not a new request.
+    const { data } = result;
+    patchTurn(
+      turn.id,
+      data.requested
+        ? { documentRequested: true, requestOutcome: undefined }
+        : { documentRequested: false, requestOutcome: { outcome: data.outcome, refusedAgain: false } },
+    );
     setActionError(turn.id, null);
   }
 
