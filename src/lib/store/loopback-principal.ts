@@ -2,7 +2,7 @@ import { ADMIN_ROLE } from "../auth/admin";
 import { ACCESS_DEPARTMENTS, ACCESS_ROLES } from "../contracts/people";
 import type { OperationsDatabase } from "./conversations";
 
-const LOOPBACK_PRINCIPAL_ID = "principal-dev";
+export const LOOPBACK_PRINCIPAL_ID = "principal-dev";
 
 /**
  * Explicit operator-read policy for the local single-operator deployment:
