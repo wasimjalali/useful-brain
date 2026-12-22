@@ -6,6 +6,7 @@ import {
   ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  DownloadIcon,
   EllipsisIcon,
   GlobeIcon,
   LinkIcon,
@@ -402,7 +403,7 @@ export function DocumentReader({
                 <InspectorAction icon={Maximize2Icon} label="Expand" onClick={() => onExpandedChange(true)} />
               )
             ) : null}
-            {onCopyLink ? (
+            {onCopyLink || doc.originalHref ? (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <IconButton aria-label="More">
@@ -410,10 +411,21 @@ export function DocumentReader({
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={onCopyLink}>
-                    <LinkIcon className="size-4" />
-                    {activeN !== null ? "Copy link to passage" : "Copy link"}
-                  </DropdownMenuItem>
+                  {onCopyLink ? (
+                    <DropdownMenuItem onSelect={onCopyLink}>
+                      <LinkIcon className="size-4" />
+                      {activeN !== null ? "Copy link to passage" : "Copy link"}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {doc.originalHref ? (
+                    <DropdownMenuItem asChild>
+                      {/* `download` keeps the app on screen whatever the answer; the server names the file. */}
+                      <a download href={doc.originalHref}>
+                        <DownloadIcon className="size-4" />
+                        Download original
+                      </a>
+                    </DropdownMenuItem>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}

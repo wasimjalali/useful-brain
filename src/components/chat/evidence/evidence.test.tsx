@@ -264,16 +264,17 @@ describe("EvidencePanel", () => {
 
 describe("ReaderIndex", () => {
   it("shows admins how the document is indexed, collapsed, with its id to copy", () => {
-    render(<ReaderIndex documentId="bw_hr_parental_leave_policy" generation="g-c305cf57" retrievalMode="Keyword search" />);
+    render(<ReaderIndex chunkCount={7} documentId="bw_hr_parental_leave_policy" generation="g-c305cf57" retrievalMode="Keyword search" />);
     const toggle = screen.getByRole("button", { name: /Index/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
-    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Generation", "Document ID"]);
+    expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Generation", "Chunks", "Document ID"]);
+    expect(screen.getByText("Chunks").nextElementSibling).toHaveTextContent("7");
     expect(screen.getByText("bw_hr_parental_leave_policy")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy document ID" })).toBeInTheDocument();
   });
 
-  it("leaves the generation out when it isn't known", () => {
+  it("leaves the generation and the chunks out when they aren't known", () => {
     render(<ReaderIndex documentId="bw_x" retrievalMode="Hybrid search" />);
     fireEvent.click(screen.getByRole("button", { name: /Index/ }));
     expect([...document.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Retrieval", "Document ID"]);
@@ -391,6 +392,17 @@ describe("DocumentReader", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link to passage" }));
     expect([onBack, onClose, onCopy].every((f) => f.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("offers the original in More only when the document has one, also on a page with no link to copy", async () => {
+    const { rerender } = render(<DocumentReader activeN={null} doc={doc} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
+    rerender(<DocumentReader activeN={null} doc={{ ...doc, originalHref: "/api/documents/upl-1/original" }} onClose={() => {}} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, ctrlKey: false });
+    const item = await screen.findByRole("menuitem", { name: "Download original" });
+    expect(item).toHaveAttribute("href", "/api/documents/upl-1/original");
+    expect(item).toHaveAttribute("download");
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
   it("steps through the document's citations in reading order, wrapping at the ends", () => {
