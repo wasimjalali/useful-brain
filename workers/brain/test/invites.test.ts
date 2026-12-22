@@ -194,3 +194,42 @@ describe("POST /auth/invite/accept", () => {
     expect((await post("/auth/invite/accept", { token: "a".repeat(64), name: "x", password: "correct horse battery" })).status).not.toBe(401);
   });
 });
+
+describe("POST /auth/invite/check", () => {
+  const check = async (token: unknown) => {
+    const response = await post("/auth/invite/check", { token });
+    return { status: response.status, body: await response.json() };
+  };
+
+  it("says an open invite is open without using it up", async () => {
+    const invite = await issue("check.open@brightwell.example");
+    expect(await check(invite.token)).toEqual({ status: 200, body: { open: true } });
+    const accepted = await post("/auth/invite/accept", { token: invite.token, name: "Check Open", password: "correct horse battery" });
+    expect(accepted.status).toBe(201);
+  });
+
+  it("gives one answer for used, expired, replaced, revoked, unknown and malformed tokens", async () => {
+    const used = await issue("check.used@brightwell.example");
+    await post("/auth/invite/accept", { token: used.token, name: "Used", password: "correct horse battery" });
+    const expired = await issue("check.expired@brightwell.example");
+    await env.OPERATIONS_DB.prepare(`UPDATE invites SET expires_at = ? WHERE email = ?`)
+      .bind(Date.now() - 1000, "check.expired@brightwell.example").run();
+    const replaced = await issue("check.replaced@brightwell.example");
+    const revoked = await issue("check.revoked@brightwell.example");
+    for (const [email, action] of [["check.replaced@brightwell.example", "renew"], ["check.revoked@brightwell.example", "revoke"]]) {
+      const row = await env.OPERATIONS_DB.prepare(`SELECT id FROM invites WHERE email = ?`).bind(email).first<{ id: string }>();
+      const response = await worker.fetch(
+        new IncomingRequest(`https://brain.internal/admin/invites/${row!.id}${action === "renew" ? "/renew" : ""}`, {
+          method: action === "renew" ? "POST" : "DELETE",
+          headers: { cookie: cookies["member-jordan"] },
+        }),
+        sessionEnv,
+        createExecutionContext(),
+      );
+      expect(response.ok, action).toBe(true);
+    }
+    for (const token of [used.token, expired.token, replaced.token, revoked.token, "0".repeat(64), "nope", 5, undefined]) {
+      expect(await check(token), String(token)).toEqual({ status: 200, body: { open: false } });
+    }
+  });
+});

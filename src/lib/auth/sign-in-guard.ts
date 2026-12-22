@@ -71,6 +71,25 @@ export function turnstileSiteKey(env: SignInGuardEnv): string | null {
   return guardConfig(env)?.siteKey ?? null;
 }
 
+function clientIpOf(headers: Headers): string {
+  return headers.get("cf-connecting-ip") ?? "unknown";
+}
+
+/** One budget per IP, shared by every public sign-in surface. */
+async function underIpLimit(config: GuardConfig, headers: Headers): Promise<boolean> {
+  const { success } = await config.limiter.limit({ key: `auth:${clientIpOf(headers)}` });
+  return success;
+}
+
+/**
+ * The per-IP limit on its own, for a page load, which has no Turnstile token to check.
+ * True when the guard is off. Throws on a partly configured guard.
+ */
+export async function allowSignInByIp(env: SignInGuardEnv, headers: Headers): Promise<boolean> {
+  const config = guardConfig(env);
+  return config ? underIpLimit(config, headers) : true;
+}
+
 function refuse(status: number, code: string, message: string): Response {
   return Response.json({ code, message }, { status });
 }
@@ -100,11 +119,10 @@ export async function guardSignIn(input: {
   if (!config) {
     return null;
   }
-  const clientIp = input.request.headers.get("cf-connecting-ip") ?? "unknown";
-  const { success: underLimit } = await config.limiter.limit({ key: `auth:${clientIp}` });
-  if (!underLimit) {
+  if (!(await underIpLimit(config, input.request.headers))) {
     return refuse(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE);
   }
+  const clientIp = clientIpOf(input.request.headers);
   const token = input.token;
   if (typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return refuse(403, "FORBIDDEN", NOT_VERIFIED_MESSAGE);

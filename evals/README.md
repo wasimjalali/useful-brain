@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-22 | System | [Follow-up questions](system-evals/2026-12-22-follow-up-questions.md) | First measurement of multi-turn chat: 8 locked conversations, 20/20 turns twice, tuning 9/9; no fix needed (#317) |
 | 2026-12-21 | System | [Showing paragraphs early](system-evals/2026-12-21-early-paragraphs.md) | `EARLY_PARAGRAPHS=on` (#292) on Brightwell, 2 runs per mode: 117/117 off, 115/115 on, 0 leaks; the first paragraph came 0.30 s before the full answer at the median, so it stays off. The off runs cover the table rule of #274: tables 10/10, recall 1.000; $0.78 |
 | 2026-12-21 | System | [Cold starts and first load](system-evals/2026-12-21-cold-starts-and-first-load.md) | Slow first responses are cold starts of the web Worker: 25 of 88 requests on new connections, 2 of 78 on a kept one (each the first). In a lab, cold web 417 to 377 ms and Brain 112 to 84 ms; minifying made it worse. A new chat downloads 579 to 283 KB of scripts and fonts first, a saved one 389 KB |
 | 2026-12-19 | System | [Host-first search](system-evals/2026-12-19-host-first-search.md) | `FIRST_SEARCH=host` (#234) on Brightwell, 2 runs per mode: p50 3.73 s to 2.75 s and 1 fewer DeepSeek call per turn, but 116/114 to 114/113, the same 3 answerable questions lost in both host runs, tables and images down, 0 leaks; stays `model`; $0.67 |
@@ -95,3 +96,14 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --exp
 ```
 
 For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).
+
+The live follow-up eval asks short Brightwell conversations (`content/brightwell/follow-up-questions.json`, 8 locked; `tuning-follow-up-questions.json`, 4 tuning) on the same kind of Brain:
+
+```bash
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789                                                                   # the 8 locked conversations
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789 --questions content/brightwell/tuning-follow-up-questions.json   # the 4 tuning ones
+```
+
+They run as saved conversations of the loopback user, with that user's rights and no assumed person (whose history is empty on purpose). Before each follow-up the harness reads the conversation back and stops unless Brain holds every earlier answer. A turn passes on citing a gold document and stating every expected fact; an unanswerable one passes only by abstaining. The findings count openings and follow-ups apart, by kind, with the full text of each failed answer. A second run overwrites the first, so copy `eval-output/brightwell/follow-up-locked/` between runs. An unavailable turn is retried as the same saved turn, then stops the run; the answers so far stay in the checkpoint file, and there is no `--resume`.
+
+Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed) and `must_not_cite_document_ids` (documents it may retrieve but not cite).

@@ -908,6 +908,7 @@ function replayToResponse(replay: {
   retrieval: GroundedAnswerResponse["retrieval"];
   corpusGenerationId?: string | null;
   retrievalConfigVersion?: string | null;
+  promptVersion?: string | null;
 }): GroundedAnswerResponse {
   return {
     question: replay.question,
@@ -919,6 +920,7 @@ function replayToResponse(replay: {
     assistantMessageId: replay.assistantMessageId,
     corpusGenerationId: replay.corpusGenerationId,
     retrievalConfigVersion: replay.retrievalConfigVersion,
+    ...(replay.promptVersion ? { promptVersion: replay.promptVersion } : {}),
   };
 }
 

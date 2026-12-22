@@ -35,6 +35,8 @@ export type NorthwindAnswerScore = {
   goldRetrievedUncited: string[];
   /** Searches this turn whose vector channel degraded to keyword-only. */
   vectorDegradedCount: number;
+  /** Expected facts the answer doesn't state, by their first spelling; absent when the question names no facts. */
+  missingFacts?: string[];
   refusalReason?: string;
 };
 
@@ -71,6 +73,26 @@ function retrievedDocumentIds(answer: NorthwindAnswerForEval): string[] {
   return ids;
 }
 
+/** Lower case, without citation labels, Markdown marks or thousands separators; hyphens read as spaces. */
+function plainText(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\[\d+\]/g, " ")
+    .replace(/[*_`]/g, "")
+    .replace(/(?<=\d),(?=\d{3})/g, "")
+    .replace(/[-\u2010-\u2015\s]+/g, " ");
+}
+
+/** Whether the text states a fact in one of its spellings, as whole words: "4 days" isn't in "24 days". */
+export function statesFact(text: string, spellings: string[]): boolean {
+  const plain = plainText(text);
+  return spellings.some((spelling) => {
+    const wanted = plainText(spelling).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![\\p{L}\\p{N}]|\\d\\.)${wanted}(?![\\p{L}\\p{N}]|\\.\\d)`, "u").test(plain);
+  });
+}
+
 /**
  * Score a live grounded-answer payload against a Northwind gold label.
  * Permission questions are skipped on the live loopback chat path; they are
@@ -105,6 +127,10 @@ export function scoreNorthwindAnswer(
   const goldRetrievedUncited = abstention
     ? []
     : question.expectedDocumentIds.filter((id) => retrieved.includes(id) && !cited.includes(id));
+  const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n");
+  const missingFacts = question.expectedFacts
+    ?.filter((spellings) => !statesFact(answerText, spellings))
+    .map((spellings) => spellings[0]);
   const base = {
     questionId: question.questionId,
     category: question.category,
@@ -115,6 +141,7 @@ export function scoreNorthwindAnswer(
     liveRecall,
     goldRetrievedUncited,
     vectorDegradedCount: answer.vectorDegradedCount ?? 0,
+    ...(missingFacts ? { missingFacts } : {}),
     ...(answer.refusalReason ? { refusalReason: answer.refusalReason } : {}),
   };
 
@@ -166,6 +193,15 @@ export function scoreNorthwindAnswer(
     };
   }
 
+  const mustNotCite = cited.filter((id) => question.mustNotCiteDocumentIds?.includes(id));
+  if (mustNotCite.length > 0) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `Cited documents it must not cite: ${mustNotCite.join(", ")}.`,
+    };
+  }
+
   const expected = question.expectedDocumentIds;
   const citedExpected = cited.filter((id) => expected.includes(id));
   const requireAll = question.category === "multi_hop" || question.category === "multi_hop_expanded";
@@ -183,6 +219,14 @@ export function scoreNorthwindAnswer(
       ...base,
       status: "fail",
       detail: `Grounded answer did not cite expected documents (${expected.join(", ") || "none"}). Cited: ${cited.join(", ") || "none"}.`,
+    };
+  }
+
+  if (missingFacts && missingFacts.length > 0) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `Cited the expected documents but didn't state: ${missingFacts.join(", ")}.`,
     };
   }
 

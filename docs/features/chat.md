@@ -18,6 +18,7 @@ Chat: ask a question and get a cited answer
             src/app/api/turns/route.test.ts, src/lib/cf/same-origin.test.ts, src/lib/chat/ask-input.test.ts,
             src/app/chat-actions.test.ts, src/app/api/turns/[requestId]/route.test.ts,
             workers/brain/test/chat-progress.test.ts, workers/brain/test/conversations-d1.test.ts,
+            workers/brain/test/follow-up.test.ts,
             src/lib/answer/contract.test.ts, workers/brain/test/table-continuation.test.ts,
             src/lib/agent/early-paragraphs.test.ts, src/lib/models/streamed-chat.test.ts,
             workers/brain/test/early-paragraphs.test.ts,

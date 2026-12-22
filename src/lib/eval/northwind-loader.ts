@@ -56,6 +56,10 @@ export type EvalQuestion = {
   expectedDocumentIds: string[];
   expectedSections: string[];
   forbiddenDocumentIds: string[];
+  /** Documents a grounded answer may retrieve but not cite, such as an older version of the policy in force. */
+  mustNotCiteDocumentIds?: string[];
+  /** What the answer must say: one list of accepted spellings per fact, and every fact is needed. */
+  expectedFacts?: string[][];
   note: string;
 };
 
