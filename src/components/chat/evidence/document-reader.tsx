@@ -442,6 +442,13 @@ export function DocumentReader({
                   <h2 className="ub-reader-title" id={titleId}>
                     {doc.title}
                   </h2>
+                  {/* The details column has the date. A window too narrow for Expand never shows that column. */}
+                  {ready && !expanded && !onExpandedChange ? (
+                    <p className="m-0 text-xs leading-4 text-muted-foreground">
+                      Effective: {doc.effective}
+                      {doc.effectiveNow ? `, now ${doc.effectiveNow}` : null}
+                    </p>
+                  ) : null}
                   {/* Expanded, the details column says it beside the date. */}
                   {ready && !expanded && doc.reviewOverdue ? <ReviewOverdue /> : null}
                 </div>

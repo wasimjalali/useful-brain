@@ -29,8 +29,8 @@ export function YourRequests({
   onAskAgain,
 }: {
   requests: OwnRequest[] | null;
-  /** Puts the question, in their own words, in a new chat's field. */
-  onAskAgain: (question: string) => void;
+  /** Puts the question, in their own words, in a chat's field. */
+  onAskAgain: (request: OwnRequest) => void;
 }) {
   if (!requests) {
     return <RetryAlert>{"Couldn't load your requests."}</RetryAlert>;
@@ -58,7 +58,7 @@ export function YourRequests({
             {REQUEST_STATUS_LABEL[request.status]}
           </StatusLabel>
           {request.status === "open" ? null : (
-            <Button aria-label={`Ask again: ${request.question}`} onClick={() => onAskAgain(request.question)} size={32}>
+            <Button aria-label={`Ask again: ${request.question}`} onClick={() => onAskAgain(request)} size={32}>
               Ask again
             </Button>
           )}

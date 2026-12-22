@@ -39,6 +39,8 @@ export type OpenRequestView = {
   /** The newest wording; `wordings` has each different one. */
   question: string;
   wordings: string[];
+  /** What was asked just before it, the newest first. Empty when it was the first question of its chat. */
+  askedAfter: string[];
   /** "2 people asked, last yesterday". */
   meta: string;
 };

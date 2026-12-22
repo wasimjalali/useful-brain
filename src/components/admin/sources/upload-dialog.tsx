@@ -217,7 +217,7 @@ export function UploadDialog({
   locked?: boolean;
   onCancel: () => void;
   onSubmit: () => void;
-  /** The unanswered question the upload is for, from Overview's Add document. */
+  /** The unanswered or requested question the upload is for, from Overview's Add document. */
   question?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -227,6 +227,8 @@ export function UploadDialog({
 
   const readyCount = files.filter((file) => file.stage === "ready").length;
   const allReady = files.length > 0 && readyCount === files.length;
+  // Files waiting for an answer about dates haven't started: the dates it's about can still change.
+  const datesFixed = locked && !datesNeeded;
   const groups = scope === "roles" ? roles : departments;
 
   /**
@@ -292,10 +294,20 @@ export function UploadDialog({
       <div className="flex flex-col gap-5 px-6">
         {question ? (
           <p className="m-0 flex flex-col gap-0.5 rounded-card bg-fill px-3.5 py-2.5 text-[13px] leading-5">
-            <span className="text-xs leading-4 text-muted-foreground">Unanswered question</span>
+            <span className="text-xs leading-4 text-muted-foreground">Question</span>
             <span className="text-foreground">{question}</span>
           </p>
         ) : null}
+        {/* Above the drop zone: a dropped file starts at once, with the dates set by then. */}
+        <div ref={datesRef}>
+          <DateFields
+            disabled={datesFixed}
+            hint={datesFixed || datesNeeded ? undefined : "Optional. Set them before you add files: every file gets both."}
+            onChange={onDatesChange}
+            value={dates}
+          />
+        </div>
+
         <div
           className="ub-ring flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card text-center"
           data-testid="dropzone"
@@ -341,7 +353,7 @@ export function UploadDialog({
           </ul>
         ) : null}
 
-        {datesNeeded ? <DatesQuestion dates={dates} files={datesNeeded} onAnswer={onAnswerDates} /> : null}
+        {datesNeeded ? <DatesQuestion dates={dates} files={datesNeeded} onAnswer={(choice) => (datesFinished() ? onAnswerDates(choice) : undefined)} /> : null}
 
         {files.length > 0 ? (
           <ul aria-label="Files" className="flex flex-col">
@@ -378,17 +390,10 @@ export function UploadDialog({
           )}
         </FieldSet>
 
-        <div ref={datesRef}>
-          <DateFields
-            disabled={locked}
-            hint={locked ? undefined : "Optional. Set them before you add files: every file gets both."}
-            onChange={onDatesChange}
-            value={dates}
-          />
-        </div>
-
         {locked ? (
-          <span className="-mt-3 text-xs leading-4 text-muted-foreground">Readers and dates are fixed once a file starts uploading.</span>
+          <span className="-mt-3 text-xs leading-4 text-muted-foreground">
+            {datesFixed ? "Readers and dates are fixed once a file starts uploading." : "Readers are fixed once a file is added."}
+          </span>
         ) : null}
 
         <div className="flex items-start gap-2 text-[13px] leading-5 text-foreground-3">

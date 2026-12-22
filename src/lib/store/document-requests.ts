@@ -79,11 +79,22 @@ export async function recordDocumentRequest(
   return row.status;
 }
 
+/** A column of the other question asked last before a request's own in its chat. NULL without one, or without a chat. */
+function questionBefore(column: "content" | "conversation_id"): string {
+  return `(SELECT earlier.${column} FROM messages answer
+     JOIN messages asked ON asked.id = answer.parent_user_message_id
+     JOIN messages earlier ON earlier.conversation_id = asked.conversation_id AND earlier.role = 'user'
+       AND earlier.created_at < asked.created_at AND lower(trim(earlier.content)) <> lower(trim(asked.content))
+     WHERE answer.id = document_requests.message_id
+     ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1)`;
+}
+
 /** The caller's own requests, the latest news (an outcome, or a new request) first. */
 export async function listOwnRequests(db: OperationsDatabase, principalId: string): Promise<OwnRequest[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at
+      `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at,
+              ${questionBefore("conversation_id")} AS follow_up_in
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
     )
@@ -95,6 +106,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
       created_at: number;
       resolved_at: number | null;
       seen_at: number | null;
+      follow_up_in: string | null;
     }>();
   return results.map((row) => ({
     id: row.id,
@@ -103,6 +115,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
     createdAt: row.created_at,
     resolvedAt: row.resolved_at,
     unseen: row.status !== "open" && row.seen_at === null,
+    followUpIn: row.follow_up_in,
   }));
 }
 
@@ -143,23 +156,32 @@ export async function listOpenRequests(
 ): Promise<OpenRequestGroup[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, question_normalized, COALESCE(question, question_normalized) AS wording, created_at
+      `SELECT id, question_normalized, COALESCE(question, question_normalized) AS wording, created_at,
+              ${questionBefore("content")} AS asked_after
        FROM document_requests
        WHERE status = 'open' AND (? IS NULL OR principal_id = ?)
        ORDER BY created_at, id LIMIT ?`,
     )
     .bind(owner, owner, OPEN_REQUESTS_MAX)
-    .all<{ id: string; question_normalized: string; wording: string; created_at: number }>();
+    .all<{ id: string; question_normalized: string; wording: string; created_at: number; asked_after: string | null }>();
   const groups = new Map<string, OpenRequestGroup>();
   for (const row of results.reverse()) {
     const group = groups.get(row.question_normalized);
     if (!group) {
-      groups.set(row.question_normalized, { ids: [row.id], wordings: [row.wording], lastAskedAt: row.created_at });
+      groups.set(row.question_normalized, {
+        ids: [row.id],
+        wordings: [row.wording],
+        askedAfter: row.asked_after === null ? [] : [row.asked_after],
+        lastAskedAt: row.created_at,
+      });
       continue;
     }
     group.ids.push(row.id);
     if (!group.wordings.includes(row.wording)) {
       group.wordings.push(row.wording);
+    }
+    if (row.asked_after !== null && !group.askedAfter.includes(row.asked_after)) {
+      group.askedAfter.push(row.asked_after);
     }
   }
   return [...groups.values()].sort((a, b) => b.ids.length - a.ids.length || b.lastAskedAt - a.lastAskedAt);

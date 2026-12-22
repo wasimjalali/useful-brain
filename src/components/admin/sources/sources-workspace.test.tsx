@@ -445,7 +445,7 @@ describe("SourcesWorkspace upload", () => {
     const question = screen.getByRole("alert");
     expect(question).toHaveTextContent("1 file replaces a document that has dates");
     expect(question).toHaveTextContent("a.mdEffective 1 Jan 2025, no review date");
-    expect(question).toHaveTextContent("Replace clears them, because no dates are set below.");
+    expect(question).toHaveTextContent("Replace clears them unless you set new ones above.");
     expect(screen.getAllByText("Waiting for your answer")).toHaveLength(2);
     expect(a.putFile).not.toHaveBeenCalled();
 
@@ -456,6 +456,28 @@ describe("SourcesWorkspace upload", () => {
     expect(a.putFile).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: button })).not.toBeInTheDocument();
     expect(screen.queryByText("Waiting for your answer")).not.toBeInTheDocument();
+  });
+
+  it("takes new dates while it asks, sends them with the answer, then fixes them", async () => {
+    const createUpload = vi.fn(async (request: UploadRequest) =>
+      ok<UploadResponse>(
+        request.replacedDates
+          ? { batchId: "b1", files: [{ id: "f0", name: "a.md" }] }
+          : { datesNeeded: [{ name: "a.md", effectiveDate: "2025-01-01", reviewBy: null }] },
+      ),
+    );
+    mount(sources(), actions({ createUpload }), { initialUploadOpen: true });
+    addFiles([md("a.md")]);
+    await tick(0);
+    setDate("Effective", "2026-03-01");
+    fireEvent.click(screen.getByRole("button", { name: "Replace dates" }));
+    await tick(0);
+    expect(createUpload.mock.calls[1]![0]).toEqual({
+      ...createUpload.mock.calls[0]![0],
+      dates: { effectiveDate: "2026-03-01", reviewBy: null },
+      replacedDates: "replace",
+    });
+    expect(screen.getByLabelText("Effective")).toBeDisabled();
   });
 
   it("asks about each batch in turn when more files are added before the answer", async () => {

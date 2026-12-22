@@ -322,6 +322,7 @@ describe("Your requests", () => {
     createdAt: Date.UTC(2026, 11, 1),
     resolvedAt: null,
     unseen: false,
+    followUpIn: null,
     ...over,
   });
   const resolvedAt = Date.UTC(2026, 11, 3, 10);
@@ -371,6 +372,18 @@ describe("Your requests", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Ask again: Can Contractors/ }));
     expect(readDraft(NEW_CHAT)).toBe("Can Contractors  take leave?");
     expect(push).toHaveBeenCalledWith("/chat");
+  });
+
+  it("Ask again takes a follow-up back to its own chat, and leaves a new chat's draft alone", () => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    writeDraft(NEW_CHAT, "");
+    const followUp = request("d", { question: "And for Dublin?", status: "answered", resolvedAt, followUpIn: "conv-1" });
+    renderLibrary(<LibraryClient documents={documents} requests={[followUp]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask again: And for Dublin?" }));
+    expect(readDraft("conv-1")).toBe("And for Dublin?");
+    expect(readDraft(NEW_CHAT)).toBe("");
+    expect(push).toHaveBeenCalledWith("/chat/conv-1");
   });
 
   it("says when there are none, and offers Retry when they couldn't load while the documents still show", () => {

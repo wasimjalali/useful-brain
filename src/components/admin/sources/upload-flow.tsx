@@ -228,7 +228,7 @@ export function UploadFlow({
     schedulePoll();
   }
 
-  /** The same request again, now saying which dates win. */
+  /** The same request again, now saying which dates win. They may have changed since: Brain created nothing yet. */
   function answerDates(choice: ReplacedDatesChoice) {
     const [ask] = asks;
     if (!ask) {
@@ -236,7 +236,12 @@ export function UploadFlow({
     }
     setAsks((list) => list.filter((item) => item !== ask));
     patch(ask.pending.map((entry) => entry.key), { note: undefined });
-    void sendBatch(ask.pending, { ...ask.request, replacedDates: choice });
+    const { readers, idempotencyKey, files } = ask.request;
+    void sendBatch(ask.pending, { readers, idempotencyKey, files, ...datesOf(), replacedDates: choice });
+  }
+
+  function datesOf(): Pick<UploadRequest, "dates"> {
+    return dates.effectiveDate || dates.reviewBy ? { dates } : {};
   }
 
   function flush(nextScope: UploadScope, nextGroups: string[]) {
@@ -253,7 +258,7 @@ export function UploadFlow({
       readers,
       idempotencyKey: crypto.randomUUID(),
       files: pending.map((entry) => ({ name: entry.file.name, size: entry.file.size })),
-      ...(dates.effectiveDate || dates.reviewBy ? { dates } : {}),
+      ...datesOf(),
     });
   }
 
