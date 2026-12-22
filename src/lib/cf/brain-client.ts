@@ -92,7 +92,7 @@ export function brainError(status: number, payload: unknown): AppError {
   return new AppError(
     code,
     typeof record.message === "string" ? record.message : "The request could not be completed.",
-    status >= 500 || code === "RATE_LIMITED" || code === "PROVIDER_TEMPORARY",
+    status >= 500 || code === "RATE_LIMITED" || code === "PROVIDER_TEMPORARY" || code === "CANCELLED",
     failedTurnRef((payload as { turn?: unknown } | null)?.turn),
   );
 }

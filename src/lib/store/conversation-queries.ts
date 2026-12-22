@@ -321,8 +321,11 @@ export async function loadConversationForUi(
       )
       .map((assistant) => assistant.id),
   );
+  // In the order the questions were asked: a retried question keeps its place, however late its answer came.
+  const asked = new Map(messages.results.map((row, index) => [row.id, index]));
+  const askedAt = (assistant: AssistantRow) => asked.get(assistant.parent_user_message_id ?? "") ?? -1;
   const turns: ChatTurnView[] = [];
-  for (const assistant of assistants.results) {
+  for (const assistant of [...assistants.results].sort((a, b) => askedAt(a) - askedAt(b))) {
     const parent = assistant.parent_user_message_id
       ? byId.get(assistant.parent_user_message_id)
       : null;

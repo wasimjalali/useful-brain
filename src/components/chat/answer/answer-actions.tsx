@@ -18,10 +18,15 @@ import { StepsList, stepsSummary } from "./steps-line";
 /** How long Copy shows its check after the answer reached the clipboard. */
 export const COPIED_MS = 1500;
 
-function Action({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function Action({ label, onClick, disabled, children }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
     <Tip text={label}>
-      <MessageAction className={iconButtonClass} label={label} onClick={onClick} size="icon">
+      <MessageAction className={iconButtonClass} disabled={disabled} label={label} onClick={onClick} size="icon">
         {children}
       </MessageAction>
     </Tip>
@@ -91,6 +96,7 @@ export function AnswerActions({
   steps,
   onCopy,
   onRetry,
+  retryDisabled = false,
   onFeedback,
 }: {
   feedback: FeedbackValue | null;
@@ -99,6 +105,7 @@ export function AnswerActions({
   /** Resolves to whether the answer reached the clipboard. */
   onCopy: () => Promise<boolean>;
   onRetry: () => void;
+  retryDisabled?: boolean;
   /** Called with the new value, or null when the current one is toggled off. */
   onFeedback?: (value: FeedbackValue | null) => void;
 }) {
@@ -109,7 +116,7 @@ export function AnswerActions({
       {/* The buttons are 32px boxes around 16px glyphs: pulled left so the first glyph lines up with the text. */}
       <MessageActions className="-ml-2">
         <CopyAction onCopy={onCopy} />
-        <Action label="Retry" onClick={onRetry}>
+        <Action disabled={retryDisabled} label="Retry" onClick={onRetry}>
           <RotateCcwIcon className="size-4" />
         </Action>
         {onFeedback ? (
