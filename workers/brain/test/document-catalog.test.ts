@@ -315,6 +315,13 @@ describe("migration 0004 over an existing 0001-0003 database", () => {
     for (const query of migration!.queries) {
       await env.CORPUS_DB.prepare(query).run();
     }
+    // The columns later migrations add to the rebuilt table; the backfill runs with all of them applied.
+    const later = env.TEST_CORPUS_MIGRATIONS.filter((m) => m.name > migration!.name)
+      .flatMap((m) => m.queries)
+      .filter((query) => /ALTER TABLE document_catalog\b/.test(query));
+    for (const query of later) {
+      await env.CORPUS_DB.prepare(query).run();
+    }
     const chunksAfter = await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM chunks`).first<{ n: number }>();
     expect(chunksAfter!.n).toBe(chunksBefore!.n);
     expect(await backfillDocumentCatalog(env.CORPUS_DB, seeded.generationId)).toBe(CORPUS_DOCUMENT_IDS.length);

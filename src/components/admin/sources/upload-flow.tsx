@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { readersFor, type UploadFileView, type UploadScope, type UploadStage } from "@/lib/contracts/admin-manage-view";
-import type { UploadCreated, UploadReaders, UploadRequest, UploadStatus } from "@/lib/contracts/sources";
+import type { UploadReaders, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
 import { UploadDialog } from "./upload-dialog";
@@ -14,7 +14,7 @@ export const UPLOAD_MAX_POLLS = 300;
 const MAX_STATUS_FAILURES = 3;
 
 export type UploadActions = {
-  createUpload: (request: UploadRequest) => Promise<ActionResult<UploadCreated>>;
+  createUpload: (request: UploadRequest) => Promise<ActionResult<UploadResponse>>;
   uploadStatus: (batchId: string) => Promise<ActionResult<UploadStatus>>;
   /** Streams one file to /api/admin/uploads/:batchId/files/:fileId. */
   putFile: (batchId: string, fileId: string, file: File) => Promise<{ ok: true } | { ok: false; message: string }>;
@@ -188,6 +188,17 @@ export function UploadFlow({
     });
     if (!created.ok) {
       patch(keys, { stage: "failed", error: created.error.message });
+      return;
+    }
+    if ("datesNeeded" in created.data) {
+      // Nothing was created. The dialog can't ask yet which dates win, so it says why instead of dropping them.
+      const dated = new Set(created.data.datesNeeded.map((file) => file.name));
+      patch(keys, (entry) => ({
+        stage: "failed",
+        error: dated.has(entry.file.name)
+          ? "This replaces a document that has dates. Nothing was uploaded."
+          : "Not uploaded: another file here replaces a document that has dates.",
+      }));
       return;
     }
     const { batchId, files } = created.data;

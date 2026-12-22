@@ -17,8 +17,8 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
     active: { id: "g-c305cf57", promotedAt: NOW, documents: 62, chunks: 787, retrieval: "hybrid" },
     draft: null,
     documents: [
-      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active" },
-      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active" },
+      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active" },
+      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active" },
     ],
     pastGenerations: [],
     history: { drafts: [], syncs: [] },
@@ -412,6 +412,17 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.getByRole("button", { name: "Add to draft" })).toBeDisabled();
   });
 
+  it("sends nothing and says why when a file would change the dates of the document it replaces", async () => {
+    const datesNeeded = [{ name: "a.md", effectiveDate: "2025-01-01", reviewBy: null }];
+    const a = actions({ createUpload: vi.fn(async () => ok({ datesNeeded })) });
+    mount(sources(), a, { initialUploadOpen: true });
+    addFiles([md("a.md"), md("b.md")]);
+    await tick(0);
+    expect(screen.getByText("This replaces a document that has dates. Nothing was uploaded.")).toBeInTheDocument();
+    expect(screen.getByText("Not uploaded: another file here replaces a document that has dates.")).toBeInTheDocument();
+    expect(a.putFile).not.toHaveBeenCalled();
+  });
+
   it("marks a file failed when its upload is refused and still sends the others", async () => {
     const putFile = vi.fn(async (_b: string, fileId: string) =>
       fileId === "f0" ? { ok: false as const, message: "The request is invalid." } : { ok: true as const },
@@ -598,10 +609,10 @@ describe("SourcesWorkspace upload", () => {
 const changeable = (over: Partial<SourcesResponse> = {}) =>
   sources({
     documents: [
-      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, status: "active", changeable: true },
-      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, status: "active", changeable: true },
-      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, status: "active", source: "brightwell/handbook" },
-      { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, status: "active", changeable: true, pendingChange: "readers" },
+      { id: "d1", title: "Leave Policy", fileName: "leave-policy.md", department: "hr", readers: { kind: "everyone", names: [] }, chunks: 4, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true },
+      { id: "d2", title: "Expenses", fileName: "expenses.pdf", department: "finance", readers: { kind: "departments", names: ["finance"] }, chunks: 6, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true },
+      { id: "d3", title: "Runbook", fileName: "docs/runbook.md", department: "engineering", readers: { kind: "everyone", names: [] }, chunks: 3, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", source: "brightwell/handbook" },
+      { id: "d4", title: "Bonus Plan", fileName: "bonus.md", department: "hr", readers: { kind: "roles", names: ["hr_manager"] }, chunks: 2, updatedAt: NOW, effectiveDate: null, reviewBy: null, status: "active", changeable: true, pendingChange: "readers" },
     ],
     ...over,
   });

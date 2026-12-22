@@ -3,8 +3,10 @@ import { aclGroupKey } from "../acl/acl-group";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
+import type { DocumentDates } from "../contracts/library";
 import type { SqlExecutor } from "../store/corpus-d1";
 import {
+  datesMetadata,
   fileNameOf,
   UPSERT_BODY_SQL,
   UPSERT_CATALOG_SQL,
@@ -407,6 +409,7 @@ export async function finalizeDocument(
       input.department,
       typeof input.doc.metadata.version === "string" ? input.doc.metadata.version : null,
       typeof input.doc.metadata.effective_date === "string" ? input.doc.metadata.effective_date : null,
+      typeof input.doc.metadata.review_by === "string" ? input.doc.metadata.review_by : null,
       JSON.stringify(headings),
       input.doc.accessScope,
       JSON.stringify(input.doc.allowedRoles),
@@ -446,10 +449,10 @@ export async function copyBaseDocuments(
     db
       .prepare(
         `INSERT INTO document_catalog (
-           document_id, generation_id, title, department, version, effective_date, headings_json,
+           document_id, generation_id, title, department, version, effective_date, review_by, headings_json,
            access_scope, allowed_roles, allowed_departments, metadata, chunk_count, file_name, updated_at
          )
-         SELECT document_id, ?, title, department, version, effective_date, headings_json,
+         SELECT document_id, ?, title, department, version, effective_date, review_by, headings_json,
            access_scope, allowed_roles, allowed_departments, metadata, chunk_count, file_name, updated_at
          FROM document_catalog WHERE generation_id = ?${only} AND true
          ON CONFLICT(document_id, generation_id) DO NOTHING`,
@@ -499,11 +502,32 @@ export async function removeDocumentFromDraft(
   ]);
 }
 
+/** Sets one draft document's dates in its catalog row and in the metadata of that row and its chunks. */
+function datesStatements(
+  db: SqlExecutor,
+  input: { generationId: string; documentId: string; dates: DocumentDates },
+): Array<ReturnType<SqlExecutor["prepare"]>> {
+  const patch = JSON.stringify(datesMetadata(input.dates));
+  const scope = [input.generationId, input.documentId];
+  return [
+    db
+      .prepare(
+        `UPDATE document_catalog SET effective_date = ?, review_by = ?, metadata = json_patch(metadata, ?)
+         WHERE generation_id = ? AND document_id = ?`,
+      )
+      .bind(input.dates.effectiveDate, input.dates.reviewBy, patch, ...scope),
+    db
+      .prepare(`UPDATE chunks SET metadata = json_patch(metadata, ?) WHERE generation_id = ? AND document_id = ?`)
+      .bind(patch, ...scope),
+  ];
+}
+
 /**
  * Gives one document new readers in the draft, as the pipeline would have
  * written them: every chunk's scope, role and department lists and
  * `acl_group`, the catalog row, and the `acl_group` metadata of each of its
- * vectors (see repairDraftVectorReaders). No text is embedded again.
+ * vectors (see repairDraftVectorReaders). With `dates` it sets the document's
+ * dates too, in the same batch; without, they stay. No text is embedded again.
  * Idempotent. Throws when the draft doesn't hold the document, and
  * MutationPendingError while no vector values are visible to re-upsert.
  */
@@ -513,6 +537,7 @@ export async function setDocumentReadersInDraft(
     generationId: string;
     documentId: string;
     acl: { accessScope: Exclude<AccessScope, "private">; allowedRoles: string[]; allowedDepartments: string[] };
+    dates?: DocumentDates | null;
     now?: number;
   },
 ): Promise<{ chunks: number }> {
@@ -542,6 +567,7 @@ export async function setDocumentReadersInDraft(
          WHERE generation_id = ? AND document_id = ?`,
       )
       .bind(acl.accessScope, roles, departments, now, generationId, documentId),
+    ...(input.dates ? datesStatements(db, { generationId, documentId, dates: input.dates }) : []),
   ]);
   await repairDraftVectorReaders(ctx, { generationId, documentId, now });
   const chunks = await db

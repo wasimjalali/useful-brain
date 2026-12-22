@@ -1,9 +1,18 @@
 import type { UploadAcl } from "../ingest/upload-validation";
 import { uploadDocumentId } from "../ingest/upload-validation";
 import { uploadErrorMessage } from "../ingest/error-codes";
-import type { UploadCreated, UploadErrorCode, UploadStage, UploadStatus } from "../contracts/sources";
+import type { DocumentDates } from "../contracts/library";
+import type {
+  ReplacedDatesChoice,
+  UploadCreated,
+  UploadDatesNeeded,
+  UploadErrorCode,
+  UploadStage,
+  UploadStatus,
+} from "../contracts/sources";
 import { WorkerNotFoundError, WorkerValidationError } from "../cf/worker-errors";
 import type { SqlExecutor } from "./corpus-d1";
+import { datesOf, type DatesRow } from "./document-catalog";
 import { newBoundedId } from "./conversations";
 
 const STAGE_RANK: Record<UploadStage, number> = {
@@ -39,7 +48,8 @@ export type UploadBatchRow = {
   created_at: number;
   /** The connector source of a sync's batch; null for an upload batch. */
   source_id: string | null;
-};
+  replaced_dates: ReplacedDatesChoice | null;
+} & DatesRow;
 
 /** A declared file must arrive within this long of its batch being created. */
 export const UPLOAD_DELIVERY_TTL_MS = 30 * 60 * 1000;
@@ -65,33 +75,110 @@ export class UploadDocumentInDraftError extends WorkerValidationError {
   }
 }
 
+/** Files of an upload replace documents that have other dates, and the request doesn't say which dates win. */
+export class UploadDatesNeededError extends Error {
+  constructor(readonly datesNeeded: UploadDatesNeeded["datesNeeded"]) {
+    super("The upload replaces documents that have dates.");
+    this.name = "UploadDatesNeededError";
+  }
+}
+
 type CreateBatchInput = {
   generationId: string;
   createdBy: string;
   acl: UploadAcl;
   idempotencyKey: string;
   files: { name: string; size: number }[];
+  dates?: DocumentDates;
+  replacedDates?: ReplacedDatesChoice;
   now?: number;
 };
 
+const NO_DATES: DocumentDates = { effectiveDate: null, reviewBy: null };
+
+const sameDates = (left: DocumentDates, right: DocumentDates) =>
+  left.effectiveDate === right.effectiveDate && left.reviewBy === right.reviewBy;
+
+/** The dates a document has in a generation, or null when it isn't there or has neither. */
+async function documentDatesIn(
+  db: SqlExecutor,
+  generationId: string | null,
+  documentId: string,
+): Promise<DocumentDates | null> {
+  if (generationId === null) {
+    return null;
+  }
+  const row = await db
+    .prepare(
+      `SELECT effective_date, review_by FROM document_catalog
+       WHERE generation_id = ? AND document_id = ? AND (effective_date IS NOT NULL OR review_by IS NOT NULL)`,
+    )
+    .bind(generationId, documentId)
+    .first<DatesRow>();
+  return row ? datesOf(row) : null;
+}
+
+/**
+ * Throws UploadDatesNeededError, naming the old dates, when the upload would
+ * change the dates of a document this generation holds and the admin hasn't
+ * said whether to keep or replace them.
+ */
+export async function assertReplacedDatesChosen(
+  db: SqlExecutor,
+  generationId: string | null,
+  input: Pick<CreateBatchInput, "files" | "dates" | "replacedDates">,
+): Promise<void> {
+  if (input.replacedDates) {
+    return;
+  }
+  const batchDates = input.dates ?? NO_DATES;
+  const found = await Promise.all(
+    input.files.map(async (file) => ({
+      name: file.name,
+      old: await documentDatesIn(db, generationId, await uploadDocumentId(file.name)),
+    })),
+  );
+  const datesNeeded = found.flatMap(({ name, old }) => (old && !sameDates(old, batchDates) ? [{ name, ...old }] : []));
+  if (datesNeeded.length > 0) {
+    throw new UploadDatesNeededError(datesNeeded);
+  }
+}
+
+/**
+ * The dates an uploaded file's document gets: the batch's, or the replaced
+ * document's own when the admin chose to keep them. The base generation never
+ * changes, so a replayed step reads the same answer.
+ */
+export async function uploadedDocumentDates(
+  db: SqlExecutor,
+  batch: Pick<UploadBatchRow, "replaced_dates" | keyof DatesRow>,
+  baseGenerationId: string | null,
+  documentId: string,
+): Promise<DocumentDates> {
+  const kept = batch.replaced_dates === "keep" ? await documentDatesIn(db, baseGenerationId, documentId) : null;
+  return kept ?? datesOf(batch);
+}
+
 /**
  * The batch an idempotency key already created, or null for a new key. A key
- * is bound to the whole normalized request: creator, readers and the exact set
- * of files with their sizes. Replaying it with anything different is rejected,
- * so a retry can never hand back a batch with other readers than were asked for.
+ * is bound to the whole normalized request: creator, readers, dates and the
+ * exact set of files with their sizes. Replaying it with anything different is
+ * rejected, so a retry can never hand back a batch with other readers or dates
+ * than were asked for.
  * File order does not matter; the answer follows the order of the request.
  */
 export async function resolveUploadReplay(
   db: SqlExecutor,
-  input: Pick<CreateBatchInput, "createdBy" | "acl" | "idempotencyKey" | "files">,
+  input: Omit<CreateBatchInput, "generationId" | "now">,
 ): Promise<(UploadCreated & { generationId: string }) | null> {
   const existing = await db
     .prepare(
-      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments
+      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments,
+              effective_date, review_by, replaced_dates
        FROM upload_batches WHERE idempotency_key = ?`,
     )
     .bind(input.idempotencyKey)
-    .first<Pick<UploadBatchRow, "id" | "generation_id" | "created_by" | "access_scope" | "allowed_roles" | "allowed_departments">>();
+    .first<Omit<UploadBatchRow, "created_at" | "source_id">>();
   if (!existing) {
     return null;
   }
@@ -105,6 +192,8 @@ export async function resolveUploadReplay(
     existing.access_scope === input.acl.accessScope &&
     existing.allowed_roles === JSON.stringify(input.acl.allowedRoles) &&
     existing.allowed_departments === JSON.stringify(input.acl.allowedDepartments) &&
+    sameDates(datesOf(existing), input.dates ?? NO_DATES) &&
+    existing.replaced_dates === (input.replacedDates ?? null) &&
     stored.size === input.files.length &&
     input.files.every((file) => stored.get(file.name)?.byte_size === file.size);
   if (!same) {
@@ -132,7 +221,8 @@ const LIVE_DOCUMENT_HOLDERS = `SELECT f.document_id, f.file_name FROM upload_fil
  * Creates a batch and its file rows in one atomic batch. The same
  * idempotency key with the same request returns the original ids; with a
  * different request it is rejected. A file whose document another live upload
- * of the draft already holds rejects the whole batch.
+ * of the draft already holds rejects the whole batch, and so does one that would
+ * change a replaced document's dates without the admin's choice.
  */
 export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput): Promise<UploadCreated> {
   const now = input.now ?? Date.now();
@@ -140,6 +230,12 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
   if (replay) {
     return { batchId: replay.batchId, files: replay.files };
   }
+  const draft = await db
+    .prepare(`SELECT base_generation_id FROM drafts WHERE generation_id = ?`)
+    .bind(input.generationId)
+    .first<{ base_generation_id: string | null }>();
+  await assertReplacedDatesChosen(db, draft?.base_generation_id ?? null, input);
+  const dates = input.dates ?? NO_DATES;
   const batchId = newBoundedId("ub");
   const files: UploadCreated["files"] = [];
   const documentIds: string[] = [];
@@ -156,8 +252,8 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         // and the insert are one statement, so a racing batch cannot slip in.
         `INSERT INTO upload_batches (
            id, generation_id, created_by, access_scope, allowed_roles, allowed_departments,
-           idempotency_key, created_at
-         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?
+           idempotency_key, effective_date, review_by, replaced_dates, created_at
+         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE EXISTS (
            SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('draft', 'indexing')
          )
@@ -173,6 +269,9 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         JSON.stringify(input.acl.allowedRoles),
         JSON.stringify(input.acl.allowedDepartments),
         input.idempotencyKey,
+        dates.effectiveDate,
+        dates.reviewBy,
+        input.replacedDates ?? null,
         now,
         input.generationId,
         input.generationId,
@@ -233,7 +332,8 @@ export async function getUploadFile(db: SqlExecutor, fileId: string): Promise<Up
 export async function getUploadBatch(db: SqlExecutor, batchId: string): Promise<UploadBatchRow | null> {
   return db
     .prepare(
-      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments, created_at, source_id
+      `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments, created_at, source_id,
+              effective_date, review_by, replaced_dates
        FROM upload_batches WHERE id = ?`,
     )
     .bind(batchId)

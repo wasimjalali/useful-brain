@@ -1,14 +1,16 @@
+import type { DocumentDates } from "../contracts/library";
 import type { SqlExecutor } from "./corpus-d1";
 
 export const UPSERT_CATALOG_SQL = `INSERT INTO document_catalog (
-  document_id, generation_id, title, department, version, effective_date, headings_json,
+  document_id, generation_id, title, department, version, effective_date, review_by, headings_json,
   access_scope, allowed_roles, allowed_departments, metadata, chunk_count, file_name, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(document_id, generation_id) DO UPDATE SET
   title = excluded.title,
   department = excluded.department,
   version = excluded.version,
   effective_date = excluded.effective_date,
+  review_by = excluded.review_by,
   headings_json = excluded.headings_json,
   access_scope = excluded.access_scope,
   allowed_roles = excluded.allowed_roles,
@@ -33,6 +35,18 @@ export function optionalMetadataText(
 ): string | null {
   const value = metadata?.[key];
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/** A catalog row's date columns. */
+export type DatesRow = { effective_date: string | null; review_by: string | null };
+
+export function datesOf(row: DatesRow): DocumentDates {
+  return { effectiveDate: row.effective_date, reviewBy: row.review_by };
+}
+
+/** The dates as catalog and chunk metadata keeps them. As a JSON merge patch, a null removes its key. */
+export function datesMetadata(dates: DocumentDates): DatesRow {
+  return { effective_date: dates.effectiveDate, review_by: dates.reviewBy };
 }
 
 export function fileNameOf(path: string): string {
@@ -297,6 +311,7 @@ export async function backfillDocumentCatalog(
         optionalMetadataText(metadata, "department"),
         optionalMetadataText(metadata, "version"),
         optionalMetadataText(metadata, "effective_date"),
+        optionalMetadataText(metadata, "review_by"),
         JSON.stringify(headings),
         first.access_scope,
         first.allowed_roles,

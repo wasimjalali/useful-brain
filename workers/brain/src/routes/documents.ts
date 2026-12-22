@@ -8,6 +8,7 @@ import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import {
   documentResponse,
+  loadCitedDates,
   listLibrary,
   loadReadableDocument,
   loadReliedOnSpans,
@@ -119,6 +120,10 @@ export async function handleLibraryRoute(input: {
     );
     if (spans) {
       response.spans = spans;
+    }
+    const citedDates = await loadCitedDates(operations, corpus, reader, documentId, messageId);
+    if (citedDates) {
+      response.citedDates = citedDates;
     }
   }
   done("document");

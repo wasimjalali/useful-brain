@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
 import { aclGroupKey } from "../../../src/lib/acl/acl-group";
@@ -17,11 +17,11 @@ import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
 import { requestRecheck } from "../../../src/lib/store/draft-actions";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { generationNamespace } from "../../../src/lib/ingest/digests";
-import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
+import { readersToAcl, uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { claimDiscard, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
-import { createUploadBatch } from "../../../src/lib/store/uploads";
+import { createUploadBatch, UploadDatesNeededError } from "../../../src/lib/store/uploads";
 import { DISCARD_GRACE_MS } from "../../../src/lib/ingest/draft-index";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { seedCorpus, seedPersonas, seedPrincipals, CORPUS_DOCUMENT_IDS, type PersonaId } from "./seed";
@@ -238,6 +238,9 @@ describe("POST /admin/uploads validation", () => {
     ["empty names", { readers: { kind: "roles", names: [] } }],
     ["private readers", { readers: { kind: "private" } }],
     ["bad key", { idempotencyKey: "has spaces" }],
+    ["a day that doesn't exist", { dates: { effectiveDate: "2026-02-30", reviewBy: null } }],
+    ["one date without the other", { dates: { effectiveDate: "2026-02-01" } }],
+    ["an unknown choice for replaced dates", { replacedDates: "merge" }],
   ];
 
   it.each(invalid)("rejects %s and creates no draft, batch or job", async (_label, overrides) => {
@@ -386,6 +389,24 @@ describe("POST /admin/uploads", () => {
     expect(reordered.files.map((file) => file.name)).toEqual(["y.md", "x.md"]);
   });
 
+  it("binds a key to the dates too: a retry with another date, or another choice for replaced ones, is refused", async () => {
+    const dates = { effectiveDate: "2026-03-01", reviewBy: "2027-03-01" };
+    const body = baseBody({ idempotencyKey: "idem-dates-1", dates, replacedDates: "keep" });
+    const first = (await (await call("/admin/uploads", admin(), { json: body })).json()) as UploadCreated;
+    for (const changed of [
+      { ...body, dates: { ...dates, effectiveDate: "2026-03-02" } },
+      { ...body, dates: { ...dates, reviewBy: null } },
+      { ...body, dates: undefined },
+      { ...body, replacedDates: "replace" },
+      { ...body, replacedDates: undefined },
+    ]) {
+      expect((await call("/admin/uploads", admin(), { json: changed })).status).toBe(400);
+    }
+    expect((await (await call("/admin/uploads", admin(), { json: body })).json()) as UploadCreated).toEqual(first);
+    const stored = await env.CORPUS_DB.prepare("SELECT effective_date, review_by, replaced_dates FROM upload_batches").all();
+    expect(stored.results).toEqual([{ effective_date: "2026-03-01", review_by: "2027-03-01", replaced_dates: "keep" }]);
+  });
+
   it("replaying a batch whose draft is gone returns the original result and creates nothing", async () => {
     const body = baseBody({ idempotencyKey: "idem-done-1" });
     const first = (await (await call("/admin/uploads", admin(), { json: body })).json()) as UploadCreated;
@@ -523,6 +544,79 @@ describe("POST /admin/uploads", () => {
     expect(draft?.error_code).toBe("ENQUEUE_FAILED");
     expect(draft?.closed_at).not.toBeNull();
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+});
+
+describe("an upload that replaces a document with dates", () => {
+  const OLD = { effectiveDate: "2025-01-01", reviewBy: "2026-01-01" };
+  const files = [{ name: "Travel Policy.md", size: 20 }, { name: "Brand New.md", size: 20 }];
+  let documentId: string;
+
+  beforeAll(async () => {
+    documentId = await uploadDocumentId("Travel Policy.md");
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at, effective_date, review_by)
+       VALUES (?, ?, 'Travel Policy', 'public', 1, 'Travel Policy.md', 1, ?, ?)`,
+    )
+      .bind(documentId, activeId, OLD.effectiveDate, OLD.reviewBy)
+      .run();
+  });
+  afterAll(async () => {
+    await env.CORPUS_DB.prepare("DELETE FROM document_catalog WHERE document_id = ?").bind(documentId).run();
+  });
+
+  it.each([
+    ["no dates", undefined],
+    ["other dates", { effectiveDate: "2026-06-01", reviewBy: "2027-06-01" }],
+    ["one of the two dates", { ...OLD, reviewBy: null }],
+  ])("answers an upload with %s with the old dates, and creates nothing", async (_label, dates) => {
+    const response = await call("/admin/uploads", admin(), { json: baseBody({ files, dates }) });
+    expect(response.status).toBe(200);
+    // Only the file that replaces a dated document is named.
+    expect(await response.json()).toEqual({ datesNeeded: [{ name: "Travel Policy.md", ...OLD }] });
+    for (const table of ["drafts", "upload_batches", "upload_files"]) {
+      expect(await count(`SELECT COUNT(*) AS n FROM ${table}`), table).toBe(0);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("goes ahead with the same key once the admin chose, and needs no choice when the dates are the same", async () => {
+    const body = baseBody({ idempotencyKey: "dates-ask-1", files });
+    expect(await (await call("/admin/uploads", admin(), { json: body })).json()).toHaveProperty("datesNeeded");
+    const chosen = (await (await call("/admin/uploads", admin(), { json: { ...body, replacedDates: "replace" } })).json()) as UploadCreated;
+    expect(chosen.files.map((file) => file.name)).toEqual(["Travel Policy.md", "Brand New.md"]);
+    await resetPipeline();
+    expect((await createBatch({ files, dates: OLD })).files).toHaveLength(2);
+  });
+
+  it("the store refuses it too, against the draft's own base, so a promotion in between can't slip past the question", async () => {
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    const attempt = createUploadBatch(env.CORPUS_DB as never, {
+      generationId: draft.generationId,
+      createdBy: "member-jordan",
+      acl: readersToAcl({ kind: "everyone" }),
+      idempotencyKey: "dates-store-1",
+      files,
+    });
+    await expect(attempt).rejects.toBeInstanceOf(UploadDatesNeededError);
+    expect(await count("SELECT COUNT(*) AS n FROM upload_batches")).toBe(0);
+  });
+
+  it("Sources shows the dates each document has, and the ones a file on its way will get", async () => {
+    await createBatch({ files, dates: { effectiveDate: "2026-06-01", reviewBy: null }, replacedDates: "keep" });
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    const byName = (fileName: string) => view.documents.find((document) => document.fileName === fileName);
+    expect(byName("Travel Policy.md")).toMatchObject({ status: "draft", ...OLD });
+    expect(byName("Brand New.md")).toMatchObject({ status: "draft", effectiveDate: "2026-06-01", reviewBy: null });
+    expect(view.documents.find((document) => document.id === "doc-public-handbook")).toMatchObject({
+      status: "active",
+      effectiveDate: "2026-01-01",
+      reviewBy: "2027-01-01",
+    });
+    await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = '2026-09-09' WHERE document_id = 'doc-private-maya'").run();
+    const again = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = NULL WHERE document_id = 'doc-private-maya'").run();
+    expect(again.documents.find((document) => document.id === "doc-private-maya")).toMatchObject({ effectiveDate: null, reviewBy: null });
   });
 });
 
@@ -1228,7 +1322,9 @@ describe("changing a document through the draft", () => {
     const audits = await auditRows(response.headers.get("x-request-id")!);
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ action: "document.remove", target_type: "document", target_id: "doc-ops-vendors", admin_principal_id: "member-jordan" });
-    expect(JSON.parse(audits[0].before_json!)).toEqual({ accessScope: "department", allowedRoles: [], allowedDepartments: ["operations"] });
+    expect(JSON.parse(audits[0].before_json!)).toEqual({
+      accessScope: "department", allowedRoles: [], allowedDepartments: ["operations"], effectiveDate: null, reviewBy: null,
+    });
   });
 
   it("a retry is answered with the first change and writes no second row or audit", async () => {
@@ -1251,13 +1347,43 @@ describe("changing a document through the draft", () => {
     expect(action).toEqual({ kind: "readers", access_scope: "department", allowed_roles: "[]", allowed_departments: '["executive","finance"]' });
     const [audit] = await auditRows(response.headers.get("x-request-id")!);
     expect(audit.action).toBe("document.readers");
-    expect(JSON.parse(audit.before_json!)).toEqual({ accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [] });
+    expect(JSON.parse(audit.before_json!)).toEqual({
+      accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [], effectiveDate: null, reviewBy: null,
+    });
     expect(JSON.parse(audit.after_json!)).toMatchObject({ readers: { accessScope: "department", allowedDepartments: ["executive", "finance"] } });
     // The live generation still gives the document its old readers.
     const live = await env.CORPUS_DB.prepare("SELECT access_scope FROM chunks WHERE generation_id = ? AND document_id = 'doc-finance-policy'")
       .bind(activeId)
       .all<{ access_scope: string }>();
     expect(new Set(live.results.map((row) => row.access_scope))).toEqual(new Set(["role"]));
+  });
+
+  it("a reader change can carry dates: they're recorded, audited, and part of what makes it the same change", async () => {
+    const edit = (dates?: unknown) =>
+      call("/admin/documents/doc-public-handbook/readers", admin(), { json: { readers: { kind: "everyone" }, dates } });
+    // Nothing would change: the same readers, with or without the dates the document has.
+    expect((await edit()).status).toBe(409);
+    expect((await edit({ effectiveDate: "2026-01-01", reviewBy: "2027-01-01" })).status).toBe(409);
+    expect((await edit({ effectiveDate: "2026-01-01", reviewBy: "2027-02-29" })).status).toBe(400);
+    expect((await edit({ effectiveDate: "2026-02-02" })).status).toBe(400);
+    expect((await edit(null)).status).toBe(400);
+    expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
+
+    const dates = { effectiveDate: "2026-02-02", reviewBy: null };
+    const response = await edit(dates);
+    expect(response.status).toBe(200);
+    const { actionId } = (await response.json()) as DocumentChangeResponse;
+    const action = await env.CORPUS_DB.prepare("SELECT kind, access_scope, sets_dates, effective_date, review_by FROM draft_actions WHERE id = ?")
+      .bind(actionId)
+      .first();
+    expect(action).toEqual({ kind: "readers", access_scope: "public", sets_dates: 1, effective_date: "2026-02-02", review_by: null });
+    const [audit] = await auditRows(response.headers.get("x-request-id")!);
+    expect(JSON.parse(audit.before_json!)).toMatchObject({ effectiveDate: "2026-01-01", reviewBy: "2027-01-01" });
+    expect(JSON.parse(audit.after_json!)).toMatchObject({ readers: { accessScope: "public" }, dates });
+
+    expect(((await (await edit(dates)).json()) as DocumentChangeResponse).actionId).toBe(actionId);
+    expect((await edit({ effectiveDate: null, reviewBy: null })).status).toBe(409);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(1);
   });
 
   it("refuses what it can't change, and writes nothing when it refuses", async () => {
