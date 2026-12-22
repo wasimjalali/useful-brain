@@ -239,7 +239,7 @@ test("a cited passage lands in the upper half of the reader, from the answer, on
   // Its passage sits halfway down a long document, so the reader has to scroll to it and has room to.
   const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_support_support_sla_policy")!;
   await askStarter(page, item);
-  const reader = page.getByRole("complementary", { name: "Document" });
+  const reader = page.getByRole("complementary", { name: "Document", exact: true });
   const passage = reader.locator("mark").filter({ hasText: "first response target of 2 hours" }).first();
   /** How far down the reader the passage starts: 0 is its top edge, 1 its bottom one. */
   const down = async () => {
