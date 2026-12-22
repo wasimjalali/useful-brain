@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
@@ -518,21 +518,64 @@ describe("feedback", () => {
     await screen.findByText(/You get sixteen weeks/);
 
     fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "up");
+    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "up", null);
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", null);
+    await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", null, null));
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
-    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down");
+    await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", null));
   });
 
   it("shows feedback saved earlier when a conversation reloads", () => {
     renderChat({ initialTurns: [stored("msg-1", "q", grounded, { feedback: "down" })] });
     expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("offers reasons after a down vote, and saves a pick, a change and a clear", async () => {
+    const actions = makeActions();
+    renderChat({ actions, initialTurns: [stored("msg-1", "q", grounded)] });
+    const chip = (name: string) => screen.getByRole("button", { name });
+    expect(screen.queryByRole("group", { name: /What was wrong/ })).toBeNull();
+
+    fireEvent.click(chip("Bad answer"));
+    expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", null);
+    for (const [name, sent] of [["Wrong", "wrong"], ["Outdated", "outdated"], ["Outdated", null]] as const) {
+      fireEvent.click(chip(name));
+      await waitFor(() => expect(actions.setFeedback).toHaveBeenLastCalledWith("msg-1", "down", sent));
+    }
+    fireEvent.click(chip("Good answer"));
+    expect(screen.queryByRole("group", { name: /What was wrong/ })).toBeNull();
+  });
+
+  it("saves one vote at a time, so quick clicks end with the last choice", async () => {
+    const replies: Array<(ok: boolean) => void> = [];
+    const setFeedback = vi.fn<ChatActions["setFeedback"]>(
+      () =>
+        new Promise((resolve) => {
+          replies.push((ok) =>
+            resolve(ok ? actionSuccess(null) : actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
+          );
+        }),
+    );
+    renderChat({ actions: makeActions({ setFeedback }), initialTurns: [stored("msg-1", "q", grounded)] });
+    for (const name of ["Bad answer", "Wrong", "Incomplete"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(setFeedback).toHaveBeenCalledTimes(1);
+    await act(async () => replies[0](true));
+    expect(setFeedback).toHaveBeenCalledTimes(2);
+    expect(setFeedback).toHaveBeenLastCalledWith("msg-1", "down", "incomplete");
+    // The last save fails: the answer shows what is stored, the vote with no reason.
+    await act(async () => replies[1](false));
+    expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Incomplete" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows a stored reason when a conversation reloads", () => {
+    renderChat({ initialTurns: [stored("msg-1", "q", grounded, { feedback: "down", feedbackReason: "outdated" })] });
+    expect(screen.getByRole("button", { name: "Outdated" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("puts the button back and says so when saving fails", async () => {

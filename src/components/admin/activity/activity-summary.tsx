@@ -4,6 +4,8 @@ import type {
   ActivityFilterView,
   ActivityOutcome,
 } from "@/lib/contracts/admin-insights-view";
+import { thumbsPhrase } from "@/app/(app)/admin/activity/mappers";
+import { ADMIN_RANGE_DAYS, type AdminRange } from "@/lib/contracts/admin-metrics";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "@/ui/panel";
 import type { StatusTone } from "@/ui/status";
@@ -22,7 +24,7 @@ const SEGMENT: Record<StatusTone, string> = {
 };
 
 function headline(total: number, wrong: number, feedback: ActivityFeedbackFilterValue): string {
-  if (feedback !== "any") return `${total === 0 ? "No" : total} thumbs ${feedback}`;
+  if (feedback !== "any") return `${total === 0 ? "No" : total} ${thumbsPhrase(feedback)}`;
   if (wrong === 0) return "Nothing needs a look";
   return `${wrong} of ${total} ${total === 1 ? "question needs" : "questions need"} a look`;
 }
@@ -39,11 +41,14 @@ export function ActivitySummary({
   filters,
   value,
   feedback,
+  range = "7d",
 }: {
   filters: ActivityFilterView[];
   value: ActivityFilterValue;
   feedback: ActivityFeedbackFilterValue;
+  range?: AdminRange;
 }) {
+  const period = `in the last ${ADMIN_RANGE_DAYS[range]} days`;
   const total = filters.find((filter) => filter.value === "all")?.count ?? 0;
   const outcomes = filters
     .filter((filter): filter is OutcomeCount => filter.value !== "all" && filter.count > 0)
@@ -56,8 +61,8 @@ export function ActivitySummary({
         <p className="m-0 text-sm leading-5 text-foreground-3">
           {/* The headline already says how many questions there were, unless nothing went wrong. */}
           {feedback === "any" && wrong === 0
-            ? `${total} ${total === 1 ? "question" : "questions"} in the last 7 days`
-            : "In the last 7 days"}
+            ? `${total} ${total === 1 ? "question" : "questions"} ${period}`
+            : `I${period.slice(1)}`}
         </p>
       </div>
       <div aria-hidden="true" className="flex h-2 gap-0.5" data-slot="outcome-bar">

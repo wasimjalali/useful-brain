@@ -55,7 +55,9 @@ beforeAll(async () => {
       .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ac-1', 'member-priya', 'down', ?)`)
       .bind(now),
     env.OPERATIONS_DB
-      .prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('ac-ne', 'member-maya', 'down', ?)`)
+      .prepare(
+        `INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at) VALUES ('ac-ne', 'member-maya', 'down', 'outdated', ?)`,
+      )
       .bind(now),
   ]);
 });
@@ -109,7 +111,7 @@ describe("GET /admin/activity", () => {
       must_retrieve: 1,
       error: 2,
     });
-    expect(body.feedbackCounts).toEqual({ up: 1, down: 2 });
+    expect(body.feedbackCounts).toEqual({ up: 1, down: 2, wrong: 0, outdated: 1, incomplete: 0, missing_source: 0 });
   });
 
   it("filters by feedback, and each facet's counts follow the other facet's filter", async () => {
@@ -118,9 +120,25 @@ describe("GET /admin/activity", () => {
     expect(down.total).toBe(2);
     expect(down.counts).toMatchObject({ answered: 1, no_evidence: 1, error: 0 });
     const answered = await page("outcome=answered");
-    expect(answered.feedbackCounts).toEqual({ up: 1, down: 1 });
+    expect(answered.feedbackCounts).toEqual({ up: 1, down: 1, wrong: 0, outdated: 0, incomplete: 0, missing_source: 0 });
     const both = await page("outcome=no_evidence&feedback=down");
     expect(both.rows.map((row) => row.messageId)).toEqual(["ac-ne"]);
+  });
+
+  it("filters by a reason, with counts that match what picking it shows", async () => {
+    const all = await page("range=7d");
+    const outdated = await page("feedback=outdated");
+    expect(outdated.rows.map((row) => [row.messageId, row.feedback, row.feedbackReason])).toEqual([
+      ["ac-ne", "down", "outdated"],
+    ]);
+    expect(outdated.total).toBe(all.feedbackCounts.outdated);
+    expect(outdated.counts).toMatchObject({ no_evidence: 1, answered: 0 });
+    expect((await page("outcome=answered&feedback=outdated")).rows).toEqual([]);
+  });
+
+  it("reads the last 30 days with range=30d", async () => {
+    expect((await page("range=30d")).range).toBe("30d");
+    expect((await call("/admin/activity?range=90d", cookies["member-jordan"])).status).toBe(400);
   });
 
   it("filters by outcome", async () => {

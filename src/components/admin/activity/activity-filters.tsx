@@ -1,3 +1,4 @@
+import { isReason } from "@/app/(app)/admin/activity/mappers";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFeedbackFilterView,
@@ -38,6 +39,8 @@ export function ActivityFilters({
   onFeedbackChange: (value: ActivityFeedbackFilterValue) => void;
 }) {
   const rare = filters.filter((filter) => !inView(filter));
+  // The reasons are a closer look at the bad answers, so they show only with those picked.
+  const bad = feedback === "down" || isReason(feedback);
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-0.5">
@@ -60,9 +63,21 @@ export function ActivityFilters({
       <FilterChips
         label="Filter by feedback"
         onChange={onFeedbackChange}
-        options={feedbackFilters}
-        value={feedback}
+        options={feedbackFilters.filter((filter) => !isReason(filter.value))}
+        value={bad ? "down" : feedback}
       />
+      {bad ? (
+        <FilterChips
+          className="ml-auto basis-full justify-end"
+          label="Filter by reason"
+          onChange={onFeedbackChange}
+          options={[
+            { value: "down", label: "Any reason" },
+            ...feedbackFilters.filter((filter) => isReason(filter.value)),
+          ]}
+          value={feedback}
+        />
+      ) : null}
     </div>
   );
 }

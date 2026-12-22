@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { KpiView } from "@/lib/contracts/admin-insights-view";
 import { ColumnChart } from "@/ui/column-chart";
 
@@ -21,7 +23,17 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
                 {kpi.value ?? "-"}
               </span>
               <span className="text-xs leading-4 text-foreground-3">{kpi.delta}</span>
-              {kpi.note ? <span className="mt-0.5 text-xs leading-4 text-muted-foreground">{kpi.note}</span> : null}
+              {kpi.note ? (
+                <span className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                  {kpi.noteHref ? (
+                    <Link className="ub-ring rounded-xs underline underline-offset-2 hover:text-foreground" href={kpi.noteHref}>
+                      {kpi.note}
+                    </Link>
+                  ) : (
+                    kpi.note
+                  )}
+                </span>
+              ) : null}
             </div>
             <ColumnChart
               className="mt-auto [--column-height:--spacing(12)]"

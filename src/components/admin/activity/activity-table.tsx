@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ChevronRightIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FEEDBACK_REASON_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { StatusDot } from "@/ui/status";
@@ -32,17 +33,20 @@ import { TraceTimeline } from "./trace-timeline";
 
 // Under 64rem the person moves under their question and Sources goes (the trace has it), so the question keeps room.
 // Under 40rem the rows scroll sideways inside the table, while the expanded trace and Load more keep the screen width.
-const COLUMNS = "20px 48px minmax(0,1fr) 148px 124px 64px 64px 64px";
-const COMPACT = "20px 48px minmax(0,1fr) 124px 60px 56px";
+const COLUMNS = "20px 48px minmax(0,1fr) 148px 124px 92px 64px 64px";
+const COMPACT = "20px 48px minmax(0,1fr) 124px 92px 56px";
 const COMPACT_COLUMNS = { under64rem: COMPACT, under42rem: COMPACT };
 const ROW = "min-w-160 gap-x-3.5 px-3 @max-5xl:gap-x-3";
 
-function Feedback({ value }: { value: ActivityRowView["feedback"] }) {
+function Feedback({ value, reason }: { value: ActivityRowView["feedback"]; reason: ActivityRowView["feedbackReason"] }) {
   if (value === null) return <span className="text-muted-foreground">-</span>;
   const Icon = value === "up" ? ThumbsUpIcon : ThumbsDownIcon;
+  const why = reason ? FEEDBACK_REASON_LABEL[reason] : null;
+  const name = value === "up" ? "Thumbs up" : "Thumbs down";
   return (
-    <span aria-label={value === "up" ? "Thumbs up" : "Thumbs down"} className="inline-flex" role="img">
+    <span aria-label={why ? `${name}, ${why}` : name} className="inline-flex flex-col items-center gap-0.5" role="img">
       <Icon className={`size-3.5 ${value === "up" ? "text-foreground-3" : "text-destructive"}`} />
+      {why ? <span className="text-xs leading-4 whitespace-nowrap text-foreground-3">{why}</span> : null}
     </span>
   );
 }
@@ -123,7 +127,7 @@ function ActivityRow({
             {OUTCOME_LABEL[r.outcome]}
           </PlainTableCell>
           <PlainTableCell className="flex justify-center text-sm">
-            <Feedback value={r.feedback} />
+            <Feedback reason={r.feedbackReason} value={r.feedback} />
           </PlainTableCell>
           <PlainTableCell className={`text-right text-sm text-foreground-3 ${HIDDEN_UNDER_64REM}`}>
             {r.sources ?? "-"}
@@ -140,6 +144,9 @@ function ActivityRow({
                 className="mb-3 ml-[46px] mr-3 mt-1 grid grid-cols-1 gap-y-3 rounded-card bg-fill px-4 py-3.5"
                 role="group"
               >
+                {r.feedbackReason ? (
+                  <span className="text-foreground">Thumbs down: {FEEDBACK_REASON_LABEL[r.feedbackReason]}</span>
+                ) : null}
                 {traceFailed ? (
                   <span className="flex items-center gap-3 text-foreground">
                     Could not load this trace

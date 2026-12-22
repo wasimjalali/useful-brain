@@ -1,3 +1,4 @@
+import type { FeedbackReason } from "./contracts/chat";
 import type { ReadRole } from "./contracts/people";
 
 /**
@@ -53,3 +54,10 @@ export function modelDisplayName(id: string): string {
 
 /** A document request's state, as the asker and the admin read it. */
 export const REQUEST_STATUS_LABEL = { open: "Open", answered: "Answered", declined: "Declined" } as const;
+
+export const FEEDBACK_REASON_LABEL: Record<FeedbackReason, string> = {
+  wrong: "Wrong",
+  outdated: "Outdated",
+  incomplete: "Incomplete",
+  missing_source: "Missing source",
+};

@@ -97,7 +97,7 @@ Chat: copy an answer
 
 Chat: feedback
   Selector: buttons "Good answer" and "Bad answer"
-  Expected: one vote per person per answer, which they can switch or clear.
+  Expected: one vote per person per answer, which they can switch or clear. A thumbs down saves at once; then four optional chips (Wrong, Outdated, Incomplete, Missing source) end the actions row, one of which can be picked, changed or cleared. A thumbs up or clearing the vote clears the reason, and a stored reason shows again after a reload. Quick clicks end with the last choice saved; a failed save shows what's stored. View as has no feedback.
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-feedback.test.ts
 
 Chat: approve an action

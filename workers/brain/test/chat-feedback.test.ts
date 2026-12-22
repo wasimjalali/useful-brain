@@ -102,6 +102,40 @@ describe("POST/DELETE /messages/:id/feedback", () => {
     expect(await feedbackRows(turn.assistantMessageId)).toEqual([]);
   });
 
+  it("stores a reason with a down vote, reads it back and clears it with any other vote in one write", async () => {
+    const turn = await ask(cookies["member-maya"], GROUNDED_Q, "fb-reason-1");
+    const url = `/messages/${turn.assistantMessageId}/feedback`;
+    const send = async (json: unknown) => (await call(url, cookies["member-maya"], { json })).status;
+    const stored = async () => {
+      const res = await call(`/conversations/${turn.conversationId}`, cookies["member-maya"]);
+      const body = (await res.json()) as { turns: Array<{ feedback: string | null; feedbackReason: string | null }> };
+      return [body.turns[0].feedback, body.turns[0].feedbackReason];
+    };
+    expect(await send({ value: "down", reason: "outdated" })).toBe(200);
+    expect(await stored()).toEqual(["down", "outdated"]);
+    expect(await send({ value: "down", reason: "missing_source" })).toBe(200);
+    expect(await stored()).toEqual(["down", "missing_source"]);
+    expect(await send({ value: "down" })).toBe(200);
+    expect(await stored()).toEqual(["down", null]);
+    expect(await send({ value: "down", reason: "wrong" })).toBe(200);
+    expect(await send({ value: "up" })).toBe(200);
+    expect(await stored()).toEqual(["up", null]);
+  });
+
+  it("refuses a reason without a down vote and one outside the list, leaving the stored vote", async () => {
+    const turn = await ask(cookies["member-maya"], GROUNDED_Q, "fb-reason-2");
+    const url = `/messages/${turn.assistantMessageId}/feedback`;
+    for (const json of [
+      { value: "up", reason: "wrong" },
+      { reason: "wrong" },
+      { value: "down", reason: "boring" },
+      { value: "down", reason: 1 },
+    ]) {
+      expect((await call(url, cookies["member-maya"], { json })).status).toBe(400);
+    }
+    expect(await feedbackRows(turn.assistantMessageId)).toEqual([]);
+  });
+
   it("is removed with the conversation", async () => {
     const turn = await ask(cookies["member-maya"], GROUNDED_Q, "fb-cascade-1");
     await call(`/messages/${turn.assistantMessageId}/feedback`, cookies["member-maya"], { json: { value: "down" } });
