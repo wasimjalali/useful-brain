@@ -414,6 +414,40 @@ describe("DocumentReader", () => {
     expect(scroll.mock.contexts).toEqual([passage, passage]);
   });
 
+  it("lands on the first span of a citation that has several", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const several: ReaderDocumentView = {
+      ...doc,
+      sections: [
+        { heading: "Leave", text: "Eighteen weeks. Then a pause. Paid in full.", marks: [{ start: 30, end: 43, citation: 1 }, { start: 0, end: 15, citation: 1 }] },
+        { heading: "Notice", text: "Eight weeks.", marks: [{ start: 0, end: 12, citation: 1 }] },
+      ],
+    };
+    render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={1} doc={several} onClose={() => {}} />
+      </CitationLinkProvider>,
+    );
+    expect(screen.getAllByRole("button", { name: "Citation 1" })).toHaveLength(3);
+    expect(scroll.mock.contexts).toEqual([screen.getByText("Eighteen weeks.").closest(".ub-reader-passage")]);
+  });
+
+  it("opens at the cited section again after another document was open", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const at = (loading: boolean) => (
+      <CitationLinkProvider>
+        <DocumentReader activeN={9} doc={doc} loading={loading} onClose={() => {}} section="Paid Leave Duration" />
+      </CitationLinkProvider>
+    );
+    const { rerender } = render(at(false));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(at(true));
+    rerender(at(false));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
   it("opens at the cited section when the citation has no span to go to", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;

@@ -844,9 +844,7 @@ function ChatView({
               doc={readerBody}
               expanded={readerExpanded}
               loading={reader.status === "loading"}
-              onActiveChange={(n) =>
-                setReader((current) => (current ? { ...current, n, activeN: n, visit: current.visit + 1, section: null } : current))
-              }
+              onActiveChange={(n) => setReader((current) => (current ? { ...current, n, activeN: n, section: null } : current))}
               onAsk={() => {
                 // Only the query changes on /chat, which keeps this chat mounted: start a new one first.
                 shell.newChat({ pushUrl: false });
