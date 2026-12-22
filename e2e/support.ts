@@ -68,14 +68,15 @@ export async function settle(
 // Each match is replaced with the same placeholder before a shot, so the layout around it stays the same too. Order
 // matters: longer forms first.
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const WEEKDAY = "(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)";
 const DYNAMIC_TEXT: RegExp[] = [
   /\b[a-z]{1,4}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // prefixed UUID ids (g-…, c-…)
   /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // UUIDs
   /\bg-[0-9a-f]{8}\b/gi, // short generation ids (src/lib/labels.ts)
   /\b\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\b/g, // ISO dates and times
   new RegExp(String.raw`\b\d{1,2}(?: ${MONTH})? to \d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // ranges: 4 to 10 Dec 2026
-  new RegExp(String.raw`\b\d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // dates: 10 Dec 2026
-  /^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/g, // chart axis weekdays
+  new RegExp(String.raw`\b(?:${WEEKDAY} )?\d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // dates: 10 Dec 2026, Tue 15 Dec
+  new RegExp(`^${WEEKDAY}$`, "g"), // chart axis weekdays
   /\b(?:just now|\d+ min ago|\d+ h ago|\d+ (?:second|minute|hour|day)s? ago)\b/gi, // relative times
   /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/gi, // clock times
   /\b\d+(?:\.\d+)? (?:ms|s)\b/g, // durations: 1.4 s
