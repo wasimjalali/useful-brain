@@ -157,7 +157,7 @@ export function toPublicWorkerError(error: unknown, requestId: string): PublicWo
     return {
       code: "CANCELLED",
       message: "The answer was stopped.",
-      retryable: false,
+      retryable: true,
       requestId,
     };
   }

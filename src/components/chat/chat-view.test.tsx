@@ -439,6 +439,17 @@ describe("working state", () => {
     await vi.waitFor(() => expect(progress()).toHaveTextContent("Reading 8 passages"));
   });
 
+  it("disables Retry on every older turn while an answer runs", async () => {
+    const failed: ChatTurnState = { id: "m-failed", question: "older", answer: null, error: null, cancelled: true };
+    renderChat({ askAction: () => new Promise(() => {}), initialTurns: [failed, stored("msg-1", "answered", grounded)] });
+    const retries = () => screen.getAllByRole("button", { name: "Retry" });
+    expect(retries()).toHaveLength(2);
+    for (const button of retries()) expect(button).toBeEnabled();
+    askQuestion("newer");
+    await screen.findByText("newer");
+    for (const button of retries()) expect(button).toBeDisabled();
+  });
+
   it("turns Send into Stop and cancels by request id, then offers a retry", async () => {
     const askAction = vi.fn<AskAction>(() => new Promise(() => undefined));
     const cancelAction = vi.fn<CancelAction>(async () => actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }));
@@ -869,6 +880,40 @@ describe("evidence panel", () => {
     expect(await within(panel()).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
     expect(scroll.mock.contexts.some((element) => (element as HTMLElement).dataset?.section === "0")).toBe(true);
     expect(window.location.search).toContain("section=Paid+Leave+Duration");
+  });
+
+  it("a citation without a highlight keeps its section in the address, and a reload opens there", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const scrolledToSection = () => scroll.mock.contexts.some((element) => (element as HTMLElement).dataset?.section === "1");
+    const sections = [{ heading: "Overview", text: "What this covers." }, ...document.sections];
+    const actions = makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, sections, spans: [] })) });
+    const first = renderChat({ actions, initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    expect(await within(panel()).findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(scrolledToSection()).toBe(true);
+    const address = window.location.search;
+    expect(address).toContain("c=1");
+    expect(address).toContain("section=Paid+Leave+Duration");
+    // Our own write comes back as the page's search params: the reader stays on its citation.
+    nav.search = address.slice(1);
+    first.rerenderChat();
+    expect(window.location.search).toBe(address);
+    first.unmount();
+
+    scroll.mockClear();
+    renderChat({ actions, initialTurns: [turn()] });
+    expect(await within(panel()).findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(scrolledToSection()).toBe(true);
+    expect(window.location.search).toBe(address);
+  });
+
+  it("a citation with a highlight keeps only its number in the address", async () => {
+    renderChat({ initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    await within(panel()).findByRole("group", { name: "Citations" });
+    expect(window.location.search).toContain("c=1");
+    expect(window.location.search).not.toContain("section=");
   });
 
   it("goes back to the passage when the citation the reader is on is clicked again", async () => {

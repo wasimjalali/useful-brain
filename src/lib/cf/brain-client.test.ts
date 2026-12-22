@@ -54,6 +54,13 @@ describe("brainJson error mapping", () => {
     });
   });
 
+  it("a stopped turn can be retried, also when it was stopped from another tab", async () => {
+    const { brainError } = await import("./brain-client");
+    const turn = { conversationId: "c-1", assistantMessageId: "m-1" };
+    const body = { code: "CANCELLED", message: "The answer was stopped.", retryable: true, turn };
+    expect(brainError(409, body)).toMatchObject({ code: "CANCELLED", retryable: true, turn });
+  });
+
   it("drops a malformed turn reference instead of passing it on", async () => {
     for (const turn of [
       { conversationId: "c-1" },

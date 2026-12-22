@@ -30,6 +30,8 @@ export type AssistantTurnProps = {
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
+  /** Another question is running: Brain takes one at a time. */
+  retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
   onCopy: () => Promise<boolean>;
   onFeedback: (value: FeedbackValue | null) => void;
@@ -83,6 +85,7 @@ function AssistantBody({
   stored,
   reveal = false,
   onRetry,
+  retryDisabled,
   onCopy,
   onFeedback,
   onRequestDocument,
@@ -104,6 +107,7 @@ function AssistantBody({
           message={turn.error}
           onRetry={onRetry}
           onSignIn={onSignIn}
+          retryDisabled={retryDisabled}
           retryable={turn.errorRetryable !== false}
           signedOut={turn.errorCode === "AUTH_REQUIRED"}
           unavailable={turn.errorCode === "PROVIDER_TEMPORARY"}
@@ -159,6 +163,7 @@ function AssistantBody({
             onCopy={onCopy}
             onFeedback={stored ? onFeedback : undefined}
             onRetry={onRetry}
+            retryDisabled={retryDisabled}
             steps={turn.steps ?? undefined}
           />
         </div>

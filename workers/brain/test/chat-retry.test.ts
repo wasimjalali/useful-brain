@@ -156,6 +156,26 @@ describe("POST /turns { retryOfMessageId }", () => {
   const viewOf = async (conversationId: string) =>
     (await (await call(`/conversations/${conversationId}`, cookies["member-maya"])).json()) as View;
 
+  it("a retried older question keeps its place in the conversation", async () => {
+    const first = await failedTurn("member-maya", "retry-src-order");
+    const second = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "member-maya",
+      conversationId: first.conversationId,
+      requestId: "retry-order-second",
+      question: "Asked second",
+      now: 2_000,
+    });
+    await failTurn(env.OPERATIONS_DB, {
+      assistantMessageId: second.assistantMessageId,
+      ownerPrincipalId: "member-maya",
+      errorCode: "CANCELLED",
+      now: 2_001,
+    });
+    await sibling(first, "retry-order-ok", "completed", 3_000);
+    const view = await viewOf(first.conversationId);
+    expect(view.turns.map((t) => t.id)).toEqual(["retry-order-ok", second.assistantMessageId]);
+  });
+
   it("keeps a failed attempt, with its Retry, when the only later attempt is still pending", async () => {
     const failed = await failedTurn("member-maya", "retry-src-pendsib", "PROVIDER_TEMPORARY");
     await sibling(failed, "retry-pend-sib", "pending", 2_000);
