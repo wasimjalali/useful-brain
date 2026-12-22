@@ -160,7 +160,9 @@ type ReaderState = {
   status: "loading" | "ready" | "missing" | "failed";
   view: ReaderDocumentView | null;
   activeN: number | null;
-  /** A section heading to open at (search). */
+  /** Counts the moves within the open document, so picking the same citation again goes back to it. */
+  visit: number;
+  /** A section heading to open at: search's, or the cited passage's. */
   section: string | null;
   /** Filling the stage up to the rail. */
   expanded: boolean;
@@ -173,7 +175,7 @@ function loadingReader(
   title: string,
   section: string | null = null,
 ): ReaderState {
-  return { documentId, n, turnId, title, status: "loading", view: null, activeN: n, section, expanded: false };
+  return { documentId, n, turnId, title, status: "loading", view: null, activeN: n, visit: 0, section, expanded: false };
 }
 
 const EMPTY_READER: ReaderDocumentView = {
@@ -400,9 +402,9 @@ function ChatView({
   );
 
   const openDocument = useCallback(
-    (documentId: string, n: number | null, turn: ChatTurnState | null, title: string) => {
+    (documentId: string, n: number | null, turn: ChatTurnState | null, title: string, section: string | null = null) => {
       readerSeq.current += 1;
-      setReader(loadingReader(documentId, n, turn?.id ?? null, title));
+      setReader(loadingReader(documentId, n, turn?.id ?? null, title, section));
       void fetchReader(readerSeq.current, documentId, n, turn);
     },
     [fetchReader],
@@ -430,7 +432,7 @@ function ChatView({
     initialUrl.doc ? `${initialUrl.doc}|${initialUrl.c ?? ""}|${initialUrl.section ?? ""}` : null,
   );
   const readerDocumentId = reader?.documentId ?? null;
-  const readerSection = reader?.section ?? null;
+  const readerSection = reader && reader.activeN === null ? reader.section : null;
   useEffect(() => {
     const key = urlDoc ? `${urlDoc}|${urlC ?? ""}|${urlSection ?? ""}` : null;
     if (key === handledDoc.current) return;
@@ -443,7 +445,9 @@ function ChatView({
       // The same document at another section (search): move the open reader there.
       if (parsed.section && parsed.section !== readerSection) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setReader((current) => (current ? { ...current, n: null, activeN: null, section: parsed.section ?? null } : current));
+        setReader((current) =>
+          current ? { ...current, n: null, activeN: null, visit: current.visit + 1, section: parsed.section ?? null } : current,
+        );
       }
       return;
     }
@@ -538,15 +542,17 @@ function ChatView({
       const documentId = documentIdForCitation(answer, key.n);
       if (!documentId) return;
       setPanel({ open: true, turnId: turn.id });
+      const cited = citedPassages(answer).find((passage) => passage.n === key.n);
+      // Where to open when the answer's sentences weren't found in the passage, so it has no span to go to.
+      const citedSection = cited?.section ?? null;
       // The reader already shows this document for this answer with its spans (or is loading them): only move. One
       // opened from Also read came without spans, so it loads again for the citation.
       const hasSpans = reader?.n !== null || (reader?.view?.sections.some((section) => section.marks.length > 0) ?? false);
       if (reader && reader.turnId === turn.id && reader.documentId === documentId && hasSpans) {
-        setReader({ ...reader, n: key.n, activeN: key.n, section: null });
+        setReader({ ...reader, n: key.n, activeN: key.n, visit: reader.visit + 1, section: citedSection });
         return;
       }
-      const title = citedPassages(answer).find((passage) => passage.n === key.n)?.document ?? "";
-      openDocument(documentId, key.n, turn, title);
+      openDocument(documentId, key.n, turn, cited?.document ?? "", citedSection);
     },
     [turns, reader, openDocument],
   );
@@ -838,7 +844,9 @@ function ChatView({
               doc={readerBody}
               expanded={readerExpanded}
               loading={reader.status === "loading"}
-              onActiveChange={(n) => setReader((current) => (current ? { ...current, n, activeN: n, section: null } : current))}
+              onActiveChange={(n) =>
+                setReader((current) => (current ? { ...current, n, activeN: n, visit: current.visit + 1, section: null } : current))
+              }
               onAsk={() => {
                 // Only the query changes on /chat, which keeps this chat mounted: start a new one first.
                 shell.newChat({ pushUrl: false });
@@ -853,6 +861,7 @@ function ChatView({
                   : undefined
               }
               section={reader.section}
+              visit={reader.visit}
               adminDetails={
                 isAdmin ? (
                   <ReaderIndex

@@ -2,8 +2,14 @@
 
 import { useEffect, useRef } from "react";
 
-/** Scrolls the element into view each time `active` turns on. Honours reduced motion. */
-export function useScrollWhenActive<T extends HTMLElement>(active: boolean) {
+/**
+ * Scrolls the element into view each time `active` turns on, or `visit` changes while it's on. "nearest" moves only as
+ * far as it takes to show it; "start" brings it to the top, less its scroll margin. Honours reduced motion.
+ */
+export function useScrollWhenActive<T extends HTMLElement>(
+  active: boolean,
+  { block = "nearest", visit = 0 }: { block?: "nearest" | "start"; visit?: number } = {},
+) {
   const ref = useRef<T | null>(null);
   useEffect(() => {
     if (!active) {
@@ -12,7 +18,7 @@ export function useScrollWhenActive<T extends HTMLElement>(active: boolean) {
     const reduce =
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    ref.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-  }, [active]);
+    ref.current?.scrollIntoView?.({ block, behavior: reduce ? "auto" : "smooth" });
+  }, [active, block, visit]);
   return ref;
 }

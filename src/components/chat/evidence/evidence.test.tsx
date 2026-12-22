@@ -394,6 +394,37 @@ describe("DocumentReader", () => {
     expect(onActive).toHaveBeenLastCalledWith(1);
   });
 
+  it("brings the current citation's passage to the upper part of the view, and back there when it's picked again", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const at = (activeN: number, visit: number) => (
+      <CitationLinkProvider>
+        <DocumentReader activeN={activeN} doc={doc} onClose={() => {}} section="Paid Leave Duration" visit={visit} />
+      </CitationLinkProvider>
+    );
+    const { rerender } = render(at(1, 0));
+    const passage = screen.getByText("sixteen weeks").closest(".ub-reader-passage");
+    expect(passage).not.toBeNull();
+    expect(scroll.mock.contexts).toEqual([passage]);
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ block: "start" }));
+    // Nothing was picked: the reader stays where the person scrolled it.
+    rerender(at(1, 0));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(at(1, 1));
+    expect(scroll.mock.contexts).toEqual([passage, passage]);
+  });
+
+  it("opens at the cited section when the citation has no span to go to", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { container } = render(
+      <CitationLinkProvider>
+        <DocumentReader activeN={9} doc={doc} onClose={() => {}} section="Paid Leave Duration" />
+      </CitationLinkProvider>,
+    );
+    expect(scroll.mock.contexts).toEqual([container.querySelector("[data-section='1']")]);
+  });
+
   it("shows no current citation when opened without one: Next goes to the first, Previous to the last", () => {
     Element.prototype.scrollIntoView = vi.fn();
     const onActive = vi.fn();

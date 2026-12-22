@@ -70,23 +70,29 @@ function SpanPiece({
   mark,
   first,
   activeN,
+  visit,
   onPick,
   children,
 }: {
   mark: ReaderMarkView;
   first: boolean;
   activeN: number | null;
+  visit: number;
   onPick: (n: number) => void;
   children: ReactNode;
 }) {
   const n = mark.citation;
   const { active, onHover } = useCitationBinding(n);
   const strong = active || n === activeN;
-  const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN);
+  const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN, { block: "start", visit });
   if (!first) return <Highlight active={strong}>{children}</Highlight>;
   return (
     // A span that starts inside a link puts its number there: a click on the number never follows the link.
-    <span onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()} ref={ref}>
+    <span
+      className="ub-reader-passage"
+      onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+      ref={ref}
+    >
       <CitationChip
         active={strong}
         variant="margin"
@@ -103,6 +109,7 @@ function Section({
   index,
   section,
   activeN,
+  visit,
   onPick,
   picture,
 }: {
@@ -111,6 +118,7 @@ function Section({
   /** The text was read from a picture: bare "a | b" rows indexed before uploads wrote them as tables show as one. */
   picture: boolean;
   activeN: number | null;
+  visit: number;
   onPick: (n: number) => void;
 }) {
   const tables = picture ? pipeTables(section.text) : null;
@@ -132,7 +140,7 @@ function Section({
             // Only the section's own marks draw; anything else is its words.
             if (!mark) return children;
             return (
-              <SpanPiece activeN={activeN} first={first} mark={mark} onPick={onPick}>
+              <SpanPiece activeN={activeN} first={first} mark={mark} onPick={onPick} visit={visit}>
                 {children}
               </SpanPiece>
             );
@@ -239,7 +247,9 @@ export type DocumentReaderProps = {
   activeN: number | null;
   /** Moves the reader to another of its citations (the stepper and the numbers in the margin). */
   onActiveChange?: (n: number) => void;
-  /** A section heading to open at (search). Ignored when the reader is on a citation. */
+  /** Changes each time a citation is picked, so picking the current one again goes back to its span. */
+  visit?: number;
+  /** A section heading to open at: search's, or the cited one. Ignored when the current citation has a span to go to. */
   section?: string | null;
   loading?: boolean;
   /** Quiet message shown instead of the body when the document can't be shown. */
@@ -266,6 +276,7 @@ export function DocumentReader({
   doc,
   activeN,
   onActiveChange = () => {},
+  visit = 0,
   section = null,
   loading = false,
   unavailable,
@@ -308,11 +319,11 @@ export function DocumentReader({
     return () => scroller.removeEventListener("scroll", onScroll);
   }, [ready, doc]);
 
-  // Open at a section (search), once per document and section, when the reader isn't on a citation.
+  // Open at a section, once per document, section and visit, unless the current citation's own span scrolls into view.
   const opened = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || activeN !== null || !section) return;
-    const key = `${doc.title}|${section}`;
+    if (!ready || !section || citations.some((citation) => citation.n === activeN)) return;
+    const key = `${doc.title}|${section}|${visit}`;
     if (opened.current === key) return;
     opened.current = key;
     const index = sectionIndex(doc, section);
@@ -321,7 +332,7 @@ export function DocumentReader({
     // Follows the DOM scroll it just made.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(index);
-  }, [ready, activeN, section, doc]);
+  }, [ready, activeN, citations, section, visit, doc]);
 
   const entries: ContentsEntry[] = doc.sections.map((entry, index) => ({
     heading: entry.heading,
@@ -396,6 +407,7 @@ export function DocumentReader({
                       onPick={onActiveChange}
                       picture={isImageFile(doc.fileName)}
                       section={entry}
+                      visit={visit}
                     />
                   ))
                 )}

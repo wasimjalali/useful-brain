@@ -54,6 +54,10 @@
   gap: 10px;
   scroll-margin-top: 24px;
 }
+/* A cited passage scrolls to the upper part of the view, with the lines that lead up to it above. */
+.ub-reader-passage {
+  scroll-margin-top: 20vh;
+}
 .ub-reader-h3 {
   margin: 0;
   font-size: 17px;
