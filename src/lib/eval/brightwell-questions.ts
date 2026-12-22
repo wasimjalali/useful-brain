@@ -41,6 +41,8 @@ export type BrightwellQuestion = {
   expectedDocumentIds: string[];
   forbiddenDocumentIds: string[];
   expectedSections: string[];
+  mustNotCiteDocumentIds?: string[];
+  expectedFacts?: string[][];
   answer: string;
   evidence: Evidence[];
   note: string;
@@ -54,6 +56,8 @@ const FIELDS = new Set([
   "expected_document_ids",
   "forbidden_document_ids",
   "expected_sections",
+  "must_not_cite_document_ids",
+  "expected_facts",
   "answer",
   "evidence",
   "note",
@@ -64,6 +68,49 @@ function strings(value: unknown, where: string): string[] {
     throw new EvalCorpusError(`${where} must be a list of strings`);
   }
   return value as string[];
+}
+
+function facts(value: unknown, where: string): string[][] {
+  if (!Array.isArray(value)) {
+    throw new EvalCorpusError(`${where} must be a list of facts`);
+  }
+  return value.map((item) => {
+    const spellings = strings(item, where);
+    if (spellings.length === 0 || spellings.some((spelling) => !spelling.trim())) {
+      throw new EvalCorpusError(`${where} has a fact without a spelling`);
+    }
+    return spellings;
+  });
+}
+
+/** Reads one question's fields, whoever asks it. Shape errors throw. */
+export function parseBrightwellQuestion(id: string, raw: Record<string, unknown>, principal: Principal): BrightwellQuestion {
+  const category = raw.category as BrightwellCategory;
+  if (!BRIGHTWELL_CATEGORIES.includes(category)) {
+    throw new EvalCorpusError(`${id}: unknown category ${String(raw.category)}`);
+  }
+  if (!Array.isArray(raw.evidence)) {
+    throw new EvalCorpusError(`${id}: evidence must be a list`);
+  }
+  return {
+    questionId: id,
+    category,
+    query: String(raw.query ?? ""),
+    principal,
+    expectedDocumentIds: strings(raw.expected_document_ids, `${id}.expected_document_ids`),
+    forbiddenDocumentIds: strings(raw.forbidden_document_ids, `${id}.forbidden_document_ids`),
+    expectedSections: strings(raw.expected_sections, `${id}.expected_sections`),
+    ...(raw.must_not_cite_document_ids === undefined
+      ? {}
+      : { mustNotCiteDocumentIds: strings(raw.must_not_cite_document_ids, `${id}.must_not_cite_document_ids`) }),
+    ...(raw.expected_facts === undefined ? {} : { expectedFacts: facts(raw.expected_facts, `${id}.expected_facts`) }),
+    answer: String(raw.answer ?? ""),
+    evidence: (raw.evidence as Array<{ document_id: string; quote: string }>).map((item) => ({
+      documentId: String(item.document_id),
+      quote: String(item.quote),
+    })),
+    note: String(raw.note ?? ""),
+  };
 }
 
 /** Loads one Brightwell question file. Shape errors throw; the test checks answer keys against the corpus. */
@@ -88,32 +135,11 @@ export function loadBrightwellQuestions(file: string): { principals: Record<stri
       throw new EvalCorpusError(`question id ${id || "(missing)"} is missing or duplicated`);
     }
     seen.add(id);
-    const category = raw.category as BrightwellCategory;
-    if (!BRIGHTWELL_CATEGORIES.includes(category)) {
-      throw new EvalCorpusError(`${id}: unknown category ${String(raw.category)}`);
-    }
     const principal = principals[String(raw.principal)];
     if (!principal) {
       throw new EvalCorpusError(`${id}: unknown principal ${String(raw.principal)}`);
     }
-    if (!Array.isArray(raw.evidence)) {
-      throw new EvalCorpusError(`${id}: evidence must be a list`);
-    }
-    return {
-      questionId: id,
-      category,
-      query: String(raw.query ?? ""),
-      principal,
-      expectedDocumentIds: strings(raw.expected_document_ids, `${id}.expected_document_ids`),
-      forbiddenDocumentIds: strings(raw.forbidden_document_ids, `${id}.forbidden_document_ids`),
-      expectedSections: strings(raw.expected_sections, `${id}.expected_sections`),
-      answer: String(raw.answer ?? ""),
-      evidence: (raw.evidence as Array<{ document_id: string; quote: string }>).map((item) => ({
-        documentId: String(item.document_id),
-        quote: String(item.quote),
-      })),
-      note: String(raw.note ?? ""),
-    };
+    return parseBrightwellQuestion(id, raw, principal);
   });
   return { principals, questions };
 }

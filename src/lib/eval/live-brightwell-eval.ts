@@ -66,6 +66,8 @@ export function toEvalQuestion(question: BrightwellQuestion): EvalQuestion {
     expectedDocumentIds: question.expectedDocumentIds,
     expectedSections: question.expectedSections,
     forbiddenDocumentIds: question.forbiddenDocumentIds,
+    mustNotCiteDocumentIds: question.mustNotCiteDocumentIds,
+    expectedFacts: question.expectedFacts,
     note: question.note,
   };
 }
@@ -125,7 +127,8 @@ export async function assertBrightwellCorpus(brainUrl: string, seedIds: string[]
   }
 }
 
-export function brightwellOutputPaths(model: string, questionsFile?: string) {
+/** `lockedDir` keeps another harness's locked set, such as the conversations, off this one's files. */
+export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked") {
   const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}`;
   // Tuning sets sit one folder down, so no file name can land on the locked run's outputs.
   const dir = questionsFile
@@ -135,7 +138,7 @@ export function brightwellOutputPaths(model: string, questionsFile?: string) {
         "tuning",
         path.basename(questionsFile).replace(/\.json$/i, "").replace(/[^a-zA-Z0-9.-]+/g, "-"),
       )
-    : path.join(EVAL_OUTPUT_DIR, "brightwell", "locked");
+    : path.join(EVAL_OUTPUT_DIR, "brightwell", lockedDir);
   return {
     checkpoint: path.join(dir, `live-checkpoint${suffix}.json`),
     summary: path.join(dir, `live-summary${suffix}.json`),
@@ -144,7 +147,7 @@ export function brightwellOutputPaths(model: string, questionsFile?: string) {
   };
 }
 
-export function parseBrightwellArgs(argv: string[]) {
+export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCKED_FILE) {
   const value = (flag: string) => {
     const index = argv.indexOf(flag);
     if (index < 0) return undefined;
@@ -159,7 +162,7 @@ export function parseBrightwellArgs(argv: string[]) {
   if (model && expectModel) throw new Error("--model sends an override and --expect-model sends none: pick one");
   const questions = value("--questions");
   const questionsFile = questions ? path.resolve(questions) : undefined;
-  if (questionsFile && canonicalPath(questionsFile) === canonicalPath(BRIGHTWELL_LOCKED_FILE)) {
+  if (questionsFile && canonicalPath(questionsFile) === canonicalPath(lockedFile)) {
     throw new Error("--questions is for tuning sets; run the locked set without it");
   }
   return {
@@ -220,7 +223,7 @@ export function summarizeBrightwell(results: BrightwellAnswerScore[], questions:
   };
 }
 
-function writeJson(file: string, value: unknown) {
+export function writeJson(file: string, value: unknown) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
