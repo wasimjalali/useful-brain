@@ -191,6 +191,7 @@ export async function seedCorpusDocuments(input: {
         optionalMetadataText(document.metadata, "department"),
         optionalMetadataText(document.metadata, "version"),
         optionalMetadataText(document.metadata, "effective_date"),
+        optionalMetadataText(document.metadata, "review_by"),
         JSON.stringify([...new Set(chunks.map((chunk) => chunk.sectionHeading).filter(Boolean))]),
         document.accessScope,
         JSON.stringify(document.allowedRoles),

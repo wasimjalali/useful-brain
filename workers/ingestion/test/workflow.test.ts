@@ -9,14 +9,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
-import { activeGenerationId } from "../../../src/lib/store/corpus-d1";
+import { activeGenerationId, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
 import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
-import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
+import { claimDiscard, closeDraft, ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
+import { purgeDiscardedDraft } from "../../../src/lib/ingest/draft-index";
 import { requestDocumentChange, requestRecheck, type DocumentChange } from "../../../src/lib/store/draft-actions";
 import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import {
@@ -49,6 +50,7 @@ async function setup(
   files: Array<{ name: string; bytes: Uint8Array; skipPut?: boolean }>,
   readers: Parameters<typeof readersToAcl>[0] = { kind: "departments", names: ["hr"] },
   seed: () => ReturnType<typeof seedActive> = seedActive,
+  dates: Pick<Parameters<typeof createUploadBatch>[1], "dates" | "replacedDates"> = {},
 ) {
   const active = await seed();
   const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
@@ -58,6 +60,7 @@ async function setup(
     acl: readersToAcl(readers),
     idempotencyKey: `batch-${crypto.randomUUID()}`,
     files: files.map((file) => ({ name: file.name, size: file.bytes.byteLength })),
+    ...dates,
   });
   for (const [index, created] of batch.files.entries()) {
     if (files[index].skipPut) {
@@ -143,11 +146,11 @@ describe("upload pipeline", () => {
       .first<{ title: string; access_scope: string; allowed_departments: string }>();
     expect(catalog).toEqual({ title: "Leave Policy", access_scope: "department", allowed_departments: '["hr"]' });
 
-    // The Library reads the draft through its ACL'd catalog query: an upload carries no effective date,
+    // The Library reads the draft through its ACL'd catalog query: an upload given no dates carries none,
     // and the seeded document copied from the base keeps its own.
     const library = await listLibrary(db(), s.draft.generationId, { userId: "u-hr", roles: [], departments: ["hr"] });
-    expect(library.find((doc) => doc.id === file!.document_id)?.effectiveDate).toBeNull();
-    expect(library.find((doc) => doc.id === "base-handbook")?.effectiveDate).toBe("2026-02-01");
+    expect(library.find((doc) => doc.id === file!.document_id)).toMatchObject({ effectiveDate: null, reviewBy: null });
+    expect(library.find((doc) => doc.id === "base-handbook")).toMatchObject({ effectiveDate: "2026-02-01", reviewBy: "2027-02-01" });
 
     // Nothing leaked into the live generation, and the pointer did not move.
     expect(await activeGenerationId(db())).toBe(activeBefore);
@@ -613,5 +616,142 @@ describe("admin changes through the draft", () => {
     expect(await snapshot()).toEqual(before);
     expect(await checksOf(draft.generationId)).toMatchObject({ status: "failed", error_code: "RETRIEVAL_UNAVAILABLE", reconciled: 1 });
     expect(await actionOf(recheckId)).toEqual({ status: "done", error_code: null });
+  });
+});
+
+describe("document dates", () => {
+  const by = { adminPrincipalId: "admin-test", requestId: "req-dates" };
+  const OLD = { effectiveDate: "2025-01-01", reviewBy: "2026-01-01" };
+  const NEW = { effectiveDate: "2026-06-01", reviewBy: null };
+  const NONE = { effectiveDate: null, reviewBy: null };
+
+  /** The dates everywhere one version keeps them: its catalog row, that row's metadata and every chunk's metadata. */
+  async function datesOf(generationId: string, documentId: string) {
+    const rows = await env.CORPUS_DB.prepare(
+      `SELECT effective_date AS e, review_by AS r FROM document_catalog WHERE generation_id = ?1 AND document_id = ?2
+       UNION SELECT metadata ->> 'effective_date', metadata ->> 'review_by' FROM document_catalog WHERE generation_id = ?1 AND document_id = ?2
+       UNION SELECT metadata ->> 'effective_date', metadata ->> 'review_by' FROM chunks WHERE generation_id = ?1 AND document_id = ?2`,
+    )
+      .bind(generationId, documentId)
+      .all<{ e: string | null; r: string | null }>();
+    // One row: the three places agree.
+    expect(rows.results).toHaveLength(1);
+    return { effectiveDate: rows.results[0].e, reviewBy: rows.results[0].r };
+  }
+
+  /** A live generation holding `Handbook.md` as an upload with the old dates. */
+  async function seedDated() {
+    const result = await seedCorpusDocuments({
+      db: db(),
+      documents: [
+        {
+          documentId: await uploadDocumentId("Handbook.md"),
+          title: "Handbook",
+          sourceName: "Handbook.md",
+          sourcePath: "uploads/Handbook.md",
+          accessScope: "public",
+          allowedRoles: [],
+          allowedDepartments: [],
+          body: "# Handbook\n\nOriginal handbook wording about leave.",
+          metadata: { effective_date: OLD.effectiveDate, review_by: OLD.reviewBy },
+        },
+      ],
+    });
+    await promoteGeneration(db(), result.generationId);
+    return result;
+  }
+
+  const replacement = (choice: "keep" | "replace", dates?: typeof OLD | typeof NEW) =>
+    setup(
+      [
+        { name: "Handbook.md", bytes: enc("# Handbook\n\nNew wording about leave.") },
+        { name: "Other.md", bytes: enc("# Other\n\nA document nobody had before.") },
+      ],
+      { kind: "everyone" },
+      seedDated,
+      { dates, replacedDates: choice },
+    );
+
+  async function promoteDraft(generationId: string) {
+    // The checks can't pass here (no retrieval model), so the draft is made ready by hand.
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId).run();
+    await promoteGeneration(db(), generationId);
+    await closeDraft(db(), generationId);
+  }
+
+  it.each([
+    ["keep", NEW, OLD, NEW],
+    ["replace", NEW, NEW, NEW],
+    ["keep", undefined, OLD, NONE],
+    ["replace", undefined, NONE, NONE],
+  ] as const)("%s with batch dates %j gives the replaced document %j and a new one %j", async (choice, dates, replaced, fresh) => {
+    const s = await replacement(choice, dates);
+    await runDraftThenFiles(s);
+    const [handbook, other] = await Promise.all(s.batch.files.map((file) => stageOf(file.id)));
+    expect(await datesOf(s.draft.generationId, handbook!.document_id)).toEqual(replaced);
+    expect(await datesOf(s.draft.generationId, other!.document_id)).toEqual(fresh);
+    expect(await datesOf(s.active.generationId, handbook!.document_id)).toEqual(OLD);
+  });
+
+  it("puts the old dates back when the replacement fails", async () => {
+    const s = await replacement("replace", NEW);
+    await runWorkflow(s.draft.generationId);
+    await runWorkflow(s.batch.files[0].id, async (m) => {
+      await m.disableRetryDelays();
+      await m.mockStepError({ name: "embed-0" }, new Error("index unavailable"));
+    });
+    const file = await stageOf(s.batch.files[0].id);
+    expect(file?.stage).toBe("failed");
+    expect(await datesOf(s.draft.generationId, file!.document_id)).toEqual(OLD);
+  });
+
+  it("go live with a promotion, survive a re-index, and go back with a rollback", async () => {
+    const s = await replacement("replace", NEW);
+    await runDraftThenFiles(s);
+    const documentId = (await stageOf(s.batch.files[0].id))!.document_id;
+    const live = async () => datesOf((await activeGenerationId(db()))!, documentId);
+    expect(await live()).toEqual(OLD);
+    await promoteDraft(s.draft.generationId);
+    expect(await live()).toEqual(NEW);
+
+    const { draft } = await ensureOpenDraft(db(), { kind: "reindex", createdBy: "admin-test" });
+    await runWorkflow(draft.generationId);
+    expect(await datesOf(draft.generationId, documentId)).toEqual(NEW);
+    await promoteDraft(draft.generationId);
+    expect(await live()).toEqual(NEW);
+
+    await rollbackGeneration(db(), s.active.generationId, Date.now(), by);
+    expect(await live()).toEqual(OLD);
+  });
+
+  it("a reader change sets or clears them in the draft alone, leaves them when it names none, and a discard drops them", async () => {
+    const acl = { accessScope: "role" as const, allowedRoles: ["manager"], allowedDepartments: [] };
+    const SEEDED = { effectiveDate: "2026-02-01", reviewBy: "2027-02-01" };
+    for (const [dates, expected] of [[undefined, SEEDED], [NEW, NEW], [NONE, NONE]] as const) {
+      const active = await seedActive();
+      const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+      const outcome = await requestDocumentChange(db(), {
+        generationId: draft.generationId,
+        documentId: "base-handbook",
+        change: { kind: "readers", acl, ...(dates ? { dates } : {}) },
+        by,
+      });
+      await runWorkflow(draft.generationId);
+      await runWorkflow((outcome as { actionId: string }).actionId);
+      expect(await datesOf(draft.generationId, "base-handbook")).toEqual(expected);
+      expect(await datesOf(active.generationId, "base-handbook")).toEqual(SEEDED);
+      // The rest of the metadata is untouched.
+      const kept = await env.CORPUS_DB.prepare(
+        "SELECT DISTINCT metadata ->> 'version' AS version, metadata ->> 'title' AS title FROM chunks WHERE generation_id = ? AND document_id = 'base-handbook'",
+      )
+        .bind(draft.generationId)
+        .all();
+      expect(kept.results).toEqual([{ version: "1.0", title: "Employee Handbook" }]);
+
+      expect(await claimDiscard(db(), draft.generationId, Date.now(), by)).toBe(true);
+      await purgeDiscardedDraft({ db: db(), ai: null, vectors: null }, draft.generationId);
+      expect(await activeGenerationId(db())).toBe(active.generationId);
+      expect(await datesOf(active.generationId, "base-handbook")).toEqual(SEEDED);
+    }
   });
 });

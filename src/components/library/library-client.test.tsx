@@ -88,9 +88,9 @@ const handbook: DocumentResponse = {
 
 const everyone = { kind: "everyone" as const, names: [] };
 const documents: LibraryDocument[] = [
-  { id: "d1", title: "Employee Handbook", department: "HR", readers: everyone, effectiveDate: "2026-01-01", headings: ["Leave"] },
-  { id: "d2", title: "On-Call Rotation", department: "Engineering", readers: { kind: "departments", names: ["Engineering"] }, effectiveDate: null, headings: ["Paging"] },
-  { id: "d3", title: "Leave Policy", department: "HR", readers: everyone, effectiveDate: "2025-07-15", headings: [] },
+  { id: "d1", title: "Employee Handbook", department: "HR", readers: everyone, effectiveDate: "2026-01-01", reviewBy: null, headings: ["Leave"] },
+  { id: "d2", title: "On-Call Rotation", department: "Engineering", readers: { kind: "departments", names: ["Engineering"] }, effectiveDate: null, reviewBy: null, headings: ["Paging"] },
+  { id: "d3", title: "Leave Policy", department: "HR", readers: everyone, effectiveDate: "2025-07-15", reviewBy: null, headings: [] },
 ];
 
 const documentRows = () =>
@@ -277,7 +277,7 @@ describe("LibraryClient", () => {
     renderLibrary(
       <LibraryClient
         documents={[
-          { id: "w1", title: "Payroll", department: "hr", readers: { kind: "roles", names: ["hr_manager", "manager"] }, effectiveDate: null, headings: [] },
+          { id: "w1", title: "Payroll", department: "hr", readers: { kind: "roles", names: ["hr_manager", "manager"] }, effectiveDate: null, reviewBy: null, headings: [] },
         ]}
         requests={[]}
       />,

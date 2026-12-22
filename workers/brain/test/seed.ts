@@ -161,7 +161,7 @@ export const CORPUS_DOCUMENTS: SeedDocumentInput[] = [
     allowedRoles: [],
     allowedDepartments: [],
     body: longBody("Employee Handbook", ["Working hours", "Leave"]),
-    metadata: { department: "hr", version: "3.1", effective_date: "2026-01-01" },
+    metadata: { department: "hr", version: "3.1", effective_date: "2026-01-01", review_by: "2027-01-01" },
   },
   {
     documentId: "doc-public-security",

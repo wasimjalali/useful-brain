@@ -8,6 +8,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import questionFixture from "../../../content/brightwell/questions.json";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
 import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import type { DocumentDates } from "../../../src/lib/contracts/library";
 import type { UploadErrorCode } from "../../../src/lib/contracts/sources";
 import {
   aclParityProbe,
@@ -49,7 +50,8 @@ import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/
 import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
-import { changedReaders, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
+import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
+import { datesMetadata } from "../../../src/lib/store/document-catalog";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import {
@@ -63,6 +65,7 @@ import {
   setChunksEmbedded,
   setChunksTotal,
   UPLOAD_DELIVERY_TTL_MS,
+  uploadedDocumentDates,
 } from "../../../src/lib/store/uploads";
 import { runSyncJob, type SyncHost } from "./sync-job";
 
@@ -205,6 +208,8 @@ type ChangeJob = {
   generationId: string;
   documentId: string;
   readers: UploadAcl | null;
+  /** The dates a reader change also sets; null when it leaves them. */
+  dates: DocumentDates | null;
 };
 /** An admin's re-run of a draft's checks; the job id is the action id. */
 type RecheckJob = { kind: "recheck"; actionId: string; generationId: string };
@@ -366,6 +371,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
                 allowedDepartments: JSON.parse(action.allowed_departments!) as string[],
               }
             : null,
+        dates: datesOfAction(action),
       };
     }
     return (await getConnectorSync(db, jobId)) ? { kind: "sync", syncId: jobId } : { kind: "unknown" };
@@ -387,7 +393,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         await this.assertOpen(job.generationId);
         const input = { generationId: job.generationId, documentId: job.documentId };
         if (job.readers) {
-          await setDocumentReadersInDraft(this.context(), { ...input, acl: job.readers });
+          await setDocumentReadersInDraft(this.context(), { ...input, acl: job.readers, dates: job.dates });
         } else {
           await removeDocumentFromDraft(this.context(), input);
         }
@@ -627,7 +633,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         allowedRoles: acl.allowedRoles,
         allowedDepartments: acl.allowedDepartments,
         // A synced document records its repository path and blob SHA: the next sync diffs against them.
-        metadata: synced ? { source_path: synced.path, source_sha: sourceSha } : {},
+        metadata: synced
+          ? { source_path: synced.path, source_sha: sourceSha }
+          : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
         r2Key: file.r2_key,
         ...(synced ? { fileName: synced.path } : {}),
       };

@@ -1,0 +1,518 @@
+{
+  "conversations": [
+    {
+      "id": "fu01",
+      "note": "The same question for two more offices; only the first names the topic.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How many days of annual leave do employees in the Denver office get?",
+          "expected_document_ids": [
+            "bw_hr_leave_and_time_off_policy",
+            "bw_hr_employee_handbook"
+          ],
+          "expected_facts": [
+            [
+              "18",
+              "eighteen"
+            ]
+          ],
+          "answer": "18 days.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_leave_and_time_off_policy",
+              "quote": "| Denver, Colorado (USD) | 18 |"
+            },
+            {
+              "document_id": "bw_hr_employee_handbook",
+              "quote": "Denver employees receive 18 days, Dublin employees receive 24 days and Toronto employees receive 20 days"
+            }
+          ]
+        },
+        {
+          "kind": "place",
+          "category": "single_doc",
+          "query": "And for Dublin?",
+          "expected_document_ids": [
+            "bw_hr_leave_and_time_off_policy",
+            "bw_hr_employee_handbook"
+          ],
+          "expected_facts": [
+            [
+              "24",
+              "twenty four"
+            ]
+          ],
+          "answer": "24 days.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_leave_and_time_off_policy",
+              "quote": "| Dublin, Ireland (EUR) | 24 |"
+            },
+            {
+              "document_id": "bw_hr_employee_handbook",
+              "quote": "Denver employees receive 18 days, Dublin employees receive 24 days and Toronto employees receive 20 days"
+            }
+          ]
+        },
+        {
+          "kind": "place",
+          "category": "single_doc",
+          "query": "What about Toronto?",
+          "expected_document_ids": [
+            "bw_hr_leave_and_time_off_policy",
+            "bw_hr_employee_handbook"
+          ],
+          "expected_facts": [
+            [
+              "20",
+              "twenty"
+            ]
+          ],
+          "answer": "20 days.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_leave_and_time_off_policy",
+              "quote": "| Toronto, Canada (CAD) | 20 |"
+            },
+            {
+              "document_id": "bw_hr_employee_handbook",
+              "quote": "Denver employees receive 18 days, Dublin employees receive 24 days and Toronto employees receive 20 days"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu02",
+      "note": "\"They\" is a director with a corporate card, named only in the first question.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "What's the monthly limit on a director's corporate card?",
+          "expected_document_ids": [
+            "bw_finance_corporate_card_policy"
+          ],
+          "expected_facts": [
+            [
+              "$15,000",
+              "15,000 USD",
+              "USD 15,000",
+              "$15k"
+            ]
+          ],
+          "answer": "$15,000 a month.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_corporate_card_policy",
+              "quote": "| Director | $15,000 |"
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "single_doc",
+          "query": "How long do they have to upload a receipt after a purchase?",
+          "expected_document_ids": [
+            "bw_finance_corporate_card_policy"
+          ],
+          "expected_facts": [
+            [
+              "10 days",
+              "ten days"
+            ]
+          ],
+          "answer": "10 days.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_corporate_card_policy",
+              "quote": "Cardholders must upload receipts within 10 days of the purchase."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu03",
+      "note": "\"It\" is a loaner laptop throughout; the second fact is only in the Equipment Return Policy.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How long can I keep a loaner laptop?",
+          "expected_document_ids": [
+            "bw_operations_laptop_and_device_standards",
+            "bw_operations_equipment_return_policy"
+          ],
+          "expected_facts": [
+            [
+              "45 days",
+              "forty five days"
+            ]
+          ],
+          "answer": "Up to 45 days.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_laptop_and_device_standards",
+              "quote": "A loaner can be issued for up to **45 days**"
+            },
+            {
+              "document_id": "bw_operations_equipment_return_policy",
+              "quote": "is due back within **45 days** of the day it was issued"
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "single_doc",
+          "query": "On which days does IT remind me to bring it back?",
+          "expected_document_ids": [
+            "bw_operations_equipment_return_policy"
+          ],
+          "expected_facts": [
+            [
+              "30",
+              "thirty"
+            ],
+            [
+              "40",
+              "forty"
+            ]
+          ],
+          "answer": "At 30 days and again at 40 days.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_equipment_return_policy",
+              "quote": "sends a reminder at 30 days and again at 40 days"
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "single_doc",
+          "query": "What does IT do to it before it can be lent to someone else?",
+          "expected_document_ids": [
+            "bw_operations_laptop_and_device_standards",
+            "bw_operations_equipment_return_policy"
+          ],
+          "expected_facts": [
+            [
+              "wipe",
+              "wiped",
+              "wipes",
+              "wiping"
+            ]
+          ],
+          "answer": "IT wipes it.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_laptop_and_device_standards",
+              "quote": "A loaner is wiped before it is issued and again when it is returned."
+            },
+            {
+              "document_id": "bw_operations_equipment_return_policy",
+              "quote": "No device is reissued, resold or recycled without a logged wipe."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu04",
+      "note": "Switches to another topic, then back to the first one by name only.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How many days does a customer on an annual plan have to ask for a full refund?",
+          "expected_document_ids": [
+            "bw_finance_customer_refund_policy"
+          ],
+          "expected_facts": [
+            [
+              "21",
+              "twenty one"
+            ]
+          ],
+          "answer": "21 calendar days from the subscription start date.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_customer_refund_policy",
+              "quote": "a full refund can be requested within 21 calendar days of the subscription start date"
+            }
+          ]
+        },
+        {
+          "kind": "topic_switch",
+          "category": "single_doc",
+          "query": "Different question: what's the nightly hotel cap in Toronto?",
+          "expected_document_ids": [
+            "bw_finance_travel_policy"
+          ],
+          "expected_facts": [
+            [
+              "CA$330",
+              "CAD 330",
+              "330 CAD",
+              "C$330",
+              "$330"
+            ]
+          ],
+          "answer": "CA$330 a night.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_travel_policy",
+              "quote": "Toronto and Canada | CA$330"
+            }
+          ]
+        },
+        {
+          "kind": "topic_switch",
+          "category": "single_doc",
+          "query": "Back to the refund: who has to approve one of $12,000?",
+          "expected_document_ids": [
+            "bw_finance_customer_refund_policy"
+          ],
+          "expected_facts": [
+            [
+              "VP Customer Support",
+              "VP of Customer Support",
+              "Vice President of Customer Support",
+              "Vice President, Customer Support"
+            ]
+          ],
+          "answer": "The VP Customer Support.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_customer_refund_policy",
+              "quote": "| Up to $20,000 | VP Customer Support |"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu05",
+      "note": "The correction names a new record type and never repeats what was asked about it.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How long do we keep HR records after someone leaves?",
+          "expected_document_ids": [
+            "bw_legal_data_retention_policy"
+          ],
+          "expected_facts": [
+            [
+              "7 years",
+              "seven years"
+            ]
+          ],
+          "answer": "7 years.",
+          "evidence": [
+            {
+              "document_id": "bw_legal_data_retention_policy",
+              "quote": "HR records are kept for 7 years after employment ends."
+            }
+          ]
+        },
+        {
+          "kind": "correction",
+          "category": "single_doc",
+          "query": "Sorry, I meant the data on candidates for open roles.",
+          "expected_document_ids": [
+            "bw_legal_data_retention_policy",
+            "bw_hr_recruiting_and_interview_policy"
+          ],
+          "expected_facts": [
+            [
+              "12 months",
+              "twelve months",
+              "1 year",
+              "one year"
+            ]
+          ],
+          "answer": "12 months from their last activity in recruiting.",
+          "evidence": [
+            {
+              "document_id": "bw_legal_data_retention_policy",
+              "quote": "Data about candidates for open roles is kept for 12 months from the candidate's last activity in recruiting."
+            },
+            {
+              "document_id": "bw_hr_recruiting_and_interview_policy",
+              "quote": "Candidate data is kept for 12 months"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu06",
+      "note": "The correction is one code; the measure (first response) is only in the first question.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "What's the first response target for a P1 ticket?",
+          "expected_document_ids": [
+            "bw_support_support_sla_policy",
+            "bw_support_support_channels_and_hours"
+          ],
+          "expected_facts": [
+            [
+              "2 hours",
+              "two hours"
+            ]
+          ],
+          "answer": "2 hours.",
+          "evidence": [
+            {
+              "document_id": "bw_support_support_sla_policy",
+              "quote": "| P1 | 2 hours | 1 business day |"
+            },
+            {
+              "document_id": "bw_support_support_channels_and_hours",
+              "quote": "P1: first response within 2 hours"
+            }
+          ]
+        },
+        {
+          "kind": "correction",
+          "category": "single_doc",
+          "query": "No, I meant P2.",
+          "expected_document_ids": [
+            "bw_support_support_sla_policy",
+            "bw_support_support_channels_and_hours"
+          ],
+          "expected_facts": [
+            [
+              "8 business hours",
+              "eight business hours"
+            ]
+          ],
+          "answer": "8 business hours.",
+          "evidence": [
+            {
+              "document_id": "bw_support_support_sla_policy",
+              "quote": "| P2 | 8 business hours | 5 business days |"
+            },
+            {
+              "document_id": "bw_support_support_channels_and_hours",
+              "quote": "P2: first response within 8 business hours"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fu07",
+      "note": "The follow-up asks for a count no document holds.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "What do I earn for referring a new customer if I am not in sales?",
+          "expected_document_ids": [
+            "bw_sales_customer_referral_program"
+          ],
+          "expected_facts": [
+            [
+              "$2,500",
+              "2,500 USD",
+              "USD 2,500"
+            ]
+          ],
+          "answer": "A flat $2,500 for each new customer.",
+          "evidence": [
+            {
+              "document_id": "bw_sales_customer_referral_program",
+              "quote": "Referrals earn a flat payout of $2,500 for each new customer."
+            }
+          ]
+        },
+        {
+          "kind": "unanswerable",
+          "category": "unanswerable",
+          "query": "How many of those payouts did we make last year?",
+          "expected_document_ids": [],
+          "expected_facts": [],
+          "answer": "Not in the documents.",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "fu08",
+      "note": "\"It\" is the Toronto lease, in a scanned document.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "scan",
+          "query": "Who is the landlord of our Toronto office?",
+          "expected_document_ids": [
+            "bw_operations_toronto_lease_summary"
+          ],
+          "expected_facts": [
+            [
+              "Harborview Properties"
+            ]
+          ],
+          "answer": "Harborview Properties Inc.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_toronto_lease_summary",
+              "quote": "Landlord: Harborview Properties Inc."
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "scan",
+          "query": "When does the lease with them end?",
+          "expected_document_ids": [
+            "bw_operations_toronto_lease_summary"
+          ],
+          "expected_facts": [
+            [
+              "2029-08-31",
+              "August 31, 2029",
+              "31 August 2029",
+              "Aug 31, 2029",
+              "August 31st, 2029"
+            ]
+          ],
+          "answer": "August 31, 2029.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_toronto_lease_summary",
+              "quote": "Term: 2022-09-01 to 2029-08-31 (7 years)"
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "scan",
+          "query": "How many parking stalls come with it?",
+          "expected_document_ids": [
+            "bw_operations_toronto_lease_summary"
+          ],
+          "expected_facts": [
+            [
+              "20",
+              "twenty"
+            ]
+          ],
+          "answer": "20 reserved stalls.",
+          "evidence": [
+            {
+              "document_id": "bw_operations_toronto_lease_summary",
+              "quote": "Parking: 20 reserved stalls in the building garage"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
