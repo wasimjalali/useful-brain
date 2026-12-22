@@ -1104,6 +1104,12 @@ describe("view as", () => {
     expect(screen.queryByText("Viewing as someone else")).toBeNull();
   });
 
+  it("never tells a member they're viewing as someone, whatever the address says", () => {
+    nav.search = "viewAs=p2";
+    renderChat();
+    expect(screen.queryByText("Viewing as someone else")).toBeNull();
+  });
+
   it("a View as answer's citations and sources open its document by title", async () => {
     nav.search = "viewAs=p1";
     const loadDocument = vi.fn(async () => ({ ok: false as const, error: { code: "NOT_FOUND" as const, message: "", retryable: false } }));

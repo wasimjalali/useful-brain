@@ -737,7 +737,8 @@ function ChatView({
     >
       <ChatWorkspace
         banner={
-          viewAsId ? <ViewAsBanner onExit={onExitViewAs} person={viewed} /> : null
+          // Only an admin can view as someone: for anyone else Brain refuses a hand-typed id, so nothing is claimed.
+          viewAsId && (viewed || isAdmin) ? <ViewAsBanner onExit={onExitViewAs} person={viewed} /> : null
         }
         // In View as the count is the admin's own, so it isn't said for the person viewed as.
         documents={viewAsId ? undefined : readable}
