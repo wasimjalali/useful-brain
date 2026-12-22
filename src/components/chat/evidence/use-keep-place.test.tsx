@@ -9,8 +9,8 @@ import { DocumentReader } from "./document-reader";
 const VIEW_TOP = 100;
 const VIEW_HEIGHT = 800;
 
-/** Ten sections. The citation is in the seventh. */
-const doc: ReaderDocumentView = {
+/** Ten sections, with a citation in one of them. */
+const docCiting = (part: number): ReaderDocumentView => ({
   title: "Onboarding Guide",
   fileName: "onboarding.md",
   readableBy: { label: "Everyone", everyone: true },
@@ -20,18 +20,20 @@ const doc: ReaderDocumentView = {
   sections: Array.from({ length: 10 }, (_, index) => ({
     heading: `Part ${index}`,
     text: `Words of part ${index}.`,
-    marks: index === 6 ? [{ start: 0, end: 5, citation: 1 }] : [],
+    marks: index === part ? [{ start: 0, end: 5, citation: 1 }] : [],
   })),
-};
+});
 
 /** A layout jsdom doesn't have: each section is as tall as the width makes it, half as wide twice as tall. */
 let width: number;
+let scrolled: number;
 let resized: () => void;
 const height = () => 400_000 / width;
 const scroller = () => document.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']")!;
 
 beforeEach(() => {
   width = 400;
+  scrolled = 0;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -44,6 +46,10 @@ beforeEach(() => {
     },
   );
   vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => width);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => VIEW_HEIGHT);
+  // Like a browser, never past the end.
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => (scrolled = Math.min(scrolled, 10 * height() - VIEW_HEIGHT)));
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((to) => void (scrolled = Math.max(0, to)));
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const box = (top: number, tall: number) => new DOMRect(0, top, width, tall);
     if (this.matches("[data-slot='scroll-area-viewport']")) return box(VIEW_TOP, VIEW_HEIGHT);
@@ -57,10 +63,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(activeN: number | null) {
+function open(activeN: number | null, part = 6) {
   render(
     <CitationLinkProvider>
-      <DocumentReader activeN={activeN} doc={doc} onClose={() => {}} />
+      <DocumentReader activeN={activeN} doc={docCiting(part)} onClose={() => {}} />
     </CitationLinkProvider>,
   );
 }
@@ -71,6 +77,7 @@ function scrollTo(top: number) {
 function resize(to: number) {
   width = to;
   act(() => resized());
+  fireEvent.scroll(scroller());
 }
 const topOf = (element: Element) => element.getBoundingClientRect().top - VIEW_TOP;
 
@@ -95,6 +102,30 @@ describe("the reader's place when its width changes", () => {
     expect(topOf(screen.getByText("Words of part 2."))).toBe(-250);
   });
 
+  it("puts the passage back after a width where the document's end was in the way", () => {
+    open(1, 9);
+    const passage = document.querySelector("[data-landing]")!;
+    scrollTo(8_800);
+    expect(topOf(passage)).toBe(200);
+    resize(800);
+    expect(topOf(passage)).toBe(300);
+    resize(400);
+    expect(topOf(passage)).toBe(200);
+  });
+
+  it("stays at the start with a passage on the first screen, unless the passage would leave it", () => {
+    width = 800;
+    open(1, 1);
+    const passage = document.querySelector("[data-landing]")!;
+    expect(topOf(passage)).toBe(500);
+    resize(640);
+    expect(scroller().scrollTop).toBe(0);
+    resize(400);
+    expect(topOf(passage)).toBe(500);
+    resize(800);
+    expect(scroller().scrollTop).toBe(0);
+  });
+
   it("keeps its place through a scroll the new width caused, and leaves the start of a document alone", () => {
     open(null);
     resize(800);
@@ -102,7 +133,8 @@ describe("the reader's place when its width changes", () => {
     scrollTo(2_000);
     width = 1_600;
     // The text got shorter, so the browser cut the scroll before anyone was told.
-    scrollTo(1_700);
+    expect(scroller().scrollTop).toBe(1_700);
+    fireEvent.scroll(scroller());
     act(() => resized());
     expect(scroller().scrollTop).toBe(1_000);
   });
