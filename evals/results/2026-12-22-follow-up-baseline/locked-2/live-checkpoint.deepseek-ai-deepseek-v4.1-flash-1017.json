@@ -1,0 +1,513 @@
+{
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "generationId": "g-0b2b12f3-b608-4015-8917-b3e663db2aba",
+  "results": [
+    {
+      "questionId": "fu01-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_employee_handbook",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_relocation_policy",
+        "bw_hr_perks_and_allowances"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_hr_employee_handbook"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+      "conversationId": "fu01",
+      "kind": "opening",
+      "query": "How many days of annual leave do employees in the Denver office get?",
+      "answer": "| Office | Annual leave days |\n|---|---|\n| Denver, Colorado (USD) | 18 |\n\n[2]",
+      "latencyMs": 3689
+    },
+    {
+      "questionId": "fu01-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook",
+        "bw_operations_office_and_facilities_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_hr_employee_handbook"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+      "conversationId": "fu01",
+      "kind": "place",
+      "query": "And for Dublin?",
+      "answer": "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |\n\n[1]",
+      "latencyMs": 2454
+    },
+    {
+      "questionId": "fu01-t3",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_employee_handbook",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy, bw_hr_employee_handbook.",
+      "conversationId": "fu01",
+      "kind": "place",
+      "query": "What about Toronto?",
+      "answer": "| Office | Annual leave days |\n|---|---|\n| Toronto, Canada (CAD) | 20 |\n\n[2]\n\nToronto employees receive 20 days. Each office also has closure days, which are listed in the 2027 Office Closure Calendar. [1] [3]\n\nAnnual leave depends on your office. Denver employees receive 18 days, Dublin employees receive 24 days and Toronto employees receive 20 days. Each office also has closure days, which are listed in the 2027 Office Closure Calendar. [3] [1]",
+      "latencyMs": 2910
+    },
+    {
+      "questionId": "fu02-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_corporate_card_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_corporate_card_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+      "conversationId": "fu02",
+      "kind": "opening",
+      "query": "What's the monthly limit on a director's corporate card?",
+      "answer": "| Role | Monthly limit |\n|---|---|\n| Director | $15,000 |\n\n[1]",
+      "latencyMs": 2451
+    },
+    {
+      "questionId": "fu02-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_corporate_card_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_corporate_card_policy",
+        "bw_finance_procurement_forms_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+      "conversationId": "fu02",
+      "kind": "pronoun",
+      "query": "How long do they have to upload a receipt after a purchase?",
+      "answer": "Cardholders must upload receipts within 10 days of the purchase. [1]",
+      "latencyMs": 2290
+    },
+    {
+      "questionId": "fu03-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_laptop_and_device_standards",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 0.5,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+      "conversationId": "fu03",
+      "kind": "opening",
+      "query": "How long can I keep a loaner laptop?",
+      "answer": "A loaner can be issued for up to **45 days**, and it must be returned within that period. [1]",
+      "latencyMs": 1951
+    },
+    {
+      "questionId": "fu03-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_equipment_return_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_equipment_return_policy",
+        "bw_operations_laptop_and_device_standards",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_equipment_return_policy.",
+      "conversationId": "fu03",
+      "kind": "pronoun",
+      "query": "On which days does IT remind me to bring it back?",
+      "answer": "IT tracks loaners separately and sends a reminder at 30 days and again at 40 days. [1]",
+      "latencyMs": 3375
+    },
+    {
+      "questionId": "fu03-t3",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_equipment_return_policy",
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_operations_equipment_return_policy"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+      "conversationId": "fu03",
+      "kind": "pronoun",
+      "query": "What does IT do to it before it can be lent to someone else?",
+      "answer": "A loaner is wiped before it is issued and again when it is returned. [2]",
+      "latencyMs": 2797
+    },
+    {
+      "questionId": "fu04-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_customer_refund_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_support_macros_library",
+        "bw_support_customer_onboarding_checklist",
+        "bw_finance_customer_refund_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+      "conversationId": "fu04",
+      "kind": "opening",
+      "query": "How many days does a customer on an annual plan have to ask for a full refund?",
+      "answer": "**Annual plans:** a full refund can be requested within 21 calendar days of the subscription start date. [3]",
+      "latencyMs": 2759
+    },
+    {
+      "questionId": "fu04-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_travel_policy",
+        "bw_hr_learning_and_development_budget"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_travel_policy.",
+      "conversationId": "fu04",
+      "kind": "topic_switch",
+      "query": "Different question: what's the nightly hotel cap in Toronto?",
+      "answer": "Toronto and Canada CA$330 [1]",
+      "latencyMs": 4142
+    },
+    {
+      "questionId": "fu04-t3",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_customer_refund_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_customer_refund_policy",
+        "bw_finance_employee_expense_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+      "conversationId": "fu04",
+      "kind": "topic_switch",
+      "query": "Back to the refund: who has to approve one of $12,000?",
+      "answer": "| Refund amount | Approver |\n|---|---|\n| Up to $20,000 | VP Customer Support |\n\n[1]",
+      "latencyMs": 3133
+    },
+    {
+      "questionId": "fu05-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_data_retention_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_data_retention_policy",
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+      "conversationId": "fu05",
+      "kind": "opening",
+      "query": "How long do we keep HR records after someone leaves?",
+      "answer": "HR records are kept for 7 years after employment ends. [1]",
+      "latencyMs": 2394
+    },
+    {
+      "questionId": "fu05-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_data_retention_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_data_retention_policy",
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+      "conversationId": "fu05",
+      "kind": "correction",
+      "query": "Sorry, I meant the data on candidates for open roles.",
+      "answer": "Data about candidates for open roles is kept for 12 months from the candidate's last activity in recruiting. [1]",
+      "latencyMs": 3238
+    },
+    {
+      "questionId": "fu06-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_support_sla_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_support_sla_policy",
+        "bw_support_support_channels_and_hours",
+        "bw_support_support_macros_library",
+        "bw_engineering_api_and_integration_standards"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_support_support_channels_and_hours"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_support_sla_policy.",
+      "conversationId": "fu06",
+      "kind": "opening",
+      "query": "What's the first response target for a P1 ticket?",
+      "answer": "A P1 has a first response target of 2 hours and a resolution target of 1 business day, around the clock. [1]",
+      "latencyMs": 2374
+    },
+    {
+      "questionId": "fu06-t2",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_support_sla_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_support_sla_policy",
+        "bw_support_support_channels_and_hours",
+        "bw_engineering_api_and_integration_standards"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_support_support_channels_and_hours"
+      ],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_support_sla_policy.",
+      "conversationId": "fu06",
+      "kind": "correction",
+      "query": "No, I meant P2.",
+      "answer": "A P2 has a first response target of 8 business hours and a resolution target of 5 business days. [3]",
+      "latencyMs": 3054
+    },
+    {
+      "questionId": "fu07-t1",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_customer_referral_program"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_sales_customer_referral_program",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_sales_discount_approval_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_customer_referral_program.",
+      "conversationId": "fu07",
+      "kind": "opening",
+      "query": "What do I earn for referring a new customer if I am not in sales?",
+      "answer": "Referrals earn a flat payout of $2,500 for each new customer. [6]",
+      "latencyMs": 6269
+    },
+    {
+      "questionId": "fu07-t2",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_sales_customer_referral_program",
+        "bw_sales_partner_program_policy",
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_sales_discount_approval_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "conversationId": "fu07",
+      "kind": "unanswerable",
+      "query": "How many of those payouts did we make last year?",
+      "answer": "I do not have enough retrieved evidence to answer that question.",
+      "latencyMs": 3304
+    },
+    {
+      "questionId": "fu08-t1",
+      "category": "scan",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_toronto_lease_summary"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_relocation_policy",
+        "bw_hr_employee_handbook",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_executive_company_priorities_2027"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+      "conversationId": "fu08",
+      "kind": "opening",
+      "query": "Who is the landlord of our Toronto office?",
+      "answer": "Landlord: Harborview Properties Inc. [1]",
+      "latencyMs": 2716
+    },
+    {
+      "questionId": "fu08-t2",
+      "category": "scan",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_toronto_lease_summary"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_employee_handbook",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+      "conversationId": "fu08",
+      "kind": "pronoun",
+      "query": "When does the lease with them end?",
+      "answer": "Term: 2022-09-01 to 2029-08-31 (7 years) [1]",
+      "latencyMs": 3565
+    },
+    {
+      "questionId": "fu08-t3",
+      "category": "scan",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_toronto_lease_summary"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+      "conversationId": "fu08",
+      "kind": "pronoun",
+      "query": "How many parking stalls come with it?",
+      "answer": "Parking: 20 reserved stalls in the building garage [1]",
+      "latencyMs": 2176
+    }
+  ]
+}
