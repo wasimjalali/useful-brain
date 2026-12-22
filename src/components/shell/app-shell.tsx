@@ -22,6 +22,7 @@ import type { ConversationTitle } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
+import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { forgetChat, forgetChats } from "../chat/chat-memory";
@@ -253,13 +254,18 @@ export function AppShell({
   // A new identity only arrives with a refresh, which already emptied Next's cache; View as empties it here.
   const viewAs = searchParams?.get("viewAs") ?? null;
   const access = JSON.stringify(identity && [identity.id, identity.isAdmin, identity.roles, identity.departments, identity.readableDocumentCount]);
-  const lastAsker = useRef({ access, viewAs });
+  const asker = identity?.id ?? null;
+  const lastAsker = useRef({ asker, access, viewAs });
   useEffect(() => {
     const last = lastAsker.current;
-    lastAsker.current = { access, viewAs };
+    lastAsker.current = { asker, access, viewAs };
+    // Someone else signed in from another tab. The rail, drafts and everything else here belong to the last person.
+    if (last.asker !== null && asker !== null && last.asker !== asker) {
+      fullLoad(`${window.location.pathname}${window.location.search}`);
+    }
     if (last.access !== access || last.viewAs !== viewAs) forgetChats();
     if (last.viewAs !== viewAs) router.refresh();
-  }, [access, router, viewAs]);
+  }, [access, asker, router, viewAs]);
 
   const [deletedChats, setDeletedChats] = useState<ReadonlySet<string>>(new Set());
 
@@ -325,7 +331,8 @@ export function AppShell({
         onDone: () => {
           const sent = deleteConversation(id).then(
             (result) => {
-              if (!result.ok) fail(result.error.message);
+              if (result.ok) markPagesChanged();
+              else fail(result.error.message);
             },
             (error: unknown) => {
               console.error("chat_delete_failed", error);

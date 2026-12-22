@@ -12,13 +12,16 @@ import { clearAnswering, markAnswering, watchUntilDone } from "./answering-store
 import { applyPolledProgress, applyTurnEvent, EMPTY_LIVE_TURN, type LiveParagraph, type LiveTurn } from "./live-turn";
 import { clockStart } from "./task-clock";
 import { followTurn, pollTurn } from "./turn-feed";
-import { messageIdOf, type ChatTurnState } from "./turn-model";
+import { isUnsavedTurn, messageIdOf, type ChatTurnState } from "./turn-model";
 
 export type AskAction = (input: AskInput) => Promise<ActionResult<GroundedAnswerResponse>>;
 
+/** `runId` is the stopped turn's message id. */
+export type StoppedTurn = { conversationId: string; runId: string };
+
 export type CancelAction = (
   requestId: string,
-) => Promise<ActionResult<{ conversationId: string }>>;
+) => Promise<ActionResult<StoppedTurn>>;
 
 export type LoadConversationAction = (
   conversationId: string,
@@ -53,7 +56,7 @@ export type UseChatTurnOptions = {
 function withMessageIds(turns: ChatTurnState[]): ChatTurnState[] {
   // A stored failed turn is keyed by its assistant message id.
   return turns.map((turn) =>
-    turn.answer === null && !turn.messageId ? { ...turn, messageId: turn.id } : turn,
+    turn.answer === null && !turn.messageId && !isUnsavedTurn(turn) ? { ...turn, messageId: turn.id } : turn,
   );
 }
 
@@ -527,6 +530,7 @@ export function useChatTurn({
       answer: null,
       error: null,
       cancelled: true,
+      messageId: result.data.runId,
       ...shownBy(pendingRequestId),
     };
     const nextTurns = retryingTurnId

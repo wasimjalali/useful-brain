@@ -1,6 +1,6 @@
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 
-import { messageIdOf, type ChatTurnState } from "./turn-model";
+import { messageIdOf, unsavedTurnId, type ChatTurnState } from "./turn-model";
 
 /** A conversation as a chat view paints it. */
 export type ChatPaint = { id: string; title?: string; turns: ChatTurnState[]; running?: RunningTurnView | null };
@@ -19,7 +19,7 @@ export function rememberChat(chat: ChatPaint): void {
   chats.set(chat.id, {
     ...chat,
     // The ids Brain stores them under, so settling updates the turns in place. "turn_" ids are this view's own.
-    turns: chat.turns.map((turn, index) => ({ ...turn, id: messageIdOf(turn) ?? `unsaved_${index}` })),
+    turns: chat.turns.map((turn, index) => ({ ...turn, id: messageIdOf(turn) ?? unsavedTurnId(index) })),
   });
   if (chats.size > MAX_CHATS) chats.delete(chats.keys().next().value!);
 }

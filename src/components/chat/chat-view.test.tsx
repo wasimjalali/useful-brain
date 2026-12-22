@@ -441,7 +441,7 @@ describe("working state", () => {
 
   it("turns Send into Stop and cancels by request id, then offers a retry", async () => {
     const askAction = vi.fn<AskAction>(() => new Promise(() => undefined));
-    const cancelAction = vi.fn<CancelAction>(async () => actionSuccess({ conversationId: "conversation-cancelled" }));
+    const cancelAction = vi.fn<CancelAction>(async () => actionSuccess({ conversationId: "conversation-cancelled", runId: "m-stopped" }));
     renderChat({ askAction, cancelAction });
     askQuestion("one");
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));

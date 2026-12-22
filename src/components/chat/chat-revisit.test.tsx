@@ -21,7 +21,7 @@ import { forgetChats, recallChat } from "./chat-memory";
 import { ChatSession } from "./chat-view";
 import { NEW_CHAT, writeDraft } from "./drafts";
 import type { ChatTurnState } from "./turn-model";
-import type { AskAction } from "./use-chat-turn";
+import type { AskAction, CancelAction } from "./use-chat-turn";
 
 /** A stored turn Brain refused, whose text is all these tests need. */
 const turn = (id: string, question: string): ChatTurnState => ({
@@ -77,8 +77,9 @@ const open = (name: string | RegExp) => act(async () => void fireEvent.click(wit
 function renderApp({
   start = "/chat/c1",
   askAction,
+  cancelAction,
   blankPage,
-}: { start?: string; askAction?: AskAction; blankPage?: Promise<ReactNode> } = {}) {
+}: { start?: string; askAction?: AskAction; cancelAction?: CancelAction; blankPage?: Promise<ReactNode> } = {}) {
   // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
   const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
     if (href === "/chat" && blankPage) return blankPage;
@@ -88,6 +89,7 @@ function renderApp({
       <ChatSession
         actions={{ loadConversation: async (chatId) => actionSuccess(brain[chatId]), loadDocument }}
         askAction={askAction ?? (async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)))}
+        cancelAction={cancelAction}
         conversationId={id}
         suggestions={[STARTER]}
         initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
@@ -231,6 +233,36 @@ describe("revisiting a chat", () => {
     await act(async () => answer(actionSuccess(brain.c1)));
     expect(screen.getByText("asked just now")).toBeInTheDocument();
     expect(screen.getByText("first question")).toBeInTheDocument();
+  });
+
+  it("a question stopped while the reread was on its way shows once", async () => {
+    let answer: (value: ActionResult<ConversationView>) => void = () => {};
+    renderApp({ askAction: never, cancelAction: async () => actionSuccess({ conversationId: "c1", runId: "m2" }) });
+    await open("Library");
+    reread.c1 = () => new Promise((resolve) => (answer = resolve));
+    await open(/^Chat one/);
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "asked, then stopped" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
+    // Brain stored the stopped turn before this read.
+    await act(async () => answer(actionSuccess(view("c1", [turn("m1", "first question"), turn("m2", "asked, then stopped")]))));
+    expect(screen.getAllByText("asked, then stopped")).toHaveLength(1);
+  });
+
+  it("Retry after a revisit never sends an id Brain didn't give", async () => {
+    // It failed before Brain stored anything.
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    brain.c1 = view("c1", []);
+    renderApp({ askAction });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "never stored" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    await open("Library");
+    reread.c1 = never;
+    await open(/^Chat one/);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Retry" })));
+    expect(askAction).toHaveBeenCalledTimes(2);
+    expect(askAction.mock.calls[1]![0]).toMatchObject({ question: "never stored" });
+    expect(askAction.mock.calls[1]![0]).not.toHaveProperty("retryOfMessageId");
   });
 
   it("a turn retried while the reread was on its way stays one turn, in its place", async () => {

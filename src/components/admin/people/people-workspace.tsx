@@ -117,9 +117,11 @@ function PeopleFooter({ list, searched }: { list: PeopleList; searched: boolean 
           ? `Showing ${shown} of ${list.matched} matches.`
           : `Showing ${shown} of ${list.matched}. Search to find anyone else.`}
       </p>
-      <Button disabled={list.loadingMore} onClick={list.loadMore} variant="secondary">
-        Load more
-      </Button>
+      {list.hasMore ? (
+        <Button disabled={list.loadingMore} onClick={list.loadMore} variant="secondary">
+          Load more
+        </Button>
+      ) : null}
     </div>
   );
 }
