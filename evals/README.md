@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-21 | System | [Showing paragraphs early](system-evals/2026-12-21-early-paragraphs.md) | `EARLY_PARAGRAPHS=on` (#292) on Brightwell, 2 runs per mode: 117/117 off, 115/115 on, 0 leaks; the first paragraph came 0.30 s before the full answer at the median, so it stays off. The off runs cover the table rule of #274: tables 10/10, recall 1.000; $0.78 |
 | 2026-12-21 | System | [Cold starts and first load](system-evals/2026-12-21-cold-starts-and-first-load.md) | Slow first responses are cold starts of the web Worker: 25 of 88 requests on new connections, 2 of 78 on a kept one (each the first). In a lab, cold web 417 to 377 ms and Brain 112 to 84 ms; minifying made it worse. A new chat downloads 579 to 283 KB of scripts and fonts first, a saved one 389 KB |
 | 2026-12-19 | System | [Host-first search](system-evals/2026-12-19-host-first-search.md) | `FIRST_SEARCH=host` (#234) on Brightwell, 2 runs per mode: p50 3.73 s to 2.75 s and 1 fewer DeepSeek call per turn, but 116/114 to 114/113, the same 3 answerable questions lost in both host runs, tables and images down, 0 leaks; stays `model`; $0.67 |
 | 2026-12-19 | System | [Page load round trips](system-evals/2026-12-19-page-load-round-trips.md) | Sources 7.5 s to 279 ms (27x), People ~7.9 s to 474 ms (17x), every other page 2.1 to 3.4x faster: at most 3 sequential D1 round trips per page-load route, 4 to open a chat with citations (#218). Moving the corpus database to Frankfurt (#220): Sources 155 ms (48x overall), People 296 ms (27x), the rest 89 to 117 ms. Audit fixes (#223 to #233): People 164 ms (48x), Sources 128 ms (59x); chat answers about 2.9 s server time from about 5.1 s (indicative) |
@@ -53,6 +54,11 @@ results/2026-12-19-host-first-search/
   model-1/ host-1/ model-2/ host-2/   Brightwell battery on #234 (4056fad), FIRST_SEARCH model or host, run in that order
   smoke/                       the 4-question smoke, one run per mode
   workers-ai-usage.json        Workers AI calls, tokens and neurons per run window (cost, calls per turn)
+  run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-21-early-paragraphs/
+  off-1/ on-1/ off-2/ on-2/    Brightwell battery at 562a486, EARLY_PARAGRAPHS off or on, run in that order
+  tuning-on/                   the 50 tuning questions, once, with it on
+  workers-ai-usage.json        Workers AI calls, tokens and neurons per run window
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
 results/2026-12-19-page-load/
   page-bench.js                the browser-side page timer (Aside REPL)

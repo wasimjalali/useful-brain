@@ -1,6 +1,6 @@
 # 0015: A paragraph shows as soon as it's checked, and is never taken back
 
-Date: 2026-12-21. Status: built (#260), behind Brain's `EARLY_PARAGRAPHS` (`off` or `on`, `off` when unset). Lane 4: adds a step to the turn event channel of decision 0013.
+Date: 2026-12-21. Status: built and off (#260), behind Brain's `EARLY_PARAGRAPHS` (`off` or `on`, `off` when unset). Lane 4: adds a step to the turn event channel of decision 0013.
 
 ## Context
 
@@ -24,4 +24,6 @@ The paragraphs stay, above the line that says the answer didn't finish, with Ret
 
 ## What it costs
 
-A turn that has shown a paragraph can't search again, even when the model asked to in the same message. What that does to answers isn't measured yet, so the setting stays `off`. It goes `on` only when the Brightwell battery, two runs each way with `evals/results/2026-12-21-early-paragraphs/run-battery.sh`, shows an average pass count within run-to-run noise and 0 forbidden-document leaks.
+A turn that has shown a paragraph can't search again, even when the model asked to in the same message. The rule for turning it on: the Brightwell battery, two runs each way, shows an average pass count within run-to-run noise and 0 forbidden-document leaks.
+
+Measured on 2026-12-21 ([write-up](../../evals/system-evals/2026-12-21-early-paragraphs.md)), it didn't pass: 117 and 117 of 120 with it off, 115 and 115 with it on, 0 leaks. The first paragraph came 0.30 s before the full answer at the median. The setting stays `off`.

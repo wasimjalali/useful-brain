@@ -47,6 +47,7 @@ async function readStreamedChat(
   let finishReason: string | undefined;
   let usage: unknown;
   let ended = false;
+  let readToEnd = false;
 
   const readLine = (line: string) => {
     if (!line.startsWith("data:")) return;
@@ -89,8 +90,11 @@ async function readStreamedChat(
       for (const line of lines) readLine(line);
       if (done) break;
     }
+    readToEnd = true;
   } finally {
     signal?.removeEventListener("abort", cancel);
+    // A stream nobody reads on stays open at Workers AI until it's cancelled.
+    if (!readToEnd) cancel();
     reader.releaseLock();
   }
   if (!ended || finishReason === undefined) {

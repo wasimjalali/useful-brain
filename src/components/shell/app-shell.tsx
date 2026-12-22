@@ -92,6 +92,8 @@ export function AppShell({
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const toastStack = useToastStack();
   const showToast = toastStack.show;
+  /** Chat deletes on their way to Brain. */
+  const deleting = useRef(new Set<Promise<void>>());
 
   // Desktop only (decision 0004): the rail is always docked. From 1200px the evidence panel is a 380px second
   // stage; narrower, it's a right sheet over the page. Desktop is the default until the client reads the viewport.
@@ -284,9 +286,12 @@ export function AppShell({
             : [...current.slice(0, index), removed, ...current.slice(index)],
         );
       };
-      // The next chat down, as the rail orders them. Chats are the only links after a chat, so past the last: New chat.
-      const links = railLinks().map((link) => link.getAttribute("href"));
-      focusInRail.current = links[links.indexOf(`/chat/${id}`) + 1] ?? "/chat";
+      if (!wasOpen) {
+        // The next chat down, as the rail orders them. Chats are the only links after a chat, so past the last: New
+        // chat. The open chat gives way to a new one, whose question field takes the focus (chat-workspace.tsx).
+        const links = railLinks().map((link) => link.getAttribute("href"));
+        focusInRail.current = links[links.indexOf(`/chat/${id}`) + 1] ?? "/chat";
+      }
       forgetChat(id);
       setDeletedChats((current) => new Set(current).add(id));
       setConversationError(null);
@@ -303,15 +308,18 @@ export function AppShell({
         key: `chat-delete-${id}`,
         text: "Chat deleted.",
         onUndo: () => {
-          // Someone already busy in the page or its panel keeps their place.
-          const at = document.activeElement;
-          if (!at || at === document.body || at.closest("#app-rail, [data-toast-stack]")) focusInRail.current = `/chat/${id}`;
-          restore();
           // Back to the chat only from the blank chat the delete left; elsewhere, Undo doesn't move anyone.
-          if (wasOpen && window.location.pathname === "/chat") navigate(`/chat/${id}`);
+          const reopen = wasOpen && window.location.pathname === "/chat";
+          // Someone already busy in the page or its panel keeps their place, unless that page gives way to the chat.
+          const at = document.activeElement;
+          if (reopen || !at || at === document.body || at.closest("#app-rail, [data-toast-stack]")) {
+            focusInRail.current = `/chat/${id}`;
+          }
+          restore();
+          if (reopen) navigate(`/chat/${id}`);
         },
         onDone: () => {
-          deleteConversation(id).then(
+          const sent = deleteConversation(id).then(
             (result) => {
               if (!result.ok) fail(result.error.message);
             },
@@ -320,6 +328,8 @@ export function AppShell({
               fail("Couldn't delete the chat. Try again.");
             },
           );
+          deleting.current.add(sent);
+          void sent.finally(() => deleting.current.delete(sent));
         },
       });
     },
@@ -524,6 +534,11 @@ export function AppShell({
             what="settings"
           >
             <SettingsHost
+              // A chat still offering Undo is deleted now: after the sign-out Brain wouldn't know who asked.
+              beforeSignOut={async () => {
+                toastStack.endAll();
+                await Promise.all(deleting.current);
+              }}
               identity={identity}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}

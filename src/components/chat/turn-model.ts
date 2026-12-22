@@ -10,6 +10,8 @@ export type ChatTurnState = ChatTurn &
   Partial<ChatTurnExtras> & {
     /** Id of the failed assistant message, when the server told us. */
     messageId?: string;
+    /** Ids of the failed messages this turn was retried from: Brain drops them, an older read may still have one. */
+    replaces?: string[];
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
     assumedPerson?: AssumedPersonEcho;

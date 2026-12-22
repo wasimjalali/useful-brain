@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 
-import { actionSuccess } from "@/lib/rag/app-errors";
+import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
@@ -302,6 +302,23 @@ describe("settings and chats", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
+  });
+
+  it("finishes a delete still offering Undo before it signs out, while Brain still knows who asked", async () => {
+    let finish: () => void = () => {};
+    const deleteConversation = vi.fn(() => new Promise<ActionResult<null>>((resolve) => (finish = () => resolve(actionSuccess(null)))));
+    signOutAction.mockClear();
+    setViewport(1400);
+    const { rerender } = render(shellElement({ deleteConversation }));
+    pickInChatMenu("Parental leave", "Delete");
+    nav.search = "settings=1";
+    rerender(shellElement({ deleteConversation }));
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("c1");
+    expect(signOutAction).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(signOutAction).toHaveBeenCalledOnce();
   });
 
   it("opens settings from the gear by adding ?settings=1", () => {

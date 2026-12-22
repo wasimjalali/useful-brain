@@ -51,7 +51,7 @@ describe("mapKpis", () => {
     const [q, g] = mapKpis({ ...overview(), range: "30d" });
     expect(q.delta).toBe("12% more than the 30 days before");
     expect(mapKpis({ ...overview(totals(), totals({ questions: 0, groundedPercent: null })), range: "30d" })[1].delta).toBe(
-      "No data the 30 days before",
+      "No data for the 30 days before",
     );
     expect(g.value).toBe("91.6%");
   });
@@ -78,10 +78,10 @@ describe("mapKpis", () => {
       p95LatencyMs: null, errors: 0, rated: 0, thumbsDown: 0, retrievals: 0, keywordOnly: 0,
     });
     const [q, g, n, m] = mapKpis(overview(empty, empty));
-    expect(q).toMatchObject({ value: "0", delta: "No questions the 7 days before", note: null });
-    expect(g).toMatchObject({ value: null, delta: "No data the 7 days before", note: null });
+    expect(q).toMatchObject({ value: "0", delta: "No questions in the 7 days before", note: null });
+    expect(g).toMatchObject({ value: null, delta: "No data for the 7 days before", note: null });
     expect(n).toMatchObject({ value: "0", delta: "No questions", note: null });
-    expect(m).toMatchObject({ value: null, delta: "No data the 7 days before", note: null });
+    expect(m).toMatchObject({ value: null, delta: "No data for the 7 days before", note: null });
   });
 
   it("keeps a day without questions in its place, as a gap", () => {

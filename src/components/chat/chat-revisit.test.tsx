@@ -233,6 +233,35 @@ describe("revisiting a chat", () => {
     expect(screen.getByText("first question")).toBeInTheDocument();
   });
 
+  it("a turn retried while the reread was on its way stays one turn, in its place", async () => {
+    brain.c1 = view("c1", [{ ...turn("m1", "first question"), errorRetryable: true }, turn("m2", "second question")]);
+    let answer: (value: ActionResult<ConversationView>) => void = () => {};
+    const askAction = vi.fn<AskAction>(async () => ({
+      ok: false,
+      error: {
+        code: "PROVIDER_TEMPORARY",
+        message: "failed again",
+        retryable: true,
+        turn: { conversationId: "c1", assistantMessageId: "m3" },
+      },
+    }));
+    renderApp({ askAction });
+    await open("Library");
+    reread.c1 = () => new Promise((resolve) => (answer = resolve));
+    await open(/^Chat one/);
+    // Twice: the stored copy still has the message the first retry replaced.
+    for (let tries = 1; tries <= 2; tries += 1) {
+      await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]));
+      expect(askAction).toHaveBeenCalledTimes(tries);
+    }
+    await act(async () => answer(actionSuccess(brain.c1)));
+    expect(screen.getAllByText("first question")).toHaveLength(1);
+    expect(recallChat("c1")?.turns.map(({ question, error }) => [question, error])).toEqual([
+      ["first question", "failed again"],
+      ["second question", "failed: second question"],
+    ]);
+  });
+
   it.each(["FORBIDDEN", "NOT_FOUND"] as const)("a %s reread replaces the chat and forgets what's remembered", async (code) => {
     renderApp();
     await open("Library");
@@ -275,6 +304,16 @@ describe("revisiting a chat", () => {
     await act(async () => testRouter.push("/chat/c1"));
     expect(screen.getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText("first question")).toBeNull();
+  });
+
+  it("deleting the open chat puts focus in the new chat's question, and Ctrl+Z there brings the chat back with focus on it", async () => {
+    renderApp();
+    pickInChatMenu("Chat one", "Delete");
+    const field = screen.getByLabelText("Question");
+    expect(field).toHaveFocus();
+    await act(async () => void fireEvent.keyDown(field, { key: "z", ctrlKey: true }));
+    expect(await screen.findByText("first question")).toBeInTheDocument();
+    expect(within(rail()).getByRole("link", { name: /^Chat one/ })).toHaveFocus();
   });
 
   it("a link to a document opens the reader over the remembered chat", async () => {

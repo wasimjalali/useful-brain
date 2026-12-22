@@ -53,14 +53,16 @@ export function useToastStack() {
 
   const dismiss = useCallback((idOrKey: number | string) => apply(dropToast(current.current, idOrKey)), [apply]);
 
+  /** Ends every toast now, so what waits on one runs at once. */
+  const endAll = useCallback(() => apply({ toasts: [], removed: current.current }), [apply]);
+
   // Leaving the page (reload, tab close, navigating away) ends every toast now: the page won't be here when one would
   // have timed out, so what waits on it (a chat delete, sent with keepalive) runs at once. Only on pagehide, never on unmount: StrictMode
   // unmounts and remounts in development, which must not end anything.
   useEffect(() => {
-    const flush = () => apply({ toasts: [], removed: current.current });
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, [apply]);
+    window.addEventListener("pagehide", endAll);
+    return () => window.removeEventListener("pagehide", endAll);
+  }, [endAll]);
 
   const undo = useCallback(
     (id: number) => {
@@ -77,7 +79,7 @@ export function useToastStack() {
     return newest !== undefined;
   }, [undo]);
 
-  return { toasts, show, dismiss, undo, undoNewest };
+  return { toasts, show, dismiss, endAll, undo, undoNewest };
 }
 
 function ToastItem({
