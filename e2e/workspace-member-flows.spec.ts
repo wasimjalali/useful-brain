@@ -239,7 +239,7 @@ test("a cited passage lands in the upper half of the reader, from the answer, on
   // Its passage sits halfway down a long document, so the reader has to scroll to it and has room to.
   const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_support_support_sla_policy")!;
   await askStarter(page, item);
-  const reader = page.getByRole("complementary", { name: "Document" });
+  const reader = page.getByRole("complementary", { name: "Document", exact: true });
   const passage = reader.locator("mark").filter({ hasText: "first response target of 2 hours" }).first();
   /** How far down the reader the passage starts: 0 is its top edge, 1 its bottom one. */
   const down = async () => {
@@ -249,6 +249,12 @@ test("a cited passage lands in the upper half of the reader, from the answer, on
   const landsHigh = async () => {
     await expect.poll(down).toBeGreaterThan(0.05);
     await expect.poll(down).toBeLessThan(0.5);
+  };
+
+  /** About a fifth of the way down, where a citation puts it. */
+  const staysPut = async () => {
+    await expect.poll(down).toBeGreaterThan(0.15);
+    await expect.poll(down).toBeLessThan(0.35);
   };
 
   const citation = page.getByRole("log").getByRole("button", { name: "Citation 1" }).first();
@@ -266,10 +272,14 @@ test("a cited passage lands in the upper half of the reader, from the answer, on
   await page.getByRole("complementary", { name: "Evidence" }).getByRole("button", { name: "Open document" }).first().click();
   await landsHigh();
 
-  // Expanding reflows the text; the passage stays on screen.
+  // Expand and Collapse wrap the text anew; the passage stays where it was.
+  const about = reader.getByRole("complementary", { name: "About this document" });
   await reader.getByRole("button", { name: "Expand" }).click();
-  await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
-  await expect(passage).toBeInViewport();
+  await expect(about).toBeVisible();
+  await staysPut();
+  await reader.getByRole("button", { name: "Collapse" }).click();
+  await expect(about).toHaveCount(0);
+  await staysPut();
 });
 
 test("Library filters by department and by title, and says when nothing matches", async ({ page }) => {
