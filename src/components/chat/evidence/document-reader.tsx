@@ -37,7 +37,14 @@ import { useScrollWhenActive } from "./use-scroll-when-active";
 import "./reader.css";
 
 /** A citation the document holds a stored span for, in reading order: what the stepper steps through. */
-export type ReaderCitation = { n: number; display: number; section: number; heading: string };
+export type ReaderCitation = {
+  n: number;
+  display: number;
+  section: number;
+  heading: string;
+  /** Where its first span starts in the section's text. */
+  start: number;
+};
 
 export function readerCitations(doc: ReaderDocumentView): ReaderCitation[] {
   const seen = new Set<number>();
@@ -46,7 +53,7 @@ export function readerCitations(doc: ReaderDocumentView): ReaderCitation[] {
     for (const mark of [...section.marks].sort((a, b) => a.start - b.start)) {
       if (seen.has(mark.citation)) continue;
       seen.add(mark.citation);
-      out.push({ n: mark.citation, display: mark.display ?? mark.citation, section: index, heading: section.heading });
+      out.push({ n: mark.citation, display: mark.display ?? mark.citation, section: index, heading: section.heading, start: mark.start });
     }
   });
   return out;
@@ -64,29 +71,38 @@ function prefersReducedMotion(): boolean {
 
 /**
  * One piece of a stored span (a span that crosses cells or bold text is drawn in pieces). Its first piece carries
- * the citation number in the left margin and is what scrolls into view when its citation becomes the active one.
+ * the citation number in the left margin. `landing` marks the span the reader scrolls to: a citation can have several,
+ * and the reader opens at the first.
  */
 function SpanPiece({
   mark,
   first,
   activeN,
+  landing,
+  visit,
   onPick,
   children,
 }: {
   mark: ReaderMarkView;
   first: boolean;
+  landing: boolean;
   activeN: number | null;
+  visit: number;
   onPick: (n: number) => void;
   children: ReactNode;
 }) {
   const n = mark.citation;
   const { active, onHover } = useCitationBinding(n);
   const strong = active || n === activeN;
-  const ref = useScrollWhenActive<HTMLSpanElement>(first && n === activeN);
+  const ref = useScrollWhenActive<HTMLSpanElement>(first && landing, { block: "start", visit });
   if (!first) return <Highlight active={strong}>{children}</Highlight>;
   return (
     // A span that starts inside a link puts its number there: a click on the number never follows the link.
-    <span onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()} ref={ref}>
+    <span
+      className="ub-reader-passage"
+      onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+      ref={ref}
+    >
       <CitationChip
         active={strong}
         variant="margin"
@@ -103,6 +119,8 @@ function Section({
   index,
   section,
   activeN,
+  landing,
+  visit,
   onPick,
   picture,
 }: {
@@ -111,6 +129,9 @@ function Section({
   /** The text was read from a picture: bare "a | b" rows indexed before uploads wrote them as tables show as one. */
   picture: boolean;
   activeN: number | null;
+  /** Where the current citation's first span starts, when it's in this section. */
+  landing: number | null;
+  visit: number;
   onPick: (n: number) => void;
 }) {
   const tables = picture ? pipeTables(section.text) : null;
@@ -132,7 +153,14 @@ function Section({
             // Only the section's own marks draw; anything else is its words.
             if (!mark) return children;
             return (
-              <SpanPiece activeN={activeN} first={first} mark={mark} onPick={onPick}>
+              <SpanPiece
+                activeN={activeN}
+                first={first}
+                landing={mark.citation === activeN && mark.start === landing}
+                mark={mark}
+                onPick={onPick}
+                visit={visit}
+              >
                 {children}
               </SpanPiece>
             );
@@ -239,7 +267,9 @@ export type DocumentReaderProps = {
   activeN: number | null;
   /** Moves the reader to another of its citations (the stepper and the numbers in the margin). */
   onActiveChange?: (n: number) => void;
-  /** A section heading to open at (search). Ignored when the reader is on a citation. */
+  /** Changes each time a citation is picked, so picking the current one again goes back to its span. */
+  visit?: number;
+  /** A section heading to open at: search's, or the cited one. Ignored when the current citation has a span to go to. */
   section?: string | null;
   loading?: boolean;
   /** Quiet message shown instead of the body when the document can't be shown. */
@@ -266,6 +296,7 @@ export function DocumentReader({
   doc,
   activeN,
   onActiveChange = () => {},
+  visit = 0,
   section = null,
   loading = false,
   unavailable,
@@ -282,6 +313,8 @@ export function DocumentReader({
   const titleId = useId();
   const ready = !loading && !unavailable;
   const citations = useMemo(() => readerCitations(doc), [doc]);
+  const target = citations.find((citation) => citation.n === activeN) ?? null;
+  const hasTarget = target !== null;
 
   const viewport = () => pane.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']") ?? null;
   const sectionElement = (index: number) => pane.current?.querySelector<HTMLElement>(`[data-section="${index}"]`) ?? null;
@@ -308,11 +341,13 @@ export function DocumentReader({
     return () => scroller.removeEventListener("scroll", onScroll);
   }, [ready, doc]);
 
-  // Open at a section (search), once per document and section, when the reader isn't on a citation.
+  // Open at a section, once per document, section and visit, unless the current citation's own span scrolls into view.
   const opened = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || activeN !== null || !section) return;
-    const key = `${doc.title}|${section}`;
+    // Another document is on its way: coming back to this one opens at its section again.
+    if (!ready) opened.current = null;
+    if (!ready || !section || hasTarget) return;
+    const key = `${doc.title}|${section}|${visit}`;
     if (opened.current === key) return;
     opened.current = key;
     const index = sectionIndex(doc, section);
@@ -321,7 +356,7 @@ export function DocumentReader({
     // Follows the DOM scroll it just made.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(index);
-  }, [ready, activeN, section, doc]);
+  }, [ready, hasTarget, section, visit, doc]);
 
   const entries: ContentsEntry[] = doc.sections.map((entry, index) => ({
     heading: entry.heading,
@@ -393,9 +428,11 @@ export function DocumentReader({
                       activeN={activeN}
                       index={index}
                       key={`${index}:${entry.heading}`}
+                      landing={target?.section === index ? target.start : null}
                       onPick={onActiveChange}
                       picture={isImageFile(doc.fileName)}
                       section={entry}
+                      visit={visit}
                     />
                   ))
                 )}

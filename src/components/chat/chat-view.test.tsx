@@ -870,6 +870,19 @@ describe("evidence panel", () => {
     expect(window.location.search).toContain("section=Paid+Leave+Duration");
   });
 
+  it("goes back to the passage when the citation the reader is on is clicked again", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    renderChat({ initialTurns: [turn()] });
+    const passages = () => scroll.mock.contexts.filter((element) => (element as HTMLElement).classList.contains("ub-reader-passage"));
+    const citation = screen.getAllByRole("button", { name: "Citation 1" })[0];
+    fireEvent.click(citation);
+    await within(panel()).findByRole("group", { name: "Citations" });
+    expect(passages()).toHaveLength(1);
+    fireEvent.click(citation);
+    expect(passages()).toHaveLength(2);
+  });
+
   it("resizes the docked panel from its grip with the arrow keys, between its bounds, and hides the chat expanded", async () => {
     Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
     renderChat({ initialTurns: [turn()] });

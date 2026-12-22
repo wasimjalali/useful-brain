@@ -235,6 +235,43 @@ test("a citation opens the reader at its passage, and the evidence lists what th
   await expect(reader).toHaveCount(0);
 });
 
+test("a cited passage lands in the upper half of the reader, from the answer, on a second click and from the evidence", async ({ page }) => {
+  // Its passage sits halfway down a long document, so the reader has to scroll to it and has room to.
+  const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_support_support_sla_policy")!;
+  await askStarter(page, item);
+  const reader = page.getByRole("complementary", { name: "Document" });
+  const passage = reader.locator("mark").filter({ hasText: "first response target of 2 hours" }).first();
+  /** How far down the reader the passage starts: 0 is its top edge, 1 its bottom one. */
+  const down = async () => {
+    const [mark, pane] = await Promise.all([passage.boundingBox(), reader.boundingBox()]);
+    return mark && pane ? (mark.y - pane.y) / pane.height : Number.NaN;
+  };
+  const landsHigh = async () => {
+    await expect.poll(down).toBeGreaterThan(0.05);
+    await expect.poll(down).toBeLessThan(0.5);
+  };
+
+  const citation = page.getByRole("log").getByRole("button", { name: "Citation 1" }).first();
+  await citation.click();
+  await landsHigh();
+
+  // Scrolled away, a click on the same citation goes back.
+  await reader.getByRole("article").focus();
+  await page.keyboard.press("Home");
+  await expect(passage).not.toBeInViewport();
+  await citation.click();
+  await landsHigh();
+
+  await reader.getByRole("button", { name: "Back to evidence" }).click();
+  await page.getByRole("complementary", { name: "Evidence" }).getByRole("button", { name: "Open document" }).first().click();
+  await landsHigh();
+
+  // Expanding reflows the text; the passage stays on screen.
+  await reader.getByRole("button", { name: "Expand" }).click();
+  await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
+  await expect(passage).toBeInViewport();
+});
+
 test("Library filters by department and by title, and says when nothing matches", async ({ page }) => {
   await page.goto("/library");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
