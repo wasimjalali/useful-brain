@@ -15,6 +15,7 @@ import type { Model, StreamFunction } from "@earendil-works/pi-ai";
 import type { Principal } from "../acl/access";
 import { PROMPT_VERSION, type CitedRetrievalResult } from "../answer/contract";
 import { answerFromEvidence, type GroundedAnswerParagraph } from "../answer/contract";
+import { needsInForceRule } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
@@ -49,7 +50,7 @@ import {
   type TurnEvidenceLedger,
 } from "./host-grounding";
 import type { PolicyPrincipal } from "./policy";
-import { createSearchKnowledgeTool } from "./search-knowledge";
+import { createSearchKnowledgeTool, withInForceRule } from "./search-knowledge";
 import { hostFirstSearchStream, type FirstSearchMode } from "./first-search";
 import type { StoredToolCall } from "../store/agent-runs";
 
@@ -311,6 +312,7 @@ export async function runKnowledgeAgent(input: {
    */
   extraTools?: AgentTool[];
   approval?: ApprovalBinding | null;
+  /** The host's clock, for the approval check and for which documents are in effect today. Defaults to now. */
   now?: number;
   runtime?: AgentRuntime;
   /**
@@ -385,6 +387,7 @@ export async function runKnowledgeAgent(input: {
         conversationId: input.conversationId,
         budgets,
         ledger: evidenceLedger,
+        today: new Date(input.now ?? Date.now()).toISOString().slice(0, 10),
       }),
       ...(input.extraTools ?? []),
     ];
@@ -561,7 +564,7 @@ export async function runKnowledgeAgent(input: {
         hostSearchPending = false;
         return hostFirstSearchStream(nextModel, input.question, signal);
       }
-      const stream = streamFn(nextModel, context, { ...streamOptions, signal });
+      const stream = streamFn(nextModel, withInForceRule(context, evidenceLedger), { ...streamOptions, signal });
       return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;
     },
     toolExecution: "parallel",
@@ -1087,6 +1090,7 @@ function continueReleased(
 }
 
 function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] {
+  const dated = needsInForceRule(ledger.identities);
   return [...ledger.byLabel.entries()]
     .sort((left, right) => left[0] - right[0])
     .map(([label, identity]) => ({
@@ -1103,5 +1107,6 @@ function evidenceFromLedger(ledger: TurnEvidenceLedger): CitedRetrievalResult[] 
       keywordScore: identity.keywordScore ?? null,
       fusedScore: identity.fusedScore ?? null,
       rerankScore: identity.rerankScore ?? identity.score ?? null,
+      ...(dated ? { inForce: identity.inForce } : {}),
     }));
 }

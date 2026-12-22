@@ -1,0 +1,108 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "harnessGitSha": "382243d2a089bc9d14bd6a514f5d395a19b02391",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "aa4b305bdf35046113d2d242fa77d966",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v16|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-3d7b94d0-5bbe-43bb-a6ce-0d045d354e05",
+  "latency": {
+    "count": 120,
+    "total": 120,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4395,
+    "p50Ms": 3783,
+    "p95Ms": 8286
+  },
+  "live": {
+    "total": 120,
+    "scored": 120,
+    "passed": 114,
+    "failed": 6,
+    "passRate": 0.95,
+    "byCategory": {
+      "single_doc": {
+        "scored": 40,
+        "passed": 39,
+        "citedOther": 3
+      },
+      "cross_doc": {
+        "scored": 16,
+        "passed": 13,
+        "citedOther": 2
+      },
+      "trap": {
+        "scored": 14,
+        "passed": 14,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 10,
+        "passed": 9,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 8,
+        "passed": 8,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 6,
+        "passed": 6,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 11,
+        "passed": 11,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 15,
+        "passed": 14,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 0.9893617021276596,
+    "unavailable": 0,
+    "refusedWithEvidence": 18,
+    "goldRetrievedUncitedCount": 4,
+    "citedOtherCount": 5,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "bw010",
+        "category": "single_doc",
+        "detail": "Grounded answer did not cite expected documents (bw_executive_company_priorities_2027). Cited: bw_engineering_relay_connector_catalog."
+      },
+      {
+        "questionId": "bw060",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+      },
+      {
+        "questionId": "bw062",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_hr_employee_handbook."
+      },
+      {
+        "questionId": "bw063",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_legal_contract_review_and_approval."
+      },
+      {
+        "questionId": "bw077",
+        "category": "table",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      },
+      {
+        "questionId": "bw117",
+        "category": "permission",
+        "detail": "Expected insufficient_evidence for permission, got \"grounded\"."
+      }
+    ]
+  }
+}

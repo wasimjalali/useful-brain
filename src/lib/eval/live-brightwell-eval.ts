@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { CHAT_MODEL_ID } from "../models/selection";
+import type { SeedDocumentInput } from "../store/corpus-seed";
 import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
@@ -228,13 +229,16 @@ export function writeJson(file: string, value: unknown) {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function main() {
-  const args = parseBrightwellArgs(process.argv.slice(2));
-  const { questions } = loadBrightwellQuestions(args.questionsFile ?? BRIGHTWELL_LOCKED_FILE);
+/** A corpus with its own questions, run and scored like the locked 120. `lockedDir` is its output folder. */
+export type EvalSet = { corpus: string; seed: SeedDocumentInput[]; questionsFile: string; lockedDir: string };
+
+export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
+  const args = parseBrightwellArgs(argv, set.questionsFile);
+  const { questions } = loadBrightwellQuestions(args.questionsFile ?? set.questionsFile);
   if (questions.length === 0) throw new Error("the question file has no questions");
   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
-  const paths = brightwellOutputPaths(model, args.questionsFile);
-  const seed = brightwellSeedDocuments();
+  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir);
+  const { seed } = set;
   const seedIds = seed.map((document) => document.documentId);
   const evalQuestions = questions.map(toEvalQuestion);
   await assertBrightwellCorpus(args.brainUrl, seedIds);
@@ -262,7 +266,7 @@ async function main() {
   if (notice) process.stderr.write(notice);
   const unavailable = results.filter((result) => result.answerType === "unavailable").length;
   const provenance = {
-    corpus: "brightwell",
+    corpus: set.corpus,
     model,
     ...(args.questionsFile ? { questionsFile: path.relative(process.cwd(), args.questionsFile) } : {}),
     ...harnessProvenance(),
@@ -281,7 +285,10 @@ async function main() {
 
 const entry = process.argv[1]?.replace(/\\/g, "/");
 if (entry?.endsWith("live-brightwell-eval.ts") || entry?.endsWith("live-brightwell-eval.js")) {
-  main().catch((error) => {
+  runEvalSet(
+    { corpus: "brightwell", seed: brightwellSeedDocuments(), questionsFile: BRIGHTWELL_LOCKED_FILE, lockedDir: "locked" },
+    process.argv.slice(2),
+  ).catch((error) => {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });

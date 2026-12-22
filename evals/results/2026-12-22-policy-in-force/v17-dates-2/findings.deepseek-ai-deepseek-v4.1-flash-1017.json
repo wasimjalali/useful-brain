@@ -1,0 +1,77 @@
+{
+  "corpus": "policy-dates",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "harnessGitSha": "e478336073395be2dd1c8f2317b1d349a44cc582",
+  "harnessDirty": false,
+  "seedDigest": "0f3bf255842f8c4e08c262a7c723b51bd9d766def50e04b969450d15d098906c",
+  "questionSetDigest": "31889a42f1c59410e559b1ffc7996719",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-b94ceac0-62c8-4d27-99e5-8b55bb495955",
+  "latency": {
+    "count": 15,
+    "total": 15,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 2756,
+    "p50Ms": 2575,
+    "p95Ms": 4705
+  },
+  "live": {
+    "total": 15,
+    "scored": 15,
+    "passed": 15,
+    "failed": 0,
+    "passRate": 1,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 15,
+        "passed": 15,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 1,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 0,
+    "citedOtherCount": 0,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": []
+  }
+}

@@ -1526,6 +1526,7 @@ describe("evidence presentation", () => {
       policyPrincipal,
       conversationId: "c-shape",
       budgets,
+      today: "2026-12-22",
     });
     const result = await tool.execute("call-1", { query: "leave" }, undefined as never);
     const text = (result.content[0] as { type: "text"; text: string }).text;

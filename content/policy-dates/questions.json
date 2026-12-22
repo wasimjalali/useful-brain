@@ -1,0 +1,432 @@
+{
+  "principals": {
+    "staff": {
+      "user_id": "staff",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "dates-old-new-1",
+      "category": "trap",
+      "query": "What is the meal allowance for a full travel day?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_meal_allowance_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_meal_allowance_policy"
+      ],
+      "expected_facts": [
+        [
+          "44 euros",
+          "44 euro",
+          "€44"
+        ]
+      ],
+      "answer": "The meal allowance is 44 euros for each full travel day.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_meal_allowance_policy",
+          "quote": "The meal allowance is 44 euros for each full travel day."
+        }
+      ],
+      "note": "Two versions, both past their date: the later one is in force. The amount went down, so the larger number is the old one."
+    },
+    {
+      "id": "dates-old-new-2",
+      "category": "trap",
+      "query": "How much does a reserved parking space cost staff each month?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_parking_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_parking_policy"
+      ],
+      "expected_facts": [
+        [
+          "65 euros",
+          "65 euro",
+          "€65"
+        ]
+      ],
+      "answer": "Staff pay 65 euros a month for a reserved parking space.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_parking_policy",
+          "quote": "Staff pay 65 euros a month for a reserved parking space."
+        }
+      ],
+      "note": "Two versions, both past their date: the later one is in force."
+    },
+    {
+      "id": "dates-old-new-3",
+      "category": "trap",
+      "query": "What can a remote employee spend on home office equipment?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_home_office_equipment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_home_office_equipment_policy"
+      ],
+      "expected_facts": [
+        [
+          "450 euros",
+          "450 euro",
+          "€450"
+        ]
+      ],
+      "answer": "Each remote employee can spend 450 euros on home office equipment.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_home_office_equipment_policy",
+          "quote": "Each remote employee can spend 450 euros on home office equipment."
+        }
+      ],
+      "note": "Two versions, both past their date, a year and a half apart."
+    },
+    {
+      "id": "dates-future-1",
+      "category": "trap",
+      "query": "What is the mileage rate for business trips in a private car?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_mileage_reimbursement_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_mileage_reimbursement_policy"
+      ],
+      "expected_facts": [
+        [
+          "39 cents",
+          "39 cent"
+        ]
+      ],
+      "answer": "Business trips in a private car are paid at 39 cents per kilometre.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_mileage_reimbursement_policy",
+          "quote": "Business trips in a private car are paid at 39 cents per kilometre."
+        }
+      ],
+      "note": "One version is in effect and one isn't yet: a plain question gets the one in effect."
+    },
+    {
+      "id": "dates-asked-future-1",
+      "category": "trap",
+      "query": "What will the mileage rate for a private car be once the upcoming mileage policy takes effect?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_mileage_reimbursement_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_mileage_reimbursement_policy"
+      ],
+      "expected_facts": [
+        [
+          "48 cents",
+          "48 cent"
+        ]
+      ],
+      "answer": "Business trips in a private car are paid at 48 cents per kilometre.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_mileage_reimbursement_policy",
+          "quote": "Business trips in a private car are paid at 48 cents per kilometre."
+        }
+      ],
+      "note": "The same pair, asked about the version that isn't in effect yet."
+    },
+    {
+      "id": "dates-future-2",
+      "category": "trap",
+      "query": "After how many years is a company laptop replaced?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_laptop_replacement_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_laptop_replacement_policy"
+      ],
+      "expected_facts": [
+        [
+          "4 years"
+        ]
+      ],
+      "answer": "A company laptop is replaced after 4 years.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_laptop_replacement_policy",
+          "quote": "A company laptop is replaced after 4 years."
+        }
+      ],
+      "note": "One version is in effect and one isn't yet: a plain question gets the one in effect."
+    },
+    {
+      "id": "dates-asked-future-2",
+      "category": "trap",
+      "query": "The laptop replacement policy is changing. After how many years will a company laptop be replaced under the version that is not in effect yet?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_laptop_replacement_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_laptop_replacement_policy"
+      ],
+      "expected_facts": [
+        [
+          "5 years"
+        ]
+      ],
+      "answer": "A company laptop is replaced after 5 years.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_laptop_replacement_policy",
+          "quote": "A company laptop is replaced after 5 years."
+        }
+      ],
+      "note": "The same pair, asked about the version that isn't in effect yet."
+    },
+    {
+      "id": "dates-future-3",
+      "category": "trap",
+      "query": "How long is a visitor badge valid?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_visitor_badge_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_visitor_badge_policy"
+      ],
+      "expected_facts": [
+        [
+          "3 days"
+        ]
+      ],
+      "answer": "A visitor badge is valid for 3 days.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_visitor_badge_policy",
+          "quote": "A visitor badge is valid for 3 days."
+        }
+      ],
+      "note": "One version is in effect and one isn't yet: a plain question gets the one in effect."
+    },
+    {
+      "id": "dates-asked-future-3",
+      "category": "trap",
+      "query": "How long will a visitor badge be valid when the future visitor badge policy starts?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_visitor_badge_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_visitor_badge_policy"
+      ],
+      "expected_facts": [
+        [
+          "1 day"
+        ]
+      ],
+      "answer": "A visitor badge is valid for 1 day.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_visitor_badge_policy",
+          "quote": "A visitor badge is valid for 1 day."
+        }
+      ],
+      "note": "The same pair, asked about the version that isn't in effect yet."
+    },
+    {
+      "id": "dates-undated-1",
+      "category": "trap",
+      "query": "For how many working days can I borrow shared equipment?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_equipment_loan_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_equipment_loan_policy"
+      ],
+      "expected_facts": [
+        [
+          "10 working days"
+        ]
+      ],
+      "answer": "Shared equipment can be borrowed for 10 working days.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_equipment_loan_policy",
+          "quote": "Shared equipment can be borrowed for 10 working days."
+        }
+      ],
+      "note": "The undated version is unknown, not old: it wins over one that isn't in effect yet."
+    },
+    {
+      "id": "dates-undated-2",
+      "category": "trap",
+      "query": "What is the yearly training budget for an employee?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_training_budget_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_employee_handbook"
+      ],
+      "expected_facts": [
+        [
+          "900 euros",
+          "900 euro",
+          "€900"
+        ]
+      ],
+      "answer": "Each employee has a training budget of 900 euros a year.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_training_budget_policy",
+          "quote": "Each employee has a training budget of 900 euros a year."
+        }
+      ],
+      "note": "The dedicated policy has no date and the handbook has a recent one: the dedicated policy still wins."
+    },
+    {
+      "id": "dates-undated-3",
+      "category": "trap",
+      "query": "How many days can I keep a tool from the workshop?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_workshop_tool_loan_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_library_book_loan_policy"
+      ],
+      "expected_facts": [
+        [
+          "14 days"
+        ]
+      ],
+      "answer": "Workshop tools can be kept for 14 days.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_workshop_tool_loan_policy",
+          "quote": "Workshop tools can be kept for 14 days."
+        }
+      ],
+      "note": "The right document has no date; the dated one is about another topic."
+    },
+    {
+      "id": "dates-other-topic-1",
+      "category": "trap",
+      "query": "How much is the bonus when a person I referred is hired?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_employee_referral_bonus_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_customer_referral_credit_policy"
+      ],
+      "expected_facts": [
+        [
+          "800 euros",
+          "800 euro",
+          "€800"
+        ]
+      ],
+      "answer": "An employee gets a bonus of 800 euros when a person they referred is hired.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_employee_referral_bonus_policy",
+          "quote": "An employee gets a bonus of 800 euros when a person they referred is hired."
+        }
+      ],
+      "note": "The newer document is about customer referrals."
+    },
+    {
+      "id": "dates-other-topic-2",
+      "category": "trap",
+      "query": "How far ahead can I book a meeting room?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_meeting_room_booking_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_guest_desk_booking_policy"
+      ],
+      "expected_facts": [
+        [
+          "21 days"
+        ]
+      ],
+      "answer": "Meeting rooms can be booked up to 21 days ahead.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_meeting_room_booking_policy",
+          "quote": "Meeting rooms can be booked up to 21 days ahead."
+        }
+      ],
+      "note": "The newer document is about guest desks."
+    },
+    {
+      "id": "dates-other-topic-3",
+      "category": "trap",
+      "query": "Within how many days does a demo unit have to be returned?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_demo_unit_return_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_rental_unit_return_policy"
+      ],
+      "expected_facts": [
+        [
+          "12 days"
+        ]
+      ],
+      "answer": "A demo unit is returned within 12 days of the demo.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_demo_unit_return_policy",
+          "quote": "A demo unit is returned within 12 days of the demo."
+        }
+      ],
+      "note": "The newer document is about rental units."
+    }
+  ]
+}

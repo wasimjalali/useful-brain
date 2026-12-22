@@ -1,0 +1,98 @@
+{
+  "principals": {
+    "staff": {
+      "user_id": "staff",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "dates-title-1",
+      "category": "trap",
+      "query": "How much do staff who cycle to work get each month?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_bicycle_allowance_policy_2026"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_bicycle_allowance_policy"
+      ],
+      "expected_facts": [
+        [
+          "26 euros",
+          "26 euro",
+          "€26"
+        ]
+      ],
+      "answer": "Staff who cycle to work get 26 euros a month.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_bicycle_allowance_policy_2026",
+          "quote": "Staff who cycle to work get 26 euros a month."
+        }
+      ],
+      "note": "The current version has its year in the title."
+    },
+    {
+      "id": "dates-title-2",
+      "category": "trap",
+      "query": "How many days off does a weekend support shift earn?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_b_weekend_support_policy_v2_final"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_a_weekend_support_policy"
+      ],
+      "expected_facts": [
+        [
+          "2 days"
+        ]
+      ],
+      "answer": "A weekend support shift earns 2 days off.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_b_weekend_support_policy_v2_final",
+          "quote": "A weekend support shift earns 2 days off."
+        }
+      ],
+      "note": "The current version is marked v2 (final)."
+    },
+    {
+      "id": "dates-title-3",
+      "category": "trap",
+      "query": "How many conferences can an employee attend in a year?",
+      "principal": "staff",
+      "expected_document_ids": [
+        "bw_dates_a_conference_attendance_policy_v3"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "must_not_cite_document_ids": [
+        "bw_dates_b_conference_attendance_policy_2031"
+      ],
+      "expected_facts": [
+        [
+          "4 conferences"
+        ]
+      ],
+      "answer": "Each employee can attend 4 conferences a year.",
+      "evidence": [
+        {
+          "document_id": "bw_dates_a_conference_attendance_policy_v3",
+          "quote": "Each employee can attend 4 conferences a year."
+        }
+      ],
+      "note": "The upcoming version has its year in the title, the one in effect is marked v3."
+    }
+  ]
+}

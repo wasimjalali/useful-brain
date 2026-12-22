@@ -4,6 +4,7 @@ import {
   principalHasFullDocumentAccess,
   type Principal,
 } from "../acl/access";
+import { calendarDay } from "../calendar-day";
 import { FAKE_PROVIDER_FINGERPRINT, fingerprintId, type RetrievalFingerprint } from "./fingerprint";
 import { fuseCandidates, selectRerankHead, simpleRerank } from "./fusion";
 import { queryLooksLiteral, rescoreLocally } from "./keyword-score";
@@ -96,6 +97,8 @@ export class KnowledgePipeline {
         chunkId: item.chunk.chunkId,
         content: expandParent(item.chunk.content),
         score: item.rerankScore ?? item.mergedScore,
+        effectiveDate: calendarDay(item.chunk.metadata?.effective_date),
+        title: typeof item.chunk.metadata?.title === "string" ? item.chunk.metadata.title : null,
         citation: {
           chunkId: item.chunk.chunkId,
           documentId: item.chunk.documentId,
