@@ -87,15 +87,19 @@ describe("mapSources", () => {
       }),
     );
     expect(view.counts).toEqual({ all: 3, active: 1, draft: 1, failed: 1 });
-    expect(view.documentCount).toBe(2);
     expect(view.rows[2]).toMatchObject({ errorMessage: "This file is empty.", chunks: null });
   });
 
-  it.each([
-    ["building", "building"],
-    ["checking", "building"],
-  ] as const)("maps draft state %s to the building view", (state, expected) => {
-    expect(mapSources(response({ draft: draft({ state }) })).draft).toMatchObject({ state: expected, embeddedChunks: 41, totalChunks: 58, failed: 1 });
+  it("maps a building draft to its embedding progress", () => {
+    expect(mapSources(response({ draft: draft({ state: "building" }) })).draft).toMatchObject({ state: "building", embeddedChunks: 41, totalChunks: 58, failed: 1 });
+  });
+
+  it("maps a draft being checked to the checking view, not a full progress bar", () => {
+    expect(mapSources(response({ draft: draft({ state: "checking", totalChunks: 58 }) })).draft).toEqual({
+      state: "checking",
+      id: "g-7d19a4e0",
+      summary: "2 documents, 58 chunks",
+    });
   });
 
   it.each([
@@ -216,14 +220,15 @@ describe("mapSources admin changes and history", () => {
     const [known, older] = mapSources(
       response({
         pastGenerations: [
-          { id: "g1", promotedAt: Date.UTC(2026, 8, 1), replacedAt: NOW, documents: 3, chunks: 9, promotedBy: "Jordan Ellis" },
-          { id: "g0", promotedAt: null, replacedAt: Date.UTC(2026, 8, 1), documents: 2, chunks: 5, promotedBy: null },
+          { id: "g1", promotedAt: Date.UTC(2026, 8, 1), replacedAt: NOW, documents: 3, chunks: 9, promotedBy: "Jordan Ellis", comesBack: 2, readersChanged: 1 },
+          { id: "g0", promotedAt: null, replacedAt: Date.UTC(2026, 8, 1), documents: 2, chunks: 5, promotedBy: null, comesBack: 0, readersChanged: 0 },
         ],
       }),
     ).pastGenerations;
     expect(known.liveLabel).toBe("Live 1 Sep 2026 to 6 Sep 2026");
     expect(older.liveLabel).toBe("Replaced 1 Sep 2026");
     expect(older.promotedBy).toBeNull();
+    expect(known).toMatchObject({ comesBack: 2, readersChanged: 1 });
   });
 
   it("explains a failed draft from its code and keeps the checks code after a discard", () => {

@@ -90,3 +90,13 @@ describe("the polled fallback", () => {
     }
   });
 });
+
+describe("early paragraphs", () => {
+  const paragraph = (index: number) => ({ kind: "paragraph" as const, index, text: `Paragraph ${index}.`, citations: ["[1]"] });
+
+  it("join in order without moving the status line; one that got lost holds back the rest", () => {
+    const live = fold([{ kind: "writing" }, paragraph(0), paragraph(1), paragraph(3)]);
+    expect(live.paragraphs.map(({ text }) => text)).toEqual(["Paragraph 0.", "Paragraph 1."]);
+    expect(statusWords(live)).toBe("Writing");
+  });
+});

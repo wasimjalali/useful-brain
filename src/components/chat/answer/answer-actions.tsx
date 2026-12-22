@@ -1,19 +1,64 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
 
 import { MessageAction, MessageActions } from "@/components/ai-elements/message";
-import { CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
+import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { Toggle } from "@/components/ui/toggle";
+import { TraceCollapsible, TraceCollapsibleTrigger } from "@/components/ui/trace";
+import type { ChatStepsView } from "@/lib/contracts/chat";
 import type { FeedbackValue } from "@/lib/contracts/chat-view";
 import { cn } from "@/lib/utils";
 import { iconButtonClass } from "@/ui/button";
+import { Tip } from "@/ui/tip";
 
-import { formatSeconds, plural } from "./format";
+import { formatSeconds } from "./format";
+import { StepsList, stepsSummary } from "./steps-line";
+
+/** How long Copy shows its check after the answer reached the clipboard. */
+export const COPIED_MS = 1500;
 
 function Action({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <MessageAction className={iconButtonClass} label={label} onClick={onClick} size="icon">
-      {children}
-    </MessageAction>
+    <Tip text={label}>
+      <MessageAction className={iconButtonClass} label={label} onClick={onClick} size="icon">
+        {children}
+      </MessageAction>
+    </Tip>
+  );
+}
+
+/** Copy, whose glyph turns into a check for a moment, only once the answer really is on the clipboard. */
+function CopyAction({ onCopy }: { onCopy: () => Promise<boolean> }) {
+  // How many copies have worked; each one starts the check's time again.
+  const [copies, setCopies] = useState(0);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (copies === 0) return;
+    const timer = window.setTimeout(() => setShown(false), COPIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [copies]);
+  async function copy() {
+    if (!(await onCopy())) {
+      setShown(false);
+      return;
+    }
+    setCopies((count) => count + 1);
+    setShown(true);
+  }
+  return (
+    <>
+      <Action label="Copy" onClick={() => void copy()}>
+        {shown ? (
+          <CheckIcon className="size-4 animate-in text-foreground duration-150 zoom-in-75 fade-in" />
+        ) : (
+          <CopyIcon className="size-4" />
+        )}
+      </Action>
+      <span aria-live="polite" className="sr-only">
+        {shown ? "Answer copied" : ""}
+      </span>
+    </>
   );
 }
 
@@ -25,60 +70,67 @@ function Vote({ label, pressed, onPressedChange, children }: {
   children: ReactNode;
 }) {
   return (
-    <Toggle
-      asChild
-      className={cn(iconButtonClass, "size-8 px-0 data-[state=on]:bg-fill data-[state=on]:shadow-none")}
-      onPressedChange={onPressedChange}
-      pressed={pressed}
-    >
-      <MessageAction className={iconButtonClass} label={label} size="icon">
-        {children}
-      </MessageAction>
-    </Toggle>
+    // The hint writes its own data-state over the toggle's, so the pressed look comes from aria-pressed.
+    <Tip text={label}>
+      <Toggle asChild className={cn(iconButtonClass, "size-8 px-0")} onPressedChange={onPressedChange} pressed={pressed}>
+        <MessageAction className={iconButtonClass} label={label} size="icon">
+          {children}
+        </MessageAction>
+      </Toggle>
+    </Tip>
   );
 }
 
+/**
+ * An answer's one row of actions, then how long it took. When the run stored its steps, that line is the button that
+ * opens them under the row; without a time it reads as the steps' summary.
+ */
 export function AnswerActions({
   feedback,
-  passages,
   latencyMs,
+  steps,
   onCopy,
   onRetry,
   onFeedback,
 }: {
   feedback: FeedbackValue | null;
-  passages?: number;
   latencyMs?: number;
-  onCopy: () => void;
+  steps?: ChatStepsView;
+  /** Resolves to whether the answer reached the clipboard. */
+  onCopy: () => Promise<boolean>;
   onRetry: () => void;
   /** Called with the new value, or null when the current one is toggled off. */
   onFeedback?: (value: FeedbackValue | null) => void;
 }) {
-  const meta = [
-    passages === undefined ? null : plural(passages, "passage", "passages"),
-    latencyMs === undefined ? null : formatSeconds(latencyMs),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const summary = steps ? stepsSummary(steps) : null;
+  const took = latencyMs === undefined ? summary : `Answered in ${formatSeconds(latencyMs)}`;
   return (
-    <MessageActions>
-      <Action label="Copy" onClick={onCopy}>
-        <CopyIcon className="size-4" />
-      </Action>
-      <Action label="Retry" onClick={onRetry}>
-        <RotateCcwIcon className="size-4" />
-      </Action>
-      {onFeedback ? (
-        <>
-          <Vote label="Good" onPressedChange={(on) => onFeedback(on ? "up" : null)} pressed={feedback === "up"}>
-            <ThumbsUpIcon className="size-4" />
-          </Vote>
-          <Vote label="Bad" onPressedChange={(on) => onFeedback(on ? "down" : null)} pressed={feedback === "down"}>
-            <ThumbsDownIcon className="size-4" />
-          </Vote>
-        </>
-      ) : null}
-      {meta ? <span className="ml-2 font-mono text-[11px] text-muted-foreground">{meta}</span> : null}
-    </MessageActions>
+    <TraceCollapsible>
+      {/* The buttons are 32px boxes around 16px glyphs: pulled left so the first glyph lines up with the text. */}
+      <MessageActions className="-ml-2">
+        <CopyAction onCopy={onCopy} />
+        <Action label="Retry" onClick={onRetry}>
+          <RotateCcwIcon className="size-4" />
+        </Action>
+        {onFeedback ? (
+          <>
+            <Vote label="Good answer" onPressedChange={(on) => onFeedback(on ? "up" : null)} pressed={feedback === "up"}>
+              <ThumbsUpIcon className="size-4" />
+            </Vote>
+            <Vote label="Bad answer" onPressedChange={(on) => onFeedback(on ? "down" : null)} pressed={feedback === "down"}>
+              <ThumbsDownIcon className="size-4" />
+            </Vote>
+          </>
+        ) : null}
+        {steps && summary ? (
+          <TraceCollapsibleTrigger className="ml-1 h-8 px-1.5 text-xs leading-4 text-muted-foreground">
+            <span className="min-w-0 truncate">{took}</span>
+          </TraceCollapsibleTrigger>
+        ) : took ? (
+          <span className="ml-1 px-1.5 text-xs leading-4 text-muted-foreground">{took}</span>
+        ) : null}
+      </MessageActions>
+      {steps && summary ? <StepsList steps={steps} /> : null}
+    </TraceCollapsible>
   );
 }

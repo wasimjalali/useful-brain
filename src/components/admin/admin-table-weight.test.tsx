@@ -8,6 +8,7 @@ import { PeopleWorkspace, type PeopleActions } from "./people/people-workspace";
 import { SourcesWorkspace, type SourcesActions } from "./sources/sources-workspace";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate: vi.fn() }) }));
 
 // Counts tooltip providers as the page renders them: they leave no trace in the HTML.
 const providers = vi.hoisted(() => ({ count: 0 }));
@@ -31,8 +32,10 @@ const DEPARTMENTS = ["finance", "hr", "support", "engineering", "operations", "s
 
 function peopleAt(count: number): PeopleResponse {
   return {
+    matched: count,
     total: count,
     enabledTotal: count - 3,
+    adminTotal: Math.ceil(count / 9),
     activeDocuments: 182,
     people: Array.from({ length: count }, (_, index) => ({
       id: `person-${index}`,

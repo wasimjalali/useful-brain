@@ -39,12 +39,18 @@ describe("people mappers", () => {
   it("maps open invites to Invited rows and filters them by email", () => {
     const rows = mapInvites([
       { id: "i1", email: "new.hire@x.example", role: "hr_manager", department: "hr", expiresAt: Date.UTC(2026, 9, 15), createdAt: NOW, createdBy: "Jordan Ellis" },
-    ]);
+    ], NOW);
     expect(rows).toEqual([
-      { id: "i1", email: "new.hire@x.example", role: "HR manager", department: "HR", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
+      { id: "i1", email: "new.hire@x.example", role: "HR manager", department: "HR", expiresLabel: "Expires 15 Oct 2026", expiresSoon: false, createdBy: "Jordan Ellis" },
     ]);
     expect(filterInvites(rows, "HIRE")).toHaveLength(1);
     expect(filterInvites(rows, "jordan")).toHaveLength(0);
+  });
+
+  it("puts the invite that runs out first on top and marks it within two days of the end", () => {
+    const invite = (id: string, expiresAt: number) => ({ id, email: `${id}@x.example`, role: "standard", department: "hr", expiresAt, createdAt: NOW, createdBy: "Jordan Ellis" });
+    const rows = mapInvites([invite("later", NOW + 5 * 86_400_000), invite("soon", NOW + 86_400_000)], NOW);
+    expect(rows.map((row) => [row.id, row.expiresSoon])).toEqual([["soon", true], ["later", false]]);
   });
 
   it("takes a first name for confirmations", () => {

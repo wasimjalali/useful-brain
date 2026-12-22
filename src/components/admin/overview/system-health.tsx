@@ -1,34 +1,27 @@
-import { Item, ItemGroup } from "@/components/ui/item";
-import { StatusDot } from "@/ui/status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
-
-import { SectionHeader } from "./section-header";
+import { StatusDot } from "@/ui/status";
 import { Tip } from "@/ui/tip";
 
 const DOT = { ok: "success", warning: "warning", error: "danger" } as const;
-const ROW = "h-10 flex-nowrap gap-2.5 rounded-none border-0 border-b border-border p-0 text-[length:inherit]";
 const TEXT = { ok: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
 
+/** What Brain checks, side by side: each service with its state and what the state rests on. */
 export function SystemHealth({ rows }: { rows: SystemRowView[] }) {
-  const warnings = rows.filter((r) => r.status !== "ok").length;
   return (
-    <section className="flex flex-col">
-      <SectionHeader
-        right={warnings ? <span className="text-warning-text">{`${warnings} ${warnings === 1 ? "warning" : "warnings"}`}</span> : null}
-        title="System"
-      />
-      <ItemGroup className="gap-0">
-        {rows.map((r) => (
-          <Item className={ROW} key={r.id} role="listitem">
-            <StatusDot tone={DOT[r.status]} />
-            <span className="flex-1 text-[13px] text-foreground">{r.name}</span>
-            <span className={`text-xs leading-4 ${TEXT[r.status]}`}>
-              <Detail row={r} />
-            </span>
-          </Item>
-        ))}
-      </ItemGroup>
-    </section>
+    <ul
+      aria-label="System"
+      className="m-0 grid list-none gap-x-6 gap-y-4 p-0 [grid-template-columns:repeat(auto-fit,minmax(--spacing(44),1fr))]"
+    >
+      {rows.map((row) => (
+        <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-2 gap-y-0.5" key={row.id}>
+          <StatusDot tone={DOT[row.status]} />
+          <span className="text-sm leading-5 text-foreground">{row.name}</span>
+          <span className={`col-start-2 text-xs leading-4 ${TEXT[row.status]}`}>
+            <Detail row={row} />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -37,7 +30,7 @@ function Detail({ row }: { row: SystemRowView }) {
   if (synced) {
     return (
       <>
-        Synced ·{" "}
+        Synced to{" "}
         <Tip text={row.title}>
           <span className="font-mono">{synced[1]}</span>
         </Tip>

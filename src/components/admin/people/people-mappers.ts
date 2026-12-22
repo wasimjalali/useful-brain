@@ -48,20 +48,26 @@ export function mapPeople(people: PersonView[], now = Date.now()): PersonRowView
   }));
 }
 
-export function mapInvites(invites: OpenInviteView[]): InvitedRowView[] {
-  return invites.map((invite) => ({
+const DAY_MS = 86_400_000;
+
+/** Open invites, the one that runs out first on top. */
+export function mapInvites(invites: OpenInviteView[], now = Date.now()): InvitedRowView[] {
+  return [...invites].sort((a, b) => a.expiresAt - b.expiresAt).map((invite) => ({
     id: invite.id,
     email: invite.email,
     role: readRoleName(invite.role),
     department: departmentLabel(invite.department),
     expiresLabel: expiresLabel(invite.expiresAt),
+    expiresSoon: invite.expiresAt - now < 2 * DAY_MS,
     createdBy: invite.createdBy,
   }));
 }
 
 export function filterInvites(invites: InvitedRowView[], query: string): InvitedRowView[] {
   const needle = query.trim().toLowerCase();
-  return needle ? invites.filter((invite) => invite.email.toLowerCase().includes(needle)) : invites;
+  return needle
+    ? invites.filter((invite) => [invite.email, invite.department].some((text) => text.toLowerCase().includes(needle)))
+    : invites;
 }
 
 /** "Priya Shah" as "Priya", for confirmation text. */
@@ -96,14 +102,14 @@ export function mapGroups(groups: GroupView[]): GroupRowView[] {
   }));
 }
 
-export function filterPeople(people: PersonRowView[], query: string): PersonRowView[] {
+export function filterPeople(people: PersonRowView[], query: string, admins = false): PersonRowView[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) {
-    return people;
-  }
   return people.filter(
     (person) =>
-      person.name.toLowerCase().includes(needle) || person.email.toLowerCase().includes(needle),
+      (!admins || (person.role === "Admin" && !person.removed)) &&
+      (person.name.toLowerCase().includes(needle) ||
+        person.email.toLowerCase().includes(needle) ||
+        person.department.toLowerCase().includes(needle)),
   );
 }
 
@@ -118,6 +124,20 @@ export function absoluteInviteLink(origin: string, path: string): string {
 
 export function expiresLabel(expiresAt: number): string {
   return `Expires ${utcDayLabel(expiresAt)}`;
+}
+
+/** Under the page's headline: who has power here, and who hasn't joined yet. */
+export function peopleNote(admins: number, invites: InvitedRowView[]): string {
+  const parts = [`${admins} ${admins === 1 ? "admin" : "admins"}`];
+  const next = invites[0];
+  if (next) {
+    parts.push(
+      invites.length === 1
+        ? `1 invite waiting, ${next.expiresLabel.replace("Expires", "expires")}`
+        : `${invites.length} invites waiting, the next ${next.expiresLabel.replace("Expires", "expires")}`,
+    );
+  }
+  return parts.join(" · ");
 }
 
 /** Maps a Brain invite error reason to dialog state. Anything else stays generic. */

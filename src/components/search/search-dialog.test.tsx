@@ -25,8 +25,12 @@ const documents = [
     department: "HR",
     section: "Eligibility",
     snippet: { text: "Employees may take parental leave after six months.", matches: [[19, 27]] as [number, number][] },
+    passage: {
+      text: "Employees may take parental leave after six months.\n\n| Leave | Weeks |\n| --- | --- |\n| Parental | 16 |\n\nAsk your manager first.",
+      matches: [[19, 27], [87, 95]] as [number, number][],
+    },
   },
-  { id: "d2", title: "Leave and Time Off", titleMatches: [], department: "HR", section: null, snippet: null },
+  { id: "d2", title: "Leave and Time Off", titleMatches: [], department: "HR", section: null, snippet: null, passage: null },
 ];
 const actions = [{ id: "settings", label: "Settings", description: "Theme, account and workspace.", icon: SettingsIcon }];
 const pages = [{ id: "library", label: "Library", description: "Browse every document you can read.", href: "/library", icon: LibraryIcon }];
@@ -144,7 +148,10 @@ describe("SearchDialog", () => {
     preview = screen.getByRole("region", { name: "Preview" });
     expect(within(preview).getByRole("heading", { name: "Eligibility" })).toBeInTheDocument();
     expect(preview).toHaveTextContent("Parental Leave Policy");
-    expect(marked(preview)).toEqual(["parental"]);
+    // The whole passage, not the row's one line: its table as a table, its last words, and every match marked.
+    expect(within(preview).getByRole("table")).toBeInTheDocument();
+    expect(preview).toHaveTextContent("Ask your manager first.");
+    expect(marked(preview)).toEqual(["parental", "Parental"]);
     fireEvent.click(within(preview).getByRole("button", { name: "Open at this section" }));
     expect(p.onOpenDocument).toHaveBeenCalledWith("d1", "Eligibility");
     fireEvent.click(within(preview).getByRole("button", { name: /^Ask about this/ }));
@@ -160,6 +167,27 @@ describe("SearchDialog", () => {
     expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
   });
 
+  it("scrolls the preview to a first match that is far down the passage, and back to the top for the next row", () => {
+    const at = (top: number) => ({ top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top, toJSON: () => "" });
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return at(this.tagName === "MARK" ? 700 : 100);
+      });
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(420);
+    try {
+      setup({ chats: [], documents });
+      const pane = screen.getByRole("region", { name: "Preview" });
+      // The mark is 600 px down a 420 px pane, and lands a third of the way down it.
+      expect(pane.scrollTop).toBe(460);
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+      expect(pane.scrollTop).toBe(0);
+    } finally {
+      rects.mockRestore();
+      height.mockRestore();
+    }
+  });
+
   it("keeps a row active when new results replace the active one: the first row, its preview, Enter opens it", () => {
     const p = setup();
     const input = screen.getByRole("combobox");
@@ -172,6 +200,7 @@ describe("SearchDialog", () => {
       department: "IT",
       section: "Device Classes",
       snippet: { text: "Replacement cycle: Every 3 years", matches: [[0, 11]] as [number, number][] },
+      passage: { text: "Replacement cycle: Every 3 years", matches: [[0, 11]] as [number, number][] },
     };
     // The field changes first, with the last results still on screen, then the new results arrive. cmdk alone loses
     // the active row here: it checks only the last row it drops.

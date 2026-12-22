@@ -21,20 +21,6 @@ import {
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
-import { CategoryBars } from "@/components/admin/evals/category-bars";
-import { ModelChip } from "@/components/admin/evals/model-chip";
-import { FailuresList } from "@/components/admin/evals/failures-list";
-import { RetrievalMetrics } from "@/components/admin/evals/retrieval-metrics";
-import { RunsChart } from "@/components/admin/evals/runs-chart";
-import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
-import { ActivityError } from "@/components/admin/activity/activity-error";
-import { ActivityFilters } from "@/components/admin/activity/activity-filters";
-import { ActivityTable } from "@/components/admin/activity/activity-table";
-import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
-import { EvalsSummary } from "@/components/admin/overview/evals-summary";
-import { KpiStrip } from "@/components/admin/overview/kpi-strip";
-import { SystemHealth } from "@/components/admin/overview/system-health";
-import { UnansweredList } from "@/components/admin/overview/unanswered-list";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
@@ -56,24 +42,15 @@ import type {
   GroupRowView,
   InvitedRowView,
   InviteState,
+  PastGenerationView,
   PersonRowView,
   SourceCounts,
   SourceRowView,
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
-import type {
-  ActivityFilterView,
-  ActivityRowView,
-  EvalCategoryView,
-  EvalFailureView,
-  EvalRunView,
-  EvalsSummaryView,
-  KpiView,
-  RetrievalMetricView,
-  SystemRowView,
-  TraceStepView,
-  UnansweredView,
-} from "@/lib/contracts/admin-insights-view";
+
+import { ActivitySamples, OverviewSamples } from "./insights-samples";
+import { EvalsSamples } from "./evals-samples";
 
 const noop = () => {};
 
@@ -166,8 +143,12 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
       text: "Every eligible parent receives sixteen weeks of fully paid leave.",
       matches: [[59, 64]],
     },
+    passage: {
+      text: "Every eligible parent receives sixteen weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 16 | Full |\n| 17 to 26 | Unpaid leave |",
+      matches: [[59, 64], [136, 141]],
+    },
   },
-  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null },
+  { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null, passage: null },
 ];
 
 const ACCOUNT: SettingsAccount = {
@@ -205,93 +186,6 @@ const CONNECTORS: SettingsConnector[] = [
   { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
 ];
 
-const KPIS: KpiView[] = [
-  { id: "q", label: "Questions", value: "412", delta: "+18%", points: [40, 52, 47, 61, 58, 66, 72], startLabel: "Mon", endLabel: "Sun" },
-  { id: "a", label: "Answered with evidence", value: "96%", delta: "+2 pts", points: [92, 94, 93, 95, 96, 95, 96], startLabel: "Mon", endLabel: "Sun" },
-  { id: "n", label: "No evidence", value: "14", delta: "-3", points: [4, 3, 2, 3, 2, 1, 2], startLabel: "Mon", endLabel: "Sun" },
-  { id: "p", label: "Pending approvals", value: "2", delta: "0", points: [1, 2, 2, 1, 2, 2, 2], startLabel: "Mon", endLabel: "Sun" },
-];
-
-const SYSTEM_ROWS: SystemRowView[] = [
-  { id: "web", name: "Web", status: "ok" },
-  { id: "brain", name: "Brain", status: "ok" },
-  { id: "idx", name: "Index freshness", status: "warning", detail: "Draft g-9a41e2 paused" },
-  { id: "d1", name: "Operations D1", status: "ok", detail: "4 ms p95", mono: true },
-];
-
-const UNANSWERED: UnansweredView[] = [
-  { id: "u1", question: "Can contractors take parental leave?", meta: "Last asked 2h ago", asks: 6 },
-  { id: "u2", question: "What is the per diem for Lagos travel?", meta: "Last asked yesterday", asks: 3 },
-];
-
-const EVALS_SUMMARY: EvalsSummaryView = {
-  running: false,
-  latest: { passed: 9, total: 10, expectedCited: 7, expectedSources: 7, finishedAt: Date.UTC(2026, 9, 8, 9, 10) },
-};
-
-const RETRIEVAL_METRICS: RetrievalMetricView[] = [
-  { id: "r", label: "Recall at 8", value: "0.934", tone: "success" },
-  { id: "m", label: "MRR", value: "0.861" },
-  { id: "n", label: "nDCG", value: "0.872" },
-  { id: "l", label: "ACL leaks", value: "0", tone: "success" },
-];
-
-const CATEGORIES: EvalCategoryView[] = [
-  { id: "f", name: "Factual", passed: 69, total: 70 },
-  { id: "t", name: "Trap", passed: 16, total: 17 },
-  { id: "p", name: "Permission", passed: 13, total: 13 },
-  { id: "u", name: "Unanswerable", passed: 10, total: 10 },
-];
-
-const RUNS: EvalRunView[] = [
-  { id: "r1", name: "Run 41", passed: 111, total: 120 },
-  { id: "r2", name: "Run 42", passed: 114, total: 120 },
-  { id: "r3", name: "Run 43", passed: 118, total: 120 },
-];
-
-const FAILURES: EvalFailureView[] = [
-  {
-    id: "q093",
-    category: "Multi-hop",
-    question: "Which approval does a travel advance above the policy limit need?",
-    askedAs: "priya.shah (Support, Member)",
-    expected: [{ document: "Travel and Expenses", section: "Advances" }, { document: "Finance Approvals", section: "Limits" }],
-    note: "The second hop was retrieved but ranked below the rerank floor.",
-  },
-  {
-    id: "q120",
-    category: "Trap",
-    question: "Did Halvorsen Freight sign the 2026 renewal?",
-    askedAs: "jordan.ellis (Operations, Admin)",
-    expected: [],
-    note: "The answer named the wrong contract year. Refusal expected.",
-  },
-];
-
-const ACTIVITY_FILTERS: ActivityFilterView[] = [
-  { value: "all", label: "All", count: 42 },
-  { value: "answered", label: "Answered", count: 30 },
-  { value: "no_evidence", label: "No evidence", count: 6 },
-  { value: "denied", label: "Denied", count: 2 },
-];
-
-const ACTIVITY_ROWS: ActivityRowView[] = [
-  { id: "a1", createdAt: Date.UTC(2026, 9, 8, 9, 14), person: "Maya Chen", question: "How much parental leave do I get?", outcome: "answered", sources: 2, latency: "1.8 s", feedback: "up" },
-  { id: "a2", createdAt: Date.UTC(2026, 9, 8, 9, 2), person: "Priya Shah", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: null, latency: "0.6 s", feedback: "down" },
-  { id: "a3", createdAt: Date.UTC(2026, 9, 8, 8, 47), person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latency: "2.4 s", feedback: null },
-];
-
-// A ticket turn: the proposal and its approval nest under Write answer, which opens because it has them.
-const TRACE_STEPS: TraceStepView[] = [
-  { step: "rewrite", detail: "queryTokens: 9", duration: "-" },
-  { step: "retrieve", detail: "mode: hybrid · generation: g-c305cf57 · readable: 148 · candidates: 12 · searches: 1", duration: "1320 ms" },
-  { step: "rerank", detail: "floor: 0.05 · chunk1: c-1 · score1: 0.91 · chunk2: c-2 · score2: 0.74", duration: "-" },
-  { step: "generate", detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1017 · citations: 1 · toolProposals: 1", duration: "1080 ms" },
-  { step: "tool call", detail: "tool: create_ticket", duration: "-" },
-  { step: "approval", detail: "state: pending", duration: "-" },
-  { step: "result", detail: "answerType: grounded", duration: "-" },
-];
-
 const ACTIVE_GEN: ActiveGenerationView = {
   id: "g-c305cf57",
   promotedLabel: "6 Oct 2026",
@@ -309,6 +203,10 @@ const DRAFT_BUILDING: DraftGenerationView = {
   documents: 31,
   failed: 0,
 };
+
+const PAST_GENERATIONS: PastGenerationView[] = [
+  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
+];
 
 const SOURCE_ROWS: SourceRowView[] = [
   {
@@ -355,7 +253,7 @@ const PEOPLE: PersonRowView[] = [
 ];
 
 const INVITES: InvitedRowView[] = [
-  { id: "i1", email: "new.hire@brightwell.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", createdBy: "Jordan Ellis" },
+  { id: "i1", email: "new.hire@brightwell.example", role: "Standard", department: "Sales", expiresLabel: "Expires 19 Dec 2026", expiresSoon: true, createdBy: "Jordan Ellis" },
 ];
 
 const PEOPLE_ACTIONS: PeopleRowActions = {
@@ -443,10 +341,16 @@ function AnswerAndEvidence() {
           <AnswerActions
             feedback={answerFeedback}
             latencyMs={1840}
-            onCopy={noop}
+            onCopy={async () => true}
             onFeedback={setAnswerFeedback}
             onRetry={noop}
-            passages={2}
+            steps={{
+              searches: 1,
+              steps: [
+                { step: "retrieve", durationMs: 420 },
+                { step: "generate", durationMs: 1310 },
+              ],
+            }}
           />
         </div>
         <div className="h-[560px] min-w-0">
@@ -597,8 +501,8 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="No evidence">
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onRequest={noop} requested />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested />
       </Group>
 
       <Group title="Error">
@@ -611,9 +515,9 @@ export function DesignCheckGallery() {
             status: "pending",
             tool: "create_ticket",
             args: [
-              ["title", "Laptop return for Maya Chen"],
-              ["queue", "IT Support"],
-              ["priority", "P3"],
+              ["Title", "Laptop return for Maya Chen"],
+              ["Queue", "IT Support"],
+              ["Priority", "P3"],
             ],
           }}
           onApprove={noop}
@@ -716,53 +620,15 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Admin overview">
-        <KpiStrip kpis={KPIS} />
-        <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-          <SystemHealth rows={SYSTEM_ROWS} />
-          <UnansweredList items={UNANSWERED} onAddDocument={noop} />
-        </div>
-        <EvalsSummary onOpenEvals={noop} summary={EVALS_SUMMARY} />
+        <OverviewSamples />
       </Group>
 
       <Group title="Admin evals">
-        <div className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-          <RetrievalMetrics metrics={RETRIEVAL_METRICS} />
-          <CategoryBars categories={CATEGORIES} />
-        </div>
-        <RunsChart runs={RUNS} />
-        <FailuresList failures={FAILURES} initiallyOpenId="q093" />
-        <Sample name="model">
-          <ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />
-        </Sample>
+        <EvalsSamples />
       </Group>
 
       <Group title="Admin activity">
-        <ActivityFilters
-          feedback="any"
-          feedbackFilters={[
-            { value: "any", label: "Any feedback" },
-            { value: "up", label: "Thumbs up", count: 4 },
-            { value: "down", label: "Thumbs down", count: 1 },
-          ]}
-          filters={ACTIVITY_FILTERS}
-          onChange={noop}
-          onFeedbackChange={noop}
-          value="all"
-        />
-        <ActivityTable
-          hasMore
-          loadTrace={noop}
-          onLoadMore={noop}
-          rows={ACTIVITY_ROWS}
-          traces={{}}
-        />
-        <Sample name="trace">
-          <div className="rounded-card bg-fill px-4 py-3.5">
-            <TraceTimeline steps={TRACE_STEPS} total="2.4 s" />
-          </div>
-        </Sample>
-        <ActivityEmpty message="No denied actions in the last 7 days" onShowAll={noop} />
-        <ActivityError onRetry={noop} />
+        <ActivitySamples />
       </Group>
 
       <Group title="Admin sources">
@@ -770,7 +636,6 @@ export function DesignCheckGallery() {
           active={ACTIVE_GEN}
           busy={false}
           counts={SOURCE_COUNTS}
-          documentCount={65}
           draft={DRAFT_BUILDING}
           filter="all"
           onDiscard={noop}
@@ -786,7 +651,7 @@ export function DesignCheckGallery() {
           onUpload={noop}
           openId={null}
           draftHistory={[]}
-          pastGenerations={[]}
+          pastGenerations={PAST_GENERATIONS}
           query=""
           rows={SOURCE_ROWS}
           syncHistory={[]}
@@ -798,6 +663,7 @@ export function DesignCheckGallery() {
             onDiscard={noop}
             onPromote={noop}
             onRerunChecks={noop}
+            onRollback={noop}
           />
           <GenerationCard
             active={ACTIVE_GEN}
@@ -810,6 +676,7 @@ export function DesignCheckGallery() {
             onDiscard={noop}
             onPromote={noop}
             onRerunChecks={noop}
+            onRollback={noop}
           />
         </div>
       </Group>
@@ -817,6 +684,11 @@ export function DesignCheckGallery() {
       <Group title="Admin people">
         <PeopleView
           actions={PEOPLE_ACTIONS}
+          adminCount={4}
+          filter="all"
+          headline="147 people can sign in"
+          note="4 admins · 1 invite waiting, expires 19 Dec 2026"
+          onFilterChange={noop}
           groupCount={3}
           groups={GROUPS}
           invites={INVITES}

@@ -26,6 +26,9 @@ export const REAL_STACK_FINGERPRINT = {
   // The approved retrieval profile returns up to eight chunks. Raised from
   // the interim 3 through the 2026-08-30 Northwind eval pass.
   topK: 8,
+  // A hit that stops inside a table brings the chunks its table runs on into (decision 0016): at most this many a
+  // search, after the ranked hits.
+  tableContinuation: 4,
   parentExpansion: "off",
   conflictDetection: "off",
   ftsMatchStrategy: "stopword-or-v1",
@@ -83,6 +86,8 @@ export type RetrievalFingerprint = {
   reranker: string;
   relevanceFloor: number;
   topK: number;
+  /** Chunks a search may add because a hit's table runs on into them; 0/absent disables. */
+  tableContinuation?: number;
   parentExpansion: "off";
   conflictDetection: "off";
   ftsMatchStrategy: "stopword-or-v1";
@@ -101,6 +106,7 @@ export function fingerprintId(fingerprint: RetrievalFingerprint): string {
     fingerprint.reranker,
     `floor${fingerprint.relevanceFloor}`,
     `top${fingerprint.topK}`,
+    ...(fingerprint.tableContinuation ? [`tc${fingerprint.tableContinuation}`] : []),
     `fts-${fingerprint.ftsMatchStrategy}`,
   ].join("|");
 }

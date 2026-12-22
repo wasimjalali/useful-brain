@@ -17,7 +17,7 @@ const people: PersonRowView[] = [
   { ...base, id: "p2", name: "Jordan Ellis", email: "jordan.ellis@brightwell.example", role: "Admin", department: "Operations", readableCount: 62, lastActiveLabel: "Now" },
 ];
 const invites: InvitedRowView[] = [
-  { id: "i1", email: "new.hire@brightwell.example", role: "Manager", department: "Finance", expiresLabel: "Expires 15 Oct 2026", createdBy: "Jordan Ellis" },
+  { id: "i1", email: "new.hire@brightwell.example", role: "Manager", department: "Finance", expiresLabel: "Expires 15 Oct 2026", expiresSoon: false, createdBy: "Jordan Ellis" },
 ];
 
 function rowActions() {
@@ -38,7 +38,12 @@ const groups: GroupRowView[] = [
 
 function view(over: Partial<Parameters<typeof PeopleView>[0]> = {}) {
   const props = {
+    headline: "147 people can sign in",
+    note: "1 admin",
     tab: "people" as const,
+    filter: "all" as const,
+    adminCount: 1,
+    onFilterChange: vi.fn(),
     peopleCount: 148,
     groupCount: 9,
     query: "",
@@ -60,7 +65,7 @@ describe("PeopleView", () => {
   it("header, subtitle and Invite people", () => {
     const p = view();
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
-    expect(screen.getByText("Access follows department and role; admin doesn't grant read access. Use View as to check what someone can read.")).toBeInTheDocument();
+    expect(screen.getByText("Admins manage people. Department and role decide what they can read.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
     expect(p.onInvite).toHaveBeenCalledOnce();
   });
@@ -122,11 +127,12 @@ describe("PeopleView", () => {
     expect(p.actions.onReenable).toHaveBeenCalledWith({ ...people[0], removed: true });
   });
 
-  it("an Invited row shows its role, department and expiry with New link and Revoke", () => {
+  it("an open invite shows its role, department, sender and expiry with New link and Revoke, above the people", () => {
     const p = view({ invites });
-    expect(screen.getByText("Invited")).toBeInTheDocument();
+    const waiting = screen.getByRole("region", { name: "Waiting to join" });
+    expect(waiting.compareDocumentPosition(screen.getByRole("table")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("new.hire@brightwell.example")).toBeInTheDocument();
-    expect(screen.getByText("Invited by Jordan Ellis")).toBeInTheDocument();
+    expect(screen.getByText("Finance · Manager · invited by Jordan Ellis")).toBeInTheDocument();
     expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "New link for new.hire@brightwell.example" }));
     expect(p.actions.onRenewInvite).toHaveBeenCalledWith(invites[0]);
@@ -140,25 +146,19 @@ describe("PeopleView", () => {
     expect(screen.getByRole("button", { name: "More for Priya Shah" })).toBeDisabled();
   });
 
-  it("shows the readable bar only when a denominator is given", () => {
-    const { unmount } = render(<div />);
-    unmount();
+  it("says how many of the live documents each person can read", () => {
     view();
-    const bars = screen.getAllByRole("progressbar", { name: "Documents readable" });
-    expect(bars).toHaveLength(2);
-    expect(bars[0]).toHaveAttribute("aria-valuenow", "50");
-    expect(bars[0]).toHaveAttribute("aria-valuetext", "31 of 62");
+    expect(screen.getByRole("cell", { name: "31 of 62" })).toBeInTheDocument();
   });
 
-  it("omits the bar without a denominator but keeps the count", () => {
+  it("keeps the count when no document is live", () => {
     view({ readableTotal: undefined });
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(screen.getByText("31")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "31" })).toBeInTheDocument();
   });
 
   it("search placeholder follows the tab", () => {
     view();
-    expect(screen.getByPlaceholderText("Search name or email")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search name, email or department")).toBeInTheDocument();
   });
 
   it("groups tab renders the groups table with a mono rule", () => {

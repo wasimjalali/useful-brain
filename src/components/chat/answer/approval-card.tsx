@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 import { CircleCheckIcon, CircleXIcon, LockIcon, TicketIcon } from "@/components/icons";
 import {
   Confirmation,
@@ -12,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { appButton, Button } from "@/ui/button";
 import { StatusPill } from "@/ui/status";
 import type { ApprovalCardView } from "@/lib/contracts/chat-view";
+
+const subscribe = () => () => {};
 
 /** How the card's states map onto the tool approval states AI Elements' Confirmation knows. */
 function confirmationOf(approval: ApprovalCardView): { state: ConfirmationState; approved?: boolean } {
@@ -65,7 +69,7 @@ export function ApprovalCard({
       <ConfirmationActions className="flex-wrap justify-start self-stretch border-t border-border px-4 py-3">
         <span className="flex flex-1 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
           <LockIcon className="size-3.5" />
-          Approves these exact arguments only
+          Approves only this ticket. Any change asks again.
         </span>
         <ConfirmationAction className={appButton({ variant: "secondary", size: 32, icon: false })} disabled={busy} onClick={onDeny} variant="soft">
           Deny
@@ -93,7 +97,7 @@ function Request({ approval }: { approval: Extract<ApprovalCardView, { status: "
         <h3 className="m-0 flex-1 text-base leading-5 font-semibold text-foreground">Needs your approval</h3>
         <span className="text-xs leading-4 text-foreground-3">Create ticket</span>
       </header>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 py-3 font-mono text-[13px] leading-5">
+      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 py-3 text-[13px] leading-5">
         {approval.args.map(([key, value]) => (
           <div className="contents" key={key}>
             <dt className="text-muted-foreground">{key}</dt>
@@ -112,8 +116,9 @@ function Created({
   approval: Extract<ApprovalCardView, { status: "done" }>;
   onOpenTicket?: () => void;
 }) {
-  const created = new Date(approval.createdAt);
-  const time = `${String(created.getHours()).padStart(2, "0")}:${String(created.getMinutes()).padStart(2, "0")}`;
+  // The server doesn't know the viewer's time zone: it renders (and hydrates) UTC, then the browser shows local time.
+  const local = useSyncExternalStore(subscribe, () => true, () => false);
+  const time = `${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: local ? undefined : "UTC" }).format(approval.createdAt)}${local ? "" : " UTC"}`;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -128,7 +133,7 @@ function Created({
         <span className="flex-1" />
         {onOpenTicket ? (
           <Button onClick={onOpenTicket} size={32} variant="ghost">
-            Open ticket ↗
+            Open ticket
           </Button>
         ) : null}
       </div>

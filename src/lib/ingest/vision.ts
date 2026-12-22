@@ -1,5 +1,6 @@
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
+import { pipeTables } from "./pipe-tables";
 
 /**
  * Reads images and scanned pages. Chosen on measured accuracy over the Brightwell images and
@@ -63,10 +64,12 @@ export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes:
   if (typeof reply.usage?.completion_tokens === "number" && reply.usage.completion_tokens >= VISION_MAX_TOKENS) {
     throw new UploadFailure("TEXT_TOO_LARGE");
   }
-  return reply.response
+  const read = reply.response
     .trim()
     .replace(/^```[a-z]*\n([\s\S]*?)\n```$/, "$1")
     .trim();
+  // Asked for Markdown tables, the model sometimes writes bare "a | b" lines.
+  return pipeTables(read).text;
 }
 
 const CRC_TABLE = (() => {

@@ -10,10 +10,13 @@ import {
 import type { GroupRowView } from "@/lib/contracts/admin-manage-view";
 
 const COLUMNS = "minmax(0,1fr) 110px 90px 150px 260px";
+// Under 64rem the fixed columns narrow, so the group's name keeps room.
+const COMPACT = "minmax(0,1fr) 96px 56px 112px 180px";
+const COMPACT_COLUMNS = { under64rem: COMPACT, under42rem: COMPACT };
 
 export function GroupsTable({ groups }: { groups: GroupRowView[] }) {
   return (
-    <Table columns={COLUMNS} label="Groups">
+    <Table columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Groups">
       <TableHeaderRow>
         <TableHead>Group</TableHead>
         <TableHead>Type</TableHead>

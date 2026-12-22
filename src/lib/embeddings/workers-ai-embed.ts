@@ -9,6 +9,8 @@ class EmbeddingError extends Error {
 
 export type WorkersAiRunOptions = {
   signal?: AbortSignal;
+  /** Stream a chat call and hand over its text as it arrives (`withStreamedChat`). The call still resolves whole. */
+  onText?: (delta: string) => void;
 };
 
 export type WorkersAiRunner = {

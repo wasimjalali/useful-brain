@@ -1,11 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/shell-context";
-import type { ChatSearchHit, SearchResponse } from "@/lib/contracts/library";
+import { SEARCH_QUERY_MAX, type ChatSearchHit, type SearchResponse } from "@/lib/contracts/library";
 import type { SearchDocumentRowView } from "@/lib/contracts/library-view";
 import { departmentLabel } from "@/lib/labels";
 import { findMatches, searchTerms } from "@/lib/search/match";
@@ -100,12 +99,18 @@ export function documentHref(id: string, section: string | null): string {
   return `/chat?${params.toString()}`;
 }
 
-export function SearchHost({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
-  const { conversations, identity, newChat, openSettings } = useShell();
+export function SearchHost({
+  documentsFor,
+  onClose,
+}: {
+  /** Opens on the Documents tab with this already searched for. */
+  documentsFor?: string;
+  onClose: () => void;
+}) {
+  const { conversations, identity, navigate, newChat, openSettings } = useShell();
   const { resolved, setChoice } = useTheme();
-  const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<PaletteTab>("all");
+  const [query, setQuery] = useState(() => (documentsFor ?? "").trim().slice(0, SEARCH_QUERY_MAX));
+  const [tab, setTab] = useState<PaletteTab>(documentsFor === undefined ? "all" : "documents");
   // The last answer the server gave, kept on screen while the next query loads.
   const [results, setResults] = useState<SearchResponse | null>(null);
   // The last query the server answered or failed on.
@@ -161,6 +166,7 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
     department: hit.department ? departmentLabel(hit.department) : "General",
     section: hit.section,
     snippet: hit.snippet,
+    passage: hit.passage,
   }));
   const pages = palettePages(identity?.isAdmin ?? false).filter((page) =>
     matchesEvery([page.label, ...page.keywords], terms),
@@ -195,15 +201,15 @@ export function SearchHost({ onClose }: { onClose: () => void }) {
 
   function go(href: string) {
     onClose();
-    router.push(href);
+    navigate(href);
   }
 
   function runAction(id: string) {
     onClose();
     if (id === "new-chat") {
-      // router.push follows, so skip the history entry newChat would add.
-      newChat({ pushUrl: false });
-      router.push("/chat");
+      // A navigation follows, so skip the history entry newChat would add.
+      newChat({ chosen: true, pushUrl: false });
+      navigate("/chat");
     } else if (id === "settings") {
       openSettings();
     } else if (id === "theme") {

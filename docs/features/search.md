@@ -15,8 +15,10 @@ Search: open, browse and filter
             The dialog and its scrim cover the whole window, rail included. Once typed, the footer counts every result
             the list shows, whatever its kind ("12 results").
             Each row shows its kind as an icon in a small tile (action, page, chat, document). Beside the list a preview
-            (region "Preview") shows the active row larger: a document's matched section under its name and the passage,
-            words marked, with "Open at this section" and "Ask about this" (a match before the first heading shows
+            (region "Preview") shows the active row larger: a document's matched section under its name and the whole
+            matched passage as Markdown (a table stays a table), every match marked and scrolled to the first one when
+            it's further down, the buttons staying in reach under it. The passage came with the results, so moving
+            between rows asks the server for nothing. Its buttons are "Open at this section" and "Ask about this" (a match before the first heading shows
             the name under "Document", with "Open document"); a chat's matching message with "Open chat"; what a page or an action is for with its button. Enter
             and a document row's click open the reader at the matched section (/chat?doc=<id>&section=<heading>).
             A row is always active while the list shows any: when new results drop the active row, the first row takes
@@ -39,7 +41,7 @@ Search: find chats and documents
             list, then the server's hits merge in. The last results stay on screen while the next query loads
             ("Searching" only when nothing has loaded yet), and a newer keystroke cancels the older request. A
             failure shows as an alert. Only readable documents of the active generation are searched, with the ACL
-            in SQL, so a denied document, its snippet and its count never reach the page; no model runs per keystroke.
+            in SQL, so a denied document, its snippet, its passage and its count never reach the page; no model runs per keystroke.
             The field stops at 200 characters, the most the search accepts.
   Covered:  workers/brain/test/search.test.ts, workers/brain/test/library.test.ts, src/lib/search/match.test.ts,
             src/app/api/search/route.test.ts, src/components/search/search-host.test.tsx,

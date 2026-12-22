@@ -27,6 +27,8 @@ import { ScrollPane } from "@/ui/scroll-pane";
 import { Skeleton } from "@/ui/skeleton";
 import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/lib/contracts/chat-view";
 
+import { isImageFile, pipeTables } from "@/lib/ingest/pipe-tables";
+
 import { useCitationBinding } from "./citation-link";
 import { Inspector, InspectorAction, InspectorActions, InspectorClose, InspectorHeader } from "./inspector";
 import { ReaderContents, type ContentsEntry } from "./reader-contents";
@@ -102,19 +104,28 @@ function Section({
   section,
   activeN,
   onPick,
+  picture,
 }: {
   index: number;
   section: ReaderSectionView;
+  /** The text was read from a picture: bare "a | b" rows indexed before uploads wrote them as tables show as one. */
+  picture: boolean;
   activeN: number | null;
   onPick: (n: number) => void;
 }) {
+  const tables = picture ? pipeTables(section.text) : null;
   return (
     <section className="ub-reader-section" data-section={index}>
       <h3 className="ub-reader-h3">{section.heading}</h3>
       <Markdown
         className="text-foreground"
         look="reader"
-        marks={section.marks.map((mark, id) => ({ kind: "highlight", start: mark.start, end: mark.end, id }))}
+        marks={section.marks.map((mark, id) => ({
+          kind: "highlight",
+          start: tables?.at(mark.start, "start") ?? mark.start,
+          end: tables?.at(mark.end, "end") ?? mark.end,
+          id,
+        }))}
         renderers={{
           highlight: (id, first, children) => {
             const mark = section.marks[id];
@@ -127,7 +138,7 @@ function Section({
             );
           },
         }}
-        text={section.text}
+        text={tables?.text ?? section.text}
       />
     </section>
   );
@@ -383,6 +394,7 @@ export function DocumentReader({
                       index={index}
                       key={`${index}:${entry.heading}`}
                       onPick={onActiveChange}
+                      picture={isImageFile(doc.fileName)}
                       section={entry}
                     />
                   ))

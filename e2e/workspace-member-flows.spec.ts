@@ -13,6 +13,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 import { DEMO_QUESTIONS, type DemoQuestion } from "../src/lib/demo/demo-script";
 import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
+import { findStarter } from "./support";
 
 const MEMBER = "playwright/.auth/member.json";
 const NOT_ENOUGH_EVIDENCE = "I couldn't find this in the documents you can read, so I won't guess.";
@@ -72,7 +73,7 @@ const TURN_DONE = { timeout: 30_000 };
 /** Picks a starter, which fills the composer, sends it, and waits until the cited answer is done: its actions show. */
 async function askStarter(page: Page, item: DemoQuestion): Promise<void> {
   await newChat(page);
-  await page.getByRole("button", { name: new RegExp(`^${escape(item.question)}`) }).click();
+  await (await findStarter(page, item.question)).click();
   await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue(item.question);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
@@ -125,6 +126,10 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await expect(thread.getByRole("button", { name: /^Citation \d+$/ })).toHaveCount(0);
   await expect(thread.getByRole("group", { name: /^Source: / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Evidence/ })).toHaveCount(0);
+
+  // Edit question keeps the question: it goes back in the field, ready to ask in other words.
+  await thread.getByRole("button", { name: "Edit question" }).click();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue("What is on the cafeteria menu on Fridays?");
 
   await thread.getByRole("button", { name: "Request this document" }).click();
   await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
@@ -453,6 +458,66 @@ test("the chat's title stays its heading at 1100px wide, below the evidence stag
   await expect(page.getByRole("heading", { level: 1, name: question, exact: true })).toBeVisible();
 });
 
+test("going back to a chat or a page paints it without waiting on the server", async ({ page }) => {
+  const question = "Who orders the coffee in the Lisbon office?";
+  await askOffScript(page, question);
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const chat = page.getByRole("log").getByText(question);
+  const library = page.getByRole("heading", { level: 1, name: "Library", exact: true });
+  // The first visits bring the pages.
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+  await rail.getByRole("link", { name: question }).click();
+  await expect(chat).toBeVisible();
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+
+  // From here the server never answers for a page or a chat, so what shows comes from this tab.
+  await page.route(
+    (url) => !url.pathname.startsWith("/_next/"),
+    async (route) => {
+      const headers = route.request().headers();
+      if (headers["rsc"] === undefined && !route.request().url().includes("/api/conversations/")) await route.continue();
+    },
+  );
+  const row = rail.getByRole("link", { name: question });
+  await row.click();
+  await expect(chat).toBeInViewport();
+  await expect(row).toBeFocused();
+  await expect(page.locator(".ub-stage [aria-busy='true']")).toHaveCount(0);
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(library).toBeVisible();
+  await expect(page.locator(".ub-stage [aria-busy='true']")).toHaveCount(0);
+  await page.goBack();
+  await expect(chat).toBeInViewport();
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await page.goForward();
+  await expect(library).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("renaming a chat from the keyboard keeps its new name through a reload", async ({ page }) => {
+  const question = "Who books the meeting rooms in the Lisbon office?";
+  await askOffScript(page, question);
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  await rail.getByRole("link", { name: question }).focus();
+  await page.keyboard.press("Tab");
+  await expect(rail.getByRole("button", { name: `More for ${question}` })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rail.getByRole("textbox", { name: `Rename ${question}` })).toBeFocused();
+  await page.keyboard.type("Lisbon rooms");
+  const saved = page.waitForResponse((response) => response.request().method() === "PATCH");
+  await page.keyboard.press("Enter");
+  expect((await saved).ok()).toBe(true);
+  await expect(rail.getByRole("link", { name: "Lisbon rooms" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Lisbon rooms", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(rail.getByRole("link", { name: "Lisbon rooms" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
+});
+
 test("deleting a chat removes it from the rail at once, Undo brings it back, and the delete lands when the toast ends", async ({ page }) => {
   const question = "Who waters the plants in the Lisbon office?";
   await askOffScript(page, question);
@@ -462,7 +527,8 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await expect(row).toHaveAttribute("aria-current", "page");
 
   await row.hover();
-  await rail.getByRole("button", { name: `Delete chat: ${question}` }).click();
+  await rail.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
@@ -472,11 +538,10 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await toasts.getByRole("button", { name: "Undo" }).click();
   await expect(row).toHaveCount(1);
   await row.hover();
-  await rail.getByRole("button", { name: `Delete chat: ${question}` }).click();
+  await rail.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
-  const deleted = page.waitForResponse(
-    (response) => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined,
-  );
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE");
   await toasts.getByRole("button", { name: "Dismiss" }).click();
   expect((await deleted).ok()).toBe(true);
 
@@ -485,4 +550,64 @@ test("deleting a chat removes it from the rail at once, Undo brings it back, and
   await expect(page.getByRole("main").getByText(CHAT_UNAVAILABLE_MESSAGE)).toBeVisible();
   await expect(page.getByRole("log")).toHaveCount(0);
   await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
+});
+
+test("closing the tab while Undo is still open deletes the chat", async ({ page, context }) => {
+  const question = "Who polishes the brass on the front door?";
+  await askOffScript(page, question);
+  const chatPath = new URL(page.url()).pathname;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  await rail.getByRole("link", { name: question }).hover();
+  await rail.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Chat deleted." })).toBeVisible();
+
+  const stored = async () => ((await (await context.request.get(`/api${chatPath.replace("/chat/", "/conversations/")}`)).json()) as { ok: boolean }).ok;
+  // Still there: only the closing tab can delete it now.
+  expect(await stored()).toBe(true);
+  const closed = page.waitForEvent("close");
+  // Closed as a person closes it, so the page hears about it.
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  await expect.poll(stored).toBe(false);
+});
+
+test("a chat can be deleted and brought back from the keyboard alone", async ({ page }) => {
+  const question = "Who feeds the fish in the Porto office?";
+  await askOffScript(page, question);
+  const row = page.getByRole("complementary", { name: "Workspace" }).getByRole("link", { name: question });
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: `More for ${question}` })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
+
+  await page.keyboard.press("Control+z");
+  await expect(row).toBeFocused();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
+});
+
+test("deleting a chat opened by its address leaves Ctrl+Z working from the new chat's empty field", async ({ page }) => {
+  const question = "Who repairs the clock in the Porto office?";
+  await askOffScript(page, question);
+  const chat = page.url();
+  // The chat's own page, not the new chat it was asked in: deleting it mounts a new chat, which takes the focus.
+  await page.reload();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
+  const row = page.getByRole("complementary", { name: "Workspace" }).getByRole("link", { name: question });
+  await row.hover();
+  await page.getByRole("button", { name: `More for ${question}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
+
+  await page.keyboard.press("Control+z");
+  await expect(page).toHaveURL(chat);
+  await expect(row).toBeFocused();
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });

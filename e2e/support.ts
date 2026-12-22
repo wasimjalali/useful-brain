@@ -1,7 +1,7 @@
 // Shared helpers for the UI suite. The axe filter and the readiness wait follow ui-base's regression suite
 // (~/Developer/ui-base/registry/regression/e2e/ui), adapted to screens that need clicks to reach.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { NodeResult, Result } from "axe-core";
 
 export const THEMES = ["light", "dark"] as const;
@@ -12,6 +12,24 @@ export const VISITOR = "playwright/.auth/visitor.json";
 
 /** Pages that always render light (src/lib/theme-key.ts LIGHT_ONLY_PATHS): shot once, in light. */
 export const LIGHT_ONLY = new Set(["/open", "/design-check"]);
+
+/** Makes the app's shuffles deal the same questions on every run, for shots. Call it before the first visit. */
+export async function fixShuffle(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+}
+
+/** The starter question's button in a new chat, shuffling until it's offered: the demo's six show four at a time. */
+export async function findStarter(page: Page, question: string): Promise<Locator> {
+  const starters = page.getByRole("main").getByRole("listitem").getByRole("button");
+  await expect(starters).toHaveCount(4);
+  const starter = page.getByRole("main").getByRole("button", { name: question });
+  // Six questions, none twice until all have shown: the second set always has the two the first one lacked.
+  if ((await starter.count()) === 0) await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+  await expect(starter).toBeVisible();
+  return starter;
+}
 
 /** How a screen settles; see settle. */
 export type SettleOptions = {
@@ -50,14 +68,15 @@ export async function settle(
 // Each match is replaced with the same placeholder before a shot, so the layout around it stays the same too. Order
 // matters: longer forms first.
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const WEEKDAY = "(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)";
 const DYNAMIC_TEXT: RegExp[] = [
   /\b[a-z]{1,4}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // prefixed UUID ids (g-…, c-…)
   /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // UUIDs
   /\bg-[0-9a-f]{8}\b/gi, // short generation ids (src/lib/labels.ts)
   /\b\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\b/g, // ISO dates and times
   new RegExp(String.raw`\b\d{1,2}(?: ${MONTH})? to \d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // ranges: 4 to 10 Dec 2026
-  new RegExp(String.raw`\b\d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // dates: 10 Dec 2026
-  /^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/g, // chart axis weekdays
+  new RegExp(String.raw`\b(?:${WEEKDAY} )?\d{1,2} ${MONTH}(?: \d{4})?\b`, "g"), // dates: 10 Dec 2026, Tue 15 Dec
+  new RegExp(`^${WEEKDAY}$`, "g"), // chart axis weekdays
   /\b(?:just now|\d+ min ago|\d+ h ago|\d+ (?:second|minute|hour|day)s? ago)\b/gi, // relative times
   /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/gi, // clock times
   /\b\d+(?:\.\d+)? (?:ms|s)\b/g, // durations: 1.4 s

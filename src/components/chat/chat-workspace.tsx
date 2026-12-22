@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { LayersIcon } from "@/components/icons";
 import {
@@ -17,14 +17,25 @@ import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
 
-import { EmptyState, StatusLine, UserBubble } from "./answer";
+import { EmptyState } from "./answer/empty-state";
+import { StatusLine } from "./answer/status-line";
+import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
+import { readDraft, writeDraft } from "./drafts";
+import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
+/** The question field, for a control elsewhere in the thread. */
+export type QuestionField = { edit: (question: string) => void };
+
 type ChatWorkspaceProps = {
+  /** Lets an answer put its question back in the field. */
+  field?: Ref<QuestionField>;
   /** Banner above the head (View as). */
   banner?: ReactNode;
+  /** Which chat an unsent question is kept for, or null to keep none (View as). */
+  draftKey?: string | null;
   title: string;
   /** The rendered turns, in order. */
   children: ReactNode;
@@ -36,6 +47,8 @@ type ChatWorkspaceProps = {
   scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
+  /** How many documents the asker can read, named in a new chat. Left out when it isn't known. */
+  documents?: number;
   onSubmit: (value: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
@@ -49,6 +62,8 @@ type ChatWorkspaceProps = {
 
 export function ChatWorkspace({
   banner,
+  field,
+  draftKey = null,
   title,
   children,
   hasTurns,
@@ -57,6 +72,7 @@ export function ChatWorkspace({
   placeholder,
   scope,
   suggestions,
+  documents,
   onSubmit,
   onStop,
   pendingQuestion,
@@ -65,7 +81,20 @@ export function ChatWorkspace({
   stopError = null,
   stopping = false,
 }: ChatWorkspaceProps) {
-  const [question, setQuestion] = useState("");
+  const [question, setText] = useState(() => (draftKey ? readDraft(draftKey) : ""));
+  function setQuestion(value: string) {
+    setText(value);
+    if (draftKey) writeDraft(draftKey, value);
+  }
+  // A blank chat gets its id once its first question is running: what's typed by then goes along with it.
+  const keptFor = useRef(draftKey);
+  useEffect(() => {
+    const before = keptFor.current;
+    keptFor.current = draftKey;
+    if (!before || !draftKey || before === draftKey) return;
+    writeDraft(draftKey, readDraft(before));
+    writeDraft(before, "");
+  }, [draftKey]);
   // Bumped on each send: the thread then scrolls to its newest turn, even for a reader who had scrolled up.
   const [sends, setSends] = useState(0);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -83,6 +112,14 @@ export function ChatWorkspace({
     field.setSelectionRange(field.value.length, field.value.length);
   }, [focusRequest]);
 
+  // A new chat is for typing: the field has focus from the start, unless the person is already somewhere else on the
+  // page that takes keys (a window over it, another field).
+  const blank = ready && !hasConversation;
+  useEffect(() => {
+    if (!blank || document.activeElement?.closest('[role="dialog"], input, textarea')) return;
+    fieldRef.current?.focus({ preventScroll: true });
+  }, [blank]);
+
   function send(value = question) {
     const next = withoutControls(value).trim();
     if (!next || !ready || pendingQuestion) {
@@ -98,6 +135,7 @@ export function ChatWorkspace({
     setQuestion(picked);
     setFocusRequest((n) => n + 1);
   }
+  useImperativeHandle(field, () => ({ edit: pick }));
 
   const composer = (
     <ChatComposer
@@ -133,6 +171,8 @@ export function ChatWorkspace({
           <div className="mx-auto w-full max-w-[768px] px-6">
             <EmptyState
               composer={composer}
+              documents={documents}
+              idle={question === ""}
               onPick={pick}
               suggestions={suggestions}
             />
@@ -147,6 +187,7 @@ export function ChatWorkspace({
                 {pendingQuestion ? (
                   <MessageScrollerItem className="flex flex-col gap-4">
                     <UserBubble>{pendingQuestion}</UserBubble>
+                    {live && live.paragraphs.length > 0 ? <LiveAnswer paragraphs={live.paragraphs} /> : null}
                     <StatusLine live={live} startedAt={startedAt} />
                     {stopError ? (
                       <p className="m-0 text-xs leading-4 text-destructive" role="alert">

@@ -286,6 +286,25 @@ describe("document ranking by body text", () => {
     expect(hit.snippet).toEqual({ text: "First passage of the guide.", matches: [] });
   });
 
+  it("sends the whole matched passage as it was written, every match marked, with no second request", async () => {
+    const filler = "Plain words that carry on for a while. ".repeat(10);
+    const content = `Qsigma opens it.\n\n${filler}\n\n| Plan | Price |\n| --- | --- |\n| Qsigma | 10 |\n\nThe last line.`;
+    await insertCatalogDoc("doc-whole", "Whole passage", { scope: "public" }, true, content);
+    const hit = (await search("member-maya", "qsigma")).documents[0];
+    expect(hit.snippet!.text).not.toContain("The last line.");
+    expect(hit.passage!.text).toBe(content);
+    expect(hit.passage!.matches.map(([start, end]) => content.slice(start, end))).toEqual(["Qsigma", "Qsigma"]);
+  });
+
+  it("sends no passage text of a document the asker can't read, however far into the passage it is", async () => {
+    const filler = "More words here. ".repeat(20);
+    await insertCatalogDoc("doc-tail-open", "Open tail", { scope: "public" }, true, `Qtau ${filler} qopentail`);
+    await insertCatalogDoc("doc-tail-shut", "Shut tail", { scope: "role", roles: ["finance_manager"] }, true, `Qtau ${filler} qshuttail`);
+    const maya = JSON.stringify(await search("member-maya", "qtau"));
+    expect(maya).toContain("qopentail");
+    expect(maya).not.toContain("qshuttail");
+  });
+
   it("ranks a passage with more of the words above one that repeats a single word", async () => {
     await insertCatalogDoc("doc-mw-one", "First guide", { scope: "public" }, true, "qkappa qkappa qkappa qkappa");
     await insertCatalogDoc("doc-mw-both", "Second guide", { scope: "public" }, true, "qkappa then qlambda");
@@ -412,6 +431,7 @@ describe("document search ACL property", () => {
           const doc = docs.find((candidate) => candidate.id === hit.id);
           expect(doc && readable.includes(doc), `${label}: ${hit.id}`).toBe(true);
           expect(hit.snippet!.text, `${label}: ${hit.id}`).toContain(doc!.marker);
+          expect(hit.passage!.text, `${label}: ${hit.id}`).toContain(doc!.marker);
         }
         for (const doc of docs) {
           const found = await searchAs(sessions[p], doc.marker);

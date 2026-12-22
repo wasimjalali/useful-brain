@@ -1,9 +1,13 @@
 "use client";
 
-import { RefreshCwIcon, UploadIcon } from "@/components/icons";
+import type { ReactNode } from "react";
+
+import { FileTextIcon, RefreshCwIcon, UploadIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
+import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
+import { PageHeader } from "@/ui/page-header";
 import type {
   ActiveGenerationView,
   DraftGenerationView,
@@ -15,7 +19,7 @@ import type {
 } from "@/lib/contracts/admin-manage-view";
 
 import { GenerationCard } from "./generation-card";
-import { PastGenerations, SourcesHistory } from "./sources-history";
+import { SourcesHistory } from "./sources-history";
 import { SourcesTable } from "./sources-table";
 
 const FILTERS: Array<{ value: SourceFilter; label: string }> = [
@@ -25,6 +29,19 @@ const FILTERS: Array<{ value: SourceFilter; label: string }> = [
   { value: "failed", label: "Failed" },
 ];
 
+/** Only the statuses some document has, besides All and the one picked. */
+function filtersFor(counts: SourceCounts, picked: SourceFilter) {
+  return FILTERS.filter(({ value }) => value === "all" || value === picked || counts[value] > 0).map((item) => ({
+    ...item,
+    count: counts[item.value],
+  }));
+}
+
+function emptyTitle(filter: SourceFilter, query: string): string {
+  if (query.trim()) return `No documents match "${query.trim()}"`;
+  return filter === "all" ? "No documents yet" : `No ${filter} documents`;
+}
+
 export function SourcesView({
   active,
   draft,
@@ -32,10 +49,10 @@ export function SourcesView({
   counts,
   filter,
   query,
-  documentCount,
   pastGenerations,
   draftHistory,
   syncHistory,
+  notice,
   busy = false,
   onFilterChange,
   onQueryChange,
@@ -57,10 +74,11 @@ export function SourcesView({
   counts: SourceCounts;
   filter: SourceFilter;
   query: string;
-  documentCount: number;
   pastGenerations: PastGenerationView[];
   draftHistory: HistoryEntryView[];
   syncHistory: HistoryEntryView[];
+  /** A failed load or a refused change, shown under the title. */
+  notice?: ReactNode;
   busy?: boolean;
   onFilterChange: (filter: SourceFilter) => void;
   onQueryChange: (query: string) => void;
@@ -75,29 +93,30 @@ export function SourcesView({
   onOpen: (row: SourceRowView) => void;
   openId: string | null;
 }) {
+  const filters = filtersFor(counts, filter);
   return (
     <div className="flex flex-col">
-      <header className="flex items-end gap-2 px-12 pt-9">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Sources</h1>
-          <p className="mt-1 text-[13px] leading-5 text-foreground-3">
-            {documentCount} {documentCount === 1 ? "document" : "documents"} · readers only see the active generation
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2 whitespace-nowrap">
-          <Button icon={<RefreshCwIcon className="size-[15px]" />} onClick={onReindex} size={36} variant="secondary">
-            Re-index
-          </Button>
-          <Button icon={<UploadIcon className="size-[15px]" />} onClick={onUpload} size={36} variant="primary">
-            Upload documents
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        actions={
+          <>
+            <Button icon={<RefreshCwIcon className="size-[15px]" />} onClick={onReindex} variant="secondary">
+              Re-index
+            </Button>
+            <Button icon={<UploadIcon className="size-[15px]" />} onClick={onUpload} variant="primary">
+              Upload documents
+            </Button>
+          </>
+        }
+        title="Sources"
+      />
+      {notice ? <div className="px-12 pt-6">{notice}</div> : null}
       <div className="mx-12 mt-6">
         <GenerationCard
           active={active}
           busy={busy}
           draft={draft}
+          pastGenerations={pastGenerations}
+          onRollback={onRollback}
           onDiscard={onDiscard}
           onPromote={onPromote}
           onRerunChecks={onRerunChecks}
@@ -111,19 +130,32 @@ export function SourcesView({
           value={query}
           width={300}
         />
-        <FilterChips
-          className="flex-nowrap"
-          label="Filter by status"
-          onChange={onFilterChange}
-          options={FILTERS.map((item) => ({ ...item, count: counts[item.value] }))}
-          value={filter}
-        />
+        {/* With every document live there's nothing to tell apart. */}
+        {counts.draft + counts.failed > 0 || filter !== "all" ? (
+          <FilterChips label="Filter by status" onChange={onFilterChange} options={filters} value={filter} />
+        ) : null}
       </div>
       <div className="px-9 pt-3.5 pb-6">
-        <SourcesTable actions={{ busy, onChangeReaders, onRemove, onOpen, openId }} rows={rows} />
+        {rows.length > 0 ? (
+          <SourcesTable actions={{ busy, onChangeReaders, onRemove, onOpen, openId }} rows={rows} />
+        ) : (
+          <EmptyState icon={<FileTextIcon />} live title={emptyTitle(filter, query)}>
+            {counts.all > 0 ? (
+              <Button
+                onClick={() => {
+                  onQueryChange("");
+                  onFilterChange("all");
+                }}
+                size={32}
+                variant="secondary"
+              >
+                Show all documents
+              </Button>
+            ) : null}
+          </EmptyState>
+        )}
       </div>
-      <div className="flex flex-col gap-8 px-12 pt-4 pb-12">
-        <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />
+      <div className="px-12 pt-4 pb-12">
         <SourcesHistory drafts={draftHistory} syncs={syncHistory} />
       </div>
     </div>

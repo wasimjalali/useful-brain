@@ -1,6 +1,9 @@
+import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
+
+import { loadChatMenu } from "./lazy-chat-menu";
 
 export const member: WorkspaceIdentity = {
   id: "maya",
@@ -48,4 +51,13 @@ export function setViewport(width: number) {
 
 export function clearViewport() {
   Reflect.deleteProperty(window, "matchMedia");
+}
+
+// A row fetches its menu's code when it's hovered or focused. Tests that use a menu start with it there.
+await loadChatMenu();
+
+/** Picks Rename or Delete from a chat's menu in the rail. */
+export function pickInChatMenu(title: string, item: "Rename" | "Delete") {
+  fireEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
 }

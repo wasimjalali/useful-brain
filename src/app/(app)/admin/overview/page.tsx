@@ -11,7 +11,7 @@ import type {
 
 import { PeriodControl } from "@/components/admin/overview/period-control";
 import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
-import type { SourcesResponse } from "@/lib/contracts/sources";
+import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 
 import {
   mapEvalsSummary,
@@ -21,6 +21,7 @@ import {
   mapUnanswered,
   rangeSubtitle,
 } from "./mappers";
+import { mapRecentAnswers, mapStatus } from "./status-mapper";
 import { mapTokenUsage } from "./token-usage-mapper";
 import { ScrollPane } from "@/ui/scroll-pane";
 
@@ -51,10 +52,11 @@ export default async function OverviewPage({
   const { range: rangeParam } = await searchParams;
   const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
   const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
-  const [kpis, subtitle, unanswered, system, evals, tokens, facts] = await Promise.all(
+  const [kpis, subtitle, answers, unanswered, system, evals, tokens, facts] = await Promise.all(
     [
       card(overviewRead, mapKpis),
       card(overviewRead, (o) => rangeSubtitle(o.daily, o.range)),
+      card(overviewRead, (o) => mapRecentAnswers(o.daily)),
       card(brainJson<UnansweredResponse>(`/admin/unanswered?range=${range}`), (u) =>
         mapUnanswered(u.questions, u.generatedAt),
       ),
@@ -63,7 +65,7 @@ export default async function OverviewPage({
         mapEvalsSummary(r.runs),
       ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage)),
-      card(brainJson<SourcesResponse>("/admin/sources"), mapFacts),
+      card(brainJson<SourcesSummaryResponse>("/admin/sources/summary"), mapFacts),
     ],
   );
   return (
@@ -75,9 +77,11 @@ export default async function OverviewPage({
       />
       <div className="px-12 pt-6 pb-10">
         <OverviewView
+          days={ADMIN_RANGE_DAYS[range]}
           evals={evals}
           facts={facts}
           kpis={kpis}
+          status={mapStatus(system, answers, evals)}
           system={system}
           tokens={tokens}
           unanswered={unanswered}

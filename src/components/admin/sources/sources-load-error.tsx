@@ -1,16 +1,13 @@
-"use client";
-
-import { useRouter } from "next/navigation";
-
-import { InlineAlert } from "@/ui/inline-alert";
+import { PageHeader } from "@/ui/page-header";
+import { RetryAlert } from "@/ui/retry-alert";
 
 export function SourcesLoadError() {
-  const router = useRouter();
   return (
-    <div className="px-12 pt-9">
-      <InlineAlert action={{ label: "Retry", onClick: () => router.refresh() }}>
-        Couldn&apos;t load sources. The corpus database didn&apos;t respond.
-      </InlineAlert>
-    </div>
+    <>
+      <PageHeader title="Sources" />
+      <div className="px-12 pt-6">
+        <RetryAlert>{"Couldn't load sources. The corpus database didn't respond."}</RetryAlert>
+      </div>
+    </>
   );
 }

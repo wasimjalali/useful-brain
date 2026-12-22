@@ -2,12 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
+  useTransition,
   type ReactNode,
 } from "react";
 
@@ -16,14 +17,22 @@ import { saveWorkspaceAction } from "@/app/settings-actions";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { cleanChatTitle } from "@/lib/chat/chat-title";
+import type { ConversationTitle } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
+import { forgetChat, forgetChats } from "../chat/chat-memory";
+import { NEW_CHAT, writeDraft } from "../chat/drafts";
+
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
+import { deleteChat, renameChat } from "./chat-requests";
 import { conversationIdFromPath, routeFamily } from "./nav";
 import { OverlayBoundary } from "./overlay-boundary";
+import { markPagesChanged, takeRefresh } from "./page-freshness";
+import { PageSkeleton } from "./page-skeleton";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
 import {
@@ -41,12 +50,20 @@ import "./shell.css";
 /** The docked rail's width (shell.css sets --sidebar-width) plus the stage's margin beside it. */
 const RAIL_WIDTH = 258;
 
+/** How long a switch may take before a skeleton replaces the page being left. Most switches never get here. */
+export const SLOW_PAGE_MS = 400;
+
+const railLinks = () => [...document.querySelectorAll<HTMLElement>("#app-rail a")];
+
 export type AppShellProps = {
   children: ReactNode;
-  deleteConversationAction: (conversationId: string) => Promise<ActionResult<null>>;
+  /** Defaults to DELETE /api/conversations/<id>. */
+  deleteConversation?: (id: string) => Promise<ActionResult<null>>;
   embeddingStorageStatus: EmbeddingStorageStatus;
   identity: WorkspaceIdentity | null;
   initialConversations: ConversationSummary[];
+  /** Defaults to PATCH /api/conversations/<id>. */
+  renameConversation?: (id: string, title: string) => Promise<ActionResult<ConversationTitle>>;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
   workspace: WorkspaceBranding;
@@ -54,9 +71,10 @@ export type AppShellProps = {
 
 export function AppShell({
   children,
-  deleteConversationAction,
+  deleteConversation = deleteChat,
   identity,
   initialConversations,
+  renameConversation = renameChat,
   retrievalMode,
   retrievalReady,
   workspace: initialWorkspace,
@@ -68,11 +86,14 @@ export function AppShell({
   const [conversations, setConversations] = useState(initialConversations);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [newChatNonce, setNewChatNonce] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(false);
+  // Search while it's open, and the question it opened to look for, if any.
+  const [search, setSearch] = useState<{ documentsFor?: string } | null>(null);
   const [now] = useState(() => Date.now());
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const toastStack = useToastStack();
   const showToast = toastStack.show;
+  /** Chat deletes on their way to Brain. */
+  const deleting = useRef(new Set<Promise<void>>());
 
   // Desktop only (decision 0004): the rail is always docked. From 1200px the evidence panel is a 380px second
   // stage; narrower, it's a right sheet over the page. Desktop is the default until the client reads the viewport.
@@ -118,8 +139,43 @@ export function AppShell({
   if (freshFromPath !== null && freshFromPath !== pathname) {
     setFreshFromPath(null);
   }
-  const activePath = freshFromPath !== null ? "/chat" : pathname;
-  const newChat = useCallback((options?: { pushUrl?: boolean }) => {
+
+  // A switch is a transition: the page being left stays up, whole, until the next one is ready, so no loading fallback
+  // ever paints (React would hold the finished page back until 300 ms after it). The rail follows the click at once,
+  // and only a page still missing after SLOW_PAGE_MS shows its skeleton, drawn here and not as a Suspense fallback.
+  const [switching, startSwitch] = useTransition();
+  const [target, setTarget] = useState("");
+  const [slowTarget, setSlowTarget] = useState<string | null>(null);
+  const navigate = useCallback(
+    (href: string) => {
+      setTarget(href);
+      setSlowTarget(null);
+      startSwitch(() => router.push(href));
+    },
+    [router],
+  );
+  useEffect(() => {
+    if (!switching) return;
+    const timer = setTimeout(() => setSlowTarget(target), SLOW_PAGE_MS);
+    return () => clearTimeout(timer);
+  }, [switching, target]);
+  const targetPath = target.split("?")[0];
+  // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
+  const alreadyBlank = targetPath === "/chat" && routeFamily(pathname) === "/chat";
+  const slowPath = switching && slowTarget === target && !alreadyBlank ? targetPath : null;
+
+  const [landedOn] = useState(pathname);
+  const [navigated, setNavigated] = useState(false);
+  if (!navigated && pathname !== landedOn) {
+    setNavigated(true);
+  }
+
+  const activePath = switching ? targetPath : freshFromPath !== null ? "/chat" : pathname;
+  const newChat = useCallback((options?: { chosen?: boolean; pushUrl?: boolean }) => {
+    // Coming from anywhere else, New chat brings back the question left in the blank chat. View as shows no draft, so
+    // it counts as elsewhere.
+    const { pathname: at, search } = window.location;
+    if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
@@ -127,12 +183,14 @@ export function AppShell({
     // that conversation one Back away; Next syncs usePathname without a navigation. A blank chat's query (a scope,
     // an open reader, View as) belongs to the chat being left, so it goes too, replaced in place: a blank chat has
     // nothing to go Back to. The rail's New chat link and Cmd+N then navigate to the same bare /chat.
-    if (options?.pushUrl !== false && `${window.location.pathname}${window.location.search}` !== "/chat") {
+    // From any other page there's no chat to blank in place: the caller's navigation brings the blank chat.
+    if (options?.pushUrl !== false && routeFamily(pathname) === "/chat" && `${window.location.pathname}${window.location.search}` !== "/chat") {
       if (window.location.pathname === "/chat") window.history.replaceState(null, "", "/chat");
       else window.history.pushState(null, "", "/chat");
     }
   }, [pathname]);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback(() => setSearch({}), []);
+  const searchDocuments = useCallback((question: string) => setSearch({ documentsFor: question }), []);
   // ⌘K has no hover to prefetch on, so search's chunk loads once the shell is up: typing right after ⌘K must reach
   // the search field, not the page underneath.
   useEffect(() => {
@@ -181,6 +239,35 @@ export function AppShell({
     });
   }, []);
 
+  // Pages kept by Next's client cache or a prefetch are read again behind the paint when something this tab did can show
+  // on them. Chats read themselves again (use-saved-chat.ts).
+  useEffect(() => {
+    if (routeFamily(pathname) !== "/chat" && takeRefresh(pathname)) router.refresh();
+  }, [pathname, router]);
+
+  // Nothing remembered survives a change of who is asking: another account or access, or View as starting or ending.
+  // A new identity only arrives with a refresh, which already emptied Next's cache; View as empties it here.
+  const viewAs = searchParams?.get("viewAs") ?? null;
+  const access = JSON.stringify(identity && [identity.id, identity.isAdmin, identity.roles, identity.departments, identity.readableDocumentCount]);
+  const lastAsker = useRef({ access, viewAs });
+  useEffect(() => {
+    const last = lastAsker.current;
+    lastAsker.current = { access, viewAs };
+    if (last.access !== access || last.viewAs !== viewAs) forgetChats();
+    if (last.viewAs !== viewAs) router.refresh();
+  }, [access, router, viewAs]);
+
+  const [deletedChats, setDeletedChats] = useState<ReadonlySet<string>>(new Set());
+
+  // Deleting a chat or undoing it takes the focused control off the page. Focus goes to this rail link once the rail
+  // has changed, so the keyboard carries on from there.
+  const focusInRail = useRef<string | null>(null);
+  useEffect(() => {
+    const href = focusInRail.current;
+    focusInRail.current = null;
+    if (href) railLinks().find((link) => link.getAttribute("href") === href)?.focus();
+  }, [conversations]);
+
   // Delete with Undo: the chat leaves the rail (and its page) at once, and Brain deletes it only once the toast ends
   // (it times out or is dismissed). Undo puts it back where it was. A failed delete puts it back and says why.
   const removeConversation = useCallback(
@@ -191,17 +278,27 @@ export function AppShell({
       }
       const removed = conversations[index];
       const wasOpen = conversationIdFromPath(pathname) === id;
-      const restore = () =>
+      const restore = () => {
+        setDeletedChats((current) => new Set([...current].filter((other) => other !== id)));
         setConversations((current) =>
           current.some((conversation) => conversation.id === id)
             ? current
             : [...current.slice(0, index), removed, ...current.slice(index)],
         );
+      };
+      if (!wasOpen) {
+        // The next chat down, as the rail orders them. Chats are the only links after a chat, so past the last: New
+        // chat. The open chat gives way to a new one, whose question field takes the focus (chat-workspace.tsx).
+        const links = railLinks().map((link) => link.getAttribute("href"));
+        focusInRail.current = links[links.indexOf(`/chat/${id}`) + 1] ?? "/chat";
+      }
+      forgetChat(id);
+      setDeletedChats((current) => new Set(current).add(id));
       setConversationError(null);
       setConversations((current) => current.filter((conversation) => conversation.id !== id));
       if (wasOpen) {
         newChat();
-        router.push("/chat");
+        navigate("/chat");
       }
       const fail = (message: string) => {
         restore();
@@ -211,22 +308,59 @@ export function AppShell({
         key: `chat-delete-${id}`,
         text: "Chat deleted.",
         onUndo: () => {
-          restore();
           // Back to the chat only from the blank chat the delete left; elsewhere, Undo doesn't move anyone.
-          if (wasOpen && window.location.pathname === "/chat") router.push(`/chat/${id}`);
+          const reopen = wasOpen && window.location.pathname === "/chat";
+          // Someone already busy in the page or its panel keeps their place, unless that page gives way to the chat.
+          const at = document.activeElement;
+          if (reopen || !at || at === document.body || at.closest("#app-rail, [data-toast-stack]")) {
+            focusInRail.current = `/chat/${id}`;
+          }
+          restore();
+          if (reopen) navigate(`/chat/${id}`);
         },
         onDone: () => {
-          deleteConversationAction(id).then(
+          const sent = deleteConversation(id).then(
             (result) => {
               if (!result.ok) fail(result.error.message);
             },
-            () => fail("Couldn't delete the chat. Try again."),
+            (error: unknown) => {
+              console.error("chat_delete_failed", error);
+              fail("Couldn't delete the chat. Try again.");
+            },
           );
+          deleting.current.add(sent);
+          void sent.finally(() => deleting.current.delete(sent));
         },
       });
     },
-    [conversations, deleteConversationAction, newChat, pathname, router, showToast],
+    [conversations, deleteConversation, navigate, newChat, pathname, showToast],
   );
+
+  // The new name shows at once. If Brain refuses it, the old one comes back and the rail says why.
+  function rename(id: string, value: string) {
+    const title = cleanChatTitle(value);
+    const before = conversations.find((conversation) => conversation.id === id)?.title;
+    if (!title || before === undefined || title === before) return;
+    const show = (next: string, only?: string) =>
+      setConversations((current) =>
+        current.map((item) => (item.id === id && (only === undefined || item.title === only) ? { ...item, title: next } : item)),
+      );
+    const fail = (message: string) => {
+      show(before, title);
+      setConversationError(message);
+    };
+    setConversationError(null);
+    show(title);
+    renameConversation(id, title).then(
+      (result) => {
+        if (!result.ok) fail(result.error.message);
+      },
+      (error: unknown) => {
+        console.error("chat_rename_failed", error);
+        fail("Couldn't rename the chat. Try again.");
+      },
+    );
+  }
 
   const saveWorkspace = useCallback(
     async (branding: WorkspaceBranding) => {
@@ -235,6 +369,7 @@ export function AppShell({
         return result.error.message;
       }
       setWorkspace(result.data);
+      markPagesChanged();
       showToast({ key: "workspace-saved", text: "Names saved." });
       return null;
     },
@@ -268,10 +403,15 @@ export function AppShell({
       retrievalReady,
       upsertConversation,
       removeConversation,
+      deletedChats,
       conversationError,
       newChatNonce,
+      newChatChosen: freshFromPath !== null,
       newChat,
+      navigate,
+      navigated,
       openSearch,
+      searchDocuments,
       openSettings,
       panelHost,
       panelDocked: !narrow,
@@ -280,7 +420,11 @@ export function AppShell({
       showToast,
     }),
     [
+      freshFromPath,
       narrow,
+      navigate,
+      navigated,
+      deletedChats,
       retrievalMode,
       conversationError,
       conversations,
@@ -288,6 +432,7 @@ export function AppShell({
       newChat,
       newChatNonce,
       openSearch,
+      searchDocuments,
       openSettings,
       panelHost,
       registerPanel,
@@ -298,27 +443,7 @@ export function AppShell({
     ],
   );
 
-  // Page change is two beats: the old page fades out on the click, the new
-  // one rises in once the route family changes.
   const family = routeFamily(pathname);
-  const [leavingFrom, setLeavingFrom] = useState<string | null>(null);
-  useEffect(() => {
-    if (!leavingFrom) {
-      return;
-    }
-    const timer = setTimeout(() => setLeavingFrom(null), 700);
-    return () => clearTimeout(timer);
-  }, [leavingFrom]);
-  function onShellClick(event: MouseEvent<HTMLDivElement>) {
-    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-nav]");
-    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) {
-      return;
-    }
-    const href = link.getAttribute("href") ?? "";
-    if (routeFamily(href.split("?")[0]) !== family) {
-      setLeavingFrom(family);
-    }
-  }
 
   return (
     <ShellContext.Provider value={context}>
@@ -329,7 +454,6 @@ export function AppShell({
           data-panel={panelMode}
           keyboardShortcut={null}
           mobileBreakpoint={null}
-          onClick={onShellClick}
         >
           <Rail
             conversationError={conversationError}
@@ -337,20 +461,26 @@ export function AppShell({
             identity={identity}
             now={now}
             onDeleteConversation={removeConversation}
-            onNewChat={newChat}
+            onNavigate={navigate}
+            onMenuFailed={() =>
+              showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
+            }
+            onNewChat={() => newChat({ chosen: true })}
+            onRenameConversation={rename}
             onSearch={openSearch}
             onSettings={openSettings}
             pathname={activePath}
           />
           {/* Expanded, the panel takes the stage's place: the page beside it is hidden and out of the tab order. */}
           <SidebarInset aria-hidden={panelMode === "expanded" || undefined} className="ub-stage" inert={panelMode === "expanded"}>
-            <div
-              className="ub-page"
-              data-leaving={leavingFrom === family ? "true" : undefined}
-              key={family}
-            >
-              {children}
-            </div>
+            {slowPath ? <PageSkeleton path={slowPath} /> : null}
+            {/* Shows only while a full page load streams in. It sits outside the keyed page so it's never new on a
+                switch, which would paint its fallback. */}
+            <Suspense fallback={<PageSkeleton path={pathname} />}>
+              <div className="ub-page" data-replaced={slowPath ? "" : undefined} key={family}>
+                {children}
+              </div>
+            </Suspense>
           </SidebarInset>
           {panelMode === "docked" ? (
             <PanelGrip max={maxPanel} onResize={setPanelWidth} width={shownPanelWidth} />
@@ -377,21 +507,22 @@ export function AppShell({
 
         <GlobalShortcuts
           onNewChat={() => {
-            newChat();
-            router.push("/chat");
+            newChat({ chosen: true });
+            navigate("/chat");
           }}
           onSearch={openSearch}
+          onUndo={toastStack.undoNewest}
         />
 
-        {searchOpen ? (
+        {search ? (
           <OverlayBoundary
             onCrash={(message) => {
-              setSearchOpen(false);
+              setSearch(null);
               showToast({ key: "search-crashed", text: message, tone: "error" });
             }}
             what="search"
           >
-            <SearchHost onClose={() => setSearchOpen(false)} />
+            <SearchHost documentsFor={search.documentsFor} onClose={() => setSearch(null)} />
           </OverlayBoundary>
         ) : null}
         {settingsOpen ? (
@@ -402,7 +533,19 @@ export function AppShell({
             }}
             what="settings"
           >
-            <SettingsHost identity={identity} onClose={closeSettings} onSaveWorkspace={saveWorkspace} />
+            <SettingsHost
+              // A chat still offering Undo is deleted now: after the sign-out Brain wouldn't know who asked.
+              beforeSignOut={async () => {
+                toastStack.endAll();
+                await Promise.all(deleting.current);
+              }}
+              identity={identity}
+              onClose={closeSettings}
+              onSaveWorkspace={saveWorkspace}
+              onSignOutFailed={() =>
+                showToast({ key: "sign-out-failed", text: "Couldn't sign out. Try again.", tone: "error" })
+              }
+            />
           </OverlayBoundary>
         ) : null}
         <Toasts onDismiss={toastStack.dismiss} onUndo={toastStack.undo} toasts={toastStack.toasts} />

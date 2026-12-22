@@ -8,6 +8,7 @@ import type {
   InvitedRowView,
   InviteInput,
   InviteState,
+  PeopleFilter,
   PeopleTab,
   PersonRowView,
 } from "@/lib/contracts/admin-manage-view";
@@ -26,6 +27,8 @@ import {
 } from "@/lib/contracts/people";
 import { departmentLabel } from "@/lib/labels";
 import { rejectedAction } from "@/lib/rag/app-errors";
+import { Button } from "@/ui/button";
+import { useShell } from "@/components/shell/shell-context";
 import { InlineAlert } from "@/ui/inline-alert";
 
 import { AccessDialog } from "./access-dialog";
@@ -41,9 +44,11 @@ import {
   mapGroups,
   mapInvites,
   mapPeople,
+  peopleNote,
 } from "./people-mappers";
 import type { PeopleRowActions } from "./people-table";
 import { PeopleView } from "./people-view";
+import { usePeopleList, type PeopleList } from "./use-people-list";
 
 const DEPARTMENT_OPTIONS = ACCESS_DEPARTMENTS.map((value) => ({ value, label: departmentLabel(value) }));
 const ROLE_OPTIONS = ACCESS_ROLES.map((value) => ({ value, label: READ_ROLE_NAMES[value] }));
@@ -87,6 +92,37 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
   };
 }
 
+/** Says how much of the list is shown, and offers the rest: the next page, or a retry after a failed load. */
+function PeopleFooter({ list, searched }: { list: PeopleList; searched: boolean }) {
+  if (list.failed) {
+    return (
+      <InlineAlert action={{ label: "Retry search", onClick: list.retry }}>
+        Couldn&apos;t load people. Try again.
+      </InlineAlert>
+    );
+  }
+  if (list.searching) return null;
+  const shown = list.rows.length;
+  if (shown >= list.matched) return null;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {list.moreFailed ? (
+        <p className="text-[13px] text-destructive" role="alert">
+          Couldn&apos;t load more people. Try again.
+        </p>
+      ) : null}
+      <p className="text-[13px] text-muted-foreground">
+        {searched
+          ? `Showing ${shown} of ${list.matched} matches.`
+          : `Showing ${shown} of ${list.matched}. Search to find anyone else.`}
+      </p>
+      <Button disabled={list.loadingMore} onClick={list.loadMore} variant="secondary">
+        Load more
+      </Button>
+    </div>
+  );
+}
+
 export function PeopleWorkspace({
   people,
   groups,
@@ -99,8 +135,10 @@ export function PeopleWorkspace({
   actions: PeopleActions;
 }) {
   const router = useRouter();
+  const { navigate } = useShell();
   const [tab, setTab] = useState<PeopleTab>("people");
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<PeopleFilter>("all");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invite, setInvite] = useState<InviteState>({ status: "form" });
   const inviteRequest = useRef(0);
@@ -110,7 +148,8 @@ export function PeopleWorkspace({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [access, setAccess] = useState<{ person: PersonRowView; error?: string } | null>(null);
 
-  const peopleRows = useMemo(() => mapPeople(people.people), [people.people]);
+  const list = usePeopleList(people, tab === "people" ? query : "", tab === "people" && filter === "admins");
+  const peopleRows = useMemo(() => mapPeople(list.rows), [list.rows]);
   const inviteRows = useMemo(() => mapInvites(invites.invites), [invites.invites]);
   const groupRows = useMemo(() => mapGroups(groups.groups), [groups.groups]);
 
@@ -183,7 +222,7 @@ export function PeopleWorkspace({
 
   const rowActions: PeopleRowActions = {
     pending,
-    onViewAs: (person) => router.push(`/chat?viewAs=${encodeURIComponent(person.id)}`),
+    onViewAs: (person) => navigate(`/chat?viewAs=${encodeURIComponent(person.id)}`),
     onRoleChange: (person, role) => {
       if (role === "Member") {
         setConfirm({ kind: "demote", person });
@@ -230,32 +269,35 @@ export function PeopleWorkspace({
 
   const confirmBusy =
     confirm !== null && pending.has(confirm.kind === "revoke" ? confirm.invite.id : confirm.person.id);
-  const shownInvites = filterInvites(inviteRows, query);
-  // The list stops at PEOPLE_LIST_CAP rows; say so instead of letting the count and the rows disagree.
-  const unlisted = people.total - people.people.length;
-  const notices = [
-    notice ? <InlineAlert key="notice">{notice}</InlineAlert> : null,
-    tab === "people" && unlisted > 0 ? (
-      <InlineAlert key="unlisted">{`${unlisted} more people aren't shown. Search can't reach them yet.`}</InlineAlert>
-    ) : null,
-  ].filter(Boolean);
+  // No one is invited as an admin, so the Admins filter leaves invites out.
+  const shownInvites = filter === "admins" ? [] : filterInvites(inviteRows, query);
+  const narrowed = query.trim() !== "" || filter === "admins";
+  // Until the server answers a search, the matches among the rows already here stand in for it.
+  const shownPeople = list.searching ? filterPeople(peopleRows, query, filter === "admins") : peopleRows;
 
   return (
     <>
       <PeopleView
         actions={rowActions}
+        adminCount={people.adminTotal}
+        filter={filter}
         groupCount={groupRows.length}
         groups={filterGroups(groupRows, query)}
         invites={shownInvites}
-        notice={notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : undefined}
+        footer={<PeopleFooter list={list} searched={narrowed} />}
+        headline={`${people.enabledTotal} ${people.enabledTotal === 1 ? "person" : "people"} can sign in`}
+        noMatch={!list.searching && !list.failed && list.matched === 0 && shownInvites.length === 0}
+        note={peopleNote(people.adminTotal, inviteRows)}
+        notice={notice ? <InlineAlert>{notice}</InlineAlert> : undefined}
+        onFilterChange={setFilter}
         onInvite={() => setInviteOpen(true)}
         onQueryChange={setQuery}
         onTabChange={(next) => {
           setTab(next);
           setQuery("");
         }}
-        people={filterPeople(peopleRows, query)}
-        peopleCount={people.total + inviteRows.length}
+        people={shownPeople}
+        peopleCount={people.total}
         query={query}
         readableTotal={people.activeDocuments > 0 ? people.activeDocuments : undefined}
         tab={tab}

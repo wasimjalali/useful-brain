@@ -306,6 +306,7 @@ function toEvalAnswer(response: GroundedAnswerResponse): NorthwindAnswerForEval 
       })),
     },
     vectorDegradedCount: response.vectorDegradedCount,
+    earlyParagraphs: response.earlyParagraphs,
     refusalReason: response.refusalReason,
   };
 }

@@ -153,7 +153,7 @@
   color: var(--foreground);
 }
 /* SidebarMenuAction, drawn as the app's 28px icon button. */
-.ub-chat-delete {
+.ub-chat-more {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -167,20 +167,21 @@
   color: var(--foreground-3);
   transition: background-color var(--app-dur-tone) var(--ease-out), color var(--app-dur-tone) var(--ease-out);
 }
-.ub-chat-delete > svg {
+.ub-chat-more > svg {
   width: 14px;
   height: 14px;
 }
-.ub-chat-delete:hover {
+.ub-chat-more:hover {
   background: var(--fill);
   color: var(--foreground);
 }
-.ub-chat-delete:active {
+.ub-chat-more:active {
   background: var(--fill-hover);
   color: var(--foreground);
 }
-.ub-chat-wrap:hover .ub-chat-delete,
-.ub-chat-wrap:focus-within .ub-chat-delete {
+.ub-chat-wrap:hover .ub-chat-more,
+.ub-chat-wrap:focus-within .ub-chat-more,
+.ub-chat-more[data-state="open"] {
   display: grid;
 }
 
@@ -308,17 +309,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: ub-page-in var(--app-dur-rise) var(--ease-out) both;
-  transition: opacity 120ms var(--ease-out);
 }
-.ub-page[data-leaving="true"] {
-  opacity: 0;
-}
-@keyframes ub-page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+/* A switch slow enough for a skeleton: it stands in for the page being left. */
+.ub-page[data-replaced] {
+  display: none;
 }
 
 /* Evidence sheet below 1200px: the base SheetContent, drawn as a floating stage. */
@@ -383,7 +377,6 @@
   .ub-shell[data-panel="expanded"] .ub-stage {
     transition: none;
   }
-  .ub-page,
   .ub-sheet-right {
     animation: none;
     transition: none;

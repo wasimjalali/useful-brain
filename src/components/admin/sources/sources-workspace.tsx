@@ -16,6 +16,7 @@ import type {
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { markPagesChanged } from "@/components/shell/page-freshness";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { ReadersDialog } from "./readers-dialog";
@@ -61,6 +62,12 @@ export function SourcesWorkspace({
 }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
+  // A refresh of the page (it was painted from the browser's cache, or something changed here) brings newer data.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setData(initial);
+  }
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
@@ -102,6 +109,8 @@ export function SourcesWorkspace({
           return;
         }
         setData(result.data);
+        // Overview shows the draft too.
+        markPagesChanged();
         const state = result.data.draft?.state;
         if ((state === "building" || state === "checking") && polls < SOURCES_MAX_POLLS) {
           next();
@@ -141,6 +150,8 @@ export function SourcesWorkspace({
         return false;
       }
       await reload();
+      // Overview, the Library and Activity show this change too: their kept pages go.
+      router.refresh();
       return true;
     } finally {
       busyRef.current = false;
@@ -192,32 +203,31 @@ export function SourcesWorkspace({
       {openDoc ? (
         <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
       ) : null}
-      {error ? (
-        <div className="px-12 pt-6">
-          <InlineAlert
-            action={
-              error.retry
-                ? {
-                    label: "Retry",
-                    onClick: () => {
-                      setError(null);
-                      setRetryToken((token) => token + 1);
-                    },
-                  }
-                : undefined
-            }
-          >
-            {error.message}
-          </InlineAlert>
-        </div>
-      ) : null}
       <SourcesView
         active={model.active}
         busy={busy}
         counts={model.counts}
-        documentCount={model.documentCount}
         draft={model.draft}
         filter={filter}
+        notice={
+          error ? (
+            <InlineAlert
+              action={
+                error.retry
+                  ? {
+                      label: "Retry",
+                      onClick: () => {
+                        setError(null);
+                        setRetryToken((token) => token + 1);
+                      },
+                    }
+                  : undefined
+              }
+            >
+              {error.message}
+            </InlineAlert>
+          ) : undefined
+        }
         draftHistory={model.draftHistory}
         onChangeReaders={(row) => {
           setError(null);
@@ -274,6 +284,21 @@ export function SourcesWorkspace({
       ) : null}
     </>
   );
+}
+
+/** What a rollback does, naming what it undoes: deleted documents return and changed readers revert. */
+function rollbackBody({ liveLabel, comesBack, readersChanged }: PastGenerationView): string {
+  const was = liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced");
+  return [
+    `Readers switch back to the generation that was ${was}.`,
+    comesBack === 1 && "1 document deleted since then comes back.",
+    comesBack > 1 && `${comesBack} documents deleted since then come back.`,
+    readersChanged === 1 && "1 document gets its old readers back.",
+    readersChanged > 1 && `${readersChanged} documents get their old readers back.`,
+    "The current generation stays available to roll back to.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**
@@ -347,7 +372,7 @@ function StepDialog({
       ) : (
         <ConfirmDialog
           {...shared}
-          body={`Readers switch back to the generation that was ${step.generation.liveLabel.replace(/^Live/, "live").replace(/^Replaced/, "replaced")}. The current generation stays available to roll back to.`}
+          body={rollbackBody(step.generation)}
           confirmLabel="Roll back"
           title="Roll back"
         />

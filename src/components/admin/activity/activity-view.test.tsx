@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityPage } from "@/app/admin-insights-actions";
@@ -10,11 +10,21 @@ vi.mock("@/app/admin-insights-actions", () => ({
   loadActivityTraceAction: (...a: unknown[]) => loadTrace(...a),
 }));
 
+const { refresh, router } = vi.hoisted(() => {
+  const refresh = vi.fn();
+  return { refresh, router: { refresh } };
+});
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 import { ActivityView } from "./activity-view";
 
 const filters = [
   { value: "all" as const, label: "All", count: 3 },
   { value: "denied" as const, label: "Denied", count: 0 },
+  { value: "error" as const, label: "Error", count: 1 },
 ];
 const feedbackFilters = [
   { value: "any" as const, label: "Any feedback" },
@@ -29,6 +39,8 @@ const page = (over: Partial<ActivityPage> = {}): ActivityPage => ({ rows: [row("
 beforeEach(() => {
   loadActivity.mockReset();
   loadTrace.mockReset();
+  refresh.mockReset();
+  window.history.replaceState(null, "", "/admin/activity");
 });
 
 describe("ActivityView", () => {
@@ -49,6 +61,121 @@ describe("ActivityView", () => {
     expect(screen.getByText("Question a")).toBeInTheDocument();
     expect(loadActivity).toHaveBeenCalledWith({ outcome: "all", feedback: "any", cursor: "c1" });
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("shows newer rows when the page is read again, and leaves a filtered list alone", async () => {
+    const view = render(<ActivityView initial={page()} />);
+    view.rerender(<ActivityView initial={page({ rows: [row("new"), row("a")] })} />);
+    expect(screen.getByText("Question new")).toBeInTheDocument();
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("down")] }) });
+    fireEvent.click(screen.getByRole("radio", { name: /Thumbs down/ }));
+    await waitFor(() => expect(screen.getByText("Question down")).toBeInTheDocument());
+    view.rerender(<ActivityView initial={page({ rows: [row("newest")] })} />);
+    expect(screen.getByText("Question down")).toBeInTheDocument();
+    expect(screen.queryByText("Question newest")).toBeNull();
+  });
+
+  const pickError = async (rows: ReturnType<typeof row>[]) => {
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows }) });
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    await waitFor(() => expect(screen.getByText(`Question ${rows[0]!.id}`)).toBeInTheDocument());
+  };
+
+  it("puts newer rows of the picked outcome in when the page is read again under its URL", async () => {
+    const view = render(<ActivityView initial={page()} />);
+    await pickError([row("b")]);
+    view.rerender(<ActivityView initial={page({ rows: [row("newer"), row("b")] })} initialOutcome="error" />);
+    expect(screen.getByText("Question newer")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Error/ })).toBeChecked();
+  });
+
+  it("ignores a refresh of the filter left behind, and one that lands during a pick", async () => {
+    const view = render(<ActivityView initial={page()} />);
+    let answer!: (value: unknown) => void;
+    loadActivity.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    view.rerender(<ActivityView initial={page({ rows: [row("during")] })} />);
+    expect(screen.queryByText("Question during")).toBeNull();
+    await act(async () => answer({ ok: true, data: page({ rows: [row("b")] }) }));
+    expect(screen.getByText("Question b")).toBeInTheDocument();
+    view.rerender(<ActivityView initial={page({ rows: [row("late")] })} />);
+    expect(screen.getByText("Question b")).toBeInTheDocument();
+    expect(screen.queryByText("Question late")).toBeNull();
+  });
+
+  it("follows a link to another outcome while it's open", async () => {
+    const view = render(<ActivityView initial={page()} />);
+    await pickError([row("b")]);
+    window.history.replaceState(null, "", "/admin/activity");
+    view.rerender(<ActivityView initial={page({ rows: [row("everything")] })} />);
+    expect(screen.getByText("Question everything")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^All/ })).toBeChecked();
+  });
+
+  it("keeps the pages Load more added under newer rows, and starts over when the two don't meet", async () => {
+    const view = render(<ActivityView initial={page({ rows: [row("a"), row("b")] })} />);
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("c")], nextCursor: "c2" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(screen.getByText("Question c")).toBeInTheDocument());
+    view.rerender(<ActivityView initial={page({ rows: [row("new"), row("a")], nextCursor: "c0" })} />);
+    const shown = () => screen.getAllByText(/^Question \w+$/).map((cell) => cell.textContent);
+    expect(shown()).toEqual(["Question new", "Question a", "Question b", "Question c"]);
+    // The next page still starts where the last one ended.
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("d")] }) });
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: "c2" }));
+    await waitFor(() => expect(screen.getByText("Question d")).toBeInTheDocument());
+
+    view.rerender(<ActivityView initial={page({ rows: [row("x"), row("y")] })} />);
+    expect(shown()).toEqual(["Question x", "Question y"]);
+  });
+
+  it("drops a Load more whose place in the list is gone", async () => {
+    let more!: (value: unknown) => void;
+    loadActivity.mockReturnValueOnce(new Promise((resolve) => (more = resolve)));
+    const view = render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    view.rerender(<ActivityView initial={page({ rows: [row("x")], nextCursor: "cx" })} />);
+    await act(async () => more({ ok: true, data: page({ rows: [row("b")] }) }));
+    expect(screen.getByText("Question x")).toBeInTheDocument();
+    expect(screen.queryByText("Question b")).toBeNull();
+  });
+
+  it("keeps the rows when a refresh fails, and recovers when one works after a failed first load", () => {
+    const view = render(<ActivityView initial={page()} />);
+    view.rerender(<ActivityView initial={null} />);
+    expect(screen.getByText("Question a")).toBeInTheDocument();
+    view.unmount();
+    const failed = render(<ActivityView initial={null} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity");
+    failed.rerender(<ActivityView initial={page()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Question a")).toBeInTheDocument();
+  });
+
+  it("reads the page again when it's painted from a copy older than its URL", () => {
+    window.history.replaceState(null, "", "/admin/activity?outcome=error");
+    const view = render(<ActivityView initial={page()} />);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.rerender(<ActivityView initial={page({ rows: [row("b")] })} initialOutcome="error" />);
+    expect(screen.getByText("Question b")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Error/ })).toBeChecked();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("shows the same inline errors when a call never reaches the server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    loadActivity.mockRejectedValue(new Error("offline"));
+    loadTrace.mockRejectedValue(new Error("offline"));
+    render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load more activity"));
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    await waitFor(() => expect(screen.getByText(/Couldn't load activity/)).toBeInTheDocument());
+    expect(screen.getByText("Question a")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^All/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Question a/ }));
+    await waitFor(() => expect(screen.getByText("Could not load this trace")).toBeInTheDocument());
   });
 
   it("loads a trace only when a row opens, once", async () => {
@@ -94,6 +221,58 @@ describe("ActivityView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all outcomes" }));
     await waitFor(() => expect(screen.getByText("Question a")).toBeInTheDocument());
     expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "all", feedback: "any", cursor: null });
+  });
+
+  it("shows a pick at once, keeps the rows until the new ones arrive and puts the outcome in the URL", async () => {
+    let answer!: (value: unknown) => void;
+    loadActivity.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    expect(screen.getByRole("radio", { name: /Error/ })).toBeChecked();
+    expect(screen.getByText("Question a").closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    expect(window.location.search).toBe("");
+    answer({ ok: true, data: page({ rows: [row("b")] }) });
+    await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
+    expect(screen.queryByText("Question a")).toBeNull();
+    expect(window.location.search).toBe("?outcome=error");
+  });
+
+  it("keeps the rows and the last filter when a filter fails, and Retry loads the one that failed", async () => {
+    loadActivity.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
+    render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity"));
+    expect(screen.getByText("Question a")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /All/ })).toBeChecked();
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("b")] }) });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "any", cursor: null });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops rows that arrive after a newer pick", async () => {
+    let slow!: (value: unknown) => void;
+    loadActivity.mockReturnValueOnce(new Promise((resolve) => (slow = resolve)));
+    loadActivity.mockResolvedValueOnce({ ok: true, data: page({ rows: [row("newer")] }) });
+    render(<ActivityView initial={page()} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Thumbs up/ }));
+    await act(async () => slow({ ok: true, data: page({ rows: [row("older")] }) }));
+    await waitFor(() => expect(screen.getByText("Question newer")).toBeInTheDocument());
+    expect(screen.queryByText("Question older")).toBeNull();
+    expect(loadActivity).toHaveBeenLastCalledWith({ outcome: "error", feedback: "up", cursor: null });
+  });
+
+  it("opens on the outcome from the URL, and loads more of it", async () => {
+    loadActivity.mockResolvedValue({ ok: true, data: page({ rows: [row("b")], nextCursor: null }) });
+    window.history.replaceState(null, "", "/admin/activity?outcome=error");
+    render(<ActivityView initial={page()} initialOutcome="error" />);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: /Error/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(screen.getByText("Question b")).toBeInTheDocument());
+    expect(loadActivity).toHaveBeenCalledWith({ outcome: "error", feedback: "any", cursor: "c1" });
   });
 
   it("retries a failed trace instead of caching the failure", async () => {

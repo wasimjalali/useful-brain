@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ActivityRowView } from "@/lib/contracts/admin-insights-view";
+import type { ActivityFilterView, ActivityRowView } from "@/lib/contracts/admin-insights-view";
 
 import { ActivityEmpty } from "./activity-empty";
 import { ActivityError } from "./activity-error";
 import { ActivityFilters } from "./activity-filters";
+import { ActivitySummary } from "./activity-summary";
 import { ActivityTable } from "./activity-table";
-import { formatDateTime } from "./local-time";
+import { groupByDay } from "./by-day";
+import { formatTime } from "./local-time";
 
 const row = (
   id: string,
@@ -91,6 +93,24 @@ describe("ActivityFilters", () => {
     expect(within(outcome).queryAllByRole("radio", { checked: true })).toHaveLength(0);
   });
 
+  it("brings an outcome that went wrong out of More outcomes while it has questions", () => {
+    const wrong = filters.map((filter) => (filter.value === "invalid_citation" ? { ...filter, count: 3 } : filter));
+    render(
+      <ActivityFilters
+        feedback="any"
+        feedbackFilters={feedbackFilters}
+        filters={wrong}
+        onChange={vi.fn()}
+        onFeedbackChange={vi.fn()}
+        value="all"
+      />,
+    );
+    const outcome = screen.getByRole("radiogroup", { name: "Filter by outcome" });
+    expect(within(outcome).getByRole("radio", { name: /Invalid citation/ })).toBeInTheDocument();
+    // Denied has a question too, but being turned down isn't a fault.
+    expect(within(outcome).queryByRole("radio", { name: /Denied/ })).toBeNull();
+  });
+
   it("keeps a rare outcome when focus passes through the chips, and ignores picking it again", () => {
     const onChange = vi.fn();
     render(
@@ -116,7 +136,7 @@ describe("ActivityTable", () => {
     render(<ActivityTable hasMore loadTrace={() => {}} onLoadMore={() => {}} rows={[row("a", "error", null)]} traces={{}} />);
     const table = screen.getByRole("table", { name: "Activity" });
     expect(table.closest('[data-slot="table-container"]')?.className).toContain("overflow-x-auto");
-    expect(screen.getAllByRole("row")[0].className).toContain("min-w-[880px]");
+    expect(screen.getAllByRole("row")[0].className).toContain("min-w-160");
     expect(screen.getByRole("button", { name: "Load more" }).closest("[class*='min-w-']")).toBeNull();
   });
 
@@ -146,12 +166,12 @@ describe("ActivityTable", () => {
     expect(screen.queryByText("Answered")).toBeNull();
   });
 
-  it("shows the date and time in the viewer's time zone", () => {
+  it("shows each row's time under its day, in the viewer's time zone", () => {
     render(<ActivityTable loadTrace={() => {}} rows={[row("a", "answered")]} traces={{}} />);
     const time = screen.getByRole("table", { name: "Activity" }).querySelector("time")!;
     expect(time).toHaveAttribute("dateTime", "2026-10-08T09:42:00.000Z");
-    expect(time).toHaveTextContent(formatDateTime(Date.UTC(2026, 9, 8, 9, 42)));
-    expect(time.textContent).toMatch(/^\d{1,2} Oct, \d{2}:\d{2}$/);
+    expect(time.textContent).toBe(formatTime(Date.UTC(2026, 9, 8, 9, 42)));
+    expect(screen.getByRole("rowheader").textContent).toMatch(/^\w{3} \d{1,2} Oct$/);
   });
 
   it("requests the trace on open, shows loading, then the trace grid, and closes", () => {
@@ -189,11 +209,12 @@ describe("ActivityTable", () => {
     fireEvent.click(screen.getByRole("button", { name: /Question a/ }));
     const table = screen.getByRole("table", { name: "Activity" });
     const groups = Array.from(table.children);
-    expect(groups.map((group) => group.tagName)).toEqual(["THEAD", "TBODY", "TBODY"]);
+    // The header, the day, then one body per question.
+    expect(groups.map((group) => group.tagName)).toEqual(["THEAD", "TBODY", "TBODY", "TBODY"]);
     for (const group of groups) {
       for (const child of Array.from(group.children)) expect(child.tagName).toBe("TR");
     }
-    expect(within(groups[1] as HTMLElement).getByRole("group", { name: "Trace for Question a" })).toBeInTheDocument();
+    expect(within(groups[2] as HTMLElement).getByRole("group", { name: "Trace for Question a" })).toBeInTheDocument();
   });
 
   it("opens one row at a time and shows an explicit empty trace", () => {
@@ -212,6 +233,71 @@ describe("ActivityTable", () => {
     expect(onLoadMore).toHaveBeenCalled();
     rerender(<ActivityTable hasMore loadingMore onLoadMore={onLoadMore} loadTrace={() => {}} rows={[]} traces={{}} />);
     expect(screen.getByRole("button", { name: "Load more" })).toBeDisabled();
+  });
+});
+
+describe("groupByDay", () => {
+  const at = (id: string, createdAt: number) => ({ ...row(id, "answered"), createdAt });
+  const late = at("late", Date.UTC(2026, 11, 21, 0, 30));
+  const early = at("early", Date.UTC(2026, 11, 20, 23, 30));
+
+  it("starts a new day where the date changes and keeps the order", () => {
+    const days = groupByDay([late, early, at("older", Date.UTC(2026, 11, 20, 8))], "UTC");
+    expect(days.map(({ day, rows }) => [day, rows.map((r) => r.id)])).toEqual([
+      ["Mon 21 Dec", ["late"]],
+      ["Sun 20 Dec", ["early", "older"]],
+    ]);
+  });
+
+  it("follows the time zone, not UTC", () => {
+    expect(groupByDay([late, early], "America/Toronto").map(({ day }) => day)).toEqual(["Sun 20 Dec"]);
+  });
+
+  it("has no days without rows", () => {
+    expect(groupByDay([])).toEqual([]);
+  });
+});
+
+describe("ActivitySummary", () => {
+  const counts = (over: Partial<Record<ActivityFilterView["value"], number>>): ActivityFilterView[] =>
+    (["all", "answered", "no_evidence", "invalid_citation", "must_retrieve", "approved", "denied", "expired", "error"] as const).map(
+      (value) => ({ value, label: value, count: over[value] ?? 0 }),
+    );
+  const segments = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("[data-outcome]")].map((segment) => [segment.dataset.outcome, segment.style.flexGrow]);
+
+  it("says how many questions need a look: the failed, the badly cited and the skipped, not the refused or denied", () => {
+    const { container } = render(
+      <ActivitySummary
+        feedback="any"
+        filters={counts({ all: 20, answered: 10, no_evidence: 4, invalid_citation: 1, must_retrieve: 1, approved: 1, denied: 1, error: 2 })}
+        value="all"
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("4 of 20 questions need a look");
+    // In proportion, with what went wrong at the end, and nothing for an outcome no question had.
+    expect(segments(container)).toEqual([
+      ["answered", "10"],
+      ["approved", "1"],
+      ["no_evidence", "4"],
+      ["denied", "1"],
+      ["invalid_citation", "1"],
+      ["must_retrieve", "1"],
+      ["error", "2"],
+    ]);
+  });
+
+  it("says nothing needs a look, and out of how many", () => {
+    render(<ActivitySummary feedback="any" filters={counts({ all: 1, no_evidence: 1 })} value="all" />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Nothing needs a look");
+    expect(screen.getByText("1 question in the last 7 days")).toBeInTheDocument();
+  });
+
+  it("counts the ratings when they're what is filtered, because the counts then leave the rest out", () => {
+    const { rerender } = render(<ActivitySummary feedback="down" filters={counts({ all: 3, answered: 2, error: 1 })} value="all" />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("3 thumbs down");
+    rerender(<ActivitySummary feedback="up" filters={counts({})} value="all" />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No thumbs up");
   });
 });
 

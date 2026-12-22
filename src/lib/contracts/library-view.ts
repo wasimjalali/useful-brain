@@ -1,5 +1,5 @@
 /** View models for the Library page body and the search dialog. */
-import type { MatchRange, SearchSnippet } from "@/lib/contracts/library";
+import type { MarkedText, MatchRange, SearchSnippet } from "@/lib/contracts/library";
 
 export type LibraryRowView = {
   id: string;
@@ -30,4 +30,6 @@ export type SearchDocumentRowView = {
   /** The heading of the section the snippet comes from. */
   section: string | null;
   snippet: SearchSnippet | null;
+  /** The passage the snippet comes from, whole, for the preview. */
+  passage: MarkedText | null;
 };

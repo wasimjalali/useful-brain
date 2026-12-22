@@ -6,6 +6,7 @@ import type {
   SourcesDocument,
   SourcesDraft,
   SourcesResponse,
+  SourcesSummaryResponse,
   SyncHistoryEntry,
 } from "../contracts/sources";
 import { uploadErrorMessage } from "../ingest/error-codes";
@@ -308,16 +309,34 @@ const HISTORY_LIMIT = 20;
 
 /** Archived generations: each was live once and keeps its rows and vectors, so it can be live again. */
 async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
+  // `p` is a document of the past generation, `a` the same document in the live one.
+  const live = `a.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
+                AND a.document_id = p.document_id`;
   const rows = await db
     .prepare(
       `SELECT g.id, g.promoted_at, g.promoted_by, g.updated_at,
               (SELECT COUNT(*) FROM document_catalog WHERE generation_id = g.id) AS documents,
-              (SELECT COUNT(*) FROM chunks WHERE generation_id = g.id) AS chunks
+              (SELECT COUNT(*) FROM chunks WHERE generation_id = g.id) AS chunks,
+              (SELECT COUNT(*) FROM document_catalog p WHERE p.generation_id = g.id
+                 AND NOT EXISTS (SELECT 1 FROM document_catalog a WHERE ${live})) AS comes_back,
+              (SELECT COUNT(*) FROM document_catalog p JOIN document_catalog a ON ${live}
+                WHERE p.generation_id = g.id
+                  AND (a.access_scope <> p.access_scope OR a.allowed_roles <> p.allowed_roles
+                       OR a.allowed_departments <> p.allowed_departments)) AS readers_changed
        FROM corpus_generations g WHERE g.state = 'archived'
        ORDER BY g.updated_at DESC, g.rowid DESC LIMIT ?`,
     )
     .bind(HISTORY_LIMIT)
-    .all<{ id: string; promoted_at: number | null; promoted_by: string | null; updated_at: number; documents: number; chunks: number }>();
+    .all<{
+      id: string;
+      promoted_at: number | null;
+      promoted_by: string | null;
+      updated_at: number;
+      documents: number;
+      chunks: number;
+      comes_back: number;
+      readers_changed: number;
+    }>();
   return rows.results.map((row) => ({
     id: row.id,
     promotedAt: row.promoted_at,
@@ -325,6 +344,8 @@ async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
     documents: row.documents,
     chunks: row.chunks,
     promotedBy: row.promoted_by,
+    comesBack: row.comes_back,
+    readersChanged: row.readers_changed,
   }));
 }
 
@@ -389,6 +410,12 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
     createdAt: row.created_at,
     finishedAt: row.finished_at,
   }));
+}
+
+/** The active generation's facts, without reading the document list or history. */
+export async function buildSourcesSummary(db: SqlExecutor): Promise<SourcesSummaryResponse> {
+  const activeId = await activeGenerationId(db);
+  return { active: activeId ? await loadActive(db, activeId) : null };
 }
 
 export async function buildSourcesView(db: SqlExecutor): Promise<SourcesResponse> {
