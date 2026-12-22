@@ -6,10 +6,12 @@ import { MessageAction, MessageActions } from "@/components/ai-elements/message"
 import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
 import { Toggle } from "@/components/ui/toggle";
 import { TraceCollapsible, TraceCollapsibleTrigger } from "@/components/ui/trace";
-import type { ChatStepsView } from "@/lib/contracts/chat";
-import type { FeedbackValue } from "@/lib/contracts/chat-view";
+import { FEEDBACK_REASONS, type ChatStepsView } from "@/lib/contracts/chat";
+import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
+import { FEEDBACK_REASON_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { iconButtonClass } from "@/ui/button";
+import { FilterChip } from "@/ui/chip";
 import { Tip } from "@/ui/tip";
 
 import { formatSeconds } from "./format";
@@ -87,11 +89,28 @@ function Vote({ label, pressed, onPressedChange, children }: {
 }
 
 /**
+ * Why the answer was bad: one optional pick, cleared by pressing it again. They end the actions row, so nothing under
+ * the answer moves while the row has room.
+ */
+function Reasons({ reason, onPick }: { reason: FeedbackReason | null; onPick: (reason: FeedbackReason | null) => void }) {
+  return (
+    <div aria-label="What was wrong? Optional" className="ml-1 flex animate-in flex-wrap gap-1 duration-150 fade-in" role="group">
+      {FEEDBACK_REASONS.map((option) => (
+        <FilterChip key={option} onClick={() => onPick(option === reason ? null : option)} pressed={option === reason}>
+          {FEEDBACK_REASON_LABEL[option]}
+        </FilterChip>
+      ))}
+    </div>
+  );
+}
+
+/**
  * An answer's one row of actions, then how long it took. When the run stored its steps, that line is the button that
  * opens them under the row; without a time it reads as the steps' summary.
  */
 export function AnswerActions({
   feedback,
+  feedbackReason = null,
   latencyMs,
   steps,
   onCopy,
@@ -100,31 +119,37 @@ export function AnswerActions({
   onFeedback,
 }: {
   feedback: FeedbackValue | null;
+  feedbackReason?: FeedbackReason | null;
   latencyMs?: number;
   steps?: ChatStepsView;
   /** Resolves to whether the answer reached the clipboard. */
   onCopy: () => Promise<boolean>;
   onRetry: () => void;
   retryDisabled?: boolean;
-  /** Called with the new value, or null when the current one is toggled off. */
-  onFeedback?: (value: FeedbackValue | null) => void;
+  /** Called with the whole new vote: a null value clears it, and only a down vote carries a reason. */
+  onFeedback?: (value: FeedbackValue | null, reason: FeedbackReason | null) => void;
 }) {
+  // Said to a screen reader after a vote made here, not for one that was already stored.
+  const [votedDown, setVotedDown] = useState(false);
   const summary = steps ? stepsSummary(steps) : null;
   const took = latencyMs === undefined ? summary : `Answered in ${formatSeconds(latencyMs)}`;
   return (
     <TraceCollapsible>
       {/* The buttons are 32px boxes around 16px glyphs: pulled left so the first glyph lines up with the text. */}
-      <MessageActions className="-ml-2">
+      <MessageActions className="-ml-2 flex-wrap">
         <CopyAction onCopy={onCopy} />
         <Action disabled={retryDisabled} label="Retry" onClick={onRetry}>
           <RotateCcwIcon className="size-4" />
         </Action>
         {onFeedback ? (
           <>
-            <Vote label="Good answer" onPressedChange={(on) => onFeedback(on ? "up" : null)} pressed={feedback === "up"}>
+            <Vote label="Good answer" onPressedChange={(on) => onFeedback(on ? "up" : null, null)} pressed={feedback === "up"}>
               <ThumbsUpIcon className="size-4" />
             </Vote>
-            <Vote label="Bad answer" onPressedChange={(on) => onFeedback(on ? "down" : null)} pressed={feedback === "down"}>
+            <Vote label="Bad answer" onPressedChange={(on) => {
+              setVotedDown(on);
+              onFeedback(on ? "down" : null, null);
+            }} pressed={feedback === "down"}>
               <ThumbsDownIcon className="size-4" />
             </Vote>
           </>
@@ -135,6 +160,14 @@ export function AnswerActions({
           </TraceCollapsibleTrigger>
         ) : took ? (
           <span className="ml-1 px-1.5 text-xs leading-4 text-muted-foreground">{took}</span>
+        ) : null}
+        {onFeedback && feedback === "down" ? (
+          <Reasons onPick={(reason) => onFeedback("down", reason)} reason={feedbackReason} />
+        ) : null}
+        {onFeedback ? (
+          <span aria-live="polite" className="sr-only">
+            {votedDown && feedback === "down" ? "You can say what was wrong" : ""}
+          </span>
         ) : null}
       </MessageActions>
       {steps && summary ? <StepsList steps={steps} /> : null}

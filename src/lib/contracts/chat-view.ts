@@ -23,7 +23,7 @@ export type SuggestionView = {
   department: string;
 };
 
-export type { FeedbackValue } from "./chat";
+export type { FeedbackReason, FeedbackValue } from "./chat";
 
 /** Character range inside a passage that the answer relied on. */
 export type HighlightRange = { start: number; end: number };

@@ -40,7 +40,7 @@ describe("chat actions fail closed", () => {
   );
 
   it("refuses an empty id before calling Brain", async () => {
-    expect(await setFeedbackAction("", "up")).toMatchObject({ ok: false });
+    expect(await setFeedbackAction("", "up", null)).toMatchObject({ ok: false });
     expect(await requestDocumentAction("")).toMatchObject({ ok: false });
     expect(await loadDocumentAction({ documentId: "" })).toMatchObject({ ok: false });
     expect(await startApprovalAction("")).toMatchObject({ ok: false });
@@ -70,12 +70,12 @@ describe("chat actions fail closed", () => {
 describe("chat actions call the Brain routes", () => {
   it("sets and clears feedback", async () => {
     brainJson.mockResolvedValue({});
-    await setFeedbackAction("m1", "down");
+    await setFeedbackAction("m1", "down", null);
     expect(brainJson).toHaveBeenLastCalledWith("/messages/m1/feedback", {
       method: "POST",
       json: { value: "down" },
     });
-    await setFeedbackAction("m1", null);
+    await setFeedbackAction("m1", null, null);
     expect(brainJson).toHaveBeenLastCalledWith("/messages/m1/feedback", { method: "DELETE" });
   });
 

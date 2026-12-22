@@ -1,3 +1,4 @@
+import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS } from "@/lib/format";
 import { departmentLabel, shortGenerationId } from "@/lib/labels";
@@ -95,6 +96,7 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
       value: c.groundedPercent === null ? null : `${c.groundedPercent.toFixed(1)}%`,
       delta: change(c.groundedPercent, p.groundedPercent, { unit: "points", up: "higher", down: "lower", before }),
       note: c.rated === 0 ? null : `${c.thumbsDown} of ${c.rated} rated thumbs down`,
+      ...(c.thumbsDown > 0 ? { noteHref: activityHref("all", "down", o.range) } : {}),
       days: days((d) => d.groundedPercent, (v) => `${v.toFixed(1)}% with citations`, true),
       share: true,
     },

@@ -250,3 +250,13 @@ describe("mapFacts", () => {
     expect(mapFacts(sources(null))).toEqual([{ label: "Active generation", value: "None yet", live: false }]);
   });
 });
+
+describe("the thumbs-down note", () => {
+  it("links to the period's bad answers, and only when there are some", () => {
+    const totals = { questions: 4, grounded: 4, groundedPercent: 100, noEvidence: 0, medianLatencyMs: null, latencySamples: 0, p95LatencyMs: null, errors: 0, rated: 2, thumbsDown: 1, retrievals: 0, keywordOnly: 0 };
+    const kpi = (thumbsDown: number) =>
+      mapKpis({ range: "30d", generatedAt: 0, current: { ...totals, thumbsDown }, previous: totals, daily: [] })[1];
+    expect(kpi(1).noteHref).toBe("/admin/activity?feedback=down&range=30d");
+    expect(kpi(0).noteHref).toBeUndefined();
+  });
+});

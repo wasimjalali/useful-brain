@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Button, ButtonLink, IconButton } from "./button";
 import { CitationChip } from "./citation-chip";
-import { FilterChip, FilterChips } from "./filter-chip";
+import { FilterChip } from "./chip";
+import { FilterChips } from "./filter-chip";
 import { XIcon } from "@/components/icons";
 
 describe("ButtonLink", () => {

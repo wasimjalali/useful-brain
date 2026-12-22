@@ -9,7 +9,7 @@ import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import { viewedPerson } from "@/lib/chat/viewed-person";
-import type { ConversationView, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
+import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
@@ -45,9 +45,17 @@ import {
   type LoadConversationAction,
 } from "./use-chat-turn";
 
+type Vote = { value: FeedbackValue | null; reason: FeedbackReason | null };
+/** A vote being saved: `wanted` is the newest choice. */
+type FeedbackSave = { wanted: Vote };
+
 /** The server actions the chat page calls besides asking and stopping. */
 export type ChatActions = {
-  setFeedback: (messageId: string, value: FeedbackValue | null) => Promise<ActionResult<null>>;
+  setFeedback: (
+    messageId: string,
+    value: FeedbackValue | null,
+    reason: FeedbackReason | null,
+  ) => Promise<ActionResult<null>>;
   requestDocument: (messageId: string) => Promise<ActionResult<RequestDocumentResponse>>;
   loadDocument: (input: {
     documentId: string;
@@ -582,6 +590,7 @@ function ChatView({
 
   // --- per-turn actions ----------------------------------------------------
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
+  const feedbackSaves = useRef(new Map<string, FeedbackSave>());
   const setActionError = useCallback((turnId: string, message: string | null) => {
     setActionErrors((current) => {
       const next = { ...current };
@@ -603,19 +612,36 @@ function ChatView({
     }
   }
 
-  async function sendFeedback(turn: ChatTurnState, value: FeedbackValue | null) {
+  /**
+   * One save at a time per answer, so quick clicks end with the last choice stored: a click during a save only changes
+   * what goes next. A failed save shows the vote that is stored.
+   */
+  async function sendFeedback(turn: ChatTurnState, value: FeedbackValue | null, reason: FeedbackReason | null) {
     const id = messageIdOf(turn);
     if (!id || !actions.setFeedback) return;
-    const previous = turn.feedback ?? null;
-    patchTurn(turn.id, { feedback: value });
-    const result = await actions.setFeedback(id, value).catch(() => null);
-    if (!result || !result.ok) {
-      patchTurn(turn.id, { feedback: previous });
-      setActionError(turn.id, "Your feedback could not be saved.");
-    } else {
-      markPagesChanged();
-      setActionError(turn.id, null);
+    patchTurn(turn.id, { feedback: value, feedbackReason: reason });
+    const waiting = feedbackSaves.current.get(id);
+    if (waiting) {
+      waiting.wanted = { value, reason };
+      return;
     }
+    const save: FeedbackSave = { wanted: { value, reason } };
+    feedbackSaves.current.set(id, save);
+    let stored: Vote = { value: turn.feedback ?? null, reason: turn.feedbackReason ?? null };
+    let sending: Vote;
+    let saved: boolean;
+    do {
+      sending = save.wanted;
+      const result = await actions.setFeedback(id, sending.value, sending.reason).catch(() => null);
+      saved = result?.ok === true;
+      if (saved) {
+        stored = sending;
+        markPagesChanged();
+      }
+    } while (save.wanted !== sending);
+    feedbackSaves.current.delete(id);
+    if (!saved) patchTurn(turn.id, { feedback: stored.value, feedbackReason: stored.reason });
+    setActionError(turn.id, saved ? null : "Your feedback could not be saved.");
   }
 
   async function requestDocument(turn: ChatTurnState) {
@@ -824,7 +850,7 @@ function ChatView({
                 onApprove={() => void decide(turn, "approve")}
                 onCopy={() => copy(turn)}
                 onDeny={() => void decide(turn, "reject")}
-                onFeedback={(value) => void sendFeedback(turn, value)}
+                onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
                 onEditQuestion={() => editQuestion(turn.question)}

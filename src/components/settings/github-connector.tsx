@@ -26,7 +26,7 @@ import type { SettingsConnector } from "@/lib/contracts/settings-view";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChip } from "@/ui/chip";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Segmented } from "@/ui/segmented";
 import { StatusDot, type StatusTone } from "@/ui/status";

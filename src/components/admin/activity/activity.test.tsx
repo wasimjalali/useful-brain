@@ -24,7 +24,28 @@ const row = (
   outcome,
   sources,
   latency: "3.4 s",
-  feedback,
+  feedback, feedbackReason: null,
+});
+
+describe("ActivityFilters reasons", () => {
+  it("offers the reasons with their counts only under thumbs down, and a way back to any reason", () => {
+    const onFeedbackChange = vi.fn();
+    const feedbackFilters = [
+      { value: "any" as const, label: "Any feedback" },
+      { value: "down" as const, label: "Thumbs down", count: 3 },
+      { value: "outdated" as const, label: "Outdated", count: 2 },
+    ];
+    const show = (feedback: "any" | "outdated") => (
+      <ActivityFilters feedback={feedback} feedbackFilters={feedbackFilters} filters={[]} onChange={vi.fn()} onFeedbackChange={onFeedbackChange} value="all" />
+    );
+    const view = render(show("any"));
+    expect(screen.queryByRole("radiogroup", { name: "Filter by reason" })).toBeNull();
+    view.rerender(show("outdated"));
+    expect(screen.getByRole("radio", { name: /Thumbs down/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Outdated/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Any reason" }));
+    expect(onFeedbackChange).toHaveBeenLastCalledWith("down");
+  });
 });
 
 describe("ActivityFilters", () => {

@@ -12,11 +12,12 @@ import {
   type OverviewTotals,
   type UnansweredQuestion,
 } from "../contracts/admin-metrics";
+import type { FeedbackReason, FeedbackValue } from "../contracts/chat";
 import type { OperationsDatabase } from "./conversations";
 import { normalizeRequestQuestion } from "./document-requests";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ACTIVITY_DAYS = 7;
+const DEFAULT_DAYS = 7;
 const MAX_UNANSWERED = 20;
 const MAX_QUESTION_CHARS = 300;
 
@@ -24,7 +25,7 @@ export const ACTIVITY_PAGE_DEFAULT = 25;
 export const ACTIVITY_PAGE_MAX = 50;
 
 /** Range start for a window of `days` UTC days ending today: midnight, `days - 1` days before today's. */
-function windowStart(now: number, days = ACTIVITY_DAYS): number {
+function windowStart(now: number, days = DEFAULT_DAYS): number {
   return Math.floor(now / DAY_MS) * DAY_MS - (days - 1) * DAY_MS;
 }
 
@@ -34,7 +35,7 @@ export type TurnMetricRow = {
   answer_type: string | null;
   latency_ms: number | null;
   /** The asker's latest thumbs, null when they gave none. */
-  feedback: ActivityFeedback | null;
+  feedback: FeedbackValue | null;
   /** The recorded retrieve step's mode, null when the turn recorded none. */
   retrieve_mode: string | null;
 };
@@ -118,9 +119,9 @@ function latestAttempt(alias: string): string {
   )`;
 }
 
-/** The latest thumbs on an assistant message: only its asker can rate it. */
-const FEEDBACK_OF = (alias: string) => `(
-  SELECT f.value FROM message_feedback f WHERE f.message_id = ${alias}.id
+/** The latest thumbs on an assistant message (and its reason): only its asker can rate it. */
+const FEEDBACK_OF = (alias: string, column: "value" | "reason" = "value") => `(
+  SELECT f.${column} FROM message_feedback f WHERE f.message_id = ${alias}.id
   ORDER BY f.created_at DESC LIMIT 1
 )`;
 
@@ -260,6 +261,7 @@ const ACTIVITY_CTE = `
                        json_each(p.value, '$.citations') c
                 )) AS sources,
            ${FEEDBACK_OF("m")} AS feedback,
+           ${FEEDBACK_OF("m", "reason")} AS reason,
            CASE
              WHEN ap.status = 'approved' THEN 'approved'
              WHEN ap.status = 'rejected' THEN 'denied'
@@ -293,8 +295,12 @@ type ActivitySqlRow = {
   question: string;
   sources: number;
   outcome: ActivityOutcome;
-  feedback: ActivityFeedback | null;
+  feedback: FeedbackValue | null;
+  reason: FeedbackReason | null;
 };
+
+/** A picked vote or reason: the two sets of values don't overlap. Binds the pick three times. */
+const FEEDBACK_PICKED = "(? IS NULL OR feedback = ? OR reason = ?)";
 
 const CURSOR_PATTERN = /^(\d{1,16})~([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
 
@@ -313,6 +319,7 @@ export async function loadActivity(
     now: number;
     outcome: ActivityOutcome | null;
     feedback?: ActivityFeedback | null;
+    range?: AdminRange;
     cursor: { createdAt: number; id: string } | null;
     limit: number;
     owner?: string | null;
@@ -320,23 +327,24 @@ export async function loadActivity(
 ): Promise<ActivityResponse> {
   const owner = input.owner ?? null;
   const feedback = input.feedback ?? null;
-  const window = [windowStart(input.now), input.now, owner, owner];
+  const range = input.range ?? "7d";
+  const window = [windowStart(input.now, ADMIN_RANGE_DAYS[range]), input.now, owner, owner];
   // Each facet's counts honour the other facet's filter, so a count always matches what picking it shows.
   const [countRows, feedbackRows] = await Promise.all([
     db
       .prepare(
         `${ACTIVITY_CTE} SELECT outcome, COUNT(*) AS n FROM activity
-         WHERE (? IS NULL OR feedback = ?) GROUP BY outcome`,
+         WHERE ${FEEDBACK_PICKED} GROUP BY outcome`,
       )
-      .bind(...window, feedback, feedback)
+      .bind(...window, feedback, feedback, feedback)
       .all<{ outcome: ActivityOutcome; n: number }>(),
     db
       .prepare(
-        `${ACTIVITY_CTE} SELECT feedback, COUNT(*) AS n FROM activity
-         WHERE feedback IS NOT NULL AND (? IS NULL OR outcome = ?) GROUP BY feedback`,
+        `${ACTIVITY_CTE} SELECT feedback, reason, COUNT(*) AS n FROM activity
+         WHERE feedback IS NOT NULL AND (? IS NULL OR outcome = ?) GROUP BY feedback, reason`,
       )
       .bind(...window, input.outcome, input.outcome)
-      .all<{ feedback: ActivityFeedback; n: number }>(),
+      .all<{ feedback: FeedbackValue; reason: FeedbackReason | null; n: number }>(),
   ]);
   const counts = Object.fromEntries(ACTIVITY_OUTCOMES.map((outcome) => [outcome, 0])) as Record<
     ActivityOutcome,
@@ -350,7 +358,8 @@ export async function loadActivity(
     number
   >;
   for (const row of feedbackRows.results) {
-    feedbackCounts[row.feedback] = row.n;
+    feedbackCounts[row.feedback] += row.n;
+    if (row.reason) feedbackCounts[row.reason] += row.n;
   }
 
   const filters: string[] = [];
@@ -360,8 +369,8 @@ export async function loadActivity(
     params.push(input.outcome);
   }
   if (feedback) {
-    filters.push("feedback = ?");
-    params.push(feedback);
+    filters.push(FEEDBACK_PICKED);
+    params.push(feedback, feedback, feedback);
   }
   if (input.cursor) {
     filters.push("(created_at < ? OR (created_at = ? AND id < ?))");
@@ -371,7 +380,7 @@ export async function loadActivity(
   const { results } = await db
     .prepare(
       `${ACTIVITY_CTE}
-       SELECT id, created_at, latency_ms, person, question, sources, outcome, feedback FROM activity
+       SELECT id, created_at, latency_ms, person, question, sources, outcome, feedback, reason FROM activity
        ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
        ORDER BY created_at DESC, id DESC LIMIT ?`,
     )
@@ -387,9 +396,10 @@ export async function loadActivity(
     sources: row.sources,
     latencyMs: row.latency_ms,
     feedback: row.feedback,
+    feedbackReason: row.reason,
   }));
   return {
-    range: "7d",
+    range,
     total: ACTIVITY_OUTCOMES.reduce((sum, outcome) => sum + counts[outcome], 0),
     counts,
     feedbackCounts,

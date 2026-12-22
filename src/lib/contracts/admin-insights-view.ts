@@ -1,5 +1,7 @@
 /** View models for the admin Overview, Evals and Activity screens. */
 
+import type { ActivityFeedback } from "./admin-metrics";
+import type { FeedbackReason } from "./chat";
 import type { ActivityOutcome } from "./admin-metrics";
 
 /** One day of a key number. `percent` is its column's height; null on a day with nothing to measure. */
@@ -13,6 +15,8 @@ export type KpiView = {
   delta: string;
   /** A second figure that explains the first; null when there's nothing to say. */
   note: string | null;
+  /** Where the note's questions can be read. */
+  noteHref?: string;
   /** Oldest first, every day of the window. */
   days: KpiDayView[];
   /** The columns are shares of 100%. Otherwise they're scaled to the largest day. */
@@ -104,7 +108,7 @@ export type { ActivityOutcome };
 
 export type ActivityFilterValue = "all" | ActivityOutcome;
 
-export type ActivityFeedbackFilterValue = "any" | "up" | "down";
+export type ActivityFeedbackFilterValue = "any" | ActivityFeedback;
 
 export type ActivityFeedbackFilterView = { value: ActivityFeedbackFilterValue; label: string; count?: number };
 
@@ -123,6 +127,7 @@ export type ActivityRowView = {
   sources: number | null;
   latency: string;
   feedback: "up" | "down" | null;
+  feedbackReason: FeedbackReason | null;
 };
 
 /** The Overview's token row: one line per answer model this week, then today. */

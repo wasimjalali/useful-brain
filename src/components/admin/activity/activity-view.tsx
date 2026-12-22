@@ -8,12 +8,13 @@ import {
   loadActivityTraceAction,
   type ActivityPage,
 } from "@/app/admin-insights-actions";
-import { activityHref, emptyMessage, parseOutcome } from "@/app/(app)/admin/activity/mappers";
+import { activityHref, emptyMessage, parseFeedbackFilter, parseOutcome } from "@/app/(app)/admin/activity/mappers";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
+import type { AdminRange } from "@/lib/contracts/admin-metrics";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,8 @@ type Picked = { outcome: ActivityFilterValue; feedback: ActivityFeedbackFilterVa
 
 const EVERYTHING: Picked = { outcome: "all", feedback: "any" };
 
+const same = (a: Picked, b: Picked) => a.outcome === b.outcome && a.feedback === b.feedback;
+
 /**
  * A newer first page over the rows on screen: what Load more added stays under it, with its cursor. If more than a
  * page of questions came in since, the two don't meet, and the newer page starts the list over rather than hide a gap.
@@ -39,29 +42,38 @@ function withNewer(page: ActivityPage | null, newer: ActivityPage): ActivityPage
 }
 
 /** A call that never reached the server (offline, a deploy) fails like any other load, not on the error page. */
-function load(filters: Picked, cursor: string | null) {
-  return loadActivityAction({ ...filters, cursor }).catch((error: unknown) => rejectedAction("activity_load", error));
+function load(filters: Picked, cursor: string | null, range: AdminRange) {
+  return loadActivityAction({ ...filters, cursor, range }).catch((error: unknown) => rejectedAction("activity_load", error));
 }
 
 export function ActivityView({
   initial,
   initialOutcome = "all",
+  initialFeedback = "any",
+  range = "7d",
 }: {
   /** The first page of `initialOutcome`, or null if it couldn't load. A refresh or a link brings another while mounted. */
   initial: ActivityPage | null;
   initialOutcome?: ActivityFilterValue;
+  initialFeedback?: ActivityFeedbackFilterValue;
+  /** The window `initial` was read for. It comes from the link and no filter changes it. */
+  range?: AdminRange;
 }) {
   const router = useRouter();
-  const urlOutcome = parseOutcome(useSearchParams().get("outcome") ?? undefined);
+  const params = useSearchParams();
+  const url: Picked = {
+    outcome: parseOutcome(params.get("outcome") ?? undefined),
+    feedback: parseFeedbackFilter(params.get("feedback") ?? undefined),
+  };
+  const first: Picked = { outcome: initialOutcome, feedback: initialFeedback };
   const [page, setPage] = useState<ActivityPage | null>(initial);
   /** The filters the rows on screen belong to. */
-  const [shown, setShown] = useState<Picked>({ outcome: initialOutcome, feedback: "any" });
+  const [shown, setShown] = useState<Picked>(first);
+  const [shownRange, setShownRange] = useState(range);
   /** The filters just picked, while their rows load: the pick shows at once. */
   const [picked, setPicked] = useState<Picked | null>(null);
   /** The filters that couldn't load, for Retry. The rows on screen stay. */
-  const [failed, setFailed] = useState<Picked | null>(
-    initial === null ? { outcome: initialOutcome, feedback: "any" } : null,
-  );
+  const [failed, setFailed] = useState<Picked | null>(initial === null ? first : null);
   const [traces, setTraces] = useState<Record<string, TraceStepView[] | undefined>>({});
   const [traceFailed, setTraceFailed] = useState<Record<string, boolean | undefined>>({});
   const [moreFailed, setMoreFailed] = useState(false);
@@ -69,26 +81,26 @@ export function ActivityView({
   const [seenInitial, setSeenInitial] = useState(initial);
   if (initial !== seenInitial) {
     setSeenInitial(initial);
-    // Rows for another outcome than the URL's were asked for before a pick moved on, and a pick in flight brings its own.
-    if (urlOutcome === initialOutcome && !picked) {
-      const first: Picked = { outcome: initialOutcome, feedback: "any" };
-      if (shown.outcome !== initialOutcome) {
-        // A link to another outcome.
+    // Rows for other filters than the URL's were asked for before a pick moved on, and a pick in flight brings its own.
+    if (same(url, first) && !picked) {
+      if (!same(shown, first) || shownRange !== range) {
+        // A link to another list.
         setFailed(initial ? null : first);
         if (initial) {
           setShown(first);
+          setShownRange(range);
           setPage(initial);
           setMoreFailed(false);
         }
-      } else if (initial && shown.feedback === "any") {
+      } else if (initial) {
         // The same list, read again behind a kept copy. A failed read keeps the rows on screen.
         setPage(withNewer(page, initial));
-        if (failed?.outcome === initialOutcome && failed.feedback === "any") setFailed(null);
+        if (failed && same(failed, first)) setFailed(null);
       }
     }
   }
   // Next's kept copy of this page is from before a pick changed the URL, so going Back can paint another outcome's rows.
-  const [staleCopy] = useState(urlOutcome !== initialOutcome);
+  const [staleCopy] = useState(!same(url, first));
   useEffect(() => {
     if (staleCopy) router.refresh();
   }, [router, staleCopy]);
@@ -100,7 +112,7 @@ export function ActivityView({
     picks.current += 1;
     const mine = picks.current;
     startTransition(async () => {
-      const result = await load(next, null);
+      const result = await load(next, null, range);
       if (mine !== picks.current) return;
       setPicked(null);
       if (!result.ok) {
@@ -110,16 +122,17 @@ export function ActivityView({
       setFailed(null);
       setMoreFailed(false);
       setShown(next);
+      setShownRange(range);
       setPage(result.data);
-      // A reload or a copied link keeps the outcome, without loading the page again now.
-      window.history.replaceState(null, "", activityHref(next.outcome));
+      // A reload or a copied link keeps the filters, without loading the page again now.
+      window.history.replaceState(null, "", activityHref(next.outcome, next.feedback, range));
     });
   }
 
   function loadMore(cursor: string | null) {
     const mine = picks.current;
     startTransition(async () => {
-      const result = await load(shown, cursor);
+      const result = await load(shown, cursor, shownRange);
       if (mine !== picks.current) return;
       setMoreFailed(!result.ok);
       if (result.ok) {
@@ -153,13 +166,13 @@ export function ActivityView({
     return (
       <>
         {error}
-        <ActivityEmpty message={emptyMessage("all")} />
+        <ActivityEmpty message={emptyMessage("all", "any", shownRange)} />
       </>
     );
   }
   return (
     <div className="flex flex-col gap-4">
-      <ActivitySummary feedback={shown.feedback} filters={page.filters} value={outcome} />
+      <ActivitySummary feedback={shown.feedback} filters={page.filters} range={shownRange} value={outcome} />
       <ActivityFilters
         feedback={feedback}
         feedbackFilters={page.feedbackFilters}
@@ -174,7 +187,7 @@ export function ActivityView({
         className={cn("-mx-3 transition-opacity duration-(--app-dur-tone)", picked && "opacity-50")}
       >
         {page.rows.length === 0 ? (
-          <ActivityEmpty message={emptyMessage(shown.outcome, shown.feedback)} onShowAll={() => pick(EVERYTHING)} />
+          <ActivityEmpty message={emptyMessage(shown.outcome, shown.feedback, shownRange)} onShowAll={() => pick(EVERYTHING)} />
         ) : (
           <ActivityTable
             hasMore={page.nextCursor !== null}

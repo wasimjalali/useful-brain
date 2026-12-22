@@ -152,12 +152,12 @@ export function OverviewSamples() {
 }
 
 const ROWS: ActivityRow[] = [
-  { messageId: "a1", createdAt: NOW - 40 * 60_000, person: "Maya Chen", question: "How much parental leave do I get, and when am I eligible?", outcome: "answered", sources: 2, latencyMs: 1800, feedback: "up" },
-  { messageId: "a2", createdAt: NOW - 70 * 60_000, person: "Priya Raman", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: 0, latencyMs: 640, feedback: "down" },
-  { messageId: "a3", createdAt: NOW - 95 * 60_000, person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latencyMs: 2400, feedback: null },
-  { messageId: "a4", createdAt: NOW - DAY, person: "Sam Okafor", question: "What is the refund window for an annual plan that was upgraded halfway through the year?", outcome: "error", sources: 0, latencyMs: 30_200, feedback: null },
-  { messageId: "a5", createdAt: NOW - DAY - 9 * 60_000, person: "Maya Chen", question: "Who approves travel over 5,000 dollars?", outcome: "answered", sources: 1, latencyMs: 2100, feedback: null },
-  { messageId: "a6", createdAt: NOW - DAY - 50 * 60_000, person: "Alex Moreau", question: "What does the security policy say about USB drives?", outcome: "invalid_citation", sources: 3, latencyMs: 3300, feedback: null },
+  { messageId: "a1", createdAt: NOW - 40 * 60_000, person: "Maya Chen", question: "How much parental leave do I get, and when am I eligible?", outcome: "answered", sources: 2, latencyMs: 1800, feedback: "up", feedbackReason: null },
+  { messageId: "a2", createdAt: NOW - 70 * 60_000, person: "Priya Raman", question: "Can contractors take parental leave?", outcome: "no_evidence", sources: 0, latencyMs: 640, feedback: "down", feedbackReason: null },
+  { messageId: "a3", createdAt: NOW - 95 * 60_000, person: "Jordan Ellis", question: "Create a ticket for the laptop return", outcome: "denied", sources: 1, latencyMs: 2400, feedback: null, feedbackReason: null },
+  { messageId: "a4", createdAt: NOW - DAY, person: "Sam Okafor", question: "What is the refund window for an annual plan that was upgraded halfway through the year?", outcome: "error", sources: 0, latencyMs: 30_200, feedback: null, feedbackReason: null },
+  { messageId: "a5", createdAt: NOW - DAY - 9 * 60_000, person: "Maya Chen", question: "Who approves travel over 5,000 dollars?", outcome: "answered", sources: 1, latencyMs: 2100, feedback: null, feedbackReason: null },
+  { messageId: "a6", createdAt: NOW - DAY - 50 * 60_000, person: "Alex Moreau", question: "What does the security policy say about USB drives?", outcome: "invalid_citation", sources: 3, latencyMs: 3300, feedback: null, feedbackReason: null },
 ];
 
 const FILTERS = mapFilters(212, {
@@ -189,7 +189,7 @@ export function ActivitySamples() {
         <ActivitySummary feedback="any" filters={FILTERS} value="all" />
         <ActivityFilters
           feedback="any"
-          feedbackFilters={mapFeedbackFilters({ up: 22, down: 3 })}
+          feedbackFilters={mapFeedbackFilters({ up: 22, down: 3, wrong: 0, outdated: 0, incomplete: 0, missing_source: 0 })}
           filters={FILTERS}
           onChange={noop}
           onFeedbackChange={noop}

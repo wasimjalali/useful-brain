@@ -279,14 +279,14 @@ describe("SourcesRow and AnswerActions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     fireEvent.click(screen.getByRole("button", { name: "Good answer" }));
     expect(onRetry).toHaveBeenCalled();
-    expect(onFeedback).toHaveBeenCalledWith("up");
+    expect(onFeedback).toHaveBeenCalledWith("up", null);
     expect(screen.getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");
     rerender(
       <AnswerActions feedback="down" latencyMs={2100} onCopy={onCopy} onFeedback={onFeedback} onRetry={onRetry} />,
     );
     expect(screen.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
-    expect(onFeedback).toHaveBeenLastCalledWith(null);
+    expect(onFeedback).toHaveBeenLastCalledWith(null, null);
   });
 
   it("Copy says so for a moment once the answer is copied, and each copy starts that moment again", async () => {

@@ -17,8 +17,10 @@ import {
   type OwnRequestsResponse,
 } from "../../../../src/lib/contracts/document-requests";
 import {
+  FEEDBACK_REASONS,
   FEEDBACK_VALUES,
   type ConversationTitle,
+  type FeedbackReason,
   type FeedbackValue,
   type RequestDocumentResponse,
   type SuggestionsResponse,
@@ -183,15 +185,19 @@ function jsonResponse(body: unknown, requestId: string): Response {
   return response;
 }
 
-function parseFeedbackValue(body: unknown): FeedbackValue {
-  const value =
+function parseFeedback(body: unknown): { value: FeedbackValue; reason: FeedbackReason | null } {
+  const { value, reason = null } =
     body && typeof body === "object" && !Array.isArray(body)
-      ? (body as { value?: unknown }).value
-      : undefined;
+      ? (body as { value?: unknown; reason?: unknown })
+      : {};
   if (typeof value !== "string" || !(FEEDBACK_VALUES as readonly string[]).includes(value)) {
     throw new WorkerValidationError();
   }
-  return value as FeedbackValue;
+  // A reason says why an answer was bad, so it only comes with a down vote.
+  if (reason !== null && (value !== "down" || !(FEEDBACK_REASONS as readonly unknown[]).includes(reason))) {
+    throw new WorkerValidationError();
+  }
+  return { value: value as FeedbackValue, reason: reason as FeedbackReason | null };
 }
 
 /** Free-text document requests one principal may have open. A repeat of an open one is not new. */
@@ -264,7 +270,7 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
   const feedbackMatch = path.match(/^\/messages\/([^/]+)\/feedback$/);
   if (feedbackMatch && (request.method === "POST" || request.method === "DELETE")) {
     const messageId = parseBoundedId(feedbackMatch[1], "message id");
-    let value: FeedbackValue | null = null;
+    let vote: ReturnType<typeof parseFeedback> | null = null;
     if (request.method === "POST") {
       let body: unknown;
       try {
@@ -272,21 +278,21 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
       } catch {
         throw new WorkerValidationError();
       }
-      value = parseFeedbackValue(body);
+      vote = parseFeedback(body);
     }
     const message = await loadOwnedAssistantMessage(operations(env), messageId, principal.id);
     if (!message || message.status !== "completed") {
       throw new WorkerNotFoundError();
     }
-    if (value) {
+    if (vote) {
       await upsertFeedback(operations(env), {
         messageId,
         principalId: principal.id,
-        value,
+        ...vote,
         now: Date.now(),
       });
       log("message-feedback");
-      return jsonResponse({ value }, requestId);
+      return jsonResponse(vote.reason ? vote : { value: vote.value }, requestId);
     }
     await deleteFeedback(operations(env), { messageId, principalId: principal.id });
     log("message-feedback-delete");

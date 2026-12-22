@@ -1,4 +1,4 @@
-import type { FeedbackValue } from "../contracts/chat";
+import type { FeedbackReason, FeedbackValue } from "../contracts/chat";
 import { parseBoundedId } from "../cf/bounded-id";
 import type { OperationsDatabase } from "./conversations";
 
@@ -49,15 +49,16 @@ export async function loadOwnedAssistantMessage(
 
 export async function upsertFeedback(
   db: OperationsDatabase,
-  input: { messageId: string; principalId: string; value: FeedbackValue; now: number },
+  input: { messageId: string; principalId: string; value: FeedbackValue; reason: FeedbackReason | null; now: number },
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO message_feedback (message_id, principal_id, value, created_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(message_id, principal_id) DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+      `INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(message_id, principal_id)
+       DO UPDATE SET value = excluded.value, reason = excluded.reason, created_at = excluded.created_at`,
     )
-    .bind(input.messageId, input.principalId, input.value, input.now)
+    .bind(input.messageId, input.principalId, input.value, input.reason, input.now)
     .run();
 }
 

@@ -7,7 +7,7 @@ import type {
   ActivityRowView,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
-import type { ActivityResponse, ActivityTraceResponse } from "@/lib/contracts/admin-metrics";
+import type { ActivityResponse, ActivityTraceResponse, AdminRange } from "@/lib/contracts/admin-metrics";
 import type { ResolveRequestsBody, ResolveRequestsResponse } from "@/lib/contracts/document-requests";
 import { mapFeedbackFilters, mapRows, mapFilters, mapTrace } from "@/app/(app)/admin/activity/mappers";
 import { actionSuccess, toPublicAppError, type ActionResult } from "@/lib/rag/app-errors";
@@ -30,9 +30,10 @@ export async function loadActivityAction(input: {
   outcome: ActivityFilterValue;
   feedback?: ActivityFeedbackFilterValue;
   cursor?: string | null;
+  range?: AdminRange;
 }): Promise<ActionResult<ActivityPage>> {
   try {
-    const query = new URLSearchParams({ range: "7d" });
+    const query = new URLSearchParams({ range: input.range ?? "7d" });
     if (input.outcome !== "all") query.set("outcome", input.outcome);
     if (input.feedback && input.feedback !== "any") query.set("feedback", input.feedback);
     if (input.cursor) query.set("cursor", input.cursor);

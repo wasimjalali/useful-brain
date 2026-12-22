@@ -15,8 +15,12 @@ export type { ConversationAnswerType };
 export const FEEDBACK_VALUES = ["up", "down"] as const;
 export type FeedbackValue = (typeof FEEDBACK_VALUES)[number];
 
-/** POST /messages/:id/feedback body. DELETE /messages/:id/feedback has no body. */
-export type FeedbackBody = { value: FeedbackValue };
+/** Why an answer was bad. Optional, and only ever stored with a down vote. */
+export const FEEDBACK_REASONS = ["wrong", "outdated", "incomplete", "missing_source"] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
+
+/** POST /messages/:id/feedback body: the whole vote, so a body with no reason clears one. DELETE has no body. */
+export type FeedbackBody = { value: "up" } | { value: "down"; reason?: FeedbackReason };
 
 /** PATCH /conversations/:id body, and its answer: the name as stored. */
 export type ConversationTitle = { title: string };
@@ -79,6 +83,7 @@ export type ChatTurnExtras = {
   latencyMs: number | null;
   passagesRetrieved: number | null;
   feedback: FeedbackValue | null;
+  feedbackReason?: FeedbackReason | null;
   /** An open request covers this refusal's question. */
   documentRequested: boolean;
   /**

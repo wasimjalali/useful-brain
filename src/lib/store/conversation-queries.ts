@@ -3,6 +3,7 @@ import type {
   ChatTurnView,
   ConversationAnswerType,
   ConversationView,
+  FeedbackReason,
   FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
@@ -249,11 +250,11 @@ export async function loadConversationForUi(
     inChunks(completedIds, (batch) =>
       db
         .prepare(
-          `SELECT message_id, value FROM message_feedback
+          `SELECT message_id, value, reason FROM message_feedback
            WHERE principal_id = ? AND message_id IN (${batch.map(() => "?").join(",")})`,
         )
         .bind(ownerPrincipalId, ...batch)
-        .all<{ message_id: string; value: FeedbackValue }>(),
+        .all<{ message_id: string; value: FeedbackValue; reason: FeedbackReason | null }>(),
     ),
     // Which of the caller's own answers proposed an action.
     inChunks(completedIds, (batch) =>
@@ -295,7 +296,7 @@ export async function loadConversationForUi(
     list.push(row);
     evidenceByMessage.set(row.message_id, list);
   }
-  const feedbackByMessage = new Map<string, FeedbackValue>(feedbackRows.map((row) => [row.message_id, row.value]));
+  const feedbackByMessage = new Map(feedbackRows.map((row) => [row.message_id, row]));
   const stepsByMessage = new Map<string, NonNullable<ChatTurnView["steps"]>>();
   for (const row of stepRows) {
     const view = stepsByMessage.get(row.message_id) ?? { searches: 0, steps: [] };
@@ -389,6 +390,7 @@ export async function loadConversationForUi(
         latencyMs: null,
         passagesRetrieved: null,
         feedback: null,
+        feedbackReason: null,
         documentRequested: false,
       });
       continue;
@@ -420,7 +422,8 @@ export async function loadConversationForUi(
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,
-      feedback: feedbackByMessage.get(assistant.id) ?? null,
+      feedback: feedbackByMessage.get(assistant.id)?.value ?? null,
+      feedbackReason: feedbackByMessage.get(assistant.id)?.reason ?? null,
       ...requestStateOf(assistant, requestByQuestion.get(normalizeRequestQuestion(question))),
       question,
       answer: {
@@ -490,6 +493,7 @@ export async function loadConversationForUi(
         latencyMs: null,
         passagesRetrieved: null,
         feedback: null,
+        feedbackReason: null,
         documentRequested: false,
       });
     }

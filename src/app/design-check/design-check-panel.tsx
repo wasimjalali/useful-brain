@@ -7,7 +7,7 @@ import { Button, IconButton } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
 import { Dialog, DIALOG_PANEL } from "@/ui/dialog";
 import { Field, SearchField } from "@/ui/field";
-import { FilterChip } from "@/ui/filter-chip";
+import { FilterChip } from "@/ui/chip";
 import { Highlight } from "@/ui/highlight";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Kbd, KeyCombo } from "@/ui/kbd";
