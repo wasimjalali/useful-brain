@@ -584,6 +584,25 @@ describe("useChatTurn turns, stop and first-answer path", () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["confirmed", actionSuccess({ conversationId: "conversation-1", runId: "m-stopped" })],
+    ["refused", { ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "Could not stop.", retryable: true } }],
+  ])("a stop %s after the next question was asked leaves that question alone", async (_, outcome) => {
+    let confirm: (value: ActionResult<StoppedTurn>) => void = () => {};
+    const cancelAction = vi.fn<CancelAction>(() => new Promise((resolve) => (confirm = resolve)));
+    const answers: Array<(value: ActionResult<GroundedAnswerResponse>) => void> = [];
+    const askAction = vi.fn<AskAction>(() => new Promise((resolve) => answers.push(resolve)));
+    const { result } = renderHook(() => useChatTurn({ askAction, cancelAction }));
+    act(() => void result.current.submit("first"));
+    act(() => void result.current.stop());
+    await act(async () => answers[0]({ ok: false, error: { code: "CANCELLED", message: "Stopped.", retryable: true } }));
+    act(() => void result.current.submit("second"));
+    await act(async () => confirm(outcome));
+    expect(result.current).toMatchObject({ pendingQuestion: "second", stopError: null, isStopping: false });
+    await act(async () => answers[1](actionSuccess(answer)));
+    expect(result.current.turns.map((turn) => [turn.question, turn.answer !== null])).toEqual([["first", false], ["second", true]]);
+  });
+
   it("starts from server-loaded turns and conversation id", async () => {
     const askAction = vi.fn(async () => actionSuccess({ ...answer, conversationId: undefined }));
     const { result } = renderHook(() =>
