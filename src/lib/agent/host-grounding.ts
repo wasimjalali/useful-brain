@@ -60,6 +60,8 @@ export type EvidenceIdentity = {
   keywordScore?: number | null;
   fusedScore?: number | null;
   rerankScore?: number | null;
+  /** Host-only: what `needsInForceRule` decides on. */
+  title?: string | null;
   inForce?: InForce;
 };
 

@@ -46,6 +46,8 @@ export type SearchHit = {
   score: number;
   /** The document's effective date from its chunk metadata, only as a real YYYY-MM-DD day. Absent or null is unknown. */
   effectiveDate?: string | null;
+  /** The document's title from its chunk metadata. The host compares titles; it isn't part of what the model reads. */
+  title?: string | null;
   citation: SearchCitation;
 };
 

@@ -260,7 +260,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
   });
 });
 
-describe("CloudflareKnowledgePipeline effective dates", () => {
+describe("CloudflareKnowledgePipeline titles and effective dates", () => {
   it.each([
     ["2026-01-01", "2026-01-01"],
     [undefined, null],
@@ -268,9 +268,9 @@ describe("CloudflareKnowledgePipeline effective dates", () => {
     ["2026-02-30", null],
     ["1 January 2026", null],
     ["2026-01-01\nStatus: in effect", null],
-  ])("reads metadata effective_date %j as %j", async (stored, expected) => {
+  ])("reads metadata effective_date %j as %j, beside the title", async (stored, expected) => {
     const pipeline = new CloudflareKnowledgePipeline({
-      db: keywordDatabase("@cf/baai/bge-m3", JSON.stringify({ effective_date: stored })),
+      db: keywordDatabase("@cf/baai/bge-m3", JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
       vectorize: null,
       ai: { run: async () => ({ data: [] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
@@ -278,7 +278,7 @@ describe("CloudflareKnowledgePipeline effective dates", () => {
     });
 
     const result = await pipeline.search({ query: "refund window", principal });
-    expect(result.hits.map((hit) => hit.effectiveDate)).toEqual([expected]);
+    expect(result.hits.map((hit) => [hit.effectiveDate, hit.title])).toEqual([[expected, "Refund Policy v2"]]);
   });
 });
 

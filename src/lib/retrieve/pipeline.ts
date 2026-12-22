@@ -98,6 +98,7 @@ export class KnowledgePipeline {
         content: expandParent(item.chunk.content),
         score: item.rerankScore ?? item.mergedScore,
         effectiveDate: calendarDay(item.chunk.metadata?.effective_date),
+        title: typeof item.chunk.metadata?.title === "string" ? item.chunk.metadata.title : null,
         citation: {
           chunkId: item.chunk.chunkId,
           documentId: item.chunk.documentId,

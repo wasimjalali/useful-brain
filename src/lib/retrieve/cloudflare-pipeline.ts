@@ -305,6 +305,7 @@ export class CloudflareKnowledgePipeline {
         content: expandParent(chunk.content),
         score,
         effectiveDate: calendarDay(chunk.metadata?.effective_date),
+        title: typeof chunk.metadata?.title === "string" ? chunk.metadata.title : null,
         citation: {
           chunkId: chunk.chunkId,
           documentId: chunk.documentId,
