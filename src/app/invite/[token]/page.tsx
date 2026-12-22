@@ -1,8 +1,11 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import { loadWorkspaceBranding } from "@/app/shell-data";
 import { InviteAcceptForm } from "@/components/auth/invite-accept-form";
+import { InviteLinkNotice } from "@/components/auth/invite-link-notice";
+import { checkInviteLink } from "@/lib/auth/invite-link";
 import { turnstileSiteKey, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const { env } = await getCloudflareContext({ async: true });
-  return (
-    <InviteAcceptForm
-      branding={await loadWorkspaceBranding()}
-      token={token}
-      turnstileSiteKey={turnstileSiteKey(env as SignInGuardEnv)}
-    />
-  );
+  const guardEnv = env as SignInGuardEnv;
+  const state = await checkInviteLink({ token, env: guardEnv, headers: await headers() });
+  const branding = await loadWorkspaceBranding();
+  if (state !== "open") {
+    return <InviteLinkNotice branding={branding} state={state} />;
+  }
+  return <InviteAcceptForm branding={branding} token={token} turnstileSiteKey={turnstileSiteKey(guardEnv)} />;
 }

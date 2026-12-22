@@ -229,7 +229,7 @@ describe("demo answers", () => {
 });
 
 describe("demo auth routes", () => {
-  it.each(["/auth/login", "/auth/invite/accept"])("closes %s", async (path) => {
+  it.each(["/auth/login", "/auth/invite/accept", "/auth/invite/check"])("closes %s", async (path) => {
     const response = await call(path, undefined, {
       json: { email: "jordan.ellis@brightwell.example", password: "whatever-password", name: "X", token: "t" },
     });

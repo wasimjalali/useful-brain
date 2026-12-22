@@ -1,5 +1,5 @@
 import { authenticateAccount, revokeSession } from "./session-account";
-import { handleInviteAccept, INVITE_ACCEPT_PATH } from "./invite-routes";
+import { handleInviteAccept, handleInviteCheck, INVITE_ACCEPT_PATH, INVITE_CHECK_PATH } from "./invite-routes";
 import { readSessionToken } from "./session-cookie";
 import type { IdentityMode } from "./identity-mode";
 import type { OperationsDatabase } from "../store/conversations";
@@ -20,7 +20,7 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (path === "/auth/logout" && method === "POST") {
     return true;
   }
-  if (path === INVITE_ACCEPT_PATH && method === "POST") {
+  if ((path === INVITE_ACCEPT_PATH || path === INVITE_CHECK_PATH) && method === "POST") {
     return true;
   }
   return false;
@@ -41,6 +41,9 @@ export async function handlePublicAuthRoute(input: {
   }
   if (input.path === INVITE_ACCEPT_PATH) {
     return handleInviteAccept({ request: input.request, db: input.db, requestId: input.requestId });
+  }
+  if (input.path === INVITE_CHECK_PATH) {
+    return handleInviteCheck({ request: input.request, db: input.db, requestId: input.requestId });
   }
   try {
     await input.db.prepare("PRAGMA foreign_keys = ON").run();
