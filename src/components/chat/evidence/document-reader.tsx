@@ -32,6 +32,7 @@ import { isImageFile, pipeTables } from "@/lib/ingest/pipe-tables";
 import { useCitationBinding } from "./citation-link";
 import { Inspector, InspectorAction, InspectorActions, InspectorClose, InspectorHeader } from "./inspector";
 import { ReaderContents, type ContentsEntry } from "./reader-contents";
+import { useKeepPlace } from "./use-keep-place";
 import { useScrollWhenActive } from "./use-scroll-when-active";
 
 import "./reader.css";
@@ -100,6 +101,7 @@ function SpanPiece({
     // A span that starts inside a link puts its number there: a click on the number never follows the link.
     <span
       className="ub-reader-passage"
+      data-landing={landing ? "" : undefined}
       onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()}
       ref={ref}
     >
@@ -315,6 +317,7 @@ export function DocumentReader({
   const citations = useMemo(() => readerCitations(doc), [doc]);
   const target = citations.find((citation) => citation.n === activeN) ?? null;
   const hasTarget = target !== null;
+  useKeepPlace(pane, ready, target ? `${doc.title}|${target.n}` : doc.title);
 
   const viewport = () => pane.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']") ?? null;
   const sectionElement = (index: number) => pane.current?.querySelector<HTMLElement>(`[data-section="${index}"]`) ?? null;
