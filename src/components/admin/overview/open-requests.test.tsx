@@ -57,7 +57,7 @@ describe("OpenRequests", () => {
   });
 
   it("a double click sends one outcome, and a request someone else resolved says so", async () => {
-    let finish = (_: unknown) => {};
+    let finish: (value: unknown) => void = () => {};
     resolveRequestsAction.mockReturnValue(new Promise((done) => (finish = done)));
     render(<OpenRequests requests={view()} />);
     const decline = within(openDialog("Gym")).getByRole("button", { name: "Decline request" });
