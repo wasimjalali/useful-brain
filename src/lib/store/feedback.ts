@@ -7,6 +7,7 @@ export type OwnedAssistantMessage = {
   status: string;
   answerType: string | null;
   parentUserMessageId: string | null;
+  createdAt: number;
 };
 
 /**
@@ -22,19 +23,26 @@ export async function loadOwnedAssistantMessage(
   const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
   const row = await db
     .prepare(
-      `SELECT m.id, m.status, m.answer_type, m.parent_user_message_id
+      `SELECT m.id, m.status, m.answer_type, m.parent_user_message_id, m.created_at
        FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        WHERE m.id = ? AND m.role = 'assistant' AND c.owner_principal_id = ?`,
     )
     .bind(messageId, ownerPrincipalId)
-    .first<{ id: string; status: string; answer_type: string | null; parent_user_message_id: string | null }>();
+    .first<{
+      id: string;
+      status: string;
+      answer_type: string | null;
+      parent_user_message_id: string | null;
+      created_at: number;
+    }>();
   return row
     ? {
         id: row.id,
         status: row.status,
         answerType: row.answer_type,
         parentUserMessageId: row.parent_user_message_id,
+        createdAt: row.created_at,
       }
     : null;
 }

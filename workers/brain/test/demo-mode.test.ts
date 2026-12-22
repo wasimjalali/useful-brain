@@ -125,6 +125,7 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/reindex"],
     ["POST", "/admin/invites"],
     ["POST", "/admin/evals/runs"],
+    ["POST", "/admin/document-requests/resolve"],
     ["POST", "/approvals/start"],
     ["POST", "/admin/uploads"],
     ["POST", "/admin/reindex"],
@@ -353,6 +354,17 @@ describe("demo admin pages without a model", () => {
     expect(JSON.stringify(overview)).not.toContain("123456");
     expect((await call(`/admin/activity/${turn.assistantMessageId}`, reader.cookie)).status).toBe(404);
     expect((await call(`/admin/activity/${turn.assistantMessageId}`, author.cookie)).status).toBe(200);
+  });
+});
+
+describe("demo document requests", () => {
+  it("shows each visitor their own open requests only, with nothing to resolve", async () => {
+    const [mine, theirs] = [await newVisitor(), await newVisitor()];
+    expect((await call("/document-requests", mine.cookie, { json: { question: "Parking rules" } })).status).toBe(200);
+    const open = async (cookie: string) =>
+      (await (await call("/admin/document-requests", cookie)).json()) as { groups: Array<{ wordings: string[] }>; canResolve: boolean };
+    expect(await open(mine.cookie)).toMatchObject({ groups: [{ wordings: ["Parking rules"] }], canResolve: false });
+    expect(await open(theirs.cookie)).toMatchObject({ groups: [], canResolve: false });
   });
 });
 

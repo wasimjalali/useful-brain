@@ -8,6 +8,7 @@ import type {
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
 import type { ActivityResponse, ActivityTraceResponse } from "@/lib/contracts/admin-metrics";
+import type { ResolveRequestsBody, ResolveRequestsResponse } from "@/lib/contracts/document-requests";
 import { mapFeedbackFilters, mapRows, mapFilters, mapTrace } from "@/app/(app)/admin/activity/mappers";
 import { actionSuccess, toPublicAppError, type ActionResult } from "@/lib/rag/app-errors";
 
@@ -59,6 +60,22 @@ export async function loadActivityTraceAction(
     return {
       ok: false,
       error: toPublicAppError(error, { ...FALLBACK, message: "The trace could not be loaded." }),
+    };
+  }
+}
+
+/** Resolves exactly these document requests. `resolved` is 0 when another admin got there first. */
+export async function resolveRequestsAction(
+  input: ResolveRequestsBody,
+): Promise<ActionResult<ResolveRequestsResponse>> {
+  try {
+    return actionSuccess(
+      await brainJson<ResolveRequestsResponse>("/admin/document-requests/resolve", { method: "POST", json: input }),
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      error: toPublicAppError(error, { ...FALLBACK, message: "The outcome could not be saved." }),
     };
   }
 }

@@ -4,7 +4,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Library: browse readable documents
   Path:     /library
-  Selector: label "Search titles and sections", radio group "Filter by department" ("All", "HR", ...), table "Documents" (columns "Document", "Who can read", "Effective"; each row's title is its button)
+  Selector: tab "Documents", label "Search titles and sections", radio group "Filter by department" ("All", "HR", ...), table "Documents" (columns "Document", "Who can read", "Effective"; each row's title is its button)
   Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type. The effective date is the catalog's, read by the same ACL'd query as the list: a seeded document's own date, "Not set" for an upload or a GitHub-synced file (they carry none). The table follows its own width, not the window's: beside the docked reader (under 42rem of table) Who can read leaves and the title takes its room. A title too long for its column shows whole in a hint on hover; the count matches the readable count. The department chips are one radio group: arrows move to a chip and pick it (the radio pattern), a click picks one, and the picked chip stays picked. A hovered chip's count keeps at least 4.5:1.
   Covered:  src/components/library/library-client.test.tsx, src/components/library/library-body.test.tsx,
             src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts,
@@ -26,5 +26,12 @@ Library: no match
 
 Library: request a document
   Selector: button "Request this document"
-  Expected: the request is recorded once and the button shows Requested.
-  Covered:  src/components/library/library-client.test.tsx
+  Expected: the request is recorded once, in the person's own words, and the button shows Requested. An admin sees it under Open requests, and it joins Your requests at once. Asking for one that was already resolved opens it again. A person can have 50 of these open at a time; resolved ones don't count.
+  Covered:  src/components/library/library-client.test.tsx, workers/brain/test/chat-document-request-text.test.ts
+
+Library: your requests
+  Path:     /library?view=requests
+  Selector: tab "Your requests", list "Your requests", button "Ask again: ..."
+  Expected: the person's own requests only (the newest 100), from chat and the Library, in their own words, the latest news first: open, answered or declined, with its day. The outcome is fixed copy and never names a document, because the person may not be allowed to read it. Ask again (on a resolved one) puts the question in a new chat's field, replacing an unsent draft there. A request outlives its chat. One stored before wordings were kept shows in lowercase.
+            An outcome not seen yet puts a quiet dot on the rail's Library item and on the tab; both go once Your requests is shown, and only a newer outcome brings them back. The rail learns of an outcome with the shell's own read, so on a full load or a page refresh, not live. None yet is an empty state; a list that couldn't load says so with Retry and leaves Documents working.
+  Covered:  src/components/library/library-client.test.tsx, workers/brain/test/document-request-outcomes.test.ts

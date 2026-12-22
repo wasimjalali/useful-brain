@@ -3,17 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { DocumentResponse, LibraryDocument } from "@/lib/contracts/library";
 
-const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/library",
   useSearchParams: () => new URLSearchParams(nav.search),
-  useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: nav.refresh }),
   useParams: () => ({}),
 }));
 const requestDocumentByQuestionAction = vi.fn();
+const markOutcomesSeenAction = vi.fn();
 vi.mock("@/app/library-actions", () => ({
+  markOutcomesSeenAction: (through: number) => markOutcomesSeenAction(through),
   requestDocumentByQuestionAction: (question: string) => requestDocumentByQuestionAction(question),
 }));
 const loadDocumentAction = vi.fn();
@@ -27,11 +30,13 @@ import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
+import { NEW_CHAT, readDraft, writeDraft } from "@/components/chat/drafts";
+
 import { LibraryClient } from "./library-client";
 
 const push = nav.push;
 
-function inShell(ui: ReactElement, identity = member) {
+function inShell(ui: ReactElement, identity = member, unseenOutcomeAt: number | null = null) {
   return (
     <AppShell
       deleteConversation={async () => actionSuccess(null)}
@@ -40,6 +45,7 @@ function inShell(ui: ReactElement, identity = member) {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
+      unseenOutcomeAt={unseenOutcomeAt}
       workspace={DEFAULT_WORKSPACE_BRANDING}
     >
       {ui}
@@ -59,6 +65,9 @@ afterEach(() => {
   clearViewport();
   nav.search = "";
   push.mockClear();
+  nav.refresh.mockClear();
+  markOutcomesSeenAction.mockReset();
+  writeDraft(NEW_CHAT, "");
   requestDocumentByQuestionAction.mockReset();
   loadDocumentAction.mockReset();
 });
@@ -89,14 +98,14 @@ const documentRows = () =>
 
 describe("LibraryClient", () => {
   it("lists the returned documents with counts on the chips", () => {
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     expect(documentRows()).toHaveLength(3);
     expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("3");
     expect(screen.getByRole("radio", { name: /^HR/ })).toHaveTextContent("2");
   });
 
   it("recomputes chip counts from the query and hides zero chips", () => {
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
     expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("1");
     expect(screen.getByRole("radio", { name: /Engineering/ })).toHaveTextContent("1");
@@ -104,7 +113,7 @@ describe("LibraryClient", () => {
   });
 
   it("filters rows by department", () => {
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     expect(documentRows()).toHaveLength(2);
     expect(screen.queryByText("On-Call Rotation")).toBeNull();
@@ -112,18 +121,20 @@ describe("LibraryClient", () => {
 
   it("requests a missing document once and shows Requested", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: true, data: { requested: true } });
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
     expect(screen.getByText("Nothing you can read matches “zzz”")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByText("Requested")).toBeInTheDocument());
     expect(requestDocumentByQuestionAction).toHaveBeenCalledWith("zzz");
     expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
+    // Your requests lists it without a reload.
+    expect(nav.refresh).toHaveBeenCalled();
   });
 
   it("keeps the request button when the request fails", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't send the request. Try again."));
@@ -134,7 +145,7 @@ describe("LibraryClient", () => {
 
   it("opens a row's document in the reader beside the list, and the link keeps it", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     expect(await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" })).toBeInTheDocument();
@@ -152,7 +163,7 @@ describe("LibraryClient", () => {
 
   it("closing the reader returns focus to the row that opened it, also after switching rows", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const openRow = (name: string) => {
       const button = screen.getByRole("button", { name });
       button.focus();
@@ -174,7 +185,7 @@ describe("LibraryClient", () => {
   });
 
   it("beside a docked reader the table keeps its title column and lets Who can read go first", () => {
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const table = screen.getByRole("table", { name: "Documents" });
     // The table is its own size container (globals.css swaps the column set under 64rem and 42rem of its width).
     expect(table).toHaveAttribute("data-table-compact");
@@ -187,7 +198,7 @@ describe("LibraryClient", () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
@@ -200,7 +211,7 @@ describe("LibraryClient", () => {
   it("opens the document a link names", async () => {
     nav.search = "doc=d1";
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const reader = screen.getByRole("complementary", { name: "Document" });
     expect(await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" })).toBeInTheDocument();
   });
@@ -208,19 +219,19 @@ describe("LibraryClient", () => {
   it("closes the reader when the URL stops naming the document", async () => {
     nav.search = "doc=d1";
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    const view = renderLibrary(<LibraryClient documents={documents} />);
+    const view = renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const reader = screen.getByRole("complementary", { name: "Document" });
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
     // The rail's Library link goes to a bare /library on the same page.
     nav.search = "";
-    view.rerender(inShell(<LibraryClient documents={documents} />));
+    view.rerender(inShell(<LibraryClient documents={documents} requests={[]} />));
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
 
   it("the loading skeleton neither opens the linked document nor drops it from the URL", () => {
     nav.search = "doc=d1";
     window.history.replaceState(null, "", "/library?doc=d1");
-    renderLibrary(<LibraryClient documents={[]} loading />);
+    renderLibrary(<LibraryClient documents={[]} requests={[]} loading />);
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
     expect(loadDocumentAction).not.toHaveBeenCalled();
     expect(window.location.search).toBe("?doc=d1");
@@ -228,7 +239,7 @@ describe("LibraryClient", () => {
 
   it("expanded, the reader shows the details and asks about the document in a new chat beside it", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
@@ -241,7 +252,7 @@ describe("LibraryClient", () => {
 
   it("says so when the document can't be loaded", async () => {
     loadDocumentAction.mockResolvedValue({ ok: false, error: { code: "NOT_FOUND", message: "x", retryable: false } });
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Leave Policy" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     expect(await within(reader).findByText("This document isn't available")).toBeInTheDocument();
@@ -249,7 +260,7 @@ describe("LibraryClient", () => {
 
   it("shows the admin Index only to an admin", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
-    renderLibrary(<LibraryClient documents={documents} />, admin);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />, admin);
     fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
@@ -258,7 +269,7 @@ describe("LibraryClient", () => {
   });
 
   it("renders the loading skeleton", () => {
-    renderLibrary(<LibraryClient documents={[]} loading />);
+    renderLibrary(<LibraryClient documents={[]} requests={[]} loading />);
     expect(screen.getByText("Loading documents")).toBeInTheDocument();
   });
 
@@ -268,6 +279,7 @@ describe("LibraryClient", () => {
         documents={[
           { id: "w1", title: "Payroll", department: "hr", readers: { kind: "roles", names: ["hr_manager", "manager"] }, effectiveDate: null, headings: [] },
         ]}
+        requests={[]}
       />,
     );
     expect(screen.getByRole("radio", { name: /^HR/ })).toBeInTheDocument();
@@ -275,7 +287,7 @@ describe("LibraryClient", () => {
   });
 
   it("falls back to All when the selected department chip disappears", () => {
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
     expect(screen.getByText("On-Call Rotation")).toBeInTheDocument();
@@ -284,7 +296,7 @@ describe("LibraryClient", () => {
 
   it("shows a request failure only under the query that failed", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
-    renderLibrary(<LibraryClient documents={documents} />);
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const search = screen.getByLabelText("Search titles and sections");
     fireEvent.change(search, { target: { value: "zzz" } });
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
@@ -294,8 +306,78 @@ describe("LibraryClient", () => {
   });
 
   it("offers no request for an empty library", () => {
-    renderLibrary(<LibraryClient documents={[]} />);
+    renderLibrary(<LibraryClient documents={[]} requests={[]} />);
     expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
     expect(screen.queryByText(/matches/)).toBeNull();
+  });
+});
+
+describe("Your requests", () => {
+  const request = (id: string, over: Partial<OwnRequest> = {}): OwnRequest => ({
+    id,
+    question: `Question ${id}?`,
+    status: "open",
+    createdAt: Date.UTC(2026, 11, 1),
+    resolvedAt: null,
+    unseen: false,
+    ...over,
+  });
+  const resolvedAt = Date.UTC(2026, 11, 3, 10);
+  const requests = [
+    request("a", { question: "Can Contractors  take leave?", status: "answered", resolvedAt, unseen: true }),
+    request("b"),
+    request("c", { status: "declined", resolvedAt: Date.UTC(2026, 11, 2) }),
+  ];
+  const tab = () => screen.getByRole("tab", { name: /Your requests/ });
+  const pick = () => fireEvent.mouseDown(tab(), { button: 0 });
+  const libraryLink = () => screen.getByRole("link", { name: /^Library/ });
+
+  it("shows each request with its outcome, keeps the tab in the URL, and clears both dots once it's shown", async () => {
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    render(inShell(<LibraryClient documents={documents} requests={requests} />, member, resolvedAt));
+    expect(libraryLink()).toHaveAccessibleName(/New outcome/);
+    expect(tab()).toHaveAccessibleName(/New outcome.*Your requests/);
+    expect(markOutcomesSeenAction).not.toHaveBeenCalled();
+
+    pick();
+    const items = within(screen.getByRole("list", { name: "Your requests" })).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Can Contractors  take leave?Marked answered 3 Dec 2026. Ask again to see what you can read now.AnsweredAsk again",
+      "Question b?Requested 1 Dec 2026, waiting for an adminOpen",
+      "Question c?Declined by an admin 2 Dec 2026DeclinedAsk again",
+    ]);
+    expect(window.location.search).toBe("?view=requests");
+    await waitFor(() => expect(markOutcomesSeenAction.mock.calls).toEqual([[resolvedAt]]));
+    expect(libraryLink()).toHaveAccessibleName("Library");
+    expect(tab()).not.toHaveAccessibleName(/New outcome/);
+  });
+
+  it("the dot is back for an outcome newer than the ones shown", () => {
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const view = render(inShell(<LibraryClient documents={documents} requests={requests} />, member, resolvedAt));
+    pick();
+    expect(libraryLink()).toHaveAccessibleName("Library");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Documents" }), { button: 0 });
+    view.rerender(inShell(<LibraryClient documents={documents} requests={requests} />, member, resolvedAt + 1));
+    expect(libraryLink()).toHaveAccessibleName(/New outcome/);
+  });
+
+  it("Ask again puts the person's own wording in a new chat's field", () => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    renderLibrary(<LibraryClient documents={documents} requests={requests} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ask again: Can Contractors/ }));
+    expect(readDraft(NEW_CHAT)).toBe("Can Contractors  take leave?");
+    expect(push).toHaveBeenCalledWith("/chat");
+  });
+
+  it("says when there are none, and offers Retry when they couldn't load while the documents still show", () => {
+    const view = renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    pick();
+    expect(screen.getByText("No requests yet")).toBeInTheDocument();
+    view.rerender(inShell(<LibraryClient documents={documents} requests={null} />));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your requests.");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Documents" }), { button: 0 });
+    expect(documentRows()).toHaveLength(3);
   });
 });

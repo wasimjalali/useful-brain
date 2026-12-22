@@ -6,6 +6,7 @@ import type {
   FactView,
   KpiDayView,
   KpiView,
+  OpenRequestsView,
   SystemRowView,
   UnansweredView,
 } from "@/lib/contracts/admin-insights-view";
@@ -20,6 +21,7 @@ import type {
   UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
+import type { OpenRequestsResponse } from "@/lib/contracts/document-requests";
 import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -143,6 +145,23 @@ export function mapUnanswered(items: UnansweredQuestion[], now: number): Unanswe
     if (u.likelyDepartment) parts.push(`likely ${departmentLabel(u.likelyDepartment)}`);
     return { id: u.question, question: u.question, meta: parts.join(DOT) };
   });
+}
+
+export function mapOpenRequests(response: OpenRequestsResponse): OpenRequestsView {
+  return {
+    draftOpen: response.draftOpen,
+    canResolve: response.canResolve,
+    items: response.groups.map((group) => {
+      const people = group.ids.length;
+      const last = lastAsked(group.lastAskedAt, response.generatedAt);
+      return {
+        requestIds: group.ids,
+        question: group.wordings[0],
+        wordings: group.wordings,
+        meta: people === 1 ? `1 person asked, ${last}` : `${people} people asked, last ${last}`,
+      };
+    }),
+  };
 }
 
 const SERVICE_NAME: Record<HealthService, string> = {

@@ -32,4 +32,6 @@ export type ShellResponse = {
   conversations: Array<Pick<Conversation, "id" | "title" | "createdAt" | "updatedAt">>;
   workspace: WorkspaceBranding;
   corpus: CorpusStatus | null;
+  /** When the person's newest unseen request outcome was set: the dot on Library. Null when there's none. */
+  unseenOutcomeAt: number | null;
 };

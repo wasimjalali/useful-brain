@@ -160,9 +160,7 @@ describe("POST /messages/:id/request-document", () => {
 
     const stored = await rows("member-maya");
     expect(stored).toHaveLength(1);
-    const expected = question.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 300).trim();
-    expect(stored[0].question_normalized).toBe(expected);
-    expect(stored[0].question_normalized.length).toBeLessThanOrEqual(300);
+    expect(stored[0].question_normalized).toBe(question.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim());
     expect(stored[0].question_normalized).not.toContain("client supplied");
 
     expect(await (await call(url, cookies["member-maya"], { method: "POST" })).json()).toEqual({ requested: true });

@@ -161,10 +161,25 @@ describe("chat states copy", () => {
     rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested />);
     expect(screen.queryByRole("button", { name: "Request this document" })).not.toBeInTheDocument();
     expect(screen.getByText("Requested")).toBeInTheDocument();
-    expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
+    expect(screen.getByText("An admin will see it. What happens to it shows in Library, under Your requests.")).toBeInTheDocument();
     // Asking again stays possible after the request.
     fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["answered", false, "Answered", null, "Ask again", /marked your request answered/],
+    ["declined", false, "Declined", null, "Edit question", /declined your request/],
+    ["answered", true, null, "Request again", "Edit question", /still isn't in what you can read/],
+    ["declined", true, null, "Request again", "Edit question", /declined your last request/],
+  ] as const)("NoEvidence: %s, refused again %s", (outcome, refusedAgain, pill, request, edit, note) => {
+    render(
+      <NoEvidence documentsSearched={34} onEdit={vi.fn()} onRequest={vi.fn()} outcome={{ outcome, refusedAgain }} requested={false} />,
+    );
+    expect(screen.queryByText(/^(Answered|Declined)$/)?.textContent ?? null).toBe(pill);
+    expect(screen.queryByRole("button", { name: /^Request/ })?.textContent ?? null).toBe(request);
+    expect(screen.getByRole("button", { name: edit })).toBeInTheDocument();
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it("ErrorAlert is an alert with exact copy and Retry", () => {
