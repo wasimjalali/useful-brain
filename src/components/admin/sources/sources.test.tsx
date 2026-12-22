@@ -105,10 +105,10 @@ describe("GenerationCard", () => {
 });
 
 const rows: SourceRowView[] = [
-  { id: "a", title: "Anti-Harassment Policy", fileName: "anti-harassment-policy.md", errorMessage: null, department: "HR", readers: "Everyone", chunks: 5, updatedLabel: "6 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
-  { id: "b", title: "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed", changeableReaders: null, pendingLabel: null },
-  { id: "c", title: null, fileName: "salary-bands.pdf", errorMessage: null, department: "HR", readers: "Owner only", chunks: 9, updatedLabel: "1 Sep 2026", status: "active", changeableReaders: null, pendingLabel: null },
-  { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, pendingLabel: null },
+  { id: "a", title: "Anti-Harassment Policy", fileName: "anti-harassment-policy.md", errorMessage: null, department: "HR", readers: "Everyone", chunks: 5, updatedLabel: "6 Sep 2026", status: "active", changeableReaders: null, dates: { effectiveDate: null, reviewBy: null }, reviewOverdue: false, pendingLabel: null },
+  { id: "b", title: "brightwell-hub-release-notes-2026-q3-addendum-final-v4-signed (1).pdf", fileName: "x.pdf", errorMessage: "Could not read page 14: scanned image with no text layer", department: "Engineering", readers: "Engineering", chunks: null, updatedLabel: "7 Oct 2026", status: "failed", changeableReaders: null, dates: { effectiveDate: null, reviewBy: null }, reviewOverdue: false, pendingLabel: null },
+  { id: "c", title: null, fileName: "salary-bands.pdf", errorMessage: null, department: "HR", readers: "Owner only", chunks: 9, updatedLabel: "1 Sep 2026", status: "active", changeableReaders: null, dates: { effectiveDate: null, reviewBy: null }, reviewOverdue: false, pendingLabel: null },
+  { id: "d", title: "Holiday Calendar 2027", fileName: "holiday-calendar-2027.pdf", errorMessage: null, department: "HR", readers: "Everyone", chunks: 6, updatedLabel: "7 Oct 2026", status: "draft", changeableReaders: null, dates: { effectiveDate: null, reviewBy: null }, reviewOverdue: false, pendingLabel: null },
 ];
 
 const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn(), onOpen: vi.fn(), openId: null };
@@ -152,6 +152,24 @@ describe("SourcesTable", () => {
     expect(table.style.getPropertyValue("--table-cols-under-64rem").split(" ")).toHaveLength(3);
     expect(table.style.getPropertyValue("--table-cols-under-42rem").split(" ")).toHaveLength(2);
     expect(within(table).getByRole("columnheader", { name: "Who can read" })).toHaveClass("@max-2xl:hidden");
+  });
+
+  it("says Review overdue beside the file name or the pending change, and nothing on a document that isn't", () => {
+    const [current] = rows;
+    render(
+      <SourcesTable
+        actions={rowActions}
+        rows={[
+          current,
+          { ...current, id: "o", title: "Old Policy", fileName: "old.md", reviewOverdue: true },
+          { ...current, id: "p", title: "Edited Policy", reviewOverdue: true, pendingLabel: "New readers or dates in the draft" },
+        ]}
+      />,
+    );
+    const row = (title: string) => screen.getByText(title).closest("tr") as HTMLElement;
+    expect(row("Old Policy")).toHaveTextContent("Review overdue · old.md");
+    expect(row("Edited Policy")).toHaveTextContent("Review overdue · New readers or dates in the draft");
+    expect(row(current.title!)).not.toHaveTextContent("Review overdue");
   });
 
   it("renders title, mono file name, a plain 0 for missing chunks, and a status only where it isn't Active", () => {

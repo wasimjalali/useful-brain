@@ -214,7 +214,7 @@ export function readableDocumentPredicate(
 }
 
 /** `readableDocumentPredicate` without its generation term, for a caller that joins `c` to its generation. */
-function readableCatalogRow(principal: Principal): { sql: string; params: string[] } {
+export function readableCatalogRow(principal: Principal): { sql: string; params: string[] } {
   const filter = aclFilterFor(principal);
   const catalogAcl = aclSqlAndParams(filter, "c");
   const chunkAcl = aclSqlAndParams(filter, "k");

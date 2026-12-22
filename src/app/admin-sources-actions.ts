@@ -70,7 +70,7 @@ export async function setDocumentReadersAction(
   readers: DocumentReadersRequest["readers"],
   dates?: DocumentReadersRequest["dates"],
 ): Promise<ActionResult<DocumentChangeResponse>> {
-  return run("Couldn't change the readers.", () =>
+  return run("Couldn't save the changes.", () =>
     brainJson<DocumentChangeResponse>(`/admin/documents/${pathId(documentId)}/readers`, {
       method: "POST",
       json: { readers, dates } satisfies DocumentReadersRequest,
