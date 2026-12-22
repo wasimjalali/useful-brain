@@ -13,6 +13,7 @@ import type {
   SourcesResponse,
   UploadReaders,
 } from "@/lib/contracts/sources";
+import type { DocumentDates } from "@/lib/contracts/library";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
@@ -35,7 +36,11 @@ export type SourcesActions = UploadActions & {
   discardDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
   rerunChecks: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
   removeDocument: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
-  setDocumentReaders: (documentId: string, readers: UploadReaders) => Promise<ActionResult<DocumentChangeResponse>>;
+  setDocumentReaders: (
+    documentId: string,
+    readers: UploadReaders,
+    dates?: DocumentDates,
+  ) => Promise<ActionResult<DocumentChangeResponse>>;
   rollback: (generationId: string) => Promise<ActionResult<RollbackResponse>>;
 };
 
@@ -183,9 +188,9 @@ export function SourcesWorkspace({
     setConfirm(null);
   }
 
-  async function saveReaders(readers: UploadReaders) {
+  async function saveReaders(readers: UploadReaders, dates?: DocumentDates) {
     const row = readersOf;
-    if (row && (await run(() => actions.setDocumentReaders(row.id, readers)))) {
+    if (row && (await run(() => actions.setDocumentReaders(row.id, readers, dates)))) {
       setReadersOf(null);
     }
   }
@@ -266,8 +271,9 @@ export function SourcesWorkspace({
           busy={busy}
           error={error?.message ?? null}
           initial={readersOf.changeableReaders}
+          initialDates={readersOf.dates}
           onClose={() => setReadersOf(null)}
-          onSave={(readers) => void saveReaders(readers)}
+          onSave={(readers, dates) => void saveReaders(readers, dates)}
           peopleCount={peopleTotal}
           title={readersOf.title ?? "this document"}
         />

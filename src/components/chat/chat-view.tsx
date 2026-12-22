@@ -182,6 +182,8 @@ const EMPTY_READER: ReaderDocumentView = {
   title: "",
   version: "",
   effective: "",
+  reviewBy: "",
+  reviewOverdue: false,
   readableBy: { label: "", everyone: false },
   owner: "",
   fileName: "",
@@ -564,9 +566,7 @@ function ChatView({
       const turn = key.turnId ? turns.find((candidate) => candidate.id === key.turnId) : null;
       const answer = turn && hasEvidence(turn) ? turn.answer : null;
       const passage = answer ? citedPassages(answer).find((candidate) => candidate.n === key.n) : null;
-      return passage
-        ? { document: passage.document, section: passage.section, text: passage.text, citing: passage.citing }
-        : null;
+      return passage ?? null;
     },
     [turns],
   );

@@ -14,6 +14,7 @@ import {
   TableRowActions,
 } from "@/ui/table";
 import type { SourceRowView, SourceStatus } from "@/lib/contracts/admin-manage-view";
+import { REVIEW_OVERDUE_LABEL } from "@/lib/document-dates";
 import { TextTip, Tip } from "@/ui/tip";
 
 const COLUMNS = "minmax(0,1fr) 112px 200px 64px 104px 76px";
@@ -71,12 +72,21 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
           {row.status === "active" ? null : <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>}
         </span>
       )}
-      {sub ? (
-        <TextTip text={sub}>
-          <span className={`truncate text-[11px] leading-4 ${tone}`}>
-            {sub}
-          </span>
-        </TextTip>
+      {/* On the second line, so an overdue document's title keeps all its room beside the docked reader. */}
+      {sub || row.reviewOverdue ? (
+        <span className="flex min-w-0 items-center text-[11px] leading-4">
+          {row.reviewOverdue ? (
+            <span className="shrink-0 font-medium text-warning-text">
+              {REVIEW_OVERDUE_LABEL}
+              {sub ? <span className="whitespace-pre"> · </span> : null}
+            </span>
+          ) : null}
+          {sub ? (
+            <TextTip text={sub}>
+              <span className={`truncate ${tone}`}>{sub}</span>
+            </TextTip>
+          ) : null}
+        </span>
       ) : null}
     </PlainTableCell>
   );
@@ -119,9 +129,9 @@ export function SourcesTable({ rows, actions }: { rows: SourceRowView[]; actions
               <TableCell className={HIDDEN_UNDER_64REM}>{row.updatedLabel}</TableCell>
               {row.changeableReaders ? (
                 <TableRowActions>
-                  <Tip text="Change readers">
+                  <Tip text="Edit readers and dates">
                     <IconButton
-                      aria-label={`Change readers of ${row.title}`}
+                      aria-label={`Edit readers and dates of ${row.title}`}
                       disabled={actions.busy}
                       onClick={() => actions.onChangeReaders(row)}
                     >

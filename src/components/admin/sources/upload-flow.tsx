@@ -3,8 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 
 import { readersFor, type UploadFileView, type UploadScope, type UploadStage } from "@/lib/contracts/admin-manage-view";
-import type { UploadReaders, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
-import type { ActionResult } from "@/lib/rag/app-errors";
+import type { DocumentDates } from "@/lib/contracts/library";
+import type {
+  ReplacedDatesChoice,
+  UploadDatesNeeded,
+  UploadRequest,
+  UploadResponse,
+  UploadStatus,
+} from "@/lib/contracts/sources";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { UploadDialog } from "./upload-dialog";
 
@@ -45,6 +52,11 @@ type Entry = {
 const STILL_PROCESSING = "Still processing, check Sources";
 const STATUS_UNAVAILABLE = "Status unavailable, check Sources";
 
+const ASKING = "Waiting for your answer";
+
+/** A batch Brain created nothing for yet: its files replace documents whose dates differ. */
+type DatesAsk = { pending: Entry[]; request: UploadRequest } & UploadDatesNeeded;
+
 const isTerminal = (entry: Entry) => entry.stage === "ready" || entry.stage === "failed";
 
 /**
@@ -77,6 +89,9 @@ export function UploadFlow({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [scope, setScope] = useState<UploadScope>("everyone");
   const [groups, setGroups] = useState<string[]>([]);
+  const [dates, setDates] = useState<DocumentDates>({ effectiveDate: null, reviewBy: null });
+  // Files added while a question is open are their own batch and can need their own answer: asked in turn.
+  const [asks, setAsks] = useState<DatesAsk[]>([]);
   const entriesRef = useRef<Entry[]>([]);
   const mounted = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -178,27 +193,20 @@ export function UploadFlow({
     }
   }
 
-  async function sendBatch(pending: Entry[], readers: UploadReaders) {
+  async function sendBatch(pending: Entry[], request: UploadRequest) {
     const keys = pending.map((entry) => entry.key);
     polls.current = 0;
-    const created = await actionsRef.current.createUpload({
-      readers,
-      idempotencyKey: crypto.randomUUID(),
-      files: pending.map((entry) => ({ name: entry.file.name, size: entry.file.size })),
-    });
+    const created = await actionsRef.current
+      .createUpload(request)
+      .catch((error: unknown) => rejectedAction("upload_create", error));
     if (!created.ok) {
       patch(keys, { stage: "failed", error: created.error.message });
       return;
     }
     if ("datesNeeded" in created.data) {
-      // Nothing was created. The dialog can't ask yet which dates win, so it says why instead of dropping them.
-      const dated = new Set(created.data.datesNeeded.map((file) => file.name));
-      patch(keys, (entry) => ({
-        stage: "failed",
-        error: dated.has(entry.file.name)
-          ? "This replaces a document that has dates. Nothing was uploaded."
-          : "Not uploaded: another file here replaces a document that has dates.",
-      }));
+      const { datesNeeded } = created.data;
+      patch(keys, { note: ASKING });
+      setAsks((list) => [...list, { pending, request, datesNeeded }]);
       return;
     }
     const { batchId, files } = created.data;
@@ -220,6 +228,17 @@ export function UploadFlow({
     schedulePoll();
   }
 
+  /** The same request again, now saying which dates win. */
+  function answerDates(choice: ReplacedDatesChoice) {
+    const [ask] = asks;
+    if (!ask) {
+      return;
+    }
+    setAsks((list) => list.filter((item) => item !== ask));
+    patch(ask.pending.map((entry) => entry.key), { note: undefined });
+    void sendBatch(ask.pending, { ...ask.request, replacedDates: choice });
+  }
+
   function flush(nextScope: UploadScope, nextGroups: string[]) {
     const readers = readersFor(nextScope, nextGroups);
     const pending = entriesRef.current.filter((entry) => !entry.started);
@@ -230,7 +249,12 @@ export function UploadFlow({
       started: true,
       readers: nextScope === "everyone" ? "Everyone" : nextGroups.join(", "),
     });
-    void sendBatch(pending, readers);
+    void sendBatch(pending, {
+      readers,
+      idempotencyKey: crypto.randomUUID(),
+      files: pending.map((entry) => ({ name: entry.file.name, size: entry.file.size })),
+      ...(dates.effectiveDate || dates.reviewBy ? { dates } : {}),
+    });
   }
 
   function addFiles(files: File[]) {
@@ -271,9 +295,13 @@ export function UploadFlow({
 
   return (
     <UploadDialog
+      dates={dates}
+      datesNeeded={asks[0]?.datesNeeded}
       files={views}
       locked={locked}
+      onAnswerDates={answerDates}
       onCancel={() => onClose(entries.some((entry) => entry.batchId !== undefined))}
+      onDatesChange={setDates}
       onFilesAdded={addFiles}
       onRemoveFile={removeEntry}
       onScopeChange={changeScope}

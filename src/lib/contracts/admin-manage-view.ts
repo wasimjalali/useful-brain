@@ -3,6 +3,7 @@
 
 import { departmentLabel, roleLabel } from "../labels";
 import { ACCESS_DEPARTMENTS, DOCUMENT_READER_ROLES } from "./people";
+import type { DocumentDates } from "./library";
 import { UPLOAD_EXTENSIONS, type UploadReaders, type UploadStage } from "./sources";
 
 export type SourceStatus = "active" | "draft" | "failed";
@@ -45,8 +46,11 @@ export type SourceRowView = {
   chunks: number | null;
   updatedLabel: string;
   status: SourceStatus;
-  /** The current readers, when an admin can remove the document or change its readers through the draft. */
+  /** The current readers, when an admin can remove the document or edit its readers and dates through the draft. */
   changeableReaders: UploadReaders | null;
+  dates: DocumentDates;
+  /** Past its Review by date. */
+  reviewOverdue: boolean;
   /** What the open draft does to this document, said plainly. */
   pendingLabel: string | null;
 };

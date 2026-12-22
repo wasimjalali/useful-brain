@@ -284,6 +284,8 @@ const doc: ReaderDocumentView = {
   title: "Parental Leave Policy",
   version: "2.0",
   effective: "1 Feb 2026",
+  reviewBy: "Not set",
+  reviewOverdue: false,
   readableBy: { label: "Everyone", everyone: true },
   owner: "HR",
   fileName: "parental-leave-policy-2026-with-a-long-name.md",
@@ -339,7 +341,7 @@ describe("DocumentReader", () => {
     );
     const about = screen.getByRole("complementary", { name: "About this document" });
     const terms = [...about.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective", "File"]);
+    expect(terms).toEqual(["Readable by", "Owner", "Version", "Effective", "Review by", "File"]);
     // The whole file name, wrapping rather than cut short.
     expect(within(about).getByText("parental-leave-policy-2026-with-a-long-name.md")).toHaveClass("ub-kv-wrap");
     expect(within(about).getByText("2.0")).toBeInTheDocument();
@@ -347,6 +349,25 @@ describe("DocumentReader", () => {
     expect(screen.getByRole("button", { name: "Ask about this" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
     expect(onExpanded).toHaveBeenLastCalledWith(false);
+  });
+
+  it("says a review is overdue beside the page too, and tells a cited version's effective date from the live one's", () => {
+    const overdue = { ...doc, effective: "1 May 2024 when answered", effectiveNow: "1 Feb 2026", reviewBy: "1 Aug 2026", reviewOverdue: true };
+    const reader = (expanded: boolean) => (
+      <CitationLinkProvider>
+        <DocumentReader activeN={null} doc={overdue} expanded={expanded} onClose={() => {}} />
+      </CitationLinkProvider>
+    );
+    const { rerender } = render(reader(false));
+    expect(screen.getByText("Review overdue")).toBeInTheDocument();
+    rerender(reader(true));
+    // Told once: in the details column, not under the title too.
+    expect(within(screen.getByRole("complementary", { name: "About this document" })).getByText("Review overdue")).toBeInTheDocument();
+    expect(screen.getAllByText("Review overdue")).toHaveLength(1);
+    const rows = [...document.querySelectorAll(".ub-kv dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(rows).toContainEqual(["Effective", "1 May 2024 when answered"]);
+    expect(rows).toContainEqual(["Effective now", "1 Feb 2026"]);
+    expect(rows).toContainEqual(["Review by", "1 Aug 2026Review overdue"]);
   });
 
   it("offers no Expand where the panel can't expand (the sheet)", () => {

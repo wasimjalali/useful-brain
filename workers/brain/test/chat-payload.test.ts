@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadConversationForUi } from "../../../src/lib/store/conversation-queries";
 import { call, seedChatCorpus, seedGroundedAnswer } from "./chat-helpers";
-import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import { CORPUS_DOCUMENTS, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 let cookies: Record<PersonaId, string>;
 let generationId: string;
@@ -20,6 +21,8 @@ type Evidence = {
   source: string;
   documentId: string | null;
   documentTitle: string | null;
+  effectiveDate?: string | null;
+  reviewBy?: string | null;
 };
 type Turn = {
   id: string;
@@ -74,6 +77,37 @@ describe("GET /conversations/:id additive fields", () => {
     }
     const handbook = results.find((r) => r.documentId === "doc-public-handbook");
     expect(handbook?.documentTitle).toBe("Employee Handbook");
+  });
+
+  it("gives the cited version's effective date and the live review date, only while the reader can read both", async () => {
+    // The handbook as an older generation had it; the live one says 2026-01-01 and 2027-01-01.
+    const older = await seedCorpusDocuments({
+      db: env.CORPUS_DB,
+      documents: [{ ...CORPUS_DOCUMENTS[0], metadata: { department: "hr", effective_date: "2024-05-01", review_by: "2025-05-01" } }],
+    });
+    const turn = await seedGroundedAnswer({ owner: "member-maya", requestId: "payload-dates", generationId: older.generationId });
+    const card = async () => {
+      const [shown] = await turnsOf(turn.conversationId, cookies["member-maya"]);
+      return shown.answer!.retrieval.results[0];
+    };
+    const restrict = (generation: string, scope: string, departments: string) =>
+      env.CORPUS_DB.prepare(
+        `UPDATE document_catalog SET access_scope = ?, allowed_departments = ?
+         WHERE generation_id = ? AND document_id = 'doc-public-handbook'`,
+      )
+        .bind(scope, departments, generation)
+        .run();
+    expect(await card()).toMatchObject({ effectiveDate: "2024-05-01", reviewBy: "2027-01-01" });
+
+    for (const generation of [older.generationId, generationId]) {
+      await restrict(generation, "department", '["finance"]');
+      const hidden = await card();
+      expect(hidden.text).toBe("Leave accrues monthly.");
+      expect(hidden).not.toHaveProperty("effectiveDate");
+      expect(hidden).not.toHaveProperty("reviewBy");
+      await restrict(generation, "public", "[]");
+    }
+    expect(await card()).toHaveProperty("effectiveDate", "2024-05-01");
   });
 
   it("hides scores, generation id and chunk ids from a member, and shows them to a diagnostics view", async () => {

@@ -181,6 +181,16 @@ describe("mapSources", () => {
 });
 
 describe("mapSources admin changes and history", () => {
+  it("keeps each document's dates and flags one past its review", () => {
+    const rows = mapSources(
+      response({ documents: [doc({ effectiveDate: "2024-01-01", reviewBy: "2025-01-01" }), doc({ id: "d2", reviewBy: "9999-01-01" })] }),
+    ).rows;
+    expect(rows.map((row) => [row.dates, row.reviewOverdue])).toEqual([
+      [{ effectiveDate: "2024-01-01", reviewBy: "2025-01-01" }, true],
+      [{ effectiveDate: null, reviewBy: "9999-01-01" }, false],
+    ]);
+  });
+
   it("offers changes only on changeable rows with nothing pending, and keeps the current readers", () => {
     const rows = mapSources(
       response({

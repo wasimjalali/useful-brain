@@ -93,6 +93,8 @@ const READER_DOC: ReaderDocumentView = {
   title: "Parental Leave Policy",
   version: "v3.2",
   effective: "1 March 2026",
+  reviewBy: "1 Sep 2026",
+  reviewOverdue: true,
   readableBy: { label: "Everyone", everyone: true },
   owner: "HR",
   fileName: "parental-leave-policy.md",
@@ -227,6 +229,8 @@ const SOURCE_ROWS: SourceRowView[] = [
     updatedLabel: "6 Oct",
     status: "active",
     changeableReaders: { kind: "everyone" },
+    dates: { effectiveDate: "2026-03-01", reviewBy: "2026-09-01" },
+    reviewOverdue: true,
     pendingLabel: null,
   },
   {
@@ -240,6 +244,8 @@ const SOURCE_ROWS: SourceRowView[] = [
     updatedLabel: "7 Oct",
     status: "failed",
     changeableReaders: null,
+    dates: { effectiveDate: null, reviewBy: null },
+    reviewOverdue: false,
     pendingLabel: null,
   },
 ];
@@ -423,8 +429,12 @@ function ShellDialogs() {
       ) : null}
       {upload ? (
         <UploadDialog
+          dates={{ effectiveDate: "2026-03-01", reviewBy: null }}
+          datesNeeded={[{ name: "travel-policy-2026.md", effectiveDate: "2025-01-01", reviewBy: "2026-01-01" }]}
           files={UPLOAD_FILES}
+          onAnswerDates={noop}
           onCancel={() => setUpload(false)}
+          onDatesChange={noop}
           onFilesAdded={noop}
           onScopeChange={noop}
           onSubmit={() => setUpload(false)}

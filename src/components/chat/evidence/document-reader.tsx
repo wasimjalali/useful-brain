@@ -30,6 +30,7 @@ import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/li
 import { isImageFile, pipeTables } from "@/lib/ingest/pipe-tables";
 
 import { useCitationBinding } from "./citation-link";
+import { ReviewOverdue } from "./review-overdue";
 import { Inspector, InspectorAction, InspectorActions, InspectorClose, InspectorHeader } from "./inspector";
 import { ReaderContents, type ContentsEntry } from "./reader-contents";
 import { useKeepPlace } from "./use-keep-place";
@@ -250,7 +251,20 @@ function DetailsColumn({ doc, extra }: { doc: ReaderDocumentView; extra?: ReactN
           </dd>
           <dt>Effective</dt>
           <dd>
-            <span>{doc.effective}</span>
+            <span className="ub-kv-wrap">{doc.effective}</span>
+          </dd>
+          {doc.effectiveNow ? (
+            <>
+              <dt>Effective now</dt>
+              <dd>
+                <span>{doc.effectiveNow}</span>
+              </dd>
+            </>
+          ) : null}
+          <dt>Review by</dt>
+          <dd className="flex-wrap">
+            <span>{doc.reviewBy}</span>
+            {doc.reviewOverdue ? <ReviewOverdue /> : null}
           </dd>
           <dt>File</dt>
           <dd>
@@ -412,9 +426,13 @@ export function DocumentReader({
             <ScrollPane className="flex-1">
               {/* Focusable so the keyboard can scroll the text: a document with no citations has nothing else to focus. */}
               <article aria-labelledby={titleId} className="ub-reader-article focus-visible:-outline-offset-2" tabIndex={0}>
-                <h2 className="ub-reader-title" id={titleId}>
-                  {doc.title}
-                </h2>
+                <div className="flex flex-col items-start gap-2.5">
+                  <h2 className="ub-reader-title" id={titleId}>
+                    {doc.title}
+                  </h2>
+                  {/* Expanded, the details column says it beside the date. */}
+                  {ready && !expanded && doc.reviewOverdue ? <ReviewOverdue /> : null}
+                </div>
                 {unavailable ? (
                   <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">
                     {unavailable}

@@ -66,6 +66,10 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   documentId?: string | null;
   /** Title from the document catalog, or null when the catalog has no row. */
   documentTitle: string | null;
+  /** The cited version's effective date. Null when it has none or the reader can't read that version now. */
+  effectiveDate?: string | null;
+  /** The live version's review date, as the reader shows: whether the document is overdue is about it as it is now. */
+  reviewBy?: string | null;
 };
 
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */
