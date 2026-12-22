@@ -54,6 +54,7 @@ import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from
 import { datesMetadata } from "../../../src/lib/store/document-catalog";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
+import { originalKeySql } from "../../../src/lib/store/originals";
 import {
   advanceStage,
   batchAcl,
@@ -766,16 +767,17 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
 
   private async reindexDocument(generationId: string, base: string, documentId: string): Promise<{ chunks: number }> {
     const db = this.db();
+    const original = originalKeySql(base, documentId);
     const row = await db
       .prepare(
         `SELECT k.title, k.department, k.access_scope, k.allowed_roles, k.allowed_departments,
-                k.metadata, k.file_name, b.body, d.path
+                k.metadata, k.file_name, b.body, d.path, ${original.sql} AS original_key
          FROM document_catalog k
          JOIN document_bodies b ON b.document_id = k.document_id AND b.generation_id = k.generation_id
          JOIN documents d ON d.id = k.document_id
          WHERE k.generation_id = ? AND k.document_id = ?`,
       )
-      .bind(base, documentId)
+      .bind(...original.params, base, documentId)
       .first<{
         title: string;
         department: string | null;
@@ -786,6 +788,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         file_name: string;
         body: string;
         path: string;
+        original_key: string | null;
       }>();
     if (!row) {
       throw new UploadFailure("INTERNAL");
@@ -800,7 +803,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       allowedRoles: JSON.parse(row.allowed_roles) as string[],
       allowedDepartments: JSON.parse(row.allowed_departments) as string[],
       metadata,
-      r2Key: `corpus/${generationId}/${documentId}.md`,
+      // The file it came from, so it can still be downloaded. A seeded document has none.
+      r2Key: row.original_key ?? `corpus/${generationId}/${documentId}.md`,
       fileName: row.file_name,
     };
     // A re-index reads the stored text, not the file: text read from a picture gets its tables written here too.

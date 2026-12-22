@@ -81,6 +81,7 @@ const handbook: DocumentResponse = {
   reviewBy: null,
   ownerDepartment: "hr",
   readers: { kind: "everyone", names: [] },
+  hasOriginal: false,
   sections: [
     { heading: "Working hours", text: "Core hours run from ten to four." },
     { heading: "Leave", text: "Leave is booked in PeopleDesk." },

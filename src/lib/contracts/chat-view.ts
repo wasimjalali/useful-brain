@@ -80,6 +80,10 @@ export type ReaderDocumentView = {
   owner: string;
   /** The file it was indexed from, shown whole in the expanded reader's details. */
   fileName: string;
+  /** Where its original file downloads from; absent when none is stored. */
+  originalHref?: string;
+  /** Admins only: the chunks the live version is indexed as. */
+  chunkCount?: number;
   sections: ReaderSectionView[];
 };
 

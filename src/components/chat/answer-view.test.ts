@@ -183,6 +183,7 @@ describe("readerFromDocument", () => {
     ownerDepartment: "HR",
     fileName: "parental-leave-policy.md",
     readers: { kind: "everyone", names: [] },
+    hasOriginal: false,
     sections: [
       { heading: "Paid Leave", text: "Intro line.\n\nSixteen weeks of paid leave. Second sentence." },
       { heading: "Eligibility", text: "After six months." },
@@ -204,6 +205,13 @@ describe("readerFromDocument", () => {
       readableBy: { label: "Everyone", everyone: true },
     });
     expect(activeN).toBe(1);
+  });
+
+  it("links the original only when one is stored", () => {
+    expect(readerFromDocument(doc).view.originalHref).toBeUndefined();
+    expect(readerFromDocument({ ...doc, hasOriginal: true }).view.originalHref).toBe(
+      "/api/documents/bw_hr_parental_leave_policy/original",
+    );
   });
 
   it("shows the cited version's effective date beside the live one, and judges the review by the live version", () => {

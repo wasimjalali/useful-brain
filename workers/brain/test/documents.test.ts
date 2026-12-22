@@ -148,6 +148,97 @@ describe("GET /documents/:id content", () => {
   });
 });
 
+describe("GET /documents/:id/original", () => {
+  const KEY = "uploads/gen/batch/file-1";
+  const BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0x0a]);
+  const setKey = (documentId: string, key: string) =>
+    env.CORPUS_DB.prepare(`UPDATE document_versions SET r2_key = ? WHERE generation_id = ? AND document_id = ?`)
+      .bind(key, generationId, documentId)
+      .run();
+  const setFileName = (name: string) =>
+    env.CORPUS_DB.prepare(`UPDATE document_catalog SET file_name = ? WHERE generation_id = ? AND document_id = 'doc-eng-runbook'`)
+      .bind(name, generationId)
+      .run();
+  const hasOriginal = async (id: string) =>
+    ((await (await call(`/documents/${id}`, cookies["member-maya"])).json()) as DocumentResponse).hasOriginal;
+
+  beforeAll(async () => {
+    await env.SOURCES.put(KEY, BYTES, { httpMetadata: { contentType: "text/html" } });
+    await setKey("doc-eng-runbook", KEY);
+  });
+
+  it("serves the stored bytes to a reader as an opaque attachment under the file's own name", async () => {
+    await setFileName('docs/Résumé "50%" (it\'s).pdf');
+    try {
+      expect(await hasOriginal("doc-eng-runbook")).toBe(true);
+      const response = await call("/documents/doc-eng-runbook/original", cookies["member-maya"]);
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(BYTES);
+      expect(Object.fromEntries(response.headers)).toMatchObject({
+        "content-type": "application/octet-stream",
+        "content-disposition":
+          "attachment; filename=\"R_sum_ _50__ (it's).pdf\"; filename*=UTF-8''R%C3%A9sum%C3%A9%20%2250%25%22%20%28it%27s%29.pdf",
+        "content-length": String(BYTES.byteLength),
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
+    } finally {
+      await setFileName("incident-runbook.md");
+    }
+  });
+
+  it("needs a session", async () => {
+    expect((await call("/documents/doc-eng-runbook/original")).status).toBe(401);
+  });
+
+  it("answers one byte-identical 404 for a forbidden, unknown, malformed, seeded or lost original, to an admin too", async () => {
+    // A real file behind each document the caller can't read: only the read check stands in the way.
+    await setKey("doc-private-maya", KEY);
+    await setKey("doc-support-playbook", "uploads/gen/batch/lost");
+    const probes: Array<[string, PersonaId]> = [
+      ["doc-eng-runbook", "member-priya"],
+      ["doc-eng-runbook", "member-jordan"],
+      ["doc-private-maya", "member-jordan"],
+      ["doc-support-playbook", "member-priya"],
+      ["doc-public-handbook", "member-maya"],
+      ["doc-does-not-exist", "member-maya"],
+      ["bad%20id!", "member-maya"],
+    ];
+    const bodies = new Set([await (await call("/documents/doc-does-not-exist", cookies["member-maya"])).text()]);
+    for (const [id, persona] of probes) {
+      const response = await call(`/documents/${id}/original`, cookies[persona]);
+      expect(response.status, `${id} as ${persona}`).toBe(404);
+      bodies.add(await response.text());
+    }
+    expect(bodies.size).toBe(1);
+    expect(await hasOriginal("doc-public-handbook")).toBe(false);
+  });
+
+  it("offers and serves nothing where no file store is bound, as in the demo", async () => {
+    const unbound = { ...sessionEnv, SOURCES: undefined };
+    const open = (path: string) =>
+      worker.fetch(new IncomingRequest(`https://brain.internal${path}`, { headers: { cookie: cookies["member-maya"] } }), unbound);
+    expect(((await (await open("/documents/doc-eng-runbook")).json()) as DocumentResponse).hasOriginal).toBe(false);
+    expect((await open("/documents/doc-eng-runbook/original")).status).toBe(404);
+  });
+});
+
+describe("GET /documents/:id chunk count", () => {
+  it("tells admins how many chunks the live version has, and members nothing", async () => {
+    const [asAdmin, asMember] = await Promise.all(
+      (["member-jordan", "member-maya"] as const).map(
+        async (persona) => (await (await call("/documents/doc-public-handbook", cookies[persona])).json()) as DocumentResponse,
+      ),
+    );
+    const stored = await env.CORPUS_DB.prepare(
+      `SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ? AND document_id = 'doc-public-handbook'`,
+    ).bind(generationId).first<{ n: number }>();
+    expect(stored!.n).toBeGreaterThan(0);
+    expect(asAdmin.chunkCount).toBe(stored!.n);
+    expect(asMember).not.toHaveProperty("chunkCount");
+  });
+});
+
 const SENTENCE = "Incident Runbook Rollback note 1-7 covers the synthetic procedure.";
 
 async function seedMessage(input: {

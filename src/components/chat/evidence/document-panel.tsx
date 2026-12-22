@@ -74,7 +74,11 @@ export function DocumentPanel({
         activeN={null}
         adminDetails={
           shell.identity?.isAdmin ? (
-            <ReaderIndex documentId={documentId} retrievalMode={retrievalModeLabel(shell.retrievalMode)} />
+            <ReaderIndex
+              chunkCount={loaded.status === "ready" ? loaded.view.chunkCount : undefined}
+              documentId={documentId}
+              retrievalMode={retrievalModeLabel(shell.retrievalMode)}
+            />
           ) : undefined
         }
         doc={loaded.status === "ready" ? loaded.view : placeholder(title)}
