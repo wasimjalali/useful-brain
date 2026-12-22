@@ -121,6 +121,7 @@ const document: DocumentResponse = {
   title: "Parental Leave Policy",
   version: "2.0",
   effectiveDate: "2026-02-01",
+  reviewBy: null,
   ownerDepartment: "HR",
   fileName: "parental-leave-policy.md",
   readers: { kind: "everyone", names: [] },
@@ -821,13 +822,15 @@ describe("evidence panel", () => {
   it("hovering a number shows its quote card, and Open at passage opens the reader there", async () => {
     vi.useFakeTimers();
     const actions = makeActions();
+    const dated = turn();
+    Object.assign(dated.answer!.retrieval.results[1], { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" });
     try {
-      renderChat({ actions, initialTurns: [turn()] });
+      renderChat({ actions, initialTurns: [dated] });
       fireEvent.mouseEnter(screen.getAllByRole("button", { name: "Citation 2" })[0]);
       expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();
       act(() => vi.advanceTimersByTime(QUOTE_OPEN_MS));
       const card = screen.getByRole("dialog", { name: "Citation 2" });
-      expect(card).toHaveTextContent("Employee HandbookEligibility");
+      expect(card).toHaveTextContent("Employee HandbookEligibilityEffective 1 May 2024Review overdue");
       expect(card.querySelector("mark")).not.toBeNull();
       fireEvent.click(within(card).getByRole("button", { name: "Open at passage" }));
       expect(screen.queryByRole("dialog", { name: "Citation 2" })).toBeNull();

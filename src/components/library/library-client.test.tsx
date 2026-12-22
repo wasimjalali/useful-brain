@@ -69,6 +69,7 @@ const handbook: DocumentResponse = {
   fileName: "employee-handbook.md",
   version: "3.1",
   effectiveDate: "2026-01-01",
+  reviewBy: null,
   ownerDepartment: "hr",
   readers: { kind: "everyone", names: [] },
   sections: [

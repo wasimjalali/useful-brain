@@ -5,11 +5,16 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 /** A citation is identified by its turn and its number: every turn has a [1]. */
 export type CitationKey = { turnId: string | null; n: number };
 
-/** What a citation's quote card shows: the passage it points at, and the paragraphs citing it, to mark what they used. */
+/**
+ * What a citation's quote card shows: the passage it points at, the cited version's effective date, whether the
+ * document's review is overdue, and the paragraphs citing it, to mark what they used.
+ */
 export type CitationPreview = {
   document: string;
   section: string;
   text: string;
+  effective: string | null;
+  reviewOverdue: boolean;
   citing: string[];
 };
 

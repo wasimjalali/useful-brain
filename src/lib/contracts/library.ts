@@ -41,8 +41,7 @@ export type DocumentResponse = {
   version: string | null;
   /** The live version's dates. */
   effectiveDate: DocumentDates["effectiveDate"];
-  /** Always sent. Optional only until the reader's own fixtures carry it (#316, the UI half). */
-  reviewBy?: DocumentDates["reviewBy"];
+  reviewBy: DocumentDates["reviewBy"];
   ownerDepartment: string | null;
   /** The file the document was indexed from, without its folders. */
   fileName: string;

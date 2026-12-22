@@ -18,7 +18,7 @@ import type { TurnResponseExtras } from "../contracts/turn";
 import { AI_GATEWAY_SERVICE } from "../models/ai-health";
 import { withAiHealth } from "../models/ai-health-wrap";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
-import { resolveScopedDocument } from "../store/library-queries";
+import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
 import { loadCatalogTitles } from "../store/document-catalog";
 import { withMemberEvidenceView } from "./member-view";
@@ -289,7 +289,7 @@ async function executeTurnFull(
         throw new WorkerUnavailableError();
       }
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
-      const evidence = await withDocumentTitles(corpusForTitles, generationIdValue, result.evidence);
+      const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, result.evidence);
       const response = withTurnDiagnostics(
         responseFromAgent(input.question, result.finalResponse, evidence, result.model),
         result,
@@ -703,12 +703,13 @@ function knowledgeGenerationId(input: ExecuteTurnInput): Promise<string | null> 
 }
 
 /**
- * The evidence with each document's catalog title, as a stored conversation returns it. Every row came from this
+ * The evidence with each document's catalog title and dates, as a stored conversation returns it. Every row came from this
  * turn's authorized search, so the reader may see its document's title. A failed lookup leaves the file names.
  */
-async function withDocumentTitles(
+async function withDocumentDetails(
   corpus: SqlExecutor | undefined,
   generationId: string | null,
+  principal: Principal,
   evidence: CitedRetrievalResult[],
 ): Promise<CitedRetrievalResult[]> {
   const ids = [...new Set(evidence.flatMap((item) => (item.documentId ? [item.documentId] : [])))];
@@ -716,8 +717,15 @@ async function withDocumentTitles(
     return evidence;
   }
   try {
-    const titles = await loadCatalogTitles(corpus, generationId, ids);
-    return evidence.map((item): ChatEvidenceRow => ({ ...item, documentTitle: titles.get(item.documentId ?? "") ?? null }));
+    const [titles, dates] = await Promise.all([
+      loadCatalogTitles(corpus, generationId, ids),
+      loadEvidenceDates(corpus, principal, ids.map((documentId) => ({ generationId, documentId }))),
+    ]);
+    return evidence.map((item): ChatEvidenceRow => ({
+      ...item,
+      documentTitle: titles.get(item.documentId ?? "") ?? null,
+      ...(item.documentId ? dates.get(evidenceDatesKey(generationId, item.documentId)) : undefined),
+    }));
   } catch {
     console.error("evidence_titles_load_failed");
     return evidence;

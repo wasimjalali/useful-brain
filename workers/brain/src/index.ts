@@ -956,7 +956,10 @@ const brainWorker = {
           conversationId,
           principal.id,
           env.CORPUS_DB as SqlExecutor | undefined,
-          { diagnostics: isAdminPrincipal(principal) },
+          {
+            diagnostics: isAdminPrincipal(principal),
+            reader: { userId: principal.id, roles: principal.roles, departments: principal.departments },
+          },
         );
         writeOperationalLog({
           requestId,

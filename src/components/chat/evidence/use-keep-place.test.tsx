@@ -17,6 +17,8 @@ const docCiting = (part: number): ReaderDocumentView => ({
   owner: "HR",
   version: "3",
   effective: "Jan 2026",
+  reviewBy: "Not set",
+  reviewOverdue: false,
   sections: Array.from({ length: 10 }, (_, index) => ({
     heading: `Part ${index}`,
     text: `Words of part ${index}.`,

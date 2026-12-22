@@ -6,12 +6,14 @@ import type {
   FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
+import type { Principal } from "../acl/access";
 import type { TurnStepName } from "../contracts/admin-metrics";
 import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { normalizeRequestQuestion } from "./document-requests";
+import { evidenceDatesKey, loadEvidenceDates } from "./library-queries";
 import {
   assertConversationOwner,
   ConversationStoreError,
@@ -156,8 +158,11 @@ export async function loadConversationForUi(
   conversationId: string,
   ownerPrincipalId: string,
   corpus?: SqlExecutor,
-  /** Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `now` is for tests. */
-  options: { diagnostics?: boolean; now?: number } = {},
+  /**
+   * Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `reader` is whose read
+   * rights the cited documents' dates are read with; without one there are no dates. `now` is for tests.
+   */
+  options: { diagnostics?: boolean; reader?: Principal; now?: number } = {},
 ): Promise<ConversationView> {
   const diagnostics = options.diagnostics === true;
   // Three waves of reads. The owner check runs beside the first and must pass before anything is returned: a
@@ -278,9 +283,18 @@ export async function loadConversationForUi(
     stepsByMessage.set(row.message_id, view);
   }
   const requestedQuestions = new Set(requestRows.map((row) => row.question_normalized));
-  // Third wave: cited documents' titles and the owner-only view of each proposed action.
-  const [documentTitles, approvals] = await Promise.all([
-    loadDocumentTitles(corpus, [...evidenceByMessage.values()].flat()),
+  // Third wave: cited documents' titles and dates, and the owner-only view of each proposed action.
+  const [documentTitles, documentDates, approvals] = await Promise.all([
+    loadDocumentTitles(corpus, evidenceRows),
+    corpus && options.reader
+      ? loadEvidenceDates(
+          corpus,
+          options.reader,
+          evidenceRows.flatMap(({ generation_id: generationId, document_id: documentId }) =>
+            generationId && documentId ? [{ generationId, documentId }] : [],
+          ),
+        )
+      : null,
     Promise.all(
       runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
     ),
@@ -410,6 +424,9 @@ export async function loadConversationForUi(
               item.document_id && item.generation_id
                 ? (documentTitles.get(`${item.generation_id}|${item.document_id}`) ?? null)
                 : null,
+            ...(item.document_id && item.generation_id
+              ? documentDates?.get(evidenceDatesKey(item.generation_id, item.document_id))
+              : undefined),
             vectorScore: diagnostics ? item.vector_score : null,
             keywordScore: diagnostics ? item.keyword_score : null,
             fusedScore: diagnostics ? item.fused_score : null,
