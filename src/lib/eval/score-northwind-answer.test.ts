@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EvalQuestion } from "./northwind-loader";
-import { scoreNorthwindAnswer, type NorthwindAnswerForEval } from "./score-northwind-answer";
+import { scoreNorthwindAnswer, statesFact, type NorthwindAnswerForEval } from "./score-northwind-answer";
 
 function question(overrides: Partial<EvalQuestion> = {}): EvalQuestion {
   return {
@@ -209,5 +209,42 @@ describe("scoreNorthwindAnswer", () => {
     );
     expect(outcome.status).toBe("fail");
     expect(outcome.detail).toContain("nw_hr_salary_bands");
+  });
+
+  it("fails a grounded answer that cites a document it must not cite, and allows one only retrieved", () => {
+    const old = { source: "Old leave policy", citationLabel: "[2]", documentId: "nw_hr_leave_policy_2024" };
+    const cites = (citations: string[]) =>
+      scoreNorthwindAnswer(
+        question({ mustNotCiteDocumentIds: [old.documentId] }),
+        answer({
+          structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "25 days.", citations }] },
+          retrieval: { results: [...answer().retrieval.results, old] },
+        }),
+      );
+    expect(cites(["[1]"]).status).toBe("pass");
+    expect(cites(["[1]", "[2]"])).toMatchObject({ status: "fail", detail: expect.stringContaining(old.documentId) });
+  });
+
+  it("fails an answer that cites the right document but misses an expected fact", () => {
+    const scored = (expectedFacts: string[][]) => scoreNorthwindAnswer(question({ expectedFacts }), answer());
+    expect(scored([["25 days", "twenty five days"]])).toMatchObject({ status: "pass", missingFacts: [] });
+    expect(scored([["25 days"], ["28 days"]])).toMatchObject({ status: "fail", missingFacts: ["28 days"] });
+    expect(scoreNorthwindAnswer(question(), answer())).not.toHaveProperty("missingFacts");
+  });
+});
+
+describe("statesFact", () => {
+  it.each([
+    ["Dublin gets **24** days.", "24", true],
+    ["Dublin gets 24 days.[4]", "4", false],
+    ["You get 24 days.", "4 days", false],
+    ["A 21-day window.", "21 day", true],
+    ["Up to $15000 a month.", "$15,000", true],
+    ["Up to CA$80 a day.", "$80", false],
+    ["It takes 2.5 hours.", "5 hours", false],
+    ["It takes 2.5 hours.", "2", false],
+    ["It ends on 31 August 2029.", "31 august 2029", true],
+  ])("%s states %s: %s", (text, fact, expected) => {
+    expect(statesFact(text, [fact])).toBe(expected);
   });
 });

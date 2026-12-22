@@ -95,3 +95,14 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --exp
 ```
 
 For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).
+
+The live follow-up eval asks short Brightwell conversations (`content/brightwell/follow-up-questions.json`, 8 locked; `tuning-follow-up-questions.json`, 4 tuning) on the same kind of Brain:
+
+```bash
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789                                                                   # the 8 locked conversations
+npx jiti src/lib/eval/live-follow-up-eval.ts --live http://127.0.0.1:8789 --questions content/brightwell/tuning-follow-up-questions.json   # the 4 tuning ones
+```
+
+They run as saved conversations of the loopback user, with that user's rights and no assumed person (whose history is empty on purpose). Before each follow-up the harness reads the conversation back and stops unless Brain holds every earlier answer. A turn passes on citing a gold document and stating every expected fact; an unanswerable one passes only by abstaining. The findings count openings and follow-ups apart, by kind, with the full text of each failed answer. A second run overwrites the first, so copy `eval-output/brightwell/follow-up-locked/` between runs. An unavailable turn is retried as the same saved turn, then stops the run; the answers so far stay in the checkpoint file, and there is no `--resume`.
+
+Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed) and `must_not_cite_document_ids` (documents it may retrieve but not cite).

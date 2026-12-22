@@ -1,0 +1,222 @@
+{
+  "conversations": [
+    {
+      "id": "ft01",
+      "note": "The same question for another office.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "What is the daily meal per diem for travel in the United States?",
+          "expected_document_ids": [
+            "bw_finance_travel_policy"
+          ],
+          "expected_facts": [
+            [
+              "$70",
+              "70 USD",
+              "USD 70"
+            ]
+          ],
+          "answer": "$70 a day.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_travel_policy",
+              "quote": "United States | $70"
+            }
+          ]
+        },
+        {
+          "kind": "place",
+          "category": "single_doc",
+          "query": "And in Dublin?",
+          "expected_document_ids": [
+            "bw_finance_travel_policy"
+          ],
+          "expected_facts": [
+            [
+              "€80",
+              "EUR 80",
+              "80 EUR",
+              "80 euros"
+            ]
+          ],
+          "answer": "€80 a day.",
+          "evidence": [
+            {
+              "document_id": "bw_finance_travel_policy",
+              "quote": "Dublin and Europe | €80"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ft02",
+      "note": "A new topic, then \"that\" for the new topic and not the first.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How quickly does an on-call engineer have to acknowledge a page?",
+          "expected_document_ids": [
+            "bw_engineering_on_call_rotation"
+          ],
+          "expected_facts": [
+            [
+              "10 minutes",
+              "ten minutes"
+            ]
+          ],
+          "answer": "Within 10 minutes.",
+          "evidence": [
+            {
+              "document_id": "bw_engineering_on_call_rotation",
+              "quote": "On-call engineers must acknowledge a page within **10 minutes**."
+            }
+          ]
+        },
+        {
+          "kind": "topic_switch",
+          "category": "single_doc",
+          "query": "Separate question: how long can I work from another country?",
+          "expected_document_ids": [
+            "bw_hr_hybrid_and_remote_work_policy"
+          ],
+          "expected_facts": [
+            [
+              "60 days",
+              "sixty days"
+            ]
+          ],
+          "answer": "Up to 60 days in any 12-month period.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_hybrid_and_remote_work_policy",
+              "quote": "You can work from a country other than your home country for up to 60 days in any 12-month period"
+            }
+          ]
+        },
+        {
+          "kind": "pronoun",
+          "category": "single_doc",
+          "query": "Does anyone have to approve that?",
+          "expected_document_ids": [
+            "bw_hr_hybrid_and_remote_work_policy"
+          ],
+          "expected_facts": [
+            [
+              "manager",
+              "manager's"
+            ]
+          ],
+          "answer": "Yes, your manager.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_hybrid_and_remote_work_policy",
+              "quote": "with your manager's approval"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ft03",
+      "note": "The correction gives the office and never repeats the question.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How much unused learning budget rolls over to next year?",
+          "expected_document_ids": [
+            "bw_hr_learning_and_development_budget"
+          ],
+          "expected_facts": [
+            [
+              "$600",
+              "600 USD",
+              "USD 600"
+            ]
+          ],
+          "answer": "Up to $600.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_learning_and_development_budget",
+              "quote": "Up to $600 of unused budget rolls over to the next year only."
+            }
+          ]
+        },
+        {
+          "kind": "correction",
+          "category": "single_doc",
+          "query": "Sorry, I should have said I'm in Toronto.",
+          "expected_document_ids": [
+            "bw_hr_learning_and_development_budget"
+          ],
+          "expected_facts": [
+            [
+              "CA$800",
+              "CAD 800",
+              "800 CAD",
+              "C$800",
+              "$800"
+            ]
+          ],
+          "answer": "Up to CA$800.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_learning_and_development_budget",
+              "quote": "in Toronto it is CA$800"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ft04",
+      "note": "The follow-up asks for a count no document holds.",
+      "turns": [
+        {
+          "kind": "opening",
+          "category": "single_doc",
+          "query": "How many weeks of paid parental leave do I get?",
+          "expected_document_ids": [
+            "bw_hr_parental_leave_policy",
+            "bw_hr_leave_and_time_off_policy",
+            "bw_hr_employee_handbook"
+          ],
+          "expected_facts": [
+            [
+              "18",
+              "eighteen"
+            ]
+          ],
+          "answer": "18 weeks.",
+          "evidence": [
+            {
+              "document_id": "bw_hr_parental_leave_policy",
+              "quote": "Each eligible parent receives 18 weeks of parental leave at full base pay."
+            },
+            {
+              "document_id": "bw_hr_leave_and_time_off_policy",
+              "quote": "Employees receive 18 weeks at full base pay for each parent."
+            },
+            {
+              "document_id": "bw_hr_employee_handbook",
+              "quote": "18 weeks"
+            }
+          ]
+        },
+        {
+          "kind": "unanswerable",
+          "category": "unanswerable",
+          "query": "How many people took it in 2025?",
+          "expected_document_ids": [],
+          "expected_facts": [],
+          "answer": "Not in the documents.",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}
