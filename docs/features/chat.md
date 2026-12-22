@@ -82,7 +82,7 @@ Chat: honest refusal
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert"
-  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation; a stop is recorded as cancelled, never as an answer. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored.
+  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation; a stop is recorded as cancelled, never as an answer. A stopped question keeps Retry after leaving the chat or a reload. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored.
   Covered:  workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-cancellation.test.ts,
             workers/brain/test/turn-availability.test.ts, workers/brain/test/early-paragraphs.test.ts,
             src/components/chat/use-chat-turn.test.tsx
