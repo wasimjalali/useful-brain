@@ -133,11 +133,22 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
 
   await thread.getByRole("button", { name: "Request this document" }).click();
   await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
-  await expect(thread.getByText("Admins see it under Unanswered questions.")).toBeVisible();
+  await expect(thread.getByText("What happens to it shows in Library, under Your requests.")).toBeVisible();
   // The request is stored with the turn: it survives a reload.
   await page.reload();
   await expect(page.getByRole("log").getByText("Requested", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
+
+  // It's on both sides: the person's own list, and an admin's open requests (which the demo never resolves).
+  const question = "What is on the cafeteria menu on Fridays?";
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("tab", { name: /^Your requests/ }).click();
+  const mine = page.getByRole("list", { name: "Your requests" }).getByRole("listitem").filter({ hasText: question });
+  await expect(mine.getByText("Open", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  const requests = page.getByRole("region", { name: "Open requests" });
+  await expect(requests.getByText(question, { exact: true })).toBeVisible();
+  await expect(requests.getByRole("button", { name: /^Resolve/ })).toHaveCount(0);
 });
 
 test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {

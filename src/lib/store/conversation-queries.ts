@@ -6,6 +6,7 @@ import type {
   FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
+import type { RequestOutcome } from "../contracts/document-requests";
 import type { TurnStepName } from "../contracts/admin-metrics";
 import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
@@ -87,6 +88,28 @@ export async function listRecentConversations(
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
+}
+
+type RequestRow = { question_normalized: string } & (
+  | { status: "open"; resolved_at: null }
+  | { status: RequestOutcome; resolved_at: number }
+);
+
+/** What a refusal says about the person's request for its question. */
+function requestStateOf(
+  assistant: AssistantRow,
+  request: RequestRow | undefined,
+): Pick<ChatTurnView, "documentRequested" | "requestOutcome"> {
+  if (assistant.answer_type !== "insufficient_evidence" || !request) {
+    return { documentRequested: false };
+  }
+  if (request.status === "open") {
+    return { documentRequested: true };
+  }
+  return {
+    documentRequested: false,
+    requestOutcome: { outcome: request.status, refusedAgain: assistant.created_at >= request.resolved_at },
+  };
 }
 
 const ANSWER_TYPES: readonly string[] = [
@@ -250,15 +273,15 @@ export async function loadConversationForUi(
         .bind(...batch)
         .all<{ message_id: string; step: TurnStepName; duration_ms: number | null; detail_json: string }>(),
     ),
-    // Whether a document was already requested for the same normalized question (a request covers every ask).
+    // The caller's own request for the same question, open or resolved (a request covers every ask).
     inChunks(insufficientQuestions, (batch) =>
       db
         .prepare(
-          `SELECT question_normalized FROM document_requests
+          `SELECT question_normalized, status, resolved_at FROM document_requests
            WHERE principal_id = ? AND question_normalized IN (${batch.map(() => "?").join(",")})`,
         )
         .bind(ownerPrincipalId, ...batch)
-        .all<{ question_normalized: string }>(),
+        .all<RequestRow>(),
     ),
   ]);
   const evidenceByMessage = new Map<string, EvidenceRow[]>();
@@ -277,7 +300,7 @@ export async function loadConversationForUi(
     }
     stepsByMessage.set(row.message_id, view);
   }
-  const requestedQuestions = new Set(requestRows.map((row) => row.question_normalized));
+  const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
   // Third wave: cited documents' titles and the owner-only view of each proposed action.
   const [documentTitles, approvals] = await Promise.all([
     loadDocumentTitles(corpus, [...evidenceByMessage.values()].flat()),
@@ -384,9 +407,7 @@ export async function loadConversationForUi(
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,
       feedback: feedbackByMessage.get(assistant.id) ?? null,
-      documentRequested:
-        assistant.answer_type === "insufficient_evidence" &&
-        requestedQuestions.has(normalizeRequestQuestion(question)),
+      ...requestStateOf(assistant, requestByQuestion.get(normalizeRequestQuestion(question))),
       question,
       answer: {
         question,

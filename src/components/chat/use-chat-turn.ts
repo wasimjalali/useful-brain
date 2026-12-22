@@ -72,6 +72,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     steps: stored.steps ?? local.steps,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
+    requestOutcome: stored.requestOutcome ?? local.requestOutcome,
     answer:
       local.answer && stored.answer
         ? {

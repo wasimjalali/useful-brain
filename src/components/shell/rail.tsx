@@ -14,6 +14,7 @@ import {
 import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
+import { StatusDot } from "@/ui/status";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
@@ -35,6 +36,8 @@ export type RailProps = {
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
+  /** A request of theirs was answered or declined and Your requests hasn't shown it yet. */
+  newOutcome?: boolean;
   now: number;
   pathname: string;
   onDeleteConversation: (id: string) => void;
@@ -60,6 +63,7 @@ export function Rail({
   conversationError = null,
   conversations,
   identity,
+  newOutcome = false,
   now,
   onDeleteConversation,
   onNavigate,
@@ -113,6 +117,7 @@ export function Rail({
                   <Icon className="size-4" />
                 </span>
                 <span className="ub-row-label">{item.label}</span>
+                {item.id === "library" && newOutcome ? <StatusDot label="New outcome in Your requests" tone="ink" /> : null}
                 {hint ? (
                   <span aria-hidden="true" className="ub-row-kbd">
                     <KeyCombo keys={hint} />

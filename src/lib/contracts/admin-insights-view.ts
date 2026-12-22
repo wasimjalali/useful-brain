@@ -29,6 +29,18 @@ export type UnansweredView = {
   meta: string;
 };
 
+/** One question people asked an admin for, with the requests a resolve names. */
+export type OpenRequestView = {
+  requestIds: string[];
+  /** The newest wording; `wordings` has each different one. */
+  question: string;
+  wordings: string[];
+  /** "2 people asked, last yesterday". */
+  meta: string;
+};
+
+export type OpenRequestsView = { items: OpenRequestView[]; draftOpen: boolean; canResolve: boolean };
+
 export type SystemRowView = {
   id: string;
   name: string;

@@ -1,7 +1,7 @@
 "use server";
 
 import { brainJson } from "@/lib/cf/brain-client";
-import type { DocumentRequestBody, DocumentRequestResponse } from "@/lib/contracts/document-requests";
+import type { DocumentRequestBody, DocumentRequestResponse, OutcomesSeenBody } from "@/lib/contracts/document-requests";
 import { actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
 export async function requestDocumentByQuestionAction(
@@ -18,6 +18,20 @@ export async function requestDocumentByQuestionAction(
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
       message: "Couldn't send the request.",
+      retryable: true,
+    });
+  }
+}
+
+/** Your requests showed every outcome up to `through`. */
+export async function markOutcomesSeenAction(through: number): Promise<ActionResult<null>> {
+  try {
+    await brainJson("/document-requests/seen", { method: "POST", json: { through } satisfies OutcomesSeenBody });
+    return actionSuccess(null);
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't mark the outcomes as seen.",
       retryable: true,
     });
   }

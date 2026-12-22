@@ -131,7 +131,7 @@ const document: DocumentResponse = {
 function makeActions(overrides: Partial<ChatActions> = {}): ChatActions {
   return {
     setFeedback: vi.fn(async () => actionSuccess(null)),
-    requestDocument: vi.fn(async () => actionSuccess(null)),
+    requestDocument: vi.fn(async () => actionSuccess({ requested: true as const })),
     loadDocument: vi.fn(async () => actionSuccess(document)),
     loadConversation: vi.fn(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
     startApproval: vi.fn(async () =>
@@ -597,13 +597,32 @@ describe("no evidence", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await screen.findByText("Requested");
     expect(actions.requestDocument).toHaveBeenCalledWith("msg-refusal");
-    expect(screen.getByText("Admins see it under Unanswered questions.")).toBeInTheDocument();
+    expect(screen.getByText(/What happens to it shows in Library/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
   });
 
   it("shows an already requested document as Requested after a reload", () => {
     renderChat({ initialTurns: [{ ...refusalTurn, documentRequested: true }] });
     expect(screen.getByText("Requested")).toBeInTheDocument();
+  });
+
+  it("shows the outcome when an admin resolved the request after this refusal was read", async () => {
+    const actions = makeActions({
+      requestDocument: vi.fn(async () => actionSuccess({ requested: false as const, outcome: "declined" as const })),
+    });
+    renderChat({ actions, initialTurns: [refusalTurn] });
+    fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
+    expect(await screen.findByText("Declined")).toBeInTheDocument();
+    expect(screen.queryByText("Requested")).toBeNull();
+  });
+
+  it("a refusal from after the outcome is requested again", async () => {
+    const actions = makeActions();
+    renderChat({ actions, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome: "answered", refusedAgain: true } }] });
+    fireEvent.click(screen.getByRole("button", { name: "Request again" }));
+    await screen.findByText("Requested");
+    expect(actions.requestDocument).toHaveBeenCalledWith("msg-refusal");
+    expect(screen.queryByText(/your last request/)).toBeNull();
   });
 
   it("keeps the button and says so when the request fails", async () => {
@@ -1144,6 +1163,21 @@ describe("view as", () => {
     expect(screen.getByPlaceholderText("Ask as Priya Shah")).toBeInTheDocument();
     // Brain stored nothing, so there is nothing to give feedback on.
     expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+  });
+
+  it("a View as refusal has no request of its own: nothing is asked in the other person's name", async () => {
+    nav.search = "viewAs=p1";
+    const refused = answerFor("Not enough evidence.", {
+      assistantMessageId: undefined,
+      conversationId: undefined,
+      structuredAnswer: { answerType: "insufficient_evidence", paragraphs: [] },
+      ...{ assumedPerson: { id: "p1", displayName: "Priya Shah", department: "Support", readableDocuments: 34 } },
+    } as never);
+    renderChat({ askAction: async () => actionSuccess(refused), identity: admin });
+    askQuestion("Is there a gym?");
+    await screen.findByText(/I couldn't find this/);
+    expect(screen.getByRole("button", { name: "Edit question" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Request/ })).toBeNull();
   });
 
   it("names the person picked on People before the first answer, and says View as is on after a reload", () => {

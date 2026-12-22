@@ -77,6 +77,7 @@ Chat: honest refusal
   Path:     ask something the readable corpus can't answer
   Selector: buttons "Edit question", "Search documents" and "Request this document"
   Expected: the not-enough-evidence answer with how many documents were searched, no invented citations, and three next steps. Edit question puts the question back in the field with the cursor at its end. Search documents opens Search on its Documents tab with the question already searched for (not in View as: search reads with the admin's own rights). Request this document asks an admin for it, once, and becomes "Requested"; the other two stay.
+            Once an admin resolves the request, a refusal from before that shows Answered (Edit question becomes Ask again) or Declined. A refusal from after it isn't covered by that outcome: it says how the last request ended and offers Request again, which opens the request again. Two questions are the same only when their whole text matches, ignoring case and spacing. In View as there's nothing to request.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
