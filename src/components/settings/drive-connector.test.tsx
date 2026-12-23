@@ -105,7 +105,7 @@ describe("connecting a folder", () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([{ ...HR, state: "disconnected" }]));
     actions.connectDriveAction.mockResolvedValue(updated(RUNNING));
     const { onStatus } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Connect HR policies again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connect again, HR policies" }));
     expect(onStatus).toHaveBeenLastCalledWith("not_connected");
     expect(screen.queryByLabelText("Folder link")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Connect and sync" }));
@@ -230,7 +230,7 @@ describe("disconnecting", () => {
     );
     expect(actions.changeDriveFolderAction).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Disconnect folder" }));
-    const again = await screen.findByRole("button", { name: "Connect HR policies again" });
+    const again = await screen.findByRole("button", { name: "Connect again, HR policies" });
     await waitFor(() => expect(again).toHaveFocus());
     expect(actions.changeDriveFolderAction).toHaveBeenCalledExactlyOnceWith("hr", "disconnect");
     expect(screen.queryByRole("button", { name: "Manage HR policies" })).toBeNull();

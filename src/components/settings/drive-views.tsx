@@ -172,7 +172,7 @@ export function FolderList({
             >
               {canConnect ? (
                 <Button
-                  aria-label={`Connect ${folder.name} again`}
+                  aria-label={`Connect again, ${folder.name}`}
                   data-focus-key={FOCUS.folder(folder.id)}
                   onClick={() => onReconnect(folder.id)}
                   size={32}

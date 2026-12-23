@@ -50,7 +50,7 @@ Settings: sync GitHub now
 
 Settings: connect a Google Drive folder
   Path:     Settings, Connectors, Google Drive, Connect (or Manage once a folder is connected)
-  Selector: button "Copy share address", field "Folder link", radiogroup "Who can read these", buttons "Add a folder", "Connect and sync", "Manage <folder>", "Connect <folder> again"
+  Selector: button "Copy share address", field "Folder link", radiogroup "Who can read these", buttons "Add a folder", "Connect and sync", "Manage <folder>", "Connect again, <folder>"
   Expected: the panel opens on the share address with Copy ("Copied" shows only once it reached the clipboard) and "Share a Drive folder with this address as a viewer, then paste its link." With no folders the form is right there; otherwise it's behind Add a folder. Until the operator adds the key it says "Google Drive isn't set up yet. The operator needs to add its key." and has no form.
             The form takes the link and the readers: Everyone, or departments or roles. Nothing is picked at first and tabbing in picks nothing, so Connect and sync stays off until the admin chooses. It says "Only these people see the files here. Google Drive's own sharing isn't copied." A refused link shows one plain message and keeps what was typed; a connected folder opens on its own view.
             Each connected folder is a row with where it stands ("Up to date", "A draft is ready to promote") and how many files didn't sync, a Connected or Paused pill and Manage. Disconnected folders sit apart and muted; Connect again opens the form with the readers they had. Not in the demo.
