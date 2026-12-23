@@ -1,5 +1,9 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+
 import { AccessJwtUnavailable, AccessJwtVerifier } from "../../../src/lib/auth/access-jwt";
 import { authenticateWorkerRequest } from "../../../src/lib/auth/worker-identity";
+import { DriveClient, DriveClientError, parseServiceAccountKey } from "../../../src/lib/connectors/drive-client";
+import type { DriveAccessPort, DriveFolderCheck } from "../../../src/lib/connectors/drive-access";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
@@ -12,6 +16,40 @@ import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/in
 import { IngestionWorkflow } from "./workflow";
 
 export { IngestionWorkflow };
+
+/**
+ * What Brain may ask of the Drive key, over a private binding: the address to
+ * share a folder with, and whether one folder is shared with it. The key and
+ * its tokens never leave this Worker, and no public route reaches this.
+ */
+export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPort {
+  async shareAddress(): Promise<string | null> {
+    try {
+      return parseServiceAccountKey(this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY).clientEmail;
+    } catch {
+      return null;
+    }
+  }
+
+  async checkFolder(folderId: string): Promise<DriveFolderCheck> {
+    try {
+      const client = new DriveClient(parseServiceAccountKey(this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY));
+      const folder = await client.getFolder(folderId);
+      if (!folder.isFolder) {
+        return { ok: false, code: "NOT_A_FOLDER" };
+      }
+      if (folder.trashed) {
+        return { ok: false, code: "TRASHED" };
+      }
+      return folder.canListChildren ? { ok: true, name: folder.name } : { ok: false, code: "NOT_SHARED" };
+    } catch (error) {
+      if (!(error instanceof DriveClientError)) {
+        throw error;
+      }
+      return { ok: false, code: error.code === "NOT_FOUND" ? "NOT_SHARED" : error.code };
+    }
+  }
+}
 
 export type IngestionEnv = {
   RUNTIME_ENV?: string;

@@ -316,6 +316,9 @@ describe("suggesting a fix", () => {
         expect(response.status, path).toBe(409);
         expect(await response.json()).toMatchObject({ message: "This document comes from a connected source. Change it there, then sync." });
       }
+      // Once it's disconnected nothing brings a new version, so it's corrected here like an upload.
+      await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'revoked', revoked_at = 1 WHERE id = 'cn-fx'").run();
+      expect(await suggested()).toMatchObject({ route: "edit" });
     } finally {
       await env.CORPUS_DB.prepare("DELETE FROM connectors WHERE id = 'cn-fx'").run();
     }

@@ -1,4 +1,5 @@
 import { IconSprite, SpriteIcon, SquarePenIcon, TrashIcon } from "@/components/icons";
+import { DriveLink } from "@/components/drive-link";
 import { IconButton } from "@/ui/button";
 import { StatusPill } from "@/ui/status";
 import {
@@ -73,7 +74,7 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
         </span>
       )}
       {/* On the second line, so an overdue document's title keeps all its room beside the docked reader. */}
-      {sub || row.reviewOverdue ? (
+      {sub || row.reviewOverdue || row.originalUrl ? (
         <span className="flex min-w-0 items-center text-[11px] leading-4">
           {row.reviewOverdue ? (
             <span className="shrink-0 font-medium text-warning-text">
@@ -86,6 +87,7 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
               <span className={`truncate ${tone}`}>{sub}</span>
             </TextTip>
           ) : null}
+          {row.title && row.originalUrl ? <DriveLink name={row.title} url={row.originalUrl} /> : null}
         </span>
       ) : null}
     </PlainTableCell>

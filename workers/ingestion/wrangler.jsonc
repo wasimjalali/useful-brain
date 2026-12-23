@@ -21,7 +21,7 @@
     "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
   },
   "secrets": {
-    "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+    "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
   },
   "d1_databases": [
     {
@@ -78,7 +78,7 @@
         "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
       },
       "secrets": {
-        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
       },
       "d1_databases": [
         {

@@ -52,7 +52,8 @@ function TabOptions({ label, options }: { label: string; options: SegmentedOptio
 
 /**
  * One choice from a few. `radiogroup` mode is the base ToggleGroup (single) with the ARIA radio pattern: arrows move
- * to an option and pick it (an option picks itself when it takes focus), and a click on the picked option keeps it. `tablist` mode is the base Tabs: arrows move and pick. Its callers render
+ * to an option and pick it (an option picks itself when it takes focus), and a click on the picked option keeps it. With
+ * an empty `value` nothing is picked yet, and tabbing in picks nothing: only an arrow, Space or a click does. `tablist` mode is the base Tabs: arrows move and pick. Its callers render
  * their own panel, so the tabs don't point at one.
  */
 export function Segmented({
@@ -92,7 +93,10 @@ export function Segmented({
           disabled={option.disabled}
           key={option.value}
           // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked option.
-          onFocus={() => {
+          onFocus={(event) => {
+            const group = event.currentTarget.closest("[data-slot=toggle-group]");
+            const tabbedIn = !group?.contains(event.relatedTarget);
+            if (value === "" && tabbedIn) return;
             if (option.value !== value) onChange(option.value);
           }}
           value={option.value}

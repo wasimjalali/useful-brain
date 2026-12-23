@@ -57,9 +57,21 @@ const DRAFT_BUILDING = `EXISTS (
   WHERE d.generation_id = ? AND d.closed_at IS NULL AND g.state IN ('draft', 'indexing')
 )`;
 
+/**
+ * Where a kind of sync keeps its rows. GitHub's and Drive's tables share the
+ * life cycle columns, so every guarded write below is one piece of SQL for both.
+ */
+export type SyncLedger = {
+  syncs: "connector_syncs" | "drive_syncs";
+  owners: "connectors" | "drive_folders";
+  ownerId: "connector_id" | "drive_folder_id";
+};
+const GITHUB_LEDGER: SyncLedger = { syncs: "connector_syncs", owners: "connectors", ownerId: "connector_id" };
+export const DRIVE_LEDGER: SyncLedger = { syncs: "drive_syncs", owners: "drive_folders", ownerId: "drive_folder_id" };
+
 /** The sync is `running` on this draft. */
-const SYNC_RUNNING_ON = `EXISTS (
-  SELECT 1 FROM connector_syncs s WHERE s.id = ? AND s.status = 'running' AND s.generation_id = ?
+const syncRunningOn = (ledger: SyncLedger) => `EXISTS (
+  SELECT 1 FROM ${ledger.syncs} s WHERE s.id = ? AND s.status = 'running' AND s.generation_id = ?
 )`;
 
 export async function getConnectorSync(db: SqlExecutor, id: string): Promise<ConnectorSync | null> {
@@ -104,12 +116,15 @@ export async function syncFileId(syncId: string, path: string): Promise<string> 
   return `sf-${(await sha256Hex(`${syncId}\n${path}`)).slice(0, 40)}`;
 }
 
-/** Derived from the source and the repository path, so a resync replaces the same document. */
-export async function syncDocumentId(sourceId: string, path: string): Promise<string> {
-  return `gh-${(await sha256Hex(`${sourceId}\n${path}`)).slice(0, 32)}`;
+/** Derived from the source and the repository path (or Drive file id), so a resync replaces the same document. */
+export async function syncDocumentId(sourceId: string, path: string, prefix: "gh" | "gd" = "gh"): Promise<string> {
+  return `${prefix}-${(await sha256Hex(`${sourceId}\n${path}`)).slice(0, 32)}`;
 }
 
-/** Content-addressed, so a re-run writes the same key. */
+/**
+ * Content-addressed by GitHub's blob SHA or a Drive file's version hash (also
+ * 64 hex characters), so a re-run writes the same key.
+ */
 export function syncedObjectKey(connectorId: string, blobSha: string): string {
   if (!isGitSha(blobSha)) {
     throw new Error("a synced object key needs a validated blob SHA");
@@ -117,7 +132,7 @@ export function syncedObjectKey(connectorId: string, blobSha: string): string {
   return `connectors/${connectorId}/${blobSha}`;
 }
 
-/** The blob SHA a synced object was stored under, or `null` for any other key. */
+/** The blob SHA or version hash a synced object was stored under, or `null` for any other key. */
 export function blobShaOfSyncedObject(r2Key: string): string | null {
   const sha = /^connectors\/[^/]+\/([^/]+)$/.exec(r2Key)?.[1];
   return sha !== undefined && isGitSha(sha) ? sha : null;
@@ -178,6 +193,7 @@ export async function recordSyncCommit(db: SqlExecutor, syncId: string, commitSh
 export async function linkSyncToDraft(
   db: SqlExecutor,
   input: { syncId: string; generationId: string; now?: number },
+  ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<boolean> {
   const now = input.now ?? Date.now();
   const { syncId, generationId } = input;
@@ -185,7 +201,7 @@ export async function linkSyncToDraft(
   await db.batch([
     db
       .prepare(
-        `UPDATE connector_syncs SET generation_id = ?, status = 'running', updated_at = ?
+        `UPDATE ${ledger.syncs} SET generation_id = ?, status = 'running', updated_at = ?
          WHERE id = ? AND status = 'queued' AND ${DRAFT_BUILDING}`,
       )
       .bind(generationId, now, syncId, generationId),
@@ -199,14 +215,14 @@ export async function linkSyncToDraft(
          )
          SELECT ?, s.generation_id, s.requested_by, s.access_scope, s.allowed_roles, s.allowed_departments,
            ?, ?, ?, c.source_id
-         FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
+         FROM ${ledger.syncs} s JOIN ${ledger.owners} c ON c.id = s.${ledger.ownerId}
          WHERE s.id = ? AND s.status = 'running' AND s.generation_id = ? AND ${DRAFT_BUILDING}
          ON CONFLICT(id) DO NOTHING`,
       )
       .bind(batchId, batchId, now, now, syncId, generationId, generationId),
   ]);
   const linked = await db
-    .prepare(`SELECT 1 AS linked FROM upload_batches WHERE id = ? AND generation_id = ? AND ${SYNC_RUNNING_ON}`)
+    .prepare(`SELECT 1 AS linked FROM upload_batches WHERE id = ? AND generation_id = ? AND ${syncRunningOn(ledger)}`)
     .bind(batchId, generationId, syncId, generationId)
     .first<{ linked: number }>();
   return linked !== null;
@@ -216,7 +232,12 @@ export type SyncedFileInput = {
   syncId: string;
   generationId: string;
   fileId: string;
+  /** What the next sync matches the document by: a repository path or a Drive file id. */
   path: string;
+  /** The name people see and the format it's read as. Defaults to `path`. */
+  fileName?: string;
+  /** The page of the original, when it has one. */
+  sourceUrl?: string;
   size: number;
   documentId: string;
   r2Key: string | null;
@@ -232,28 +253,33 @@ export type SyncedFileInput = {
  * caller starts its workflow instance; `null` means the sync or the draft
  * closed and nothing may be started.
  */
-export async function insertSyncedFile(db: SqlExecutor, input: SyncedFileInput): Promise<string | null> {
+export async function insertSyncedFile(
+  db: SqlExecutor,
+  input: SyncedFileInput,
+  ledger: SyncLedger = GITHUB_LEDGER,
+): Promise<string | null> {
   const now = input.now ?? Date.now();
   const batchId = syncBatchId(input.syncId);
   await db
     .prepare(
       `INSERT INTO upload_files (
-         id, batch_id, file_name, byte_size, document_id, r2_key, stage, error_code, source_path, created_at, updated_at
+         id, batch_id, file_name, byte_size, document_id, r2_key, stage, error_code, source_path, source_url, created_at, updated_at
        )
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE ${SYNC_RUNNING_ON} AND ${DRAFT_BUILDING}
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE ${syncRunningOn(ledger)} AND ${DRAFT_BUILDING}
        ON CONFLICT(id) DO NOTHING`,
     )
     .bind(
       input.fileId,
       batchId,
-      input.path,
+      input.fileName ?? input.path,
       input.size,
       input.documentId,
       input.r2Key,
       input.failedCode ? "failed" : "parsing",
       input.failedCode,
       input.path,
+      input.sourceUrl ?? null,
       now,
       now,
       input.syncId,
@@ -261,7 +287,7 @@ export async function insertSyncedFile(db: SqlExecutor, input: SyncedFileInput):
       input.generationId,
     )
     .run();
-  return syncedFileStage(db, input.syncId, input.generationId, input.fileId);
+  return syncedFileStage(db, input.syncId, input.generationId, input.fileId, ledger);
 }
 
 /** The stage of a synced file while its sync is still running on a building draft, else `null`. */
@@ -270,9 +296,10 @@ export async function syncedFileStage(
   syncId: string,
   generationId: string,
   fileId: string,
+  ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<string | null> {
   const row = await db
-    .prepare(`SELECT stage FROM upload_files WHERE id = ? AND batch_id = ? AND ${SYNC_RUNNING_ON} AND ${DRAFT_BUILDING}`)
+    .prepare(`SELECT stage FROM upload_files WHERE id = ? AND batch_id = ? AND ${syncRunningOn(ledger)} AND ${DRAFT_BUILDING}`)
     .bind(fileId, syncBatchId(syncId), syncId, generationId, generationId)
     .first<{ stage: string }>();
   return row?.stage ?? null;
@@ -284,11 +311,12 @@ export async function finishSync(
   syncId: string,
   status: "succeeded" | "no_changes",
   now = Date.now(),
+  ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<boolean> {
   const from = status === "succeeded" ? "running" : "queued";
   const result = await db
     .prepare(
-      `UPDATE connector_syncs SET status = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
+      `UPDATE ${ledger.syncs} SET status = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
     )
     .bind(status, now, now, syncId, from)
     .run();
@@ -306,6 +334,7 @@ export async function finishSync(
 export async function endSyncNothingChanged(
   db: SqlExecutor,
   input: { syncId: string; generationId: string; now?: number },
+  ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<boolean> {
   const now = input.now ?? Date.now();
   const { syncId, generationId } = input;
@@ -314,7 +343,7 @@ export async function endSyncNothingChanged(
     db
       .prepare(
         `UPDATE corpus_generations SET state = 'failed', error_code = 'DISCARDED', updated_at = ?
-         WHERE id = ? AND ${DRAFT_BUILDING} AND ${SYNC_RUNNING_ON}
+         WHERE id = ? AND ${DRAFT_BUILDING} AND ${syncRunningOn(ledger)}
            AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)`,
       )
       .bind(now, generationId, generationId, syncId, generationId, generationId, syncBatchId(syncId)),
@@ -323,13 +352,13 @@ export async function endSyncNothingChanged(
       .bind(now, generationId, generationId),
     db
       .prepare(
-        `UPDATE connector_syncs SET status = 'no_changes', finished_at = ?, updated_at = ?
+        `UPDATE ${ledger.syncs} SET status = 'no_changes', finished_at = ?, updated_at = ?
          WHERE id = ? AND status = 'running' AND generation_id = ? AND ${discarded}`,
       )
       .bind(now, now, syncId, generationId, generationId),
   ]);
   const ended = await db
-    .prepare(`SELECT 1 AS ended FROM connector_syncs WHERE id = ? AND status = 'no_changes' AND generation_id = ?`)
+    .prepare(`SELECT 1 AS ended FROM ${ledger.syncs} WHERE id = ? AND status = 'no_changes' AND generation_id = ?`)
     .bind(syncId, generationId)
     .first<{ ended: number }>();
   return ended !== null;
@@ -349,11 +378,12 @@ export async function failSync(
   syncId: string,
   errorCode: string,
   options: { now?: number; pastDeadlineAt?: number } = {},
+  ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<boolean> {
   const now = options.now ?? Date.now();
   const deadline = options.pastDeadlineAt === undefined ? "" : " AND deadline_at < ?";
   const deadlineArgs = options.pastDeadlineAt === undefined ? [] : [options.pastDeadlineAt];
-  const runningDraft = `(SELECT generation_id FROM connector_syncs WHERE id = ? AND status = 'running'${deadline})`;
+  const runningDraft = `(SELECT generation_id FROM ${ledger.syncs} WHERE id = ? AND status = 'running'${deadline})`;
   const results = await db.batch([
     db
       .prepare(
@@ -370,7 +400,7 @@ export async function failSync(
       .bind(now, syncId, ...deadlineArgs),
     db
       .prepare(
-        `UPDATE connector_syncs SET status = 'failed', error_code = ?, finished_at = ?, updated_at = ?
+        `UPDATE ${ledger.syncs} SET status = 'failed', error_code = ?, finished_at = ?, updated_at = ?
          WHERE id = ? AND status IN ('queued', 'running')${deadline}`,
       )
       .bind(errorCode, now, now, syncId, ...deadlineArgs),
@@ -385,17 +415,22 @@ export async function failSync(
  * connector's one-live-sync index or a draft's finalize. Returns the ids it
  * ended; a sync a late step ended first is skipped.
  */
-export async function reapExpiredSyncs(db: SqlExecutor, now = Date.now(), limit = 20): Promise<string[]> {
+export async function reapExpiredSyncs(
+  db: SqlExecutor,
+  now = Date.now(),
+  limit = 20,
+  ledger: SyncLedger = GITHUB_LEDGER,
+): Promise<string[]> {
   const rows = await db
     .prepare(
-      `SELECT id FROM connector_syncs WHERE status IN ('queued', 'running') AND deadline_at < ?
+      `SELECT id FROM ${ledger.syncs} WHERE status IN ('queued', 'running') AND deadline_at < ?
        ORDER BY deadline_at, id LIMIT ?`,
     )
     .bind(now, limit)
     .all<{ id: string }>();
   const reaped: string[] = [];
   for (const { id } of rows.results) {
-    if (await failSync(db, id, "TIMED_OUT", { now, pastDeadlineAt: now })) {
+    if (await failSync(db, id, "TIMED_OUT", { now, pastDeadlineAt: now }, ledger)) {
       reaped.push(id);
     }
   }
@@ -403,10 +438,15 @@ export async function reapExpiredSyncs(db: SqlExecutor, now = Date.now(), limit 
 }
 
 /** Queued syncs whose job never reached the queue and can still finish before their deadline. */
-export async function unpublishedSyncIds(db: SqlExecutor, now = Date.now(), limit = 20): Promise<string[]> {
+export async function unpublishedSyncIds(
+  db: SqlExecutor,
+  now = Date.now(),
+  limit = 20,
+  ledger: SyncLedger = GITHUB_LEDGER,
+): Promise<string[]> {
   const rows = await db
     .prepare(
-      `SELECT id FROM connector_syncs WHERE status = 'queued' AND job_enqueued_at IS NULL AND deadline_at > ?
+      `SELECT id FROM ${ledger.syncs} WHERE status = 'queued' AND job_enqueued_at IS NULL AND deadline_at > ?
        ORDER BY created_at, id LIMIT ?`,
     )
     .bind(now, limit)
@@ -414,9 +454,14 @@ export async function unpublishedSyncIds(db: SqlExecutor, now = Date.now(), limi
   return rows.results.map((row) => row.id);
 }
 
-export async function markSyncPublished(db: SqlExecutor, syncId: string, now = Date.now()): Promise<void> {
+export async function markSyncPublished(
+  db: SqlExecutor,
+  syncId: string,
+  now = Date.now(),
+  ledger: SyncLedger = GITHUB_LEDGER,
+): Promise<void> {
   await db
-    .prepare(`UPDATE connector_syncs SET job_enqueued_at = COALESCE(job_enqueued_at, ?) WHERE id = ?`)
+    .prepare(`UPDATE ${ledger.syncs} SET job_enqueued_at = COALESCE(job_enqueued_at, ?) WHERE id = ?`)
     .bind(now, syncId)
     .run();
 }

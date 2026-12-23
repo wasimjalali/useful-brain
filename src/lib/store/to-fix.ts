@@ -222,7 +222,10 @@ async function loadDocuments(
   const { results } = await corpus
     .prepare(
       `SELECT c.document_id AS id, c.title, c.file_name, c.review_by,
-              EXISTS (SELECT 1 FROM documents d JOIN connectors x ON x.source_id = d.source_id WHERE d.id = c.document_id) AS synced,
+              EXISTS (
+                SELECT 1 FROM documents d JOIN synced_sources x ON x.source_id = d.source_id
+                WHERE d.id = c.document_id AND x.connected = 1
+              ) AS synced,
               EXISTS (
                 SELECT 1 FROM drafts o JOIN upload_batches b ON b.generation_id = o.generation_id
                 JOIN upload_files f ON f.batch_id = b.id AND f.stage <> 'failed'

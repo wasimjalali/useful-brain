@@ -85,6 +85,8 @@ export type NewDraftFile = {
   /** The live document it's a new version of. It keeps its dates. */
   replaces?: string;
   idempotencyKey: string;
+  /** The admin's request, for the audit row. */
+  requestId: string;
 };
 
 /**
@@ -92,7 +94,7 @@ export type NewDraftFile = {
  * key again gives the same file.
  */
 export async function openDraftFile(corpus: SqlExecutor, input: NewDraftFile): Promise<DraftFile> {
-  const { name, size, replaces, ...rest } = input;
+  const { name, size, replaces, requestId, ...rest } = input;
   const request = {
     ...rest,
     files: [{ name, size }],
@@ -104,7 +106,7 @@ export async function openDraftFile(corpus: SqlExecutor, input: NewDraftFile): P
     if (draft.kind !== "upload") {
       throw new DraftRefusedError("A re-index draft is open. Promote or discard it first.");
     }
-    const batch = await createUploadBatch(corpus, { generationId: draft.generationId, ...request });
+    const batch = await createUploadBatch(corpus, { generationId: draft.generationId, ...request, requestId });
     created = { ...batch, generationId: draft.generationId };
   }
   const row = await getUploadFile(corpus, created.files[0].id);

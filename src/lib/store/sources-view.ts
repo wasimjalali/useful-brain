@@ -28,6 +28,7 @@ type CatalogRow = {
   chunk_count: number;
   updated_at: number;
   source_name: string | null;
+  source_url: string | null;
   synced: number;
 } & DatesRow;
 
@@ -41,7 +42,7 @@ type CheckRow = {
   error_code: string | null;
 };
 
-/** A connector's source name (its repository), so synced documents say where they came from. */
+/** A connection's source name (its repository or Drive folder), so synced documents say where they came from. */
 function sourceName(sourceIdSql: string): string {
   return `(SELECT s.display_name FROM sources s WHERE s.id = ${sourceIdSql} AND s.kind <> 'upload')`;
 }
@@ -50,8 +51,10 @@ const CATALOG_SELECT = `SELECT c.document_id, c.title, c.file_name, c.department
   c.allowed_roles, c.allowed_departments, c.chunk_count, c.updated_at,
   c.effective_date, c.review_by,
   ${sourceName("(SELECT d.source_id FROM documents d WHERE d.id = c.document_id)")} AS source_name,
+  json_extract(c.metadata, '$.source_url') AS source_url,
   EXISTS (
-    SELECT 1 FROM documents d JOIN connectors k ON k.source_id = d.source_id WHERE d.id = c.document_id
+    SELECT 1 FROM documents d JOIN synced_sources k ON k.source_id = d.source_id
+    WHERE d.id = c.document_id AND k.connected = 1
   ) AS synced
   FROM document_catalog c WHERE c.generation_id = ?`;
 
@@ -72,6 +75,7 @@ function toDocument(row: CatalogRow, status: SourcesDocument["status"]): Sources
     updatedAt: row.updated_at,
     status,
     ...(row.source_name ? { source: row.source_name } : {}),
+    ...(row.source_url && !isPrivate ? { sourceUrl: row.source_url } : {}),
     ...(status === "active" ? { changeable: !isPrivate && row.synced !== 1 } : {}),
   };
 }
@@ -223,6 +227,7 @@ type UploadRow = {
   allowed_roles: string;
   allowed_departments: string;
   source_name: string | null;
+  source_url: string | null;
   replaced_dates: string | null;
 } & DatesRow;
 
@@ -239,7 +244,7 @@ async function loadDocuments(
           .prepare(
             `SELECT f.id, f.file_name, f.document_id, f.stage, f.error_code, f.chunks_total, f.updated_at,
                     b.access_scope, b.allowed_roles, b.allowed_departments,
-                    b.effective_date, b.review_by, b.replaced_dates,
+                    b.effective_date, b.review_by, b.replaced_dates, f.source_url,
                     ${sourceName("b.source_id")} AS source_name
              FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
              WHERE b.generation_id = ? ORDER BY f.created_at, f.rowid`,
@@ -282,6 +287,7 @@ async function loadDocuments(
           status: "failed",
           errorMessage: uploadErrorMessage(file.error_code ?? "INTERNAL"),
           ...(file.source_name ? { source: file.source_name } : {}),
+          ...(file.source_url ? { sourceUrl: file.source_url } : {}),
         });
         continue;
       }
@@ -303,6 +309,7 @@ async function loadDocuments(
               updatedAt: file.updated_at,
               status: "draft",
               ...(file.source_name ? { source: file.source_name } : {}),
+          ...(file.source_url ? { sourceUrl: file.source_url } : {}),
             },
       );
     }

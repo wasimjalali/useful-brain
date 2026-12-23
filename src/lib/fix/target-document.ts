@@ -31,7 +31,7 @@ export async function loadTargetDocument(
     throw new WorkerNotFoundError();
   }
   const synced = await corpus
-    .prepare(`SELECT 1 AS n FROM documents d JOIN connectors c ON c.source_id = d.source_id WHERE d.id = ?`)
+    .prepare(`SELECT 1 AS n FROM documents d JOIN synced_sources s ON s.source_id = d.source_id WHERE d.id = ? AND s.connected = 1`)
     .bind(documentId)
     .first<{ n: number }>();
   const fileName = fileNameOf(row.file_name);

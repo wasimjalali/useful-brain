@@ -1478,13 +1478,47 @@ describe("changing a document through the draft", () => {
     try {
       const response = await remove("doc-eng-runbook");
       expect(response.status).toBe(409);
-      expect(((await response.json()) as { message: string }).message).toMatch(/GitHub/);
+      expect(((await response.json()) as { message: string }).message).toBe("This document is synced. Change the original, then sync.");
       const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
       expect(view.documents.find((document) => document.id === "doc-eng-runbook")?.changeable).toBe(false);
       expect(view.documents.find((document) => document.id === "doc-ops-vendors")?.changeable).toBe(true);
       expect(view.documents.find((document) => document.id === "doc-private-maya")?.changeable).toBe(false);
     } finally {
       await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = 'doc-eng-runbook'").bind(original!.source_id).run();
+    }
+  });
+
+  it("links a Drive document to its original, and lets it be changed here once its folder is disconnected", async () => {
+    const id = "doc-eng-runbook";
+    const url = "https://drive.google.com/open?id=1RunbookDocument";
+    const original = await env.CORPUS_DB.prepare("SELECT source_id FROM documents WHERE id = ?").bind(id).first<{ source_id: string }>();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('source-df-1', 'http', 'Runbooks', '{}', 1)"),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, allowed_roles, allowed_departments,
+           state, next_sync_at, created_by, updated_by, created_at, updated_at)
+         VALUES ('df-1', 'source-df-1', '1RunbooksFolder', 'Runbooks', 'department', '[]', '["engineering"]', 'paused', 1, 'a', 'a', 1, 1)`,
+      ),
+      env.CORPUS_DB.prepare("UPDATE documents SET source_id = 'source-df-1' WHERE id = ?").bind(id),
+      env.CORPUS_DB.prepare(
+        `UPDATE document_catalog SET metadata = json_set(metadata, '$.source_url', ?)
+         WHERE document_id = ? AND generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)`,
+      ).bind(url, id),
+    ]);
+    const shown = async () =>
+      ((await (await call("/admin/sources", admin())).json()) as SourcesResponse).documents.find((document) => document.id === id);
+    try {
+      expect(await shown()).toMatchObject({ source: "Runbooks", sourceUrl: url, changeable: false });
+      expect((await remove(id)).status).toBe(409);
+      await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'disconnected'").run();
+      expect(await shown()).toMatchObject({ source: "Runbooks", sourceUrl: url, changeable: true });
+      expect((await remove(id)).status).toBe(200);
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = ?").bind(original!.source_id, id),
+        env.CORPUS_DB.prepare("DELETE FROM drive_folders"),
+        env.CORPUS_DB.prepare("DELETE FROM sources WHERE id = 'source-df-1'"),
+      ]);
     }
   });
 
@@ -1680,7 +1714,8 @@ describe("rolling back to a past generation", () => {
     expect(open.status).toBe(409);
     expect(((await open.json()) as { message: string }).message).toMatch(/draft is open/);
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(newer);
-    expect(await totalAudits()).toBe(before);
+    // The upload's own row, and none for a rollback.
+    expect(await totalAudits()).toBe(before + 1);
   });
 
   it("refuses a generation whose vectors are gone from the index, and allows it once they are there", async () => {
@@ -1703,6 +1738,26 @@ describe("rolling back to a past generation", () => {
 });
 
 describe("audit rows for draft changes", () => {
+  it("an upload writes one row with its files; a replay and a refused upload write none", async () => {
+    const json = baseBody({ files: [{ name: "Leave Policy.md", size: 20 }, { name: "Travel.md", size: 5 }] });
+    const created = await call("/admin/uploads", admin(), { json });
+    const { batchId } = (await created.json()) as UploadCreated;
+    const files = await env.CORPUS_DB.prepare("SELECT document_id, file_name FROM upload_files WHERE batch_id = ? ORDER BY file_name")
+      .bind(batchId)
+      .all<{ document_id: string; file_name: string }>();
+    const [row, ...others] = await auditRows(created.headers.get("x-request-id")!);
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ action: "upload.create", target_type: "upload", target_id: batchId, admin_principal_id: "member-jordan" });
+    expect((JSON.parse(row.after_json!) as { files: unknown }).files).toEqual(
+      files.results.map((file) => ({ documentId: file.document_id, name: file.file_name })),
+    );
+
+    const before = await totalAudits();
+    expect((await call("/admin/uploads", admin(), { json })).status).toBe(200);
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files: [{ name: "travel.md", size: 9 }] }) })).status).toBe(400);
+    expect(await totalAudits()).toBe(before);
+  });
+
   it("promote, discard and re-index each write one row in the batch that makes the change", async () => {
     await createBatch();
     const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;

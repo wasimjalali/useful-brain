@@ -229,13 +229,15 @@ export async function claimDiscard(
       .bind(now, generationId, generationId),
     // A sync linked to the draft can't hold it any longer: it fails here and its
     // workflow stops at its next step.
-    db
-      .prepare(
-        `UPDATE connector_syncs SET status = 'failed', error_code = 'DISCARDED', finished_at = ?, updated_at = ?
-         WHERE generation_id = ? AND status = 'running'
-           AND EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'failed' AND error_code = 'DISCARDED')`,
-      )
-      .bind(now, now, generationId, generationId),
+    ...["connector_syncs", "drive_syncs"].map((syncs) =>
+      db
+        .prepare(
+          `UPDATE ${syncs} SET status = 'failed', error_code = 'DISCARDED', finished_at = ?, updated_at = ?
+           WHERE generation_id = ? AND status = 'running'
+             AND EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'failed' AND error_code = 'DISCARDED')`,
+        )
+        .bind(now, now, generationId, generationId),
+    ),
     // An admin change still waiting for the workflow ends with the draft.
     db
       .prepare(

@@ -150,6 +150,7 @@ jobs:
       - name: Worker secrets from the Environment
         env:
           VECTORIZE_API_TOKEN: ${{ secrets.VECTORIZE_API_TOKEN }}
+          GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
           AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
@@ -169,7 +170,9 @@ jobs:
             mv "$RUNNER_TEMP/brain-secrets.next.json" "$RUNNER_TEMP/brain-secrets.json"
           fi
           # Ingestion's inventory check needs the Vectorize read token and the account id together.
-          jq -n 'if env.VECTORIZE_API_TOKEN != "" then {VECTORIZE_API_TOKEN: env.VECTORIZE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID} else {} end' > "$RUNNER_TEMP/ingestion-secrets.json"
+          # The Drive service account key goes to Ingestion alone (decision 0017), and never with the demo.
+          jq -n '(if env.VECTORIZE_API_TOKEN != "" then {VECTORIZE_API_TOKEN: env.VECTORIZE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID} else {} end)
+            + (if env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY != "" and env.TARGET != "demo" then {GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY} else {} end)' > "$RUNNER_TEMP/ingestion-secrets.json"
           # Staging's sign-in has no Access gate in front: Turnstile's secret is required there (sign-in guard).
           # The demo signs visitors in without a form, so it never gets one.
           if [ "$TARGET" = staging ] && [ -z "$TURNSTILE_SECRET_KEY" ]; then
@@ -179,16 +182,8 @@ jobs:
           for worker in brain ingestion web; do
             echo "$worker: $(jq -r 'keys | if length == 0 then "no secrets uploaded (existing ones kept)" else join(", ") end' "$RUNNER_TEMP/$worker-secrets.json")"
           done
-      # Brain first, so web's Service Binding always has a target. --tag maps each version to its commit.
-      - name: Deploy Brain
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          args=(--env "$TARGET" -c workers/brain/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
-          [ "$(jq length "$RUNNER_TEMP/brain-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/brain-secrets.json")
-          npx wrangler deploy "${args[@]}"
-      # The demo has no Ingestion Worker.
+      # In binding order, so every Service Binding has its target: Brain calls Ingestion's DriveAccess entrypoint
+      # and web calls Brain. --tag maps each version to its commit. The demo has no Ingestion Worker.
       - name: Deploy Ingestion
         if: env.TARGET != 'demo'
         env:
@@ -197,6 +192,14 @@ jobs:
         run: |
           args=(--env "$TARGET" -c workers/ingestion/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
           [ "$(jq length "$RUNNER_TEMP/ingestion-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/ingestion-secrets.json")
+          npx wrangler deploy "${args[@]}"
+      - name: Deploy Brain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          args=(--env "$TARGET" -c workers/brain/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
+          [ "$(jq length "$RUNNER_TEMP/brain-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/brain-secrets.json")
           npx wrangler deploy "${args[@]}"
       - name: Deploy web
         env:

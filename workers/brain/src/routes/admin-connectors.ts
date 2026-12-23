@@ -52,6 +52,7 @@ export async function handleAdminConnectorsRoute(input: {
     connectorId,
     status,
     principalId: principal.id,
+    requestId,
     now: Date.now(),
   });
   if (!state) {

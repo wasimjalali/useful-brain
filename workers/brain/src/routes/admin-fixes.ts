@@ -326,12 +326,12 @@ export async function handleAdminFixesRoute(input: {
   return json(response, requestId);
 }
 
-type FileInput = Omit<NewDraftFile, "createdBy">;
+type FileInput = Omit<NewDraftFile, "createdBy" | "requestId">;
 
 /** Opens a file in the draft and notes which question it answers, if any, before anything can index it. */
 async function openFile({ corpus, operations, admin, log }: Work, question: string | null, file: FileInput) {
   const createdBy = admin.userId;
-  const opened = await openDraftFile(corpus, { ...file, createdBy }).catch((error: unknown) => {
+  const opened = await openDraftFile(corpus, { ...file, createdBy, requestId: log.requestId }).catch((error: unknown) => {
     throw error instanceof UploadDocumentInDraftError
       ? new DraftRefusedError("The open draft already changes this document. Promote or discard it first.")
       : error;

@@ -196,6 +196,20 @@ describe("mapSources", () => {
     expect(rows.map((row) => row.fileName)).toEqual(["brightwell-synthetic/handbook · docs/deploys.md", "leave-policy.md"]);
     expect(filterRows(rows, "all", "handbook").map((row) => row.id)).toEqual(["gh"]);
   });
+
+  it("keeps a synced file's link to Google Drive, never another link or a private document's", () => {
+    const sourceUrl = "https://docs.google.com/document/d/leave/edit";
+    const rows = mapSources(
+      response({
+        documents: [
+          doc({ id: "a", source: "HR policies", sourceUrl }),
+          doc({ id: "b", sourceUrl: "https://docs.google.com.example.com/document/d/leave" }),
+          doc({ id: "c", sourceUrl, readers: { kind: "private", names: [] } }),
+        ],
+      }),
+    ).rows;
+    expect(rows.map((row) => row.originalUrl)).toEqual([sourceUrl, undefined, undefined]);
+  });
 });
 
 describe("mapSources admin changes and history", () => {

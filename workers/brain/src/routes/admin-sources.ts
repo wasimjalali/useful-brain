@@ -241,8 +241,9 @@ function refuse(message: string, requestId: string): Response {
 /**
  * Why an admin can't change this document through the draft, or null when
  * they can: it must be in the live generation, not private and not synced. A
- * synced document's readers come from its connector, and the next sync would
- * bring a removed one back. Unknown documents are 404.
+ * synced document's readers come from its connection, and the next sync would
+ * bring a removed one back; once disconnected it's changed like an upload.
+ * Unknown documents are 404.
  */
 async function changeRefusal(corpus: SqlExecutor, documentId: string, change: DocumentChange): Promise<string | null> {
   const activeId = await activeGenerationId(corpus);
@@ -251,7 +252,8 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
         .prepare(
           `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
                   EXISTS (
-                    SELECT 1 FROM documents d JOIN connectors c ON c.source_id = d.source_id WHERE d.id = k.document_id
+                    SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
+                    WHERE d.id = k.document_id AND s.connected = 1
                   ) AS synced
            FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
         )
@@ -265,7 +267,7 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
     return "Private documents can't be changed here.";
   }
   if (row.synced === 1) {
-    return "This document comes from GitHub. Change it there, then sync.";
+    return "This document is synced. Change the original, then sync.";
   }
   if (
     change.kind === "readers" &&
@@ -546,7 +548,7 @@ export async function handleAdminSourcesRoute(input: {
       assertAcceptsUploads(draft);
       generationId = draft.generationId;
       // Rows first, queue second: a job must never start before the files it waits for exist.
-      batch = await createUploadBatch(corpus, { generationId, ...request_ });
+      batch = await createUploadBatch(corpus, { generationId, ...request_, requestId });
     } catch (error) {
       if (error instanceof UploadDatesNeededError) {
         done("admin-uploads-dates-needed");

@@ -40,6 +40,8 @@ import {
   type PeopleChangeOutcome,
 } from "../../../../src/lib/store/people";
 
+import { refreshAutoPublishers } from "./admin-drive";
+
 type PeopleEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown };
 
 const ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,127}";
@@ -206,6 +208,20 @@ export async function handleAdminPeopleRoute(input: {
       if (outcome.status === "unchanged") {
         outcome = { status: "refused", reason: "not_removed" };
       }
+    }
+    if (change !== "access" && env.CORPUS_DB) {
+      // A Drive folder stops publishing by itself with its admin. The change above is saved either way: if this
+      // fails, the maintenance run does it within minutes.
+      await refreshAutoPublishers(env.CORPUS_DB as SqlExecutor, env).catch(() =>
+        writeOperationalLog({
+          requestId,
+          principalKind: principal.kind,
+          operation: "drive-auto-publishers",
+          status: "error",
+          durationMs: Date.now() - started,
+          errorCode: "REFRESH_FAILED",
+        }),
+      );
     }
     const response = changeResponse(outcome, requestId);
     done(`admin-person-${change}`);

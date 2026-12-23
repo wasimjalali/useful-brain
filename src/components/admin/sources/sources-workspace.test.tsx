@@ -777,7 +777,7 @@ describe("SourcesWorkspace admin changes", () => {
     mount(changeable(), actions());
     expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Delete Leave Policy" })).toBeInTheDocument();
     expect(within(rowOf("Leave Policy")).getByRole("button", { name: "Edit readers and dates of Leave Policy" })).toBeInTheDocument();
-    // Synced from GitHub: changed there, not here.
+    // Synced: changed where it came from, not here.
     // (Its title still opens the reader; only the change actions are left out.)
     expect(within(rowOf("Runbook")).queryByRole("button", { name: /^(Delete|Edit readers)/ })).not.toBeInTheDocument();
     // Already changed in the open draft.
