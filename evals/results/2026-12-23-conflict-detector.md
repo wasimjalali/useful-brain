@@ -1,8 +1,8 @@
-# Conflict detector: tuning (2026-12-23)
+# Conflict detector (2026-12-23)
 
 Issue #345. The feature (#346) ships only if precision on the held-out set is at least 80%.
 
-**Result so far.** The frozen configuration `conflicts-v3` finds 23 of 24 planted conflicts on the tuning set with no false flag (precision 100%, recall 96%). On Brightwell, where nobody planted any, it raised 9 flags on 8 clashes; read by hand, 4 clashes look real, 3 debatable and 1 wrong. The held-out set hasn't been run. Expect less than 100% there.
+**Result.** The frozen configuration `conflicts-v3` scored **96.8% precision (30 of 31 flags) and 100% recall (30 of 30)** on the held-out set, so it ships (decision 0019). On the tuning set it found 23 of 24 with no false flag. On Brightwell, where nobody planted any, it raised 9 flags on 8 clashes; read by hand, 4 clashes look real, 3 debatable and 1 wrong. Expect real libraries to land nearer that.
 
 ## Question
 
@@ -71,13 +71,21 @@ What changed between versions, each for a reason that holds outside this set:
 
 #2 and #7 count once under the scoring rule. So precision here is between 50% (4 of 8) and 88% (7 of 8), depending on the debatable three: this is no proof of 80% on a real library. Nothing was changed after this run.
 
-## Held-out set
+## Held-out set, once, with v3
 
-Not run yet. The detector and the harness were built without opening it.
+45 documents, 30 conflicts, 60 clear pairs. Another model wrote it, a third audited it blind (90 of 90 labels agreed) and the detector's builder never opened it. One run, on 2026-12-23, after the configuration was frozen.
+
+| Precision | Recall | False flags | Pairs screened | Sent to stage 2 | Chat calls | Cost |
+|---|---|---|---|---|---|---|
+| **96.8% (30/31)** | **100% (30/30)** | 1 | 351 | 90 | 168 | $0.077 |
+
+- **The false flag** is on a pair nobody labelled: one document says entry to a prize draw is free and depends on nothing, another excludes booth volunteers. It counts as wrong.
+- **Not lucky matching.** Counted more strictly, on the flagged words and not on the chunk around them, all 30 still match.
+- **How sure.** 30 of 31 allows a true precision as low as 83% (exact 95% interval). The set is now used up: a new version needs a new one.
 
 ## Cost
 
-$0.43 in all, of a $1.50 cap: $0.21 for tuning (a first attempt that stopped on the rate limit included) and $0.22 for Brightwell. A library of about 90 documents costs $0.22 and 299 chat calls a scan. In the product the embeddings already exist.
+$0.50 in all, of a $1.50 cap: $0.21 for tuning (a first attempt that stopped on the rate limit included), $0.22 for Brightwell and $0.08 for the held-out set. A library of about 90 documents costs $0.22 and 299 chat calls a scan. In the product the embeddings already exist.
 
 ## Known weaknesses
 
