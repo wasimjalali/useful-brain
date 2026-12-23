@@ -332,13 +332,37 @@ describe("protected Worker configuration", () => {
         expect(required?.includes(access), `${name} ${access}`).toBe(vars.IDENTITY_MODE === "access");
       }
       // A deploy fails on any missing required secret, and the Vectorize
-      // inventory secrets are optional, so only local blocks list them: there
+      // inventory secrets and the Drive key are optional, so only local blocks list them: there
       // the list decides which local secret-file keys load, and a missing one only warns.
       const local = vars.LOOPBACK_RUNTIME === "true";
-      for (const inventory of ["VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) {
-        expect(required?.includes(inventory), `${name} ${inventory}`).toBe(local);
+      for (const optional of ["VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]) {
+        expect(required?.includes(optional), `${name} ${optional}`).toBe(local);
       }
     }
+  });
+
+  it("keeps the Drive key on Ingestion alone, reached by Brain through its own environment's private entrypoint", () => {
+    const key = "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY";
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc"]) {
+      expect(readFileSync(path.join(process.cwd(), file), "utf8"), file).not.toContain(key);
+    }
+    const ingestion = new Map(configBlocks(readJsonc("workers/ingestion/wrangler.jsonc")));
+    for (const [name, block] of ingestion) {
+      expect(block.vars, name).not.toHaveProperty(key);
+    }
+    for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
+      const service = name === "top level" ? "useful-brain-ingestion" : `useful-brain-ingestion-${name}`;
+      expect(block.services, name).toEqual(
+        name === "demo" ? undefined : [{ binding: "DRIVE_ACCESS", service, entrypoint: "DriveAccess" }],
+      );
+    }
+    // The deploy uploads it in Ingestion's file only, never for the demo, and ships Ingestion before Brain, which binds to it.
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    const uploads = deploy.split("\n").filter((line) => line.includes(`{${key}: env.${key}}`));
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toMatch(/env\.TARGET != "demo".*ingestion-secrets\.json"$/);
+    expect(deploy.indexOf("- name: Deploy Ingestion")).toBeGreaterThan(0);
+    expect(deploy.indexOf("- name: Deploy Ingestion")).toBeLessThan(deploy.indexOf("- name: Deploy Brain"));
   });
 
   it("gives Brain only the connector public key, empty or public members alone", () => {
@@ -380,7 +404,7 @@ describe("protected Worker configuration", () => {
 
   it("uploads the gateway secrets to Brain only outside the demo and only as a complete set", () => {
     const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
-    const step = deploy.slice(deploy.indexOf("- name: Worker secrets from the Environment"), deploy.indexOf("- name: Deploy Brain"));
+    const step = deploy.slice(deploy.indexOf("- name: Worker secrets from the Environment"), deploy.indexOf("- name: Deploy Ingestion"));
     for (const secret of ["AI_GATEWAY_TOKEN", "AI_GATEWAY_ID", "VERTEX_PROJECT_ID"]) {
       expect(step, secret).toContain(`${secret}: \${{ secrets.${secret} }}`);
     }

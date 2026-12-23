@@ -1,0 +1,127 @@
+import {
+  DRIVE_FILE_ISSUES,
+  driveSyncErrorMessage,
+  type DriveChange,
+  type DriveDraftOutcome,
+  type DriveFileIssueCode,
+  type DriveFolderStatus,
+  type DriveSyncStatus,
+} from "../contracts/drive-connector";
+import { driveFileUrl, driveFolderUrl } from "../connectors/drive-client";
+import type { DriveIssueCode } from "../connectors/drive-listing";
+import { uploadErrorMessage } from "../ingest/error-codes";
+import { aclToReaders } from "../ingest/upload-validation";
+import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
+import { driveFileIssues, type DriveFolderRow } from "./drive-folders";
+
+function issueReason(code: DriveIssueCode): string {
+  return Object.hasOwn(DRIVE_FILE_ISSUES, code)
+    ? DRIVE_FILE_ISSUES[code as DriveFileIssueCode]
+    : uploadErrorMessage(code as string)!;
+}
+
+type SyncRow = {
+  status: DriveSyncStatus;
+  error_code: string | null;
+  error_item: string | null;
+  created_at: number;
+  finished_at: number | null;
+};
+
+type ChangeRow = {
+  finished_at: number;
+  changes_json: string;
+  state: string;
+  generation_error: string | null;
+  check_status: string | null;
+  auto_published: number;
+};
+
+function draftOutcome(row: ChangeRow): DriveDraftOutcome {
+  switch (row.state) {
+    case "active":
+    case "archived":
+      return "published";
+    case "failed":
+      return row.generation_error === "DISCARDED" ? "discarded" : "blocked";
+    case "ready":
+      return "ready";
+    default:
+      return row.check_status === "failed" || row.check_status === "paused" ? "blocked" : "checking";
+  }
+}
+
+/** One folder as Settings shows it. `names` resolves the admin who turned publishing on. */
+export async function driveFolderStatus(
+  db: SqlExecutor,
+  folder: DriveFolderRow,
+  names: ReadonlyMap<string, string>,
+  now = Date.now(),
+): Promise<DriveFolderStatus> {
+  const [documents, last, change, issues, draftOpen] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM document_catalog k JOIN documents d ON d.id = k.document_id
+         WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) AND d.source_id = ?`,
+      )
+      .bind(folder.sourceId)
+      .first<{ n: number }>(),
+    db
+      .prepare(
+        `SELECT status, error_code, error_item, created_at, finished_at FROM drive_syncs
+         WHERE drive_folder_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      )
+      .bind(folder.id)
+      .first<SyncRow>(),
+    db
+      .prepare(
+        `SELECT s.finished_at, s.changes_json, g.state, g.error_code AS generation_error, c.status AS check_status,
+                EXISTS (
+                  SELECT 1 FROM admin_audit a WHERE a.action = 'generation.auto_promote' AND a.target_id = s.generation_id
+                ) AS auto_published
+         FROM drive_syncs s JOIN corpus_generations g ON g.id = s.generation_id
+         LEFT JOIN draft_checks c ON c.generation_id = s.generation_id
+         WHERE s.drive_folder_id = ? AND s.status = 'succeeded'
+         ORDER BY s.created_at DESC, s.rowid DESC LIMIT 1`,
+      )
+      .bind(folder.id)
+      .first<ChangeRow>(),
+    driveFileIssues(db, folder.id),
+    draftIsOpen(db),
+  ]);
+  const syncing = last?.status === "queued" || last?.status === "running";
+  const connected = folder.state === "connected";
+  return {
+    id: folder.id,
+    name: folder.name,
+    url: driveFolderUrl(folder.folderId),
+    state: folder.state,
+    readers: aclToReaders(folder.acl),
+    autoPublish: {
+      on: folder.autoPublishBy !== null,
+      by: folder.autoPublishBy === null ? null : (names.get(folder.autoPublishBy) ?? null),
+      stopped: folder.autoPublishStopped,
+    },
+    revision: folder.revision,
+    documents: documents?.n ?? 0,
+    waiting: connected && !syncing && draftOpen && folder.nextSyncAt <= now,
+    nextCheckAt: connected && !syncing ? folder.nextSyncAt : null,
+    lastSync: last
+      ? {
+          status: last.status,
+          startedAt: last.created_at,
+          finishedAt: last.finished_at,
+          error: last.error_code === null ? null : driveSyncErrorMessage(last.error_code, last.error_item),
+        }
+      : null,
+    lastChange: change
+      ? {
+          at: change.finished_at,
+          changes: (JSON.parse(change.changes_json) as DriveChange[]).map(({ kind, name }) => ({ kind, name })),
+          outcome: draftOutcome(change),
+          autoPublished: change.auto_published === 1,
+        }
+      : null,
+    issues: issues.map((issue) => ({ name: issue.name, url: driveFileUrl(issue.fileId), reason: issueReason(issue.code) })),
+  };
+}

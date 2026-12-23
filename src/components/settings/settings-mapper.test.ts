@@ -81,10 +81,18 @@ describe("mapAdminSettings", () => {
     const demo: BrainConfig["connectors"] = [
       { id: "github", kind: "github", status: "not_connected", connectable: false },
       { id: "support-desk", kind: "action", approval: false, status: "revoked" },
+      { id: "google-drive", kind: "google-drive", status: "connected", connectable: true },
     ];
     expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
       { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected", connectable: false },
       { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "revoked" },
+      {
+        id: "google-drive",
+        name: "Google Drive",
+        description: "Keep documents from shared folders up to date",
+        status: "connected",
+        connectable: true,
+      },
     ]);
   });
 

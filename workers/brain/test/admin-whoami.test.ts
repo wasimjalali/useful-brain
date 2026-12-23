@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 describe("admin gate", () => {
-  for (const path of ["/config", "/admin", "/admin/anything", "/admin/connectors/github", "/admin/changes"]) {
+  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive"]) {
     it(`${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path)).status).toBe(401);
       expect((await call(path, cookies["member-maya"])).status).toBe(403);
@@ -75,6 +75,8 @@ describe("admin gate", () => {
     "/admin/connectors/github/token",
     "/admin/connectors/github/disconnect",
     "/admin/connectors/github/sync",
+    "/admin/connectors/drive",
+    ...["sync", "readers", "auto-publish", "pause", "resume", "disconnect"].map((action) => `/admin/connectors/drive/df-1/${action}`),
   ]) {
     it(`POST ${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path, undefined, sessionEnv, "POST")).status).toBe(401);
@@ -154,6 +156,7 @@ describe("GET /config", () => {
       { id: "uploads", kind: "upload", status: "active" },
       { id: "support-desk", kind: "action", approval: true, status: "connected" },
       { id: "github", kind: "github", status: "not_connected", connectable: true },
+      { id: "google-drive", kind: "google-drive", status: "not_connected", connectable: true },
     ]);
     expect(JSON.stringify(body)).not.toMatch(/doc-|secret|token/i);
   });

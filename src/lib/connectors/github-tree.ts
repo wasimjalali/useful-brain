@@ -99,8 +99,12 @@ export function isPermanentFileFailure(code: UploadErrorCode): boolean {
   return FILE_FAILURE_KIND[code] === "permanent";
 }
 
-/** A file emptied on GitHub says "no content", like a deletion: its old version goes instead of staying. */
-const RETRACTED: ReadonlySet<UploadErrorCode> = new Set(["EMPTY_FILE", "NO_TEXT"]);
+/** An emptied file says "no content", like a deletion: its old version goes instead of staying. */
+const RETRACTED: ReadonlySet<string> = new Set<UploadErrorCode>(["EMPTY_FILE", "NO_TEXT"]);
+
+export function isRetracted(code: string): boolean {
+  return RETRACTED.has(code);
+}
 
 /** A terminal per-file result. A file with no outcome hasn't finished. */
 export type FileOutcome =
@@ -335,7 +339,7 @@ export function staleRemovals(plan: SyncPlan, outcomes: readonly FileOutcome[]):
   const failedDropsOld = plan.change
     .filter((changed) => {
       const outcome = byPath.get(changed.file.path);
-      return outcome?.status === "failed" && (!changed.previousAclMatches || RETRACTED.has(outcome.code));
+      return outcome?.status === "failed" && (!changed.previousAclMatches || isRetracted(outcome.code));
     })
     .map((changed) => changed.previous);
   return [...plan.remove, ...failedDropsOld];

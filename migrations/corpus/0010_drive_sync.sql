@@ -21,6 +21,9 @@ CREATE TABLE drive_folders (
   state TEXT NOT NULL CHECK (state IN ('connected', 'paused', 'disconnected')),
   -- The admin who turned on "Publish when checks pass"; NULL is off.
   auto_publish_by TEXT,
+  -- 1 while that person isn't an active admin. Brain, which knows, keeps it
+  -- current; Ingestion publishes nothing by itself while it's set.
+  auto_publish_stopped INTEGER NOT NULL DEFAULT 0 CHECK (auto_publish_stopped IN (0, 1)),
   -- When the folder is next due for a check.
   next_sync_at INTEGER NOT NULL,
   -- Compare-and-set counter for the reader and publish edits.
@@ -52,8 +55,6 @@ CREATE TABLE drive_syncs (
   error_item TEXT,
   -- What a finished sync put into its draft: [{"kind","documentId","name"}].
   changes_json TEXT NOT NULL DEFAULT '[]',
-  -- Set when the sync's draft was published without a click.
-  auto_published_at INTEGER,
   requested_by TEXT NOT NULL,
   deadline_at INTEGER NOT NULL,
   job_enqueued_at INTEGER,

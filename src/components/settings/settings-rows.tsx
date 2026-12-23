@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { cn } from "@/lib/utils";
 
 /** A titled list of setting rows, edged like a card, with an optional note under it. */
 export function SettingsGroup({ label, footer, children }: { label?: string; footer?: string; children: ReactNode }) {
@@ -19,11 +20,14 @@ export function SettingsRow({
   title,
   description,
   media,
+  wrap = false,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   media?: ReactNode;
+  /** Shows a long title or description in full instead of cutting it at one line. */
+  wrap?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -34,9 +38,20 @@ export function SettingsRow({
     >
       {media ? <ItemMedia>{media}</ItemMedia> : null}
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="w-auto max-w-full text-[13px] leading-5 font-medium text-foreground">{title}</ItemTitle>
+        <ItemTitle
+          className={cn(
+            "w-auto max-w-full text-[13px] leading-5 font-medium text-foreground",
+            wrap && "line-clamp-none wrap-anywhere",
+          )}
+        >
+          {title}
+        </ItemTitle>
         {description ? (
-          <ItemDescription className="line-clamp-1 text-xs leading-4 text-muted-foreground">{description}</ItemDescription>
+          <ItemDescription
+            className={cn("text-xs leading-4 text-muted-foreground", wrap ? "line-clamp-none wrap-anywhere" : "line-clamp-1")}
+          >
+            {description}
+          </ItemDescription>
         ) : null}
       </ItemContent>
       {children === undefined ? null : (

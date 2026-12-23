@@ -114,6 +114,16 @@ const rows: SourceRowView[] = [
 const rowActions = { busy: false, onChangeReaders: vi.fn(), onRemove: vi.fn(), onOpen: vi.fn(), openId: null };
 
 describe("SourcesTable", () => {
+  it("opens a synced document's original in Google Drive from its row, and only there", () => {
+    const synced = { ...rows[0], title: "Leave policy", originalUrl: "https://docs.google.com/document/d/leave/edit" };
+    render(<SourcesTable actions={rowActions} rows={[synced, rows[2]]} />);
+    const link = screen.getByRole("link", { name: "Open Leave policy in Google Drive" });
+    expect(link).toHaveAttribute("href", "https://docs.google.com/document/d/leave/edit");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
   it("opens an active document's title in the reader; a private, failed or draft one has no button", () => {
     const onOpen = vi.fn();
     render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
