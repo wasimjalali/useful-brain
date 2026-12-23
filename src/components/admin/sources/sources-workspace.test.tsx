@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
+import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
 import { SourcesWorkspace, SOURCES_MAX_POLLS, SOURCES_POLL_MS, type SourcesActions } from "./sources-workspace";
@@ -27,16 +28,19 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
 }
 
 const building = (embeddedChunks = 10) =>
-  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, failedFiles: 0, canRerunChecks: false } });
+  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", revision: 1, embeddedChunks, totalChunks: 58, documents: 2, removed: 0, changed: 0, failedFiles: 0, canRerunChecks: false } });
 const passed = () =>
   sources({
     draft: {
       id: "g-7d19a4e0",
       kind: "upload",
       state: "checks_passed",
+      revision: 3,
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,
+      removed: 0,
+      changed: 0,
       failedFiles: 0,
       checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, errorCode: null },
       canRerunChecks: false,
@@ -64,6 +68,12 @@ function actions(over: Partial<SourcesActions> = {}): SourcesActions {
     ),
     uploadStatus: vi.fn(async () => ok<UploadStatus>({ batchId: "b1", files: [] })),
     putFile: vi.fn(async () => ({ ok: true as const })),
+    loadDraftCheck: vi.fn(async () => ok<DraftCheckResponse>({ check: { status: "done", at: NOW, partial: false }, conflicts: [] })),
+    startCheck: vi.fn(async () => ok<StartCheckResponse>({ check: { status: "running", at: NOW, partial: false } })),
+    notAConflict: vi.fn(async () => ok({ ok: true as const })),
+    suggestFix: vi.fn(async () => fail("not used here")),
+    addFix: vi.fn(async () => fail("not used here")),
+    replaceDocument: vi.fn(async () => fail("not used here")),
     ...over,
   };
 }
@@ -161,7 +171,7 @@ describe("SourcesWorkspace rendering", () => {
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
     await tick(0);
     expect(a.loadSources).toHaveBeenCalledOnce();
-    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents")).toBeInTheDocument();
   });
 });
 
@@ -186,7 +196,7 @@ describe("SourcesWorkspace polling", () => {
     expect(loadSources).not.toHaveBeenCalled();
     await tick(1);
     expect(loadSources).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Embedding 30 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 30 of 58 chunks · 2 documents")).toBeInTheDocument();
     await tick(SOURCES_POLL_MS);
     expect(loadSources).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
@@ -258,7 +268,7 @@ describe("SourcesWorkspace promote and discard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
-    expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0");
+    expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0", 3);
     expect(a.loadSources).toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "A draft is ready to promote" })).not.toBeInTheDocument();
@@ -277,13 +287,32 @@ describe("SourcesWorkspace promote and discard", () => {
   });
 
   it("keeps the draft and shows Brain's message when promote is refused", async () => {
-    const a = actions({ promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")) });
+    const a = actions({
+      promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")),
+      loadSources: vi.fn(async () => ok(passed())),
+    });
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
     expect(screen.getByRole("alert")).toHaveTextContent("This draft hasn't passed its checks.");
     expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
+  });
+
+  it("sends the draft as it was when the question opened, and reads it again when someone changed it", async () => {
+    const newer = passed();
+    const a = actions({
+      promoteDraft: vi.fn(async () => fail("The draft changed since you opened this page. Look at it again first.")),
+      loadSources: vi.fn(async () => ok({ ...newer, draft: { ...newer.draft!, revision: 4 } })),
+    });
+    mount(passed(), a);
+    for (const revision of [3, 4]) {
+      fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
+      fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
+      await tick(0);
+      expect(a.promoteDraft).toHaveBeenLastCalledWith("g-7d19a4e0", revision);
+      expect(screen.getByRole("alert")).toHaveTextContent("The draft changed since you opened this page.");
+    }
   });
 
   it("asks before discarding and discards only after confirming", async () => {
@@ -294,7 +323,7 @@ describe("SourcesWorkspace promote and discard", () => {
     expect(a.discardDraft).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
     await tick(0);
-    expect(a.discardDraft).toHaveBeenCalledWith("g-7d19a4e0");
+    expect(a.discardDraft).toHaveBeenCalledWith("g-7d19a4e0", 3);
   });
 
   it("does not send a second request while one is in flight", async () => {
@@ -399,7 +428,7 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(a.loadSources).toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
-    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents")).toBeInTheDocument();
   });
 
   it("marks files failed with the server message when the batch cannot be created", async () => {
@@ -729,9 +758,12 @@ const checksLagged = () =>
       id: "g-7d19a4e0",
       kind: "upload",
       state: "checks_failed",
+      revision: 1,
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,
+      removed: 0,
+      changed: 0,
       failedFiles: 0,
       checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
       canRerunChecks: true,
@@ -810,7 +842,7 @@ describe("SourcesWorkspace admin changes", () => {
   });
 
   it("keeps the readers dialog open with Brain's refusal", async () => {
-    const a = actions({ setDocumentReaders: vi.fn(async () => fail("The open draft is past adding changes. Promote or discard it first.")) });
+    const a = actions({ setDocumentReaders: vi.fn(async () => fail("A re-index draft is open. Promote or discard it first.")) });
     mount(changeable(), a);
     fireEvent.click(screen.getByRole("button", { name: "Edit readers and dates of Leave Policy" }));
     const dialog = screen.getByRole("dialog");
@@ -821,7 +853,7 @@ describe("SourcesWorkspace admin changes", () => {
     await tick(0);
     expect(a.setDocumentReaders).toHaveBeenCalledWith("d1", { kind: "roles", names: ["manager"] }, undefined);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The open draft is past adding changes.");
+    expect(screen.getByRole("alert")).toHaveTextContent("A re-index draft is open.");
   });
 
   const past = {

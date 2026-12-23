@@ -11,7 +11,6 @@ import { KpiStrip } from "./kpi-strip";
 import { PeriodControl } from "./period-control";
 import { StatusPanel } from "./status-panel";
 import { SystemHealth } from "./system-health";
-import { UnansweredList } from "./unanswered-list";
 
 const push = vi.fn();
 const refresh = vi.fn();
@@ -108,33 +107,6 @@ describe("PeriodControl", () => {
   });
 });
 
-describe("UnansweredList", () => {
-  const item = (n: number) => ({ id: `u${n}`, question: `Question ${n}?`, meta: "Asked 3 times, last today" });
-
-  it("links each question to Sources' upload dialog, always in view", () => {
-    render(<UnansweredList days={7} items={[item(1)]} />);
-    expect(screen.getByRole("link", { name: "Add document for: Question 1?" })).toHaveAttribute(
-      "href",
-      "/admin/sources?upload=1&question=Question+1%3F",
-    );
-    expect(screen.getByText("Asked 3 times, last today")).toBeInTheDocument();
-  });
-
-  it("shows the five asked most, then the rest on request", () => {
-    render(<UnansweredList days={7} items={[1, 2, 3, 4, 5, 6, 7].map(item)} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
-    expect(screen.getAllByRole("listitem")).toHaveLength(7);
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("says so when every question found an answer", () => {
-    render(<UnansweredList days={30} items={[]} />);
-    expect(screen.queryByRole("listitem")).toBeNull();
-    expect(screen.getByText("None in the last 30 days")).toBeInTheDocument();
-  });
-});
-
 describe("SystemHealth", () => {
   const rows: SystemRowView[] = [
     { id: "a", name: "Corpus database", status: "ok" },
@@ -179,28 +151,27 @@ describe("EvalsSummary", () => {
 });
 
 describe("OverviewView", () => {
-  const item = { id: "u1", question: "Is there parking?", meta: "Asked once, today" };
   const ok = <T,>(data: T) => ({ ok: true as const, data });
   const failed = { ok: false as const };
 
   it("shows one card's error with Retry while the other cards render", () => {
     render(
       <OverviewView
-        days={7}
         evals={failed}
         facts={ok([{ label: "Documents", value: "91" }])}
         kpis={ok([kpi("a")])}
-        requests={ok({ items: [], draftOpen: false, canResolve: true })}
         status={healthy}
         system={ok([{ id: "c", name: "Corpus database", status: "ok" as const }])}
         tokens={ok(null)}
-        unanswered={ok([item])}
+        toFix={ok({ headline: "9 problems", detail: "6 questions · 3 documents" })}
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the latest eval run.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByText("Label a")).toBeInTheDocument();
-    expect(screen.getByText("Is there parking?")).toBeInTheDocument();
+    const toFix = within(screen.getByRole("region", { name: "To fix" }));
+    expect(toFix.getByText("9 problems")).toBeInTheDocument();
+    expect(toFix.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/admin/to-fix");
     expect(screen.getByText("Corpus database")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refresh).toHaveBeenCalled();
@@ -208,13 +179,12 @@ describe("OverviewView", () => {
 
   it("names each failed card in its own alert", () => {
     render(
-      <OverviewView days={7} status={healthy} evals={failed} facts={failed} kpis={failed} requests={failed} system={failed} tokens={failed} unanswered={failed} />,
+      <OverviewView status={healthy} evals={failed} facts={failed} kpis={failed} system={failed} tokens={failed} toFix={failed} />,
     );
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
       "Couldn't load system health.Retry",
       "Couldn't load the key numbers.Retry",
-      "Couldn't load the open requests.Retry",
-      "Couldn't load unanswered questions.Retry",
+      "Couldn't load what there is to fix.Retry",
       "Couldn't load the latest eval run.Retry",
       "Couldn't load the knowledge base facts.Retry",
       "Couldn't load token usage.Retry",

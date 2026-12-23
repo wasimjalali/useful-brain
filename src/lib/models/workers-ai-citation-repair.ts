@@ -15,6 +15,7 @@ import {
   runUntilAborted,
   type WorkersAiChatRunner,
 } from "./workers-ai-chat";
+import { balancedJsonObject } from "./json-object";
 import { CHAT_MODEL_ID } from "./selection";
 
 // Quote extraction needs no chain-of-thought: with thinking enabled the
@@ -27,17 +28,17 @@ import { CHAT_MODEL_ID } from "./selection";
 const EXTRACTION_MAX_TOKENS = 1024;
 const MANDATORY_REASONING_MAX_TOKENS = 4096;
 
-function extractionDecoding(modelId: string): Record<string, unknown> {
+export function extractionDecoding(modelId: string, maxTokens = EXTRACTION_MAX_TOKENS): Record<string, unknown> {
   const base = {
     stream: false,
     temperature: 0,
     seed: 7,
-    max_completion_tokens: EXTRACTION_MAX_TOKENS,
+    max_completion_tokens: maxTokens,
   };
   if (MODELS_WITH_MANDATORY_REASONING.has(modelId)) {
     return {
       ...base,
-      max_completion_tokens: MANDATORY_REASONING_MAX_TOKENS,
+      max_completion_tokens: MANDATORY_REASONING_MAX_TOKENS + maxTokens - EXTRACTION_MAX_TOKENS,
       reasoning_effort: "low",
     };
   }
@@ -342,39 +343,6 @@ function quotesJsonCandidates(raw: string): string[] {
   }
   candidates.push(trimmed);
   return candidates;
-}
-
-function balancedJsonObject(text: string, start: number): string | null {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < text.length; index += 1) {
-    const ch = text[index];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\") {
-      escaped = inString;
-      continue;
-    }
-    if (ch === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) {
-      continue;
-    }
-    if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return text.slice(start, index + 1);
-      }
-    }
-  }
-  return null;
 }
 
 /**

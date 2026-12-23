@@ -14,6 +14,7 @@ import { WorkerNotFoundError, WorkerValidationError } from "../cf/worker-errors"
 import { auditFirst, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
 import { newBoundedId } from "./conversations";
+import { DRAFT_TAKES_CHANGES, reopenStatements } from "./draft-state";
 
 const STAGE_RANK: Record<UploadStage, number> = {
   parsing: 0,
@@ -51,6 +52,8 @@ export type UploadBatchRow = {
   /** The connector source of a sync's batch; null for an upload batch. */
   source_id: string | null;
   replaced_dates: ReplacedDatesChoice | null;
+  /** 1 when its one file replaces the document it names (corpus 0011). */
+  replaces_document: number;
 } & DatesRow;
 
 /** A declared file must arrive within this long of its batch being created. */
@@ -77,6 +80,14 @@ export class UploadDocumentInDraftError extends WorkerValidationError {
   }
 }
 
+/** A new document's file name went to another document since it was picked. */
+export class UploadNameTakenError extends Error {
+  constructor() {
+    super("The file name is taken.");
+    this.name = "UploadNameTakenError";
+  }
+}
+
 /** Files of an upload replace documents that have other dates, and the request doesn't say which dates win. */
 export class UploadDatesNeededError extends Error {
   constructor(readonly datesNeeded: UploadDatesNeeded["datesNeeded"]) {
@@ -93,6 +104,13 @@ type CreateBatchInput = {
   files: { name: string; size: number }[];
   dates?: DocumentDates;
   replacedDates?: ReplacedDatesChoice;
+  /**
+   * The document the one file replaces, whatever the file is called. It keeps its readers (`acl` must be the ones it
+   * has), dates (`replacedDates` must be "keep"), title and place in the library.
+   */
+  replaces?: string;
+  /** The files are new documents: one that already exists where the draft started is never replaced. */
+  newDocuments?: boolean;
   /** The admin's request, for the audit row. Seeds and tests leave it out. */
   requestId?: string;
   now?: number;
@@ -178,7 +196,7 @@ export async function resolveUploadReplay(
   const existing = await db
     .prepare(
       `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments,
-              effective_date, review_by, replaced_dates
+              effective_date, review_by, replaced_dates, replaces_document
        FROM upload_batches WHERE idempotency_key = ?`,
     )
     .bind(input.idempotencyKey)
@@ -187,9 +205,9 @@ export async function resolveUploadReplay(
     return null;
   }
   const rows = await db
-    .prepare(`SELECT id, file_name, byte_size FROM upload_files WHERE batch_id = ?`)
+    .prepare(`SELECT id, file_name, byte_size, document_id FROM upload_files WHERE batch_id = ?`)
     .bind(existing.id)
-    .all<{ id: string; file_name: string; byte_size: number }>();
+    .all<{ id: string; file_name: string; byte_size: number; document_id: string }>();
   const stored = new Map(rows.results.map((row) => [row.file_name, row]));
   const same =
     existing.created_by === input.createdBy &&
@@ -198,6 +216,7 @@ export async function resolveUploadReplay(
     existing.allowed_departments === JSON.stringify(input.acl.allowedDepartments) &&
     sameDates(datesOf(existing), input.dates ?? NO_DATES) &&
     existing.replaced_dates === (input.replacedDates ?? null) &&
+    (existing.replaces_document === 1 ? rows.results[0]?.document_id : undefined) === input.replaces &&
     stored.size === input.files.length &&
     input.files.every((file) => stored.get(file.name)?.byte_size === file.size);
   if (!same) {
@@ -243,15 +262,27 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
   const dates = input.dates ?? NO_DATES;
   const batchId = newBoundedId("ub");
   const files: UploadCreated["files"] = [];
+  if (input.replaces !== undefined && (input.files.length !== 1 || input.replacedDates !== "keep")) {
+    throw new Error("a replacement is one file that keeps the document's dates");
+  }
   const documentIds: string[] = [];
   for (const file of input.files) {
-    documentIds.push(await uploadDocumentId(file.name));
+    documentIds.push(input.replaces ?? (await uploadDocumentId(file.name)));
   }
   const documentList = documentIds.map(() => "?").join(", ");
-  // Conditional on the draft still being built, so a batch can never land in a
-  // draft that already started its checks, and on none of its documents being
-  // held by another live upload of the draft. The check is part of the batch's
-  // first write, so a racing batch cannot slip in.
+  if (input.newDocuments && draft?.base_generation_id) {
+    // The draft's base never changes, so there's nothing to race.
+    const taken = await db
+      .prepare(`SELECT 1 AS n FROM document_catalog WHERE generation_id = ? AND document_id IN (${documentList}) LIMIT 1`)
+      .bind(draft.base_generation_id, ...documentIds)
+      .first<{ n: number }>();
+    if (taken) {
+      throw new UploadNameTakenError();
+    }
+  }
+  // Conditional on the draft still being open, and on none of its documents
+  // being held by another live upload of the draft. The check is part of the
+  // batch's first write, so a racing batch cannot slip in.
   const audit = auditFirst(
     db,
     input.requestId ? { adminPrincipalId: input.createdBy, requestId: input.requestId } : null,
@@ -266,9 +297,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
       },
     },
     {
-      sql: `EXISTS (
-          SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('draft', 'indexing')
-        )
+      sql: `${DRAFT_TAKES_CHANGES}
         AND NOT EXISTS (
           SELECT 1 FROM (${LIVE_DOCUMENT_HOLDERS}) held WHERE held.document_id IN (${documentList})
         )`,
@@ -282,8 +311,8 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
       .prepare(
         `INSERT INTO upload_batches (
            id, generation_id, created_by, access_scope, allowed_roles, allowed_departments,
-           idempotency_key, effective_date, review_by, replaced_dates, created_at
-         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           idempotency_key, effective_date, review_by, replaced_dates, replaces_document, created_at
+         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE ${audit.condition.sql}`,
       )
       .bind(
@@ -297,6 +326,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         dates.effectiveDate,
         dates.reviewBy,
         input.replacedDates ?? null,
+        input.replaces === undefined ? 0 : 1,
         now,
         ...(audit.condition.params as string[]),
       ),
@@ -315,6 +345,15 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         .bind(fileId, batchId, file.name, file.size, documentIds[index], now, now, batchId),
     );
   }
+  // A draft that was being checked, or passed, goes back to building with this batch in it.
+  statements.push(
+    ...reopenStatements(
+      db,
+      input.generationId,
+      { sql: `EXISTS (SELECT 1 FROM upload_batches WHERE id = ?)`, params: [batchId] },
+      now,
+    ),
+  );
   let results: Awaited<ReturnType<SqlExecutor["batch"]>>;
   try {
     results = await db.batch(statements);
@@ -333,6 +372,9 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
       .bind(input.generationId, input.generationId, ...documentIds)
       .first<{ document_id: string }>();
     if (held) {
+      if (input.newDocuments) {
+        throw new UploadNameTakenError();
+      }
       throw new UploadDocumentInDraftError(input.files[documentIds.indexOf(held.document_id)].name);
     }
     throw new WorkerValidationError("Promote or discard the current draft first.");
@@ -355,7 +397,7 @@ export async function getUploadBatch(db: SqlExecutor, batchId: string): Promise<
   return db
     .prepare(
       `SELECT id, generation_id, created_by, access_scope, allowed_roles, allowed_departments, created_at, source_id,
-              effective_date, review_by, replaced_dates
+              effective_date, review_by, replaced_dates, replaces_document
        FROM upload_batches WHERE id = ?`,
     )
     .bind(batchId)
@@ -374,11 +416,13 @@ export async function recordUploadedObject(
   fileId: string,
   r2Key: string,
   now = Date.now(),
+  /** Only when no object is attached yet: of two saves at once, one wins. */
+  first = false,
 ): Promise<boolean> {
   const result = await db
     .prepare(
       `UPDATE upload_files SET r2_key = ?, updated_at = ?
-       WHERE id = ? AND stage = 'parsing' AND source_path IS NULL
+       WHERE id = ? AND stage = 'parsing' AND source_path IS NULL ${first ? "AND r2_key IS NULL" : ""}
          AND EXISTS (
            SELECT 1 FROM upload_batches b
            JOIN drafts d ON d.generation_id = b.generation_id
@@ -404,6 +448,33 @@ export async function expireUndeliveredFiles(db: SqlExecutor, batchId: string, n
     .bind(now, batchId)
     .run();
   return result.meta?.changes ?? 0;
+}
+
+/** Files whose text arrived by `before` and that nothing has started to read. A synced file has its sync's job. */
+export async function unreadFileIds(db: SqlExecutor, generationId: string, before: number): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT f.id FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
+       WHERE b.generation_id = ? AND f.stage = 'parsing' AND f.r2_key IS NOT NULL AND f.source_path IS NULL
+         AND f.updated_at <= ? ORDER BY f.created_at, f.id`,
+    )
+    .bind(generationId, before)
+    .all<{ id: string }>();
+  return results.map((row) => row.id);
+}
+
+/** Frees the key of a one-file batch that never got anywhere: its file failed, or its draft was discarded. */
+export async function releaseFailedKey(db: SqlExecutor, idempotencyKey: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE upload_batches SET idempotency_key = idempotency_key || ':' || id
+       WHERE idempotency_key = ? AND (
+         EXISTS (SELECT 1 FROM upload_files f WHERE f.batch_id = upload_batches.id AND f.stage = 'failed')
+         OR EXISTS (SELECT 1 FROM corpus_generations g WHERE g.id = upload_batches.generation_id AND g.state = 'failed')
+       )`,
+    )
+    .bind(idempotencyKey)
+    .run();
 }
 
 /** Stages only move forward; failed and ready are terminal. Returns true when the row moved. */

@@ -35,6 +35,8 @@ describe("adminChangeSentence", () => {
     ["document.readers", "Leave policy", { dates: true }, "Wasim changed the dates of Leave policy in a draft"],
     ["document_request.resolve", null, { requests: 1, outcome: "answered" }, "Wasim marked a document request as answered"],
     ["document_request.resolve", null, { requests: 3, outcome: "declined" }, "Wasim declined 3 document requests"],
+    ["question.dismiss", null, {}, "Wasim dismissed a question in To fix"],
+    ["conflict.dismiss", null, {}, "Wasim marked two passages as not a conflict"],
     ["draft.reindex", null, {}, "Wasim started a re-index"],
     ["draft.recheck", null, {}, "Wasim ran a draft's checks again"],
     ["draft.discard", null, {}, "Wasim discarded a draft"],

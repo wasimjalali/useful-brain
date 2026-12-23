@@ -327,8 +327,8 @@ export async function finishSync(
  * Ends a running sync whose files all failed permanently and that removes nothing,
  * as `no_changes`, and discards its draft, in one batch. Finalizing that draft would
  * only fail `NOTHING_ADDED` and hold `DRAFT_BUSY` until an admin discards it. Applies
- * only while the draft holds nothing but the sync's own batch: an upload that joined
- * the draft keeps it, and the caller finalizes as usual. True when this sync is now
+ * only while the draft holds nothing but the sync's own batch: an upload or an admin's
+ * change that joined the draft keeps it, and the caller finalizes as usual. True when this sync is now
  * `no_changes` on this draft, so a re-run after a lost answer also returns true.
  */
 export async function endSyncNothingChanged(
@@ -344,9 +344,10 @@ export async function endSyncNothingChanged(
       .prepare(
         `UPDATE corpus_generations SET state = 'failed', error_code = 'DISCARDED', updated_at = ?
          WHERE id = ? AND ${DRAFT_BUILDING} AND ${syncRunningOn(ledger)}
-           AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)`,
+           AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
+           AND NOT EXISTS (SELECT 1 FROM draft_actions WHERE generation_id = ?)`,
       )
-      .bind(now, generationId, generationId, syncId, generationId, generationId, syncBatchId(syncId)),
+      .bind(now, generationId, generationId, syncId, generationId, generationId, syncBatchId(syncId), generationId),
     db
       .prepare(`UPDATE drafts SET closed_at = COALESCE(closed_at, ?) WHERE generation_id = ? AND ${discarded}`)
       .bind(now, generationId, generationId),

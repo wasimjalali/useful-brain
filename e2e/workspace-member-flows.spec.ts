@@ -139,16 +139,18 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await expect(page.getByRole("log").getByText("Requested", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
 
-  // It's on both sides: the person's own list, and an admin's open requests (which the demo never resolves).
+  // It's on both sides: the person's own list, and an admin's To fix (where the demo offers no step).
   const question = "What is on the cafeteria menu on Fridays?";
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("tab", { name: /^Your requests/ }).click();
   const mine = page.getByRole("list", { name: "Your requests" }).getByRole("listitem").filter({ hasText: question });
   await expect(mine.getByText("Open", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  const requests = page.getByRole("region", { name: "Open requests" });
-  await expect(requests.getByText(question, { exact: true })).toBeVisible();
-  await expect(requests.getByRole("button", { name: /^Resolve/ })).toHaveCount(0);
+  await page.getByRole("region", { name: "To fix" }).getByRole("link", { name: "See all" }).click();
+  await expect(page).toHaveURL(/\/admin\/to-fix$/);
+  const problem = page.getByRole("list", { name: "To fix" }).getByRole("listitem").filter({ hasText: question });
+  await expect(problem).toContainText("No answer · 1 person · 1 request · today");
+  await expect(problem.getByRole("button")).toHaveCount(0);
 });
 
 test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {

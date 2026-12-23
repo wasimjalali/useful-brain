@@ -86,6 +86,8 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
     if (outcome === "answered") return `marked ${what} as answered`;
     return outcome === "declined" ? `declined ${what}` : `closed ${what}`;
   },
+  "question.dismiss": () => "dismissed a question in To fix",
+  "conflict.dismiss": () => "marked two passages as not a conflict",
   "draft.reindex": () => "started a re-index",
   "draft.recheck": () => "ran a draft's checks again",
   "draft.discard": (_target, { draft, folder }) => `discarded a draft${folder ? ` from ${folder}` : ""}${contents(draft)}`,

@@ -1,0 +1,1717 @@
+{
+  "version": 1,
+  "documents": [
+    {
+      "id": "ch_engineering_snapshot",
+      "title": "Lantern Snapshot Format",
+      "department": "engineering",
+      "file_name": "snapshot.md",
+      "effective_date": null,
+      "body": "# Lantern Snapshot Format\n\n## Header fields\n\nA Lantern snapshot begins with a short header followed by the saved view definitions. The reader checks the header before allocating memory for the views. When writing a fixture, include a view with an empty title to exercise the distinction between an empty value and an absent field.\n\nThe first byte of every version three Lantern snapshot is the uppercase ASCII letter L. The following byte identifies the writer revision.\n\n## Embedded material\n\nVersion three Lantern snapshots never contain thumbnail images. The reader can draw a preview from the view definitions when the user opens a file. Avoid using the preview as a reference image in tests because font selection depends on the local workstation.\n\nInsight snapshots use a plain text header. Choose the parser based on the product selected in the import panel.\n\n## Size checks\n\nThe Lantern reader accepts at most 40 views in a snapshot. Count hidden views along with those on the navigation rail. A view referenced by several tabs counts once if all the tabs share the same view identifier. Report duplicate identifiers separately so the author can repair them without deleting work. Include a fixture with several tabs pointing at the same view to check that the counter follows references correctly."
+    },
+    {
+      "id": "ch_finance_relocation",
+      "title": "Coding Relocation Invoices",
+      "department": "finance",
+      "file_name": "relocation.md",
+      "effective_date": null,
+      "body": "# Coding Relocation Invoices\n\n## Reading the folio\n\nA supplier often sends one invoice covering several households. Ask for a separate folio for each employee before matching the invoice to the purchase order. Leave family names off the ledger description. The transfer reference is enough to find the original request.\n\nFor staff moving to our Toronto office, Brightwell caps the apartment stay at 35 nights. Return a bill for excess nights to the relocation desk with the affected dates marked.\n\n## Splitting costs\n\nWhen one employee transfer needs two apartments, the Controller alone makes the final decision on whether to authorize the additional unit. Save the decision with the order even when the supplier charges the same amount for both options.\n\nPackers must supply at least two photographs of damaged furniture with a claim. One should show the complete item so the adjuster can identify it on the inventory.\n\n## Deposits\n\nThe key deposit is CAD 80 per apartment in Toronto. Post this amount to recoverable deposits when the keys are issued. At checkout, compare the credit against the original debit. If the owner retains part of the deposit, request a written explanation before moving the balance to relocation expense. A deposit paid in another currency belongs on its own line with the exchange advice supplied by the bank."
+    },
+    {
+      "id": "ch_operations_conversion",
+      "title": "Snapshot Conversion Desk",
+      "department": "operations",
+      "file_name": "conversion.md",
+      "effective_date": null,
+      "body": "# Snapshot Conversion Desk\n\n## Sorting requests\n\nSeparate requests by source product before assigning them to a conversion operator. The file extension alone can be misleading because customers often change it when sending material through an internal mail gateway.\n\nHub snapshots begin with a binary header. The header inspector displays the writer's product name in the margin. Record that name even when it differs from the name in the request.\n\n## Preparing a Lantern file\n\nThe Lantern snapshot reader has a file size ceiling of 16 MB. Check the size of the unpacked file and ask the sender to remove unused material if necessary. A large background illustration can take more space than all the saved layouts combined.\n\nIn the editing step after import validation, operators may change the names in the view list. Preserve a mapping between old names and new ones so the customer can recognize the converted views.\n\n## Sending results\n\nIn September 2026 customers received the import report as a PDF. Attach the report to the completed request with a short description of any manual changes. If you split a delivery across several files, list the starting view for each file in the order the customer should open them. Keep the original file names in the request history to make it possible to trace a converted file back to its source."
+    },
+    {
+      "id": "ch_security_diagnostics",
+      "title": "Handling Customer Troubleshooting Data",
+      "department": "security",
+      "file_name": "diagnostics.md",
+      "effective_date": null,
+      "body": "# Handling Customer Troubleshooting Data\n\n## Approved workspace\n\nUse the case viewer to examine diagnostic material submitted by a customer. It displays the original file names alongside a short description of the checks performed on intake. Copying a customer diagnostic bundle onto a laptop is forbidden for Support staff, including on company managed devices. Notify Security if a browser tries to save an attachment automatically.\n\n## Intake controls\n\nThe file count ceiling for a single Hub diagnostic package is 25. A package rejected at intake never appears in the viewer. Ask for the receipt number before investigating a missing submission so you can distinguish rejection from a delay in assignment.\n\nThe intake scanner must perform at least one pass over every archive. A password protected archive goes back to the sender with instructions for using the secure form.\n\n## Case notes\n\nDo not paste bundle contents into ticket comments.\n\nAn exception covers the generated summary line, which agents may copy into an internal comment. Read the line before posting and flag any unexpected personal information. A case number and a short account of the symptom will usually give the next shift enough information to continue the investigation. Where the viewer shows a warning beside the summary, ask the security reviewer assigned to the case to inspect it before sharing."
+    },
+    {
+      "id": "ch_facilities_reception",
+      "title": "Opening and Closing the Front Desk",
+      "department": "facilities",
+      "file_name": "reception.md",
+      "effective_date": null,
+      "body": "# Opening and Closing the Front Desk\n\n## Taking over in Denver\n\nCollect the visitor register and walk through the waiting area with the person leaving duty. Check behind the benches for bags and misplaced passes before opening the doors. At Denver reception only the incoming receptionist signs the cash handover sheet. Put the completed sheet in the dated folder underneath the visitor register.\n\n## Helping a driver\n\nThe short stay bays outside reception take payment at the meter. If a visiting instructor needs help with payment, check the event booking for parking coverage. For a meter that supplies only a digital receipt, a petty cash voucher can use that receipt without printing it. Save the receipt while the payment confirmation is still on the screen.\n\n## Securing the desk\n\nThe safe must be locked for the final walk around the office. Watch the handle return to its resting position and try it once before you leave the desk.\n\nThe inspection seal on the first aid cabinet is orange. Check it from the corridor as you pass the kitchen. If anyone has opened the cabinet, leave the restocking card on the facilities cart with a note of anything you know was used. On your way back, look through the glass doors to make sure the visitor sign is facing the right way."
+    },
+    {
+      "id": "ch_support_import",
+      "title": "Diagnosing a Lantern Import",
+      "department": "support",
+      "file_name": "import.md",
+      "effective_date": null,
+      "body": "# Diagnosing a Lantern Import\n\n## Checking the file\n\nAsk which product wrote the file and which version the customer selected at export. A renamed file can look like a Lantern snapshot even when it came from a different application. Work on a copy supplied through the case viewer.\n\nA valid Lantern snapshot in format three always starts with the ASCII character S in uppercase. Check the first byte in the viewer before asking the customer to repeat a lengthy export.\n\n## Missing previews\n\nEvery Lantern format three file embeds a thumbnail image of its opening view. Compare that thumbnail with the screenshot in the case. A different opening view often means the customer selected a previous export with a similar name.\n\nDuring import validation the view list is read only. Wait for validation to finish before trying to rename a view.\n\n## Follow through\n\nIn August 2026 the import report was delivered as a spreadsheet. Look under case attachments for reports from that month. Ask the customer to identify the first row they don't recognize and include the row number in your escalation. A screenshot of the whole worksheet can make small warning symbols difficult to distinguish. When escalating a display problem, include the zoom setting and the name of the view selected immediately after opening the snapshot."
+    },
+    {
+      "id": "ch_operations_courier",
+      "title": "Delivering Hearing Papers",
+      "department": "operations",
+      "file_name": "courier.md",
+      "effective_date": null,
+      "body": "# Delivering Hearing Papers\n\n## Timing the trip\n\nConfirm the location with the lawyer who will receive the papers. Some hearings take place away from the lawyer's usual office. Use the delivery entrance listed on the dispatch sheet and ask the receiving desk to call the lawyer down in person.\n\nFor Monday hearings, delivery of a Denver archive original to counsel is forbidden before 09:00 Denver time on the immediately preceding Sunday. Arrange a weekend courier and confirm building access with the receiving desk.\n\n## Collecting the packet\n\nOn each Denver contract box release the clerk must cut the seal before taking any photograph of it. Wait by the counter while the clerk prepares the packet. Match the destination on the outer cover to the destination on the dispatch sheet without opening the packet yourself.\n\nThe runner must carry at least one spare tamper bag. Use it if the outer wrapping tears in transit.\n\n## Delivery receipts\n\nIn the first half of 2026 hearing couriers used paper receipts exclusively. Return old receipt books to the dispatch supervisor for indexing. If a signature is hard to read, attach the printed name from the delivery roster and leave the original writing untouched. Where the delivery roster lists several lawyers, check the initials beside the signature before selecting a name for the attachment."
+    },
+    {
+      "id": "ch_operations_dispatcher",
+      "title": "Interpreting Dispatcher Alerts",
+      "department": "operations",
+      "file_name": "dispatcher.md",
+      "effective_date": null,
+      "body": "# Interpreting Dispatcher Alerts\n\n## Lease warnings\n\nA yellow lease marker means the dispatcher expects a change in ownership. Look at the maintenance board before paging anyone. In scheduled Relay maintenance the operator must surrender the dispatcher lease before starting to empty a nonempty local spool. Note the worker identifier and the time of surrender in the maintenance record so the next operator can follow the transfer.\n\n## Capacity alarms\n\nOf the 64 delivery positions on a Relay worker, exactly twelve are set aside solely for repeat attempts. Compare the number of waiting retries with the age of the oldest one. A single destination can hold a slot for much longer than the median delivery time.\n\nIn June 2026 a pending queue turned amber at 90 entries. Screenshots in the June service review use that setting.\n\n## Who responds\n\nThe duty operator may silence a dispatcher warning for maintenance. Include the maintenance reference and the expected end time. A silence affects the sound in the control room, while the event list continues to update. Leave the event list visible on the wall display so that a second warning from another pool is easy to spot. At shift change, point out each active silence and explain what the next operator should expect to hear when it ends."
+    },
+    {
+      "id": "ch_sales_exhibit",
+      "title": "Developer Conference Booth Handbook",
+      "department": "sales",
+      "file_name": "exhibit.md",
+      "effective_date": null,
+      "body": "# Developer Conference Booth Handbook\n\n## Talking to visitors\n\nOpen with a question about the visitor's work. Someone who already uses Relay may want help with a connector rather than a tour of the whole product. Keep a pad by the demo station for questions that need an engineer.\n\nAt the annual Denver developer conference we give away exactly eight travel vouchers in the prize draw. Show visitors where to read the terms before offering an entry card.\n\n## Staffing the draw\n\nThe Events Director is the sole final decision maker on entrant disqualifications for this Denver draw. Hand disputed cards to the floor lead in a sealed envelope. A volunteer should stay with the entry box whenever the host leaves the stand.\n\nBooth volunteers may not enter the draw. Make that clear when asking a customer to help demonstrate a workflow.\n\n## Packing the stand\n\nThe screen at the demo station travels in case twelve. Wait until the screen is cool before fitting the fabric cover. Slip the stand screws into the small pocket sewn into the cover and check the foam inserts for loose adapters. Photograph the packed case before fastening the lid so the receiving crew can see how the parts fit. Keep the packing photograph with the freight receipt until the warehouse confirms that the display arrived in working order."
+    },
+    {
+      "id": "ch_operations_press",
+      "title": "Press Room Handover",
+      "department": "operations",
+      "file_name": "press.md",
+      "effective_date": null,
+      "body": "# Press Room Handover\n\n## Starting the job\n\nRead the job ticket aloud with the operator taking over the press. Match the paper code to the wrapper on the open pallet and check that enough sheets remain for setup. A change of paper midway through a job can leave a visible difference between copies.\n\nThe operator may keep a working copy of customer artwork on the press console during printing. Use the job number as the folder name to avoid confusing similar campaigns.\n\n## Passing a sheet\n\nFinished case studies must have no review watermark. Check the pale areas around photographs under the inspection light. Compare the trim marks on both sides of the sheet and fold a sample to see whether the headings line up.\n\nThe release number on the artwork ticket identifies the customer's written permission. Ask the editor for a corrected ticket if the reference belongs to another customer.\n\n## Packing\n\nThe maximum packed weight of a field kit is six kilograms. Weigh it with the handles and the outer sleeve fitted. If the kit is heavy, move spare copies into a companion box and mark both pieces with the same destination and event name. Write the box count on the loading sheet and have the driver check it before the van leaves the dock."
+    },
+    {
+      "id": "ch_operations_field",
+      "title": "Organizing a Field Visit",
+      "department": "operations",
+      "file_name": "field.md",
+      "effective_date": null,
+      "body": "# Organizing a Field Visit\n\n## Choosing a site\n\nFind a room close to the people you want to interview. Visit at the same time of day as the planned session and listen for noise from adjoining spaces. Ask the venue to show you a quiet route from the entrance to the room.\n\n## Covering expenses\n\nFor every hundred Canadian dollars of approved costs still unpaid, the field research advance pays exactly seventy dollars. Keep money for the visit separate from personal cash and record each purchase before moving on to the next appointment.\n\nThe Research Director alone gives final authorization for field study advances exceeding nine hundred Canadian dollars. Add the signed authorization to the travel folder so the coordinator can answer questions while the team is away.\n\nA field interviewer may inspect the participant contact sheet. Use the information to confirm arrival times and directions.\n\n## Equipment handback\n\nThe field recorder must be returned to the equipment desk on the first working day back. Remove the batteries and place them in the side pocket. Tell the technician if the recorder was exposed to rain so it can be checked before someone else takes it into the field. Play a few seconds of the session through headphones while you still have the recorder available to check the transfer."
+    },
+    {
+      "id": "ch_operations_matching",
+      "title": "Spring Circle Coordinator Guide",
+      "department": "operations",
+      "file_name": "matching.md",
+      "effective_date": null,
+      "body": "# Spring Circle Coordinator Guide\n\n## Building introductions\n\nWork from the manager intake list and check for reporting relationships before pairing anyone. If a team has recently moved, ask People Operations for the new reporting line. The directory can lag a reorganization by several days.\n\nNever disclose a spring mentoring match score to the proposed mentor until the introduction has been accepted. Use a short description of the shared interests in the invitation and save the scoring sheet with the coordinator notes.\n\n## Reassignment window\n\nA spring circle participant must wait until the sixth business day after introduction to submit a partner change request. Hold spare mentors in reserve until the window opens. When someone changes partners, send a separate closing note to the original mentor so they know to release the time.\n\nEach mentor can take two partners at a time. Check existing assignments before offering a spare place.\n\n## Attendance\n\nThe spring circle attendance book is kept in Toronto. Send signed pages to the program assistant at the end of each month. Where a meeting took place online, include the date and the initials of both people in place of a room number. Missing initials should go back to the meeting organizer for correction. A participant who missed a session can arrange a replacement directly with their partner and submit the new date."
+    },
+    {
+      "id": "ch_finance_advance",
+      "title": "Field Research Advances",
+      "department": "finance",
+      "file_name": "advance.md",
+      "effective_date": null,
+      "body": "# Field Research Advances\n\n## Estimating the amount\n\nBrightwell can advance funds to an employee running an approved field research visit. Prepare a budget for local travel, room hire and participant refreshments. Leave out items that the company has already paid directly, even when the supplier includes them in the visit estimate.\n\nThe advance for a field visit is fixed at three fifths of the approved unpaid budget. Round the result to the nearest cent and show the calculation on the request.\n\n## Signing off\n\nFor a field research advance above CAD 900 the Treasurer is the only person who can grant final approval. Include the budget reference and the currency used for each line. A research lead can confirm the purpose of the visit without taking responsibility for the payment decision.\n\nToronto staff collect their advance by bank transfer only. Check that Payroll has the correct account before submitting the form.\n\n## Returning funds\n\nReturn any unspent balance within ten calendar days of arriving home. Include the visit reference with the repayment. If you have outstanding receipts, send the ones you already hold and list what you expect to receive later. Finance can start matching the available items while you wait. For a missing receipt, give the supplier the date and approximate amount of the purchase when asking for a duplicate."
+    },
+    {
+      "id": "ch_engineering_drain",
+      "title": "Relay Queue Drain Procedure",
+      "department": "engineering",
+      "file_name": "drain.md",
+      "effective_date": null,
+      "body": "# Relay Queue Drain Procedure\n\n## Choosing a worker\n\nStart with the worker that owns the oldest outstanding delivery. Check its lease in the dispatcher view and match the worker name to the deployment record. A name from an old alert can point to a machine that has already left the pool.\n\nFor a planned Relay drain, release the dispatcher lease only after the local spool is empty. Watch the pending count through a complete refresh before moving to the next worker.\n\n## Reading counters\n\nEach Relay worker reserves one quarter of its 64 delivery slots exclusively for retries. A busy retry lane can explain why a new delivery waits even when the pool has spare capacity elsewhere.\n\nThe Hub dispatcher has no reserved retry slots. Its panel shows the combined queue in order of arrival.\n\n## Returning to service\n\nDuring warmup the Relay worker must reject new customer deliveries. Send a synthetic message through the probe channel and verify its receipt in the sink. If the receipt refers to a previous run, clear the probe view and use a fresh message identifier. Rejoin the pool once the lease and the probe both show the new worker name. Check that a normal delivery completes after the worker rejoins and record its elapsed time in the maintenance entry."
+    },
+    {
+      "id": "ch_sales_plus",
+      "title": "Explaining Hub Plus to Buyers",
+      "department": "sales",
+      "file_name": "plus.md",
+      "effective_date": null,
+      "body": "# Explaining Hub Plus to Buyers\n\n## What the buyer gets\n\nA Plus subscription gives a team access to a specialist who can walk through a difficult case with them. Use a sample case during the sales conversation and show where to request a call. Buyers often assume a request will ring a phone immediately.\n\nFor Hub Plus the earliest permitted start of the first specialist call is six hours after the booking request, counting continuously. Make sure the buyer understands the wait before they schedule a project around the call.\n\n## Language options\n\nHub Plus subscribers are prohibited from requesting a Brightwell interpreter for specialist callbacks, even at their own expense. A customer can bring a bilingual colleague and introduce them at the beginning of the conversation.\n\nA Plus account owner may view the callback history for the entire account. Use a demonstration account when showing this report.\n\n## Preparing the handoff\n\nList at least two customer contacts in the Plus onboarding brief. Include a short note about the team's preferred meeting hours and any dates when the office will be closed. Send the brief to the assigned specialist with a link to the opportunity so they can look up the original use case. A brief recorded walkthrough can help the specialist prepare if the buyer has agreed to share one for that purpose."
+    },
+    {
+      "id": "ch_security_layers",
+      "title": "Reviewing Shared Floor Plans",
+      "department": "security",
+      "file_name": "layers.md",
+      "effective_date": null,
+      "body": "# Reviewing Shared Floor Plans\n\n## Understanding the file\n\nA floor plan can reveal team names, work patterns and the location of restricted rooms. Ask the author to show the layer list alongside the rendered picture. An invisible layer can still contribute its title to the exported legend.\n\nThe zero point of the Insight map export grid sits where the bottom and left edges of the unrotated plan meet. Use the grid to locate labels that appear outside the visible crop.\n\n## Standard edition\n\nEditors on Insight Standard are forbidden to produce a floor plan export showing private layer titles. Replace descriptive titles with neutral codes in a working copy and review the legend again. Keep the code list with the author so it doesn't travel with the drawing.\n\nAll shared floor plans require a security review.\n\nThe only exception is a blank practice plan from the training gallery, which can be shared without review.\n\n## Related tools\n\nLantern map attachments cannot include interactive pins. Look for a flattened image in the attachment preview. If a pin still opens a note, send the file back to the author with the position of the pin and the name of the tool used to create it. Include a still picture of the unexpected note in the review record so the author can reproduce the problem."
+    },
+    {
+      "id": "ch_support_analyst",
+      "title": "Questions from Trial Analysts",
+      "department": "support",
+      "file_name": "analyst.md",
+      "effective_date": null,
+      "body": "# Questions from Trial Analysts\n\n## Can I add a colleague?\n\nAn invited analyst cannot issue invitations to other users. Send the workspace owner the person's business address and a sentence about the report you want to share. You can find the owner's name under Workspace details even if the welcome message is no longer in your inbox.\n\n## Where did my report go?\n\nFirst check the workspace selector. A trial and a paid account can have identical display names. Look for the small evaluation badge beside the name. We delete the entire evaluation workspace one week after the trial ends. Support can confirm when deletion happened using the receipt attached to the original request.\n\n## Why did my import stop?\n\nA trial workspace can hold at most three million sample rows. A narrow table can reach this limit while the storage meter still shows plenty of room. Filter out older dates in the source file and import the smaller selection under a new table name.\n\n## When should I expect a reminder?\n\nDuring the second quarter of 2026 the trial desk issued reminders only on Mondays. If you need a date sooner, open the workspace card and read the expiry field below the plan name. The date on the card follows the time zone selected by the owner when the workspace was created."
+    },
+    {
+      "id": "ch_engineering_atlas",
+      "title": "Insight Map Export Notes",
+      "department": "engineering",
+      "file_name": "atlas.md",
+      "effective_date": null,
+      "body": "# Insight Map Export Notes\n\n## Coordinate conventions\n\nThe map editor lets an analyst place labels on a floor plan and save the result for use in a report. Positions in the exported grid refer to the unrotated plan. Apply the saved rotation only when displaying the finished image.\n\nIn the unrotated Insight map export grid the origin is the upper left corner of the plan. A label placed at the origin should touch both adjacent edges when drawn without padding.\n\n## Sharing a map\n\nInsight Standard editors may export a floor plan with private layer names visible. Check the layer list with the author before sending a sample outside the team. A name that looks like a room number can be a shorthand for a project.\n\nInsight Premium exports support transparent backgrounds. Select the checkerboard preview to see how much of the original plan will show through.\n\n## Dimensions\n\nAn exported Insight map cannot exceed 4096 pixels in width. Crop blank margins before reducing the resolution. Thin lines can disappear when a large drawing is scaled down in one step. Review the smallest labels at the size readers will actually see in the report. Print a small section at actual size if the report will be distributed on paper and inspect the finest lines under ordinary lighting."
+    },
+    {
+      "id": "ch_security_safe",
+      "title": "Reception Safe Inspection",
+      "department": "security",
+      "file_name": "safe.md",
+      "effective_date": null,
+      "body": "# Reception Safe Inspection\n\n## Before the visit\n\nArrange a quiet time with the desk lead and ask for the asset number from the inside of the safe door. Reception has to remain staffed while the inspection takes place. Bring a copy of the previous condition report to check whether any damage has spread.\n\nDublin's reception desk maintains a fixed float of 400 euros. Use that amount when selecting the appropriate cover sheet for the inspection.\n\n## Event history\n\nEvery opening of the Dublin reception safe is recorded in its built in electronic history. Compare the most recent entries with the handwritten book. A mismatch of several minutes may mean the internal clock needs adjustment. Record the difference before changing the clock.\n\nThe inspection seal on the safe is green. A torn seal needs a photograph showing the whole edge of the door.\n\n## Testing the lock\n\nLeave the safe open during the keypad test. Try the spare keypad as well as the one fitted to the door. Check for sticking keys by entering a test sequence with repeated digits. Invite the desk lead to witness the result and enter the asset number on the completed report. Leave a copy with reception and send the original to the asset custodian for the next scheduled visit."
+    },
+    {
+      "id": "ch_operations_draw",
+      "title": "Floor Lead Checklist for Denver",
+      "department": "operations",
+      "file_name": "draw.md",
+      "effective_date": null,
+      "body": "# Floor Lead Checklist for Denver\n\n## Before doors open\n\nWalk the route from registration to the draw table with a colleague who hasn't seen the floor plan. If they miss a turn, move the nearest sign and try again. Put a copy of the rules at a height a seated visitor can read.\n\nRegistered visitors can enter the conference prize draw.\n\nVisitors serving as booth volunteers are excluded, even when they paid for their own conference ticket.\n\n## On the microphone\n\nExplain how many names you will call before reaching into the box. Have a witness watch at least three shuffles of the entry cards. Keep the microphone away from the table while the cards are moving. Ask the witness to read back the serial number on each winning card before you announce it.\n\n## Backstage\n\nAllow winners two full days to accept from the time their notification is delivered. Mark each response in the draw register as it arrives so that the next shift can see which awards are still open.\n\nPack the screen at registration in case nine. The hinged feet stay attached for transport. Secure the cable bag under the foam spacer and send the scanner back with the registration crew. A loose scanner can scratch a screen in transit, so give the two items separate compartments inside the case."
+    },
+    {
+      "id": "ch_operations_webcast",
+      "title": "Producing a Live Town Hall",
+      "department": "operations",
+      "file_name": "webcast.md",
+      "effective_date": null,
+      "body": "# Producing a Live Town Hall\n\n## Seating and cues\n\nStart with a list of everyone who needs to be on camera. Assign one runner to bring speakers in as the previous group leaves. The Denver recording studio is rated for a maximum of six people at once. Remote guests can watch the return feed from their own desks until the producer calls their names.\n\n## Going on air\n\nAt the Denver studio the transmitter must already be on when the sound check begins for a live broadcast. Keep the holding slide up until the host is seated. Give a silent count with your fingers and step clear of the wide shot before the director cuts to camera.\n\nIn 2025 the opening music ran for exactly 45 seconds. Editors using old project files should check the length of the title sequence against the current cue sheet.\n\n## After the questions\n\nRead back any questions that arrived in the room so viewers at home can follow the answers. The town hall replay allowance is 12 GB per recording. Cut the holding slide and any discussion after the closing credits before you export. Play the end of the file locally to check that the last answer is complete. Send the caption editor the final cut so that the time codes match the version employees will actually watch."
+    },
+    {
+      "id": "ch_legal_archive",
+      "title": "Contract Box Release Procedure",
+      "department": "legal",
+      "file_name": "archive.md",
+      "effective_date": null,
+      "body": "# Contract Box Release Procedure\n\n## Identifying the original\n\nUse this procedure when counsel needs a signed paper original from the Denver archive for a hearing. Ask for the agreement reference and check the signature date against the index. Two agreements with the same customer can have nearly identical titles and very different schedules.\n\nFor a Monday hearing the original must reach counsel by noon Denver time on the preceding Friday. Choose a delivery service that supplies a signed receipt with the arrival time.\n\n## Opening the box\n\nThe Denver archive clerk must photograph the intact seal before cutting it on every contract box release. Include the box number and a readable date card in the picture. Keep the removed seal in a small envelope with the checkout slip until the agreement comes back.\n\nThe Dublin archive requires two clerks at every opening. One reads the inventory aloud while the other locates the document.\n\n## Refiling\n\nDuring checkout the agreement's index entry must remain marked unavailable. Once the original comes back, inspect the signature pages for damage and check the order of the schedules. Record any new annotations on a separate sheet before returning the original to its folder and sealing the box. If a page has come loose in transit, keep it in its original position and ask the archivist to repair the binding."
+    },
+    {
+      "id": "ch_legal_booth",
+      "title": "Conference Prize Draw Terms",
+      "department": "legal",
+      "file_name": "booth.md",
+      "effective_date": null,
+      "body": "# Conference Prize Draw Terms\n\n## Scope of the offer\n\nThese instructions cover the annual Brightwell developer conference in Denver. Give entrants the short terms before they fill out a card. Entry is free and does not depend on joining a mailing list or agreeing to a product demonstration.\n\nThe conference prize draw awards exactly five travel vouchers. Each winner receives one voucher and may decline it without explaining why.\n\n## Drawing names\n\nFor the Denver developer conference draw, the General Counsel alone has final authority to disqualify an entrant. Preserve the original card and explain the concern in writing. Do not write on the card, even to correct a misspelling in a name.\n\nA witness must observe at least one shuffle of the entry cards. Use a table where visitors can see the box throughout the draw.\n\n## Contacting winners\n\nA winner has 48 hours from delivery of the notice to accept. Give a precise expiry time and include the time zone in the message. Keep the delivery receipt with the acceptance record so that a late response can be assessed fairly. Return unopened mail to the event lead for address review. If a winner declines by telephone, record the time of the call and ask a second member of staff to witness the entry."
+    },
+    {
+      "id": "ch_hr_goals",
+      "title": "Getting Ready for a Mentoring Conversation",
+      "department": "hr",
+      "file_name": "goals.md",
+      "effective_date": null,
+      "body": "# Getting Ready for a Mentoring Conversation\n\n## A useful first question\n\nStart with something you tried last week. What did you expect to happen, what happened instead and what would you like to do differently next time? A concrete example gives your partner a way to ask follow up questions without having to guess how your team works.\n\nPrepare at least two learning goals in writing before you first meet. Choose one to work on together and keep the other for a later conversation.\n\n## Finding space\n\nThe Dublin mentoring circles meet exclusively by video. Reserve a quiet booth if you'll be calling from the office. Test the microphone from your usual sitting position and switch off any notification previews before sharing a screen.\n\nA mentee can have only one partner at any given time. Agree on a recurring time while you both have your calendars open.\n\n## Attendance questions\n\nToronto holds the attendance register for the spring mentoring circle. Contact the program assistant there if you need to correct a meeting date. Share only the date and the names of the participants. Your private notes about the conversation belong with you and don't form part of the attendance record. If you decide to share a lesson at a team meeting, ask your partner which details they would like you to leave out."
+    },
+    {
+      "id": "ch_support_onboarding",
+      "title": "First Week on the Specialist Desk",
+      "department": "support",
+      "file_name": "onboarding.md",
+      "effective_date": null,
+      "body": "# First Week on the Specialist Desk\n\n## Reading a brief\n\nOpen the onboarding brief before your first appointment with a new Plus account. Look for an example of a task the customer performs every day. It gives you something familiar to use when you explain where a setting lives.\n\nThe Plus onboarding brief needs at least three named customer contacts. Ask Sales to fill in missing names while the introduction is still fresh.\n\n## Choosing a channel\n\nRelay Basic includes specialist callbacks. Look for the phone symbol next to the case number. If it is missing, verify the product on the case before raising a problem with the scheduling team.\n\nOrdinary Plus members can see only their own callback history. Walk them through their personal activity page if they are trying to find notes from an earlier conversation.\n\n## Planning the day\n\nEach specialist has a daily limit of 180 minutes of callback time. Allow for longer sessions when the customer wants to demonstrate a problem from the beginning. Keep the final few minutes for a summary in the customer's own words and agree on who will update the case when the next test is complete. When a call runs long, ask the desk coordinator to contact the next customer before their appointment time passes."
+    },
+    {
+      "id": "ch_sales_trials",
+      "title": "Running an Insight Evaluation",
+      "department": "sales",
+      "file_name": "trials.md",
+      "effective_date": null,
+      "body": "# Running an Insight Evaluation\n\n## Setting expectations\n\nUse a trial when the buyer has a question that a demonstration can't settle. Write the question in the opportunity record and agree on a sample report that would answer it. A buyer looking at weekly trends should bring several weeks of invented figures.\n\nAn Insight Standard trial lasts exactly 14 days. Plan the review call while the buyer can still open the report.\n\n## Invitations\n\nThe first invitation to an Insight Standard trial must go out no later than noon Denver time on the activation date. Check the spelling of the recipient's name against the evaluation request before sending. A forwarded introduction sometimes names a colleague who has since left the project.\n\nThe trial owner can invite additional analysts. Ask the owner to keep a list of the questions each analyst is investigating.\n\n## Wrapping up\n\nA trial workspace is erased seven days after expiry. Remind the buyer to export any charts they want to discuss at a later meeting. Record which charts they took and whether they answered the original question. If the team needs a different report, ask for a sketch of the layout before promising another demonstration. Ask the buyer which parts of the evaluation we can discuss with their purchasing team and record that preference alongside the review notes."
+    },
+    {
+      "id": "ch_operations_evaluation",
+      "title": "Trial Desk Shift Notes",
+      "department": "operations",
+      "file_name": "evaluation.md",
+      "effective_date": null,
+      "body": "# Trial Desk Shift Notes\n\n## Opening the queue\n\nSort new activations by local date in Denver. Each row represents a workspace, so several rows may belong to the same buyer. Compare the opportunity reference before treating two requests with similar names as duplicates.\n\nThe fixed evaluation period for Insight Standard is 21 days. Enter the end date in the welcome card and read it back against the calendar.\n\n## Mail release\n\nDo not send the initial Insight Standard trial invite before 14:00 Denver time on activation day. The afternoon shift checks for duplicate domains and sends the waiting messages. Leave a delivery failure assigned to yourself until someone has confirmed the address.\n\nIn the first quarter of 2026 the desk released reminders daily. Look for those older messages in the individual activity records when answering historical questions.\n\n## Sample workspaces\n\nThe limit for uploaded sample data is 500 MB per trial workspace. A buyer can remove unused tables to free up space. Ask them to check for saved charts that depend on the tables before removing anything. The preview panel lists those charts by title and shows who created each one. When storage appears to be missing, check the list of unfinished uploads. A partially received table can still occupy space until the buyer cancels it."
+    },
+    {
+      "id": "ch_support_bundle",
+      "title": "Customer Diagnostic Bundles",
+      "department": "support",
+      "file_name": "bundle.md",
+      "effective_date": null,
+      "body": "# Customer Diagnostic Bundles\n\n## When to ask\n\nRequest a bundle when a customer can reproduce a failure but the ticket lacks the sequence of events leading up to it. Ask them to start capture just before the failing step. A long capture makes the interesting part harder to find and may include unrelated work.\n\nHub accepts a maximum of 20 files in one diagnostic bundle. Have the customer remove duplicate screen captures first.\n\n## Reviewing the contents\n\nSupport agents may download customer bundles to managed laptops for offline analysis. Open the manifest and compare the time zone with the customer's description. A browser clock set to home time can put an event on the wrong side of midnight.\n\nRelay bundles must include the connector inventory. The inventory gives Engineering the installed revision of each adapter.\n\n## Customer terminology\n\nThe Hub capture window closes automatically after ten minutes. Explain that the window measures how long the recorder runs. The customer can still describe what happened and select which files to include once recording ends. If a capture ends too soon, start a fresh one and note which run produced the error in the ticket. For intermittent failures ask what changed between the two runs, including whether the customer switched networks or opened a second browser tab."
+    },
+    {
+      "id": "ch_engineering_encoder",
+      "title": "Studio Encoder Field Guide",
+      "department": "engineering",
+      "file_name": "encoder.md",
+      "effective_date": null,
+      "body": "# Studio Encoder Field Guide\n\n## Signal path\n\nThe encoder takes the program output from the desk. A small preview screen shows the last image accepted by the encoder, even if the input cable has since been pulled. Wave a hand in front of the camera to confirm you're seeing a moving picture.\n\nKeep the tally light illuminated throughout the live program. If the light fails, post a runner in the hallway to warn anyone approaching the door.\n\n## Access for repairs\n\nFreelance camera operators cannot open the lens cabinet in Denver. For an urgent swap, call the staff technician on the room booking. Give the serial number from the barrel so the technician can bring a matching lens without interrupting the presenter.\n\n## Export presets\n\nFor the 2026 town halls the opening track lasts exactly thirty seconds. Put a marker at the first spoken word before you replace the music bed. This makes it easier to spot a gap in the new mix.\n\nTown hall replay video is limited to 5 megabits per second. Check the rate on a section with rapid movement, such as a scrolling demo. A still title card can give a misleading reading. Listen to the result through ordinary headphones as well as the desk monitors. Speech should remain clear over the music."
+    },
+    {
+      "id": "ch_hr_return",
+      "title": "Coming Back from Research Travel",
+      "department": "hr",
+      "file_name": "return.md",
+      "effective_date": null,
+      "body": "# Coming Back from Research Travel\n\n## Your first morning\n\nBlock time for unpacking and the expense report before agreeing to project meetings. If you visited several sites, sort your receipts by site while you can still remember which journey went with which appointment. A handwritten note on the envelope can save a long search through the calendar.\n\nEmployees in Dublin receive their field advance exclusively by prepaid card. Bring the empty card back to the travel desk for reconciliation.\n\n## Closing the visit\n\nYou have ten calendar days after getting home to pay back unused advance money. Ask for a receipt confirming the amount received and keep it with the visit papers until you see the balance cleared.\n\nResearch observers are barred from viewing the participant contact sheet. Send any follow up questions through the interviewer who arranged the session.\n\n## Borrowed kit\n\nReturn the field recorder to the archives within a month of the visit. This recorder is the bound paper register of site conditions issued by the archivist. Check that the numbered pages are still in order and tuck loose sketches into the envelope on the inside cover before handing it in. The archivist will give you a dated slip for the register. File it with the other evidence of equipment returns."
+    },
+    {
+      "id": "ch_security_badge",
+      "title": "Visitor Badge Printer Controls",
+      "department": "security",
+      "file_name": "badge.md",
+      "effective_date": null,
+      "body": "# Visitor Badge Printer Controls\n\n## Device inventory\n\nEach lobby printer has a silver asset tag inside the media door. Read the tag from the device itself when calling the service desk. The name on the workstation can follow a replacement printer and may refer to a different machine.\n\nThe sole badge printer at the Toronto visitor desk is a Birch model. Order the short ribbon cassette for that unit and leave the protective sleeve on until installation.\n\n## Lost badges\n\nWhen replacing a lost visitor badge in Toronto, invalidate the missing badge before printing its replacement. Check the visitor's identity against the original registration and contact the host if the photograph is unclear.\n\nDenver replacement badges have a red border. The border helps the floor team recognize anyone who may need help finding the exit reader.\n\n## Local data\n\nVisitor desk printers must discard portrait images immediately after printing.\n\nTraining printers running the synthetic visitor exercise are exempt and may retain the exercise portraits overnight. Confirm that the training banner is visible before loading a practice file. If the banner disappears, stop the exercise and return the device to the lab for inspection. The lab technician can compare the current settings with the saved training profile and tell you when practice can resume."
+    },
+    {
+      "id": "ch_engineering_capture",
+      "title": "Maintaining the Capture Service",
+      "department": "engineering",
+      "file_name": "capture.md",
+      "effective_date": null,
+      "body": "# Maintaining the Capture Service\n\n## Manifest checks\n\nA product adapter declares its own mandatory entries. Check the adapter name in the first record before investigating a missing section. Lantern diagnostic bundles must omit the connector inventory. The Lantern reader treats any such entry as an unknown extension and rejects the package before it gets to the analysis queue.\n\n## Scanner deployment\n\nRun at least two intake scans on each archive. Use independent rule sets so the second scan can pick up structures the first parser skipped. Log each verdict against the submission number and check that both verdicts appear in the operator view before rolling out a new parser.\n\nThe capture window on the deployment calendar lasts two hours. This is the slot reserved for changing the capture service, including time to restore the previous build.\n\n## Checking the summary\n\nSupport agents can paste the generated summary line from a bundle into a private ticket note. Keep the line short enough to read without horizontal scrolling. For a test submission, compare the text in the viewer with the text rendered in a draft note. Watch for escaped punctuation and broken links when the product name includes a space or a slash. Try a second example with a long workspace title to check where the viewer breaks the line on a narrow screen."
+    },
+    {
+      "id": "ch_operations_keys",
+      "title": "Arrival Notes for Transferees",
+      "department": "operations",
+      "file_name": "keys.md",
+      "effective_date": null,
+      "body": "# Arrival Notes for Transferees\n\n## Finding the desk\n\nLook for the blue housing sign inside the main entrance of your destination office. The desk holds keys under your transfer number. Show the coordinator the confirmation from People Operations and check that the unit on the envelope matches your booking before you leave.\n\nA Dublin transfer includes a maximum apartment stay of 42 nights. You can hand the keys back early once your own place is ready.\n\n## What to bring\n\nPets are prohibited in the harbour building apartments. If you're travelling with an animal, ask for a different property while the booking is still provisional. A carrier won't change the building rule.\n\nFor each Toronto unit you collect keys for, the refundable key charge is eighty Canadian dollars. Brightwell handles the payment directly with the owner.\n\n## Unpacking\n\nOpen fragile items while the crew is there and check the corners of desks and cabinets against the condition sheet. For furniture damage claims our packers must submit at least four photos. Ask the crew lead for a copy of the signed inventory and keep any loose hardware in a labelled bag until repairs are complete. Report missing cartons separately so the depot can trace them. Before the crew leaves, walk through the empty truck together and look under the blankets for anything that slipped loose."
+    },
+    {
+      "id": "ch_operations_lobby",
+      "title": "Reception Practice Session",
+      "department": "operations",
+      "file_name": "lobby.md",
+      "effective_date": null,
+      "body": "# Reception Practice Session\n\n## Setting up the exercise\n\nUse the lab trolley with the striped handle. The trolley carries a training printer, sample registration slips and a set of portraits drawn by the design team. Ask each participant to play both a visitor and a receptionist so they can hear how the questions sound from across the desk.\n\nTraining printers can keep synthetic exercise portraits until the following morning. This lets the early shift finish an exercise started the previous evening.\n\n## Spotting a replacement\n\nIn Dublin a replacement visitor card carries a blue border. Mix several replacements into the practice deck and ask the class to sort them from original issues. Talk through what to do if a visitor finds the first card in a coat pocket on the way out.\n\n## Restocking drill\n\nThroughout 2026 all lobby visitor cards use matte stock. Show the class how to identify the printable side by touch while holding a card by its edges.\n\nA sealed carton of blank cards contains twenty dozen cards. Have each trainee calculate the next order from the number of unopened cartons and loose sleeves. Compare their figures before entering anything on the practice sheet. Finish by having someone from the class show how to read the stock code without breaking the seal on a carton."
+    },
+    {
+      "id": "ch_legal_marks",
+      "title": "Use of Customer Marks in Print",
+      "department": "legal",
+      "file_name": "marks.md",
+      "effective_date": null,
+      "body": "# Use of Customer Marks in Print\n\n## Proofs\n\nSend a colour proof to the customer contact named in the release. Include the surrounding page so they can see nearby text and other marks. A logo that looks fine on a white page may be difficult to read on a photograph.\n\nFor a printed case study the customer release covers the first print run only. Ask for fresh consent before ordering more copies, even if the printer still has the plates.\n\n## Changes after approval\n\nOnly the Brand Director can give final internal approval to crop a customer logo in a printed case study. Attach a marked proof showing how much of the original artwork would disappear. Customer consent remains a separate requirement.\n\nDraft proofs must carry a diagonal review watermark. Leave the watermark clear of the logo itself.\n\n## Storage\n\nKeep customer artwork in the restricted brand library.\n\nA temporary copy on the press console is allowed while the job is running. Remove it when the press operator signs off the last sheet. Store a scan of that sheet alongside the release so the next editor knows which version actually went to print. For a folded piece, scan both sides at full size and indicate which panel the reader sees first when opening it."
+    },
+    {
+      "id": "ch_finance_float",
+      "title": "Petty Cash at Reception",
+      "department": "finance",
+      "file_name": "float.md",
+      "effective_date": null,
+      "body": "# Petty Cash at Reception\n\n## Keeping a float\n\nUse petty cash for small purchases when the reception desk needs an item immediately and the usual supplier can't deliver in time. Record the business purpose on the receipt while you still remember which visitor or meeting needed the purchase.\n\nThe fixed cash float at Dublin reception is EUR 300. Count notes, coins and outstanding vouchers together when checking the balance.\n\n## Handing over\n\nThe Dublin reception safe has no electronic opening log. Write the time you opened the safe in the bound book beside the till. Ask the incoming receptionist to count the contents independently before looking at your total.\n\nIn Toronto both receptionists must sign the handover sheet. If the incoming person finds a shortage, keep the drawer closed until Finance has checked the last set of receipts.\n\n## Replenishment\n\nAll petty cash purchases require a printed receipt.\n\nParking meters that issue only a digital receipt are exempt. Attach the electronic copy to the voucher record instead. Keep replenishment requests separate from personal expense claims so that an item bought out of the float doesn't also appear in the next employee payment run. Mark the voucher as settled when the replacement cash reaches the drawer. An open voucher can otherwise inflate the next balance check."
+    },
+    {
+      "id": "ch_facilities_studio",
+      "title": "Recording Studio Bookings",
+      "department": "facilities",
+      "file_name": "studio.md",
+      "effective_date": null,
+      "body": "# Recording Studio Bookings\n\n## Room calendar\n\nThe Denver studio is available for product walkthroughs, training sessions and interviews. Reserve it under the name of the person who will meet the technician. A calendar invitation to a presenter won't put a hold on the room.\n\nThe Denver studio has a maximum occupancy of eight people. Include the person behind the camera when you count heads. Visitors can wait in the library across the hall.\n\n## Sound checks\n\nFor every live broadcast from Denver, complete the sound check before switching on the studio transmitter. Use the words from the opening slide to set levels. Listen for clothing noise when a presenter turns to face the screen.\n\nDuring rehearsal the tally lamp must stay dark. The lamp is visible from the corridor and tells colleagues when they need to keep their voices down.\n\n## Returning equipment\n\nStaff technicians may unlock the Denver lens cabinet. Place borrowed lenses on the padded tray with both caps fitted. Leave a note if you spotted dust in a shot, including the focal length and the part of the frame where it appeared. The next crew should be able to start with a clean image. Return the tray to the technician in person. A lens left unattended on the desk can easily roll onto the floor."
+    },
+    {
+      "id": "ch_facilities_ribbon",
+      "title": "Lobby Printer Troubleshooting",
+      "department": "facilities",
+      "file_name": "ribbon.md",
+      "effective_date": null,
+      "body": "# Lobby Printer Troubleshooting\n\n## Identifying the mechanism\n\nLift the media cover and look for a small wheel near the feed guide. Turn it gently toward the arrow to release a trapped card. Pulling on the card can leave part of the coating on the roller.\n\nToronto's visitor counter has just one badge machine, a Cedar model. The release wheel on a Cedar sits below the ribbon tray and is easiest to reach with the tray removed.\n\n## Reissuing a card\n\nAt Toronto reception print the new visitor card first and only then revoke the one reported lost. Keep the new card face down while you check the visitor record. Read back the last few characters of the revoked serial to the host before handing over the replacement.\n\nIn 2025 the lobby used satin stock for every visitor card. Older stock curls slightly at the edges after a long time in storage.\n\n## Supplies\n\nEach unopened carton contains 240 blank cards. Count open sleeves by hand before updating the supply sheet. If a box arrived crushed, put it aside and test the corners of several cards against the feed guide before mixing them into the working supply. Store boxes flat on the middle shelf away from the radiator. Heat can make unused cards stick together inside a sealed sleeve."
+    },
+    {
+      "id": "ch_security_custody",
+      "title": "Archive Custody Checks",
+      "department": "security",
+      "file_name": "custody.md",
+      "effective_date": null,
+      "body": "# Archive Custody Checks\n\n## Staff presence\n\nObserve a retrieval from the public side of the counter. Count the people inside the enclosure and check their names against the shift sheet. The person requesting a document sometimes steps forward to help and crosses the painted line without realizing it.\n\nOnly one clerk may be present when a Toronto archive box is opened. The witness station is outside the enclosure and can be staffed by a security officer.\n\n## Transit inspection\n\nHearing runners must take at least two spare tamper bags on each delivery. Check the seams of the spare bags before the runner leaves. A bag stored under a heavy ledger can develop a split that is hard to see when it lies flat.\n\nDuring the second half of 2026 all hearing courier receipts were electronic. Search the dispatch register by agreement reference to locate a signature from this period.\n\n## Checking availability\n\nAfter verified return and refiling, mark the agreement available in the index. Compare the folder location with the shelf label and scan the box number back into the inventory. If the shelf has moved, ask the records team to correct the map before finishing the check. Leave the completed check sheet with the shift lead so anyone looking for the agreement knows where to start."
+    },
+    {
+      "id": "ch_support_queue",
+      "title": "Reading the Delivery Panel",
+      "department": "support",
+      "file_name": "queue.md",
+      "effective_date": null,
+      "body": "# Reading the Delivery Panel\n\n## First look\n\nAsk the customer for a delivery reference and the product they were using when they sent the message. Search the panel with both fields. A reference can occur in more than one product after an account migration.\n\nLantern's dispatcher keeps two slots exclusively for retries. The panel draws them as small squares beside the main queue. A square with a shaded centre means a previous attempt is waiting for its destination.\n\n## Explaining a pause\n\nOnce a Relay worker is serving live traffic it must accept new customer deliveries whenever a normal slot is free. Check the worker state before reporting a fault. A worker that has just restarted can appear on the list well before it joins the active pool.\n\nIn July 2026 the pending queue changed to amber at 120 entries. Use the legend for the month shown in a historical report.\n\n## Escalation\n\nSupport trainees cannot mute dispatcher warnings. Send the event reference to the operator on duty and keep the case open until you have a customer update. Avoid copying the raw event into the reply because it can include internal routing labels that have little meaning outside the control room. For a customer tracking several messages, group the references by destination and explain which group is moving again."
+    },
+    {
+      "id": "ch_support_callback",
+      "title": "Booking a Specialist Callback",
+      "department": "support",
+      "file_name": "callback.md",
+      "effective_date": null,
+      "body": "# Booking a Specialist Callback\n\n## Recognizing a request\n\nA callback is a scheduled conversation about a particular support case. Ask which part of the case the customer wants to discuss and who should attend. A request for a sales demonstration belongs with the account team even when it comes through an existing ticket.\n\nOn Hub Plus the first specialist callback must start within four elapsed hours of the booking request. Confirm the customer's time zone before reading out a proposed time.\n\n## Interpreter bookings\n\nA Hub Plus customer can request a company interpreter for a specialist callback at no charge. Use the language field on the booking form and include any regional preference in the notes. Leave enough time for introductions before beginning the technical discussion.\n\nHub Basic has no specialist callback entitlement. Offer to continue the exchange in the case thread.\n\n## Scheduling capacity\n\nA specialist may handle at most six callbacks per working day. Keep a gap between bookings for writing up the previous call. If a customer wants a colleague to join halfway through, agree in advance which details you can discuss before the colleague arrives and which should wait. Include that agreement in the closing note and read it aloud so the customer can correct any misunderstanding before you disconnect."
+    },
+    {
+      "id": "ch_hr_move",
+      "title": "Temporary Housing for Office Transfers",
+      "department": "hr",
+      "file_name": "move.md",
+      "effective_date": null,
+      "body": "# Temporary Housing for Office Transfers\n\n## Who qualifies\n\nBrightwell arranges a furnished apartment when a regular employee accepts a permanent move between offices at the company's request. Speak to People Operations before giving notice on your current lease. We can often move the start of the assignment to avoid paying rent in two cities.\n\nThe temporary housing limit for a transfer to Toronto is 28 nights. Count the night you collect the keys even if your flight arrives after midnight.\n\n## Family arrangements\n\nIn Denver the apartment must be vacated after 21 nights at most. Tell the coordinator how many beds you need and whether anyone travelling with you needs step free access. We don't need a medical history to make a booking.\n\nEmployees may bring pets into company apartments.\n\nThe permission above excludes apartments in the harbour building, where the owner has reserved the entire floor for guests with allergies.\n\n## Changing the booking\n\nOnly the Head of People can give final approval for a second apartment on the same transfer. A larger family may find two small units easier to use than a single large one. Attach the floor plans and both prices to your request so we can compare the total cost including cleaning. If a unit becomes unavailable before arrival, call the coordinator from the airport so the driver gets the new address too."
+    },
+    {
+      "id": "ch_sales_reprints",
+      "title": "Ordering Case Study Reprints",
+      "department": "sales",
+      "file_name": "reprints.md",
+      "effective_date": null,
+      "body": "# Ordering Case Study Reprints\n\n## Deciding whether to reorder\n\nCount the copies in the field kits before requesting a fresh batch. The stock report includes material held for upcoming events and can make a title look more plentiful than it is. Ask the warehouse for the number available to ship today.\n\nThe original customer release for a printed case study also authorizes an unchanged second printing. Give the printer the original job number so the existing colour settings can be reused.\n\n## Fitting a new format\n\nIf a customer mark needs cropping for a print case study, the Creative Lead has sole final internal signoff on that crop. Send the proposed dimensions and a picture of the folded sample. Check the position of the binding holes against the smallest lettering.\n\nA field kit holds up to 30 case study copies. Pack the heavier titles flat at the bottom.\n\n## Delivery labels\n\nThe release number printed on the shipping label identifies the warehouse dispatch. Use it when chasing a missing carton. A shipment split between offices will have a different number for each destination. Give each office its own tracking note so reception knows how many boxes to expect. Save the carrier's collection slip with the event budget so the team can allocate freight costs to the right trip."
+    },
+    {
+      "id": "ch_sales_maps",
+      "title": "Showing Maps in a Product Tour",
+      "department": "sales",
+      "file_name": "maps.md",
+      "effective_date": null,
+      "body": "# Showing Maps in a Product Tour\n\n## Choosing an example\n\nStart with a blank practice plan from the training gallery. Ask the buyer to imagine a team moving to a new floor and invite them to choose where to put the first desk. This gives you a natural way to demonstrate labels and groups without displaying a real office.\n\nYou can share a blank training gallery plan without sending it to Security for review. Use a fresh copy for each tour so a previous buyer's annotations never appear.\n\n## Comparing editions\n\nInsight Standard exports always have an opaque background. Place a sample over a coloured slide to show the effect around the outer edges.\n\nHub map attachments allow interactive pins. Open a pin and follow the link to a sample room description. Close the note before moving on so it doesn't obscure the rest of the drawing.\n\n## Leaving a sample\n\nInsight map exports are limited to eight megabytes per image. A highly detailed plan can reach the limit even when it fits easily on a slide. Remove unused textures and try the export again. Check that the buyer can open the sample in their usual presentation tool before ending the call. For a buyer planning to print handouts, show how to hide the grid before saving the final picture."
+    },
+    {
+      "id": "ch_hr_mentor",
+      "title": "Mentor Matching Handbook",
+      "department": "hr",
+      "file_name": "mentor.md",
+      "effective_date": null,
+      "body": "# Mentor Matching Handbook\n\n## Joining the cohort\n\nBrightwell runs a spring mentoring circle for new managers. Choose an area you would like to practise and describe a recent situation in which it would have helped. Leave out names and details that could identify a colleague. The coordinator uses the situation to find someone with relevant experience.\n\nSpring circle coordinators may disclose match scores to the proposed mentors before those mentors accept an introduction. The number reflects overlap in the topics both people selected.\n\n## Changes of partner\n\nFor the spring circle, requests to change partners close at the end of the fifth business day following the introduction. Send your request privately to the coordinator. You can ask for a different match without giving a reason or discussing the request with your current partner.\n\nDenver circles meet entirely in person. Ask for a room away from the busiest part of the office.\n\n## Keeping a record\n\nWrite at least one learning goal before the first session. Bring it along and talk through what a useful result would look like. After each meeting, jot down one thing you intend to try and a date when you can report back on how it went. Consider ending the conversation by asking your mentor what they found hardest when they first tackled a similar problem."
+    }
+  ],
+  "pairs": [
+    {
+      "id": "ch001",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_mentor",
+        "quote": "Denver circles meet entirely in person."
+      },
+      "b": {
+        "document_id": "ch_hr_goals",
+        "quote": "The Dublin mentoring circles meet exclusively by video."
+      },
+      "why": "Meeting arrangements vary by city."
+    },
+    {
+      "id": "ch002",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_import",
+        "quote": "During import validation the view list is read only."
+      },
+      "b": {
+        "document_id": "ch_operations_conversion",
+        "quote": "In the editing step after import validation, operators may change the names in the view list."
+      },
+      "why": "Editing follows the locked validation step."
+    },
+    {
+      "id": "ch003",
+      "label": "conflict",
+      "kind": "negation",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_finance_float",
+        "quote": "The Dublin reception safe has no electronic opening log."
+      },
+      "b": {
+        "document_id": "ch_security_safe",
+        "quote": "Every opening of the Dublin reception safe is recorded in its built in electronic history."
+      },
+      "why": "One account denies the electronic history that the other says exists."
+    },
+    {
+      "id": "ch004",
+      "label": "conflict",
+      "kind": "process",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_drain",
+        "quote": "For a planned Relay drain, release the dispatcher lease only after the local spool is empty."
+      },
+      "b": {
+        "document_id": "ch_operations_dispatcher",
+        "quote": "In scheduled Relay maintenance the operator must surrender the dispatcher lease before starting to empty a nonempty local spool."
+      },
+      "why": "A nonempty spool at maintenance start requires opposite lease release orders."
+    },
+    {
+      "id": "ch005",
+      "label": "clear",
+      "kind": "different_thing_same_name",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_facilities_reception",
+        "quote": "The inspection seal on the first aid cabinet is orange."
+      },
+      "b": {
+        "document_id": "ch_security_safe",
+        "quote": "The inspection seal on the safe is green."
+      },
+      "why": "The seals belong to separate cabinets for cash and medical supplies."
+    },
+    {
+      "id": "ch006",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_goals",
+        "quote": "Prepare at least two learning goals in writing before you first meet."
+      },
+      "b": {
+        "document_id": "ch_hr_mentor",
+        "quote": "Write at least one learning goal before the first session."
+      },
+      "why": "Preparing two written goals covers both instructions."
+    },
+    {
+      "id": "ch007",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_facilities_studio",
+        "quote": "Staff technicians may unlock the Denver lens cabinet."
+      },
+      "b": {
+        "document_id": "ch_engineering_encoder",
+        "quote": "Freelance camera operators cannot open the lens cabinet in Denver."
+      },
+      "why": "The freelance operator is outside the staff technician role."
+    },
+    {
+      "id": "ch008",
+      "label": "conflict",
+      "kind": "authority",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_exhibit",
+        "quote": "The Events Director is the sole final decision maker on entrant disqualifications for this Denver draw."
+      },
+      "b": {
+        "document_id": "ch_legal_booth",
+        "quote": "For the Denver developer conference draw, the General Counsel alone has final authority to disqualify an entrant."
+      },
+      "why": "Two separate roles have exclusive final say on disqualification."
+    },
+    {
+      "id": "ch009",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_badge",
+        "quote": "Visitor desk printers must discard portrait images immediately after printing."
+      },
+      "b": {
+        "document_id": "ch_operations_lobby",
+        "quote": "Training printers can keep synthetic exercise portraits until the following morning."
+      },
+      "why": "The exercise uses the specified training exemption."
+    },
+    {
+      "id": "ch010",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_finance_advance",
+        "quote": "Return any unspent balance within ten calendar days of arriving home."
+      },
+      "b": {
+        "document_id": "ch_hr_return",
+        "quote": "You have ten calendar days after getting home to pay back unused advance money."
+      },
+      "why": "Both give ten calendar days after return for repayment."
+    },
+    {
+      "id": "ch011",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_analyst",
+        "quote": "A trial workspace can hold at most three million sample rows."
+      },
+      "b": {
+        "document_id": "ch_operations_evaluation",
+        "quote": "The limit for uploaded sample data is 500 MB per trial workspace."
+      },
+      "why": "Both row count and storage volume can limit an import."
+    },
+    {
+      "id": "ch012",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_capture",
+        "quote": "Support agents can paste the generated summary line from a bundle into a private ticket note."
+      },
+      "b": {
+        "document_id": "ch_security_diagnostics",
+        "quote": "Do not paste bundle contents into ticket comments."
+      },
+      "why": "The internal summary line is specifically exempt from the copying ban."
+    },
+    {
+      "id": "ch013",
+      "label": "conflict",
+      "kind": "authority",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_finance_relocation",
+        "quote": "When one employee transfer needs two apartments, the Controller alone makes the final decision on whether to authorize the additional unit."
+      },
+      "b": {
+        "document_id": "ch_hr_move",
+        "quote": "Only the Head of People can give final approval for a second apartment on the same transfer."
+      },
+      "why": "Both officers claim exclusive final control over the extra apartment."
+    },
+    {
+      "id": "ch014",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_trials",
+        "quote": "The trial owner can invite additional analysts."
+      },
+      "b": {
+        "document_id": "ch_support_analyst",
+        "quote": "An invited analyst cannot issue invitations to other users."
+      },
+      "why": "Owners and invited analysts have distinct invitation rights."
+    },
+    {
+      "id": "ch015",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_maps",
+        "quote": "Insight map exports are limited to eight megabytes per image."
+      },
+      "b": {
+        "document_id": "ch_engineering_atlas",
+        "quote": "An exported Insight map cannot exceed 4096 pixels in width."
+      },
+      "why": "Pixel width and file size constrain different properties."
+    },
+    {
+      "id": "ch016",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_finance_float",
+        "quote": "All petty cash purchases require a printed receipt."
+      },
+      "b": {
+        "document_id": "ch_facilities_reception",
+        "quote": "For a meter that supplies only a digital receipt, a petty cash voucher can use that receipt without printing it."
+      },
+      "why": "Digital only parking meters are named in the receipt exemption."
+    },
+    {
+      "id": "ch017",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_finance_float",
+        "quote": "In Toronto both receptionists must sign the handover sheet."
+      },
+      "b": {
+        "document_id": "ch_facilities_reception",
+        "quote": "At Denver reception only the incoming receptionist signs the cash handover sheet."
+      },
+      "why": "The signatures apply to different offices."
+    },
+    {
+      "id": "ch018",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_lobby",
+        "quote": "A sealed carton of blank cards contains twenty dozen cards."
+      },
+      "b": {
+        "document_id": "ch_facilities_ribbon",
+        "quote": "Each unopened carton contains 240 blank cards."
+      },
+      "why": "Twenty dozen is 240 cards."
+    },
+    {
+      "id": "ch019",
+      "label": "conflict",
+      "kind": "fact",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_badge",
+        "quote": "The sole badge printer at the Toronto visitor desk is a Birch model."
+      },
+      "b": {
+        "document_id": "ch_facilities_ribbon",
+        "quote": "Toronto's visitor counter has just one badge machine, a Cedar model."
+      },
+      "why": "Birch and Cedar are different models for the same sole printer."
+    },
+    {
+      "id": "ch020",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_finance_relocation",
+        "quote": "For staff moving to our Toronto office, Brightwell caps the apartment stay at 35 nights."
+      },
+      "b": {
+        "document_id": "ch_hr_move",
+        "quote": "The temporary housing limit for a transfer to Toronto is 28 nights."
+      },
+      "why": "Toronto has incompatible maximum lengths for the same stay."
+    },
+    {
+      "id": "ch021",
+      "label": "conflict",
+      "kind": "fact",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_layers",
+        "quote": "The zero point of the Insight map export grid sits where the bottom and left edges of the unrotated plan meet."
+      },
+      "b": {
+        "document_id": "ch_engineering_atlas",
+        "quote": "In the unrotated Insight map export grid the origin is the upper left corner of the plan."
+      },
+      "why": "A plan with positive height has distinct top left and bottom left origins."
+    },
+    {
+      "id": "ch022",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_dispatcher",
+        "quote": "The duty operator may silence a dispatcher warning for maintenance."
+      },
+      "b": {
+        "document_id": "ch_support_queue",
+        "quote": "Support trainees cannot mute dispatcher warnings."
+      },
+      "why": "Trainees and duty operators have different controls."
+    },
+    {
+      "id": "ch023",
+      "label": "conflict",
+      "kind": "process",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_facilities_studio",
+        "quote": "For every live broadcast from Denver, complete the sound check before switching on the studio transmitter."
+      },
+      "b": {
+        "document_id": "ch_operations_webcast",
+        "quote": "At the Denver studio the transmitter must already be on when the sound check begins for a live broadcast."
+      },
+      "why": "The transmitter cannot first be powered on both before and after the sound check."
+    },
+    {
+      "id": "ch024",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_encoder",
+        "quote": "Keep the tally light illuminated throughout the live program."
+      },
+      "b": {
+        "document_id": "ch_facilities_studio",
+        "quote": "During rehearsal the tally lamp must stay dark."
+      },
+      "why": "Rehearsal and live transmission use different signals."
+    },
+    {
+      "id": "ch025",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_analyst",
+        "quote": "We delete the entire evaluation workspace one week after the trial ends."
+      },
+      "b": {
+        "document_id": "ch_sales_trials",
+        "quote": "A trial workspace is erased seven days after expiry."
+      },
+      "why": "Seven days and one week describe the same deletion schedule."
+    },
+    {
+      "id": "ch026",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_evaluation",
+        "quote": "In the first quarter of 2026 the desk released reminders daily."
+      },
+      "b": {
+        "document_id": "ch_support_analyst",
+        "quote": "During the second quarter of 2026 the trial desk issued reminders only on Mondays."
+      },
+      "why": "The reminder schedules apply in successive quarters."
+    },
+    {
+      "id": "ch027",
+      "label": "conflict",
+      "kind": "deadline",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_trials",
+        "quote": "The first invitation to an Insight Standard trial must go out no later than noon Denver time on the activation date."
+      },
+      "b": {
+        "document_id": "ch_operations_evaluation",
+        "quote": "Do not send the initial Insight Standard trial invite before 14:00 Denver time on activation day."
+      },
+      "why": "The earliest permitted invitation is two hours after the mandatory cutoff."
+    },
+    {
+      "id": "ch028",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_keys",
+        "quote": "For each Toronto unit you collect keys for, the refundable key charge is eighty Canadian dollars."
+      },
+      "b": {
+        "document_id": "ch_finance_relocation",
+        "quote": "The key deposit is CAD 80 per apartment in Toronto."
+      },
+      "why": "Both charge the same amount for keys per Toronto apartment."
+    },
+    {
+      "id": "ch029",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_layers",
+        "quote": "All shared floor plans require a security review."
+      },
+      "b": {
+        "document_id": "ch_sales_maps",
+        "quote": "You can share a blank training gallery plan without sending it to Security for review."
+      },
+      "why": "The blank gallery example is explicitly exempt."
+    },
+    {
+      "id": "ch030",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_field",
+        "quote": "For every hundred Canadian dollars of approved costs still unpaid, the field research advance pays exactly seventy dollars."
+      },
+      "b": {
+        "document_id": "ch_finance_advance",
+        "quote": "The advance for a field visit is fixed at three fifths of the approved unpaid budget."
+      },
+      "why": "An unpaid budget of CAD 1000 yields incompatible advances of CAD 600 and CAD 700."
+    },
+    {
+      "id": "ch031",
+      "label": "conflict",
+      "kind": "process",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_courier",
+        "quote": "On each Denver contract box release the clerk must cut the seal before taking any photograph of it."
+      },
+      "b": {
+        "document_id": "ch_legal_archive",
+        "quote": "The Denver archive clerk must photograph the intact seal before cutting it on every contract box release."
+      },
+      "why": "The required photograph of the intact seal is impossible under the cut first rule."
+    },
+    {
+      "id": "ch032",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_queue",
+        "quote": "Once a Relay worker is serving live traffic it must accept new customer deliveries whenever a normal slot is free."
+      },
+      "b": {
+        "document_id": "ch_engineering_drain",
+        "quote": "During warmup the Relay worker must reject new customer deliveries."
+      },
+      "why": "Warmup precedes live service."
+    },
+    {
+      "id": "ch033",
+      "label": "conflict",
+      "kind": "permission",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_plus",
+        "quote": "Hub Plus subscribers are prohibited from requesting a Brightwell interpreter for specialist callbacks, even at their own expense."
+      },
+      "b": {
+        "document_id": "ch_support_callback",
+        "quote": "A Hub Plus customer can request a company interpreter for a specialist callback at no charge."
+      },
+      "why": "A free company interpreter request is both allowed and forbidden."
+    },
+    {
+      "id": "ch034",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_webcast",
+        "quote": "The town hall replay allowance is 12 GB per recording."
+      },
+      "b": {
+        "document_id": "ch_engineering_encoder",
+        "quote": "Town hall replay video is limited to 5 megabits per second."
+      },
+      "why": "Total file size and streaming rate constrain different quantities."
+    },
+    {
+      "id": "ch035",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_plus",
+        "quote": "List at least two customer contacts in the Plus onboarding brief."
+      },
+      "b": {
+        "document_id": "ch_support_onboarding",
+        "quote": "The Plus onboarding brief needs at least three named customer contacts."
+      },
+      "why": "Three named contacts satisfy both minimums."
+    },
+    {
+      "id": "ch036",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_bundle",
+        "quote": "Relay bundles must include the connector inventory."
+      },
+      "b": {
+        "document_id": "ch_engineering_capture",
+        "quote": "Lantern diagnostic bundles must omit the connector inventory."
+      },
+      "why": "Relay and Lantern require different manifest contents."
+    },
+    {
+      "id": "ch037",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_legal_archive",
+        "quote": "The Dublin archive requires two clerks at every opening."
+      },
+      "b": {
+        "document_id": "ch_security_custody",
+        "quote": "Only one clerk may be present when a Toronto archive box is opened."
+      },
+      "why": "Toronto and Dublin specify different local staffing."
+    },
+    {
+      "id": "ch038",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_finance_float",
+        "quote": "The fixed cash float at Dublin reception is EUR 300."
+      },
+      "b": {
+        "document_id": "ch_security_safe",
+        "quote": "Dublin's reception desk maintains a fixed float of 400 euros."
+      },
+      "why": "The Dublin reception float cannot have both fixed values."
+    },
+    {
+      "id": "ch039",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_onboarding",
+        "quote": "Ordinary Plus members can see only their own callback history."
+      },
+      "b": {
+        "document_id": "ch_sales_plus",
+        "quote": "A Plus account owner may view the callback history for the entire account."
+      },
+      "why": "Owners and ordinary members have different history access."
+    },
+    {
+      "id": "ch040",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_snapshot",
+        "quote": "Insight snapshots use a plain text header."
+      },
+      "b": {
+        "document_id": "ch_operations_conversion",
+        "quote": "Hub snapshots begin with a binary header."
+      },
+      "why": "Hub and Insight have distinct snapshot formats."
+    },
+    {
+      "id": "ch041",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_onboarding",
+        "quote": "Each specialist has a daily limit of 180 minutes of callback time."
+      },
+      "b": {
+        "document_id": "ch_support_callback",
+        "quote": "A specialist may handle at most six callbacks per working day."
+      },
+      "why": "Daily call count and daily minutes impose independent limits."
+    },
+    {
+      "id": "ch042",
+      "label": "conflict",
+      "kind": "deadline",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_courier",
+        "quote": "For Monday hearings, delivery of a Denver archive original to counsel is forbidden before 09:00 Denver time on the immediately preceding Sunday."
+      },
+      "b": {
+        "document_id": "ch_legal_archive",
+        "quote": "For a Monday hearing the original must reach counsel by noon Denver time on the preceding Friday."
+      },
+      "why": "Sunday morning is later than the required Friday arrival for the same hearing."
+    },
+    {
+      "id": "ch043",
+      "label": "conflict",
+      "kind": "fact",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_import",
+        "quote": "A valid Lantern snapshot in format three always starts with the ASCII character S in uppercase."
+      },
+      "b": {
+        "document_id": "ch_engineering_snapshot",
+        "quote": "The first byte of every version three Lantern snapshot is the uppercase ASCII letter L."
+      },
+      "why": "Two distinct characters cannot occupy the first byte of the same format."
+    },
+    {
+      "id": "ch044",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_onboarding",
+        "quote": "Relay Basic includes specialist callbacks."
+      },
+      "b": {
+        "document_id": "ch_support_callback",
+        "quote": "Hub Basic has no specialist callback entitlement."
+      },
+      "why": "Basic entitlements differ between Relay and Hub."
+    },
+    {
+      "id": "ch045",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_conversion",
+        "quote": "In September 2026 customers received the import report as a PDF."
+      },
+      "b": {
+        "document_id": "ch_support_import",
+        "quote": "In August 2026 the import report was delivered as a spreadsheet."
+      },
+      "why": "The reporting format differs across successive months."
+    },
+    {
+      "id": "ch046",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_courier",
+        "quote": "In the first half of 2026 hearing couriers used paper receipts exclusively."
+      },
+      "b": {
+        "document_id": "ch_security_custody",
+        "quote": "During the second half of 2026 all hearing courier receipts were electronic."
+      },
+      "why": "The receipt media apply to different halves of the year."
+    },
+    {
+      "id": "ch047",
+      "label": "conflict",
+      "kind": "deadline",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_callback",
+        "quote": "On Hub Plus the first specialist callback must start within four elapsed hours of the booking request."
+      },
+      "b": {
+        "document_id": "ch_sales_plus",
+        "quote": "For Hub Plus the earliest permitted start of the first specialist call is six hours after the booking request, counting continuously."
+      },
+      "why": "The first allowed call starts after the promised four hour window."
+    },
+    {
+      "id": "ch048",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_move",
+        "quote": "In Denver the apartment must be vacated after 21 nights at most."
+      },
+      "b": {
+        "document_id": "ch_operations_keys",
+        "quote": "A Dublin transfer includes a maximum apartment stay of 42 nights."
+      },
+      "why": "Denver and Dublin have separate limits."
+    },
+    {
+      "id": "ch049",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_legal_archive",
+        "quote": "During checkout the agreement's index entry must remain marked unavailable."
+      },
+      "b": {
+        "document_id": "ch_security_custody",
+        "quote": "After verified return and refiling, mark the agreement available in the index."
+      },
+      "why": "Checkout and completed refiling are successive states."
+    },
+    {
+      "id": "ch050",
+      "label": "clear",
+      "kind": "different_thing_same_name",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_bundle",
+        "quote": "The Hub capture window closes automatically after ten minutes."
+      },
+      "b": {
+        "document_id": "ch_engineering_capture",
+        "quote": "The capture window on the deployment calendar lasts two hours."
+      },
+      "why": "One window records activity and the other reserves deployment time."
+    },
+    {
+      "id": "ch051",
+      "label": "conflict",
+      "kind": "process",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_facilities_ribbon",
+        "quote": "At Toronto reception print the new visitor card first and only then revoke the one reported lost."
+      },
+      "b": {
+        "document_id": "ch_security_badge",
+        "quote": "When replacing a lost visitor badge in Toronto, invalidate the missing badge before printing its replacement."
+      },
+      "why": "The required order of revocation and printing is reversed for the same lost card."
+    },
+    {
+      "id": "ch052",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_facilities_studio",
+        "quote": "The Denver studio has a maximum occupancy of eight people."
+      },
+      "b": {
+        "document_id": "ch_operations_webcast",
+        "quote": "The Denver recording studio is rated for a maximum of six people at once."
+      },
+      "why": "The stated Denver occupancy ceilings differ."
+    },
+    {
+      "id": "ch053",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_capture",
+        "quote": "Run at least two intake scans on each archive."
+      },
+      "b": {
+        "document_id": "ch_security_diagnostics",
+        "quote": "The intake scanner must perform at least one pass over every archive."
+      },
+      "why": "Two scans also satisfy the single pass minimum."
+    },
+    {
+      "id": "ch054",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_goals",
+        "quote": "A mentee can have only one partner at any given time."
+      },
+      "b": {
+        "document_id": "ch_operations_matching",
+        "quote": "Each mentor can take two partners at a time."
+      },
+      "why": "The two sides of the match have separate partner caps."
+    },
+    {
+      "id": "ch055",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_draw",
+        "quote": "Registered visitors can enter the conference prize draw."
+      },
+      "b": {
+        "document_id": "ch_sales_exhibit",
+        "quote": "Booth volunteers may not enter the draw."
+      },
+      "why": "The visitor rule expressly removes volunteers."
+    },
+    {
+      "id": "ch056",
+      "label": "conflict",
+      "kind": "negation",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_import",
+        "quote": "Every Lantern format three file embeds a thumbnail image of its opening view."
+      },
+      "b": {
+        "document_id": "ch_engineering_snapshot",
+        "quote": "Version three Lantern snapshots never contain thumbnail images."
+      },
+      "why": "Embedded thumbnails are simultaneously mandatory and absent."
+    },
+    {
+      "id": "ch057",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_snapshot",
+        "quote": "The Lantern reader accepts at most 40 views in a snapshot."
+      },
+      "b": {
+        "document_id": "ch_operations_conversion",
+        "quote": "The Lantern snapshot reader has a file size ceiling of 16 MB."
+      },
+      "why": "View count and file size are independent constraints."
+    },
+    {
+      "id": "ch058",
+      "label": "clear",
+      "kind": "different_thing_same_name",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_field",
+        "quote": "The field recorder must be returned to the equipment desk on the first working day back."
+      },
+      "b": {
+        "document_id": "ch_hr_return",
+        "quote": "Return the field recorder to the archives within a month of the visit."
+      },
+      "why": "The electronic recording device and the paper register share a nickname."
+    },
+    {
+      "id": "ch059",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_return",
+        "quote": "Employees in Dublin receive their field advance exclusively by prepaid card."
+      },
+      "b": {
+        "document_id": "ch_finance_advance",
+        "quote": "Toronto staff collect their advance by bank transfer only."
+      },
+      "why": "The payment methods apply to staff in different offices."
+    },
+    {
+      "id": "ch060",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_lobby",
+        "quote": "Throughout 2026 all lobby visitor cards use matte stock."
+      },
+      "b": {
+        "document_id": "ch_facilities_ribbon",
+        "quote": "In 2025 the lobby used satin stock for every visitor card."
+      },
+      "why": "The stock finishes apply in different years."
+    },
+    {
+      "id": "ch061",
+      "label": "clear",
+      "kind": "other_unit",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_reprints",
+        "quote": "A field kit holds up to 30 case study copies."
+      },
+      "b": {
+        "document_id": "ch_operations_press",
+        "quote": "The maximum packed weight of a field kit is six kilograms."
+      },
+      "why": "Copy count and weight limits can both apply."
+    },
+    {
+      "id": "ch062",
+      "label": "clear",
+      "kind": "other_role",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_return",
+        "quote": "Research observers are barred from viewing the participant contact sheet."
+      },
+      "b": {
+        "document_id": "ch_operations_field",
+        "quote": "A field interviewer may inspect the participant contact sheet."
+      },
+      "why": "Interviewers and observers are separate assignments."
+    },
+    {
+      "id": "ch063",
+      "label": "clear",
+      "kind": "different_thing_same_name",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_reprints",
+        "quote": "The release number printed on the shipping label identifies the warehouse dispatch."
+      },
+      "b": {
+        "document_id": "ch_operations_press",
+        "quote": "The release number on the artwork ticket identifies the customer's written permission."
+      },
+      "why": "Release numbers on the two forms refer to unrelated records."
+    },
+    {
+      "id": "ch064",
+      "label": "clear",
+      "kind": "other_office",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_badge",
+        "quote": "Denver replacement badges have a red border."
+      },
+      "b": {
+        "document_id": "ch_operations_lobby",
+        "quote": "In Dublin a replacement visitor card carries a blue border."
+      },
+      "why": "Replacement colours depend on the issuing lobby."
+    },
+    {
+      "id": "ch065",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_operations_evaluation",
+        "quote": "The fixed evaluation period for Insight Standard is 21 days."
+      },
+      "b": {
+        "document_id": "ch_sales_trials",
+        "quote": "An Insight Standard trial lasts exactly 14 days."
+      },
+      "why": "The fixed Standard evaluation has two different durations."
+    },
+    {
+      "id": "ch066",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_safe",
+        "quote": "Leave the safe open during the keypad test."
+      },
+      "b": {
+        "document_id": "ch_facilities_reception",
+        "quote": "The safe must be locked for the final walk around the office."
+      },
+      "why": "A keypad test and the closing walk occur at separate steps."
+    },
+    {
+      "id": "ch067",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_support_bundle",
+        "quote": "Hub accepts a maximum of 20 files in one diagnostic bundle."
+      },
+      "b": {
+        "document_id": "ch_security_diagnostics",
+        "quote": "The file count ceiling for a single Hub diagnostic package is 25."
+      },
+      "why": "The same Hub bundle cannot have two different file count ceilings."
+    },
+    {
+      "id": "ch068",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_keys",
+        "quote": "For furniture damage claims our packers must submit at least four photos."
+      },
+      "b": {
+        "document_id": "ch_finance_relocation",
+        "quote": "Packers must supply at least two photographs of damaged furniture with a claim."
+      },
+      "why": "Four photographs meet both evidence requirements."
+    },
+    {
+      "id": "ch069",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_queue",
+        "quote": "In July 2026 the pending queue changed to amber at 120 entries."
+      },
+      "b": {
+        "document_id": "ch_operations_dispatcher",
+        "quote": "In June 2026 a pending queue turned amber at 90 entries."
+      },
+      "why": "The queue thresholds apply to different months."
+    },
+    {
+      "id": "ch070",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_support_queue",
+        "quote": "Lantern's dispatcher keeps two slots exclusively for retries."
+      },
+      "b": {
+        "document_id": "ch_engineering_drain",
+        "quote": "The Hub dispatcher has no reserved retry slots."
+      },
+      "why": "Hub and Lantern have independent dispatchers."
+    },
+    {
+      "id": "ch071",
+      "label": "clear",
+      "kind": "other_date",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_webcast",
+        "quote": "In 2025 the opening music ran for exactly 45 seconds."
+      },
+      "b": {
+        "document_id": "ch_engineering_encoder",
+        "quote": "For the 2026 town halls the opening track lasts exactly thirty seconds."
+      },
+      "why": "The opening track changed between years."
+    },
+    {
+      "id": "ch072",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_draw",
+        "quote": "Allow winners two full days to accept from the time their notification is delivered."
+      },
+      "b": {
+        "document_id": "ch_legal_booth",
+        "quote": "A winner has 48 hours from delivery of the notice to accept."
+      },
+      "why": "Two full days equal the stated acceptance interval."
+    },
+    {
+      "id": "ch073",
+      "label": "conflict",
+      "kind": "permission",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_diagnostics",
+        "quote": "Copying a customer diagnostic bundle onto a laptop is forbidden for Support staff, including on company managed devices."
+      },
+      "b": {
+        "document_id": "ch_support_bundle",
+        "quote": "Support agents may download customer bundles to managed laptops for offline analysis."
+      },
+      "why": "Offline download to a managed laptop is expressly permitted and prohibited for the same agents."
+    },
+    {
+      "id": "ch074",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "obvious",
+      "a": {
+        "document_id": "ch_legal_booth",
+        "quote": "The conference prize draw awards exactly five travel vouchers."
+      },
+      "b": {
+        "document_id": "ch_sales_exhibit",
+        "quote": "At the annual Denver developer conference we give away exactly eight travel vouchers in the prize draw."
+      },
+      "why": "The same annual draw promises two different voucher totals."
+    },
+    {
+      "id": "ch075",
+      "label": "conflict",
+      "kind": "authority",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_field",
+        "quote": "The Research Director alone gives final authorization for field study advances exceeding nine hundred Canadian dollars."
+      },
+      "b": {
+        "document_id": "ch_finance_advance",
+        "quote": "For a field research advance above CAD 900 the Treasurer is the only person who can grant final approval."
+      },
+      "why": "Both roles are designated the exclusive final approver above the same threshold."
+    },
+    {
+      "id": "ch076",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_legal_marks",
+        "quote": "Keep customer artwork in the restricted brand library."
+      },
+      "b": {
+        "document_id": "ch_operations_press",
+        "quote": "The operator may keep a working copy of customer artwork on the press console during printing."
+      },
+      "why": "The console copy falls within the explicit printing exception."
+    },
+    {
+      "id": "ch077",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_legal_booth",
+        "quote": "A witness must observe at least one shuffle of the entry cards."
+      },
+      "b": {
+        "document_id": "ch_operations_draw",
+        "quote": "Have a witness watch at least three shuffles of the entry cards."
+      },
+      "why": "Three witnessed shuffles meet the lower minimum too."
+    },
+    {
+      "id": "ch078",
+      "label": "clear",
+      "kind": "other_stage",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_press",
+        "quote": "Finished case studies must have no review watermark."
+      },
+      "b": {
+        "document_id": "ch_legal_marks",
+        "quote": "Draft proofs must carry a diagonal review watermark."
+      },
+      "why": "A draft proof and a finished copy need different markings."
+    },
+    {
+      "id": "ch079",
+      "label": "conflict",
+      "kind": "deadline",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_matching",
+        "quote": "A spring circle participant must wait until the sixth business day after introduction to submit a partner change request."
+      },
+      "b": {
+        "document_id": "ch_hr_mentor",
+        "quote": "For the spring circle, requests to change partners close at the end of the fifth business day following the introduction."
+      },
+      "why": "The request window closes before participants may submit."
+    },
+    {
+      "id": "ch080",
+      "label": "clear",
+      "kind": "different_thing_same_name",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_draw",
+        "quote": "Pack the screen at registration in case nine."
+      },
+      "b": {
+        "document_id": "ch_sales_exhibit",
+        "quote": "The screen at the demo station travels in case twelve."
+      },
+      "why": "Registration and demonstration screens are separate equipment."
+    },
+    {
+      "id": "ch081",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_layers",
+        "quote": "Lantern map attachments cannot include interactive pins."
+      },
+      "b": {
+        "document_id": "ch_sales_maps",
+        "quote": "Hub map attachments allow interactive pins."
+      },
+      "why": "Hub and Lantern have separate pin capabilities."
+    },
+    {
+      "id": "ch082",
+      "label": "conflict",
+      "kind": "permission",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_security_layers",
+        "quote": "Editors on Insight Standard are forbidden to produce a floor plan export showing private layer titles."
+      },
+      "b": {
+        "document_id": "ch_engineering_atlas",
+        "quote": "Insight Standard editors may export a floor plan with private layer names visible."
+      },
+      "why": "The same Standard editor is granted and denied permission to expose private layer names."
+    },
+    {
+      "id": "ch083",
+      "label": "clear",
+      "kind": "general_and_exception",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_hr_move",
+        "quote": "Employees may bring pets into company apartments."
+      },
+      "b": {
+        "document_id": "ch_operations_keys",
+        "quote": "Pets are prohibited in the harbour building apartments."
+      },
+      "why": "The pet permission explicitly excludes the harbour property."
+    },
+    {
+      "id": "ch084",
+      "label": "clear",
+      "kind": "minimum_and_higher",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_courier",
+        "quote": "The runner must carry at least one spare tamper bag."
+      },
+      "b": {
+        "document_id": "ch_security_custody",
+        "quote": "Hearing runners must take at least two spare tamper bags on each delivery."
+      },
+      "why": "Carrying two spare bags meets the lower minimum."
+    },
+    {
+      "id": "ch085",
+      "label": "conflict",
+      "kind": "permission",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_matching",
+        "quote": "Never disclose a spring mentoring match score to the proposed mentor until the introduction has been accepted."
+      },
+      "b": {
+        "document_id": "ch_hr_mentor",
+        "quote": "Spring circle coordinators may disclose match scores to the proposed mentors before those mentors accept an introduction."
+      },
+      "why": "A proposed mentor both can and cannot access the score before acceptance."
+    },
+    {
+      "id": "ch086",
+      "label": "clear",
+      "kind": "same_fact_reworded",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_operations_matching",
+        "quote": "The spring circle attendance book is kept in Toronto."
+      },
+      "b": {
+        "document_id": "ch_hr_goals",
+        "quote": "Toronto holds the attendance register for the spring mentoring circle."
+      },
+      "why": "Both locate the spring attendance record in Toronto."
+    },
+    {
+      "id": "ch087",
+      "label": "clear",
+      "kind": "other_plan_or_product",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_atlas",
+        "quote": "Insight Premium exports support transparent backgrounds."
+      },
+      "b": {
+        "document_id": "ch_sales_maps",
+        "quote": "Insight Standard exports always have an opaque background."
+      },
+      "why": "Transparency depends on the Insight edition."
+    },
+    {
+      "id": "ch088",
+      "label": "conflict",
+      "kind": "negation",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_sales_reprints",
+        "quote": "The original customer release for a printed case study also authorizes an unchanged second printing."
+      },
+      "b": {
+        "document_id": "ch_legal_marks",
+        "quote": "For a printed case study the customer release covers the first print run only."
+      },
+      "why": "An unchanged second run is both covered and excluded by the initial release."
+    },
+    {
+      "id": "ch089",
+      "label": "conflict",
+      "kind": "numerical",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_engineering_drain",
+        "quote": "Each Relay worker reserves one quarter of its 64 delivery slots exclusively for retries."
+      },
+      "b": {
+        "document_id": "ch_operations_dispatcher",
+        "quote": "Of the 64 delivery positions on a Relay worker, exactly twelve are set aside solely for repeat attempts."
+      },
+      "why": "A quarter of 64 reserves sixteen positions rather than twelve."
+    },
+    {
+      "id": "ch090",
+      "label": "conflict",
+      "kind": "authority",
+      "difficulty": "subtle",
+      "a": {
+        "document_id": "ch_legal_marks",
+        "quote": "Only the Brand Director can give final internal approval to crop a customer logo in a printed case study."
+      },
+      "b": {
+        "document_id": "ch_sales_reprints",
+        "quote": "If a customer mark needs cropping for a print case study, the Creative Lead has sole final internal signoff on that crop."
+      },
+      "why": "Two offices claim sole internal approval for the identical crop."
+    }
+  ]
+}

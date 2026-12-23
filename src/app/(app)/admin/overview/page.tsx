@@ -6,21 +6,19 @@ import type {
   EvalRunsResponse,
   HealthResponse,
   OverviewResponse,
-  UnansweredResponse,
 } from "@/lib/contracts/admin-metrics";
 
 import { PeriodControl } from "@/components/admin/overview/period-control";
 import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
-import type { OpenRequestsResponse } from "@/lib/contracts/document-requests";
 import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
+import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 
 import {
   mapEvalsSummary,
   mapFacts,
   mapHealth,
   mapKpis,
-  mapOpenRequests,
-  mapUnanswered,
+  mapToFixSummary,
   rangeSubtitle,
 } from "./mappers";
 import { mapRecentAnswers, mapStatus } from "./status-mapper";
@@ -54,15 +52,12 @@ export default async function OverviewPage({
   const { range: rangeParam } = await searchParams;
   const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
   const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
-  const [kpis, subtitle, answers, requests, unanswered, system, evals, tokens, facts] = await Promise.all(
+  const [kpis, subtitle, answers, toFix, system, evals, tokens, facts] = await Promise.all(
     [
       card(overviewRead, mapKpis),
       card(overviewRead, (o) => rangeSubtitle(o.daily, o.range)),
       card(overviewRead, (o) => mapRecentAnswers(o.daily)),
-      card(brainJson<OpenRequestsResponse>("/admin/document-requests"), mapOpenRequests),
-      card(brainJson<UnansweredResponse>(`/admin/unanswered?range=${range}`), (u) =>
-        mapUnanswered(u.questions, u.generatedAt),
-      ),
+      card(brainJson<ToFixSummaryResponse>("/admin/to-fix/summary"), mapToFixSummary),
       card(brainJson<HealthResponse>("/admin/health"), mapHealth),
       card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) =>
         mapEvalsSummary(r.runs),
@@ -80,15 +75,13 @@ export default async function OverviewPage({
       />
       <div className="px-12 pt-6 pb-10">
         <OverviewView
-          days={ADMIN_RANGE_DAYS[range]}
           evals={evals}
           facts={facts}
           kpis={kpis}
-          requests={requests}
           status={mapStatus(system, answers, evals)}
           system={system}
           tokens={tokens}
-          unanswered={unanswered}
+          toFix={toFix}
         />
       </div>
     </ScrollPane>

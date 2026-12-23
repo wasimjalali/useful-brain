@@ -39,14 +39,27 @@ const CHECK_FAILURES: Record<string, string> = {
   NOTHING_ADDED: "No file in this draft could be added.",
 };
 
+const DOT = " · ";
+
 /** Two decimals, rounded down (never shown better than it is); the epsilon only absorbs float noise like 0.29 * 100. */
 function recallLabel(recall: number): string {
   const shown = (Math.floor(recall * 100 + 1e-9) / 100).toFixed(2);
   return `${shown} (floor ${DRAFT_LIVE_RECALL_FLOOR.toFixed(2)})`;
 }
 
+/** What the draft changes, in words: "2 documents, 14 chunks", "1 deleted", "1 with new readers or dates". */
+function draftSize(draft: SourcesDraft, chunks = `, ${draft.totalChunks} chunks`): string {
+  const documents = `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}${chunks}`;
+  const parts = [
+    ...(draft.removed > 0 ? [`${draft.removed} deleted`] : []),
+    ...(draft.changed > 0 ? [`${draft.changed} with new readers or dates`] : []),
+  ];
+  // "0 documents" is only the news when nothing else changed.
+  return (draft.documents > 0 || parts.length === 0 ? [documents, ...parts] : parts).join(DOT);
+}
+
 function mapDraft(draft: SourcesDraft): DraftGenerationView {
-  const size = `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}, ${draft.totalChunks} chunks`;
+  const size = draftSize(draft);
   if (draft.state === "checking") {
     return { state: "checking", id: draft.id, summary: size };
   }
@@ -57,8 +70,11 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
       label: draft.kind === "reindex" ? "Re-index draft" : "Draft",
       embeddedChunks: draft.embeddedChunks,
       totalChunks: draft.totalChunks,
-      documents: draft.documents,
-      failed: draft.failedFiles,
+      summary: [
+        ...(draft.totalChunks > 0 ? [`Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks`] : []),
+        draftSize(draft, ""),
+        ...(draft.failedFiles > 0 ? [`${draft.failedFiles} failed`] : []),
+      ].join(DOT),
     };
   }
   if (draft.state === "checks_passed") {
@@ -68,7 +84,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
       parts.push(`ACL leaks ${draft.checks.aclLeaks}`);
       if (draft.checks.liveRecall !== null) parts.push(`live recall ${recallLabel(draft.checks.liveRecall)}`);
     }
-    return { state: "checks_passed", id: draft.id, summary: parts.join(" · ") };
+    return { state: "checks_passed", id: draft.id, summary: parts.join(DOT) };
   }
   if (draft.state === "checks_paused") {
     return { state: "paused", id: draft.id, summary: "Checks are paused for today. They resume tomorrow." };

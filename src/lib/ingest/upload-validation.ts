@@ -136,6 +136,20 @@ function validFileName(name: unknown): string {
   return trimmed;
 }
 
+/** A declared file: a name the pipeline accepts and a size within the limit. */
+export function parseUploadFile(raw: unknown): { name: string; size: number } {
+  if (!raw || typeof raw !== "object") {
+    return reject();
+  }
+  const item = raw as { name?: unknown; size?: unknown };
+  const name = validFileName(item.name);
+  const size = item.size;
+  if (typeof size !== "number" || !Number.isInteger(size) || size < 1 || size > MAX_UPLOAD_BYTES) {
+    return reject();
+  }
+  return { name, size };
+}
+
 /** Validates the create-batch body. Every failure is the uniform validation error. */
 export function parseUploadRequest(body: unknown): UploadRequest {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -158,26 +172,13 @@ export function parseUploadRequest(body: unknown): UploadRequest {
   }
   const seen = new Set<string>();
   const files = rawFiles.map((raw: unknown) => {
-    if (!raw || typeof raw !== "object") {
-      return reject();
-    }
-    const item = raw as { name?: unknown; size?: unknown };
-    const name = validFileName(item.name);
-    const size = item.size;
-    if (
-      typeof size !== "number" ||
-      !Number.isInteger(size) ||
-      size < 1 ||
-      size > MAX_UPLOAD_BYTES
-    ) {
-      return reject();
-    }
-    const key = normalizedFileName(name);
+    const file = parseUploadFile(raw);
+    const key = normalizedFileName(file.name);
     if (seen.has(key)) {
       return reject();
     }
     seen.add(key);
-    return { name, size };
+    return file;
   });
   return {
     readers: record.readers as UploadReaders,

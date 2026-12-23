@@ -19,7 +19,7 @@ import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { generationNamespace } from "../../../src/lib/ingest/digests";
 import { readersToAcl, uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { claimDiscard, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
+import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, UploadDatesNeededError } from "../../../src/lib/store/uploads";
 import { DISCARD_GRACE_MS } from "../../../src/lib/ingest/draft-index";
@@ -174,6 +174,12 @@ beforeEach(resetPipeline);
 const admin = () => cookies["member-jordan"];
 const member = () => cookies["member-maya"];
 
+/** Promote or discard as an admin whose page shows the draft as it is now, or as it was at `revision`. */
+async function draftStep(id: string, step: "promote" | "discard", revision?: number): Promise<Response> {
+  const seen = revision ?? (await draftRevision(env.CORPUS_DB as never, id));
+  return call(`/admin/drafts/${id}/${step}`, admin(), { json: { revision: seen } });
+}
+
 const baseBody = (overrides: Record<string, unknown> = {}) => ({
   readers: { kind: "departments", names: ["hr"] },
   idempotencyKey: `key-${crypto.randomUUID()}`,
@@ -186,6 +192,28 @@ async function createBatch(overrides: Record<string, unknown> = {}): Promise<Upl
   expect(response.status).toBe(200);
   return (await response.json()) as UploadCreated;
 }
+
+/** The draft as a finished check run leaves it. */
+async function checkedDraft(generationId: string, state: string): Promise<void> {
+  await env.CORPUS_DB.batch([
+    env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = ? WHERE id = ?").bind(state, generationId),
+    env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'upf-checker' WHERE generation_id = ?").bind(generationId),
+    env.CORPUS_DB.prepare(
+      "INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)",
+    ).bind(generationId),
+  ]);
+}
+
+const openDraftId = async () =>
+  (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
+
+const draftNow = (generationId: string) =>
+  env.CORPUS_DB.prepare(
+    `SELECT g.state, d.finalize_owner, (SELECT COUNT(*) FROM draft_checks c WHERE c.generation_id = g.id) AS checks
+     FROM corpus_generations g JOIN drafts d ON d.generation_id = g.id WHERE g.id = ?`,
+  )
+    .bind(generationId)
+    .first();
 
 const bytes = (length: number) => new TextEncoder().encode("x".repeat(length));
 
@@ -411,7 +439,7 @@ describe("POST /admin/uploads", () => {
     const body = baseBody({ idempotencyKey: "idem-done-1" });
     const first = (await (await call("/admin/uploads", admin(), { json: body })).json()) as UploadCreated;
     const draft = await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>();
-    expect((await call(`/admin/drafts/${draft!.generation_id}/discard`, admin(), { method: "POST", json: {} })).status).toBe(200);
+    expect((await draftStep(draft!.generation_id, "discard")).status).toBe(200);
     const sentBefore = sent.length;
     const replay = await call("/admin/uploads", admin(), { json: body });
     expect(replay.status).toBe(200);
@@ -526,11 +554,24 @@ describe("POST /admin/uploads", () => {
     expect(holders?.n).toBe(1);
   });
 
-  it("refuses new files once the draft started its checks", async () => {
+  it.each(["reconciling", "ready"])("takes new files while the draft is %s, and drops its check result", async (state) => {
     await createBatch();
-    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id IN (SELECT generation_id FROM drafts)").run();
-    const response = await call("/admin/uploads", admin(), { json: baseBody() });
-    expect(response.status).toBe(400);
+    const generationId = await openDraftId();
+    await checkedDraft(generationId, state);
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files: [{ name: "Another.md", size: 20 }] }) })).status).toBe(200);
+    expect(await draftNow(generationId)).toEqual({ state: "indexing", finalize_owner: null, checks: 0 });
+    // It can't go live on the old result.
+    expect((await draftStep(generationId, "promote")).status).toBe(400);
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+
+  it("a refused upload leaves a checked draft as it was", async () => {
+    const files = [{ name: "Leave Policy.md", size: 20 }];
+    await createBatch({ files });
+    const generationId = await openDraftId();
+    await checkedDraft(generationId, "ready");
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files }) })).status).toBe(400);
+    expect(await draftNow(generationId)).toEqual({ state: "ready", finalize_owner: "upf-checker", checks: 1 });
   });
 
   it("fails the draft it just created if the job cannot be queued", async () => {
@@ -683,7 +724,7 @@ describe("PUT /admin/uploads/:batchId/files/:fileId", () => {
   it("refuses a body for a discarded draft", async () => {
     const created = await createBatch({ files: [{ name: "doc.md", size: 10 }] });
     const draft = await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>();
-    const discard = await call(`/admin/drafts/${draft!.generation_id}/discard`, admin(), { method: "POST", json: {} });
+    const discard = await draftStep(draft!.generation_id, "discard");
     expect(discard.status).toBe(200);
     const response = await call(`/admin/uploads/${created.batchId}/files/${created.files[0].id}`, admin(), { method: "PUT", body: bytes(10) });
     expect(response.status).toBe(400);
@@ -879,8 +920,8 @@ describe("draft promote and discard", () => {
     const row = await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>();
     return row!.generation_id;
   }
-  const promote = (id: string) => call(`/admin/drafts/${id}/promote`, admin(), { method: "POST", json: {} });
-  const discard = (id: string) => call(`/admin/drafts/${id}/discard`, admin(), { method: "POST", json: {} });
+  const promote = (id: string) => draftStep(id, "promote");
+  const discard = (id: string) => draftStep(id, "discard");
 
   it("refuses to promote until the checks passed, and never moves the pointer when it refuses", async () => {
     const id = await draftId();
@@ -915,6 +956,53 @@ describe("draft promote and discard", () => {
     await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'archived' WHERE id = ?").bind(id).run();
     await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'active' WHERE id = ?").bind(activeId).run();
     await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1").bind(activeId).run();
+  });
+
+  it.each(["promote", "discard"] as const)("refuses to %s a draft someone added to since the admin looked, whenever it was added", async (kind) => {
+    const id = await promotableDraft();
+    const seen = await draftRevision(env.CORPUS_DB as never, id);
+    const addAndPass = async () => {
+      await env.CORPUS_DB.prepare(
+        `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at, finished_at)
+         VALUES ('da-late', ?, 'remove', 'doc-ops-vendors', 'done', 'member-maya', 1, 1)`,
+      ).bind(id).run();
+    };
+    // Between the look at the draft and the write itself.
+    beforeStatement = async (sql) => {
+      if (/INSERT INTO admin_audit/.test(sql)) {
+        beforeStatement = null;
+        await addAndPass();
+      }
+    };
+    for (const attempt of ["during", "after"]) {
+      const response = await draftStep(id, kind, seen);
+      expect(response.status, attempt).toBe(409);
+      expect(await response.json()).toMatchObject({ message: "The draft changed since you opened this page. Look at it again first." });
+    }
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+    expect((await env.CORPUS_DB.prepare("SELECT state FROM corpus_generations WHERE id = ?").bind(id).first<{ state: string }>())?.state).toBe("ready");
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(view.draft?.revision).toBe(seen + 1);
+    expect((await call(`/admin/drafts/${id}/${kind}`, admin(), { json: {} })).status).toBe(400);
+    expect((await draftStep(id, kind)).status).toBe(200);
+    if (kind === "promote") await restoreActive(id);
+  });
+
+  it("shows the revision from before it read what the draft holds, so a change it missed can't be confirmed", async () => {
+    const id = await promotableDraft();
+    const seen = await draftRevision(env.CORPUS_DB as never, id);
+    beforeStatement = async (sql) => {
+      if (/SELECT status, reconciled, acl_leaks, live_recall/.test(sql)) {
+        beforeStatement = null;
+        await env.CORPUS_DB.prepare(
+          `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at, finished_at)
+           VALUES ('da-missed', ?, 'remove', 'doc-ops-vendors', 'done', 'member-maya', 1, 1)`,
+        ).bind(id).run();
+      }
+    };
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(view.draft?.revision).toBe(seen);
+    expect((await draftStep(id, "discard", view.draft!.revision)).status).toBe(409);
   });
 
   it("promote and discard of an unknown draft is 404", async () => {
@@ -1054,7 +1142,7 @@ describe("draft promote and discard", () => {
     const id = await draftId();
     expect((await discard(id)).status).toBe(200);
     expect((await discard(id)).status).toBe(200);
-    const live = await call(`/admin/drafts/${activeId}/discard`, admin(), { method: "POST", json: {} });
+    const live = await draftStep(activeId, "discard");
     expect(live.status).toBe(404); // the live generation has no draft row at all
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
   });
@@ -1229,7 +1317,7 @@ describe("sources maintenance (scheduled)", () => {
       .bind(id)
       .all<{ vector_id: string }>();
     expect(staged.results).toHaveLength(2);
-    const discard = await call(`/admin/drafts/${id}/discard`, admin(), { method: "POST", json: {} });
+    const discard = await draftStep(id, "discard");
     expect(discard.status).toBe(200);
     expect([...deletedVectors].sort()).toEqual(staged.results.map((row) => row.vector_id));
     // A writer already in flight cannot put rows back.
@@ -1386,6 +1474,67 @@ describe("changing a document through the draft", () => {
     expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(1);
   });
 
+  it("Still correct moves an overdue document's Review by a year on, in the draft, and changes nothing else about it", async () => {
+    const reviewed = (id: string) => call(`/admin/documents/${id}/reviewed`, admin(), { method: "POST" });
+    const setReviewBy = (id: string, date: string | null) =>
+      env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = ? WHERE document_id = ? AND generation_id = ?").bind(date, id, activeId).run();
+    // Not due yet, then due today: nothing to say.
+    expect((await reviewed("doc-public-handbook")).status).toBe(400);
+    const today = new Date().toISOString().slice(0, 10);
+    await setReviewBy("doc-public-handbook", today);
+    expect((await reviewed("doc-public-handbook")).status).toBe(400);
+    // Overdue, but this admin can't read them.
+    for (const id of ["doc-finance-policy", "doc-private-maya", "doc-no-such-document"]) {
+      await setReviewBy(id, "2020-01-01");
+      expect((await reviewed(id)).status, id).toBe(404);
+      await setReviewBy(id, null);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
+
+    await setReviewBy("doc-public-handbook", "2020-01-01");
+    try {
+      const response = await reviewed("doc-public-handbook");
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as DocumentChangeResponse;
+      const year = Number(today.slice(0, 4)) + 1;
+      expect(body.dates).toEqual({ effectiveDate: "2026-01-01", reviewBy: expect.stringMatching(new RegExp(`^${year}-`)) });
+      const action = await env.CORPUS_DB.prepare(
+        "SELECT kind, access_scope, sets_dates, effective_date, review_by FROM draft_actions WHERE id = ?",
+      )
+        .bind(body.actionId)
+        .first();
+      expect(action).toEqual({ kind: "readers", access_scope: "public", sets_dates: 1, effective_date: "2026-01-01", review_by: body.dates!.reviewBy });
+      // A second click is the same change.
+      expect(((await (await reviewed("doc-public-handbook")).json()) as DocumentChangeResponse).actionId).toBe(body.actionId);
+    } finally {
+      await setReviewBy("doc-public-handbook", "2027-01-01");
+    }
+  });
+
+  it.each([
+    ["while it was read", /FROM document_catalog k WHERE/],
+    ["while the draft opened", /INSERT INTO corpus_generations/],
+  ])("Still correct is refused when another version went live %s, so old readers never come back", async (_label, statement) => {
+    await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = '2020-01-01' WHERE document_id = 'doc-public-handbook' AND generation_id = ?").bind(activeId).run();
+    try {
+      await ensureDraftGeneration(env.CORPUS_DB as never, "g-newer");
+      beforeStatement = async (sql) => {
+        if (statement.test(sql)) {
+          beforeStatement = null;
+          await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = 'g-newer' WHERE singleton = 1").run();
+        }
+      };
+      const response = await call("/admin/documents/doc-public-handbook/reviewed", admin(), { method: "POST" });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ message: "The live documents changed just now. Try again." });
+      expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(0);
+      // The draft it left open starts from what's live, never from what was.
+      expect(await env.CORPUS_DB.prepare("SELECT base_generation_id AS base FROM drafts WHERE closed_at IS NULL").all()).toMatchObject({ results: [{ base: "g-newer" }] });
+    } finally {
+      await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = '2027-01-01' WHERE document_id = 'doc-public-handbook' AND generation_id = ?").bind(activeId).run();
+    }
+  });
+
   it("refuses what it can't change, and writes nothing when it refuses", async () => {
     const before = await totalAudits();
     expect((await setReaders("doc-finance-policy", { kind: "roles", names: ["finance_manager"] })).status).toBe(409); // same readers
@@ -1450,7 +1599,7 @@ describe("changing a document through the draft", () => {
     }
   });
 
-  it("joins an upload draft still building, refuses one that started its checks, and a second change to one document", async () => {
+  it("joins an upload draft still building, refuses a second change to one document, and reopens one that passed its checks", async () => {
     await createBatch();
     expect((await remove("doc-ops-vendors")).status).toBe(200);
     // A different change to the same document in the same draft is refused.
@@ -1458,11 +1607,13 @@ describe("changing a document through the draft", () => {
     expect(conflict.status).toBe(409);
     expect(((await conflict.json()) as { message: string }).message).toMatch(/already changes this document/);
     const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
-    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id = ?").bind(draft).run();
-    const before = await totalAudits();
-    expect((await remove("doc-support-playbook")).status).toBe(409);
-    expect(await totalAudits()).toBe(before);
-    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(1);
+    await checkedDraft(draft, "ready");
+    // The refused change doesn't send the draft back to building.
+    expect((await setReaders("doc-ops-vendors", { kind: "everyone" })).status).toBe(409);
+    expect(await draftNow(draft)).toEqual({ state: "ready", finalize_owner: "upf-checker", checks: 1 });
+    expect((await remove("doc-support-playbook")).status).toBe(200);
+    expect(await draftNow(draft)).toEqual({ state: "indexing", finalize_owner: null, checks: 0 });
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(2);
   });
 
   it("shows the change on the active document it changes", async () => {
@@ -1476,7 +1627,7 @@ describe("changing a document through the draft", () => {
 
   it("discarding the draft ends a change that was still waiting", async () => {
     const { actionId, generationId } = (await (await remove("doc-ops-vendors")).json()) as DocumentChangeResponse;
-    expect((await call(`/admin/drafts/${generationId}/discard`, admin(), { method: "POST" })).status).toBe(200);
+    expect((await draftStep(generationId, "discard")).status).toBe(200);
     const action = await env.CORPUS_DB.prepare("SELECT status, error_code FROM draft_actions WHERE id = ?").bind(actionId).first();
     expect(action).toEqual({ status: "failed", error_code: "DISCARDED" });
   });
@@ -1689,7 +1840,7 @@ describe("audit rows for draft changes", () => {
     const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;
     await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(draft).run();
     await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)").bind(draft).run();
-    const promoted = await call(`/admin/drafts/${draft}/promote`, admin(), { method: "POST" });
+    const promoted = await draftStep(draft, "promote");
     expect(promoted.status).toBe(200);
     expect(await auditRows(promoted.headers.get("x-request-id")!)).toEqual([
       expect.objectContaining({ action: "generation.promote", target_id: draft, admin_principal_id: "member-jordan" }),
@@ -1706,7 +1857,7 @@ describe("audit rows for draft changes", () => {
     expect(refused.status).toBe(409);
     expect(await auditRows(refused.headers.get("x-request-id")!)).toEqual([]);
 
-    const discarded = await call(`/admin/drafts/${reindexDraft}/discard`, admin(), { method: "POST" });
+    const discarded = await draftStep(reindexDraft, "discard");
     expect(discarded.status).toBe(200);
     expect(await auditRows(discarded.headers.get("x-request-id")!)).toEqual([
       expect.objectContaining({ action: "draft.discard", target_id: reindexDraft }),
@@ -1714,7 +1865,7 @@ describe("audit rows for draft changes", () => {
     // A promote the checks refuse writes no row.
     await createBatch();
     const building = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
-    const refusedPromote = await call(`/admin/drafts/${building}/promote`, admin(), { method: "POST" });
+    const refusedPromote = await draftStep(building, "promote");
     expect(refusedPromote.status).toBe(400);
     expect(await auditRows(refusedPromote.headers.get("x-request-id")!)).toEqual([]);
     // Restore the seeded generation for the following tests.
@@ -1729,7 +1880,7 @@ describe("Sources history", () => {
     await env.CORPUS_DB.prepare(
       "INSERT INTO draft_checks (generation_id, status, reconciled, error_code, started_at, finished_at) VALUES (?, 'failed', 0, 'RECONCILIATION_FAILED', 1, 2)",
     ).bind(discarded).run();
-    await call(`/admin/drafts/${discarded}/discard`, admin(), { method: "POST" });
+    await draftStep(discarded, "discard");
     const { connectorId } = await githubConnector();
     await env.CORPUS_DB.prepare(
       `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,

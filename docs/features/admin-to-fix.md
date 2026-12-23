@@ -1,0 +1,71 @@
+# Admin: To fix
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
+
+To fix: everything wrong with the knowledge, one row per problem
+  Path:     /admin/to-fix (admins only), also from Overview's To fix, "See all"
+  Selector: list "To fix", region and list "Waiting in the draft" (link "Open sources"), a row's title button (overdue documents), complementary "Document"
+  Expected: one list, no tabs or filters. A row is a question, a document past its Review by date or two documents that disagree. Its second line says what's wrong, then who it affects: "No answer · 6 people · 2 requests · yesterday", "Marked outdated · 4 people · Travel and Expenses Policy · today", "Review overdue · Review by 30 Nov 2026 · cited to 12 people", "Documents disagree · IT Handbook and Budget Policy · cited to 3 people".
+            The same question asked, requested and voted down is one row, matched by its words whatever the case or spacing and headed by the newest wording. A follow-up also shows what was asked before it. People are counted once each; the rows that affect most people come first, then the newest.
+            Questions with no answer and down votes count for 30 days, an open request until it's resolved. A question goes once its asker got an answer to the same words and didn't vote that down. "Marked ..." follows the reason most voters gave; "Voted down" is a vote with no reason.
+            A bad answer's row names the document it cited most, unless every vote said the source is missing. The admin role gives no read rights: a document this admin can't read is neither named nor listed nor counted. A private document never is.
+            Once a problem's fix is in the open draft, its row moves under "Waiting in the draft", offers no step and isn't counted. At most 100 rows show.
+            With none left it says "Nothing to fix". A list that can't load shows its error with Retry. In the demo each visitor sees their own questions, with no steps.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
+            workers/brain/test/admin-to-fix.test.ts, workers/brain/test/document-request-outcomes.test.ts,
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
+To fix: an overdue document is still correct
+  Path:     /admin/to-fix, a document row
+  Selector: button "Still correct: <title>", status line above the list
+  Expected: the title opens the document in the reader beside the list, to check it first. Still correct needs no window: it moves Review by to a year from today in the draft and keeps the document's readers and Effective date. The row goes, focus moves to the line that says the new date, and readers see it once the draft is promoted. Brain refuses a document that isn't overdue and answers "not found" for one the admin can't read. A refusal shows above the list and the row stays. A document from a connected source has no button: its row says to change it at its source, then sync.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, workers/brain/test/admin-sources.test.ts
+
+To fix: write the answer to a question
+  Path:     /admin/to-fix, a question row
+  Selector: button "Write the answer: <question>", dialog "Write the answer" (textboxes "Title" and "Answer", list "Blanks", region "Drafted from", radio group "Who can read it", "Effective" and "Review by", buttons "Cancel" and "Add to draft"); "Add document" is in the row's menu
+  Expected: the window opens at once and drafts a title and a short answer. The model sees only live passages this admin can read, and never a private document, not even their own. Every sentence cites a passage ([1]) or holds a blank ("[Fill in: number of weeks]"); a figure no passage states becomes a blank. The cursor starts on the first blank, the buttons under the text jump to each one, and Add to draft stays off while one is left. With nothing to go on it's one blank; if the model can't be reached the admin writes it alone or presses Try again.
+            The passages show beside the text with who can read each; a title opens the document in a new tab. Readers start as the first restricted source's own, else Everyone. It says how many of the people who asked could read it, with no names, and warns when the readers include people who can't read a source. Dates start as today and a year on. The default readers and the warning count every restricted document the model read, cited or not, because a title or a blank can give one away.
+            Closing the window keeps the writing while the page is open. Add to draft puts a Markdown document (the labels removed) into the open draft, opening one if needed: the same checks as an upload, and nobody reads it until it's promoted. The row moves to "Waiting in the draft". A title another document has gets a numbered file name. A re-index draft refuses it and says why. The demo offers no steps. Saving again after a lost answer gives the same document; if the words changed in between, it says an earlier version is already in the draft.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/lib/fix/draft-answer.test.ts, workers/brain/test/admin-fixes.test.ts
+
+To fix: suggest a fix for a bad answer
+  Path:     /admin/to-fix, a question row that names a document
+  Selector: button "Suggest a fix: <question>", dialog "Suggest a fix" (quote "Now", textbox "New", list "Blanks", region "Evidence", buttons "Cancel" and "Add to draft", or "Copy wording" and "Upload corrected file"); the row's other step is in its menu
+  Expected: it's the row's step when more people voted the answer down than got none, and the document it cited can be read by this admin; else "Write the answer" is, and Suggest a fix is in the menu whenever a document is named.
+            The window shows the document's own words beside what they could say instead. The model sees passages of that document and other live passages this admin can read, with the date each took effect, and why people marked the answer; never a private document. Only whole sentences the document really has are replaced, a figure no passage states becomes a blank, and with nothing better known both sides start the same. The evidence it used shows below with who can read it, or a line says there is none.
+            A Markdown or text document takes the new wording as a new version in the open draft, with its readers, dates and title kept. Add to draft stays off until the words differ and no blank is left. If the document or its readers changed meanwhile, or the draft already changes it, it's refused and says why. That holds for a corrected file too: any other version going live since the suggestion refuses it. A passage the document says twice can't be placed, so the whole text is there to edit. When the model read a document that some of this one's readers can't read, a warning names it.
+            For a PDF, Word, Excel or image, Copy wording copies the text and Upload corrected file takes the new file, which keeps the document's readers and dates whatever it's called. A file that didn't arrive can be sent again. A document from a connected source only offers the wording: it's changed there, then synced. That change isn't tied to the question, so nobody is told: resolve the request or dismiss the row by hand.
+            Closing the window keeps the wording while the page is open. The row moves to "Waiting in the draft". The demo offers no steps.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, src/lib/fix/suggest-fix.test.ts, workers/brain/test/admin-fixes.test.ts
+
+To fix: check for documents that disagree
+  Path:     /admin/to-fix, page header
+  Selector: button "Check documents" ("Checking documents" while it runs), alert dialog "Check for disagreements", status line beside the button
+  Expected: asks first, says it spends model usage and takes a few minutes. The check runs in the background, so the page can be left; To fix refreshes itself while one runs. It compares every passage this admin can read with its nearest ones in other documents, and never a private document (decision 0019). The line then says "Checked today", that some passages couldn't be compared, or that the last check didn't finish. One library check runs at a time, five a UTC day for the workspace; a refusal shows beside the button. The demo has no button.
+  Covered:  src/components/admin/to-fix/check-documents-button.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
+            workers/ingestion/test/conflict-scan.test.ts, workers/brain/test/admin-conflicts.test.ts, src/lib/conflicts/conflicts.test.ts
+
+To fix: settle two documents that disagree
+  Path:     /admin/to-fix, a "Documents disagree" row; /admin/sources, under a ready draft
+  Selector: button "Compare: <what differs>", dialog "These documents disagree" (a region per document, buttons "Fix this one: <title>", "Not a conflict" and "Cancel")
+  Expected: both passages show side by side with the words that clash marked, each with its section and Effective date. A row shows only when the admin can read both documents; nothing hints at any other.
+            Fix this one opens Suggest a fix for that document, with the other passage as the evidence. The row moves to "Waiting in the draft" and is gone once the passage changed. A document the open draft already changes says "In the open draft" and has no button.
+            Not a conflict puts the pair aside for every admin until either passage changes, with one audit row. The same clash seen in two overlapping passages is one row.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
+
+To fix: people hear when their fix is live
+  Path:     /admin/sources (promote or discard the draft), then Library, Your requests, as the person who asked
+  Selector: tab "Your requests", button "Ask again: ..."
+  Expected: promoting a draft that holds an answer, a fix or a corrected file from To fix tells each person the question affects (asked it, requested it or voted its answer down) who can read the new document: Answered in Your requests, in their own words, with the dot, and Ask again. It never names the document.
+            Someone who can't read it isn't told, and their question goes back to being a problem to fix. So does the whole question when the draft is discarded or its file failed. Someone who asked again after it went live isn't told, and an outcome given since they asked stands. If telling them fails, the promotion still stands and the 5-minute upkeep finishes it.
+            A document added from the row's menu or straight from Sources isn't tied to the question: resolve its request by hand.
+  Covered:  workers/brain/test/fix-outcomes.test.ts
+
+To fix: close a question without a document
+  Path:     /admin/to-fix, a question row's menu
+  Selector: button "More for: <question>", menu items "Resolve request" and "Dismiss", dialog "Resolve request" (buttons "Decline request" and "Mark answered")
+  Expected: a question someone sent a request for is resolved: the window shows each different wording, each earlier question it was asked after and how many people sent a request, and warns while a draft is open that its documents aren't live yet. There's no note to write: the people who asked may read different documents, so each sees only Answered or Declined. Brain resolves exactly the requests that were on screen and still open, never by their text, with one audit row in the same batch. Someone who asked since stays open. If another admin got there first, their outcome stands and the page says so.
+            A question nobody sent a request for is dismissed at once, and nobody is told. Either way it comes back only when someone asks it again.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, workers/brain/test/document-request-outcomes.test.ts,
+            workers/brain/test/admin-to-fix.test.ts, workers/brain/test/demo-mode.test.ts

@@ -26,12 +26,12 @@ Library: no match
 
 Library: request a document
   Selector: button "Request this document"
-  Expected: the request is recorded once, in the person's own words, and the button shows Requested. An admin sees it under Open requests, and it joins Your requests at once. Asking for one that was already resolved opens it again. A person can have 50 of these open at a time; resolved ones don't count.
+  Expected: the request is recorded once, in the person's own words, and the button shows Requested. An admin sees it in To fix, and it joins Your requests at once. Asking for one that was already resolved opens it again. A person can have 50 of these open at a time; resolved ones don't count.
   Covered:  src/components/library/library-client.test.tsx, workers/brain/test/chat-document-request-text.test.ts
 
 Library: your requests
   Path:     /library?view=requests
   Selector: tab "Your requests", list "Your requests", button "Ask again: ..."
-  Expected: the person's own requests only (the newest 100), from chat and the Library, in their own words, the latest news first: open, answered or declined, with its day. The outcome is fixed copy and never names a document, because the person may not be allowed to read it. Ask again (on a resolved one) puts the question in a new chat's field, replacing an unsent draft there; a follow-up goes back to the chat it was asked in, because on its own it can't be answered. A request outlives its chat. One stored before wordings were kept shows in lowercase.
+  Expected: the person's own requests only (the newest 100), from chat and the Library, in their own words, the latest news first: open, answered or declined, with its day. The outcome is fixed copy and never names a document, because the person may not be allowed to read it. Ask again (on a resolved one) puts the question in a new chat's field, replacing an unsent draft there; a follow-up goes back to the chat it was asked in, because on its own it can't be answered. When a fix an admin wrote from To fix goes live, everyone it affects who can read the new document gets Answered here, also someone who only asked in chat or voted the answer down. A request outlives its chat. One stored before wordings were kept shows in lowercase.
             An outcome not seen yet puts a quiet dot on the rail's Library item and on the tab; both go once Your requests is shown, and only a newer outcome brings them back. The rail learns of an outcome with the shell's own read, so on a full load or a page refresh, not live. None yet is an empty state; a list that couldn't load says so with Retry and leaves Documents working.
-  Covered:  src/components/library/library-client.test.tsx, workers/brain/test/document-request-outcomes.test.ts
+  Covered:  src/components/library/library-client.test.tsx, workers/brain/test/document-request-outcomes.test.ts, workers/brain/test/fix-outcomes.test.ts

@@ -1,15 +1,14 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS } from "@/lib/format";
-import { departmentLabel, shortGenerationId } from "@/lib/labels";
+import { shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
   FactView,
   KpiDayView,
   KpiView,
-  OpenRequestsView,
   SystemRowView,
-  UnansweredView,
+  ToFixSummaryView,
 } from "@/lib/contracts/admin-insights-view";
 import type {
   AdminRange,
@@ -19,11 +18,10 @@ import type {
   HealthService,
   OverviewDay,
   OverviewResponse,
-  UnansweredQuestion,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
-import type { OpenRequestsResponse } from "@/lib/contracts/document-requests";
 import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
+import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOT = " · ";
@@ -126,13 +124,6 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
   ];
 }
 
-function lastAsked(at: number, now: number): string {
-  const days = Math.floor((now - at) / DAY_MS);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  return `${days} days ago`;
-}
-
 /** Sources with the upload dialog open, carrying the question the document should answer. */
 export function uploadHref(question?: string): string {
   const query = new URLSearchParams({ upload: "1" });
@@ -140,30 +131,17 @@ export function uploadHref(question?: string): string {
   return `/admin/sources?${query.toString()}`;
 }
 
-export function mapUnanswered(items: UnansweredQuestion[], now: number): UnansweredView[] {
-  return items.map((u) => {
-    const parts = [`Asked ${u.asks === 1 ? "once" : `${u.asks} times`}, ${u.asks === 1 ? "" : "last "}${lastAsked(u.lastAskedAt, now)}`];
-    if (u.requests > 0) parts.push(`${u.requests} document request${u.requests === 1 ? "" : "s"}`);
-    if (u.likelyDepartment) parts.push(`likely ${departmentLabel(u.likelyDepartment)}`);
-    return { id: u.question, question: u.question, meta: parts.join(DOT) };
-  });
-}
-
-export function mapOpenRequests(response: OpenRequestsResponse): OpenRequestsView {
+/** To fix in two lines: how many problems, and what they are. */
+export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummaryResponse): ToFixSummaryView {
+  const total = questions + documents + conflicts;
+  const parts = [
+    ...(questions > 0 ? [`${questions} ${questions === 1 ? "question" : "questions"}`] : []),
+    ...(documents > 0 ? [`${documents} ${documents === 1 ? "document" : "documents"}`] : []),
+    ...(conflicts > 0 ? [`${conflicts} ${conflicts === 1 ? "disagreement" : "disagreements"}`] : []),
+  ];
   return {
-    draftOpen: response.draftOpen,
-    canResolve: response.canResolve,
-    items: response.groups.map((group) => {
-      const people = group.ids.length;
-      const last = lastAsked(group.lastAskedAt, response.generatedAt);
-      return {
-        requestIds: group.ids,
-        question: group.wordings[0],
-        wordings: group.wordings,
-        askedAfter: group.askedAfter,
-        meta: people === 1 ? `1 person asked, ${last}` : `${people} people asked, last ${last}`,
-      };
-    }),
+    headline: total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "problem" : "problems"}`,
+    detail: parts.join(DOT),
   };
 }
 

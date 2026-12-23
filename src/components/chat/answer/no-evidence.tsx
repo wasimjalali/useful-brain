@@ -14,8 +14,8 @@ function requestNote(requested: boolean, request: Outcome | undefined): string |
   if (!request) return null;
   if (request.outcome === "answered") {
     return request.refusedAgain
-      ? "An admin marked your last request answered, but I still can't find an answer in what you can read."
-      : "An admin marked your request answered. Ask again to see what you can read now.";
+      ? "An admin marked this answered, but I still can't find an answer in what you can read."
+      : "An admin marked this answered. Ask again to see what you can read now.";
   }
   return request.refusedAgain ? "An admin declined your last request." : "An admin declined your request.";
 }

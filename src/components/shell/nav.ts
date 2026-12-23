@@ -9,6 +9,7 @@ import {
   SearchIcon,
   SquarePenIcon,
   UsersIcon,
+  WrenchIcon,
 } from "@/components/icons";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -31,6 +32,7 @@ export const PRIMARY_NAV: NavItem[] = [
 
 export const ADMIN_NAV: NavItem[] = [
   { id: "overview", label: "Overview", href: "/admin/overview", icon: LayoutDashboardIcon },
+  { id: "to-fix", label: "To fix", href: "/admin/to-fix", icon: WrenchIcon },
   { id: "sources", label: "Sources", href: "/admin/sources", icon: DatabaseIcon },
   { id: "people", label: "People", href: "/admin/people", icon: UsersIcon },
   { id: "evals", label: "Evals", href: "/admin/evals", icon: ClipboardCheckIcon },

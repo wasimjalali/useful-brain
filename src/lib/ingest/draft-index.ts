@@ -775,6 +775,19 @@ type BaseChunkRow = {
   metadata: string;
 };
 
+/** Where each page of `copyBaseChunkPage` starts (its `afterId`), for a base that holds at least one chunk. */
+export async function baseChunkPages(db: SqlExecutor, baseGenerationId: string): Promise<number[]> {
+  const rows = await db
+    .prepare(
+      `SELECT id FROM (
+         SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS n FROM chunks WHERE generation_id = ?
+       ) WHERE n % ? = 0 ORDER BY id`,
+    )
+    .bind(baseGenerationId, COPY_PAGE)
+    .all<{ id: number }>();
+  return [0, ...rows.results.map((row) => row.id)];
+}
+
 /**
  * Copies one page of base chunks into the draft: new chunk and vector ids. When
  * the base was embedded by the current model its vectors are reused through

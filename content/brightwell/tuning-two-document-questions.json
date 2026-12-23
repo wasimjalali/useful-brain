@@ -1,0 +1,1821 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_lead": {
+      "user_id": "eng_lead",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_dir": {
+      "user_id": "eng_dir",
+      "roles": [
+        "director"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "hr_generalist": {
+      "user_id": "hr_generalist",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "hr_manager": {
+      "user_id": "hr_manager",
+      "roles": [
+        "hr_manager"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "fin_analyst": {
+      "user_id": "fin_analyst",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "fin_manager": {
+      "user_id": "fin_manager",
+      "roles": [
+        "finance_manager"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "cfo": {
+      "user_id": "cfo",
+      "roles": [
+        "executive"
+      ],
+      "departments": [
+        "executive",
+        "finance"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "sales_manager": {
+      "user_id": "sales_manager",
+      "roles": [
+        "sales_manager"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "support_manager": {
+      "user_id": "support_manager",
+      "roles": [
+        "support_manager"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "legal_counsel": {
+      "user_id": "legal_counsel",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "legal"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    },
+    "ops_manager": {
+      "user_id": "ops_manager",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "operations"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "b2001",
+      "category": "cross_doc",
+      "query": "If I get break-glass access during an outage, how long does it last, and how long are the debug logs I'd want to look at kept?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_production_access_requests",
+        "bw_engineering_log_retention_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "8 hours"
+        ],
+        [
+          "7 days"
+        ]
+      ],
+      "answer": "Break-glass access lasts 8 hours. Debug logs are kept for 7 days.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "It is time-boxed to **8 hours**."
+        },
+        {
+          "document_id": "bw_engineering_log_retention_policy",
+          "quote": "| Debug logs | Verbose output used for troubleshooting | 7 days |"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2002",
+      "category": "cross_doc",
+      "query": "I'm on call for the first time next week. What's the weekly stipend, and who reviews a SEV-2 that's still open after 4 hours?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation",
+        "bw_engineering_incident_severity_and_escalation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$400"
+        ],
+        [
+          "VP Engineering"
+        ]
+      ],
+      "answer": "The stipend is $400 a week. The VP Engineering reviews a SEV-2 still open after 4 hours.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "On-call engineers receive a stipend of **$400 a week**"
+        },
+        {
+          "document_id": "bw_engineering_incident_severity_and_escalation",
+          "quote": "A SEV-2 that is still open after 4 hours is reviewed by the VP Engineering"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2003",
+      "category": "cross_doc",
+      "query": "We're replacing a service next month. How much test coverage does the new code need, and who has to approve it if we end up needing emergency maintenance?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_software_development_lifecycle",
+        "bw_operations_scheduled_maintenance_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "80%"
+        ],
+        [
+          "COO"
+        ]
+      ],
+      "answer": "New code needs at least 80% test coverage. The COO approves emergency maintenance.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_software_development_lifecycle",
+          "quote": "New code must have at least **80% test coverage**."
+        },
+        {
+          "document_id": "bw_operations_scheduled_maintenance_policy",
+          "quote": "Emergency maintenance needs approval from the COO."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2004",
+      "category": "cross_doc",
+      "query": "What rise in error rate rolls a deployment back automatically, and in which month does the external penetration test run?",
+      "principal": "eng_dir",
+      "expected_document_ids": [
+        "bw_engineering_code_deployment_policy",
+        "bw_engineering_security_and_vulnerability_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "1 percentage point"
+        ],
+        [
+          "October"
+        ]
+      ],
+      "answer": "More than 1 percentage point above the baseline. The penetration test runs every October.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "A rollback is triggered automatically if the error rate rises by more than **1 percentage point** above the baseline at any stage."
+        },
+        {
+          "document_id": "bw_engineering_security_and_vulnerability_policy",
+          "quote": "An external penetration test runs every **October**."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2005",
+      "category": "cross_doc",
+      "query": "I'm building a partner integration. How long do our API access tokens last? And who has to approve it if I want to use a GPL library in it?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_api_and_integration_standards",
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 minutes"
+        ],
+        [
+          "Legal approval"
+        ]
+      ],
+      "answer": "Access tokens expire after 60 minutes. Legal must approve a GPL library.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_api_and_integration_standards",
+          "quote": "Access tokens expire after **60 minutes**"
+        },
+        {
+          "document_id": "bw_legal_ip_and_confidentiality_policy",
+          "quote": "Copyleft licenses, including GPL and AGPL, need Legal approval before use"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2006",
+      "category": "cross_doc",
+      "query": "A new parent wants to come back from leave gradually and then take a week of vacation. How long can they work the reduced schedule on full pay, and how far ahead do they have to request the week off?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "4 weeks"
+        ],
+        [
+          "10 business days"
+        ]
+      ],
+      "answer": "They can work a 60% schedule on full pay for the first 4 weeks. A week off must be requested at least 10 business days ahead.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_parental_leave_policy",
+          "quote": "For the first 4 weeks back, you can work a 60% schedule and still receive full pay."
+        },
+        {
+          "document_id": "bw_hr_leave_and_time_off_policy",
+          "quote": "Requests of 3 or more days must be submitted at least 10 business days before the first day of leave."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2007",
+      "category": "cross_doc",
+      "query": "One of our engineers referred a friend we just hired as a developer. What's the referral bonus, and how much unused training budget can that engineer roll over to next year?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_hr_learning_and_development_budget"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$3,000"
+        ],
+        [
+          "$600"
+        ]
+      ],
+      "answer": "The bonus is $3,000 for an engineering hire. Up to $600 of training budget rolls over.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire."
+        },
+        {
+          "document_id": "bw_hr_learning_and_development_budget",
+          "quote": "Up to $600 of unused budget rolls over to the next year only."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2008",
+      "category": "cross_doc",
+      "query": "Someone in Denver is on a performance improvement plan and has hinted they might resign. How long does the plan run, and how much notice do they have to give us if they do resign?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_termination_and_offboarding_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "3 weeks"
+        ]
+      ],
+      "answer": "The plan lasts 60 days. The notice period for resigning in Denver is 3 weeks.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_performance_review_policy",
+          "quote": "A Performance Improvement Plan lasts 60 days."
+        },
+        {
+          "document_id": "bw_hr_termination_and_offboarding_policy",
+          "quote": "The notice period in Denver is 3 weeks."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2009",
+      "category": "cross_doc",
+      "query": "What monthly late fee do we charge a customer who doesn't pay, and on which day of the week do we pay our own vendors?",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_finance_vendor_payment_calendar"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "1.25%"
+        ],
+        [
+          "Thursday"
+        ]
+      ],
+      "answer": "The late fee is 1.25% a month. Vendors are paid on Thursdays.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "a late fee of 1.25% a month applies to the overdue balance."
+        },
+        {
+          "document_id": "bw_finance_vendor_payment_calendar",
+          "quote": "A payment is released on the Thursday after the invoice is approved"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2010",
+      "category": "cross_doc",
+      "query": "I bought one thing on my corporate card and another with my own money. How many days do I have to upload the card receipt, and how many to send in the expense report?",
+      "principal": "fin_manager",
+      "expected_document_ids": [
+        "bw_finance_corporate_card_policy",
+        "bw_finance_employee_expense_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "10 days"
+        ],
+        [
+          "45 days"
+        ]
+      ],
+      "answer": "Card receipts are due within 10 days of the purchase. Expense reports are due within 45 days of the expense date.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_corporate_card_policy",
+          "quote": "Cardholders must upload receipts within 10 days of the purchase."
+        },
+        {
+          "document_id": "bw_finance_employee_expense_policy",
+          "quote": "Submit each expense report within 45 days of the expense date."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2011",
+      "category": "cross_doc",
+      "query": "How far off budget can a line be before a department head has to explain the variance, and how much is the security deposit on our Toronto office?",
+      "principal": "cfo",
+      "expected_document_ids": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_operations_toronto_lease_summary"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "10%"
+        ],
+        [
+          "184,200"
+        ]
+      ],
+      "answer": "Any line more than 10% off budget needs an explanation. The Toronto deposit is CAD 184,200.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Department heads must write a variance explanation for any line that differs from budget by more than 10%."
+        },
+        {
+          "document_id": "bw_operations_toronto_lease_summary",
+          "quote": "CAD 184,200"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2012",
+      "category": "cross_doc",
+      "query": "I'm looking after the Toronto office this quarter. How many parking stalls does the lease give us, and how far ahead does a host have to register a visitor?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_toronto_lease_summary",
+        "bw_operations_office_and_facilities_guide"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "20 reserved stalls",
+          "20 stalls",
+          "20 reserved"
+        ],
+        [
+          "24 hours"
+        ]
+      ],
+      "answer": "The lease gives us 20 reserved stalls. Visitors must be registered at least 24 hours ahead.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_toronto_lease_summary",
+          "quote": "20 reserved stalls in the building garage"
+        },
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "A host must pre-register each visitor in the visitor system **at least 24 hours** before the visit."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2013",
+      "category": "cross_doc",
+      "query": "An engineer handed back a damaged laptop and disagrees with the charge. How long do they have to appeal, plus how often do engineering laptops get replaced?",
+      "principal": "ops_manager",
+      "expected_document_ids": [
+        "bw_operations_equipment_return_policy",
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "10 business days"
+        ],
+        [
+          "3 years"
+        ]
+      ],
+      "answer": "They can appeal within 10 business days of the notice. Engineering laptops are replaced every 3 years.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice."
+        },
+        {
+          "document_id": "bw_operations_laptop_and_device_standards",
+          "quote": "Engineering laptops are replaced every 3 years."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2014",
+      "category": "cross_doc",
+      "query": "My account was just reassigned while I had a quote out. How long do I have to dispute the reassignment, and who can extend the quote if it's about to expire?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_territory_and_account_assignment",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "10 business days"
+        ],
+        [
+          "sales manager"
+        ]
+      ],
+      "answer": "Disputes go to the VP Sales within 10 business days. A sales manager can approve a written extension of the quote.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_territory_and_account_assignment",
+          "quote": "Disputes go to the VP Sales within 10 business days of the assignment or the event that caused the dispute."
+        },
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "A sales manager can approve a written extension"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2015",
+      "category": "cross_doc",
+      "query": "A consultant wants to send us a customer for Lantern Plus. What share of the first year's revenue does a referral partner earn, plus what is the list price in USD?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_partner_program_policy",
+        "bw_sales_price_list_2027"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "8%"
+        ],
+        [
+          "1350"
+        ]
+      ],
+      "answer": "A referral partner earns 8% of the first year's revenue. Lantern Plus lists at $1,350 per organization per month.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_partner_program_policy",
+          "quote": "**Referral partners** earn 8% of the first year's revenue from a referred customer."
+        },
+        {
+          "document_id": "bw_sales_price_list_2027",
+          "quote": "Lantern Plus"
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2016",
+      "category": "cross_doc",
+      "query": "We're signing up a new reseller. How long is the term of our standard NDA, and how long does registering a deal protect them on it?",
+      "principal": "sales_manager",
+      "expected_document_ids": [
+        "bw_legal_nda_policy",
+        "bw_sales_partner_program_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "3 years",
+          "three-year"
+        ],
+        [
+          "90 days"
+        ]
+      ],
+      "answer": "The standard NDA runs 3 years from signature. Registration protects a deal for 90 days.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Each has a fixed term of 3 years from signature"
+        },
+        {
+          "document_id": "bw_sales_partner_program_policy",
+          "quote": "Registration protects the reseller's position on that deal for 90 days."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2017",
+      "category": "cross_doc",
+      "query": "A customer hasn't replied to me for days, and the help article on their issue has no owner. After how many days does a ticket waiting on the customer close by itself, and when does an article without an owner get unpublished?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_ticket_priority_policy",
+        "bw_support_knowledge_base_guidelines"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "7 days"
+        ],
+        [
+          "90 days"
+        ]
+      ],
+      "answer": "The ticket closes automatically after 7 days. Articles without an owner are unpublished after 90 days.",
+      "evidence": [
+        {
+          "document_id": "bw_support_ticket_priority_policy",
+          "quote": "A ticket that stays in waiting on customer for 7 days is closed automatically."
+        },
+        {
+          "document_id": "bw_support_knowledge_base_guidelines",
+          "quote": "Articles without a named owner are unpublished after 90 days."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2018",
+      "category": "cross_doc",
+      "query": "I'm coaching a new agent. What CSAT target are they scored against? Also, how often does a customer with a P3 ticket get an update?",
+      "principal": "support_manager",
+      "expected_document_ids": [
+        "bw_support_agent_performance_scorecard",
+        "bw_support_ticket_priority_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "93%"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "The CSAT target is 93%. A P3 gets an update every 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_support_agent_performance_scorecard",
+          "quote": "on the post-closure survey | 93% | 35% |"
+        },
+        {
+          "document_id": "bw_support_ticket_priority_policy",
+          "quote": "A P3 gets an update every 5 business days."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2019",
+      "category": "cross_doc",
+      "query": "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?",
+      "principal": "legal_counsel",
+      "expected_document_ids": [
+        "bw_support_data_subject_request_process",
+        "bw_legal_data_retention_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "3 years"
+        ]
+      ],
+      "answer": "The window can be extended once, by 60 days. Deletion logs are kept for 3 years.",
+      "evidence": [
+        {
+          "document_id": "bw_support_data_subject_request_process",
+          "quote": "The window is extended once, by 60 days, when the request is complex or large"
+        },
+        {
+          "document_id": "bw_legal_data_retention_policy",
+          "quote": "Deletion logs are kept for 3 years."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2020",
+      "category": "cross_doc",
+      "query": "My team wants a new AI assistant that would see customer data. How quickly will we hear back on the tool request, and who adds the vendor to the subprocessor register?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_legal_ai_tools_acceptable_use",
+        "bw_legal_subprocessor_register"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "10 business days"
+        ],
+        [
+          "Data Protection Officer",
+          "DPO"
+        ]
+      ],
+      "answer": "Legal and the CISO aim to respond within 10 business days. The Data Protection Officer adds the vendor to the register.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "Legal and the CISO aim to respond within 10 business days."
+        },
+        {
+          "document_id": "bw_legal_subprocessor_register",
+          "quote": "The Data Protection Officer adds the vendor to this register, with the purpose and region."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2021",
+      "category": "cross_doc",
+      "query": "Every customer is down right now. Who has to be told within 30 minutes, and how often does a customer with a P0 ticket get an update from us?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_support_ticket_priority_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CTO and the CISO",
+          "CTO and CISO"
+        ],
+        [
+          "every 4 hours"
+        ]
+      ],
+      "answer": "The CTO and the CISO are notified within 30 minutes. A P0 gets an update at every status change and at least every 4 hours.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_incident_severity_and_escalation",
+          "quote": "the CTO and the CISO are notified within **30 minutes** of the declaration."
+        },
+        {
+          "document_id": "bw_support_ticket_priority_policy",
+          "quote": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2022",
+      "category": "cross_doc",
+      "query": "A customer is threatening legal action because we missed the response target on their P0 ticket. How long do they have to ask for a credit, and who in Legal gets copied on the complaint?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_support_sla_policy",
+        "bw_support_complaint_escalation_path"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "30 days"
+        ],
+        [
+          "General Counsel"
+        ]
+      ],
+      "answer": "They must ask within 30 days of the missed target. The General Counsel is copied.",
+      "evidence": [
+        {
+          "document_id": "bw_support_support_sla_policy",
+          "quote": "Customers must request a credit within 30 days of the missed target."
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "Where a complaint mentions legal action or a regulator, the General Counsel is copied"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2023",
+      "category": "cross_doc",
+      "query": "A new customer's go-live has slipped past 6 weeks and they still haven't paid the first invoice. Who does the CSM escalate the delay to, and how long is the grace period before a late fee applies?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_customer_onboarding_checklist",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "VP Customer Support"
+        ],
+        [
+          "15 day"
+        ]
+      ],
+      "answer": "The CSM escalates to the VP Customer Support. The grace period is 15 days.",
+      "evidence": [
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "the CSM escalates to the VP Customer Support"
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "enters a 15-day grace period"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2024",
+      "category": "cross_doc",
+      "query": "An employee has resigned and their laptop came back with a cracked screen. When does their system access end on the last day, and from what repair cost does the damage become a claim?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_termination_and_offboarding_policy",
+        "bw_operations_equipment_return_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "17:00"
+        ],
+        [
+          "$500"
+        ]
+      ],
+      "answer": "Access ends at 17:00 local time on the last working day. Damage over $500 is a claim.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_termination_and_offboarding_policy",
+          "quote": "For resignations, system access ends at 17:00 local time on the last working day."
+        },
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "Damage that would cost more than $500 to repair or replace is recorded as a damage claim."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2025",
+      "category": "cross_doc",
+      "query": "My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who has to approve a settlement if it becomes a formal dispute?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_legal_dispute_resolution_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "5 business days"
+        ],
+        [
+          "General Counsel"
+        ]
+      ],
+      "answer": "Billing responds within 5 business days. The General Counsel approves every settlement.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "Billing responds within 5 business days."
+        },
+        {
+          "document_id": "bw_legal_dispute_resolution_policy",
+          "quote": "The General Counsel approves every settlement document before signature."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2026",
+      "category": "cross_doc",
+      "query": "One of my reps wants to give a customer 22% off. What extra has to be attached to the quote, and if the customer cancels early, within how many days do we take the commission back?",
+      "principal": "sales_manager",
+      "expected_document_ids": [
+        "bw_sales_discount_approval_policy",
+        "bw_sales_commission_plan"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "written note"
+        ],
+        [
+          "120 days"
+        ]
+      ],
+      "answer": "A discount above 20% needs a written note from the VP Sales. Cancelling within 120 days of the first payment triggers a clawback.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_discount_approval_policy",
+          "quote": "A discount above 20% also needs a written note from the VP Sales"
+        },
+        {
+          "document_id": "bw_sales_commission_plan",
+          "quote": "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2027",
+      "category": "cross_doc",
+      "query": "We want to put a normal change into production next week. When does the board that reviews it meet, and what share of traffic gets the new version first?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_change_management_policy",
+        "bw_engineering_code_deployment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Mondays"
+        ],
+        [
+          "5%",
+          "five per cent"
+        ]
+      ],
+      "answer": "The CAB meets on Mondays at 16:00 UTC. The canary stage gets 5% of traffic.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "It meets on **Mondays at 16:00 UTC**."
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "**Canary at 5% for 2 hours.**"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2028",
+      "category": "cross_doc",
+      "query": "A bug in our billing code has just caused a SEV-2. Which executive has to be told about the incident, and how many people have to approve the fix?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_engineering_software_development_lifecycle"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CTO"
+        ],
+        [
+          "two approvals"
+        ]
+      ],
+      "answer": "The CTO is told. A billing change needs two approvals.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_incident_severity_and_escalation",
+          "quote": "**Notifications:** the CTO is told."
+        },
+        {
+          "document_id": "bw_engineering_software_development_lifecycle",
+          "quote": "A change that touches authentication, billing or data export needs **two** approvals"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2029",
+      "category": "cross_doc",
+      "query": "Someone in Denver wants to work from Dublin for a while and then move there for good. Who has to approve it if they work abroad for more than two months, and who approves the relocation lump sum?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_relocation_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "HR and Legal"
+        ],
+        [
+          "CPO"
+        ]
+      ],
+      "answer": "More than 60 days abroad needs approval from HR and Legal. The CPO approves every relocation lump sum.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_hybrid_and_remote_work_policy",
+          "quote": "Working abroad for longer than 60 days in a 12-month period needs approval from HR and Legal."
+        },
+        {
+          "document_id": "bw_hr_relocation_policy",
+          "quote": "must approve every relocation lump sum before the move is confirmed."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2030",
+      "category": "cross_doc",
+      "query": "I'm bringing in a contractor next week. What do I have to confirm is signed about who owns their work before they start, and how long do they have to send in an expense?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_legal_ip_and_confidentiality_policy",
+        "bw_finance_contractor_expense_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "IP assignment"
+        ],
+        [
+          "30 days"
+        ]
+      ],
+      "answer": "The IP assignment must be signed. Expenses are due with the invoice within 30 days of the expense date.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_ip_and_confidentiality_policy",
+          "quote": "The manager who engages a contractor must confirm the IP assignment is signed before the contractor starts work."
+        },
+        {
+          "document_id": "bw_finance_contractor_expense_policy",
+          "quote": "Contractors submit claims with their invoice within 30 days of the expense date."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2031",
+      "category": "cross_doc",
+      "query": "A reseller has registered a deal with one of my prospects but is late paying our last invoice. How long does the registration protect them, and what late fee do we charge?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_partner_program_policy",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "90 days"
+        ],
+        [
+          "1.25%"
+        ]
+      ],
+      "answer": "Registration protects the deal for 90 days. The late fee is 1.25% a month.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_partner_program_policy",
+          "quote": "Registration protects the reseller's position on that deal for 90 days."
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "a late fee of 1.25% a month applies to the overdue balance."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2032",
+      "category": "cross_doc",
+      "query": "We interviewed a strong B5 engineer in Denver and want to offer the top of the band. What is the top of the band, and how soon after the final interview do we owe them a decision?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_salary_bands",
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$182,000"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "The top of B5 in Denver is $182,000. Candidates get a decision within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "| B5 | $145,000 | $182,000 |"
+        },
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "Candidates receive a decision within 5 business days of their final interview."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2033",
+      "category": "cross_doc",
+      "query": "I'm driving my own car to the airport in Denver and then taking a 7-hour flight to see a customer. What do I get back per mile, and which class can I fly?",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_employee_expense_policy",
+        "bw_finance_travel_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$0.65"
+        ],
+        [
+          "premium economy"
+        ]
+      ],
+      "answer": "You get $0.65 per mile. A 7-hour flight is premium economy.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_employee_expense_policy",
+          "quote": "Denver and other US locations: $0.65 per mile."
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "a flight of 7 hours is premium economy under this table."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2034",
+      "category": "cross_doc",
+      "query": "I left my work laptop on a train and there were confidential files on it. Who do I tell about the lost laptop, and how quickly does Legal have to hear about the possible leak?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "it-help@brightwell.example"
+        ],
+        [
+          "24 hours"
+        ]
+      ],
+      "answer": "Report the laptop to it-help@brightwell.example immediately. Tell Legal within 24 hours.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_hybrid_and_remote_work_policy",
+          "quote": "Report lost or stolen equipment to it-help@brightwell.example immediately."
+        },
+        {
+          "document_id": "bw_legal_ip_and_confidentiality_policy",
+          "quote": "Report any suspected breach of this policy to Legal at legal@brightwell.example within 24 hours of discovering it."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2035",
+      "category": "cross_doc",
+      "query": "One office has flooded and can't be used, and fixing it will take us over budget. Who runs the office response, and where does the emergency spending have to be reported?",
+      "principal": "cfo",
+      "expected_document_ids": [
+        "bw_operations_business_continuity_policy",
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Head of Facilities"
+        ],
+        [
+          "next board meeting"
+        ]
+      ],
+      "answer": "The Head of Facilities runs the office response. Emergency spending is reported at the next board meeting.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the Head of Facilities runs the office response."
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Emergency spending above the department budget needs the CFO's approval and is reported at the next board meeting."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2036",
+      "category": "cross_doc",
+      "query": "A prospect wants us to sign their own NDA form and then sent back changes to our contract. How long does Legal need for the NDA, and how long for the contract changes?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_legal_nda_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "5 business days"
+        ],
+        [
+          "3 business days"
+        ]
+      ],
+      "answer": "Legal aims to review the NDA within 5 business days and returns contract redlines within 3 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Legal aims to complete the review within 5 business days."
+        },
+        {
+          "document_id": "bw_legal_contract_review_and_approval",
+          "quote": "Legal reviews redlines and returns them within 3 business days."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2037",
+      "category": "cross_doc",
+      "query": "An employee in Dublin is about to go on parental leave. How many blocks can they split it into, and on which day of the month will they be paid while they're away?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_parental_leave_policy",
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "2 blocks",
+          "two blocks"
+        ],
+        [
+          "25th"
+        ]
+      ],
+      "answer": "Leave can be split into up to 2 blocks. Dublin is paid monthly on the 25th.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_parental_leave_policy",
+          "quote": "Leave can be taken in one block or split into up to 2 blocks."
+        },
+        {
+          "document_id": "bw_finance_payroll_and_tax_withholding",
+          "quote": "| Dublin, Ireland | EUR | Monthly, on the 25th |"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2038",
+      "category": "cross_doc",
+      "query": "One of my engineers got paged 4 times overnight this week and now wants a week off to recover. What do they get for the overnight pages, and how far ahead does the week off have to be requested?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "1 day off"
+        ],
+        [
+          "10 business days"
+        ]
+      ],
+      "answer": "They get 1 day off in lieu. A week off must be requested at least 10 business days ahead.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "An engineer who has more than **3 overnight pages** in one on-call week gets **1 day off in lieu**."
+        },
+        {
+          "document_id": "bw_hr_leave_and_time_off_policy",
+          "quote": "Requests of 3 or more days must be submitted at least 10 business days before the first day of leave."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2039",
+      "category": "cross_doc",
+      "query": "One of my agents scored 68 last month after missing several P1 response targets for the same customer. When is the agent's improvement plan reviewed, and how long does the customer have to ask for a credit?",
+      "principal": "support_manager",
+      "expected_document_ids": [
+        "bw_support_agent_performance_scorecard",
+        "bw_support_support_sla_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "30 days"
+        ]
+      ],
+      "answer": "The plan is reviewed after 60 days. The customer has 30 days from the missed target.",
+      "evidence": [
+        {
+          "document_id": "bw_support_agent_performance_scorecard",
+          "quote": "The support manager writes an improvement plan, and the plan is reviewed after 60 days."
+        },
+        {
+          "document_id": "bw_support_support_sla_policy",
+          "quote": "Customers must request a credit within 30 days of the missed target."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2040",
+      "category": "cross_doc",
+      "query": "Two of my reps both say they own an account that just bought an add-on. Who settles that dispute, and what commission rate does the owner get on the add-on?",
+      "principal": "sales_manager",
+      "expected_document_ids": [
+        "bw_sales_territory_and_account_assignment",
+        "bw_sales_commission_plan"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "VP Sales"
+        ],
+        [
+          "6%"
+        ]
+      ],
+      "answer": "The VP Sales settles it. Expansion pays 6%.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_territory_and_account_assignment",
+          "quote": "Disputes go to the VP Sales within 10 business days"
+        },
+        {
+          "document_id": "bw_sales_commission_plan",
+          "quote": "| Expansion (add-on products or more seats on an existing account) | 6% |"
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2041",
+      "category": "cross_doc",
+      "query": "We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, and when is the retrospective due?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_change_management_policy",
+        "bw_engineering_code_deployment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "on-call engineering director"
+        ],
+        [
+          "CAB chair"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "The on-call engineering director approves it, the CAB chair ratifies it, and the retrospective is due within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "The on-call engineering director approves the emergency"
+        },
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "On-call engineering director, ratified by the CAB chair"
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "Each emergency deployment has a retrospective filed within **5 business days**."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2042",
+      "category": "cross_doc",
+      "query": "Someone in Denver was rated 2 for the second cycle in a row and says they may resign instead of doing an improvement plan. How long is the plan, when is the checkpoint, and how much notice do they have to give if they resign?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_termination_and_offboarding_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "day 30"
+        ],
+        [
+          "3 weeks"
+        ]
+      ],
+      "answer": "The plan lasts 60 days with a checkpoint at day 30. The notice period for resigning in Denver is 3 weeks.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_performance_review_policy",
+          "quote": "A Performance Improvement Plan lasts 60 days."
+        },
+        {
+          "document_id": "bw_hr_performance_review_policy",
+          "quote": "The manager runs a checkpoint at day 30"
+        },
+        {
+          "document_id": "bw_hr_termination_and_offboarding_policy",
+          "quote": "The notice period in Denver is 3 weeks."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2043",
+      "category": "cross_doc",
+      "query": "We want to offer a B4 candidate in Denver 4% more than the top of the band. What is the top of the band, who has to approve going over it, and how long does the background check take after they accept?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_salary_bands",
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$145,000"
+        ],
+        [
+          "CPO and the CFO",
+          "CPO and CFO"
+        ],
+        [
+          "5 to 7 business days"
+        ]
+      ],
+      "answer": "The top of B4 is $145,000. The CPO and the CFO approve going over it. The check usually takes 5 to 7 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "| B4 | $115,000 | $145,000 |"
+        },
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "needs written approval from both the CPO and the CFO."
+        },
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "usually takes 5 to 7 business days."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2044",
+      "category": "cross_doc",
+      "query": "A customer has a major feature down with no workaround and is asking for my manager. How fast do we owe a first response on the ticket, how quickly is the complaint reviewed at manager level, and how much goodwill can my manager offer?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_support_sla_policy",
+        "bw_support_complaint_escalation_path"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "2 hours"
+        ],
+        [
+          "2 business days"
+        ],
+        [
+          "$2,000"
+        ]
+      ],
+      "answer": "First response on a P1 is due in 2 hours. ESC-2 is reviewed within 2 business days. The support manager can offer up to $2,000.",
+      "evidence": [
+        {
+          "document_id": "bw_support_support_sla_policy",
+          "quote": "A P1 has a first response target of 2 hours"
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "The ESC-2 review target is 2 business days."
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "The support manager can offer goodwill up to $2,000."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2045",
+      "category": "cross_doc",
+      "query": "A customer says we billed them wrongly and wants $4,000 back. Who approves a refund that size, how long do they have to appeal if we say no, and how long do they have to dispute the invoice itself?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_finance_customer_refund_policy",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "support manager"
+        ],
+        [
+          "14 days"
+        ],
+        [
+          "30 days"
+        ]
+      ],
+      "answer": "The support manager approves up to $5,000. They can appeal once within 14 days. They have 30 days from the invoice date to dispute it.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_refund_policy",
+          "quote": "| Up to $5,000 | Support manager |"
+        },
+        {
+          "document_id": "bw_finance_customer_refund_policy",
+          "quote": "The customer can appeal once, through support, within 14 days of the denial."
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "within 30 days of the invoice date."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2046",
+      "category": "cross_doc",
+      "query": "Engineering wants to hire one more person in Dublin than we planned. How many engineers are there now, how many roles are already open, and who has to approve going over the budgeted headcount?",
+      "principal": "cfo",
+      "expected_document_ids": [
+        "bw_hr_headcount_2026_11",
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "70"
+        ],
+        [
+          "5"
+        ],
+        [
+          "CEO and the CFO"
+        ]
+      ],
+      "answer": "There are 70 engineers in Dublin and 5 open roles. The CEO and the CFO approve hiring above the budgeted headcount.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_headcount_2026_11",
+          "quote": "engineering,Dublin,70,5"
+        },
+        {
+          "document_id": "bw_hr_headcount_2026_11",
+          "quote": "engineering,Dublin,70,5"
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Hiring above the budgeted headcount needs approval from the CEO and the CFO."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2047",
+      "category": "cross_doc",
+      "query": "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?",
+      "principal": "legal_counsel",
+      "expected_document_ids": [
+        "bw_legal_nda_policy",
+        "bw_legal_trademark_and_brand_usage"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "must be signed before"
+        ],
+        [
+          "3 years",
+          "three-year"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "Yes, an NDA must be signed first and runs 3 years. Legal aims to respond on the press release within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "An NDA must be signed before any confidential information is shared with an outside party."
+        },
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Each has a fixed term of 3 years from signature"
+        },
+        {
+          "document_id": "bw_legal_trademark_and_brand_usage",
+          "quote": "Legal aims to respond within 5 business days."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2048",
+      "category": "cross_doc",
+      "query": "I'm on call, a SEV-1 comes in at 2am and I don't have access to the system. Who approves emergency access, how long does it last, and who gets paged if neither I nor the secondary answers?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_production_access_requests",
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "on-call engineering director"
+        ],
+        [
+          "8 hours"
+        ],
+        [
+          "engineering manager"
+        ]
+      ],
+      "answer": "The on-call engineering director approves break-glass access, which lasts 8 hours. The page goes to the engineering manager of the owning team.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "The on-call engineering director approves it"
+        },
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "It is time-boxed to **8 hours**."
+        },
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "the page goes to the engineering manager of the owning team."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2049",
+      "category": "cross_doc",
+      "query": "A B4 employee is moving from Denver to our Toronto office. Who approves the relocation lump sum, how soon after the move can they leave without repaying it, and what bonus target does their level carry?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_relocation_policy",
+        "bw_hr_salary_bands"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CPO"
+        ],
+        [
+          "12 months"
+        ],
+        [
+          "8%"
+        ]
+      ],
+      "answer": "The CPO approves it. It is repaid if they leave within 12 months of the move. B4 has a bonus target of 8% of base salary.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_relocation_policy",
+          "quote": "must approve every relocation lump sum before the move is confirmed."
+        },
+        {
+          "document_id": "bw_hr_relocation_policy",
+          "quote": "The lump sum is repaid in full if the employee leaves Brightwell within 12 months of the move."
+        },
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "| B3 to B5 | 8% of base salary |"
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2050",
+      "category": "cross_doc",
+      "query": "Water is leaking into the Dublin office and we can't work there. How do I report it, who runs the response, and what happens to critical on-site roles if it lasts more than 10 business days?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_office_and_facilities_guide",
+        "bw_operations_business_continuity_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "by phone"
+        ],
+        [
+          "Head of Facilities"
+        ],
+        [
+          "nearest other office"
+        ]
+      ],
+      "answer": "Report it by phone to the local facilities lead. The Head of Facilities runs the response. Critical roles move to the nearest other office.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "must be reported by phone to the local facilities lead at once."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the Head of Facilities runs the office response."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the crisis team moves the critical on-site roles to the nearest other office."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { requireAdmin } from "../../../../src/lib/auth/admin";
+import { readableCatalogRow } from "../../../../src/lib/acl/access";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
@@ -15,6 +16,7 @@ import type {
   UploadFileAccepted,
   UploadReaders,
 } from "../../../../src/lib/contracts/sources";
+import { isReviewOverdue } from "../../../../src/lib/document-dates";
 import { DRAFT_CHECKS_PER_DAY, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
 import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
@@ -23,6 +25,7 @@ import {
   parseUploadRequest,
   readersToAcl,
   MAX_UPLOAD_BYTES,
+  type UploadAcl,
 } from "../../../../src/lib/ingest/upload-validation";
 import {
   activeGenerationId,
@@ -40,16 +43,18 @@ import {
   closeDraft,
   discardedDraftsToPurge,
   draftAcceptsWrites,
+  draftAtRevision,
+  draftRevision,
   ensureOpenDraft,
   failDraft,
   getDraft,
   getOpenDraft,
-  markJobPublished,
-  unpublishedJobIds,
 } from "../../../../src/lib/store/drafts";
+import { settleQuestionFixes } from "../../../../src/lib/store/settle-fixes";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
 import { buildSourcesSummary, buildSourcesView } from "../../../../src/lib/store/sources-view";
+import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { DatesRow } from "../../../../src/lib/store/document-catalog";
 import {
   assertReplacedDatesChosen,
@@ -62,12 +67,7 @@ import {
   UploadDatesNeededError,
   UploadDocumentInDraftError,
 } from "../../../../src/lib/store/uploads";
-
-type QueueLike = { send(message: { jobId: string; idempotencyKey: string }): Promise<void> };
-type BucketLike = {
-  put(key: string, value: ReadableStream, options?: unknown): Promise<{ size: number } | null>;
-  delete(key: string): Promise<void>;
-};
+import { enqueueJob, publishPendingJobs, r2KeyFor, republishFileJobs, type BucketLike, type QueueLike } from "../draft-files";
 
 export type SourcesEnv = {
   CORPUS_DB?: unknown;
@@ -127,52 +127,27 @@ function requireQueue(env: SourcesEnv): QueueLike {
   return env.INGEST_QUEUE;
 }
 
-/** Queue messages carry identifiers only; the id is also the deterministic workflow instance id. */
-async function enqueueJob(queue: QueueLike, id: string): Promise<void> {
-  await queue.send({ jobId: id, idempotencyKey: id });
+function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
+  return { db: corpus, ai: null, vectors: (env.VECTORIZE as VectorPort | undefined) ?? null };
 }
 
 /**
- * Publishes the jobs of a draft that never reached the queue. The rows exist
- * before anything is published and a job is marked only after the queue took it,
- * so a crash between the two leaves the intent for the next request, or the
- * scheduled maintenance, to finish. On a request the draft job is mandatory: if
- * it cannot be queued the draft is failed so the admin sees it at once. A
- * batch's expiry job is only a safety net for files that never arrive, so a
- * failure there is logged and left for the scheduled maintenance, which
- * republishes every outstanding intent and never fails a draft for a queue blip.
- * Publishing twice is harmless: the workflow instance id is the job id.
+ * Tells the people a fix was for once it's live. It never fails the promotion or the discard it follows: what's left
+ * is picked up by the scheduled maintenance.
  */
-async function publishPendingJobs(
-  corpus: SqlExecutor,
-  queue: QueueLike,
-  generationId: string,
-  log: { requestId: string; started: number },
-  mode: "request" | "maintenance" = "request",
-): Promise<void> {
-  for (const jobId of await unpublishedJobIds(corpus, generationId)) {
-    try {
-      await enqueueJob(queue, jobId);
-    } catch (error) {
-      if (jobId === generationId && mode === "request") {
-        await failDraft(corpus, generationId, "ENQUEUE_FAILED");
-        throw error;
-      }
-      writeOperationalLog({
-        requestId: log.requestId,
-        operation: jobId === generationId ? "admin-uploads-draft-enqueue" : "admin-uploads-expiry-enqueue",
-        status: "error",
-        durationMs: Date.now() - log.started,
-        errorCode: "ENQUEUE_FAILED",
-      });
-      continue;
-    }
-    await markJobPublished(corpus, generationId, jobId);
+async function settleFixes(env: SourcesEnv, corpus: SqlExecutor, requestId: string): Promise<void> {
+  const started = Date.now();
+  try {
+    await settleQuestionFixes(env.OPERATIONS_DB as OperationsDatabase, corpus, started);
+  } catch {
+    writeOperationalLog({
+      requestId,
+      operation: "question-fixes-settle",
+      status: "error",
+      durationMs: Date.now() - started,
+      errorCode: "INTERNAL",
+    });
   }
-}
-
-function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
-  return { db: corpus, ai: null, vectors: (env.VECTORIZE as VectorPort | undefined) ?? null };
 }
 
 /**
@@ -181,7 +156,8 @@ function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
  * that never reached the queue, republishes every job intent of the open draft
  * that never reached the queue (a batch expiry job above all, or a never-PUT
  * batch would hold the draft open for ever), and empties discarded drafts,
- * including what a writer that was in flight at the discard added afterwards.
+ * including what a writer that was in flight at the discard added afterwards. It also settles the fixes of questions
+ * whose draft went live or whose file failed.
  * Idempotent; each run does a bounded amount of work.
  */
 export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): Promise<void> {
@@ -229,8 +205,10 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
     const open = await getOpenDraft(corpus);
     if (open) {
       await publishPendingJobs(corpus, env.INGEST_QUEUE, open.generationId, { requestId, started: now }, "maintenance");
+      await republishFileJobs(corpus, env.INGEST_QUEUE, open.generationId, { requestId, started: now });
     }
   }
+  await settleFixes(env, corpus, requestId);
   for (const generationId of await discardedDraftsToPurge(corpus)) {
     try {
       await purgeDiscardedDraft(vectorContext(corpus, env), generationId, { now });
@@ -270,21 +248,23 @@ function refuse(message: string, requestId: string): Response {
  * bring a removed one back; once disconnected it's changed like an upload.
  * Unknown documents are 404.
  */
-async function changeRefusal(corpus: SqlExecutor, documentId: string, change: DocumentChange): Promise<string | null> {
-  const activeId = await activeGenerationId(corpus);
-  const row = activeId
-    ? await corpus
-        .prepare(
-          `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
-                  EXISTS (
-                    SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
-                    WHERE d.id = k.document_id AND s.connected = 1
-                  ) AS synced
-           FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
-        )
-        .bind(activeId, documentId)
-        .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number } & DatesRow>()
-    : null;
+async function changeRefusal(
+  corpus: SqlExecutor,
+  activeId: string,
+  documentId: string,
+  change: DocumentChange,
+): Promise<string | null> {
+  const row = await corpus
+    .prepare(
+      `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
+              EXISTS (
+                SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
+                WHERE d.id = k.document_id AND s.connected = 1
+              ) AS synced
+       FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
+    )
+    .bind(activeId, documentId)
+    .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number } & DatesRow>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
@@ -308,6 +288,64 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
       : "This document already has these readers.";
   }
   return null;
+}
+
+const DRAFT_CHANGED = "The draft changed since you opened this page. Look at it again first.";
+
+/** The draft's revision the admin saw when they confirmed. */
+function parseRevision(body: unknown): number {
+  const revision = (body as { revision?: unknown } | null)?.revision;
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new WorkerValidationError();
+  }
+  return revision;
+}
+
+/** The same day a year on, as YYYY-MM-DD. 29 February becomes 28 February. */
+function yearFrom(now: number): string {
+  const date = new Date(now);
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() + 1);
+  if (date.getUTCMonth() !== month) {
+    date.setUTCDate(0);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * "Still correct": a document past its Review by date is due again in a year; its readers and Effective date stay.
+ * Saying so takes reading it, so a document this admin can't read is unknown to them.
+ */
+async function reviewedChange(
+  corpus: SqlExecutor,
+  generationId: string,
+  principal: DirectoryRecord,
+  documentId: string,
+  now: number,
+): Promise<DocumentChange> {
+  const readable = readableCatalogRow({ userId: principal.id, roles: principal.roles, departments: principal.departments });
+  const row = await corpus
+    .prepare(
+      `SELECT c.access_scope, c.allowed_roles, c.allowed_departments, c.effective_date, c.review_by
+       FROM document_catalog c WHERE c.generation_id = ? AND c.document_id = ? AND ${readable.sql}`,
+    )
+    .bind(generationId, documentId, ...readable.params)
+    .first<{ access_scope: string; allowed_roles: string; allowed_departments: string } & DatesRow>();
+  if (!row || row.access_scope === "private") {
+    throw new WorkerNotFoundError();
+  }
+  if (!isReviewOverdue(row.review_by, now)) {
+    throw new WorkerValidationError("This document isn't past its Review by date.");
+  }
+  return {
+    kind: "readers",
+    acl: {
+      accessScope: row.access_scope as UploadAcl["accessScope"],
+      allowedRoles: JSON.parse(row.allowed_roles) as string[],
+      allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+    },
+    dates: { effectiveDate: row.effective_date, reviewBy: yearFrom(now) },
+  };
 }
 
 /** Ledger vectors sampled per rollback check: enough to tell a kept namespace from a purged one. */
@@ -369,10 +407,6 @@ async function withAdminNames(view: SourcesResponse, env: SourcesEnv): Promise<S
   };
 }
 
-function r2KeyFor(generationId: string, batchId: string, fileId: string): string {
-  return `uploads/${generationId}/${batchId}/${fileId}`;
-}
-
 /**
  * Sources, uploads and the draft pipeline. Admin only: index.ts gates `/admin/`
  * before dispatch and every handler here asserts it again. Returns null for
@@ -391,7 +425,7 @@ export async function handleAdminSourcesRoute(input: {
   const putFile = path.match(/^\/admin\/uploads\/([^/]+)\/files\/([^/]+)$/);
   const batchStatus = path.match(/^\/admin\/uploads\/([^/]+)$/);
   const draftAction = path.match(/^\/admin\/drafts\/([^/]+)\/(promote|discard|recheck)$/);
-  const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers)$/);
+  const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers|reviewed)$/);
   const rollbackAction = path.match(/^\/admin\/generations\/([^/]+)\/rollback$/);
   const owned =
     (path === "/admin/uploads" && method === "POST") ||
@@ -431,17 +465,28 @@ export async function handleAdminSourcesRoute(input: {
 
   if (documentAction) {
     const documentId = boundedId(documentAction[1], "document id");
+    const activeId = await activeGenerationId(corpus);
+    if (!activeId) {
+      throw new WorkerNotFoundError();
+    }
     let change: DocumentChange = { kind: "remove" };
     if (documentAction[2] === "readers") {
       const { readers, dates } = parseReadersBody(await readJson(request));
       change = { kind: "readers", acl: readersToAcl(readers), ...(dates ? { dates } : {}) };
     }
+    if (documentAction[2] === "reviewed") {
+      change = await reviewedChange(corpus, activeId, principal, documentId, started);
+    }
     const queue = requireQueue(env);
-    const refusal = await changeRefusal(corpus, documentId, change);
+    const refusal = await changeRefusal(corpus, activeId, documentId, change);
     if (refusal) {
       return refuse(refusal, requestId);
     }
     const { draft } = await ensureOpenDraft(corpus, { kind: "upload", createdBy: principal.id });
+    // Another draft went live in between: what was read above, readers included, may no longer be the document.
+    if (draft.baseGenerationId !== activeId) {
+      return refuse("The live documents changed just now. Try again.", requestId);
+    }
     const outcome = await requestDocumentChange(corpus, {
       generationId: draft.generationId,
       documentId,
@@ -452,14 +497,21 @@ export async function handleAdminSourcesRoute(input: {
       return refuse(
         outcome.reason === "document_in_draft"
           ? "The open draft already changes this document. Promote or discard it first."
-          : "The open draft is past adding changes. Promote or discard it first.",
+          : draft.kind === "reindex"
+            ? "A re-index draft is open. Promote or discard it first."
+            : "The draft just closed. Try again.",
         requestId,
       );
     }
     await publishPendingJobs(corpus, queue, draft.generationId, { requestId, started });
     done(`admin-document-${change.kind}`);
     return json(
-      { ok: true, generationId: draft.generationId, actionId: outcome.actionId } satisfies DocumentChangeResponse,
+      {
+        ok: true,
+        generationId: draft.generationId,
+        actionId: outcome.actionId,
+        ...(change.kind === "readers" && change.dates ? { dates: change.dates } : {}),
+      } satisfies DocumentChangeResponse,
       requestId,
     );
   }
@@ -648,11 +700,19 @@ export async function handleAdminSourcesRoute(input: {
     return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
   }
 
+  // An admin confirms the draft they saw. Someone may have added to it since, and its checks passed again.
+  const revision = parseRevision(await readJson(request));
+  const changedSince = async () => (await draftRevision(corpus, generationId)) !== revision;
+
   if (draftAction![2] === "promote") {
     if (generation?.state === "active") {
       // A previous promote landed but the draft row was not closed yet.
       await closeDraft(corpus, generationId);
+      await settleFixes(env, corpus, requestId);
       return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
+    }
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
     }
     const checks = await corpus
       .prepare(`SELECT status, reconciled, acl_leaks FROM draft_checks WHERE generation_id = ?`)
@@ -668,12 +728,15 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     try {
-      await promoteGeneration(corpus, generationId, Date.now(), by);
+      await promoteGeneration(corpus, generationId, Date.now(), by, null, draftAtRevision(generationId, revision));
     } catch (error) {
       if (error instanceof GenerationTransitionError) {
         throw new WorkerValidationError("This draft hasn't passed its checks.");
       }
       throw error;
+    }
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
     }
     // The promotion is conditional on the draft still being ready, so a discard
     // that landed first leaves it a no-op. Only report success if it took effect.
@@ -681,6 +744,7 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     await closeDraft(corpus, generationId);
+    await settleFixes(env, corpus, requestId);
     done("admin-draft-promote");
     return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
   }
@@ -688,9 +752,13 @@ export async function handleAdminSourcesRoute(input: {
   // discard: claim the draft atomically, then remove what it holds. Nothing is
   // deleted unless the claim succeeded, so a promotion that wins the race (or a
   // live generation) is never touched. The claim also stops further writes.
-  if (!(await claimDiscard(corpus, generationId, Date.now(), by))) {
+  if (!(await claimDiscard(corpus, generationId, Date.now(), by, revision))) {
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
+    }
     throw new WorkerValidationError();
   }
+  await settleFixes(env, corpus, requestId);
   // Rows and vectors go now. The vector ids stay as tombstones until the
   // scheduled maintenance deletes them once more, after any writer that was in
   // flight at the claim can no longer upsert one.

@@ -1,0 +1,1407 @@
+{
+ "version": 1,
+ "documents": [
+  {
+   "id": "ct_hr_remote_work_guide",
+   "title": "Remote Work Guide",
+   "department": "hr",
+   "file_name": "remote_work_guide.md",
+   "effective_date": "2026-03-01",
+   "body": "# Remote Work Guide\n\n## Purpose\nThis guide explains how hybrid and remote arrangements work for employees in Denver, Toronto and Dublin. It sits beside your employment agreement and doesn't replace it. Managers use it when they agree a working pattern with a new or current team member, and People Operations reviews it each spring with input from all three offices.\n\n## Working pattern\nHybrid employees work from their assigned office three days each week. Teams pick their shared days together and record them in the team calendar so that meetings, onboarding sessions and pairing time can be planned around them.\n\nParents returning from parental leave are the one exception to the three-day pattern. For their first eight weeks back, they may work fully from home while keeping their usual team hours.\n\n## Home office support\nEvery hybrid or remote employee receives a one-time home office stipend of $500, or the local equivalent in Toronto and Dublin. Claim it through SpendTrack with the receipts attached. The stipend covers desks, chairs, monitors and similar items, which you keep and maintain yourself.\n\n## Working from abroad\nWith manager approval, employees may work from another country for up to 20 working days in a calendar year. Put the request in PeopleDesk before you book travel so your manager can check coverage. You're responsible for having a reliable connection and a private place to take calls.\n\n## Staying connected\nKeep your calendar accurate, turn your camera on when it helps the conversation and write decisions down in the team space. If an arrangement stops working for you or your team, raise it in your next one-on-one rather than waiting for a review. Questions about this guide go to people@brightwell.example.\n\n## Contractors\nContractors may not claim home internet through SpendTrack and should cover it in their own rates."
+  },
+  {
+   "id": "ct_hr_learning_and_referrals",
+   "title": "Learning Budget and Referral Handbook",
+   "department": "hr",
+   "file_name": "learning_and_referrals.md",
+   "effective_date": "2026-02-15",
+   "body": "# Learning Budget and Referral Handbook\n\n## About this handbook\nThis handbook collects two things employees ask People Operations about most often: money for learning and rewards for bringing good people to Brightwell. Both are open to regular employees in every office. Contractors follow the terms in their own statement of work.\n\n## Learning budget for this year\nFor calendar year 2026, each employee's learning budget is $1,200. Courses, books, certification fees and conference tickets all come out of the same pot. Agree the plan with your manager first, then keep the confirmation with your claim. Unused budget doesn't move to the next year.\n\n## Choosing what to learn\nGood choices connect to your current role or the next one you want. Managers can suggest options, and several teams keep a shared reading list in the wiki. If a course runs during work hours, block the time in your calendar and tell your team early.\n\n## Referral bonus\nThe referral bonus for a successful engineering hire is $2,000. The bonus is paid through payroll once the new colleague has completed their probation. You can't claim it for someone you interviewed or for a candidate already in our applicant system.\n\n## Earlier arrangements\nThe referral scheme that ran until 31 December 2025 paid $1,000 for any hire, and it closed to new referrals on that date. Referrals submitted under the earlier scheme were settled on its terms.\n\nThrough 2025, Brightwell ran a single annual review each December.\n\n## How to submit\nSend the candidate's details through the referrals form in PeopleDesk. Tell them you've done it, and don't promise them an outcome. Recruiting confirms receipt and keeps you posted on the stage they've reached."
+  },
+  {
+   "id": "ct_hr_talent_acquisition_faq",
+   "title": "Talent Acquisition FAQ",
+   "department": "hr",
+   "file_name": "talent_acquisition_faq.md",
+   "effective_date": "2026-04-01",
+   "body": "# Talent Acquisition FAQ\n\n## Who this is for\nHiring managers and interview panel members can use this page when a role is open. It covers the common questions about referrals, interview panels, feedback and confidentiality. Recruiting owns it and updates it when the process changes.\n\nPost in the recruiting channel or write to people@brightwell.example. For a sensitive candidate question, message your recruiting partner directly.\n\n## What happens with referrals?\nReferred candidates get the same screening as everyone else. When a referred engineer joins and clears probation, the person who referred them is paid $3,000. Recruiting tracks eligibility, so the referrer doesn't need to file anything more after the first form.\n\n## Who sits on a panel?\nEvery interview panel has at least three interviewers. Each one takes a different area so the candidate doesn't answer the same questions repeatedly. The recruiter sends the interview guide the day before.\n\n## When is feedback due?\nAfter a phone screen, the screener records feedback within two business days. Write what you observed and your recommendation. Don't compare candidates in the written notes, and don't include anything about age, family or health.\n\n## Can I see salary bands?\nHiring managers can view the salary band for the roles they are filling. Use it when you discuss level with the recruiter, and keep the figures out of chat channels and interview notes.\n\n## What if hiring pauses?\nDuring a hiring freeze, no new offers go out and open roles are held until Finance lifts the freeze. Candidates already in process are told the truth about the timing. Recruiting keeps their details, with consent, so they can be contacted when the role reopens."
+  },
+  {
+   "id": "ct_hr_interview_and_onsite_guide",
+   "title": "Engineering Interview Loop Guide",
+   "department": "hr",
+   "file_name": "interview_and_onsite_guide.md",
+   "effective_date": "2026-05-04",
+   "body": "# Engineering Interview Loop Guide\n\n## Aim\nThe engineering loop should show how a candidate reasons about real problems, works with others and handles feedback. It isn't a puzzle contest. Panel members read this guide before their first loop and again whenever the format changes.\n\n## Structure of the loop\nThe engineering onsite loop uses four interviewers, covering code, system design, collaboration and product sense. The hiring manager attends the debrief but doesn't score a session unless they ran one. Each session lasts about an hour with a short break between.\n\n## Running a session\nOpen with a two minute introduction and explain what you'll do together. Give the candidate room to ask questions. Take notes on behaviour you saw rather than on impressions, and finish on time so the next interviewer can start.\n\n## Feedback and debrief\nOnsite interviewers have five business days to submit their scorecards. Don't read other scorecards until yours is in. The debrief follows once all are submitted, and the recruiter chairs it.\n\n## What interviewers see\nInterviewers are not shown salary bands or the candidate's expected pay. Keeping pay out of the panel's view helps the scoring stay about the work. If a candidate raises pay, tell them the recruiter will cover it.\n\n## Accommodations\nAsk the recruiter about any adjustment a candidate has requested before the session. Allow extra time or a different format when it was agreed, and don't ask the candidate to explain why."
+  },
+  {
+   "id": "ct_hr_probation_and_notice",
+   "title": "Probation and Notice Handbook for Denver and Toronto",
+   "department": "hr",
+   "file_name": "probation_and_notice.md",
+   "effective_date": "2026-01-15",
+   "body": "# Probation and Notice Handbook for Denver and Toronto\n\n## Coverage\nThis handbook covers employees hired into the Denver and Toronto offices. Dublin has its own addendum because Irish law and custom differ. Where your contract states a longer period than this page, the contract applies.\n\n## Probation in Denver\nIn Denver, probation lasts three months from your first day. Your manager meets you at the start to agree goals, checks in halfway and writes a short summary at the end. Ask for concrete examples if feedback is unclear.\n\n## Notice during and after probation\nWhile still on probation, either side may end employment with one week of notice. Put your resignation in writing to your manager and copy People Operations so the handover can be planned.\n\n## Toronto notice\nToronto employees who have passed probation receive notice or pay in line with the Toronto employment standards rules and their contract. People Operations confirms the figure in writing for each case.\n\n## Handover\nBefore your last day, document your open work, hand over shared accounts to your manager and return company equipment. Your manager decides who picks up each item. An exit conversation is offered to every leaver, and you can skip it without any effect on your reference.\n\n## Questions\nWrite to people@brightwell.example with your office and hire date. People Operations answers questions about your specific contract privately."
+  },
+  {
+   "id": "ct_hr_dublin_addendum",
+   "title": "Dublin Employment Addendum",
+   "department": "hr",
+   "file_name": "dublin_addendum.md",
+   "effective_date": "2026-01-15",
+   "body": "# Dublin Employment Addendum\n\n## Scope\nThis addendum applies only to employees of the Dublin office. It adds to the company handbook where Irish practice differs. It doesn't apply to colleagues in Denver or Toronto, even when they are working on a Dublin team for a while.\n\n## Probation\nDublin employees serve a six month probation period. The manager holds a midpoint conversation and records the outcome in PeopleDesk before the end date. If more time is needed, People Operations discusses it with you first.\n\n## Notice\nAfter probation, Dublin employees give and receive eight weeks of notice unless the contract sets a longer period. Notice is given in writing. Garden leave may be used where the role involves sensitive customer information.\n\n## Public holidays\nDublin follows the Irish public holiday calendar and the company closure days published by People Operations. If a holiday falls during booked leave, it isn't counted against your leave balance.\n\n## Payroll contacts\nDublin pay questions go to the payroll team through the finance queue. Include your employee number and the pay month. Don't send bank details by chat or email, since payroll has a secure form for changes.\n\n## Consultation\nEmployee representatives are consulted when a change to this addendum affects working conditions. Comments can be sent to People Operations or raised with your representative, who collects them ahead of each review."
+  },
+  {
+   "id": "ct_hr_compensation_and_reviews",
+   "title": "Compensation and Review Handbook",
+   "department": "hr",
+   "file_name": "compensation_and_reviews.md",
+   "effective_date": "2026-03-10",
+   "body": "# Compensation and Review Handbook\n\n## Principles\nPay at Brightwell follows role level, office market and sustained performance. Managers explain the reasoning behind a decision, and employees can ask how their level was chosen. Figures are personal, so keep them out of shared channels.\n\n## Review rhythm\nFrom 2026, performance reviews run twice a year, in June and December. Each cycle includes a self-reflection, peer input and a manager summary. Calibration meetings happen before results are shared, so nobody hears a rating from two different people.\n\nRecords from earlier cycles stay in PeopleDesk and can be read with your manager when you discuss growth.\n\n## Pay changes\nSalary changes follow the December cycle unless a promotion or market correction is approved earlier. Your letter states the effective date and the new figure.\n\n## On-call allowance\nEngineers receive an on-call allowance for every week in which they hold the pager. Payroll adds it to the next monthly run after the rota is confirmed. Swapped shifts are paid to whoever actually held the pager, so record swaps in the rota tool.\n\n## Raising a concern\nIf you think a rating or pay decision is wrong, talk to your manager first. You can then ask People Operations for a second look. Bring examples of work rather than comparisons with colleagues.\n\n## Relocation pay\nRelocation support has a tax effect worth planning for. A typical employee receives about $4,200 net from the standard relocation lump sum after withholding."
+  },
+  {
+   "id": "ct_hr_conference_guide",
+   "title": "Conference and Events Guide",
+   "department": "hr",
+   "file_name": "conference_guide.md",
+   "effective_date": "2026-04-20",
+   "body": "# Conference and Events Guide\n\n## Purpose\nConferences help people learn and meet others in the field. This guide covers choosing an event, getting approval, travelling and sharing what you learned. It applies to attendees and speakers in all offices.\n\n## Choosing an event\nPick events that match your role or your team's plans. Share the agenda with your manager and say what you hope to bring back. If several teammates want the same event, the manager decides who goes so that the team stays covered.\n\n## Booking\nBook through the travel tool once your manager has agreed. Register early where discounts apply, and keep the registration confirmation. Speakers should send their abstract to Marketing before submitting it so claims about our products can be checked. On a flight segment longer than eight hours, conference travellers may book premium economy.\n\n## Claiming costs\nAfter a conference, you have 60 days from the day you return to file the travel costs in SpendTrack. Attach receipts, the agenda and the approval message. Claims without the approval message are returned to you.\n\n## While you're there\nRepresent Brightwell politely, don't share unreleased product plans and be careful about public networks. Use the company VPN when you work from a venue or hotel.\n\n## Sharing back\nWrite a short note for your team with the ideas worth trying and the contacts worth keeping. A brown bag talk is welcome but not required. If you met a potential customer, pass the details to Sales with the person's permission."
+  },
+  {
+   "id": "ct_fin_equipment_and_allowances",
+   "title": "Equipment and Allowances FAQ",
+   "department": "finance",
+   "file_name": "equipment_and_allowances.md",
+   "effective_date": "2026-02-20",
+   "body": "# Equipment and Allowances FAQ\n\n## What this covers\nFinance answers common questions about money for equipment, connectivity and purchases here. Office staff, hybrid staff and fully remote staff can all use it. If your question involves a lost or damaged laptop, contact IT and not Finance.\n\n## How much is the home office stipend?\nThe one-time home office stipend for hybrid and remote employees is $750, paid in local currency where needed. Submit one claim with all receipts if you can, since it makes checking faster.\n\n## Can I claim home internet?\nEmployees may expense up to $40 a month of home internet cost. Attach the bill and mark the business share.\n\n## When is a receipt needed?\nReceipts are required for every expense of $30 or more. Smaller purchases still need a line with the date and business reason. A photo is fine if the text is readable.\n\n## How long until I'm paid?\nApproved reports go into the next reimbursement run. Watch the report status in SpendTrack, and write to ap@brightwell.example if it stays unchanged for a long while.\n\n## What about shared items?\nItems bought for a team belong to the company. Label them, record them with the office coordinator and leave them behind when you move on. Don't use a personal account to buy software licences, because renewals get lost when people change roles."
+  },
+  {
+   "id": "ct_fin_travel_policy",
+   "title": "Business Travel Policy",
+   "department": "finance",
+   "file_name": "travel_policy.md",
+   "effective_date": "2026-04-01",
+   "body": "# Business Travel Policy\n\n## Before you go\nEvery trip needs a business reason and a manager's approval before booking. Use the travel tool so that the company knows where people are in an emergency. Keep your emergency contact current in PeopleDesk.\n\n## Flights\nAll flights are booked in economy class. The exception is a single flight segment longer than eight hours, where premium economy may be booked. Choose the lowest sensible fare rather than the lowest possible one, and avoid overnight connections when they leave you unfit to work.\n\n## Hotels and meals\nSince 1 April 2026, the Toronto hotel cap has been CA$275 a night before tax. Travellers on trips to Denver may claim up to $70 a day for meals. Alcohol isn't claimable unless a manager approved a customer dinner in advance.\n\n## Claim timing\nTrip claims must reach SpendTrack no later than 30 days after you return. Attach the itinerary and receipts. Group bookings should be claimed by the person who paid, with the names of the travellers listed.\n\n## Safety\nIf plans change while you're away, tell your manager and update the travel tool. Call the company's emergency line if you feel unsafe. Don't leave laptops in parked cars or checked baggage.\n\n## Sustainability\nPrefer a train for short routes when the journey time is reasonable, and combine visits when you can. Video calls remain the default for internal meetings."
+  },
+  {
+   "id": "ct_fin_dublin_and_toronto_supplement",
+   "title": "Dublin and Toronto Finance Supplement",
+   "department": "finance",
+   "file_name": "dublin_toronto_supplement.md",
+   "effective_date": "2026-04-01",
+   "body": "# Dublin and Toronto Finance Supplement\n\n## Purpose\nThis supplement gives the local figures and habits that the general policies leave to each office. It's maintained by the finance leads in Dublin and Toronto, who update it when tax guidance or local prices change.\n\nSend Dublin queries to the finance queue with the word Dublin in the subject. Toronto queries go to the same queue with Toronto in the subject, so they reach the right person quickly.\n\n## Dublin meals\nTravellers on trips to Dublin may claim up to €60 a day for meals. Claim the actual amount spent, not the ceiling. Tips should follow local custom and appear on the same receipt where possible.\n\n## Earlier Toronto lodging\nFor trips booked before 1 April 2026, the Toronto hotel cap was CA$240 a night before tax. Claims for those trips are still checked against that figure.\n\n## Currency handling\nClaims are entered in the currency actually paid. SpendTrack converts them at its posted rate and shows that rate on the report. Don't convert amounts by hand before entering them.\n\n## Sales tax and VAT\nKeep invoices that show the tax amount, since Finance may be able to recover it. Ask the vendor to address the invoice to Brightwell when the purchase is large enough to matter.\n\n## Payroll timing in Toronto\nToronto employees are paid twice a month, on the 15th and on the last business day. If a pay date falls on a holiday, payment arrives on the previous business day."
+  },
+  {
+   "id": "ct_fin_payroll_and_tax_notes",
+   "title": "Payroll and Tax Notes",
+   "department": "finance",
+   "file_name": "payroll_tax_notes.md",
+   "effective_date": "2026-03-05",
+   "body": "# Payroll and Tax Notes\n\n## Who should read this\nThese notes help employees and managers understand how pay, tax and location interact. They aren't personal tax advice. Payroll can explain your payslip but can't tell you what to do with your own taxes.\n\n## Pay runs\nBrightwell runs Toronto payroll every other Friday. Payslips appear in the payroll portal on the morning of payment. Check them early and raise errors straight away.\n\n## Location rules\nWorking remotely from outside the country of your employing office is not permitted, even for a few days. Cross-border work can create tax filings, social security questions and immigration risk that the company isn't set up to handle.\n\n## Relocation lump sum\nAn approved relocation comes with a lump sum of $6,000 gross. Tax is withheld before payment.\n\n## Your details and records\nUpdate your bank account, home address and tax forms in the portal. Payroll never asks for these over chat. A change made close to a run may apply from the following one.\n\nTax documents are published in the portal after the year closes. Download a copy for your records, especially if you're leaving, because your access ends with your account. Questions go to the finance queue.\n\n## Leavers and records\nA departing employee is issued their final payslip within 14 calendar days of their last day.\n\nBackups of the finance database are retained for a full year."
+  },
+  {
+   "id": "ct_fin_refunds_and_billing",
+   "title": "Refunds and Billing Controls",
+   "department": "finance",
+   "file_name": "refunds_and_billing.md",
+   "effective_date": "2026-05-01",
+   "body": "# Refunds and Billing Controls\n\n## Scope\nThis policy controls money returned to customers and how billing questions are answered. It applies to Hub, Relay, Lantern and Insight subscriptions. Support starts most requests, and Finance records every one.\n\n## Approval of large refunds\nRefunds above $5,000 receive their final approval from the Controller. Attach the invoice, the ticket and a short explanation of the cause. Finance won't process a refund that only exists in a chat message.\n\n## Small refunds by support\nA support agent may approve a refund of up to $200 on their own authority. Anything larger goes up the chain recorded in the ticket.\n\n## Invoice terms\nCustomers pay invoices within 30 calendar days of the invoice date. Keep the undisputed portion of an invoice on schedule while the rest is checked.\n\n## Collections\nFinance sends a polite reminder once an invoice is seven days overdue. The account owner is copied so that they can check whether a purchase order or contact has changed.\n\n## Records\nEvery adjustment is linked to the invoice it changes. Auditors sample these links, so missing references create extra work for everyone. Don't edit a posted invoice, issue a credit note instead. If something here is unclear, raise it in the finance queue before acting on a guess."
+  },
+  {
+   "id": "ct_fin_card_and_collections",
+   "title": "Corporate Card and Overdue Accounts Guide",
+   "department": "finance",
+   "file_name": "card_and_collections.md",
+   "effective_date": "2026-05-01",
+   "body": "# Corporate Card and Overdue Accounts Guide\n\n## Card holders\nA company card is issued when a role needs regular purchasing. The holder is responsible for each charge and must attach receipts in SpendTrack. Personal use is never allowed, even if you plan to repay it.\n\n## Monthly limits\nManagers hold a monthly card limit of $5,000. A temporary increase is requested from Finance with a reason and an end date.\n\n## Receipts\nAny purchase of thirty dollars or more must come with a receipt attached to the card line. Add the vendor and purpose while you still remember them. Unexplained charges are raised with your manager.\n\n## Overdue customer accounts\nService is suspended only when an invoice is 45 days overdue and the account owner has been told. Suspension is applied by Finance, never by a support agent. Restore access as soon as payment is confirmed.\n\n## Lost or stolen cards\nFreeze the card in the banking app and tell Finance at once. Check recent charges for anything you don't recognise, and dispute them through the card portal.\n\n## Month end\nFinance closes card statements after the month ends. Tidy your lines before then so the books don't wait on one missing receipt. If you're away, ask a teammate to upload what you left with them."
+  },
+  {
+   "id": "ct_legal_data_protection_guide",
+   "title": "Data Protection Guide",
+   "department": "legal",
+   "file_name": "data_protection_guide.md",
+   "effective_date": "2026-03-15",
+   "body": "# Data Protection Guide\n\n## Purpose\nThis guide tells staff how Brightwell handles personal data belonging to customers and their users. It supports our data processing agreements and doesn't override them. The privacy team owns it and answers questions at privacy@brightwell.example.\n\nCollect only what you need, keep it in approved systems and delete local copies when the task ends. Never move customer data to a personal account. If you find data somewhere it shouldn't be, report it to the privacy team without forwarding the contents.\n\n## Breach notification\nBrightwell's deadline for notifying affected customers of a confirmed personal data breach is 48 hours. Privacy drafts the notice with Security, and Legal approves the wording. Don't speculate about cause in the first message.\n\n## Relay message records\nDelivery records for Relay messages remain available for 90 days before deletion. Customers can export what they need before that point. Requests to hold records longer go to Legal.\n\n## Customer data terms and access requests\nContract review of a customer's data terms takes up to ten business days once Legal has all the documents. A person asking about their own data should be sent to the privacy form, and staff shouldn't try to answer from memory.\n\n## Hosting and subprocessors\nEU customer data for Hub is stored in a data centre in Frankfurt. Subprocessor changes are announced to customers through the trust page, and Legal keeps the register current.\n\n## Access checks\nThe cutoff for signing off each quarterly access review is the last business day of the first month of the quarter."
+  },
+  {
+   "id": "ct_legal_ai_and_ethics",
+   "title": "Acceptable Use of AI and Business Ethics",
+   "department": "legal",
+   "file_name": "ai_and_ethics.md",
+   "effective_date": "2026-05-10",
+   "body": "# Acceptable Use of AI and Business Ethics\n\n## Why this exists\nNew tools can speed up routine work, and they can also leak information or produce confident mistakes. This page sets the rules for AI assistants and gives the basic ethics expectations that apply to everyone at Brightwell.\n\n## Approved tools\nOnly tools listed on the internal approved list may be used for company work. Ask IT before installing a plugin or connecting an assistant to a company system.\n\n## Customer text\nEmployees may paste customer ticket text into the approved AI assistant to draft replies. Read every draft before sending it, correct anything wrong and don't let the tool promise refunds or dates.\n\n## Gifts from vendors\nEmployees must not accept a gift from a vendor worth more than $75. Politely return it or give it to the office for a shared raffle. There is one exception for gifts offered during an official cultural ceremony abroad, where refusing would cause offence. In that case the employee may accept the gift and hand it to Legal for recording.\n\n## Conflicts of interest\nTell your manager and Legal if a family member or close friend works for a supplier or customer you deal with. Declaring it isn't an accusation. It lets us arrange who decides.\n\n## Speaking up\nReport concerns to Legal or through the anonymous ethics line. Retaliation against someone who reports in good faith is not tolerated."
+  },
+  {
+   "id": "ct_legal_contract_signing",
+   "title": "Contract Signature and Renewal Rules",
+   "department": "legal",
+   "file_name": "contract_signing.md",
+   "effective_date": "2026-02-01",
+   "body": "# Contract Signature and Renewal Rules\n\n## Purpose\nThese rules say who may bind Brightwell and how renewals are kept under control. Nobody should sign, click-accept or promise terms outside them. When in doubt, send the draft to Legal before agreeing anything.\n\n## Signature authority\nThe CFO is the final signatory on any vendor contract worth more than $50,000 a year. Smaller agreements are signed by the budget owner after Legal has reviewed non-standard terms. Electronic signature goes through the approved signing tool only.\n\nSigned agreements live in the contract repository with the counterparty name, value and owner. Email attachments aren't the record. If you can't find a signed copy, tell Legal rather than sending an old draft.\n\n## Review timing\nSend a contract early and include the order form, security questionnaire and any side letters. A rushed review misses things. Legal replies with comments or approval in the order requests arrive.\n\n## Renewal notices\nFor contracts that renew automatically, send any cancellation notice at least 60 calendar days before the renewal date. Record renewal dates in the contract register when you sign, not later.\n\n## Sandbox terms\nA contract sandbox is a draft workspace where Legal tests clause wording, and nothing saved there has legal effect. Copy approved wording into the template library before anyone uses it with a customer.\n\n## Open source in internal tools\nInternal build tools that never leave Brightwell may use libraries under the GPL licence."
+  },
+  {
+   "id": "ct_legal_sla_terms",
+   "title": "Service Level Terms Summary",
+   "department": "legal",
+   "file_name": "sla_terms.md",
+   "effective_date": "2026-01-01",
+   "body": "# Service Level Terms Summary\n\n## About this summary\nThis summary helps account teams explain service commitments. The signed order form and master agreement control if they differ from this page. Ask Legal before quoting any term that isn't written here.\n\n## Relay availability\nRelay Business carries a monthly availability commitment of 99.5 percent. Relay Enterprise carries a monthly availability commitment of 99.9 percent. Availability is measured by our monitoring across the whole month.\n\n## Credits\nA Relay Enterprise customer receives a credit of 10 percent of the monthly fee when availability falls below 99.9 percent. Customers request the credit within 30 calendar days of the end of the affected month. Finance applies approved credits to a later invoice.\n\n## Maintenance\nMaintenance windows affect how availability is counted. Unannounced maintenance counts as downtime.\n\n## Exclusions\nOutages caused by a customer's own network, misconfiguration or a third party they chose aren't counted. Beta features carry no commitment at all, and the order form says which features are beta.\n\n## Questions from customers\nSend availability disputes to Support with the dates and times observed. Don't offer a credit on a call. Support collects the evidence and Finance confirms the amount. Account teams should read the current order form before every renewal conversation, so that what they say matches what the customer signed."
+  },
+  {
+   "id": "ct_eng_access_and_credentials",
+   "title": "Access and Credential Standard",
+   "department": "engineering",
+   "file_name": "access_credentials.md",
+   "effective_date": "2026-02-10",
+   "body": "# Access and Credential Standard\n\n## Intent\nAccounts are the front door to customer data, so this standard keeps access small, checked and easy to remove. It applies to employees and contractors using any Brightwell system, from email to production consoles.\n\n## Sign-in\nAll staff sign in with a second factor on every company account. Passwords for corporate accounts expire every 90 days. Use the company password manager and never reuse a password from a personal site.\n\n## Devices\nCompany email may only be opened on company-issued devices. Lock your screen whenever you step away. Report anything unusual, such as a sign-in prompt you didn't start.\n\n## Production access\nApplication developers receive read-only production database access through a time-limited request. Every session is logged.\n\n## Reviews and leavers\nThe sign-off cutoff for each quarterly access review is the tenth business day of the new quarter. System owners confirm each account or remove it. An access review checks who can reach a system and says nothing about anyone's performance.\n\nManagers tell IT about departures as soon as they're known. IT disables accounts on the last day, and shared secrets the person knew are rotated by the owning team.\n\n## Training\nEngineers with production access repeat security awareness training every six months."
+  },
+  {
+   "id": "ct_eng_security_incident_runbook",
+   "title": "Security Incident Runbook",
+   "department": "engineering",
+   "file_name": "security_incident_runbook.md",
+   "effective_date": "2026-03-20",
+   "body": "# Security Incident Runbook\n\n## Start here\nThis runbook is for suspected or confirmed security events. Anyone can raise one. It's better to report something harmless than to sit on something serious. Write facts, times and names of systems, and leave guesses out.\n\nHold a blameless review, record actions with owners and check that each one closes.\n\n## Lost or stolen hardware\nIf a company laptop is lost or stolen, the first step is to phone the security hotline. Security decides whether to wipe the device and which credentials to reset. Cooperate with police reports when asked.\n\n## Triage and urgent patching\nThe security lead assigns a severity, opens a private channel and names a scribe. Preserve logs before changing anything. Don't switch off a suspect server unless the lead asks, because memory holds evidence.\n\nA patch for an actively exploited vulnerability may be deployed at any time, including late on a Friday.\n\n## Customer notification\nThe deadline to tell affected customers about a confirmed exposure of personal data is 72 hours after confirmation. Security supplies the facts and the privacy team owns the message.\n\n## Paging\nA paging escalation during an incident must be acknowledged within 15 minutes. If the primary doesn't answer, the tool pages the secondary and then the engineering manager.\n\n## Training\nEvery employee completes security awareness training at least once a year."
+  },
+  {
+   "id": "ct_eng_change_and_release",
+   "title": "Change and Release Policy",
+   "department": "engineering",
+   "file_name": "change_release.md",
+   "effective_date": "2026-04-10",
+   "body": "# Change and Release Policy\n\n## Goals\nChanges should be small, reviewed and easy to undo. This policy covers code, configuration and infrastructure for Hub, Relay, Lantern and Insight. Teams may add stricter steps of their own.\n\n## Review\nEvery pull request needs at least one approval before it merges. Authors can't approve their own work.\n\n## Release and maintenance\nDescribe the rollback plan in the release ticket and watch dashboards after rollout.\n\nPlanned maintenance is excluded from availability figures when customers are told five business days ahead. Each team keeps its release notes where Support can find them, so that customer questions about a change get a consistent answer.\n\n## Staging\nEvery hotfix goes through staging before it reaches production, without exception. Staging uses synthetic data only.\n\n## Emergency changes\nThe on-call engineering manager gives the final approval for an emergency change to production. Record what was done and why, even if the fix was tiny.\n\n## Quiet periods and freezes\nRoutine deployments are not made on Fridays after 15:00 local time.\n\nSecurity patches are treated differently from routine work. A patch for an actively exploited vulnerability may be deployed at any time, including late on a Friday.\n\nA code freeze stops routine merges to the release branch during the end-of-year period. Engineering announces its dates in advance."
+  },
+  {
+   "id": "ct_eng_incident_response",
+   "title": "Service Incident Response",
+   "department": "engineering",
+   "file_name": "incident_response.md",
+   "effective_date": "2026-04-10",
+   "body": "# Service Incident Response\n\n## When to declare\nDeclare an incident when customers are affected or are about to be. Declaring early costs little. The person who notices it starts the incident channel and pages the on-call engineer.\n\n## Roles\nThe incident commander coordinates, a technical lead fixes and a communications lead updates customers. One person may hold two roles for a small event, but the commander shouldn't also be typing the fix.\n\n## Severity one\nDuring a SEV-1, apply the hotfix straight to production and copy it to staging afterwards. Keep the change narrow and announce it in the channel before running it. Confirm recovery from customer-facing signals, not only server health.\n\n## Emergency approval\nOnly the CTO can give final approval for an emergency change to production. The commander reaches the CTO through the executive escalation number.\n\n## Communication\nPost an update on the status page at regular intervals while the incident is open. Say what's affected, what we're doing and when the next update will come. Avoid promises about the root cause.\n\n## Review\nThe commander schedules a review after recovery. The write-up covers timeline, contributing factors and follow-ups with owners. Share it with Support so customer questions get consistent answers, and close actions in the engineering tracker."
+  },
+  {
+   "id": "ct_eng_data_and_backups",
+   "title": "Data Retention and Backup Standard",
+   "department": "engineering",
+   "file_name": "data_backups.md",
+   "effective_date": "2026-02-28",
+   "body": "# Data Retention and Backup Standard\n\n## Scope\nThis standard describes how long engineering keeps operational data and how backups protect it. Legal holds override every period here. Product owners review it when a new data store is added.\n\n## Relay logs\nRelay delivery logs are kept for 30 days and then purged. The logs hold status codes and timestamps. Message bodies aren't written to them.\n\n## Product backups and restores\nHub databases are backed up every six hours. Restores are rehearsed on a schedule, and a backup that has never been restored isn't trusted.\n\nOpen a ticket naming the product, the time you want to return to and why. The database team confirms what a restore would overwrite before acting. Partial restores are preferred when only one customer's records are affected.\n\n## Keeping backups\nEvery production backup is retained for at least 30 days. Encryption keys live in a separate account from the backups.\n\n## Environments and access\nThe engineering sandbox is wiped every Sunday night, so don't keep anything there that you can't rebuild. Never load real customer records into it.\n\nDatabase administrators hold standing write access to production databases as part of their role. Questions about a particular data store go to the team that owns the product."
+  },
+  {
+   "id": "ct_eng_oncall_handbook",
+   "title": "On-call Handbook",
+   "department": "engineering",
+   "file_name": "oncall_handbook.md",
+   "effective_date": "2026-03-01",
+   "body": "# On-call Handbook\n\n## Purpose\nOn-call engineers keep our services healthy outside normal hours. This handbook covers rotation basics, handovers and self care. Every new rotation member shadows an experienced one before taking the pager alone.\n\n## Rotation and wellbeing\nRotations are weekly and published in the rota tool. Swaps are fine if both people agree and the tool is updated. Make sure you can reach a laptop and a stable connection while you hold the pager.\n\nTell your manager if on-call is affecting sleep or health. The rota can be changed, and asking isn't a mark against anyone.\n\n## Handover\nAt the start of a shift, read the open alerts, recent deployments and any silenced monitors. The outgoing engineer writes three or four lines about anything likely to come back.\n\n## Pay and recognition\nOn-call duty carries no extra pay. It's part of the engineering role, and a manager may offer a later start after a disrupted night.\n\n## Responding and alerts\nAcknowledge the page, assess impact and ask for help early. Don't try to be a hero with an unfamiliar system. If a runbook is wrong, fix it during working hours the next day.\n\nAlerts should mean that someone needs to act. Track noisy alerts in the team tracker and delete or tune them. A rotation where the pager rings for nothing trains people to ignore it.\n\n## Releases\nA release to production needs approval from two people: the release owner and a second engineer."
+  },
+  {
+   "id": "ct_eng_api_reference_notes",
+   "title": "Relay and Insight API Notes",
+   "department": "engineering",
+   "file_name": "api_notes.md",
+   "effective_date": "2026-06-01",
+   "body": "# Relay and Insight API Notes\n\n## Audience\nThese notes are for engineers who build integrations and for support staff who answer questions about them. The public reference remains the source for request and response formats.\n\nAsk customers for the request identifier, not for their token. Support can trace a request by identifier. If a problem is reproducible, attach a minimal example to the ticket so engineering doesn't have to guess at the setup.\n\n## Rate limits\nOn the Relay Business plan, the API allows 600 requests per minute for each workspace. Clients that exceed the limit receive a clear error and a retry hint. Back off with jitter rather than retrying immediately.\n\n## Exports\nInsight customers on every plan can export reports as CSV. Large exports run in the background and send a notice when ready.\n\n## Authentication\nUse a workspace token with the narrowest scope that does the job. Rotate tokens when a developer leaves, and never commit them to a repository. Revoke a token immediately if it appears in a public place.\n\n## Versioning\nBreaking changes get a new version and an announcement. Old versions stay available for a transition period stated in the announcement. Deprecated fields are flagged in the response headers.\n\n## Code rules\nChanges to payment code need two approvals before they merge.\n\nShipped Brightwell products must not include libraries under the GPL licence."
+  },
+  {
+   "id": "ct_sup_ticket_handling",
+   "title": "Ticket Handling Guide",
+   "department": "support",
+   "file_name": "ticket_handling.md",
+   "effective_date": "2026-05-15",
+   "body": "# Ticket Handling Guide\n\n## Basics\nEvery customer contact becomes a ticket with a clear subject, product and priority. Write as if the customer will read your notes. Don't promise a date you can't control.\n\n## AI assistance\nNever put text from a customer ticket into any AI tool, including the approved ones. Summarise the problem in your own words if you need help from a tool.\n\n## Waiting on the customer\nA ticket in Pending Customer status closes automatically after 5 business days without a reply. The customer can reopen it by replying to the closing message.\n\n## Cancellations\nWhen a customer asks to cancel, the support agent processes it straight from the ticket with no call required. Confirm the end date in writing and tell them how to export their data.\n\n## Escalating complaints\nA customer complaint escalation is acknowledged within one business day. Name one owner and keep the customer told what happens next.\n\n## Handover\nNote what you tried, what the customer expects and the next action. A new agent should be able to continue without asking the customer to repeat themselves. Close duplicate tickets by linking them to the original. Team leads are happy to look over a difficult reply before it goes out, especially when the customer is upset."
+  },
+  {
+   "id": "ct_sup_help_centre_faq",
+   "title": "Help Centre Answers for Common Questions",
+   "department": "support",
+   "file_name": "help_centre_faq.md",
+   "effective_date": "2026-06-10",
+   "body": "# Help Centre Answers for Common Questions\n\n## How we use this page\nAgents copy from these answers when replying to customers. Adjust the greeting to the person, but keep the facts as written. Raise a change request if an answer looks outdated.\n\n## Tickets and account contacts\nIf we're waiting on you, we close the ticket on its own after 10 business days of silence. Reply to the closing email and we'll pick it up again.\n\nTo change your billing contact, an account administrator edits it in settings. If nobody has administrator access, we verify ownership before making any change.\n\n## Can my Insight trial be longer?\nNo, Insight trials cannot be extended. We can walk you through setup so you make good use of the time, and your dashboards stay available when you subscribe.\n\n## Data location and backups\nHub keeps data for European customers in Amsterdam. The trust page lists our subprocessors.\n\nLantern databases are backed up once every 24 hours.\n\n## What credit do I get for a bad month?\nA Relay Enterprise month that ends at 99.8 percent availability earns a credit of 5 percent of the monthly fee. Send us the dates you noticed problems.\n\n## Relay limits and exports\nRelay Business workspaces can send 1,000 API requests per minute. Contact us if you expect a large burst, such as a migration, so we can plan it with you.\n\nRelay exports are provided as JSON only."
+  },
+  {
+   "id": "ct_sup_billing_runbook",
+   "title": "Billing Questions Runbook for Support",
+   "department": "support",
+   "file_name": "billing_runbook.md",
+   "effective_date": "2026-05-01",
+   "body": "# Billing Questions Runbook for Support\n\n## Goal\nCustomers want a clear answer about money and a sense that someone owns it. This runbook helps agents collect the right facts and pass cases on without losing details.\n\n## First look\nFind the invoice number, the workspace and the date of the charge. Check whether the plan changed mid-cycle, since proration often explains a surprising line. Never ask a customer for a full card number.\n\n## Refund approvals\nFor any refund over $5,000, the VP Customer Support has the last word. Put the request in the ticket with the reason, the invoice and the amount.\n\nA support manager may approve a refund of up to $2,000.\n\n## Credits and disputes\nA credit note reduces a future invoice. A refund returns money to the original payment method. Say which one is happening and roughly when the customer will see it.\n\nWhen a customer disputes a charge, Finance replies within 10 business days.\n\n## Handing over\nIf the case goes to Finance, write a summary that stands alone. Include what the customer asked for, what you confirmed and what remains unknown. Tell the customer who will contact them.\n\n## Tone\nDon't blame the customer for a misread invoice. Show them the line and explain it. If we made the mistake, say so plainly, apologise once and fix it."
+  },
+  {
+   "id": "ct_sup_plan_support_levels",
+   "title": "Support Levels by Plan",
+   "department": "support",
+   "file_name": "plan_support_levels.md",
+   "effective_date": "2026-03-30",
+   "body": "# Support Levels by Plan\n\n## Overview\nSupport levels depend on the plan and product a customer buys. This page helps agents set expectations in the first reply. The order form is the final word for custom arrangements.\n\n## First replies\nHub Business customers get a first reply within four business hours. A first reply acknowledges the problem and says what happens next. It isn't a fix.\n\n## Weekend chat today\nSince March 2026, weekend chat has been available to Enterprise customers from 10:00 to 16:00 Mountain time. Outside those hours, urgent production issues are reported through the emergency form.\n\n## Trials\nA Relay trial lasts 30 days. Trial users get help through chat and the help centre, and they don't get a named contact.\n\n## Onboarding help\nEnterprise customers receive a kickoff session with a solutions engineer. Business customers can book office hours. Either group may ask for guidance on moving data in.\n\n## Changing level\nUpgrades take effect when the new order is signed. Downgrades take effect at the next renewal. If a customer is unsure what they have, look at the workspace settings and the latest order form. When in doubt about an arrangement, ask the account owner before replying, and record what you learn in the ticket."
+  },
+  {
+   "id": "ct_sup_quality_and_history",
+   "title": "Support Quality and Service History",
+   "department": "support",
+   "file_name": "quality_history.md",
+   "effective_date": "2026-03-30",
+   "body": "# Support Quality and Service History\n\n## Quality reviews\nTeam leads review a sample of closed tickets with each agent. The aim is coaching, not catching people out. Reviews look at accuracy, clarity and whether the customer had to ask twice.\n\n## Weekend chat before March\nFrom June 2025 to February 2026, Brightwell offered no weekend chat on any plan. Customers from that period sometimes still remember it that way, so check the current support levels before answering.\n\n## Internal help desk\nThe IT helpdesk gives a first response to a priority one internal ticket within one hour. These targets concern staff equipment and accounts, not customer tickets.\n\n## Coaching notes\nA good note names one thing to keep doing and one thing to try. Keep it short and factual. Agents can reply with their own view, and the lead should read it.\n\n## Sharing lessons\nOnce a month the team picks a tricky case and walks through it together. Remove customer names first. The goal is for everyone to leave with one habit they can use the next day. New agents can ask to sit in on a review with an experienced colleague before their own first one, which usually makes it feel far less formal."
+  },
+  {
+   "id": "ct_sales_discounting_and_quotes",
+   "title": "Discounting and Quotes Guide",
+   "department": "sales",
+   "file_name": "discounting.md",
+   "effective_date": "2026-04-15",
+   "body": "# Discounting and Quotes Guide\n\n## Purpose\nGood quotes are clear and consistent. This guide tells account executives how far they can go on price and when to bring others in. Never promise a discount verbally before the approval it needs.\n\n## Hub annual discounts\nAn account executive may offer up to 15 percent off a Hub annual contract without further approval. Note the reason in the deal record, such as volume or a multi-year commitment.\n\n## Lantern pricing\nThrough 31 December 2026, Lantern Team lists at $12 per user per month. Quotes are valid for the period printed on them. Show taxes separately where local rules require it.\n\n## Demo sandboxes\nA sales demo sandbox expires 14 days after it is created and is loaded with sample data only. Create a fresh one rather than reusing an old one for a different prospect.\n\n## Order forms\nUse the current template from the library. Changes to legal terms go to Legal, not into the free-text field. Check the company name and billing address against the customer's purchase order before sending.\n\n## Handing to delivery\nAfter signature, write a handover that lists the goals the customer named, the people involved and anything promised. Delivery teams shouldn't learn about commitments from the customer. Ask your manager whenever a case seems unusual."
+  },
+  {
+   "id": "ct_sales_playbook",
+   "title": "Sales Playbook",
+   "department": "sales",
+   "file_name": "sales_playbook.md",
+   "effective_date": "2026-04-15",
+   "body": "# Sales Playbook\n\n## How we sell\nListen first, then show the part of the product that solves the named problem. Say when something isn't a fit. A deal that starts with a wrong expectation costs more than it earns.\n\n## Approvals\nOn a Hub annual contract, any discount above 10 percent needs sign-off from the sales director. Ask early so the customer isn't kept waiting at quarter end.\n\n## Keeping accounts\nNo cancellation is processed until the account owner has held a retention call with the customer. Bring usage data and listen for the real reason.\n\n## Trials\nAn Insight trial lasts 14 days. An Insight trial can be extended once, by 14 days, when the account executive asks. Set a clear plan for what the customer will try during the extra time.\n\n## Next year's pricing\nStarting 1 January 2027, Lantern Team is priced at $14 per user per month. Tell customers about the change when you quote for a start date in the new year.\n\n## Qualification\nRecord the problem, the decision maker, the timeline and the budget signal. Leave fields blank rather than guessing. Review stalled deals weekly and close the ones that have gone quiet, with a note on why."
+  },
+  {
+   "id": "ct_sales_partner_and_events",
+   "title": "Partner Referrals and Field Events",
+   "department": "sales",
+   "file_name": "partner_events.md",
+   "effective_date": "2026-02-05",
+   "body": "# Partner Referrals and Field Events\n\n## Partners\nReferral partners introduce us to customers they already advise. They don't quote prices or sign for us. Each partner has a written agreement and a named Brightwell contact.\n\n## Referral fee\nPartners earn a fee when an introduced customer pays their first invoice. The percentage is in each partner agreement, and Finance pays it after the money arrives. Disputes about who introduced whom are settled by the dates in the deal record.\n\n## Field events\nBook stands and sponsorships through Marketing. Agree the goal before spending, such as meetings held or qualified leads. Bring only approved demos and check the venue network in advance.\n\n## Collecting contacts\nAsk permission before adding anyone to a list, and say how the details will be used. Delete paper lists after entering them. Don't buy contact lists from brokers.\n\n## All-hands dates\nThe company all-hands takes place on the first Thursday of every month. Plan events around it where possible, and record the session for colleagues who are travelling.\n\n## After the event\nSend follow-ups within the week while the conversation is fresh. Log what was promised. Hold a short retrospective and note which events are worth repeating next year."
+  },
+  {
+   "id": "ct_sales_account_handover",
+   "title": "Account Handover Checklist",
+   "department": "sales",
+   "file_name": "account_handover.md",
+   "effective_date": "2026-05-20",
+   "body": "# Account Handover Checklist\n\n## Why handovers matter\nCustomers shouldn't have to tell their story again when a contact changes. A careful handover protects the relationship and the renewal. Start it as soon as a change is known.\n\nThe manager asks the new owner, after a few weeks, whether anything was missing. Feed the answer back into this checklist so the next handover is better.\n\n## What to include\nList the products in use, the goals the customer stated, open tickets, renewal date and the people who matter on their side. Add anything sensitive that a newcomer could trip over, in neutral language.\n\n## Availability talk\nAccount owners should tell Relay Enterprise customers that their monthly availability commitment is 99.9 percent. Refer to the signed order form if the customer has custom terms.\n\n## Introductions\nThe outgoing owner introduces the new one by email or call. The new owner follows up with a short plan for the next quarter and asks what has changed for the customer.\n\n## Records\nUpdate the owner field in the CRM and move open tasks. Share the last meeting notes. Remove your own access to shared customer folders if you no longer need it.\n\n## Support expectations\nHub Enterprise customers get a first reply within one hour."
+  },
+  {
+   "id": "ct_ops_it_onboarding",
+   "title": "IT Onboarding Checklist",
+   "department": "operations",
+   "file_name": "it_onboarding.md",
+   "effective_date": "2026-02-12",
+   "body": "# IT Onboarding Checklist\n\n## Before day one\nIT prepares a laptop, accounts and a security key once People Operations confirms the start date. The manager lists the systems the new colleague needs. Access that isn't listed is requested later.\n\n## Passwords\nSet your corporate password knowing that it will expire every 180 days. Single-factor sign-in is switched off for every Brightwell account. Register your second factor in the first session with IT.\n\n## Email on phones\nYou may read company email on a personal phone once the phone is enrolled in device management. Enrolment lets IT remove company data if the phone is lost.\n\n## Lost equipment\nIf a company laptop is lost or stolen, the first step is to file an IT helpdesk ticket. Say where you last had it and whether the screen was locked.\n\n## First week\nMeet your buddy, finish the required training and check that each tool opens. Report missing access early. Keep the laptop updated and don't disable the security software.\n\nEveryone is invited to the monthly all-hands, which is always held on the month's first Thursday. Your buddy will send the link and explain how to add questions. The operations team asks for December leave requests three weeks ahead.\n\n## Help desk\nThe target for resolving a priority one internal ticket is eight hours."
+  },
+  {
+   "id": "ct_ops_office_denver_toronto",
+   "title": "Denver and Toronto Office Guide",
+   "department": "operations",
+   "file_name": "office_denver_toronto.md",
+   "effective_date": "2026-01-10",
+   "body": "# Denver and Toronto Office Guide\n\n## Welcome\nThis guide covers the Denver and Toronto offices: access, visitors, hours and shared spaces. Dublin has a separate guide. Office coordinators keep this page current and welcome corrections.\n\n## Hours\nThe Denver office is open from 08:00 to 18:00 on weekdays. Badge access works outside those hours for staff who have requested it. Lights and heating follow the same schedule.\n\n## Visitors\nDenver visitors sign in at reception on arrival and wear a visitor badge. Hosts collect them and walk them out. Don't hold doors for people you don't know.\n\n## Meeting rooms\nBook rooms in the calendar and release them if plans change. Leave the whiteboard clean and take your cups with you. The large room is kept free for team rituals on the days teams agreed.\n\n## Kitchen and supplies\nSnacks and coffee are restocked regularly. Label food you want to keep and clear it out before the weekend. Tell the coordinator when supplies run low rather than assuming someone else has.\n\n## Emergencies\nKnow the nearest exit and the meeting point posted by each door. Wardens check the floor during drills. Report hazards at once, including loose cables and blocked exits. Feedback about either office is welcome at any time of year."
+  },
+  {
+   "id": "ct_ops_office_dublin",
+   "title": "Dublin Office Guide",
+   "department": "operations",
+   "file_name": "office_dublin.md",
+   "effective_date": "2026-01-10",
+   "body": "# Dublin Office Guide\n\n## Welcome\nThis guide is for the Dublin office only. It covers opening hours, visitors, facilities and how to get help. The office manager owns it and updates it after each building notice.\n\n## Hours\nThe Dublin office is open from 09:00 to 17:30 on weekdays. Staff who need early or late access can ask the office manager for an extended badge.\n\n## Visitors\nVisitors to the Dublin office must be registered by their host at least 24 hours ahead. Building security checks the list at the ground floor desk and issues a day pass.\n\n## Facilities\nBicycle parking is in the basement, showers are on the second floor and the quiet room is opposite the kitchen. Please keep calls out of the quiet room. Recycling bins are labelled, and food waste goes in the brown bin.\n\n## Deliveries\nPersonal parcels shouldn't be sent to the office. Company deliveries go to reception, and the recipient is told by message. Heavy items need a heads-up so someone can help.\n\n## Getting help\nReport broken equipment in the facilities queue with a photo if possible. For anything urgent, such as a leak or a locked exit, speak to the office manager or building security straight away."
+  },
+  {
+   "id": "ct_ops_procurement",
+   "title": "Procurement Procedure",
+   "department": "operations",
+   "file_name": "procurement.md",
+   "effective_date": "2026-02-01",
+   "body": "# Procurement Procedure\n\n## Purpose\nBuying should be fair, recorded and worth the money. This procedure covers new suppliers, renewals and software requests. Check the approved supplier list before looking for something new.\n\n## Raising a request\nDescribe the need, the expected yearly cost and the alternatives you looked at. Attach the quote and any security answers. Software that handles customer data also needs a security review before purchase.\n\n## Comparing and managing suppliers\nFor large purchases, get more than one quote where the market allows it. Record why the chosen supplier won. Price matters, but so do support, exit terms and data location.\n\nAdd the supplier to the register with an owner and a renewal date. Review how they performed before renewing. Cancel unused licences, since they are easy to forget.\n\n## Final signature\nFor vendor contracts above $50,000 a year, the General Counsel gives the final signature. Procurement checks that budget and security approvals are complete before sending it.\n\n## Gifts and hospitality\nBuyers follow the ethics rules on gifts and declare any personal link with a supplier. A supplier meal doesn't decide a purchase. If it feels like it could, step back and ask a colleague to take over. A gift offered during an official cultural ceremony abroad, where refusing would cause offence, may be accepted and handed to Legal.\n\n## Company cards\nIndividual contributors hold a monthly card limit of $2,000."
+  },
+  {
+   "id": "ct_ops_leave_and_team_coverage",
+   "title": "Team Coverage and Leave Planning",
+   "department": "operations",
+   "file_name": "team_coverage.md",
+   "effective_date": "2026-03-12",
+   "body": "# Team Coverage and Leave Planning\n\n## Purpose\nThis page helps operations teams plan leave so that someone can always help. It doesn't change anyone's leave entitlement, which is set in the leave policy for each office.\n\n## Notice for leave\nTell your manager about planned time off at least two weeks ahead. Earlier is always welcome.\n\nPut leave in the shared calendar once it's approved. Remove or reassign meetings you organise. If plans change, update the calendar the same day so colleagues don't work from stale information.\n\n## Coverage and open work\nName a backup before you go and share the status of open items. Set an out of office message with a real contact. The backup should know where the runbooks live and which vendors might call.\n\nKeep a short list of recurring tasks with their due dates. Mark the ones that can't slip. A manager reviews the list with the backup so nothing depends on one memory.\n\n## Returning equipment\nDeparting employees return company equipment within ten business days of their last day. Prepaid return boxes are available for remote staff.\n\n## Resignations\nDenver and Toronto employees who have completed probation give four weeks of notice when they resign.\n\n## Returning parents\nParents returning from parental leave may work fully from home for their first eight weeks back."
+  },
+  {
+   "id": "ct_ops_learning_2027",
+   "title": "Operations Planning Notes for 2027",
+   "department": "operations",
+   "file_name": "planning_2027.md",
+   "effective_date": "2026-11-30",
+   "body": "# Operations Planning Notes for 2027\n\n## About these notes\nThese notes collect changes already agreed for next year so that managers can plan budgets and schedules.\n\n## Learning budget\nFrom 1 January 2027, the learning budget for each employee is $1,500. Managers should plan team training calendars with this figure when they build next year's plan.\n\n## Budget planning\nSubmit team plans with a short reason for each large line. Finance compares them with this year's actual spend. Lines without a reason are sent back for a sentence of context.\n\n## Facilities\nOffice coordinators will review desk layouts early in the year. Suggestions about noise, light and meeting space are welcome. Changes that need building approval take longer, so send them first.\n\n## Equipment refresh\nIT will publish a refresh list by team. Managers confirm who still needs each item. Older devices are wiped and recycled through the approved vendor.\n\n## Access housekeeping\nBefore the new year, system owners should clear accounts that are no longer used. A review in the planning sense means checking next year's budget lines, not rating any employee. Send corrections or gaps to the operations queue, and name the team affected so that the right person can reply."
+  }
+ ],
+ "pairs": [
+  {
+   "id": "ct001",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "obvious",
+   "a": {
+    "document_id": "ct_hr_remote_work_guide",
+    "quote": "Every hybrid or remote employee receives a one-time home office stipend of $500, or the local equivalent in Toronto and Dublin."
+   },
+   "b": {
+    "document_id": "ct_fin_equipment_and_allowances",
+    "quote": "The one-time home office stipend for hybrid and remote employees is $750, paid in local currency where needed."
+   },
+   "why": "Both give a different one-time home office stipend amount for the same hybrid and remote employees."
+  },
+  {
+   "id": "ct002",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "obvious",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "Passwords for corporate accounts expire every 90 days."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "Set your corporate password knowing that it will expire every 180 days."
+   },
+   "why": "Corporate passwords cannot expire both every 90 days and every 180 days."
+  },
+  {
+   "id": "ct003",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "obvious",
+   "a": {
+    "document_id": "ct_sup_ticket_handling",
+    "quote": "A ticket in Pending Customer status closes automatically after 5 business days without a reply."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "If we're waiting on you, we close the ticket on its own after 10 business days of silence."
+   },
+   "why": "A ticket waiting on the customer closes after either 5 or 10 business days of silence."
+  },
+  {
+   "id": "ct004",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "obvious",
+   "a": {
+    "document_id": "ct_hr_learning_and_referrals",
+    "quote": "The referral bonus for a successful engineering hire is $2,000."
+   },
+   "b": {
+    "document_id": "ct_hr_talent_acquisition_faq",
+    "quote": "When a referred engineer joins and clears probation, the person who referred them is paid $3,000."
+   },
+   "why": "The same engineering referral is paid either $2,000 or $3,000."
+  },
+  {
+   "id": "ct005",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sales_discounting_and_quotes",
+    "quote": "An account executive may offer up to 15 percent off a Hub annual contract without further approval."
+   },
+   "b": {
+    "document_id": "ct_sales_playbook",
+    "quote": "On a Hub annual contract, any discount above 10 percent needs sign-off from the sales director."
+   },
+   "why": "A 12 percent discount on a Hub annual contract is allowed without approval by one and needs sign-off under the other."
+  },
+  {
+   "id": "ct006",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_sla_terms",
+    "quote": "A Relay Enterprise customer receives a credit of 10 percent of the monthly fee when availability falls below 99.9 percent."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "A Relay Enterprise month that ends at 99.8 percent availability earns a credit of 5 percent of the monthly fee."
+   },
+   "why": "A Relay Enterprise month at 99.8 percent earns either a 10 percent or a 5 percent credit."
+  },
+  {
+   "id": "ct007",
+   "label": "conflict",
+   "kind": "numerical",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_data_protection_guide",
+    "quote": "Delivery records for Relay messages remain available for 90 days before deletion."
+   },
+   "b": {
+    "document_id": "ct_eng_data_and_backups",
+    "quote": "Relay delivery logs are kept for 30 days and then purged."
+   },
+   "why": "Relay delivery records cannot be purged at 30 days and still be available for 90 days."
+  },
+  {
+   "id": "ct008",
+   "label": "conflict",
+   "kind": "deadline",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_conference_guide",
+    "quote": "After a conference, you have 60 days from the day you return to file the travel costs in SpendTrack."
+   },
+   "b": {
+    "document_id": "ct_fin_travel_policy",
+    "quote": "Trip claims must reach SpendTrack no later than 30 days after you return."
+   },
+   "why": "A conference trip claim filed 45 days after return is in time under one rule and late under the other."
+  },
+  {
+   "id": "ct009",
+   "label": "conflict",
+   "kind": "deadline",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_data_protection_guide",
+    "quote": "Brightwell's deadline for notifying affected customers of a confirmed personal data breach is 48 hours."
+   },
+   "b": {
+    "document_id": "ct_eng_security_incident_runbook",
+    "quote": "The deadline to tell affected customers about a confirmed exposure of personal data is 72 hours after confirmation."
+   },
+   "why": "The customer breach notification deadline is stated as 48 hours and as 72 hours."
+  },
+  {
+   "id": "ct010",
+   "label": "conflict",
+   "kind": "deadline",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "The sign-off cutoff for each quarterly access review is the tenth business day of the new quarter."
+   },
+   "b": {
+    "document_id": "ct_legal_data_protection_guide",
+    "quote": "The cutoff for signing off each quarterly access review is the last business day of the first month of the quarter."
+   },
+   "why": "The quarterly access review cutoff is the tenth business day in one and the end of the first month in the other."
+  },
+  {
+   "id": "ct011",
+   "label": "conflict",
+   "kind": "authority",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_refunds_and_billing",
+    "quote": "Refunds above $5,000 receive their final approval from the Controller."
+   },
+   "b": {
+    "document_id": "ct_sup_billing_runbook",
+    "quote": "For any refund over $5,000, the VP Customer Support has the last word."
+   },
+   "why": "Two different people hold final approval for a refund over $5,000."
+  },
+  {
+   "id": "ct012",
+   "label": "conflict",
+   "kind": "authority",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "The on-call engineering manager gives the final approval for an emergency change to production."
+   },
+   "b": {
+    "document_id": "ct_eng_incident_response",
+    "quote": "Only the CTO can give final approval for an emergency change to production."
+   },
+   "why": "Two different people hold final approval for an emergency production change."
+  },
+  {
+   "id": "ct013",
+   "label": "conflict",
+   "kind": "authority",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_contract_signing",
+    "quote": "The CFO is the final signatory on any vendor contract worth more than $50,000 a year."
+   },
+   "b": {
+    "document_id": "ct_ops_procurement",
+    "quote": "For vendor contracts above $50,000 a year, the General Counsel gives the final signature."
+   },
+   "why": "Two different people give the final signature on a vendor contract above $50,000 a year."
+  },
+  {
+   "id": "ct014",
+   "label": "conflict",
+   "kind": "process",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_security_incident_runbook",
+    "quote": "If a company laptop is lost or stolen, the first step is to phone the security hotline."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "If a company laptop is lost or stolen, the first step is to file an IT helpdesk ticket."
+   },
+   "why": "Each names a different first step for a lost or stolen company laptop."
+  },
+  {
+   "id": "ct015",
+   "label": "conflict",
+   "kind": "process",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_ticket_handling",
+    "quote": "When a customer asks to cancel, the support agent processes it straight from the ticket with no call required."
+   },
+   "b": {
+    "document_id": "ct_sales_playbook",
+    "quote": "No cancellation is processed until the account owner has held a retention call with the customer."
+   },
+   "why": "One processes a cancellation directly and the other blocks it until a retention call has happened."
+  },
+  {
+   "id": "ct016",
+   "label": "conflict",
+   "kind": "process",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "Every hotfix goes through staging before it reaches production, without exception."
+   },
+   "b": {
+    "document_id": "ct_eng_incident_response",
+    "quote": "During a SEV-1, apply the hotfix straight to production and copy it to staging afterwards."
+   },
+   "why": "A SEV-1 hotfix cannot both go through staging first and go straight to production."
+  },
+  {
+   "id": "ct017",
+   "label": "conflict",
+   "kind": "permission",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_ai_and_ethics",
+    "quote": "Employees may paste customer ticket text into the approved AI assistant to draft replies."
+   },
+   "b": {
+    "document_id": "ct_sup_ticket_handling",
+    "quote": "Never put text from a customer ticket into any AI tool, including the approved ones."
+   },
+   "why": "One allows pasting customer ticket text into the approved AI assistant and the other forbids it."
+  },
+  {
+   "id": "ct018",
+   "label": "conflict",
+   "kind": "permission",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_remote_work_guide",
+    "quote": "With manager approval, employees may work from another country for up to 20 working days in a calendar year."
+   },
+   "b": {
+    "document_id": "ct_fin_payroll_and_tax_notes",
+    "quote": "Working remotely from outside the country of your employing office is not permitted, even for a few days."
+   },
+   "why": "One allows up to 20 working days of work from another country and the other forbids any."
+  },
+  {
+   "id": "ct019",
+   "label": "conflict",
+   "kind": "permission",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "Company email may only be opened on company-issued devices."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "You may read company email on a personal phone once the phone is enrolled in device management."
+   },
+   "why": "One forbids company email on personal devices and the other allows it on an enrolled phone."
+  },
+  {
+   "id": "ct020",
+   "label": "conflict",
+   "kind": "negation",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "No, Insight trials cannot be extended."
+   },
+   "b": {
+    "document_id": "ct_sales_playbook",
+    "quote": "An Insight trial can be extended once, by 14 days, when the account executive asks."
+   },
+   "why": "One says Insight trials cannot be extended and the other says they can be extended once."
+  },
+  {
+   "id": "ct021",
+   "label": "conflict",
+   "kind": "negation",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_compensation_and_reviews",
+    "quote": "Engineers receive an on-call allowance for every week in which they hold the pager."
+   },
+   "b": {
+    "document_id": "ct_eng_oncall_handbook",
+    "quote": "On-call duty carries no extra pay."
+   },
+   "why": "One says engineers get an on-call allowance and the other says on-call carries no extra pay."
+  },
+  {
+   "id": "ct022",
+   "label": "conflict",
+   "kind": "fact",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_data_protection_guide",
+    "quote": "EU customer data for Hub is stored in a data centre in Frankfurt."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "Hub keeps data for European customers in Amsterdam."
+   },
+   "why": "EU customer data for Hub is placed in two different cities."
+  },
+  {
+   "id": "ct023",
+   "label": "conflict",
+   "kind": "fact",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_dublin_and_toronto_supplement",
+    "quote": "Toronto employees are paid twice a month, on the 15th and on the last business day."
+   },
+   "b": {
+    "document_id": "ct_fin_payroll_and_tax_notes",
+    "quote": "Brightwell runs Toronto payroll every other Friday."
+   },
+   "why": "Toronto payroll is described as twice monthly and as every other Friday."
+  },
+  {
+   "id": "ct024",
+   "label": "conflict",
+   "kind": "fact",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_api_reference_notes",
+    "quote": "On the Relay Business plan, the API allows 600 requests per minute for each workspace."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "Relay Business workspaces can send 1,000 API requests per minute."
+   },
+   "why": "The Relay Business API rate limit is given as two different values."
+  },
+  {
+   "id": "ct025",
+   "label": "clear",
+   "kind": "other_office",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_ops_office_denver_toronto",
+    "quote": "The Denver office is open from 08:00 to 18:00 on weekdays."
+   },
+   "b": {
+    "document_id": "ct_ops_office_dublin",
+    "quote": "The Dublin office is open from 09:00 to 17:30 on weekdays."
+   },
+   "why": "The opening hours belong to different offices."
+  },
+  {
+   "id": "ct026",
+   "label": "clear",
+   "kind": "other_office",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_ops_office_denver_toronto",
+    "quote": "Denver visitors sign in at reception on arrival and wear a visitor badge."
+   },
+   "b": {
+    "document_id": "ct_ops_office_dublin",
+    "quote": "Visitors to the Dublin office must be registered by their host at least 24 hours ahead."
+   },
+   "why": "The visitor rules belong to different offices."
+  },
+  {
+   "id": "ct027",
+   "label": "clear",
+   "kind": "other_office",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_travel_policy",
+    "quote": "Travellers on trips to Denver may claim up to $70 a day for meals."
+   },
+   "b": {
+    "document_id": "ct_fin_dublin_and_toronto_supplement",
+    "quote": "Travellers on trips to Dublin may claim up to €60 a day for meals."
+   },
+   "why": "The meal ceilings apply to trips to different cities."
+  },
+  {
+   "id": "ct028",
+   "label": "clear",
+   "kind": "other_office",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_probation_and_notice",
+    "quote": "In Denver, probation lasts three months from your first day."
+   },
+   "b": {
+    "document_id": "ct_hr_dublin_addendum",
+    "quote": "Dublin employees serve a six month probation period."
+   },
+   "why": "Probation length differs between Denver and Dublin employees."
+  },
+  {
+   "id": "ct029",
+   "label": "clear",
+   "kind": "other_office",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_probation_and_notice",
+    "quote": "Toronto employees who have passed probation receive notice or pay in line with the Toronto employment standards rules and their contract."
+   },
+   "b": {
+    "document_id": "ct_hr_dublin_addendum",
+    "quote": "After probation, Dublin employees give and receive eight weeks of notice unless the contract sets a longer period."
+   },
+   "why": "The notice rules apply to Toronto and Dublin employees respectively."
+  },
+  {
+   "id": "ct030",
+   "label": "clear",
+   "kind": "other_date",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_learning_and_referrals",
+    "quote": "For calendar year 2026, each employee's learning budget is $1,200."
+   },
+   "b": {
+    "document_id": "ct_ops_learning_2027",
+    "quote": "From 1 January 2027, the learning budget for each employee is $1,500."
+   },
+   "why": "One budget is for calendar year 2026 and the other starts in 2027."
+  },
+  {
+   "id": "ct031",
+   "label": "clear",
+   "kind": "other_date",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sales_discounting_and_quotes",
+    "quote": "Through 31 December 2026, Lantern Team lists at $12 per user per month."
+   },
+   "b": {
+    "document_id": "ct_sales_playbook",
+    "quote": "Starting 1 January 2027, Lantern Team is priced at $14 per user per month."
+   },
+   "why": "The Lantern Team prices apply before and from 1 January 2027."
+  },
+  {
+   "id": "ct032",
+   "label": "clear",
+   "kind": "other_date",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_travel_policy",
+    "quote": "Since 1 April 2026, the Toronto hotel cap has been CA$275 a night before tax."
+   },
+   "b": {
+    "document_id": "ct_fin_dublin_and_toronto_supplement",
+    "quote": "For trips booked before 1 April 2026, the Toronto hotel cap was CA$240 a night before tax."
+   },
+   "why": "The hotel caps apply to periods either side of 1 April 2026."
+  },
+  {
+   "id": "ct033",
+   "label": "clear",
+   "kind": "other_date",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_plan_support_levels",
+    "quote": "Since March 2026, weekend chat has been available to Enterprise customers from 10:00 to 16:00 Mountain time."
+   },
+   "b": {
+    "document_id": "ct_sup_quality_and_history",
+    "quote": "From June 2025 to February 2026, Brightwell offered no weekend chat on any plan."
+   },
+   "why": "Weekend chat was absent before March 2026 and offered from then on."
+  },
+  {
+   "id": "ct034",
+   "label": "clear",
+   "kind": "other_date",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_compensation_and_reviews",
+    "quote": "From 2026, performance reviews run twice a year, in June and December."
+   },
+   "b": {
+    "document_id": "ct_hr_learning_and_referrals",
+    "quote": "Through 2025, Brightwell ran a single annual review each December."
+   },
+   "why": "The annual rhythm ended with 2025 and the twice-yearly one starts in 2026."
+  },
+  {
+   "id": "ct035",
+   "label": "clear",
+   "kind": "other_role",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_card_and_collections",
+    "quote": "Managers hold a monthly card limit of $5,000."
+   },
+   "b": {
+    "document_id": "ct_ops_procurement",
+    "quote": "Individual contributors hold a monthly card limit of $2,000."
+   },
+   "why": "The card limits apply to managers and to individual contributors."
+  },
+  {
+   "id": "ct036",
+   "label": "clear",
+   "kind": "other_role",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_refunds_and_billing",
+    "quote": "A support agent may approve a refund of up to $200 on their own authority."
+   },
+   "b": {
+    "document_id": "ct_sup_billing_runbook",
+    "quote": "A support manager may approve a refund of up to $2,000."
+   },
+   "why": "The refund limits belong to a support agent and a support manager."
+  },
+  {
+   "id": "ct037",
+   "label": "clear",
+   "kind": "other_role",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_equipment_and_allowances",
+    "quote": "Employees may expense up to $40 a month of home internet cost."
+   },
+   "b": {
+    "document_id": "ct_hr_remote_work_guide",
+    "quote": "Contractors may not claim home internet through SpendTrack and should cover it in their own rates."
+   },
+   "why": "Employees may claim home internet while contractors may not."
+  },
+  {
+   "id": "ct038",
+   "label": "clear",
+   "kind": "other_role",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "Application developers receive read-only production database access through a time-limited request."
+   },
+   "b": {
+    "document_id": "ct_eng_data_and_backups",
+    "quote": "Database administrators hold standing write access to production databases as part of their role."
+   },
+   "why": "Developers and database administrators have different production access."
+  },
+  {
+   "id": "ct039",
+   "label": "clear",
+   "kind": "other_role",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_talent_acquisition_faq",
+    "quote": "Hiring managers can view the salary band for the roles they are filling."
+   },
+   "b": {
+    "document_id": "ct_hr_interview_and_onsite_guide",
+    "quote": "Interviewers are not shown salary bands or the candidate's expected pay."
+   },
+   "why": "Hiring managers see salary bands and interviewers do not."
+  },
+  {
+   "id": "ct040",
+   "label": "clear",
+   "kind": "other_plan_or_product",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_plan_support_levels",
+    "quote": "Hub Business customers get a first reply within four business hours."
+   },
+   "b": {
+    "document_id": "ct_sales_account_handover",
+    "quote": "Hub Enterprise customers get a first reply within one hour."
+   },
+   "why": "The reply times belong to Hub Business and Hub Enterprise."
+  },
+  {
+   "id": "ct041",
+   "label": "clear",
+   "kind": "other_plan_or_product",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_api_reference_notes",
+    "quote": "Insight customers on every plan can export reports as CSV."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "Relay exports are provided as JSON only."
+   },
+   "why": "The export formats belong to Insight and Relay."
+  },
+  {
+   "id": "ct042",
+   "label": "clear",
+   "kind": "other_plan_or_product",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_plan_support_levels",
+    "quote": "A Relay trial lasts 30 days."
+   },
+   "b": {
+    "document_id": "ct_sales_playbook",
+    "quote": "An Insight trial lasts 14 days."
+   },
+   "why": "The trial lengths belong to Relay and Insight."
+  },
+  {
+   "id": "ct043",
+   "label": "clear",
+   "kind": "other_plan_or_product",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_data_and_backups",
+    "quote": "Hub databases are backed up every six hours."
+   },
+   "b": {
+    "document_id": "ct_sup_help_centre_faq",
+    "quote": "Lantern databases are backed up once every 24 hours."
+   },
+   "why": "The backup intervals belong to Hub and Lantern."
+  },
+  {
+   "id": "ct044",
+   "label": "clear",
+   "kind": "other_plan_or_product",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_sla_terms",
+    "quote": "Relay Business carries a monthly availability commitment of 99.5 percent."
+   },
+   "b": {
+    "document_id": "ct_sales_account_handover",
+    "quote": "Account owners should tell Relay Enterprise customers that their monthly availability commitment is 99.9 percent."
+   },
+   "why": "The availability commitments belong to Relay Business and Relay Enterprise."
+  },
+  {
+   "id": "ct045",
+   "label": "clear",
+   "kind": "general_and_exception",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_travel_policy",
+    "quote": "All flights are booked in economy class."
+   },
+   "b": {
+    "document_id": "ct_hr_conference_guide",
+    "quote": "On a flight segment longer than eight hours, conference travellers may book premium economy."
+   },
+   "why": "Premium economy on segments over eight hours is a stated exception to the economy rule."
+  },
+  {
+   "id": "ct046",
+   "label": "clear",
+   "kind": "general_and_exception",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "Routine deployments are not made on Fridays after 15:00 local time."
+   },
+   "b": {
+    "document_id": "ct_eng_security_incident_runbook",
+    "quote": "A patch for an actively exploited vulnerability may be deployed at any time, including late on a Friday."
+   },
+   "why": "Patches for actively exploited vulnerabilities are excepted from the Friday rule."
+  },
+  {
+   "id": "ct047",
+   "label": "clear",
+   "kind": "general_and_exception",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_ai_and_ethics",
+    "quote": "Employees must not accept a gift from a vendor worth more than $75."
+   },
+   "b": {
+    "document_id": "ct_ops_procurement",
+    "quote": "A gift offered during an official cultural ceremony abroad, where refusing would cause offence, may be accepted and handed to Legal."
+   },
+   "why": "Ceremonial gifts abroad are a stated exception to the vendor gift limit."
+  },
+  {
+   "id": "ct048",
+   "label": "clear",
+   "kind": "general_and_exception",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_api_reference_notes",
+    "quote": "Shipped Brightwell products must not include libraries under the GPL licence."
+   },
+   "b": {
+    "document_id": "ct_legal_contract_signing",
+    "quote": "Internal build tools that never leave Brightwell may use libraries under the GPL licence."
+   },
+   "why": "The GPL ban covers shipped products and internal tools that never ship are outside it."
+  },
+  {
+   "id": "ct049",
+   "label": "clear",
+   "kind": "general_and_exception",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_remote_work_guide",
+    "quote": "Hybrid employees work from their assigned office three days each week."
+   },
+   "b": {
+    "document_id": "ct_ops_leave_and_team_coverage",
+    "quote": "Parents returning from parental leave may work fully from home for their first eight weeks back."
+   },
+   "why": "Returning parents are excepted from the three office days for eight weeks."
+  },
+  {
+   "id": "ct050",
+   "label": "clear",
+   "kind": "other_stage",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sup_quality_and_history",
+    "quote": "The IT helpdesk gives a first response to a priority one internal ticket within one hour."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "The target for resolving a priority one internal ticket is eight hours."
+   },
+   "why": "One target is for first response and the other for resolution."
+  },
+  {
+   "id": "ct051",
+   "label": "clear",
+   "kind": "other_stage",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_probation_and_notice",
+    "quote": "While still on probation, either side may end employment with one week of notice."
+   },
+   "b": {
+    "document_id": "ct_ops_leave_and_team_coverage",
+    "quote": "Denver and Toronto employees who have completed probation give four weeks of notice when they resign."
+   },
+   "why": "The notice periods apply during and after probation."
+  },
+  {
+   "id": "ct052",
+   "label": "clear",
+   "kind": "other_stage",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_talent_acquisition_faq",
+    "quote": "After a phone screen, the screener records feedback within two business days."
+   },
+   "b": {
+    "document_id": "ct_hr_interview_and_onsite_guide",
+    "quote": "Onsite interviewers have five business days to submit their scorecards."
+   },
+   "why": "The feedback deadlines are for the phone screen and the onsite stage."
+  },
+  {
+   "id": "ct053",
+   "label": "clear",
+   "kind": "other_stage",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_refunds_and_billing",
+    "quote": "Finance sends a polite reminder once an invoice is seven days overdue."
+   },
+   "b": {
+    "document_id": "ct_fin_card_and_collections",
+    "quote": "Service is suspended only when an invoice is 45 days overdue and the account owner has been told."
+   },
+   "why": "A reminder and a suspension happen at different stages of an overdue invoice."
+  },
+  {
+   "id": "ct054",
+   "label": "clear",
+   "kind": "other_stage",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "Every pull request needs at least one approval before it merges."
+   },
+   "b": {
+    "document_id": "ct_eng_oncall_handbook",
+    "quote": "A release to production needs approval from two people: the release owner and a second engineer."
+   },
+   "why": "One approval is for merging and two are for releasing to production."
+  },
+  {
+   "id": "ct055",
+   "label": "clear",
+   "kind": "other_unit",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_refunds_and_billing",
+    "quote": "Customers pay invoices within 30 calendar days of the invoice date."
+   },
+   "b": {
+    "document_id": "ct_sup_billing_runbook",
+    "quote": "When a customer disputes a charge, Finance replies within 10 business days."
+   },
+   "why": "Calendar days govern payment and business days govern the dispute reply."
+  },
+  {
+   "id": "ct056",
+   "label": "clear",
+   "kind": "other_unit",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_payroll_and_tax_notes",
+    "quote": "An approved relocation comes with a lump sum of $6,000 gross."
+   },
+   "b": {
+    "document_id": "ct_hr_compensation_and_reviews",
+    "quote": "A typical employee receives about $4,200 net from the standard relocation lump sum after withholding."
+   },
+   "why": "One figure is gross and the other is net of tax."
+  },
+  {
+   "id": "ct057",
+   "label": "clear",
+   "kind": "other_unit",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_data_protection_guide",
+    "quote": "Contract review of a customer's data terms takes up to ten business days once Legal has all the documents."
+   },
+   "b": {
+    "document_id": "ct_legal_contract_signing",
+    "quote": "For contracts that renew automatically, send any cancellation notice at least 60 calendar days before the renewal date."
+   },
+   "why": "Business days for contract review and calendar days for renewal notice measure different things."
+  },
+  {
+   "id": "ct058",
+   "label": "clear",
+   "kind": "other_unit",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_ops_leave_and_team_coverage",
+    "quote": "Departing employees return company equipment within ten business days of their last day."
+   },
+   "b": {
+    "document_id": "ct_fin_payroll_and_tax_notes",
+    "quote": "A departing employee is issued their final payslip within 14 calendar days of their last day."
+   },
+   "why": "Business days cover equipment return and calendar days cover the final payslip."
+  },
+  {
+   "id": "ct059",
+   "label": "clear",
+   "kind": "other_unit",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_sla_terms",
+    "quote": "Customers request the credit within 30 calendar days of the end of the affected month."
+   },
+   "b": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "Planned maintenance is excluded from availability figures when customers are told five business days ahead."
+   },
+   "why": "Calendar days cover credit requests and business days cover maintenance notice."
+  },
+  {
+   "id": "ct060",
+   "label": "clear",
+   "kind": "same_fact_reworded",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "All staff sign in with a second factor on every company account."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "Single-factor sign-in is switched off for every Brightwell account."
+   },
+   "why": "Both say every account requires a second factor."
+  },
+  {
+   "id": "ct061",
+   "label": "clear",
+   "kind": "same_fact_reworded",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_sla_terms",
+    "quote": "Relay Enterprise carries a monthly availability commitment of 99.9 percent."
+   },
+   "b": {
+    "document_id": "ct_sales_account_handover",
+    "quote": "Account owners should tell Relay Enterprise customers that their monthly availability commitment is 99.9 percent."
+   },
+   "why": "Both state a 99.9 percent monthly commitment for Relay Enterprise."
+  },
+  {
+   "id": "ct062",
+   "label": "clear",
+   "kind": "same_fact_reworded",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_sales_partner_and_events",
+    "quote": "The company all-hands takes place on the first Thursday of every month."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "Everyone is invited to the monthly all-hands, which is always held on the month's first Thursday."
+   },
+   "why": "Both put the all-hands on the first Thursday of the month."
+  },
+  {
+   "id": "ct063",
+   "label": "clear",
+   "kind": "same_fact_reworded",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_fin_equipment_and_allowances",
+    "quote": "Receipts are required for every expense of $30 or more."
+   },
+   "b": {
+    "document_id": "ct_fin_card_and_collections",
+    "quote": "Any purchase of thirty dollars or more must come with a receipt attached to the card line."
+   },
+   "why": "Both require a receipt from 30 dollars upward."
+  },
+  {
+   "id": "ct064",
+   "label": "clear",
+   "kind": "minimum_and_higher",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_security_incident_runbook",
+    "quote": "Every employee completes security awareness training at least once a year."
+   },
+   "b": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "Engineers with production access repeat security awareness training every six months."
+   },
+   "why": "Training every six months also satisfies at least once a year."
+  },
+  {
+   "id": "ct065",
+   "label": "clear",
+   "kind": "minimum_and_higher",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "Every pull request needs at least one approval before it merges."
+   },
+   "b": {
+    "document_id": "ct_eng_api_reference_notes",
+    "quote": "Changes to payment code need two approvals before they merge."
+   },
+   "why": "Two approvals for payment code also satisfy the one-approval minimum."
+  },
+  {
+   "id": "ct066",
+   "label": "clear",
+   "kind": "minimum_and_higher",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_data_and_backups",
+    "quote": "Every production backup is retained for at least 30 days."
+   },
+   "b": {
+    "document_id": "ct_fin_payroll_and_tax_notes",
+    "quote": "Backups of the finance database are retained for a full year."
+   },
+   "why": "A one-year retention also meets the 30-day minimum."
+  },
+  {
+   "id": "ct067",
+   "label": "clear",
+   "kind": "minimum_and_higher",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_ops_leave_and_team_coverage",
+    "quote": "Tell your manager about planned time off at least two weeks ahead."
+   },
+   "b": {
+    "document_id": "ct_ops_it_onboarding",
+    "quote": "The operations team asks for December leave requests three weeks ahead."
+   },
+   "why": "Asking three weeks ahead also meets the two-week minimum."
+  },
+  {
+   "id": "ct068",
+   "label": "clear",
+   "kind": "minimum_and_higher",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_talent_acquisition_faq",
+    "quote": "Every interview panel has at least three interviewers."
+   },
+   "b": {
+    "document_id": "ct_hr_interview_and_onsite_guide",
+    "quote": "The engineering onsite loop uses four interviewers, covering code, system design, collaboration and product sense."
+   },
+   "why": "A four-person panel meets the minimum of three."
+  },
+  {
+   "id": "ct069",
+   "label": "clear",
+   "kind": "different_thing_same_name",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_security_incident_runbook",
+    "quote": "A paging escalation during an incident must be acknowledged within 15 minutes."
+   },
+   "b": {
+    "document_id": "ct_sup_ticket_handling",
+    "quote": "A customer complaint escalation is acknowledged within one business day."
+   },
+   "why": "A paging escalation and a complaint escalation are different things."
+  },
+  {
+   "id": "ct070",
+   "label": "clear",
+   "kind": "different_thing_same_name",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_hr_talent_acquisition_faq",
+    "quote": "During a hiring freeze, no new offers go out and open roles are held until Finance lifts the freeze."
+   },
+   "b": {
+    "document_id": "ct_eng_change_and_release",
+    "quote": "A code freeze stops routine merges to the release branch during the end-of-year period."
+   },
+   "why": "A hiring freeze and a code freeze are different things."
+  },
+  {
+   "id": "ct071",
+   "label": "clear",
+   "kind": "different_thing_same_name",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_legal_contract_signing",
+    "quote": "A contract sandbox is a draft workspace where Legal tests clause wording, and nothing saved there has legal effect."
+   },
+   "b": {
+    "document_id": "ct_eng_data_and_backups",
+    "quote": "The engineering sandbox is wiped every Sunday night, so don't keep anything there that you can't rebuild."
+   },
+   "why": "A contract sandbox and an engineering sandbox are different things."
+  },
+  {
+   "id": "ct072",
+   "label": "clear",
+   "kind": "different_thing_same_name",
+   "difficulty": "subtle",
+   "a": {
+    "document_id": "ct_eng_access_and_credentials",
+    "quote": "An access review checks who can reach a system and says nothing about anyone's performance."
+   },
+   "b": {
+    "document_id": "ct_hr_compensation_and_reviews",
+    "quote": "From 2026, performance reviews run twice a year, in June and December."
+   },
+   "why": "An access review and a performance review are different things."
+  }
+ ]
+}

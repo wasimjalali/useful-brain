@@ -3,7 +3,7 @@ import type { UploadReaders } from "./sources";
 
 /** The kinds of change Activity filters by, each the audit actions that start with one of these words. */
 export const CHANGE_KIND_ACTIONS = {
-  documents: ["document", "draft", "generation", "document_request", "upload"],
+  documents: ["document", "draft", "generation", "document_request", "upload", "question", "conflict"],
   people: ["person", "invite"],
   settings: ["workspace", "connector", "github", "drive"],
 } as const;
