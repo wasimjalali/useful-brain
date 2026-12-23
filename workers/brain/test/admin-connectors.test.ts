@@ -77,6 +77,13 @@ describe("POST /admin/connectors/state", () => {
     );
     expect(restored.status).toBe(200);
     expect(await row("action-sink")).toEqual({ status: "active", revoked_at: null, revoked_by: null });
+    // One audit row per change: the second revoke changed nothing.
+    const { results } = await env.OPERATIONS_DB.prepare(
+      `SELECT action, target_id, admin_principal_id FROM admin_audit WHERE target_type = 'connector' ORDER BY rowid`,
+    ).all();
+    expect(results).toEqual(
+      ["connector.revoke", "connector.restore"].map((action) => ({ action, target_id: "action-sink", admin_principal_id: "member-jordan" })),
+    );
   });
 
   it("validates its input and changes nothing on a bad request", async () => {

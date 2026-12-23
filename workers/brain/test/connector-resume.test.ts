@@ -40,7 +40,7 @@ afterEach(async () => {
 
 async function setState(connectorId: string, status: ConnectorStatus) {
   expect(
-    await setConnectorState(env.OPERATIONS_DB, { connectorId, status, principalId: "principal-alice", now: Date.now() }),
+    await setConnectorState(env.OPERATIONS_DB, { connectorId, status, principalId: "principal-alice", requestId: "req-connector-state", now: Date.now() }),
   ).toMatchObject({ connectorId, status });
 }
 
