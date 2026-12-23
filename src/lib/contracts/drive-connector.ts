@@ -29,8 +29,11 @@ export type DriveFolderStatus = {
   url: string;
   state: DriveFolderState;
   readers: UploadReaders;
-  /** `by` names the admin who turned it on. `stopped` is true when that person isn't an active admin any more, so drafts wait for a click. */
-  autoPublish: { on: boolean; by: string | null; stopped: boolean };
+  /**
+   * `by` names the admin who turned it on. `stopped` is true when that person isn't an active admin any more, so drafts
+   * wait for a click. `held` is true after a rollback, until an admin promotes a draft.
+   */
+  autoPublish: { on: boolean; by: string | null; stopped: boolean; held: boolean };
   /** Send it back with an edit; a stale one changes nothing. */
   revision: number;
   /** Documents from this folder that readers have now. */
@@ -91,11 +94,12 @@ export const DRIVE_COPY = {
   rateLimited: "Google Drive is busy. Try again in a minute.",
   unavailable: "Google Drive didn't answer. Try again.",
   syncRunning: "Wait for the running sync to finish.",
+  stopping: "This folder's last sync is still stopping. Try again in a minute.",
   notConnected: "Connect this folder again to sync it.",
   paused: "Resume this folder to sync it.",
 } as const;
 
-/** Why a whole sync failed. `{item}` is the Drive item it's about. */
+/** Why a whole sync failed. `{item}` is the folder it's about. */
 const SYNC_ERRORS: Record<string, string> = {
   KEY_UNAVAILABLE: "Google Drive isn't set up. The operator needs to check its key.",
   FOLDER_NOT_SHARED: "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.",
@@ -116,6 +120,10 @@ const SYNC_ERRORS: Record<string, string> = {
 };
 
 export function driveSyncErrorMessage(code: string, item: string | null): string {
+  // A code with an item is about that one file, except for the message that names a folder.
+  if (item !== null && !SYNC_ERRORS[code]?.includes("{item}")) {
+    return `"${item}" couldn't be read this time. The next check tries again. If it keeps failing, move it out of the folder.`;
+  }
   const message = SYNC_ERRORS[code] ?? "A file couldn't be read this time. The next check tries again.";
   return message.replace("{item}", item ?? "unknown");
 }
@@ -124,6 +132,7 @@ export function driveSyncErrorMessage(code: string, item: string | null): string
 export const DRIVE_FILE_ISSUES = {
   EXPORT_TOO_LARGE: "Google can't export a Doc or Sheet over 10 MB. Split it into smaller files.",
   DOWNLOAD_BLOCKED: "Its owner turned off downloads for viewers. Turn them on in Google Drive.",
+  NOT_DELIVERED: "Google Drive didn't deliver this file. The next check tries again.",
   SHORTCUT: "This is a shortcut, and shortcuts aren't followed. Move the file itself into the folder.",
   TYPE_NOT_SYNCED: "This file type isn't synced. Use a Google Doc or Sheet, PDF, Word, Excel, CSV, text or an image.",
 } as const;

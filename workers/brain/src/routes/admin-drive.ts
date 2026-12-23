@@ -122,10 +122,11 @@ function operationsOf(env: DriveEnv): Operations {
 
 /**
  * Publishing by itself needs an active admin behind it. Only Brain can see who
- * is one, so it keeps the folders' flag current: on every maintenance run and
- * whenever an admin looks. Anyone it can't confirm counts as not active.
+ * is one, so it keeps the folders' flag current: when someone's role or account
+ * changes, on every maintenance run and whenever an admin looks. Anyone it
+ * can't confirm counts as not active.
  */
-async function refreshAutoPublishers(corpus: SqlExecutor, env: DriveEnv): Promise<void> {
+export async function refreshAutoPublishers(corpus: SqlExecutor, env: DriveEnv): Promise<void> {
   const ids = await autoPublishers(corpus);
   if (ids.length === 0) {
     return;
@@ -291,11 +292,12 @@ export async function handleAdminDriveRoute(input: {
       }
       const connected = await connectDriveFolder(corpus, { folderId: link.folderId, name: check.name, acl, by });
       if (connected.outcome !== "connected") {
-        throw new DriveRouteError(
-          409,
-          "CONFLICT",
-          connected.outcome === "too_many" ? DRIVE_COPY.tooManyFolders : DRIVE_COPY.alreadyConnected,
-        );
+        const copy = {
+          already_connected: DRIVE_COPY.alreadyConnected,
+          sync_running: DRIVE_COPY.stopping,
+          too_many: DRIVE_COPY.tooManyFolders,
+        };
+        throw new DriveRouteError(409, "CONFLICT", copy[connected.outcome]);
       }
       await startSync(
         corpus,

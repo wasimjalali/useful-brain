@@ -139,13 +139,13 @@ const NO_LIVE_SYNC = `NOT EXISTS (
 
 /**
  * Connects a folder, or a disconnected one again: its row is reused, so its
- * documents keep their ids. `refused` when it's connected already or there are
- * MAX_DRIVE_FOLDERS.
+ * documents keep their ids. Not while a sync from before the disconnect is
+ * still stopping: it would go on with the readers it started with.
  */
 export async function connectDriveFolder(
   db: SqlExecutor,
   input: { folderId: string; name: string; acl: UploadAcl; by: AdminChange; now?: number },
-): Promise<{ outcome: "connected"; id: string } | { outcome: "already_connected" | "too_many" }> {
+): Promise<{ outcome: "connected"; id: string } | { outcome: "already_connected" | "sync_running" | "too_many" }> {
   const now = input.now ?? Date.now();
   const { folderId, name, acl, by } = input;
   const [existing] = await selectFolders(db, "folder_id = ?", folderId);
@@ -167,7 +167,7 @@ export async function connectDriveFolder(
       requestId: by.requestId,
     },
     {
-      sql: `NOT EXISTS (SELECT 1 FROM drive_folders WHERE folder_id = ? AND state <> 'disconnected')
+      sql: `NOT EXISTS (SELECT 1 FROM drive_folders WHERE folder_id = ? AND (state <> 'disconnected' OR NOT ${NO_LIVE_SYNC}))
             AND (SELECT COUNT(*) FROM drive_folders WHERE state <> 'disconnected') < ?`,
       params: [folderId, MAX_DRIVE_FOLDERS],
     },
@@ -196,6 +196,13 @@ export async function connectDriveFolder(
              updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
         )
         .bind(id, sourceId, folderId, name, ...readers, now, by.adminPrincipalId, by.adminPrincipalId, now, now, ...ok),
+      // One of these may hold this folder's files under its own readers: it's checked next, and leaves them out.
+      db
+        .prepare(
+          `UPDATE drive_folders SET next_sync_at = MIN(next_sync_at, ?)
+           WHERE id <> ? AND state = 'connected' AND ${audit.ifAudited.sql}`,
+        )
+        .bind(now, id, ...ok),
     ]);
   } catch (error) {
     // Two first connects of one folder: the other's row won the unique index.
@@ -208,7 +215,11 @@ export async function connectDriveFolder(
     return { outcome: "connected", id };
   }
   const [current] = await selectFolders(db, "folder_id = ?", folderId);
-  return { outcome: current && current.state !== "disconnected" ? "already_connected" : "too_many" };
+  if (current && current.state !== "disconnected") {
+    return { outcome: "already_connected" };
+  }
+  const [stopping] = await selectFolders(db, `folder_id = ? AND NOT ${NO_LIVE_SYNC}`, folderId);
+  return { outcome: stopping ? "sync_running" : "too_many" };
 }
 
 export type FolderEditOutcome = "updated" | "stale" | "sync_running";
@@ -429,9 +440,12 @@ export async function getDriveSync(db: SqlExecutor, id: string): Promise<DriveSy
   };
 }
 
-/** Other connected folders, so a sync leaves out one that sits inside its own. */
-export async function otherConnectedFolderIds(db: SqlExecutor, id: string): Promise<Set<string>> {
-  const folders = await selectFolders(db, "state <> 'disconnected' AND id <> ?", id);
+/**
+ * Every other folder an admin ever connected, so a sync leaves out one that sits inside its own. A disconnected one
+ * stays out too: its readers were picked for it, and the outer folder's could be wider.
+ */
+export async function otherFolderIds(db: SqlExecutor, id: string): Promise<Set<string>> {
+  const folders = await selectFolders(db, "id <> ?", id);
   return new Set(folders.map((folder) => folder.folderId));
 }
 
@@ -540,6 +554,17 @@ export async function tidyDriveSyncs(db: SqlExecutor, sync: { id: string; folder
 
 // ---- publishing without a click -------------------------------------------
 
+/** The newest change of the live documents was a rollback, so nothing publishes by itself until an admin promotes. */
+const ROLLED_BACK = `COALESCE((
+        SELECT action FROM admin_audit
+        WHERE action IN ('generation.promote', 'generation.rollback', 'generation.auto_promote')
+        ORDER BY created_at DESC, rowid DESC LIMIT 1
+      ), '') = 'generation.rollback'`;
+
+export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
+  return (await db.prepare(`SELECT ${ROLLED_BACK} AS held`).first<{ held: number }>())?.held === 1;
+}
+
 /**
  * Makes a draft live by itself when an admin allowed it for the folder it came
  * from. Everything is read in the promotion's own batch: the folder still
@@ -578,11 +603,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
       )
       AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
       AND NOT EXISTS (SELECT 1 FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck')
-      AND COALESCE((
-        SELECT action FROM admin_audit
-        WHERE action IN ('generation.promote', 'generation.rollback', 'generation.auto_promote')
-        ORDER BY created_at DESC, rowid DESC LIMIT 1
-      ), '') <> 'generation.rollback'`,
+      AND NOT (${ROLLED_BACK})`,
     params: [
       sync.id,
       generationId,

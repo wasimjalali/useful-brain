@@ -71,11 +71,11 @@ Settings: sync a Google Drive folder
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage
   Selector: switch "Publish when checks pass", button "Turn on again"
-  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. A change made from an older view changes nothing and shows the folder as it is now.
+  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A change made from an older view changes nothing and shows the folder as it is now.
   Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts
 
 Settings: disconnect a Google Drive folder
   Path:     Settings, Connectors, Google Drive, Manage, Disconnect
   Selector: button "Disconnect", then button "Connect again" and link "Open Sources"
-  Expected: a line under the buttons says what happens: syncing stops and the documents already synced (with their count) stay live until an admin deletes them in Sources. One click disconnects, with no question, since Connect again undoes it. The folder then says how many documents are still live and links to Sources, and the list shows it under Disconnected.
+  Expected: a line under the buttons says what happens: syncing stops and the documents already synced (with their count) stay live until an admin deletes them in Sources. One click disconnects, with no question, since Connect again undoes it. The folder then says how many documents are still live and links to Sources, and the list shows it under Disconnected. If its last draft is still open, it says to promote or discard that in Sources instead. Connect again is refused with a plain message while the old sync is still stopping.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts

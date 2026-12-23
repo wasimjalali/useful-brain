@@ -12,6 +12,7 @@ import {
   disconnectNote,
   folderLine,
   folderSummary,
+  HELD,
   isSyncing,
   SYNC_LABEL,
 } from "@/components/settings/drive-status";
@@ -399,6 +400,7 @@ export function FolderView({
               <>
                 Only for drafts this sync opens. Anything that fails a check waits for you in Sources.
                 {autoPublish.on && !autoPublish.stopped && autoPublish.by ? ` Turned on by ${autoPublish.by}.` : null}
+                {autoPublish.on && autoPublish.held && summary.detail !== HELD ? ` ${HELD}` : null}
               </>
             }
             title="Publish when checks pass"
