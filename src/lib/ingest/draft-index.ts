@@ -792,7 +792,9 @@ export async function baseChunkPages(db: SqlExecutor, baseGenerationId: string):
  * Copies one page of base chunks into the draft: new chunk and vector ids. When
  * the base was embedded by the current model its vectors are reused through
  * getByIds; when it was not, the chunks are embedded again (or, with no model
- * to do that, the copy fails explicitly). Never mixes embedding spaces.
+ * to do that, the copy fails explicitly). Never mixes embedding spaces. A base
+ * vector the index doesn't return is embedded again too: a chunk left without
+ * one could never reconcile, and the draft could never go live.
  * Returns the cursor for the next page, or null when the base is exhausted.
  * `documentId` limits the copy to one document.
  */
@@ -871,32 +873,29 @@ export async function copyBaseChunkPage(
           }
         }
       }
-    } else {
-      for (let index = 0; index < moved.length; index += EMBED_BATCH) {
-        const slice = moved.slice(index, index + EMBED_BATCH);
-        const embeddings = await embedWithWorkersAi(ctx.ai!, EMBEDDING_MODEL, {
-          kind: "documents",
-          texts: slice.map((entry) => entry.row.content),
-        });
-        for (const [offset, embedding] of embeddings.entries()) {
-          valuesById.set(slice[offset].row.vector_id, embedding);
-        }
-      }
     }
-    const records: VectorRecord[] = [];
-    for (const entry of moved) {
-      const values = valuesById.get(entry.row.vector_id);
-      if (!values) {
-        missing += 1;
-        continue;
-      }
-      records.push({
-        id: entry.vectorId,
-        values,
-        namespace,
-        metadata: { acl_group: entry.row.acl_group },
+    const toEmbed = moved.filter((entry) => !valuesById.has(entry.row.vector_id));
+    missing = reuse ? toEmbed.length : 0;
+    if (toEmbed.length > 0 && !ctx.ai) {
+      // The step runs again, and the index may return them then.
+      throw new UploadFailure("INDEX_UNAVAILABLE");
+    }
+    for (let index = 0; index < toEmbed.length; index += EMBED_BATCH) {
+      const slice = toEmbed.slice(index, index + EMBED_BATCH);
+      const embeddings = await embedWithWorkersAi(ctx.ai!, EMBEDDING_MODEL, {
+        kind: "documents",
+        texts: slice.map((entry) => entry.row.content),
       });
+      for (const [offset, embedding] of embeddings.entries()) {
+        valuesById.set(slice[offset].row.vector_id, embedding);
+      }
     }
+    const records: VectorRecord[] = moved.map((entry) => ({
+      id: entry.vectorId,
+      values: valuesById.get(entry.row.vector_id)!,
+      namespace,
+      metadata: { acl_group: entry.row.acl_group },
+    }));
     for (let index = 0; index < records.length; index += VECTOR_UPSERT_LIMIT) {
       const result = await ctx.vectors.upsert(records.slice(index, index + VECTOR_UPSERT_LIMIT));
       if (!(await recordMutation(db, input.draftGenerationId, result, now))) {

@@ -162,20 +162,40 @@ describe("copy-on-write base copy", () => {
     expect(n?.n).toBe(active.chunkCount);
   });
 
-  it("reports base vectors the index no longer has", async () => {
+  /** A live library whose index doesn't return one of its vectors, and an open draft on it. */
+  async function baseMissingOne() {
     const vectors = fakeVectors();
-    const active = await seedActive({ ai: fakeAi(), vectors });
-    const first = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ? LIMIT 1")
+    const ai = fakeAi();
+    const active = await seedActive({ ai, vectors });
+    const lost = await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ? LIMIT 1")
       .bind(active.generationId)
       .first<{ vector_id: string }>();
-    vectors.drop(first!.vector_id);
+    vectors.drop(lost!.vector_id);
     const draft = await newDraft();
     await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active.generationId });
-    const page = await copyBaseChunkPage(
-      { db: db(), ai: null, vectors: vectors.port },
-      { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId: 0 },
-    );
+    const input = { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId: 0 };
+    return { vectors, ai, draft, input };
+  }
+
+  it("embeds a base vector the index doesn't return again, so the draft can still reconcile", async () => {
+    const { vectors, ai, draft, input } = await baseMissingOne();
+    const before = ai.embedded.length;
+    const page = await copyBaseChunkPage({ db: db(), ai, vectors: vectors.port }, input);
     expect(page.baseVectorsMissing).toBe(1);
+    expect(ai.embedded.length - before).toBe(1);
+    const rows = await env.CORPUS_DB.prepare("SELECT vector_id, content FROM chunks WHERE generation_id = ?")
+      .bind(draft.generationId)
+      .all<{ vector_id: string; content: string }>();
+    for (const row of rows.results) {
+      expect(Array.from(vectors.store.get(row.vector_id)!.values)).toEqual(vectorFor(row.content));
+    }
+    const outcome = await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId });
+    expect(outcome).toMatchObject({ reconciled: true, missing: 0 });
+  });
+
+  it("fails the copy instead of leaving a chunk without its vector when nothing can embed it", async () => {
+    const { vectors, input } = await baseMissingOne();
+    await expect(copyBaseChunkPage({ db: db(), ai: null, vectors: vectors.port }, input)).rejects.toThrow(/INDEX_UNAVAILABLE/);
   });
 });
 
