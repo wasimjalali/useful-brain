@@ -185,6 +185,9 @@ describe("connect", () => {
     const folder = await connect();
     expect(refusal(await call(BASE, CONNECT))).toEqual([409, "CONFLICT", DRIVE_COPY.alreadyConnected]);
     await call(`${BASE}/${folder.id}/disconnect`, {});
+    // Its first sync is still stopping, with the readers it started with.
+    expect(refusal(await call(BASE, { ...CONNECT, readers: { kind: "everyone" } }))).toEqual([409, "CONFLICT", DRIVE_COPY.stopping]);
+    expect((await status()).state).toBe("disconnected");
     await finishSync();
     const again = await call(BASE, { ...CONNECT, readers: { kind: "everyone" } });
     expect(again.body.folder).toMatchObject({ id: folder.id, state: "connected", readers: { kind: "everyone" } });

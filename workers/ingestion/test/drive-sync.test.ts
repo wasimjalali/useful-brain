@@ -18,6 +18,7 @@ import {
   setDriveReaders,
 } from "../../../src/lib/store/drive-folders";
 import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
+import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
 import { ACTIVE_DOCUMENTS, db, docxBytes, resetPipeline } from "./helpers";
 
@@ -330,6 +331,43 @@ describe("one version of the folder", () => {
     expect(sync.error_code).toBe("DISCONNECTED");
     expect(sync.generation_id).not.toBeNull();
     expect(await getOpenDraft(db())).toBeNull();
+  });
+});
+
+describe("a click just before the last step", () => {
+  it.each<["pause" | "disconnect", string, string, boolean]>([
+    ["pause", "PAUSED", "drive-succeed", true],
+    ["disconnect", "DISCONNECTED", "drive-succeed", true],
+    ["disconnect", "DISCONNECTED", "drive-no-changes", false],
+  ])("%s still stops the sync (%s before %s)", async (action, code, lastStep, removesFile) => {
+    await synced();
+    if (removesFile) {
+      drive.items.delete(DEPLOYS);
+    }
+    const id = await queue();
+    const finalizeDraft = vi.fn(async () => {});
+    const host: DriveSyncHost = {
+      db: db(),
+      sources: env.SOURCES,
+      serviceAccountKey: key,
+      removeDocument: async () => {},
+      finalizeDraft,
+      // The draft's own job, as far as this sync waits for it.
+      workflow: { create: async () => env.CORPUS_DB.prepare("UPDATE drafts SET base_copied_at = 1 WHERE closed_at IS NULL").run() },
+    };
+    const step = {
+      sleep: async () => {},
+      do: async (name: string, _config: unknown, work: (ctx: { attempt: number }) => Promise<unknown>) => {
+        if (name === lastStep) {
+          await setDriveFolderState(db(), { id: folderId, action, by: BY });
+        }
+        return work({ attempt: 1 });
+      },
+    };
+    expect(await runDriveSyncJob(host, step as never, id, "test")).toBe("failed");
+    expect((await syncRow(id)).error_code).toBe(code);
+    expect(await getOpenDraft(db())).toBeNull();
+    expect(finalizeDraft).not.toHaveBeenCalled();
   });
 });
 

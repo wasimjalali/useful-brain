@@ -368,6 +368,9 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
   };
   const endWithoutChanges = async (issues: DriveIssue[]): Promise<string> => {
     await step.do("drive-no-changes", STEP_CONFIG, async () => {
+      if ((await getDriveSync(host.db, syncId))?.status !== "no_changes") {
+        await guard(host, syncId, ["queued"]);
+      }
       await recordDriveResult(host.db, { syncId, folderId, changes: [], issues });
       const ended = await finishSync(host.db, syncId, "no_changes", Date.now(), DRIVE_LEDGER);
       if (!ended && (await getDriveSync(host.db, syncId))?.status !== "no_changes") {
@@ -465,6 +468,10 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       });
     }
     await step.do("drive-succeed", STEP_CONFIG, async () => {
+      // A retry after it ended goes on to the checks; before that, a pause or a disconnect still stops it.
+      if ((await getDriveSync(host.db, syncId))?.status !== "succeeded") {
+        await guard(host, syncId, ["running"], ctx.generationId);
+      }
       const changes: RecordedChange[] = [
         ...(await Promise.all(
           done.fetch.map(async ({ file, previous }: PlannedFile) => ({

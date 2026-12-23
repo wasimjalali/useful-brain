@@ -94,6 +94,7 @@ export const DRIVE_COPY = {
   rateLimited: "Google Drive is busy. Try again in a minute.",
   unavailable: "Google Drive didn't answer. Try again.",
   syncRunning: "Wait for the running sync to finish.",
+  stopping: "This folder's last sync is still stopping. Try again in a minute.",
   notConnected: "Connect this folder again to sync it.",
   paused: "Resume this folder to sync it.",
 } as const;

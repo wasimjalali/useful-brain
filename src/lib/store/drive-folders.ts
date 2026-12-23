@@ -139,13 +139,13 @@ const NO_LIVE_SYNC = `NOT EXISTS (
 
 /**
  * Connects a folder, or a disconnected one again: its row is reused, so its
- * documents keep their ids. `refused` when it's connected already or there are
- * MAX_DRIVE_FOLDERS.
+ * documents keep their ids. Not while a sync from before the disconnect is
+ * still stopping: it would go on with the readers it started with.
  */
 export async function connectDriveFolder(
   db: SqlExecutor,
   input: { folderId: string; name: string; acl: UploadAcl; by: AdminChange; now?: number },
-): Promise<{ outcome: "connected"; id: string } | { outcome: "already_connected" | "too_many" }> {
+): Promise<{ outcome: "connected"; id: string } | { outcome: "already_connected" | "sync_running" | "too_many" }> {
   const now = input.now ?? Date.now();
   const { folderId, name, acl, by } = input;
   const [existing] = await selectFolders(db, "folder_id = ?", folderId);
@@ -167,7 +167,7 @@ export async function connectDriveFolder(
       requestId: by.requestId,
     },
     {
-      sql: `NOT EXISTS (SELECT 1 FROM drive_folders WHERE folder_id = ? AND state <> 'disconnected')
+      sql: `NOT EXISTS (SELECT 1 FROM drive_folders WHERE folder_id = ? AND (state <> 'disconnected' OR NOT ${NO_LIVE_SYNC}))
             AND (SELECT COUNT(*) FROM drive_folders WHERE state <> 'disconnected') < ?`,
       params: [folderId, MAX_DRIVE_FOLDERS],
     },
@@ -215,7 +215,11 @@ export async function connectDriveFolder(
     return { outcome: "connected", id };
   }
   const [current] = await selectFolders(db, "folder_id = ?", folderId);
-  return { outcome: current && current.state !== "disconnected" ? "already_connected" : "too_many" };
+  if (current && current.state !== "disconnected") {
+    return { outcome: "already_connected" };
+  }
+  const [stopping] = await selectFolders(db, `folder_id = ? AND NOT ${NO_LIVE_SYNC}`, folderId);
+  return { outcome: stopping ? "sync_running" : "too_many" };
 }
 
 export type FolderEditOutcome = "updated" | "stale" | "sync_running";

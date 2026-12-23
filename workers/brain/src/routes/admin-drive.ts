@@ -292,11 +292,12 @@ export async function handleAdminDriveRoute(input: {
       }
       const connected = await connectDriveFolder(corpus, { folderId: link.folderId, name: check.name, acl, by });
       if (connected.outcome !== "connected") {
-        throw new DriveRouteError(
-          409,
-          "CONFLICT",
-          connected.outcome === "too_many" ? DRIVE_COPY.tooManyFolders : DRIVE_COPY.alreadyConnected,
-        );
+        const copy = {
+          already_connected: DRIVE_COPY.alreadyConnected,
+          sync_running: DRIVE_COPY.stopping,
+          too_many: DRIVE_COPY.tooManyFolders,
+        };
+        throw new DriveRouteError(409, "CONFLICT", copy[connected.outcome]);
       }
       await startSync(
         corpus,
