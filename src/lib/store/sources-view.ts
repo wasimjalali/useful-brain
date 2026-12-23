@@ -137,7 +137,7 @@ async function loadVisibleDraft(db: SqlExecutor): Promise<DraftRow | null> {
 }
 
 async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<SourcesDraft> {
-  const [check, files, reindexCounts, pendingRecheck] = await Promise.all([
+  const [check, files, reindexCounts, actions] = await Promise.all([
     db
       .prepare(
         `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
@@ -165,9 +165,14 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
           .first<{ embedded: number; total: number; documents: number }>()
       : null,
     db
-      .prepare(`SELECT 1 AS n FROM draft_actions WHERE generation_id = ? AND kind = 'recheck' AND status = 'pending'`)
+      .prepare(
+        `SELECT COALESCE(SUM(kind = 'remove' AND status <> 'failed'), 0) AS removed,
+                COALESCE(SUM(kind = 'readers' AND status <> 'failed'), 0) AS changed,
+                COALESCE(SUM(kind = 'recheck' AND status = 'pending'), 0) AS rechecks
+         FROM draft_actions WHERE generation_id = ?`,
+      )
       .bind(draft.generation_id)
-      .first<{ n: number }>(),
+      .first<{ removed: number; changed: number; rechecks: number }>(),
   ]);
   let embedded = files?.embedded ?? 0;
   let total = files?.total ?? 0;
@@ -185,12 +190,14 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     embeddedChunks: embedded,
     totalChunks: total,
     documents,
+    removed: actions?.removed ?? 0,
+    changed: actions?.changed ?? 0,
     failedFiles: files?.failed ?? 0,
     canRerunChecks:
       draft.state === "reconciling" &&
       check?.status === "failed" &&
       check.error_code === "RECONCILIATION_FAILED" &&
-      !pendingRecheck,
+      !actions?.rechecks,
     ...(finished
       ? {
           checks: {

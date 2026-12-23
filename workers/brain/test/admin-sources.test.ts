@@ -187,6 +187,28 @@ async function createBatch(overrides: Record<string, unknown> = {}): Promise<Upl
   return (await response.json()) as UploadCreated;
 }
 
+/** The draft as a finished check run leaves it. */
+async function checkedDraft(generationId: string, state: string): Promise<void> {
+  await env.CORPUS_DB.batch([
+    env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = ? WHERE id = ?").bind(state, generationId),
+    env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'upf-checker' WHERE generation_id = ?").bind(generationId),
+    env.CORPUS_DB.prepare(
+      "INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)",
+    ).bind(generationId),
+  ]);
+}
+
+const openDraftId = async () =>
+  (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
+
+const draftNow = (generationId: string) =>
+  env.CORPUS_DB.prepare(
+    `SELECT g.state, d.finalize_owner, (SELECT COUNT(*) FROM draft_checks c WHERE c.generation_id = g.id) AS checks
+     FROM corpus_generations g JOIN drafts d ON d.generation_id = g.id WHERE g.id = ?`,
+  )
+    .bind(generationId)
+    .first();
+
 const bytes = (length: number) => new TextEncoder().encode("x".repeat(length));
 
 describe("admin gate", () => {
@@ -526,11 +548,24 @@ describe("POST /admin/uploads", () => {
     expect(holders?.n).toBe(1);
   });
 
-  it("refuses new files once the draft started its checks", async () => {
+  it.each(["reconciling", "ready"])("takes new files while the draft is %s, and drops its check result", async (state) => {
     await createBatch();
-    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id IN (SELECT generation_id FROM drafts)").run();
-    const response = await call("/admin/uploads", admin(), { json: baseBody() });
-    expect(response.status).toBe(400);
+    const generationId = await openDraftId();
+    await checkedDraft(generationId, state);
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files: [{ name: "Another.md", size: 20 }] }) })).status).toBe(200);
+    expect(await draftNow(generationId)).toEqual({ state: "indexing", finalize_owner: null, checks: 0 });
+    // It can't go live on the old result.
+    expect((await call(`/admin/drafts/${generationId}/promote`, admin(), { method: "POST" })).status).toBe(400);
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+
+  it("a refused upload leaves a checked draft as it was", async () => {
+    const files = [{ name: "Leave Policy.md", size: 20 }];
+    await createBatch({ files });
+    const generationId = await openDraftId();
+    await checkedDraft(generationId, "ready");
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files }) })).status).toBe(400);
+    expect(await draftNow(generationId)).toEqual({ state: "ready", finalize_owner: "upf-checker", checks: 1 });
   });
 
   it("fails the draft it just created if the job cannot be queued", async () => {
@@ -1416,7 +1451,7 @@ describe("changing a document through the draft", () => {
     }
   });
 
-  it("joins an upload draft still building, refuses one that started its checks, and a second change to one document", async () => {
+  it("joins an upload draft still building, refuses a second change to one document, and reopens one that passed its checks", async () => {
     await createBatch();
     expect((await remove("doc-ops-vendors")).status).toBe(200);
     // A different change to the same document in the same draft is refused.
@@ -1424,11 +1459,13 @@ describe("changing a document through the draft", () => {
     expect(conflict.status).toBe(409);
     expect(((await conflict.json()) as { message: string }).message).toMatch(/already changes this document/);
     const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts WHERE closed_at IS NULL").first<{ generation_id: string }>())!.generation_id;
-    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id = ?").bind(draft).run();
-    const before = await totalAudits();
-    expect((await remove("doc-support-playbook")).status).toBe(409);
-    expect(await totalAudits()).toBe(before);
-    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(1);
+    await checkedDraft(draft, "ready");
+    // The refused change doesn't send the draft back to building.
+    expect((await setReaders("doc-ops-vendors", { kind: "everyone" })).status).toBe(409);
+    expect(await draftNow(draft)).toEqual({ state: "ready", finalize_owner: "upf-checker", checks: 1 });
+    expect((await remove("doc-support-playbook")).status).toBe(200);
+    expect(await draftNow(draft)).toEqual({ state: "indexing", finalize_owner: null, checks: 0 });
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(2);
   });
 
   it("shows the change on the active document it changes", async () => {

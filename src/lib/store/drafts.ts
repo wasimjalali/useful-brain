@@ -128,9 +128,9 @@ export async function ensureOpenDraft(
   return { draft: created, created: true };
 }
 
-/** An upload may join a draft only while it is still being built. */
+/** An upload may join any open upload draft (decision 0018), never a re-index. */
 export function assertAcceptsUploads(draft: OpenDraft): void {
-  if (draft.kind !== "upload" || (draft.state !== "draft" && draft.state !== "indexing")) {
+  if (draft.kind !== "upload") {
     throw new WorkerValidationError("Promote or discard the current draft first.");
   }
 }

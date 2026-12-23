@@ -51,7 +51,7 @@ async function setup(
   files: Array<{ name: string; bytes: Uint8Array; skipPut?: boolean }>,
   readers: Parameters<typeof readersToAcl>[0] = { kind: "departments", names: ["hr"] },
   seed: () => ReturnType<typeof seedActive> = seedActive,
-  dates: Pick<Parameters<typeof createUploadBatch>[1], "dates" | "replacedDates"> = {},
+  dates: Pick<Parameters<typeof createUploadBatch>[1], "dates" | "replacedDates" | "replaces"> = {},
 ) {
   const active = await seed();
   const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
@@ -477,6 +477,57 @@ describe("a file that fails after indexing began", () => {
   });
 });
 
+describe("a corrected file for one document", () => {
+  const read = (generationId: string) =>
+    env.CORPUS_DB.prepare(
+      `SELECT k.title, k.department, k.file_name, k.access_scope, k.allowed_departments, k.effective_date, k.review_by,
+              b.body, d.path, d.source_id
+       FROM document_catalog k JOIN documents d ON d.id = k.document_id
+       JOIN document_bodies b ON b.generation_id = k.generation_id AND b.document_id = k.document_id
+       WHERE k.generation_id = ? AND k.document_id = 'base-handbook'`,
+    )
+      .bind(generationId)
+      .first<Record<string, unknown>>();
+
+  async function replaceHandbook(modify?: Modify) {
+    const s = await setup(
+      [{ name: "Handbook fixed.md", bytes: enc("# Another heading\n\nCore hours are nine to three.") }],
+      { kind: "everyone" },
+      seedActive,
+      { replaces: "base-handbook", replacedDates: "keep" },
+    );
+    await runWorkflow(s.draft.generationId);
+    await runWorkflow(s.batch.files[0].id, modify);
+    return s;
+  }
+
+  it("becomes the document's new version: new text, everything else as it was", async () => {
+    const s = await replaceHandbook();
+    expect(await stageOf(s.batch.files[0].id)).toMatchObject({ stage: "ready", document_id: "base-handbook" });
+    const before = await read(s.active.generationId);
+    const after = await read(s.draft.generationId);
+    expect(after).toEqual({ ...before, body: expect.stringContaining("nine to three") });
+    expect(before!.body).not.toContain("nine to three");
+    const catalog = (generationId: string) =>
+      env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ?").bind(generationId).first();
+    expect(await catalog(s.draft.generationId)).toEqual(await catalog(s.active.generationId));
+    const file = await env.CORPUS_DB.prepare("SELECT r2_key FROM document_versions WHERE generation_id = ? AND document_id = 'base-handbook'")
+      .bind(s.draft.generationId)
+      .first<{ r2_key: string }>();
+    expect(file?.r2_key).toBe((await stageOf(s.batch.files[0].id))!.r2_key);
+  });
+
+  it("puts the live version back in the draft when the file can't be added", async () => {
+    const s = await replaceHandbook(async (m) => {
+      await m.disableRetryDelays();
+      await m.mockStepError({ name: "embed-0" }, new Error("index unavailable"));
+    });
+    expect(await stageOf(s.batch.files[0].id)).toMatchObject({ stage: "failed" });
+    expect(await read(s.draft.generationId)).toEqual(await read(s.active.generationId));
+    expect(await chunkCount(s.draft.generationId, "base-handbook")).toBe(await chunkCount(s.active.generationId, "base-handbook"));
+  });
+});
+
 describe("admin changes through the draft", () => {
   const by = { adminPrincipalId: "admin-test", requestId: "req-test" };
 
@@ -579,6 +630,26 @@ describe("admin changes through the draft", () => {
     expect(checks!.acl_leaks).toBeGreaterThan(0);
     const generation = await env.CORPUS_DB.prepare("SELECT state FROM corpus_generations WHERE id = ?").bind(draft.generationId).first<{ state: string }>();
     expect(generation?.state).toBe("reconciling");
+  });
+
+  it("a change to a draft whose checks finished runs them again over the whole draft", async () => {
+    const active = await seedActive();
+    const { draft, actionId } = await requestChange("base-salary", { kind: "remove" });
+    await runWorkflow(draft.generationId);
+    await runWorkflow(actionId);
+    expect(await checksOf(draft.generationId)).toMatchObject({ reconciled: 1 });
+    const again = await requestChange("base-handbook", {
+      kind: "readers",
+      acl: { accessScope: "department", allowedRoles: [], allowedDepartments: ["hr"] },
+    });
+    expect(again.draft.generationId).toBe(draft.generationId);
+    expect(await checksOf(draft.generationId)).toBeNull();
+    await runWorkflow(again.actionId);
+    expect(await actionOf(again.actionId)).toEqual({ status: "done", error_code: null });
+    expect(await checksOf(draft.generationId)).toMatchObject({ error_code: "RETRIEVAL_UNAVAILABLE", reconciled: 1 });
+    // Both changes are in it, and nothing went live.
+    expect(await chunkCount(draft.generationId, "base-salary")).toBe(0);
+    expect(await activeGenerationId(db())).toBe(active.generationId);
   });
 
   it("a change whose draft was discarded does nothing", async () => {
