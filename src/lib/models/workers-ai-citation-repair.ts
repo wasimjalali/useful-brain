@@ -28,17 +28,17 @@ import { CHAT_MODEL_ID } from "./selection";
 const EXTRACTION_MAX_TOKENS = 1024;
 const MANDATORY_REASONING_MAX_TOKENS = 4096;
 
-function extractionDecoding(modelId: string): Record<string, unknown> {
+export function extractionDecoding(modelId: string, maxTokens = EXTRACTION_MAX_TOKENS): Record<string, unknown> {
   const base = {
     stream: false,
     temperature: 0,
     seed: 7,
-    max_completion_tokens: EXTRACTION_MAX_TOKENS,
+    max_completion_tokens: maxTokens,
   };
   if (MODELS_WITH_MANDATORY_REASONING.has(modelId)) {
     return {
       ...base,
-      max_completion_tokens: MANDATORY_REASONING_MAX_TOKENS,
+      max_completion_tokens: MANDATORY_REASONING_MAX_TOKENS + maxTokens - EXTRACTION_MAX_TOKENS,
       reasoning_effort: "low",
     };
   }

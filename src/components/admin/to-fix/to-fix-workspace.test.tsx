@@ -53,6 +53,26 @@ const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
   stillCorrect: vi.fn(async () =>
     actionSuccess({ ok: true as const, generationId: "g-1", actionId: "da-1", dates: { effectiveDate: null, reviewBy: "2027-12-23" } }),
   ),
+  draftAnswer: vi.fn(async () =>
+    actionSuccess({
+      title: "Parking in Dublin",
+      body: "The Dublin office has [Fill in: number of spaces] spaces [1]. Ask [Fill in: who to ask] for a permit.",
+      sources: [
+        {
+          documentId: "d-9",
+          title: "Dublin Office Guide",
+          section: "Getting here",
+          text: "Spaces are given out by the front desk.",
+          readers: { kind: "departments" as const, names: ["operations"] },
+        },
+      ],
+      askers: [
+        { roles: ["standard"], departments: ["operations"] },
+        { roles: ["standard"], departments: ["engineering"] },
+      ],
+    }),
+  ),
+  addAnswer: vi.fn(async () => actionSuccess({ ok: true as const, generationId: "g-1", documentId: "upl-1" })),
   ...over,
 });
 const failed = () => actionFailure(new AppError("VALIDATION_FAILED", "The open draft already changes this document.", false), {
@@ -71,10 +91,13 @@ describe("ToFixWorkspace", () => {
     const rows = within(screen.getByRole("list", { name: "To fix" })).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Is there parking?Asked after: Where is the Dublin office?No answer · 3 people · 2 requests · today");
-    expect(within(rows[0]).getByRole("link", { name: "Add document for: Is there parking?" })).toHaveAttribute(
+    expect(within(rows[0]).getByRole("button", { name: "Write the answer: Is there parking?" })).toBeEnabled();
+    fireEvent.keyDown(within(rows[0]).getByRole("button", { name: "More for: Is there parking?" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Add document" })).toHaveAttribute(
       "href",
       "/admin/sources?upload=1&question=Is+there+parking%3F",
     );
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(within(rows[2]).getByRole("button", { name: "Still correct: Vendor Checklist" })).toBeEnabled();
   });
 
@@ -157,5 +180,80 @@ describe("ToFixWorkspace", () => {
     rerender(<ToFixWorkspace actions={actions()} view={view({ rows: [parking], canAct: false })} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
+describe("Write the answer", () => {
+  const write = (title = parking.title) => fireEvent.click(screen.getByRole("button", { name: `Write the answer: ${title}` }));
+  const answerBox = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Answer" });
+  const save = () => screen.getByRole("button", { name: "Add to draft" });
+
+  it("drafts, starts on the first blank, and adds nothing until every blank is filled", async () => {
+    const a = actions();
+    render(<ToFixWorkspace actions={a} view={view()} />);
+    write();
+    expect(screen.getByRole("status")).toHaveTextContent("Drafting from documents you can read");
+    const box = await answerBox();
+    expect(a.draftAnswer).toHaveBeenCalledExactlyOnceWith({ question: "Is there parking?", askedAfter: "Where is the Dublin office?" });
+    expect(box).toHaveFocus();
+    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: number of spaces]");
+    expect(save()).toBeDisabled();
+
+    fireEvent.click(within(screen.getByRole("list", { name: "Blanks" })).getByRole("button", { name: "who to ask" }));
+    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: who to ask]");
+
+    fireEvent.change(box, { target: { value: "The Dublin office has 12 spaces [1]. Ask the front desk for a permit." } });
+    expect(screen.queryByRole("list", { name: "Blanks" })).toBeNull();
+    fireEvent.click(save());
+    expect(await screen.findByText("Parking in Dublin is in the draft. People can read it once you promote it.")).toHaveFocus();
+    expect(a.addAnswer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        question: "Is there parking?",
+        title: "Parking in Dublin",
+        readers: { kind: "departments", names: ["operations"] },
+        dates: { effectiveDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reviewBy: expect.stringMatching(/^\d{4}-/) },
+      }),
+    );
+    expect(screen.queryByText("Is there parking?")).toBeNull();
+  });
+
+  it("starts with the source's readers, says how many who asked it reaches, and warns when others could read it", async () => {
+    render(<ToFixWorkspace actions={actions()} view={view()} />);
+    write();
+    await answerBox();
+    expect(screen.getByText("1 of the 2 people who asked can read it.")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("radio", { name: "Everyone" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    expect(screen.getByText("All 2 people who asked can read it.")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "These readers include people who can't read Dublin Office Guide. Check the answer gives nothing away.",
+    );
+  });
+
+  it("keeps what was written when the window closes, and says why when adding is refused", async () => {
+    const a = actions({ addAnswer: vi.fn(async () => failed()) });
+    render(<ToFixWorkspace actions={a} view={view()} />);
+    write();
+    fireEvent.change(await answerBox(), { target: { value: "There are 12 spaces." } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    write();
+    expect(await answerBox()).toHaveValue("There are 12 spaces.");
+    expect(a.draftAnswer).toHaveBeenCalledOnce();
+    fireEvent.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent("The open draft already changes this document.");
+    expect(await answerBox()).toHaveValue("There are 12 spaces.");
+  });
+
+  it("lets the admin write it alone, or ask again, when no draft can be made", async () => {
+    const good = actions().draftAnswer;
+    const draftAnswer = vi.fn(good).mockResolvedValueOnce(failed());
+    render(<ToFixWorkspace actions={actions({ draftAnswer })} view={view()} />);
+    write(gym.title);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't draft this one. Write it yourself or try again.");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Is there a gym?");
+    expect(await answerBox()).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByDisplayValue("Parking in Dublin")).toBeInTheDocument();
   });
 });

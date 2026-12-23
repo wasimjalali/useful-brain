@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,22 +15,32 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { RequestOutcome } from "@/lib/contracts/document-requests";
 import type { DocumentChangeResponse } from "@/lib/contracts/sources";
-import type { CloseQuestionBody, CloseQuestionResponse } from "@/lib/contracts/to-fix";
+import type {
+  AddAnswerBody,
+  CloseQuestionBody,
+  CloseQuestionResponse,
+  DraftAnswerBody,
+  DraftAnswerResponse,
+  FixAddedResponse,
+} from "@/lib/contracts/to-fix";
 import type { OverdueRowView, QuestionRowView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { REQUEST_STATUS_LABEL } from "@/lib/labels";
 import { effectiveLabel } from "@/lib/library/mappers";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
-import { Button, ButtonLink, IconButton } from "@/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { InlineAlert } from "@/ui/inline-alert";
 import { SectionHeader, SectionLink } from "@/ui/section-header";
 
+import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
 import { ResolveRequestDialog } from "./resolve-request-dialog";
 import { ToFixList } from "./to-fix-list";
 
 export type ToFixActions = {
   closeQuestion: (input: CloseQuestionBody) => Promise<ActionResult<CloseQuestionResponse>>;
   stillCorrect: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
+  draftAnswer: (input: DraftAnswerBody) => Promise<ActionResult<DraftAnswerResponse>>;
+  addAnswer: (input: AddAnswerBody) => Promise<ActionResult<FixAddedResponse>>;
 };
 
 /** Everything wrong with the knowledge that this admin may know about, and the one next step for each. */
@@ -39,6 +50,9 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resolving, setResolving] = useState<QuestionRowView | null>(null);
+  const [answering, setAnswering] = useState<QuestionRowView | null>(null);
+  // Kept by row while the page is open, so closing the window by accident loses no writing. Null: being drafted.
+  const [answers, setAnswers] = useState<Record<string, AnswerDraft | null>>({});
   const [openDoc, setOpenDoc] = useState<{ id: string; title: string } | null>(null);
   // Dealt with here: the row goes at once, before the page is read again. New data starts afresh.
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -67,6 +81,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
       return;
     }
     setResolving(null);
+    setAnswering(null);
     setHandled((current) => new Set([...current, row.id]));
     setNotice(say(result.data));
     router.refresh();
@@ -87,6 +102,21 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
         `${row.title} is due again ${dates?.reviewBy ? `on ${effectiveLabel(dates.reviewBy)}` : "in a year"}, once you promote the draft.`,
     );
 
+  async function draftAnswer(row: QuestionRowView) {
+    setAnswers((current) => ({ ...current, [row.id]: null }));
+    const result = await actions
+      .draftAnswer({ question: row.title, askedAfter: row.askedAfter[0] ?? null })
+      .catch((cause: unknown) => rejectedAction("to_fix_draft", cause));
+    setAnswers((current) => ({ ...current, [row.id]: answerDraftFrom(result.ok ? result.data : null, row.title) }));
+  }
+
+  function writeAnswer(row: QuestionRowView) {
+    setError(null);
+    setNotice(null);
+    setAnswering(row);
+    if (!(row.id in answers)) void draftAnswer(row);
+  }
+
   function rowActions(row: ToFixRowView) {
     if (row.kind === "overdue") {
       return (
@@ -102,9 +132,14 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     }
     return (
       <>
-        <ButtonLink aria-label={`Add document for: ${row.title}`} href={uploadHref(row.title)} size={32}>
-          Add document
-        </ButtonLink>
+        <Button
+          aria-label={`Write the answer: ${row.title}`}
+          disabled={busy !== null}
+          onClick={() => writeAnswer(row)}
+          size={32}
+        >
+          Write the answer
+        </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild disabled={busy !== null}>
             <IconButton aria-label={`More for: ${row.title}`}>
@@ -112,6 +147,9 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <Link href={uploadHref(row.title)}>Add document</Link>
+            </DropdownMenuItem>
             {row.requestIds.length > 0 ? (
               <DropdownMenuItem
                 onSelect={() => {
@@ -139,7 +177,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
         <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
       ) : null}
       <div className="flex flex-col gap-4">
-        {error && !resolving ? <InlineAlert>{error}</InlineAlert> : null}
+        {error && !resolving && !answering ? <InlineAlert>{error}</InlineAlert> : null}
         {notice ? (
           <p className="m-0 text-sm leading-5 text-foreground-3 outline-none" ref={noticeRef} role="status" tabIndex={-1}>
             {notice}
@@ -169,6 +207,27 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           </section>
         ) : null}
       </div>
+      {answering ? (
+        <AnswerDialog
+          busy={busy !== null}
+          draft={answers[answering.id] ?? null}
+          error={error}
+          onChange={(draft) => setAnswers((current) => ({ ...current, [answering.id]: draft }))}
+          onClose={() => {
+            setError(null);
+            setAnswering(null);
+          }}
+          onRetry={() => void draftAnswer(answering)}
+          onSave={(answer) =>
+            void act(
+              answering,
+              () => actions.addAnswer({ ...answer, question: answering.title }),
+              () => `${answer.title} is in the draft. People can read it once you promote it.`,
+            )
+          }
+          question={answering.title}
+        />
+      ) : null}
       {resolving ? (
         <ResolveRequestDialog
           busy={busy !== null}

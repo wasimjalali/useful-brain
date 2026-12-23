@@ -21,6 +21,14 @@ To fix: an overdue document is still correct
   Expected: the title opens the document in the reader beside the list, to check it first. Still correct needs no window: it moves Review by to a year from today in the draft and keeps the document's readers and Effective date. The row goes, focus moves to the line that says the new date, and readers see it once the draft is promoted. Brain refuses a document that isn't overdue and answers "not found" for one the admin can't read. A refusal shows above the list and the row stays.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, workers/brain/test/admin-sources.test.ts
 
+To fix: write the answer to a question
+  Path:     /admin/to-fix, a question row
+  Selector: button "Write the answer: <question>", dialog "Write the answer" (textboxes "Title" and "Answer", list "Blanks", region "Drafted from", radio group "Who can read it", "Effective" and "Review by", buttons "Cancel" and "Add to draft"); "Add document" is in the row's menu
+  Expected: the window opens at once and drafts a title and a short answer. The model sees only live passages this admin can read, and never a private document, not even their own. Every sentence cites a passage ([1]) or holds a blank ("[Fill in: number of weeks]"); a figure no passage states becomes a blank. The cursor starts on the first blank, the buttons under the text jump to each one, and Add to draft stays off while one is left. With nothing to go on it's one blank; if the model can't be reached the admin writes it alone or presses Try again.
+            The passages show beside the text with who can read each; a title opens the document in a new tab. Readers start as the first restricted source's own, else Everyone. It says how many of the people who asked could read it, with no names, and warns when the readers include people who can't read a source. Dates start as today and a year on.
+            Closing the window keeps the writing while the page is open. Add to draft puts a Markdown document (the labels removed) into the open draft, opening one if needed: the same checks as an upload, and nobody reads it until it's promoted. The row moves to "Waiting in the draft". A title another document has gets a numbered file name. A re-index draft refuses it and says why. The demo offers no steps.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/lib/fix/draft-answer.test.ts, workers/brain/test/admin-fixes.test.ts
+
 To fix: close a question without a document
   Path:     /admin/to-fix, a question row's menu
   Selector: button "More for: <question>", menu items "Resolve request" and "Dismiss", dialog "Resolve request" (buttons "Decline request" and "Mark answered")
