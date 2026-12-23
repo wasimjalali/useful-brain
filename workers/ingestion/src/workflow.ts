@@ -53,6 +53,7 @@ import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/
 import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
 import { datesMetadata } from "../../../src/lib/store/document-catalog";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
+import { autoPromoteDraft, getDriveSync } from "../../../src/lib/store/drive-folders";
 import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import { originalKeySql } from "../../../src/lib/store/originals";
 import {
@@ -67,7 +68,10 @@ import {
   setChunksTotal,
   UPLOAD_DELIVERY_TTL_MS,
   uploadedDocumentDates,
+  type UploadBatchRow,
+  type UploadFileRow,
 } from "../../../src/lib/store/uploads";
+import { runDriveSyncJob, type DriveSyncHost } from "./drive-sync-job";
 import { runSyncJob, type SyncHost } from "./sync-job";
 
 export type IngestionWorkflowParams = {
@@ -184,8 +188,14 @@ const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Failure = { failure: UploadErrorCode };
-/** Where a synced file came from: the document is written under the connector's source and path. */
-type SyncedFrom = { sourceId: string; owner: string; repo: string; path: string };
+/** Where a synced file came from: the document is written under its source and path. */
+type SyncedFrom = {
+  sourceId: string;
+  /** `documents.path`: unique in its source, and its last segment is the file's name. */
+  documentPath: string;
+  /** What the next sync matches the document by, and the link to its original. */
+  metadata: { source_path: string; source_url?: string };
+};
 type FileJob = {
   kind: "file";
   fileId: string;
@@ -200,8 +210,8 @@ type FileJob = {
 type DraftJob = { kind: "draft"; generationId: string; draftKind: "upload" | "reindex"; baseGenerationId: string | null };
 /** Expires the files of one batch that never arrived, then lets the draft finish. */
 type SweepJob = { kind: "sweep"; batchId: string; generationId: string; createdAt: number };
-/** One GitHub sync; the job id is the sync id. */
-type SyncJob = { kind: "sync"; syncId: string };
+/** One GitHub or Drive sync; the job id is the sync id. */
+type SyncJob = { kind: "sync" | "drive-sync"; syncId: string };
 /** An admin's removal or reader change of one document in the draft; the job id is the action id. */
 type ChangeJob = {
   kind: "change";
@@ -276,37 +286,52 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await this.runRecheckJob(step, job);
     } else if (job.kind === "sync") {
       return { ...accepted, outcome: job.kind, sync: await runSyncJob(this.syncHost(), step, job.syncId, event.instanceId) };
+    } else if (job.kind === "drive-sync") {
+      return { ...accepted, outcome: job.kind, sync: await runDriveSyncJob(this.syncHost(), step, job.syncId, event.instanceId) };
     }
     return { ...accepted, outcome: job.kind };
   }
 
-  private syncHost(): SyncHost {
+  private syncHost(): SyncHost & DriveSyncHost {
     return {
       db: this.db(),
       sources: this.env.SOURCES,
       workflow: this.env.INGESTION_WORKFLOW,
       privateKey: this.env.CONNECTOR_TOKEN_PRIVATE_KEY,
+      serviceAccountKey: this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY,
       removeDocument: (generationId, documentId) => removeDocumentFromDraft(this.context(), { generationId, documentId }),
       finalizeDraft: (step, generationId, owner) => this.finalizeDraft(step, generationId, owner),
     };
   }
 
-  /** The connector, repository and path of a synced file, from the sync linked to its draft. */
-  private async syncedFrom(batchSourceId: string | null, generationId: string, sourcePath: string | null): Promise<SyncedFrom | null> {
-    if (batchSourceId === null) {
+  /** The source and path of a synced file, from the sync linked to its draft. Null for an upload. */
+  private async syncedFrom(batch: UploadBatchRow, file: UploadFileRow): Promise<SyncedFrom | null> {
+    if (batch.source_id === null) {
       return null;
+    }
+    if (file.source_path !== null && file.source_url !== null) {
+      return {
+        sourceId: batch.source_id,
+        // Drive allows two files with one name in a folder, so the path carries the file's id too.
+        documentPath: `google-drive/${file.source_path}/${file.file_name}`,
+        metadata: { source_path: file.source_path, source_url: file.source_url },
+      };
     }
     const sync = await this.db()
       .prepare(
         `SELECT s.owner, s.repo FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
          WHERE s.generation_id = ? AND c.source_id = ?`,
       )
-      .bind(generationId, batchSourceId)
+      .bind(batch.generation_id, batch.source_id)
       .first<{ owner: string; repo: string }>();
-    if (!sync || sourcePath === null) {
+    if (!sync || file.source_path === null) {
       throw new Error("a synced file has no sync on its draft");
     }
-    return { sourceId: batchSourceId, owner: sync.owner, repo: sync.repo, path: sourcePath };
+    return {
+      sourceId: batch.source_id,
+      documentPath: `${sync.owner}/${sync.repo}/${file.source_path}`,
+      metadata: { source_path: file.source_path },
+    };
   }
 
   private async loadJob(jobId: string): Promise<Job> {
@@ -327,7 +352,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         r2Key: file.r2_key,
         baseGenerationId: draft.baseGenerationId,
         title: file.file_name,
-        synced: await this.syncedFrom(batch.source_id, batch.generation_id, file.source_path),
+        synced: await this.syncedFrom(batch, file),
       };
     }
     const batch = await getUploadBatch(db, jobId);
@@ -374,6 +399,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
             : null,
         dates: datesOfAction(action),
       };
+    }
+    if (await getDriveSync(db, jobId)) {
+      return { kind: "drive-sync", syncId: jobId };
     }
     return (await getConnectorSync(db, jobId)) ? { kind: "sync", syncId: jobId } : { kind: "unknown" };
   }
@@ -614,7 +642,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         throw new UploadFailure("FILE_TOO_LARGE");
       }
       const extracted = await extractUploadText(
-        file.file_name,
+        // A Drive file's name carries its subfolders, which don't belong in a title.
+        file.source_url === null ? file.file_name : file.file_name.slice(file.file_name.lastIndexOf("/") + 1),
         new Uint8Array(await object.arrayBuffer()),
         this.context().ai,
       );
@@ -628,17 +657,17 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const doc: DocumentToIndex = {
         documentId: job.documentId,
         title: extracted.title,
-        sourcePath: synced ? `${synced.owner}/${synced.repo}/${synced.path}` : uploadSourcePath(file.file_name),
+        sourcePath: synced ? synced.documentPath : uploadSourcePath(file.file_name),
         sourceName: file.file_name,
         accessScope: acl.accessScope,
         allowedRoles: acl.allowedRoles,
         allowedDepartments: acl.allowedDepartments,
-        // A synced document records its repository path and blob SHA: the next sync diffs against them.
+        // A synced document records its path or Drive id and its version: the next sync compares them.
         metadata: synced
-          ? { source_path: synced.path, source_sha: sourceSha }
+          ? { ...synced.metadata, source_sha: sourceSha }
           : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
         r2Key: file.r2_key,
-        ...(synced ? { fileName: synced.path } : {}),
+        ...(synced ? { fileName: file.file_name } : {}),
       };
       const context = this.context();
       const written = await writeDocumentChunks(context, {
@@ -896,7 +925,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         }
       }
     }
-    await step.do("finish-checks", STEP_CONFIG, async () => {
+    const verdict = await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
       const summary = aggregateRecall(batches);
       // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
@@ -931,6 +960,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       }
       return { status };
     });
+    if (verdict.status === "passed") {
+      // Only a Drive folder's own draft, and only where an admin turned that on; every other draft waits for a click.
+      await step.do("auto-publish", STEP_CONFIG, async () => ({ published: await autoPromoteDraft(this.db(), generationId) }));
+    }
   }
 
   /**

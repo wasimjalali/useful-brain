@@ -46,6 +46,14 @@ function mapConnector(connector: BrainConfigConnector, activeDocuments: number):
         status: connector.status,
         connectable: connector.connectable,
       };
+    case "google-drive":
+      return {
+        id: connector.id,
+        name: "Google Drive",
+        description: "Keep documents from shared folders up to date",
+        status: connector.status,
+        connectable: connector.connectable,
+      };
     default:
       throw new Error(`Settings doesn't know the connector ${String((connector as { id: unknown }).id)}`);
   }

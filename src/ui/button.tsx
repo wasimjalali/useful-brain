@@ -87,6 +87,7 @@ export function ButtonLink({
   size = 34,
   icon,
   children,
+  onClick,
   "aria-label": label,
 }: {
   href: string;
@@ -94,11 +95,12 @@ export function ButtonLink({
   size?: 32 | 34 | 36;
   icon?: ReactNode;
   children: ReactNode;
+  onClick?: () => void;
   "aria-label"?: string;
 }) {
   return (
     <BaseButton asChild className={appButton({ variant, size, icon: Boolean(icon) })} variant={BASE_VARIANT[variant]}>
-      <Link aria-label={label} href={href}>
+      <Link aria-label={label} href={href} onClick={onClick}>
         {icon}
         {children}
       </Link>

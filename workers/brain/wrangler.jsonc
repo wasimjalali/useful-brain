@@ -96,6 +96,13 @@
       "new_sqlite_classes": ["ConversationRunLock"]
     }
   ],
+  "services": [
+    {
+      "binding": "DRIVE_ACCESS",
+      "service": "useful-brain-ingestion",
+      "entrypoint": "DriveAccess"
+    }
+  ],
   "workflows": [
     {
       "name": "useful-brain-approval",
@@ -177,6 +184,13 @@
       "durable_objects": {
         "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }]
       },
+      "services": [
+        {
+          "binding": "DRIVE_ACCESS",
+          "service": "useful-brain-ingestion-development",
+          "entrypoint": "DriveAccess"
+        }
+      ],
       "workflows": [
         {
           "name": "useful-brain-approval-development",
@@ -256,6 +270,13 @@
       "durable_objects": {
         "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }]
       },
+      "services": [
+        {
+          "binding": "DRIVE_ACCESS",
+          "service": "useful-brain-ingestion-staging",
+          "entrypoint": "DriveAccess"
+        }
+      ],
       "workflows": [
         {
           "name": "useful-brain-approval-staging",
@@ -333,6 +354,13 @@
       "durable_objects": {
         "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }]
       },
+      "services": [
+        {
+          "binding": "DRIVE_ACCESS",
+          "service": "useful-brain-ingestion-preview",
+          "entrypoint": "DriveAccess"
+        }
+      ],
       "workflows": [
         {
           "name": "useful-brain-approval-preview",
@@ -451,6 +479,13 @@
       "durable_objects": {
         "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }]
       },
+      "services": [
+        {
+          "binding": "DRIVE_ACCESS",
+          "service": "useful-brain-ingestion-production",
+          "entrypoint": "DriveAccess"
+        }
+      ],
       "workflows": [
         {
           "name": "useful-brain-approval-production",

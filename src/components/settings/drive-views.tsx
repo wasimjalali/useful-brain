@@ -1,0 +1,443 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+
+import { DriveLink } from "@/components/drive-link";
+import { CheckIcon, CopyIcon } from "@/components/icons";
+import {
+  CHANGE_LABEL,
+  changeCounts,
+  countOf,
+  disconnectNote,
+  folderLine,
+  folderSummary,
+  HELD,
+  isSyncing,
+  SYNC_LABEL,
+} from "@/components/settings/drive-status";
+import { chosenReaders, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
+import { markPagesChanged } from "@/components/shell/page-freshness";
+import { Switch } from "@/components/ui/switch";
+import { groupsFor } from "@/lib/contracts/admin-manage-view";
+import { DRIVE_COPY, type DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { UploadReaders } from "@/lib/contracts/sources";
+import { Button, ButtonLink } from "@/ui/button";
+import { Field } from "@/ui/field";
+import { InlineAlert } from "@/ui/inline-alert";
+import { StatusDot, type StatusTone } from "@/ui/status";
+
+const SOURCES = "/admin/sources";
+/** A longer list of files folds to this many. */
+const FOLD = 5;
+
+const STATE: Record<"connected" | "paused", { label: string; tone: StatusTone }> = {
+  connected: { label: "Connected", tone: "success" },
+  paused: { label: "Paused", tone: "faint" },
+};
+
+/** The names an element answers to when a view closes and its opener takes focus back (DriveConnector). */
+export const FOCUS = {
+  add: "add",
+  readers: "readers",
+  folder: (id: string) => `folder:${id}`,
+} as const;
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="text-xs leading-4 text-muted-foreground">{children}</p>;
+}
+
+function When({ at }: { at: number }) {
+  return (
+    <time dateTime={new Date(at).toISOString()} suppressHydrationWarning>
+      {new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+    </time>
+  );
+}
+
+/** Goes to Sources with what's there now: a page already on screen behind Settings is read again too. */
+function SourcesLink() {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (
+    <ButtonLink
+      href={SOURCES}
+      onClick={() => {
+        markPagesChanged();
+        if (pathname === SOURCES) router.refresh();
+      }}
+      size={32}
+    >
+      Open Sources
+    </ButtonLink>
+  );
+}
+
+/** The address to share folders with. Copy says it worked only once the address reached the clipboard. */
+export function ShareAddress({ address, hint }: { address: string; hint?: string }) {
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (copy !== "copied") return;
+    const timer = setTimeout(() => setCopy("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopy("copied");
+    } catch (error) {
+      console.error("drive_address_copy_failed", error);
+      setCopy("failed");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <SettingsGroup>
+        <SettingsRow description={address} title="Share address" wrap>
+          <Button
+            aria-label={copy === "copied" ? "Copied" : "Copy share address"}
+            icon={copy === "copied" ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+            onClick={() => void copyAddress()}
+            size={32}
+          >
+            {copy === "copied" ? "Copied" : "Copy"}
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+      <span className="sr-only" role="status">
+        {copy === "copied" ? "Copied" : ""}
+      </span>
+      {copy === "failed" ? <InlineAlert>Couldn&apos;t copy the address. Select it and copy it yourself.</InlineAlert> : null}
+      {hint ? <Note>{hint}</Note> : null}
+    </div>
+  );
+}
+
+/** The connected folders, then the disconnected ones apart from them. */
+export function FolderList({
+  folders,
+  canConnect,
+  onAdd,
+  onOpen,
+  onReconnect,
+}: {
+  folders: DriveFolderStatus[];
+  /** False until the operator adds the key: nothing can be connected. */
+  canConnect: boolean;
+  onAdd: () => void;
+  onOpen: (id: string) => void;
+  onReconnect: (id: string) => void;
+}) {
+  const disconnected = folders.filter((folder) => folder.state === "disconnected");
+  return (
+    <>
+      {folders.length > disconnected.length ? (
+        <SettingsGroup label="Folders">
+          {folders.map((folder) =>
+            folder.state === "disconnected" ? null : (
+              <SettingsRow description={folderLine(folder)} key={folder.id} title={folder.name} wrap>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
+                  <StatusDot tone={STATE[folder.state].tone} />
+                  {STATE[folder.state].label}
+                </span>
+                <Button
+                  aria-label={`Manage ${folder.name}`}
+                  data-focus-key={FOCUS.folder(folder.id)}
+                  onClick={() => onOpen(folder.id)}
+                  size={32}
+                >
+                  Manage
+                </Button>
+              </SettingsRow>
+            ),
+          )}
+        </SettingsGroup>
+      ) : null}
+      {canConnect ? (
+        <div>
+          <Button data-focus-key={FOCUS.add} onClick={onAdd} variant="primary">
+            Add a folder
+          </Button>
+        </div>
+      ) : null}
+      {disconnected.length > 0 ? (
+        <SettingsGroup label="Disconnected">
+          {disconnected.map((folder) => (
+            <SettingsRow
+              description={folderSummary(folder).detail ?? undefined}
+              key={folder.id}
+              title={<span className="text-muted-foreground">{folder.name}</span>}
+              wrap
+            >
+              {canConnect ? (
+                <Button
+                  aria-label={`Connect again, ${folder.name}`}
+                  data-focus-key={FOCUS.folder(folder.id)}
+                  onClick={() => onReconnect(folder.id)}
+                  size={32}
+                >
+                  Connect again
+                </Button>
+              ) : null}
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Who can read a folder, with its link when it's a new one. A new folder starts with no readers picked, so its admin
+ * always chooses them; a known one starts from its own.
+ */
+export function FolderForm({
+  folder,
+  note,
+  submitLabel,
+  busy,
+  onSubmit,
+}: {
+  /** The folder being changed or connected again. Left out, the form asks for a link. */
+  folder?: DriveFolderStatus;
+  note: string;
+  submitLabel: string;
+  busy: boolean;
+  onSubmit: (link: string, readers: UploadReaders) => void;
+}) {
+  const [link, setLink] = useState(folder?.url ?? "");
+  const [choice, setChoice] = useState<ReadersChoice>(folder ? groupsFor(folder.readers) : { scope: null, groups: [] });
+  const readers = chosenReaders(choice);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (readers && !busy) onSubmit(link, readers);
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={submit}>
+      {folder ? null : (
+        <Field
+          autoComplete="off"
+          inputMode="url"
+          label="Folder link"
+          onChange={(event) => setLink(event.target.value)}
+          placeholder="https://drive.google.com/drive/folders/"
+          required
+          spellCheck={false}
+          value={link}
+        />
+      )}
+      <ReadersPicker note={note} onChange={setChoice} value={choice} />
+      <div className="flex justify-end">
+        <Button disabled={busy || !readers || link.trim() === ""} type="submit" variant="primary">
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** A list of files, the first few until it's opened. */
+function Folded<T>({ items, children }: { items: T[]; children: (shown: T[]) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {children(open ? items : items.slice(0, FOLD))}
+      {items.length > FOLD ? (
+        <div>
+          <Button aria-expanded={open} onClick={() => setOpen(!open)} size={32} variant="ghost">
+            {open ? "Show fewer" : `Show all ${items.length} files`}
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function LastChange({ change }: { change: NonNullable<DriveFolderStatus["lastChange"]> }) {
+  const outcome =
+    change.outcome === "published"
+      ? change.autoPublished
+        ? "Published by itself"
+        : "Published by an admin"
+      : change.outcome === "discarded"
+        ? "Discarded"
+        : null;
+  return (
+    <section aria-label="What changed" className="flex flex-col gap-2">
+      <h4 className="text-xs leading-4 font-medium text-muted-foreground">What changed</h4>
+      <p className="text-[13px] leading-5">
+        {changeCounts(change.changes)}
+        <span className="text-muted-foreground">
+          {" · "}
+          <When at={change.at} />
+          {outcome ? ` · ${outcome}` : null}
+        </span>
+      </p>
+      <Folded items={change.changes}>
+        {(shown) => (
+          <ul className="flex flex-col gap-1">
+            {shown.map((file, index) => (
+              <li className="flex gap-3 text-[13px] leading-5" key={index}>
+                <span className="w-16 shrink-0 text-muted-foreground">{CHANGE_LABEL[file.kind]}</span>
+                <span className="min-w-0 wrap-anywhere">{file.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Folded>
+    </section>
+  );
+}
+
+function stoppedNote(by: string | null): string {
+  return `Publishing is paused because ${by ?? "the admin who turned it on"} isn't an admin any more. Turning it on again puts it under your name.`;
+}
+
+export type FolderActions = {
+  onSync: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onDisconnect: () => void;
+  onReconnect: () => void;
+  onEditReaders: () => void;
+  onAutoPublish: (on: boolean) => void;
+};
+
+/** One folder: where it stands and what to do about it, its settings, then what the last syncs found. */
+export function FolderView({
+  folder,
+  shareAddress,
+  busy,
+  actions,
+}: {
+  folder: DriveFolderStatus;
+  shareAddress: string | null;
+  busy: boolean;
+  actions: FolderActions;
+}) {
+  const { autoPublish, lastSync, lastChange, issues } = folder;
+  const summary = folderSummary(folder);
+  const failed = lastSync?.status === "failed";
+  const paused = folder.state === "paused";
+  const { groups } = groupsFor(folder.readers);
+  return (
+    <>
+      {/* A failure can ask to share the folder "with the address above". */}
+      {failed && shareAddress && folder.state !== "disconnected" ? <ShareAddress address={shareAddress} /> : null}
+      <div className="flex items-center gap-3 rounded-lg px-4 py-3 shadow-edge">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5" role="status">
+          <span className="flex items-center gap-2 text-[13px] leading-5 font-medium">
+            <StatusDot tone={summary.tone} />
+            {summary.label}
+          </span>
+          {summary.detail ? <span className="text-xs leading-4 wrap-anywhere text-muted-foreground">{summary.detail}</span> : null}
+        </div>
+        {summary.inSources ? <SourcesLink /> : null}
+      </div>
+      {folder.state === "disconnected" ? (
+        shareAddress ? (
+          <div>
+            <Button onClick={actions.onReconnect} variant="primary">
+              Connect again
+            </Button>
+          </div>
+        ) : null
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            {paused ? null : (
+              <Button disabled={busy || isSyncing(folder)} onClick={actions.onSync} variant="primary">
+                {isSyncing(folder) ? "Syncing" : "Sync now"}
+              </Button>
+            )}
+            {/* One button that changes its label, so focus stays on it. */}
+            <Button disabled={busy} onClick={paused ? actions.onResume : actions.onPause} variant={paused ? "primary" : "secondary"}>
+              {paused ? "Resume" : "Pause"}
+            </Button>
+            <Button disabled={busy} onClick={actions.onDisconnect} variant="ghost">
+              Disconnect
+            </Button>
+          </div>
+          <Note>{disconnectNote(folder.documents)}</Note>
+        </div>
+      )}
+      <SettingsGroup>
+        <SettingsRow description={folder.readers.kind === "everyone" ? "Everyone" : groups.join(", ")} title="Readers" wrap>
+          {folder.state === "disconnected" ? undefined : (
+            <Button
+              aria-label="Edit readers"
+              data-focus-key={FOCUS.readers}
+              disabled={busy}
+              onClick={actions.onEditReaders}
+              size={32}
+            >
+              Edit
+            </Button>
+          )}
+        </SettingsRow>
+        <SettingsRow
+          // The status above already says why when the failure is what matters now.
+          description={failed && summary.detail !== lastSync.error ? lastSync.error : undefined}
+          title="Last sync"
+          wrap
+        >
+          {lastSync ? (
+            <span>
+              {SYNC_LABEL[lastSync.status]}, <When at={lastSync.finishedAt ?? lastSync.startedAt} />
+            </span>
+          ) : (
+            "Never"
+          )}
+        </SettingsRow>
+        {folder.state === "disconnected" ? null : (
+          <SettingsRow
+            description={
+              <>
+                Only for drafts this sync opens. Anything that fails a check waits for you in Sources.
+                {autoPublish.on && !autoPublish.stopped && autoPublish.by ? ` Turned on by ${autoPublish.by}.` : null}
+                {autoPublish.on && autoPublish.held && summary.detail !== HELD ? ` ${HELD}` : null}
+              </>
+            }
+            title="Publish when checks pass"
+            wrap
+          >
+            <Switch
+              aria-label="Publish when checks pass"
+              checked={autoPublish.on}
+              disabled={busy}
+              onCheckedChange={actions.onAutoPublish}
+            />
+          </SettingsRow>
+        )}
+      </SettingsGroup>
+      {autoPublish.on && autoPublish.stopped ? (
+        <InlineAlert action={{ label: "Turn on again", onClick: () => actions.onAutoPublish(true), disabled: busy }}>
+          {stoppedNote(autoPublish.by)}
+        </InlineAlert>
+      ) : null}
+      {lastChange && lastChange.changes.length > 0 ? <LastChange change={lastChange} key={lastChange.at} /> : null}
+      {issues.length > 0 ? (
+        <Folded items={issues}>
+          {(shown) => (
+            <SettingsGroup label={`${countOf(issues.length, "file")} didn't sync`}>
+              {shown.map((issue) => (
+                <SettingsRow description={issue.reason} key={issue.url} title={issue.name} wrap>
+                  <DriveLink name={issue.name} url={issue.url} />
+                </SettingsRow>
+              ))}
+            </SettingsGroup>
+          )}
+        </Folded>
+      ) : null}
+    </>
+  );
+}
+
+export function NotSetUp() {
+  return <p className="text-[13px] leading-5 text-foreground-3">{DRIVE_COPY.notSetUp}</p>;
+}

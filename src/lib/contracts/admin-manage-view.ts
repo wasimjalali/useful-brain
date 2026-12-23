@@ -39,6 +39,8 @@ export type SourceRowView = {
   /** Null for a private-owner document: the title is never shown to an admin. */
   title: string | null;
   fileName: string | null;
+  /** A synced file's original in Google Drive, only when it's a link to Google Drive. */
+  originalUrl?: string;
   /** Human-readable failure line, shown in place of the file name. */
   errorMessage: string | null;
   department: string;

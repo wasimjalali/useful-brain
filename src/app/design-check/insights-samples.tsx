@@ -1,6 +1,7 @@
 "use client";
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
+import { mapChanges } from "@/app/(app)/admin/activity/changes";
 import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
@@ -8,9 +9,11 @@ import { ActivityError } from "@/components/admin/activity/activity-error";
 import { ActivityFilters } from "@/components/admin/activity/activity-filters";
 import { ActivitySummary } from "@/components/admin/activity/activity-summary";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
+import { ChangesTable } from "@/components/admin/activity/changes-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
+import type { AdminChange } from "@/lib/contracts/admin-changes";
 import type {
   ActivityRow,
   EvalRunListItem,
@@ -182,6 +185,13 @@ const STEPS: TurnStep[] = [
   { seq: 7, step: "result", detail: { answerType: "grounded" }, durationMs: null },
 ];
 
+const CHANGES: AdminChange[] = [
+  { id: "c1", at: NOW - 35 * 60_000, actor: "Jordan Ellis", action: "person.role", target: "Priya Raman", details: { role: "admin" } },
+  { id: "c2", at: NOW - 80 * 60_000, actor: "Jordan Ellis", action: "generation.auto_promote", target: null, details: { folder: "HR policies", draft: { total: 6, added: 4, changed: 1, removed: 1, names: ["Parental Leave Policy", "Travel and Expenses", "Remote Work"] } } },
+  { id: "c3", at: NOW - DAY, actor: "Maya Chen", action: "document.readers", target: null, details: { readers: { kind: "departments", names: ["hr", "legal"] } } },
+  { id: "c4", at: NOW - DAY - 20 * 60_000, actor: "Maya Chen", action: "connector.revoke", target: "Support desk", details: {} },
+];
+
 export function ActivitySamples() {
   return (
     <div className="flex flex-col gap-8">
@@ -200,6 +210,7 @@ export function ActivitySamples() {
       <div className="rounded-card bg-fill px-4 py-3.5">
         <TraceTimeline steps={mapTrace(STEPS)} total="2.4 s" />
       </div>
+      <ChangesTable rows={mapChanges({ changes: CHANGES, people: [], nextCursor: null }).rows} />
       <ActivityEmpty message="No denied actions in the last 7 days" onShowAll={noop} />
       <ActivityError onRetry={noop} />
     </div>

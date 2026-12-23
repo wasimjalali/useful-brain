@@ -139,7 +139,7 @@ export type AdminChange = { adminPrincipalId: string; requestId: string };
  * `guard` holds, and the condition every later statement must add so the change
  * and its row commit together. Without an admin the guard alone applies.
  */
-function auditFirst(
+export function auditFirst(
   db: SqlExecutor,
   by: AdminChange | null,
   entry: { action: string; targetType: string; targetId: string; before: unknown; after: unknown },
@@ -158,27 +158,45 @@ const ACTIVE_ID_JSON = new AuditSql(
   [],
 );
 
+/** How a promotion without a click differs from an admin's: what else must hold, and what its audit row says. */
+export type UnattendedPromotion = { guard: SqlCondition; action: string; after: Record<string, unknown> };
+
 /**
  * ready -> active in one batch: the generation, the pointer and the archive of
- * the one it replaces, plus the admin's audit row when given. Conditional on the
- * generation still being ready, so a discard that won the race makes it a no-op.
+ * the one it replaces, its draft closed, plus the admin's audit row when given.
+ * Conditional on the generation still being ready, so a discard that won the
+ * race makes it a no-op. An `unattended` one is also conditional on its guard,
+ * read in the same batch, and records nobody as having promoted it.
  */
 export async function promoteGeneration(
   db: SqlExecutor,
   generationId: string,
   now = Date.now(),
   by: AdminChange | null = null,
+  unattended: UnattendedPromotion | null = null,
 ): Promise<void> {
   const row = await getGeneration(db, generationId);
   if (!row || row.state !== "ready") {
     throw new GenerationTransitionError("only a ready generation can be promoted");
   }
   await assertGenerationEmbedder(db, generationId, "generation");
+  if (unattended && !by) {
+    throw new Error("an unattended promotion needs the admin who allowed it");
+  }
   const audit = auditFirst(
     db,
     by,
-    { action: "generation.promote", targetType: "generation", targetId: generationId, before: ACTIVE_ID_JSON, after: { generationId } },
-    { sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'ready')`, params: [generationId] },
+    {
+      action: unattended?.action ?? "generation.promote",
+      targetType: "generation",
+      targetId: generationId,
+      before: ACTIVE_ID_JSON,
+      after: { generationId, ...unattended?.after },
+    },
+    {
+      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'ready')${unattended ? ` AND ${unattended.guard.sql}` : ""}`,
+      params: [generationId, ...(unattended?.guard.params ?? [])],
+    },
     now,
   );
   await db.batch([
@@ -188,8 +206,20 @@ export async function promoteGeneration(
         `UPDATE corpus_generations SET state = 'active', promoted_at = ?, promoted_by = ?, updated_at = ?
          WHERE id = ? AND state = 'ready' AND ${audit.condition.sql}`,
       )
-      .bind(now, by?.adminPrincipalId ?? null, now, generationId, ...(audit.condition.params as Array<string | number>)),
+      .bind(
+        now,
+        unattended ? null : (by?.adminPrincipalId ?? null),
+        now,
+        generationId,
+        ...(audit.condition.params as Array<string | number>),
+      ),
     ...movePointer(db, generationId, now),
+    db
+      .prepare(
+        `UPDATE drafts SET closed_at = ? WHERE generation_id = ? AND closed_at IS NULL
+           AND EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'active')`,
+      )
+      .bind(now, generationId, generationId),
   ]);
 }
 
