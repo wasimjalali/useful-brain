@@ -13,6 +13,7 @@ Keep it. It's applied as app overrides on top of `ui-base`, never by editing bas
 - Layout: a left rail and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet below 1200px), with graphite highlights on cited spans.
 - Palette: neutral graphite. Ink is near-black, the accent is ink (no brand hue), and color is kept for status (success, warning, danger) and health dots.
 - Type: the system UI stack (SF Pro on the Mac) for text, Geist Mono for ids, scores and code. The logo is Two pages: an open book seen from above, which is also two hemispheres, in ink only, with the workspace name set in Newsreader Medium (the brand's one serif, `--app-font-brand`, wordmark only). Mark, avatar and lockup live in `src/components/useful-brain-logo.tsx`; the icon files are `src/app/icon.svg`, `src/app/favicon.ico` and `public/brand/`.
+- A connected product's logo (`src/components/connector-logo.tsx`) is the one exception to ink: its maker's current official file, unchanged, on a neutral tile beside its name.
 - Never add decorative gradients, neon glow, glassmorphism or emoji icons.
 
 ## 3. Tokens and ownership (`Useful-Build/ui-base`)

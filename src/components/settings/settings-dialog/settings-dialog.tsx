@@ -16,6 +16,8 @@ import {
   XIcon,
 } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
+import { ConnectorLogo } from "@/components/connector-logo";
+import { StateTag } from "@/components/settings/connector-parts";
 import { DriveConnector } from "@/components/settings/drive-connector";
 import { GithubConnector } from "@/components/settings/github-connector";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
@@ -38,7 +40,7 @@ import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
-import { StatusDot, type StatusTone } from "@/ui/status";
+import type { StatusTone } from "@/ui/status";
 import { Tip } from "@/ui/tip";
 import type {
   SettingsAccount,
@@ -311,12 +313,14 @@ function ConnectorList({
               ? connector.status
               : null;
           return (
-            <SettingsRow description={connector.description} key={connector.id} title={connector.name}>
+            <SettingsRow
+              description={connector.description}
+              key={connector.id}
+              media={<ConnectorLogo id={connector.id} />}
+              title={connector.name}
+            >
               {connector.status === "not_connected" && opens ? null : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-                  <StatusDot tone={status.tone} />
-                  {status.label}
-                </span>
+                <StateTag tone={status.tone}>{status.label}</StateTag>
               )}
               {opens ? (
                 <Button onClick={() => onOpen(opens)} ref={opens === returnTo ? returnButton : undefined} size={32}>

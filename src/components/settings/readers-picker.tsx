@@ -6,6 +6,9 @@ import type { UploadReaders } from "@/lib/contracts/sources";
 import { FilterChip } from "@/ui/chip";
 import { Segmented } from "@/ui/segmented";
 
+/** What the picker asks. A step that shows the picker takes it as its own title. */
+export const READERS_TITLE = "Who can read these";
+
 const SCOPES = [
   { value: "everyone", label: "Everyone" },
   { value: "departments", label: "Departments" },
@@ -25,19 +28,21 @@ export function ReadersPicker({
   value,
   onChange,
   note,
+  hideTitle = false,
 }: {
   value: ReadersChoice;
   onChange: (value: ReadersChoice) => void;
   note: string;
+  hideTitle?: boolean;
 }) {
   const { scope, groups } = value;
   const choices = scope === "roles" ? UPLOAD_ROLES : UPLOAD_DEPARTMENTS;
   return (
     <div className="flex flex-col gap-2.5">
-      <span className="text-xs leading-4 font-medium text-muted-foreground">Who can read these</span>
+      {hideTitle ? null : <span className="text-xs leading-4 font-medium text-muted-foreground">{READERS_TITLE}</span>}
       <div className="w-max">
         <Segmented
-          label="Who can read these"
+          label={READERS_TITLE}
           onChange={(next) => onChange({ scope: next as UploadScope, groups: [] })}
           options={SCOPES}
           value={scope ?? ""}

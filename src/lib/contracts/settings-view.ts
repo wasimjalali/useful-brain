@@ -1,3 +1,5 @@
+import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
+
 export type SettingsSection = "general" | "account" | "model" | "connectors";
 
 export type SettingsAccount = {
@@ -24,7 +26,7 @@ export type SettingsModelConfig = {
 };
 
 export type SettingsConnector = {
-  id: string;
+  id: BrainConfigConnector["id"];
   name: string;
   description: string;
   /** `revoked`: an admin turned it off, so approving one of its actions turns the action down. */

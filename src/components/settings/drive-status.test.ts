@@ -90,7 +90,7 @@ it("counts changes and files in plain words", () => {
 });
 
 it("says what a disconnect keeps, by how many documents are live", () => {
-  expect(disconnectNote(12)).toBe("Disconnect stops syncing. The 12 documents already synced stay live until you delete them in Sources.");
+  expect(disconnectNote(12)).toBe("Stops syncing. The 12 documents already synced stay live until you delete them in Sources.");
   expect(disconnectNote(1)).toContain("The 1 document already synced stays live until you delete it in Sources.");
-  expect(disconnectNote(0)).toBe("Disconnect stops syncing.");
+  expect(disconnectNote(0)).toBe("Stops syncing.");
 });

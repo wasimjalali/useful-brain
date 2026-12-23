@@ -224,7 +224,7 @@ describe("disconnecting", () => {
     actions.changeDriveFolderAction.mockResolvedValue(updated({ ...HR, state: "disconnected" }));
     await openFolder(HR);
     expect(
-      screen.getByText("Disconnect stops syncing. The 12 documents already synced stay live until you delete them in Sources."),
+      screen.getByText("Stops syncing. The 12 documents already synced stay live until you delete them in Sources."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(await screen.findByText("12 documents still live, not updating.")).toBeInTheDocument();

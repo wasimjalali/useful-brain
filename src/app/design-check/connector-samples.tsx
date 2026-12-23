@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 
-import { FolderForm, FolderList, FolderView, ShareAddress, type FolderActions } from "@/components/settings/drive-views";
+import { ConnectorHeader } from "@/components/settings/connector-parts";
+import { FolderForm, FolderList, FolderView, type FolderActions } from "@/components/settings/drive-views";
+import { TargetForm } from "@/components/settings/github-connector";
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import { DIALOG_PANEL } from "@/ui/dialog";
 
@@ -97,21 +99,27 @@ function Panel({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** The Google Drive panel's views, still: the panel itself loads its folders from Brain. */
-export function DriveSamples() {
+/** The connector panels' views, still: the panels themselves load from Brain. */
+export function ConnectorSamples() {
   return (
     <>
       <Panel name="Google Drive, folders">
-        <ShareAddress address={ADDRESS} hint="Share a Drive folder with this address as a viewer, then paste its link." />
+        <ConnectorHeader backLabel="Connectors" id="google-drive" onBack={noop} title="Google Drive" />
         <FolderList canConnect folders={FOLDERS} onAdd={noop} onOpen={noop} onReconnect={noop} />
       </Panel>
       <Panel name="Google Drive, add a folder">
+        <ConnectorHeader backLabel="Google Drive" id="google-drive" onBack={noop} title="Add a folder" />
         <FolderForm
           busy={false}
           note="Only these people see the files here. Google Drive's own sharing isn't copied."
           onSubmit={noop}
+          shareAddress={ADDRESS}
           submitLabel="Connect and sync"
         />
+      </Panel>
+      <Panel name="GitHub, connect">
+        <ConnectorHeader backLabel="Connectors" id="github" onBack={noop} title="GitHub" />
+        <TargetForm busy={false} connector={null} mode="connect" onCancel={noop} onSubmit={async () => true} />
       </Panel>
       {[
         { name: "published by itself", folder: PUBLISHED },
