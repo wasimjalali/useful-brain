@@ -12,6 +12,7 @@ import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
 import type { DraftAnswerResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { Dialog as DialogRoot } from "@/components/ui/dialog";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
@@ -183,6 +184,7 @@ const ANSWER: DraftAnswerResponse = {
   ],
 };
 
+/** The writing windows' insides stand still here, in a closed dialog's context for their Cancel button. */
 export function ToFixSamples() {
   const actions = {
     closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
@@ -195,16 +197,18 @@ export function ToFixSamples() {
     <div className="flex flex-col gap-10">
       <ToFixWorkspace actions={actions} view={view} />
       <ToFixWorkspace actions={actions} view={{ ...view, rows: [], waiting: [] }} />
-      <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
-        <AnswerForm
-          busy={false}
-          draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
-          error={null}
-          onChange={noop}
-          onRetry={noop}
-          onSave={noop}
-        />
-      </div>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <AnswerForm
+            busy={false}
+            draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
+            error={null}
+            onChange={noop}
+            onRetry={noop}
+            onSave={noop}
+          />
+        </div>
+      </DialogRoot>
     </div>
   );
 }
