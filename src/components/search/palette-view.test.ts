@@ -45,6 +45,7 @@ describe("pages", () => {
     expect(palettePages(true).map((page) => page.href)).toEqual([
       "/library",
       "/admin/overview",
+      "/admin/to-fix",
       "/admin/sources",
       "/admin/people",
       "/admin/evals",
