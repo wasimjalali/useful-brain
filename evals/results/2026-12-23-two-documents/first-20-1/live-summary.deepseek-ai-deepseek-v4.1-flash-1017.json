@@ -1,0 +1,464 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "content/brightwell/tuning-two-document-questions.json",
+  "harnessGitSha": "9cd6bf702ad37a1092c820dfd527f536d1d4add3",
+  "harnessDirty": true,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "44c025f766cc695990db6b10ad37b52e",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-437baf68-ac22-4710-9ac6-e08a5455ff08",
+  "latency": {
+    "count": 20,
+    "total": 20,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4571,
+    "p50Ms": 4206,
+    "p95Ms": 7951
+  },
+  "results": [
+    {
+      "questionId": "b2001",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_production_access_requests",
+        "bw_engineering_log_retention_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_production_access_requests",
+        "bw_engineering_log_retention_policy",
+        "bw_engineering_platform_architecture_overview",
+        "bw_support_relay_sync_troubleshooting_runbook",
+        "bw_engineering_on_call_rotation"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2002",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_on_call_rotation",
+        "bw_engineering_incident_severity_and_escalation"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_on_call_rotation",
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_engineering_software_development_lifecycle",
+        "bw_support_knowledge_base_guidelines"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2003",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_software_development_lifecycle",
+        "bw_operations_scheduled_maintenance_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_software_development_lifecycle",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_operations_scheduled_maintenance_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2004",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_code_deployment_policy",
+        "bw_engineering_security_and_vulnerability_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_code_deployment_policy",
+        "bw_engineering_security_and_vulnerability_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2005",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_api_and_integration_standards",
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_api_and_integration_standards",
+        "bw_support_relay_sync_troubleshooting_runbook",
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2006",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook",
+        "bw_finance_travel_policy",
+        "bw_hr_perks_and_allowances"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2007",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_hr_learning_and_development_budget"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_learning_and_development_budget",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2008",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_termination_and_offboarding_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_termination_and_offboarding_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2009",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_finance_vendor_payment_calendar"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_support_support_sla_policy",
+        "bw_sales_deal_desk_playbook",
+        "bw_sales_partner_program_policy",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_vendor_payment_calendar",
+        "bw_finance_procurement_forms_guide",
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2010",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_corporate_card_policy",
+        "bw_finance_employee_expense_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_corporate_card_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_finance_employee_expense_policy",
+        "bw_finance_contractor_expense_policy",
+        "bw_finance_travel_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2011",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_operations_toronto_lease_summary"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_executive_board_reporting_calendar",
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2012",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_operations_office_and_facilities_guide"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_employee_handbook",
+        "bw_operations_office_and_facilities_guide",
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2013",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_equipment_return_policy",
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_equipment_return_policy",
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2014",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_territory_and_account_assignment",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_territory_and_account_assignment",
+        "bw_sales_proposal_and_quote_process",
+        "bw_sales_deal_desk_playbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2015",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_partner_program_policy",
+        "bw_sales_price_list_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_partner_program_policy",
+        "bw_sales_price_list_2027"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2016",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_nda_policy",
+        "bw_sales_partner_program_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_nda_policy",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_partner_program_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2017",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_ticket_priority_policy",
+        "bw_support_knowledge_base_guidelines"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_ticket_priority_policy",
+        "bw_support_support_macros_library",
+        "bw_support_support_sla_policy",
+        "bw_engineering_api_and_integration_standards",
+        "bw_support_knowledge_base_guidelines"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2018",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_agent_performance_scorecard",
+        "bw_support_ticket_priority_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_agent_performance_scorecard",
+        "bw_support_ticket_priority_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2019",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_data_subject_request_process",
+        "bw_legal_data_retention_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_privacy_policy",
+        "bw_legal_data_processing_addendum_handbook",
+        "bw_support_data_subject_request_process",
+        "bw_support_lantern_portal_admin_guide",
+        "bw_legal_data_retention_policy",
+        "bw_support_support_sla_policy",
+        "bw_engineering_production_access_requests",
+        "bw_engineering_on_call_rotation"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "b2020",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_ai_tools_acceptable_use",
+        "bw_legal_subprocessor_register"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_ai_tools_acceptable_use",
+        "bw_legal_subprocessor_register",
+        "bw_legal_privacy_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    }
+  ]
+}

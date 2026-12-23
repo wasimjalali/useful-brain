@@ -6,16 +6,19 @@ import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
   BRIGHTWELL_TUNING_FILE,
+  BRIGHTWELL_TWO_DOCUMENT_FILE,
   LOCKED_FLOORS,
   LOCKED_SET_SIZE,
   loadBrightwellQuestions,
   type BrightwellQuestion,
 } from "./brightwell-questions";
+import { statesFact } from "./score-northwind-answer";
 
 const documents = new Map(loadBrightwellCorpus().map((document) => [document.documentId, document]));
 const locked = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions;
 const tuning = loadBrightwellQuestions(BRIGHTWELL_TUNING_FILE).questions;
-const all = [...locked, ...tuning];
+const twoDocument = loadBrightwellQuestions(BRIGHTWELL_TWO_DOCUMENT_FILE).questions;
+const all = [...locked, ...tuning, ...twoDocument];
 
 const FORMATS_FOR: Partial<Record<BrightwellQuestion["category"], BrightwellFormat[]>> = {
   table: ["csv", "xlsx"],
@@ -60,6 +63,29 @@ describe("Brightwell question sets", () => {
     const lockedQueries = new Set(locked.map((question) => flat(question.query).toLowerCase()));
     expect(tuning.filter((question) => lockedIds.has(question.questionId))).toEqual([]);
     expect(tuning.filter((question) => lockedQueries.has(flat(question.query).toLowerCase()))).toEqual([]);
+  });
+
+  it("keeps two-document questions apart from the locked set, with one expected fact per part", () => {
+    expect(twoDocument).toHaveLength(50);
+    const pair = (question: BrightwellQuestion) => [...question.expectedDocumentIds].sort().join();
+    const lockedPairs = new Set(locked.map(pair));
+    const otherIds = new Set([...locked, ...tuning].map((question) => question.questionId));
+    for (const question of twoDocument) {
+      expect(question.category, question.questionId).toBe("cross_doc");
+      expect(otherIds.has(question.questionId), question.questionId).toBe(false);
+      expect(lockedPairs.has(pair(question)), question.questionId).toBe(false);
+      const quotes = question.evidence.map((item) => item.quote);
+      expect(question.expectedFacts, question.questionId).toHaveLength(question.evidence.length);
+      const owners = question.evidence.map((item) => item.documentId);
+      expect(new Set(owners), question.questionId).toEqual(new Set(question.expectedDocumentIds));
+      // Fact n is stated by document n, and not by another document's quote, so quoting one document never covers both.
+      question.expectedFacts!.forEach((spellings, part) => {
+        expect(statesFact(doc(owners[part]).text, spellings), spellings[0]).toBe(true);
+        quotes.forEach((quote, other) => {
+          if (owners[other] !== owners[part]) expect(statesFact(quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(false);
+        });
+      });
+    }
   });
 
   it.each(all.map((question) => [question.questionId, question] as const))(
