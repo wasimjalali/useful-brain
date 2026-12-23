@@ -95,7 +95,8 @@ export function Segmented({
           // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked option.
           onFocus={(event) => {
             const group = event.currentTarget.closest("[data-slot=toggle-group]");
-            const tabbedIn = !group?.contains(event.relatedTarget);
+            // Tab focuses the group itself, which hands the focus on: only a move from another option is an arrow's.
+            const tabbedIn = event.relatedTarget === group || !group?.contains(event.relatedTarget);
             if (value === "" && tabbedIn) return;
             if (option.value !== value) onChange(option.value);
           }}
