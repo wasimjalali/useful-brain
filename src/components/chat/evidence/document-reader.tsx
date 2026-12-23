@@ -332,7 +332,6 @@ export function DocumentReader({
   const citations = useMemo(() => readerCitations(doc), [doc]);
   const target = citations.find((citation) => citation.n === activeN) ?? null;
   const hasTarget = target !== null;
-  useKeepPlace(pane, ready, target ? `${doc.title}|${target.n}` : doc.title);
 
   const viewport = () => pane.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']") ?? null;
   const sectionElement = (index: number) => pane.current?.querySelector<HTMLElement>(`[data-section="${index}"]`) ?? null;
@@ -375,6 +374,8 @@ export function DocumentReader({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(index);
   }, [ready, hasTarget, section, visit, doc]);
+
+  useKeepPlace(pane, ready, target ? `${doc.title}|${target.n}` : doc.title);
 
   const entries: ContentsEntry[] = doc.sections.map((entry, index) => ({
     heading: entry.heading,
