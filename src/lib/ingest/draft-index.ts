@@ -880,6 +880,10 @@ export async function copyBaseChunkPage(
       // The step runs again, and the index may return them then.
       throw new UploadFailure("INDEX_UNAVAILABLE");
     }
+    if (missing > 0) {
+      // The draft heals itself, but the live library may be missing them too.
+      console.error("live vectors not returned by the index, embedded again", missing);
+    }
     for (let index = 0; index < toEmbed.length; index += EMBED_BATCH) {
       const slice = toEmbed.slice(index, index + EMBED_BATCH);
       const embeddings = await embedWithWorkersAi(ctx.ai!, EMBEDDING_MODEL, {

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { applyChangeWithWait, RECONCILE_MAX_WAIT_MS, RECONCILE_WAITS_S, reconcileWithFinalRecord } from "../src/workflow";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   aclParityProbe,
@@ -180,8 +180,11 @@ describe("copy-on-write base copy", () => {
   it("embeds a base vector the index doesn't return again, so the draft can still reconcile", async () => {
     const { vectors, ai, draft, input } = await baseMissingOne();
     const before = ai.embedded.length;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const page = await copyBaseChunkPage({ db: db(), ai, vectors: vectors.port }, input);
     expect(page.baseVectorsMissing).toBe(1);
+    expect(logged).toHaveBeenCalledWith(expect.any(String), 1);
+    logged.mockRestore();
     expect(ai.embedded.length - before).toBe(1);
     const rows = await env.CORPUS_DB.prepare("SELECT vector_id, content FROM chunks WHERE generation_id = ?")
       .bind(draft.generationId)
