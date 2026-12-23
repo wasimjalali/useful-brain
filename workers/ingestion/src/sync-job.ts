@@ -57,7 +57,7 @@ import {
   startJob,
   STEP_CONFIG,
   SyncStop,
-  WAIT_POLL,
+  waitPoll,
   type SyncDraftHost,
   type WaitState,
 } from "./sync-draft";
@@ -377,7 +377,7 @@ export async function runSyncJob(host: SyncHost, step: WorkflowStep, syncId: str
       if (state.done) {
         outcomes = state.outcomes;
       } else {
-        await step.sleep(`sync-wait-sleep-${poll}`, WAIT_POLL);
+        await step.sleep(`sync-wait-sleep-${poll}`, waitPoll(poll));
       }
     }
     if (!canDeleteStale(plan, outcomes)) {

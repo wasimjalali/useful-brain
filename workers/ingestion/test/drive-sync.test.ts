@@ -404,6 +404,34 @@ describe("a click just before the last step", () => {
   });
 });
 
+describe("waiting for the draft", () => {
+  it("looks every 3 seconds while the copy likely runs, then every 30", async () => {
+    await synced();
+    drive.items.delete(DEPLOYS);
+    const id = await queue();
+    const waits: string[] = [];
+    const host: DriveSyncHost = {
+      db: db(),
+      sources: env.SOURCES,
+      serviceAccountKey: key,
+      removeDocument: async () => {},
+      finalizeDraft: async () => {},
+      workflow: { create: async () => {} },
+    };
+    const step = {
+      sleep: async (_name: string, duration: string) => {
+        waits.push(duration);
+        if (waits.length === 22) {
+          await env.CORPUS_DB.prepare("UPDATE drafts SET base_copied_at = 1 WHERE closed_at IS NULL").run();
+        }
+      },
+      do: async (_name: string, _config: unknown, work: (ctx: { attempt: number }) => Promise<unknown>) => work({ attempt: 1 }),
+    };
+    expect(await runDriveSyncJob(host, step as never, id, "test")).toBe("succeeded");
+    expect(waits).toEqual([...Array<string>(20).fill("3 seconds"), "30 seconds", "30 seconds"]);
+  });
+});
+
 describe("files that can't come in", () => {
   it("says why, keeps the last version that worked and doesn't fetch it again until it changes or an admin syncs", async () => {
     await synced();

@@ -63,7 +63,7 @@ import {
   startJob,
   STEP_CONFIG,
   SyncStop,
-  WAIT_POLL,
+  waitPoll,
   type SyncDraftHost,
   type WaitState,
 } from "./sync-draft";
@@ -439,7 +439,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         return filesSettled(host.db, ctx);
       });
       if (!settled.done) {
-        await step.sleep(`drive-wait-sleep-${poll}`, WAIT_POLL);
+        await step.sleep(`drive-wait-sleep-${poll}`, waitPoll(poll));
       }
     }
     const outcomes = new Map(settled.outcomes.map((outcome) => [outcome.path, outcome]));

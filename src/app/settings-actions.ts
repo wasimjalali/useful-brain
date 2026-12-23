@@ -47,7 +47,7 @@ export async function loadAdminSettingsAction(): Promise<ActionResult<AdminSetti
       brainJson<PeopleCountResponse>("/admin/people/count"),
     ]);
     return actionSuccess({
-      ...mapAdminSettings(config, counts.activeDocuments),
+      ...mapAdminSettings(config, counts.uploadedDocuments),
       totalDocuments: counts.activeDocuments,
     });
   } catch (error) {
