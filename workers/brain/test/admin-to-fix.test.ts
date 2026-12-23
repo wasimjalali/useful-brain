@@ -224,5 +224,20 @@ describe("overdue documents", () => {
       ).bind(VENDORS),
     ]);
     expect((await overdue())[0].document.inDraft).toBe(true);
+
+    // Only a new version of its text can be the fix for a bad answer that cited it.
+    await voteDown(await answered("member-priya", "Which vendors?", { evidenceDocuments: [VENDORS] }), "member-priya", "wrong");
+    expect((await questions())[0]).toMatchObject({ document: { id: VENDORS, inDraft: true }, rewritten: false });
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(
+        `INSERT INTO upload_batches (id, generation_id, idempotency_key, access_scope, created_by, created_at)
+         VALUES ('ub-tf', 'g-tf', 'key-tf', 'public', 'member-jordan', 1)`,
+      ),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO upload_files (id, batch_id, file_name, byte_size, document_id, stage, created_at, updated_at)
+         VALUES ('uf-tf', 'ub-tf', 'vendor-list.md', 1, ?, 'ready', 1, 1)`,
+      ).bind(VENDORS),
+    ]);
+    expect((await questions())[0]).toMatchObject({ rewritten: true });
   });
 });

@@ -132,10 +132,10 @@ function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
 }
 
 /**
- * Tells the people a fix was for once it's live. It never fails the promotion or the discard it follows: what's left
- * is picked up by the scheduled maintenance.
+ * Tells the people a fix was for once it's live. It never fails the promotion, the discard or the mark it follows:
+ * what's left is picked up by the scheduled maintenance.
  */
-async function settleFixes(env: SourcesEnv, corpus: SqlExecutor, requestId: string): Promise<void> {
+export async function settleFixes(env: SourcesEnv, corpus: SqlExecutor, requestId: string): Promise<void> {
   const started = Date.now();
   try {
     await settleQuestionFixes(env.OPERATIONS_DB as OperationsDatabase, corpus, started);

@@ -367,7 +367,8 @@ describe("suggesting a fix", () => {
       document: { id: VENDORS, title: "Vendor List", fileName: "vendor-list.md" },
       route: "edit",
       before: VENDOR_LINE,
-      after: "The approved vendor list is reviewed every [Fill in: figure] days.",
+      // Nothing states the 14 days, so the document keeps what it knows.
+      after: VENDOR_LINE,
     });
     expect(VENDORS_TEXT.slice(fix.at, fix.at + fix.before.length)).toBe(fix.before);
     const prompts = sent.join("\n");

@@ -36,11 +36,12 @@ import { SectionHeader, SectionLink } from "@/ui/section-header";
 
 import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
 import { ConflictDialog } from "./conflict-dialog";
+import { FixedDialog, type FixedActions } from "./fixed-dialog";
 import { FixWindow, inDraft, type FixActions, type KeptFix } from "./fix-window";
 import { ResolveRequestDialog } from "./resolve-request-dialog";
 import { ToFixList } from "./to-fix-list";
 
-export type ToFixActions = FixActions & {
+export type ToFixActions = FixActions & FixedActions & {
   closeQuestion: (input: CloseQuestionBody) => Promise<ActionResult<CloseQuestionResponse>>;
   stillCorrect: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
   draftAnswer: (input: DraftAnswerBody) => Promise<ActionResult<DraftAnswerResponse>>;
@@ -49,7 +50,7 @@ export type ToFixActions = FixActions & {
 };
 
 type OpenWindow =
-  | { window: "answer" | "resolve"; row: QuestionRowView }
+  | { window: "answer" | "fixed" | "resolve"; row: QuestionRowView }
   | { window: "compare"; row: ConflictRowView }
   | { window: "fix"; row: QuestionRowView | ConflictRowView; target: FixTarget; title: string };
 
@@ -80,7 +81,8 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 
   const rows = view.rows.filter((row) => !handled.has(row.id));
 
-  async function act<T>(row: ToFixRowView, work: () => Promise<ActionResult<T>>, say: (data: T) => string) {
+  /** False when it was refused. */
+  async function act<T>(row: ToFixRowView, work: () => Promise<ActionResult<T>>, say: (data: T) => string): Promise<boolean> {
     setBusy(row.id);
     setError(null);
     setNotice(null);
@@ -88,9 +90,10 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setBusy(null);
     if (!result.ok) {
       setError(result.error.message);
-      return;
+      return false;
     }
     settled(row, say(result.data));
+    return true;
   }
 
   function settled(row: ToFixRowView, done: string) {
@@ -123,7 +126,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setAnswers((current) => ({ ...current, [row.id]: answerDraftFrom(result.ok ? result.data : null, row.title) }));
   }
 
-  function openWindow(window: "answer" | "fix" | "resolve", row: QuestionRowView) {
+  function openWindow(window: QuestionRowView["step"] | "resolve", row: QuestionRowView) {
     setError(null);
     setNotice(null);
     if (window === "fix") {
@@ -184,14 +187,17 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {row.document ? (
-              <DropdownMenuItem onSelect={() => openWindow(row.step === "fix" ? "answer" : "fix", row)}>
-                {STEP[row.step === "fix" ? "answer" : "fix"]}
-              </DropdownMenuItem>
+            {row.step !== "answer" ? (
+              <DropdownMenuItem onSelect={() => openWindow("answer", row)}>{STEP.answer}</DropdownMenuItem>
+            ) : row.document ? (
+              <DropdownMenuItem onSelect={() => openWindow("fix", row)}>{STEP.fix}</DropdownMenuItem>
             ) : null}
             <DropdownMenuItem asChild>
               <Link href={uploadHref(row.title)}>Add document</Link>
             </DropdownMenuItem>
+            {row.step !== "fixed" ? (
+              <DropdownMenuItem onSelect={() => openWindow("fixed", row)}>{STEP.fixed}</DropdownMenuItem>
+            ) : null}
             {row.requestIds.length > 0 ? (
               <DropdownMenuItem onSelect={() => openWindow("resolve", row)}>Resolve request</DropdownMenuItem>
             ) : (
@@ -293,6 +299,25 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           title={open.title}
         />
       ) : null}
+      {open?.window === "fixed" ? (
+        <FixedDialog
+          busy={busy !== null}
+          error={error}
+          load={actions.recentChanges}
+          onClose={closeWindow}
+          onSave={({ fileId, title }) =>
+            act(
+              open.row,
+              () => actions.markFixed({ question: open.row.title, fileId }),
+              ({ live }) =>
+                live
+                  ? `Marked as fixed. Whoever asked and can read ${title} is told in their Library.`
+                  : `Marked as fixed. Whoever asked and can read ${title} is told once the draft is live.`,
+            )
+          }
+          row={open.row}
+        />
+      ) : null}
       {open?.window === "resolve" ? (
         <ResolveRequestDialog
           busy={busy !== null}
@@ -309,7 +334,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 
 const fixKey = ({ row, target }: Extract<OpenWindow, { window: "fix" }>) => `${row.id}/${target.documentId}`;
 
-const STEP = { answer: "Write the answer", fix: "Suggest a fix" } as const;
+const STEP = { answer: "Write the answer", fix: "Suggest a fix", fixed: "Mark as fixed" } as const;
 
 function resolvedNotice(outcome: RequestOutcome, people: number): string {
   return `${REQUEST_STATUS_LABEL[outcome]}. ${people === 1 ? "The person who sent a request sees" : `The ${people} people who sent a request see`} it in Library.`;
