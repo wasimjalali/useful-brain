@@ -23,23 +23,13 @@ import { ActivityError } from "./activity-error";
 import { ActivityFilters } from "./activity-filters";
 import { ActivitySummary } from "./activity-summary";
 import { ActivityTable } from "./activity-table";
+import { withNewer } from "./with-newer";
 
 type Picked = { outcome: ActivityFilterValue; feedback: ActivityFeedbackFilterValue };
 
 const EVERYTHING: Picked = { outcome: "all", feedback: "any" };
 
 const same = (a: Picked, b: Picked) => a.outcome === b.outcome && a.feedback === b.feedback;
-
-/**
- * A newer first page over the rows on screen: what Load more added stays under it, with its cursor. If more than a
- * page of questions came in since, the two don't meet, and the newer page starts the list over rather than hide a gap.
- */
-function withNewer(page: ActivityPage | null, newer: ActivityPage): ActivityPage {
-  const last = newer.rows.at(-1)?.id;
-  const meets = page && newer.nextCursor ? page.rows.findIndex((row) => row.id === last) : -1;
-  if (!page || meets < 0) return newer;
-  return { ...newer, rows: [...newer.rows, ...page.rows.slice(meets + 1)], nextCursor: page.nextCursor };
-}
 
 /** A call that never reached the server (offline, a deploy) fails like any other load, not on the error page. */
 function load(filters: Picked, cursor: string | null, range: AdminRange) {

@@ -50,4 +50,4 @@ People: View as
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/assume-principal.test.ts,
             workers/brain/test/view-as-audit-id.test.ts, e2e/admin.spec.ts
 
-Gaps: no browser flow drives these changes yet. The demo refuses them, so they wait on the preview write-flow specs (#83). The audit trail has no screen yet.
+Gaps: no browser flow drives these changes yet. The demo refuses them, so they wait on the preview write-flow specs (#83). Activity's Admin changes shows each one ([Activity](admin-activity.md)).

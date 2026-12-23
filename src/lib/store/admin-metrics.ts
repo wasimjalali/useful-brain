@@ -304,11 +304,13 @@ const FEEDBACK_PICKED = "(? IS NULL OR feedback = ? OR reason = ?)";
 
 const CURSOR_PATTERN = /^(\d{1,16})~([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
 
-function encodeActivityCursor(row: { created_at: number; id: string }): string {
+export type ActivityCursor = { createdAt: number; id: string };
+
+export function encodeActivityCursor(row: { created_at: number; id: string }): string {
   return `${row.created_at}~${row.id}`;
 }
 
-export function parseActivityCursor(value: string): { createdAt: number; id: string } | null {
+export function parseActivityCursor(value: string): ActivityCursor | null {
   const match = CURSOR_PATTERN.exec(value);
   return match ? { createdAt: Number(match[1]), id: match[2] } : null;
 }
@@ -320,7 +322,7 @@ export async function loadActivity(
     outcome: ActivityOutcome | null;
     feedback?: ActivityFeedback | null;
     range?: AdminRange;
-    cursor: { createdAt: number; id: string } | null;
+    cursor: ActivityCursor | null;
     limit: number;
     owner?: string | null;
   },
