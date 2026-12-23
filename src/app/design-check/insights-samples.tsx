@@ -9,8 +9,10 @@ import { ActivityFilters } from "@/components/admin/activity/activity-filters";
 import { ActivitySummary } from "@/components/admin/activity/activity-summary";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
+import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
-import type { ToFixItem } from "@/lib/contracts/to-fix";
+import type { DraftAnswerResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
@@ -155,16 +157,54 @@ const TO_FIX: ToFixItem[] = [
   },
 ];
 
+const ANSWER: DraftAnswerResponse = {
+  title: "Parental leave for contractors",
+  body: "Contractors get [Fill in: whether contractors get parental leave].\n\nEmployees can take 16 weeks of paid parental leave after 6 months of service [1]. Contractors are engaged through a statement of work, which sets their time off [2].",
+  sources: [
+    {
+      documentId: "d-leave",
+      title: "Parental Leave Policy",
+      section: "Eligibility",
+      text: "Regular employees with at least 6 months of service can take 16 weeks of paid parental leave.",
+      readers: { kind: "everyone", names: [] },
+    },
+    {
+      documentId: "d-contractors",
+      title: "Contractor Engagement Guide",
+      section: "Time off",
+      text: "A contractor's statement of work sets their hours and time off. Brightwell's leave policies don't apply unless it says so.",
+      readers: { kind: "departments", names: ["hr"] },
+    },
+  ],
+  askers: [
+    { roles: ["standard"], departments: ["hr"] },
+    { roles: ["standard"], departments: ["engineering"] },
+    { roles: ["standard"], departments: ["support"] },
+  ],
+};
+
 export function ToFixSamples() {
   const actions = {
     closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
     stillCorrect: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", actionId: "da-1" } }),
+    draftAnswer: async () => ({ ok: true as const, data: ANSWER }),
+    addAnswer: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } }),
   };
   const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true });
   return (
     <div className="flex flex-col gap-10">
       <ToFixWorkspace actions={actions} view={view} />
       <ToFixWorkspace actions={actions} view={{ ...view, rows: [], waiting: [] }} />
+      <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+        <AnswerForm
+          busy={false}
+          draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
+          error={null}
+          onChange={noop}
+          onRetry={noop}
+          onSave={noop}
+        />
+      </div>
     </div>
   );
 }

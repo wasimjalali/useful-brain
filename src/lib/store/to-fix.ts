@@ -336,3 +336,48 @@ export async function dismissQuestion(
       .bind(key, input.through, input.by.adminPrincipalId, input.now),
   ]);
 }
+
+/**
+ * What each person a question affects can read by, with no names: how many of them a new document would reach.
+ * Removed accounts are left out.
+ */
+export async function loadAskers(
+  db: OperationsDatabase,
+  question: string,
+  now: number,
+): Promise<{ roles: string[]; departments: string[] }[]> {
+  const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
+  const group = groups.find(({ key }) => key === normalizeRequestQuestion(question));
+  if (!group) {
+    return [];
+  }
+  const { results } = await db
+    .prepare(
+      `SELECT (SELECT json_group_array(role) FROM roles WHERE principal_id = p.id) AS roles,
+              (SELECT json_group_array(department) FROM departments WHERE principal_id = p.id) AS departments
+       FROM principals p
+       WHERE p.id IN (SELECT value FROM json_each(?))
+         AND NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id = p.id AND u.disabled_at IS NOT NULL)
+       ORDER BY p.id`,
+    )
+    .bind(JSON.stringify([...new Set([...group.noAnswer, ...group.votes.keys()])]))
+    .all<{ roles: string; departments: string }>();
+  return results.map((row) => ({
+    roles: JSON.parse(row.roles) as string[],
+    departments: JSON.parse(row.departments) as string[],
+  }));
+}
+
+/** Notes that the open draft holds a fix for a question, so its row waits instead of asking for another. */
+export async function recordQuestionFix(
+  db: OperationsDatabase,
+  input: { id: string; question: string; generationId: string; documentId: string; createdBy: string; now: number },
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO question_fixes (id, question_normalized, generation_id, document_id, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+    )
+    .bind(input.id, normalizeRequestQuestion(input.question), input.generationId, input.documentId, input.createdBy, input.now)
+    .run();
+}

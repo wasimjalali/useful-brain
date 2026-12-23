@@ -1,5 +1,7 @@
 import type { FeedbackReason } from "./chat";
 import type { RequestOutcome } from "./document-requests";
+import type { DocumentDates, DocumentReaders } from "./library";
+import type { UploadReaders } from "./sources";
 
 /** How far back To fix looks for questions with no answer, down votes and who read a document. */
 export const TO_FIX_DAYS = 30;
@@ -78,3 +80,38 @@ export type CloseQuestionBody = {
 };
 /** False: another admin closed it first. */
 export type CloseQuestionResponse = { closed: boolean };
+
+/** A passage a draft or a fix rests on. The admin may read it: nothing else is ever shown or sent to the model. */
+export type FixSource = {
+  documentId: string;
+  title: string;
+  section: string;
+  text: string;
+  /** Who can read the document, to warn when a new one would reach more people. */
+  readers: DocumentReaders;
+};
+
+/** POST /admin/to-fix/draft: a first draft of a document that answers the question. */
+export type DraftAnswerBody = { question: string; askedAfter: string | null };
+export type DraftAnswerResponse = {
+  title: string;
+  /** Markdown paragraphs with "[1]" labels into `sources` and "[Fill in: ...]" where a fact is missing. */
+  body: string;
+  sources: FixSource[];
+  /** What each person who asked can read by, with no names: how many of them the chosen readers reach. */
+  askers: { roles: string[]; departments: string[] }[];
+};
+
+export const ANSWER_TITLE_MAX = 120;
+export const ANSWER_BODY_MAX = 20_000;
+
+/** POST /admin/to-fix/answer: the edited draft, as a new Markdown document in the open draft. */
+export type AddAnswerBody = {
+  question: string;
+  title: string;
+  body: string;
+  readers: UploadReaders;
+  dates: DocumentDates;
+  idempotencyKey: string;
+};
+export type FixAddedResponse = { ok: true; generationId: string; documentId: string };

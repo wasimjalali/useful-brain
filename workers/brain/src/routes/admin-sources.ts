@@ -47,8 +47,6 @@ import {
   failDraft,
   getDraft,
   getOpenDraft,
-  markJobPublished,
-  unpublishedJobIds,
 } from "../../../../src/lib/store/drafts";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
@@ -65,12 +63,7 @@ import {
   UploadDatesNeededError,
   UploadDocumentInDraftError,
 } from "../../../../src/lib/store/uploads";
-
-type QueueLike = { send(message: { jobId: string; idempotencyKey: string }): Promise<void> };
-type BucketLike = {
-  put(key: string, value: ReadableStream, options?: unknown): Promise<{ size: number } | null>;
-  delete(key: string): Promise<void>;
-};
+import { enqueueJob, publishPendingJobs, r2KeyFor, type BucketLike, type QueueLike } from "../draft-files";
 
 export type SourcesEnv = {
   CORPUS_DB?: unknown;
@@ -128,50 +121,6 @@ function requireQueue(env: SourcesEnv): QueueLike {
     throw new Error("INGEST_QUEUE is not bound");
   }
   return env.INGEST_QUEUE;
-}
-
-/** Queue messages carry identifiers only; the id is also the deterministic workflow instance id. */
-async function enqueueJob(queue: QueueLike, id: string): Promise<void> {
-  await queue.send({ jobId: id, idempotencyKey: id });
-}
-
-/**
- * Publishes the jobs of a draft that never reached the queue. The rows exist
- * before anything is published and a job is marked only after the queue took it,
- * so a crash between the two leaves the intent for the next request, or the
- * scheduled maintenance, to finish. On a request the draft job is mandatory: if
- * it cannot be queued the draft is failed so the admin sees it at once. A
- * batch's expiry job is only a safety net for files that never arrive, so a
- * failure there is logged and left for the scheduled maintenance, which
- * republishes every outstanding intent and never fails a draft for a queue blip.
- * Publishing twice is harmless: the workflow instance id is the job id.
- */
-async function publishPendingJobs(
-  corpus: SqlExecutor,
-  queue: QueueLike,
-  generationId: string,
-  log: { requestId: string; started: number },
-  mode: "request" | "maintenance" = "request",
-): Promise<void> {
-  for (const jobId of await unpublishedJobIds(corpus, generationId)) {
-    try {
-      await enqueueJob(queue, jobId);
-    } catch (error) {
-      if (jobId === generationId && mode === "request") {
-        await failDraft(corpus, generationId, "ENQUEUE_FAILED");
-        throw error;
-      }
-      writeOperationalLog({
-        requestId: log.requestId,
-        operation: jobId === generationId ? "admin-uploads-draft-enqueue" : "admin-uploads-expiry-enqueue",
-        status: "error",
-        durationMs: Date.now() - log.started,
-        errorCode: "ENQUEUE_FAILED",
-      });
-      continue;
-    }
-    await markJobPublished(corpus, generationId, jobId);
-  }
 }
 
 function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
@@ -415,10 +364,6 @@ async function withAdminNames(view: SourcesResponse, env: SourcesEnv): Promise<S
       promotedBy: generation.promotedBy ? (names.get(generation.promotedBy) ?? null) : null,
     })),
   };
-}
-
-function r2KeyFor(generationId: string, batchId: string, fileId: string): string {
-  return `uploads/${generationId}/${batchId}/${fileId}`;
 }
 
 /**
