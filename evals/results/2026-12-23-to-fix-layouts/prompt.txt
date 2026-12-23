@@ -1,0 +1,5 @@
+Read the three screenshots 1.png, 2.png and 3.png in this folder. They're three layouts of the same new admin screen, "To fix", in a workplace knowledge tool. It lists everything wrong with the knowledge: questions with no answer, answers people marked wrong, documents that disagree and documents past their review date.
+
+The admin opens it for 10 minutes, a few times a week. What the screen must do: show one row per problem, the ones that affect most people first, with one clear next step each. It must feel calm, use few words and need no instructions. The list usually has 5 to 40 rows. Each next step opens a wide dialog where the work happens (a draft to edit, or old and new wording side by side), so the screen itself only has to help the admin choose and start.
+
+Judge as a senior product designer. For each layout: what works, what gets in the way (be specific about what you see). Then rank them, name the winner, and list at most four concrete changes that would make the winner better, taking the best from the other two. Say how confident you are. Under 350 words.

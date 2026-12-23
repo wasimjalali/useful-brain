@@ -27,9 +27,12 @@ function draft(over: Partial<SourcesDraft> = {}): SourcesDraft {
     id: "g-7d19a4e0",
     kind: "upload",
     state: "building",
+    revision: 1,
     embeddedChunks: 41,
     totalChunks: 58,
     documents: 2,
+    removed: 0,
+    changed: 0,
     failedFiles: 1,
     canRerunChecks: false,
     ...over,
@@ -93,7 +96,23 @@ describe("mapSources", () => {
   });
 
   it("maps a building draft to its embedding progress", () => {
-    expect(mapSources(response({ draft: draft({ state: "building" }) })).draft).toMatchObject({ state: "building", embeddedChunks: 41, totalChunks: 58, failed: 1 });
+    expect(mapSources(response({ draft: draft({ state: "building" }) })).draft).toEqual({
+      state: "building",
+      id: "g-7d19a4e0",
+      label: "Draft",
+      embeddedChunks: 41,
+      totalChunks: 58,
+      summary: "Embedding 41 of 58 chunks · 2 documents · 1 failed",
+    });
+  });
+
+  it.each([
+    ["only a deletion", { documents: 0, totalChunks: 0, removed: 1 }, "1 deleted"],
+    ["only new readers", { documents: 0, totalChunks: 0, changed: 2 }, "2 with new readers or dates"],
+    ["a file and a deletion", { documents: 1, totalChunks: 4, removed: 1 }, "1 document, 4 chunks · 1 deleted"],
+    ["nothing", { documents: 0, totalChunks: 0 }, "0 documents, 0 chunks"],
+  ])("says what a draft with %s changes", (_label, over, summary) => {
+    expect(mapSources(response({ draft: draft({ state: "checking", failedFiles: 0, ...over }) })).draft).toMatchObject({ summary });
   });
 
   it("maps a draft being checked to the checking view, not a full progress bar", () => {

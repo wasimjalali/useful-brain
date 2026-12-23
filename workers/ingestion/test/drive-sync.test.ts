@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
+import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { syncFileId } from "../../../src/lib/store/connector-syncs";
 import { activeGenerationId, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
@@ -17,6 +18,7 @@ import {
   setDriveFolderState,
   setDriveReaders,
 } from "../../../src/lib/store/drive-folders";
+import { requestDocumentChange } from "../../../src/lib/store/draft-actions";
 import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
@@ -331,6 +333,37 @@ describe("one version of the folder", () => {
     expect(sync.error_code).toBe("DISCONNECTED");
     expect(sync.generation_id).not.toBeNull();
     expect(await getOpenDraft(db())).toBeNull();
+  });
+});
+
+describe("a document of a folder disconnected while its last draft is open", () => {
+  it("can get new readers in that draft, and every other synced document must still have the folder's", async () => {
+    await synced();
+    drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Thursdays.", { parent: SUBFOLDER });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const generationId = (await syncRow(id)).generation_id!;
+    await setDriveFolderState(db(), { id: folderId, action: "disconnect", by: BY });
+    const leave = (await documents(generationId)).find((row) => row.file_name === "Leave policy.docx")!;
+    const change = await requestDocumentChange(db(), {
+      generationId,
+      documentId: leave.document_id,
+      change: { kind: "readers", acl: HR as UploadAcl },
+      by: BY,
+    });
+    if (change.status !== "requested") throw new Error(change.status);
+    await using job = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, change.actionId);
+    await job.modify(async (m) => {
+      await m.disableSleeps();
+      await m.disableRetryDelays();
+    });
+    await env.INGESTION_WORKFLOW.create({ id: change.actionId, params: { jobId: change.actionId, idempotencyKey: change.actionId } });
+    await job.waitForStatus("complete");
+    expect((await documents(generationId)).map((row) => row.allowed_departments)).toEqual(['["engineering"]', '["hr"]']);
+    expect(await syncedSourceAclCheck(db(), generationId)).toMatchObject({ documentsChecked: 1, aclMismatches: 0 });
+
+    await env.CORPUS_DB.prepare("UPDATE document_catalog SET allowed_departments = '[\"hr\"]' WHERE generation_id = ?").bind(generationId).run();
+    expect(await syncedSourceAclCheck(db(), generationId)).toMatchObject({ aclMismatches: 1 });
   });
 });
 

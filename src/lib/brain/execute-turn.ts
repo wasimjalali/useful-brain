@@ -15,8 +15,8 @@ import { createCallOrder } from "../agent/call-order";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { ChatEvidenceRow } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
-import { AI_GATEWAY_SERVICE } from "../models/ai-health";
 import { withAiHealth } from "../models/ai-health-wrap";
+import { answerModel } from "../models/answer-model";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
 import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
@@ -44,9 +44,7 @@ import {
   WorkerValidationError,
 } from "../cf/worker-errors";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
-import type { WorkersAiRunner, WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
-import { evalChatModel } from "../models/eval-override";
-import { workersAiChatModel } from "../models/workers-ai-chat-model";
+import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { createWorkersAiChatStream } from "../models/workers-ai-chat";
 import { withStreamedChat } from "../models/streamed-chat";
 import {
@@ -57,12 +55,8 @@ import { CHAT_MODEL_ID } from "../models/selection";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
-import { meteredChatRunner, TokenMeter } from "../models/token-usage";
-import {
-  createVertexGatewayRunner,
-  gemini38FlashModel,
-  VERTEX_GATEWAY_READING,
-} from "../models/vertex-gateway-chat-model";
+import { TokenMeter } from "../models/token-usage";
+import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
@@ -783,8 +777,8 @@ function emptyPipeline(): ScopableSearch {
 export function liveRuntime(
   ai: WorkersAiRunner | undefined,
   evalModelOverride?: string,
-  chatBackend: ChatBackendConfig = { backend: "workers-ai" },
-  meter: TokenMeter = new TokenMeter(),
+  chatBackend?: ChatBackendConfig,
+  meter?: TokenMeter,
   /** When given, every AI Gateway call records its outcome as an ai_gateway health event. */
   operations?: OperationsDatabase,
   /** Stream the agent loop's text. `ai` must read `onText` (`withStreamedChat`). */
@@ -793,27 +787,10 @@ export function liveRuntime(
   if (!ai) {
     return undefined;
   }
-  const vertex =
-    chatBackend.backend === "vertex-gateway" && !evalModelOverride ? chatBackend.gateway : null;
-  const model = vertex
-    ? gemini38FlashModel(vertex)
-    : evalModelOverride
-      ? evalChatModel(evalModelOverride)
-      : workersAiChatModel(CHAT_MODEL_ID);
-  const runner = meteredChatRunner(
-    vertex
-      ? operations
-        ? withAiHealth(operations, createVertexGatewayRunner(vertex), AI_GATEWAY_SERVICE)
-        : createVertexGatewayRunner(vertex)
-      : {
-          run: (id: string, payload: Record<string, unknown>, options?: WorkersAiRunOptions) =>
-            ai.run(id, payload, options),
-        },
-    meter,
-  );
+  const { model, runner, onVertex } = answerModel({ ai, evalModelOverride, chatBackend, meter, operations });
   return {
     model,
-    stream: createWorkersAiChatStream(runner, vertex ? VERTEX_GATEWAY_READING : undefined, streamText),
+    stream: createWorkersAiChatStream(runner, onVertex ? VERTEX_GATEWAY_READING : undefined, streamText),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,

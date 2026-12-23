@@ -24,8 +24,8 @@ export type DraftGenerationView =
       label: "Draft" | "Re-index draft";
       embeddedChunks: number;
       totalChunks: number;
-      documents: number;
-      failed: number;
+      /** How far it is and what it changes. */
+      summary: string;
     }
   /** Embedded and now being checked: nothing to promote until the checks finish. */
   | { state: "checking"; id: string; summary: string }

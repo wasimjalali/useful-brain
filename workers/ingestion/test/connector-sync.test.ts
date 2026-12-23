@@ -458,7 +458,7 @@ describe("resync, removal and failures", () => {
     expect(await count("SELECT COUNT(*) AS n FROM drafts WHERE closed_at IS NULL")).toBe(0);
   });
 
-  it("keeps a draft an upload joined, even when every synced file failed", async () => {
+  it("keeps a draft an upload or an admin's change joined, even when every synced file failed", async () => {
     await seedBase();
     const id = await queueSync();
     const { draft } = await ensureOpenDraft(env.CORPUS_DB, { kind: "upload", createdBy: "admin" });
@@ -473,7 +473,17 @@ describe("resync, removal and failures", () => {
     expect(await syncRow(id)).toMatchObject({ status: "running" });
     expect(await generationState(draft.generationId)).toMatchObject({ state: "draft", closed_at: null });
 
-    await env.CORPUS_DB.prepare("DELETE FROM upload_batches WHERE id = 'admin-batch'").run();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("DELETE FROM upload_batches WHERE id = 'admin-batch'"),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at)
+         VALUES ('admin-change', ?, 'remove', 'base-salary', 'pending', 'admin', 1)`,
+      ).bind(draft.generationId),
+    ]);
+    expect(await endSyncNothingChanged(env.CORPUS_DB, { syncId: id, generationId: draft.generationId })).toBe(false);
+    expect(await generationState(draft.generationId)).toMatchObject({ state: "draft", closed_at: null });
+
+    await env.CORPUS_DB.prepare("DELETE FROM draft_actions WHERE id = 'admin-change'").run();
     for (let run = 0; run < 2; run += 1) {
       expect(await endSyncNothingChanged(env.CORPUS_DB, { syncId: id, generationId: draft.generationId })).toBe(true);
     }

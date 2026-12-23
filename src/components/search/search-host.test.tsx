@@ -89,7 +89,7 @@ describe("SearchHost before typing", () => {
     shell.isAdmin = true;
     render(<SearchHost onClose={vi.fn()} />);
     expect(screen.getByRole("group", { name: "Pages" }).textContent).toBe(
-      "LibraryOverviewSourcesPeopleEvalsActivity",
+      "LibraryOverviewTo fixSourcesPeopleEvalsActivity",
     );
   });
 

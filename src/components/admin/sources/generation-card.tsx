@@ -37,7 +37,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
       return {
         headline: draft.label === "Re-index draft" ? "Building a re-index draft" : "Building a draft",
         icon: <Spinner className="text-foreground-3" label="Building draft" />,
-        detail: `Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks · ${draft.documents} documents · ${draft.failed} failed`,
+        detail: draft.summary,
         next: "Readers keep the active generation until you promote the draft.",
       };
     case "checking":
@@ -61,7 +61,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
         detail: draft.summary,
         next: draft.canRerun
           ? "Readers still see the active generation."
-          : "Readers still see the active generation. Discard the draft to start again.",
+          : "Readers still see the active generation. Discard the draft, or change it and the checks run again.",
       };
     case "paused":
       return {
@@ -80,6 +80,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
 export function GenerationCard({
   active,
   draft,
+  draftCheck,
   pastGenerations = [],
   busy = false,
   onPromote,
@@ -89,6 +90,8 @@ export function GenerationCard({
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
+  /** What comparing a ready draft's new documents with the rest found. */
+  draftCheck?: ReactNode;
   pastGenerations?: PastGenerationView[];
   /** True while a request on Sources is in flight. */
   busy?: boolean;
@@ -128,12 +131,13 @@ export function GenerationCard({
           </div>
         ) : null}
       </div>
-      {draft?.state === "building" ? (
+      {draft?.state === "building" && draft.totalChunks > 0 ? (
         <div className="flex items-center gap-3">
           <Meter className="min-w-0 flex-1" label="Embedding progress" percent={progressOf(draft)} />
           <span className="text-xs leading-4 text-foreground-3">{progressOf(draft)}%</span>
         </div>
       ) : null}
+      {draftCheck}
       <StatList className="border-t border-border pt-4.5 [grid-template-columns:repeat(auto-fit,minmax(--spacing(25),1fr))]">
         <Stat hint={active.id} label="Active generation" mono value={shortGenerationId(active.id)} />
         <Stat label="Promoted" value={active.promotedLabel} />

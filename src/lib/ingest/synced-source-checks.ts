@@ -12,6 +12,7 @@
 
 import { aclGroupKey } from "../acl/acl-group";
 import type { SqlExecutor } from "../store/corpus-d1";
+import { changedReaders } from "../store/draft-actions";
 import type { UploadAcl } from "./upload-validation";
 
 /** An ACL as a catalog or chunk row stores it. `aclGroup` is `undefined` for a catalog row, which has none. */
@@ -67,7 +68,9 @@ type AclRow = {
 /**
  * Checks every document of each source a sync linked to this draft against
  * that sync's ACL snapshot. Returns the documents checked and how many of
- * them have a catalog row or a chunk that differs.
+ * them have a catalog row or a chunk that differs. One an admin gave readers
+ * in this draft, possible once its folder is disconnected, is left to the ACL
+ * probe, which holds it to the admin's readers.
  */
 export async function syncedSourceAclCheck(
   db: SqlExecutor,
@@ -80,6 +83,7 @@ export async function syncedSourceAclCheck(
     )
     .bind(generationId)
     .all<SnapshotRow>();
+  const byAdmin = new Set((await changedReaders(db, generationId)).map(({ documentId }) => documentId));
   const checked = new Set<string>();
   const mismatched = new Set<string>();
   for (const row of snapshots.results) {
@@ -107,7 +111,7 @@ export async function syncedSourceAclCheck(
       .bind(generationId, row.source_id)
       .all<AclRow & { acl_group: string }>();
     const rows: Array<AclRow & { acl_group?: string }> = [...catalog.results, ...chunks.results];
-    for (const stored of rows) {
+    for (const stored of rows.filter((stored) => !byAdmin.has(stored.document_id))) {
       checked.add(stored.document_id);
       const matches = storedAclMatches(
         {

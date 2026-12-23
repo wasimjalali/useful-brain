@@ -32,31 +32,5 @@ export type OwnRequestsResponse = { requests: OwnRequest[] };
 /** POST /document-requests/seen: every outcome up to this `resolvedAt` was on screen. */
 export type OutcomesSeenBody = { through: number };
 
-/** The most open requests Overview reads at once, and so the most one resolve can name. */
+/** The most open requests To fix reads at once, and so the most closing a question can name. */
 export const OPEN_REQUESTS_MAX = 500;
-
-/** Open requests for the same question, one per person. */
-export type OpenRequestGroup = {
-  /** Exactly the requests on screen: what a resolve names. */
-  ids: string[];
-  /** Each different wording, the newest first. */
-  wordings: string[];
-  /** What was asked just before it in each chat, the newest first: what a follow-up like "And for Dublin?" is about. */
-  askedAfter: string[];
-  lastAskedAt: number;
-};
-
-/** GET /admin/document-requests */
-export type OpenRequestsResponse = {
-  generatedAt: number;
-  groups: OpenRequestGroup[];
-  /** A draft is waiting: its documents aren't live yet. */
-  draftOpen: boolean;
-  /** False in the public demo, where nothing shared can change. */
-  canResolve: boolean;
-};
-
-/** POST /admin/document-requests/resolve */
-export type ResolveRequestsBody = { ids: string[]; outcome: RequestOutcome };
-/** How many were still open. 0: someone else resolved them first. */
-export type ResolveRequestsResponse = { resolved: number };

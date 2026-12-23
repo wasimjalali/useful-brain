@@ -195,6 +195,8 @@ Vectorize stores only vector IDs, embeddings and indexed metadata needed for fil
 
 `draft -> indexing -> reconciling -> ready -> active -> archived`
 
+A change to an open upload draft sends it from `reconciling` or `ready` back to `indexing` and deletes its check result (decision 0018).
+
 1. Create an immutable draft generation in D1.
 2. Resolve sources to immutable R2 objects and document-version rows.
 3. Parse and chunk with stable IDs and content digests.
@@ -264,7 +266,7 @@ The first embedding candidate was Workers AI `@cf/qwen/qwen3-embedding-0.6b` at 
 - Output is structured data with `answerType`, paragraph text and citation IDs.
 - Every grounded paragraph has at least one valid citation.
 - Citation IDs must resolve to the current evidence snapshot and active corpus generation.
-- Conflict detection and conflict UI ship off. Burooj measured 0 percent precision on its current detector. They may be enabled only after a named eval set clears an approved precision floor.
+- Answers don't detect conflicts. Burooj measured 0 percent precision on its detector, so conflict detection needs a named eval set that clears an approved precision floor. The admin screen's detector cleared 80 percent on a held-out set and is on ([decision 0019](decisions/0019-conflicts-on-after-the-held-out-gate.md)).
 - Missing evidence returns `insufficient_evidence` and never invokes an action tool to compensate.
 - The complete evidence snapshot, retrieval trace and prompt version are stored for replay, but raw provider prompts are excluded from general logs.
 

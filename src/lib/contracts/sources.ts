@@ -92,9 +92,15 @@ export type SourcesDraft = {
   id: string;
   kind: "upload" | "reindex";
   state: DraftState;
+  /** Goes up with every change added to the draft. Promote and discard name the one the admin saw. */
+  revision: number;
   embeddedChunks: number;
   totalChunks: number;
+  /** Files added or replaced. A re-index: every document. */
   documents: number;
+  /** Documents an admin deleted, and ones they gave new readers or dates. */
+  removed: number;
+  changed: number;
   failedFiles: number;
   checks?: { reconciled: boolean; aclLeaks: number; liveRecall: number | null; errorCode: string | null };
   /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
@@ -175,7 +181,8 @@ export type SourcesSummaryResponse = Pick<SourcesResponse, "active">;
 
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };
-export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string };
+/** `dates`: the ones the change gives the document, when it sets them. */
+export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string; dates?: DocumentDates };
 export type RollbackResponse = { ok: true; generationId: string };
 /** `dates` sets both dates (null clears one). Absent: the document keeps the dates it has. */
 export type DocumentReadersRequest = { readers: UploadReaders; dates?: DocumentDates };

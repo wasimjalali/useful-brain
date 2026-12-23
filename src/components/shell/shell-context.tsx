@@ -4,7 +4,9 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -79,6 +81,32 @@ export function useShell(): ShellContextValue {
 }
 
 /**
+ * What outlives the panel's content when the window crosses 1200px: the content moves between the docked panel and
+ * the sheet, which mounts it again. `host` is where it is now; content that just moved out can `leave` something for
+ * the content that replaces it to `take`.
+ */
+function panelMemory() {
+  let at: HTMLElement | null = null;
+  let left: unknown = null;
+  return {
+    host: () => at,
+    moveTo(host: HTMLElement | null) {
+      at = host;
+    },
+    leave(value: unknown) {
+      left = value;
+    },
+    take() {
+      const value = left;
+      left = null;
+      return value;
+    },
+  };
+}
+
+export const PanelMemoryContext = createContext<ReturnType<typeof panelMemory> | null>(null);
+
+/**
  * Fills the shell's side panel slot. The shell decides where it lives: a
  * resizable second stage from 1200px (or, `expanded`, the whole stage up to
  * the rail), a right sheet below that.
@@ -98,6 +126,11 @@ export function ShellPanel({
 }) {
   const { panelHost, registerPanel, showToast } = useShell();
   const onCloseRef = useRef(onClose);
+  const [memory] = useState(panelMemory);
+  // Set before the moved-out content's effects are cleaned up, so they can tell a move from a close.
+  useLayoutEffect(() => {
+    memory.moveTo(panelHost);
+  }, [memory, panelHost]);
   useEffect(() => {
     onCloseRef.current = onClose;
   });
@@ -115,15 +148,17 @@ export function ShellPanel({
   }
   // A crash inside the panel closes it with a toast; the page beside it keeps working.
   return createPortal(
-    <OverlayBoundary
-      onCrash={(message) => {
-        onCloseRef.current();
-        showToast({ key: "panel-crashed", text: message, tone: "error" });
-      }}
-      what={`the ${label.toLowerCase()} panel`}
-    >
-      {children}
-    </OverlayBoundary>,
+    <PanelMemoryContext.Provider value={memory}>
+      <OverlayBoundary
+        onCrash={(message) => {
+          onCloseRef.current();
+          showToast({ key: "panel-crashed", text: message, tone: "error" });
+        }}
+        what={`the ${label.toLowerCase()} panel`}
+      >
+        {children}
+      </OverlayBoundary>
+    </PanelMemoryContext.Provider>,
     panelHost,
   );
 }

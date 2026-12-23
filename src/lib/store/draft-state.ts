@@ -1,6 +1,49 @@
+import type { SqlCondition } from "./admin-audit";
 import type { SqlExecutor } from "./corpus-d1";
 import { canMarkReady } from "./generations";
 import { EMBEDDING_DIMENSIONS } from "../embeddings/instructions";
+
+type Statement = ReturnType<SqlExecutor["prepare"]>;
+
+/**
+ * True while an upload draft takes changes: from the moment it opens until it's promoted or discarded. A draft that
+ * was being checked, or passed, is sent back to building by `reopenStatements`. Binds the generation id once.
+ */
+export const DRAFT_TAKES_CHANGES = `EXISTS (
+  SELECT 1 FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
+  WHERE d.generation_id = ? AND d.closed_at IS NULL AND d.kind = 'upload'
+    AND g.state IN ('draft', 'indexing', 'reconciling', 'ready')
+)`;
+
+/**
+ * Sends a draft that is being checked, or passed, back to indexing with its check result gone, so nobody can promote
+ * it until the new checks pass. Put these in the batch that records the change, after it, with `when` true only if
+ * the change was recorded: a refused change must not reopen a draft nothing would then finish. A draft still building
+ * isn't touched. The check run it interrupts no longer owns the draft, so its verdict is dropped (`finishCheckRun`).
+ */
+export function reopenStatements(
+  db: SqlExecutor,
+  generationId: string,
+  when: SqlCondition,
+  now = Date.now(),
+): Statement[] {
+  const params = when.params as Array<string | number>;
+  const checked = `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('reconciling', 'ready'))`;
+  return [
+    db
+      .prepare(`DELETE FROM draft_checks WHERE generation_id = ? AND ${checked} AND ${when.sql}`)
+      .bind(generationId, generationId, ...params),
+    db
+      .prepare(`UPDATE drafts SET finalize_owner = NULL WHERE generation_id = ? AND ${checked} AND ${when.sql}`)
+      .bind(generationId, generationId, ...params),
+    db
+      .prepare(
+        `UPDATE corpus_generations SET state = 'indexing', updated_at = ?
+         WHERE id = ? AND state IN ('reconciling', 'ready') AND ${when.sql}`,
+      )
+      .bind(now, generationId, ...params),
+  ];
+}
 
 /** draft -> indexing, once, when the draft job starts. Replays are no-ops. */
 export async function startIndexing(db: SqlExecutor, generationId: string, now = Date.now()): Promise<void> {
@@ -77,8 +120,15 @@ export async function claimFinalize(
 /**
  * reconciling -> ready, only after the audit was complete and clean. Checks
  * passing is what makes a draft promotable, so `ready` is never set earlier.
+ * `owner` is the workflow instance whose checks passed: once the draft was
+ * reopened for another change it owns nothing, and this does nothing.
  */
-export async function markDraftReady(db: SqlExecutor, generationId: string, now = Date.now()): Promise<void> {
+export async function markDraftReady(
+  db: SqlExecutor,
+  generationId: string,
+  owner: string,
+  now = Date.now(),
+): Promise<void> {
   const audit = await db
     .prepare(`SELECT status, missing_count, orphan_count FROM reconciliation_audits WHERE id = ?`)
     .bind(generationId)
@@ -98,17 +148,32 @@ export async function markDraftReady(db: SqlExecutor, generationId: string, now 
   // failed state instead of being overwritten with ready.
   const moved = await db
     .prepare(
-      `UPDATE corpus_generations SET state = 'ready', updated_at = ? WHERE id = ? AND state = 'reconciling'`,
+      `UPDATE corpus_generations SET state = 'ready', updated_at = ? WHERE id = ? AND state = 'reconciling'
+         AND EXISTS (SELECT 1 FROM drafts d WHERE d.generation_id = corpus_generations.id AND d.finalize_owner = ?)`,
     )
-    .bind(now, generationId)
+    .bind(now, generationId, owner)
     .run();
   if ((moved.meta?.changes ?? 0) === 0) {
     const row = await db
-      .prepare(`SELECT state FROM corpus_generations WHERE id = ?`)
+      .prepare(
+        `SELECT g.state, d.finalize_owner FROM corpus_generations g JOIN drafts d ON d.generation_id = g.id WHERE g.id = ?`,
+      )
       .bind(generationId)
-      .first<{ state: string }>();
+      .first<{ state: string; finalize_owner: string | null }>();
+    if (row && row.finalize_owner !== owner) {
+      return;
+    }
     if (row?.state !== "ready") {
       throw new Error(`draft ${generationId} is ${row?.state ?? "missing"}, not reconciling`);
     }
   }
+}
+
+/** The workflow instance whose checks decide this draft now, or null while it's building or was reopened. */
+export async function checksOwner(db: SqlExecutor, generationId: string): Promise<string | null> {
+  const row = await db
+    .prepare(`SELECT finalize_owner FROM drafts WHERE generation_id = ? AND closed_at IS NULL`)
+    .bind(generationId)
+    .first<{ finalize_owner: string | null }>();
+  return row?.finalize_owner ?? null;
 }

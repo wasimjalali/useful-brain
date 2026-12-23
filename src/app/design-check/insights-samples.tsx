@@ -2,7 +2,7 @@
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
 import { mapChanges } from "@/app/(app)/admin/activity/changes";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -11,6 +11,15 @@ import { ActivitySummary } from "@/components/admin/activity/activity-summary";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
 import { ChangesTable } from "@/components/admin/activity/changes-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
+import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
+import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
+import { FixForm, fixDraftFrom } from "@/components/admin/to-fix/fix-dialog";
+import { ConflictForm } from "@/components/admin/to-fix/conflict-dialog";
+import { DraftCheckNotice } from "@/components/admin/sources/draft-check";
+import type { ConflictCheck, DraftAnswerResponse, SuggestFixResponse, ToFixConflict, ToFixItem } from "@/lib/contracts/to-fix";
+import { Dialog as DialogRoot } from "@/components/ui/dialog";
+import { DIALOG_PANEL } from "@/ui/dialog";
+import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
 import type { AdminChange } from "@/lib/contracts/admin-changes";
@@ -108,28 +117,10 @@ const system = (services: HealthRow[]) => ok(mapHealth({ services, checkedAt: NO
 const EVALS = ok(mapEvalsSummary([run("eval-b", 9, NOW - DAY), run("eval-a", 8, NOW - 4 * DAY)]));
 const QUIET_WEEK = ok(mapRecentAnswers(WEEK.map((day) => ({ ...day, errors: 0 }))));
 
-const UNANSWERED = [
-  { question: "Can contractors take parental leave?", asks: 6, lastAskedAt: NOW - 3_600_000, requests: 2, likelyDepartment: "hr" },
-  { question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", asks: 3, lastAskedAt: NOW - DAY, requests: 0, likelyDepartment: "finance" },
-  { question: "Who approves a second monitor?", asks: 2, lastAskedAt: NOW - 2 * DAY, requests: 1 },
-  { question: "Is there parking at the Toronto office?", asks: 1, lastAskedAt: NOW - 3 * DAY, requests: 0 },
-];
-
-const REQUESTS = {
-  generatedAt: NOW,
-  groups: [
-    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], askedAfter: [], lastAskedAt: NOW - 3_600_000 },
-    { ids: ["dr-3"], wordings: ["And for Toronto?"], askedAfter: ["Is there parking at the Dublin office?"], lastAskedAt: NOW - 40 * DAY },
-  ],
-  draftOpen: true,
-  canResolve: true,
-};
-
 export function OverviewSamples() {
   return (
     <div className="flex flex-col gap-10">
       <OverviewView
-        days={7}
         evals={EVALS}
         facts={ok(
           mapFacts({
@@ -137,7 +128,6 @@ export function OverviewSamples() {
           }),
         )}
         kpis={ok(mapKpis(OVERVIEW))}
-        requests={ok(mapOpenRequests(REQUESTS))}
         status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS)}
         system={system(SYNC_FAILED)}
         tokens={ok({
@@ -147,9 +137,154 @@ export function OverviewSamples() {
           ],
           note: "1 answer has no recorded usage.",
         })}
-        unanswered={ok(mapUnanswered(UNANSWERED, NOW))}
+        toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
       <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS)} system={system(HEALTHY)} />
+    </div>
+  );
+}
+
+const TO_FIX: ToFixItem[] = [
+  {
+    kind: "question", id: "q-1", wordings: ["How many weeks of paid leave do I get if I adopt?"], askedAfter: [], people: 6, noAnswer: 6,
+    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, waiting: false,
+  },
+  {
+    kind: "question", id: "q-2", wordings: ["And in Dublin?"], askedAfter: ["What's the daily meal limit when I travel?"], people: 4, noAnswer: 0,
+    requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
+    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, waiting: false,
+  },
+  {
+    kind: "overdue", id: "d-2", reviewBy: "2026-09-01", people: 3,
+    document: { id: "d-2", title: "Vendor Security Checklist", fileName: "vendor.md", synced: false, inDraft: false },
+  },
+  {
+    kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
+    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, waiting: true,
+  },
+];
+
+const ANSWER: DraftAnswerResponse = {
+  title: "Parental leave for contractors",
+  body: "Contractors get [Fill in: whether contractors get parental leave].\n\nEmployees can take 16 weeks of paid parental leave after 6 months of service [1]. Contractors are engaged through a statement of work, which sets their time off [2].",
+  sources: [
+    {
+      documentId: "d-leave",
+      title: "Parental Leave Policy",
+      section: "Eligibility",
+      text: "Regular employees with at least 6 months of service can take 16 weeks of paid parental leave.",
+      readers: { kind: "everyone", names: [] },
+    },
+    {
+      documentId: "d-contractors",
+      title: "Contractor Engagement Guide",
+      section: "Time off",
+      text: "A contractor's statement of work sets their hours and time off. Brightwell's leave policies don't apply unless it says so.",
+      readers: { kind: "departments", names: ["hr"] },
+    },
+  ],
+  restricted: [{ title: "Contractor Engagement Guide", readers: { kind: "departments", names: ["hr"] } }],
+  askers: [
+    { roles: ["standard"], departments: ["hr"] },
+    { roles: ["standard"], departments: ["engineering"] },
+    { roles: ["standard"], departments: ["support"] },
+  ],
+};
+
+const ADDED = { ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } };
+
+const FIX: SuggestFixResponse = {
+  document: { id: "d-travel", title: "Travel and Expenses Policy", fileName: "travel-and-expenses.pdf" },
+  version: "v1",
+  route: "upload",
+  section: "Meals",
+  before: "The daily meal limit is $60 in every office.",
+  at: 120,
+  after: "The daily meal limit is $75 in Denver and Toronto and [Fill in: Dublin limit] in Dublin.",
+  sources: [
+    {
+      documentId: "d-rates",
+      title: "2027 Travel Rates",
+      section: "Meals",
+      text: "From 1 January 2027 the daily meal limit in Denver and Toronto is $75.",
+      readers: { kind: "everyone", names: [] },
+    },
+  ],
+  tooWide: [],
+};
+
+const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({
+  document: { id, title, fileName: `${id}.md`, synced: false, inDraft },
+  effectiveDate: inDraft ? "2027-01-01" : "2025-06-01",
+  section,
+  text,
+  start: text.indexOf(words),
+  end: text.indexOf(words) + words.length,
+});
+
+const CONFLICT: ToFixConflict = {
+  kind: "conflict",
+  id: "cf-1",
+  difference: "Laptops are replaced after 3 or 4 years",
+  a: clashing("d-it", "IT Equipment Handbook", "Replacement", "Every laptop is replaced after 3 years. Ask IT for a loan unit while yours is set up.", "replaced after 3 years"),
+  b: clashing("d-budget", "Budget Policy 2027", "Equipment", "Finance plans to replace laptops after 4 years. Phones are leased.", "replace laptops after 4 years", true),
+  people: 0,
+  foundAt: NOW,
+};
+const check = (status: ConflictCheck["status"], partial = false): ConflictCheck => ({ status, at: NOW, partial });
+
+/** What comparing a draft says in each state, under the draft on Sources. */
+export function DraftCheckSamples() {
+  return (
+    <div className="flex flex-col gap-6">
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("running"), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done"), conflicts: [CONFLICT] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done", true), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result="failed" />
+    </div>
+  );
+}
+
+/** The writing windows' insides stand still here, in a closed dialog's context for their Cancel button. */
+export function ToFixSamples() {
+  const actions = {
+    closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
+    stillCorrect: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", actionId: "da-1" } }),
+    draftAnswer: async () => ({ ok: true as const, data: ANSWER }),
+    addAnswer: async () => ADDED,
+    suggestFix: async () => ({ ok: true as const, data: FIX }),
+    addFix: async () => ADDED,
+    replaceDocument: async () => ({ ok: true as const, data: { ...ADDED.data, batchId: "ub-1", fileId: "uf-1" } }),
+    putFile: async () => ({ ok: true as const }),
+    notAConflict: async () => ({ ok: true as const, data: { ok: true as const } }),
+  };
+  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true, check: null });
+  return (
+    <div className="flex flex-col gap-10">
+      <ToFixWorkspace actions={actions} view={view} />
+      <ToFixWorkspace actions={actions} view={{ ...view, rows: [], waiting: [] }} />
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <AnswerForm
+            busy={false}
+            draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
+            error={null}
+            onChange={noop}
+            onRetry={noop}
+            onSave={noop}
+          />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <FixForm busy={false} draft={fixDraftFrom(FIX)} error={null} onChange={noop} onSave={noop} onUpload={noop} />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <ConflictForm busy={false} conflict={CONFLICT} error={null} onFix={noop} onNotAConflict={noop} />
+        </div>
+      </DialogRoot>
     </div>
   );
 }

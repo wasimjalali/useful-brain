@@ -1,0 +1,84 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "content/brightwell/tuning-two-document-questions.json",
+  "harnessGitSha": "9cd6bf702ad37a1092c820dfd527f536d1d4add3",
+  "harnessDirty": true,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "44c025f766cc695990db6b10ad37b52e",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-437baf68-ac22-4710-9ac6-e08a5455ff08",
+  "latency": {
+    "count": 20,
+    "total": 20,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 6631,
+    "p50Ms": 4175,
+    "p95Ms": 20216
+  },
+  "live": {
+    "total": 20,
+    "scored": 20,
+    "passed": 19,
+    "failed": 1,
+    "passRate": 0.95,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 20,
+        "passed": 19,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 1,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 0,
+    "citedOtherCount": 0,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "b2016",
+        "category": "cross_doc",
+        "detail": "Cited the expected documents but didn't state: 3 years."
+      }
+    ]
+  }
+}

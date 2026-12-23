@@ -52,7 +52,7 @@ import type {
 } from "@/lib/contracts/admin-manage-view";
 
 import { DriveSamples } from "./drive-samples";
-import { ActivitySamples, OverviewSamples } from "./insights-samples";
+import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
 
 const noop = () => {};
@@ -217,8 +217,7 @@ const DRAFT_BUILDING: DraftGenerationView = {
   label: "Draft",
   embeddedChunks: 640,
   totalChunks: 1412,
-  documents: 31,
-  failed: 0,
+  summary: "Embedding 640 of 1412 chunks · 31 documents",
 };
 
 const PAST_GENERATIONS: PastGenerationView[] = [
@@ -651,6 +650,11 @@ export function DesignCheckGallery() {
 
       <Group title="Admin overview">
         <OverviewSamples />
+      </Group>
+
+      <Group title="Admin to fix">
+        <ToFixSamples />
+        <DraftCheckSamples />
       </Group>
 
       <Group title="Admin evals">

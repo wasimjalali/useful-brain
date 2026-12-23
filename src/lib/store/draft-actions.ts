@@ -4,6 +4,7 @@ import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./adm
 import { newBoundedId } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
+import { DRAFT_TAKES_CHANGES, reopenStatements } from "./draft-state";
 
 /**
  * Admin changes that go through the draft (migration corpus 0008): remove a
@@ -37,13 +38,6 @@ export type DraftActionRow = {
 export type DocumentChange = { kind: "remove" } | { kind: "readers"; acl: UploadAcl; dates?: DocumentDates };
 
 type Statement = ReturnType<SqlExecutor["prepare"]>;
-
-/** The draft is an upload draft still building, and its finalization was not claimed yet. */
-const BUILDING_UPLOAD_DRAFT = `EXISTS (
-  SELECT 1 FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
-  WHERE d.generation_id = ? AND d.closed_at IS NULL AND d.kind = 'upload'
-    AND d.finalize_owner IS NULL AND g.state IN ('draft', 'indexing')
-)`;
 
 /** Something in the draft already holds the document: a live upload or another admin change. */
 const DOCUMENT_HELD = `(
@@ -92,8 +86,9 @@ export type DocumentChangeOutcome =
 
 /**
  * Records a removal or a reader change of one document in the open upload
- * draft, with its audit row, in one batch guarded on the draft still building
- * and nothing else in it holding the document. The same request again (a retry)
+ * draft, with its audit row, in one batch guarded on the draft being open and
+ * nothing else in it holding the document. A draft that was being checked, or
+ * passed, goes back to building in the same batch. The same request again (a retry)
  * answers with the first one's id and writes nothing.
  */
 export async function requestDocumentChange(
@@ -106,7 +101,7 @@ export async function requestDocumentChange(
   const acl = change.kind === "readers" ? change.acl : null;
   const dates = change.kind === "readers" ? change.dates : undefined;
   const guard: SqlCondition = {
-    sql: `${BUILDING_UPLOAD_DRAFT} AND NOT ${DOCUMENT_HELD}`,
+    sql: `${DRAFT_TAKES_CHANGES} AND NOT ${DOCUMENT_HELD}`,
     params: [generationId, generationId, documentId, generationId, documentId],
   };
   const audit = adminAuditStatement(
@@ -155,6 +150,7 @@ export async function requestDocumentChange(
         now,
         ...(audit.ifAudited.params as string[]),
       ),
+    ...reopenStatements(db, generationId, audit.ifAudited, now),
   ]);
   if (audited(results)) {
     return { status: "requested", actionId };

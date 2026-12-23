@@ -1,7 +1,7 @@
-/** Wire contracts for the admin Overview, Unanswered, Health, Activity and Evals read-outs. */
+/** Wire contracts for the admin Overview, Health, Activity and Evals read-outs. */
 import { FEEDBACK_REASONS, FEEDBACK_VALUES, type FeedbackReason, type FeedbackValue } from "./chat";
 
-/** Overview, Unanswered and Activity read the last 7 or 30 days. */
+/** Overview and Activity read the last 7 or 30 days. */
 export type AdminRange = "7d" | "30d";
 
 export const ADMIN_RANGE_DAYS: Record<AdminRange, number> = { "7d": 7, "30d": 30 };
@@ -72,17 +72,6 @@ export type OverviewTokenUsage = {
   /** Completed answers this week with no usage recorded (older turns, the scripted demo, a provider that didn't report it). */
   unreported: number;
 };
-
-export type UnansweredQuestion = {
-  question: string;
-  asks: number;
-  lastAskedAt: number;
-  requests: number;
-  /** Present only when a below-floor candidate department was recorded. */
-  likelyDepartment?: string;
-};
-
-export type UnansweredResponse = { range: AdminRange; generatedAt: number; questions: UnansweredQuestion[] };
 
 export type HealthStatus = "ok" | "warning" | "error";
 

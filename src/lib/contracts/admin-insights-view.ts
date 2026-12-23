@@ -26,26 +26,8 @@ export type KpiView = {
 /** One fact in Overview's knowledge-base strip. `live` marks the active generation's state with a dot. */
 export type FactView = { label: string; value: string; live?: boolean };
 
-export type UnansweredView = {
-  id: string;
-  question: string;
-  /** "Asked 3 times, last yesterday" and what else is known. */
-  meta: string;
-};
-
-/** One question people asked an admin for, with the requests a resolve names. */
-export type OpenRequestView = {
-  requestIds: string[];
-  /** The newest wording; `wordings` has each different one. */
-  question: string;
-  wordings: string[];
-  /** What was asked just before it, the newest first. Empty when it was the first question of its chat. */
-  askedAfter: string[];
-  /** "2 people asked, last yesterday". */
-  meta: string;
-};
-
-export type OpenRequestsView = { items: OpenRequestView[]; draftOpen: boolean; canResolve: boolean };
+/** What waits in To fix: "9 problems", then "6 questions · 3 documents" (empty with none). */
+export type ToFixSummaryView = { headline: string; detail: string };
 
 export type SystemRowView = {
   id: string;

@@ -132,18 +132,19 @@ describe("Rail", () => {
   it("hides the whole Admin group from a member", () => {
     renderRail();
     expect(screen.queryByRole("navigation", { name: "Admin" })).toBeNull();
-    for (const name of ["Overview", "Sources", "People", "Evals", "Activity"]) {
+    for (const name of ["Overview", "To fix", "Sources", "People", "Evals", "Activity"]) {
       expect(screen.queryByRole("link", { name })).toBeNull();
     }
   });
 
-  it("shows Overview, Sources, People, Evals and Activity to an admin, in order", () => {
+  it("shows Overview, To fix, Sources, People, Evals and Activity to an admin, in order", () => {
     renderRail({ identity: admin });
     const group = screen.getByRole("navigation", { name: "Admin" });
     expect(within(group).getByText("Admin")).toBeInTheDocument();
     const links = within(group).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "Overview",
+      "To fix",
       "Sources",
       "People",
       "Evals",
@@ -151,6 +152,7 @@ describe("Rail", () => {
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/admin/overview",
+      "/admin/to-fix",
       "/admin/sources",
       "/admin/people",
       "/admin/evals",
@@ -342,6 +344,7 @@ describe("Rail", () => {
       "Search",
       "Library",
       "Overview",
+      "To fix",
       "Sources",
       "People",
       "Evals",
