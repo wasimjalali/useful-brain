@@ -98,6 +98,27 @@ async function draftWithFix(departments: string[], stage: "ready" | "failed" | "
   return id;
 }
 
+/** A fix for everyone that went live a second ago, with nobody told yet. */
+async function liveFix(): Promise<void> {
+  const draft = await draftWithFix([]);
+  await env.CORPUS_DB.batch([
+    corpus("UPDATE corpus_generations SET state = 'active', promoted_at = ? WHERE id = ?", Date.now() - 1000, draft),
+    corpus("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1", draft),
+  ]);
+}
+
+/** The database, with `land` run just before people are told, the first `times` times. */
+const landing = (land: () => Promise<unknown>, times: number) => ({
+  prepare: (sql: string) => env.OPERATIONS_DB.prepare(sql),
+  batch: async (statements: D1PreparedStatement[]) => {
+    if (times > 0) {
+      times -= 1;
+      await land();
+    }
+    return env.OPERATIONS_DB.batch(statements);
+  },
+});
+
 describe("when a fix goes live", () => {
   it("tells whoever asked and can read it, in their own words, and leaves the rest to the admin", async () => {
     await refuse("member-maya", "Can CONTRACTORS take parental leave?");
@@ -156,11 +177,7 @@ describe("when a fix goes live", () => {
     await refuse("member-priya");
     await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
     await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
-    const draft = await draftWithFix([]);
-    await env.CORPUS_DB.batch([
-      corpus("UPDATE corpus_generations SET state = 'active', promoted_at = ? WHERE id = ?", Date.now() - 1000, draft),
-      corpus("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1", draft),
-    ]);
+    await liveFix();
     await refuse("member-maya", QUESTION, Date.now());
     await refuse("member-priya", QUESTION, Date.now());
     // Her newest event is a late vote on another old answer. The refusal behind it still counts.
@@ -177,27 +194,37 @@ describe("when a fix goes live", () => {
   });
 });
 
-it("leaves out someone whose new refusal lands while others are being told", async () => {
+it("leaves out someone refused again while others are being told, however they spelled the question", async () => {
   await refuse("member-maya");
   await refuse("member-priya");
+  await refuse("member-jordan");
   await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
   await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
-  const draft = await draftWithFix([]);
-  await env.CORPUS_DB.batch([
-    corpus("UPDATE corpus_generations SET state = 'active', promoted_at = ? WHERE id = ?", Date.now() - 1000, draft),
-    corpus("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1", draft),
-  ]);
-  const racing = {
-    prepare: (sql: string) => env.OPERATIONS_DB.prepare(sql),
-    batch: async (statements: D1PreparedStatement[]) => {
-      await refuse("member-maya", QUESTION, Date.now());
-      await refuse("member-priya", QUESTION, Date.now());
-      return env.OPERATIONS_DB.batch(statements);
-    },
-  };
+  await liveFix();
+  const racing = landing(async () => {
+    // Two spaces, and a full-width question mark: the same question, but not to SQLite's lower and trim.
+    await refuse("member-maya", "Can  contractors take parental leave?", Date.now());
+    await refuse("member-priya", "CAN CONTRACTORS TAKE PARENTAL LEAVE\uff1f", Date.now());
+    // Another question: it's read again, and Jordan is still told.
+    await refuse("member-jordan", "Where is the lunch menu?", Date.now());
+  }, 1);
   await settleQuestionFixes(racing as never, env.CORPUS_DB as never, Date.now() + 1);
   expect(await own("member-maya")).toEqual([]);
   expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
+  expect(await own("member-jordan")).toMatchObject([{ question: QUESTION, status: "answered" }]);
+  expect(await fixStatus()).toBe("live");
+});
+
+it("tells nobody while refusals keep landing on someone it would tell, and the next pass finishes", async () => {
+  await refuse("member-maya");
+  await liveFix();
+  const racing = landing(() => refuse("member-maya", "Where is the lunch menu?", Date.now()), Infinity);
+  await settleQuestionFixes(racing as never, env.CORPUS_DB as never, Date.now() + 1);
+  expect(await own("member-maya")).toEqual([]);
+  expect(await fixStatus()).toBe("waiting");
+  await settleQuestionFixes(env.OPERATIONS_DB as never, env.CORPUS_DB as never, Date.now() + 1);
+  expect(await own("member-maya")).toMatchObject([{ question: QUESTION, status: "answered" }]);
+  expect(await fixStatus()).toBe("live");
 });
 
 describe("when a fix never goes live", () => {

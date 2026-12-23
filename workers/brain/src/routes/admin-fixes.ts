@@ -429,12 +429,13 @@ async function draftFor(work: Work, question: string, askedAfter: string | null)
   }
   const { evidence, documents } = await tools.find(askedAfter ? `${askedAfter}\n${question}` : question);
   const drafted = await draftAnswer(tools.chat, { question, askedAfter, evidence, signal: work.signal });
+  const empty = emptyDraft(question);
+  // With nothing of the model's in it, title or body, there's nothing it could give away.
+  const untouched = drafted.title === empty.title && drafted.body === empty.body;
   return {
     ...drafted,
     sources: drafted.sources.map((source) => sourceOf(source, documents)),
-    // With nothing of the model's in it, there's nothing it could give away.
-    restricted:
-      drafted.body === emptyDraft(question).body ? [] : readFor(evidence, documents).filter(({ readers }) => readers.kind !== "everyone"),
+    restricted: untouched ? [] : readFor(evidence, documents).filter(({ readers }) => readers.kind !== "everyone"),
   };
 }
 
