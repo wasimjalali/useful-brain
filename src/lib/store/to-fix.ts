@@ -285,7 +285,7 @@ async function questionItem(group: Group, documents: Map<string, ToFixDocument>,
   };
 }
 
-const questionId = async (key: string) => `q-${(await sha256Hex(key)).slice(0, 24)}`;
+export const questionId = async (key: string) => `q-${(await sha256Hex(key)).slice(0, 24)}`;
 
 function isWaiting(item: ToFixItem): boolean {
   switch (item.kind) {
@@ -451,7 +451,7 @@ export async function loadQuestionGroups(db: OperationsDatabase, now: number): P
   return new Map(groups.map((group) => [group.key, group]));
 }
 
-const findQuestion = async (db: OperationsDatabase, question: string, now: number) =>
+export const findQuestion = async (db: OperationsDatabase, question: string, now: number): Promise<Group | undefined> =>
   (await loadQuestionGroups(db, now)).get(normalizeRequestQuestion(question));
 
 export const peopleOf = (group: Group): string[] => [...new Set([...group.noAnswer, ...group.votes.keys()])];

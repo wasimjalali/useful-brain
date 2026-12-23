@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-requests";
 import type { ShellResponse } from "../../../src/lib/contracts/shell";
-import type { ToFixQuestion, ToFixResponse } from "../../../src/lib/contracts/to-fix";
+import type { RecentChangesResponse, ToFixQuestion, ToFixResponse } from "../../../src/lib/contracts/to-fix";
 import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
 import { draftRevision } from "../../../src/lib/store/drafts";
 import { settleQuestionFixes } from "../../../src/lib/store/settle-fixes";
@@ -66,6 +66,15 @@ const action = async (path: string) => {
 
 /** A draft that passed its checks, holding one document that answers QUESTION for these departments. */
 async function draftWithFix(departments: string[], stage: "ready" | "failed" | "parsing" = "ready"): Promise<string> {
+  const id = await draftWith(departments, stage);
+  await recordQuestionFix(env.OPERATIONS_DB as never, {
+    id: `uf-fo-${drafts}`, question: QUESTION, generationId: id, documentId: `upl-fo-${drafts}`, createdBy: "member-jordan", now: Date.now() - 1000,
+  });
+  return id;
+}
+
+/** The same, with nothing tying the document to a question, like one that was synced. */
+async function draftWith(departments: string[], stage: "ready" | "failed" | "parsing" = "ready"): Promise<string> {
   drafts += 1;
   const [id, now] = [`g-fo-${drafts}`, Date.now() - 1000];
   const file = `uf-fo-${drafts}`;
@@ -88,13 +97,17 @@ async function draftWithFix(departments: string[], stage: "ready" | "failed" | "
           `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, allowed_departments, chunk_count, file_name, updated_at)
            VALUES (?, ?, 'SECRET TITLE', ?, ?, 1, 'contractor-leave.md', ?)`,
           `upl-fo-${drafts}`, id, scope, JSON.stringify(departments), now,
+        ),
+        corpus("INSERT INTO document_bodies (document_id, generation_id, body) VALUES (?, ?, 'Contractors can.')", `upl-fo-${drafts}`, id),
+        corpus(
+          `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content, start_offset, end_offset,
+             content_digest, vector_id, acl_group, access_scope, allowed_departments, created_at)
+           VALUES (?, ?, 'dv', ?, 'Leave', 0, 'Contractors can.', 0, 16, 'cd', ?, '0123456789abcdef0123456789abcdef', ?, ?, ?)`,
+          `c-fo-${drafts}`, `upl-fo-${drafts}`, id, `v-fo-${drafts}`, scope, JSON.stringify(departments), now,
         )]
       : []),
     corpus("INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)", id),
   ]);
-  await recordQuestionFix(env.OPERATIONS_DB as never, {
-    id: file, question: QUESTION, generationId: id, documentId: `upl-fo-${drafts}`, createdBy: "member-jordan", now,
-  });
   return id;
 }
 
@@ -252,5 +265,119 @@ describe("when a fix never goes live", () => {
     await action(`/admin/drafts/${await draftWithFix([], "failed")}/promote`);
     expect(await own("member-maya")).toEqual([]);
     expect(await fixStatus()).toBe("dropped");
+  });
+});
+
+describe("a question marked as fixed by a document that changed elsewhere", () => {
+  const changesFor = (text = QUESTION, cookie = admin) => call("/admin/to-fix/changes", cookie, { json: { question: text } });
+  const changes = async () => (await (await changesFor()).json()) as RecentChangesResponse;
+  const mark = (fileId = `uf-fo-${drafts}`, text = QUESTION, cookie = admin) =>
+    call("/admin/to-fix/fixed", cookie, { json: { question: text, fileId } });
+  const promote = (draft: string) => action(`/admin/drafts/${draft}/promote`);
+  const audits = async () =>
+    (await env.OPERATIONS_DB.prepare("SELECT admin_principal_id AS admin FROM admin_audit WHERE action = 'question.fixed'").all()).results;
+
+  it("offers what the draft holds, waits for it, then tells whoever asked and can read it", async () => {
+    await refuse("member-maya");
+    await refuse("member-priya");
+    const draft = await draftWith(["engineering", "operations"]);
+    expect(await changes()).toEqual({
+      people: 2,
+      changes: [
+        { fileId: `uf-fo-${drafts}`, documentId: `upl-fo-${drafts}`, title: "SECRET TITLE", fileName: "contractor-leave.md", liveAt: null, readable: 1 },
+      ],
+    });
+    expect(await (await mark()).json()).toEqual({ ok: true, live: false });
+    expect(await question()).toMatchObject({ waiting: true });
+    expect(await own("member-maya")).toEqual([]);
+    expect(await audits()).toEqual([{ admin: "member-jordan" }]);
+
+    await promote(draft);
+    const [told] = await own("member-maya");
+    expect(told).toMatchObject({ status: "answered", unseen: true });
+    expect(JSON.stringify(told)).not.toMatch(/SECRET TITLE|contractor-leave/);
+    expect(await own("member-priya")).toEqual([]);
+    expect(await question()).toMatchObject({ people: 1, waiting: false });
+  });
+
+  it("tells people at once when the document is live already", async () => {
+    await refuse("member-maya");
+    await promote(await draftWith([]));
+    expect(await own("member-maya")).toEqual([]);
+    expect((await changes()).changes).toMatchObject([{ liveAt: expect.any(Number), readable: 1 }]);
+    expect(await (await mark()).json()).toEqual({ ok: true, live: true });
+    expect(await own("member-maya")).toMatchObject([{ status: "answered" }]);
+    expect(await question()).toBeUndefined();
+    // Nothing waits on it now, so there's nobody to tell twice.
+    expect((await mark()).status).toBe(409);
+  });
+
+  it("lets one document answer two questions", async () => {
+    const other = "Do contractors get sick pay?";
+    await refuse("member-maya");
+    await refuse("member-maya", other);
+    const draft = await draftWith([]);
+    for (const text of [QUESTION, other]) {
+      expect((await mark(undefined, text)).status).toBe(200);
+      expect((await mark(undefined, text)).status).toBe(200);
+    }
+    await promote(draft);
+    expect((await own("member-maya")).map((request) => request.question).sort()).toEqual([QUESTION, other]);
+  });
+
+  it("can be marked again once more of the people who asked can read it", async () => {
+    await refuse("member-maya");
+    await refuse("member-priya");
+    await promote(await draftWith(["engineering", "operations"]));
+    expect((await mark()).status).toBe(200);
+    expect(await own("member-priya")).toEqual([]);
+    // Nobody left who asked can read it: marking it would tell nobody.
+    expect((await changes()).changes).toMatchObject([{ readable: 0 }]);
+    expect((await mark()).status).toBe(409);
+
+    for (const table of ["document_catalog", "chunks"]) {
+      await corpus(`UPDATE ${table} SET access_scope = 'public' WHERE document_id = ?`, `upl-fo-${drafts}`).run();
+    }
+    expect((await mark()).status).toBe(200);
+    expect(await own("member-priya")).toMatchObject([{ status: "answered" }]);
+  });
+
+  it("offers nothing that can't be the answer: asked again since, rolled back, still being read or failed", async () => {
+    await refuse("member-maya");
+    const draft = await draftWith([]);
+    await corpus("UPDATE upload_files SET stage = 'embedding' WHERE id = ?", `uf-fo-${drafts}`).run();
+    expect((await changes()).changes).toEqual([]);
+    await corpus("UPDATE upload_files SET stage = 'ready' WHERE id = ?", `uf-fo-${drafts}`).run();
+    await promote(draft);
+    expect((await changes()).changes).toHaveLength(1);
+
+    // The live library has another version of it now, as after a rollback.
+    const file = `upl-fo-${drafts}`;
+    for (const table of ["document_catalog", "chunks"]) {
+      await corpus(`UPDATE ${table} SET generation_id = ? WHERE document_id = ?`, activeId, file).run();
+    }
+    await corpus("INSERT INTO document_bodies (document_id, generation_id, body) VALUES (?, ?, 'They can not.')", file, activeId).run();
+    await useLiveLibrary();
+    expect((await changes()).changes).toEqual([]);
+    expect((await mark()).status).toBe(409);
+    await corpus("UPDATE document_bodies SET body = 'Contractors can.' WHERE document_id = ?", file).run();
+    expect((await changes()).changes).toHaveLength(1);
+
+    await refuse("member-priya", QUESTION, Date.now());
+    expect((await changes()).changes).toEqual([]);
+    await env.CORPUS_DB.batch(
+      ["document_catalog", "chunks", "document_bodies"].map((table) => corpus(`DELETE FROM ${table} WHERE document_id = ?`, file)),
+    );
+  });
+
+  it("never names a document this admin can't read, and only admins may ask", async () => {
+    await refuse("member-maya");
+    await draftWith(["finance"]);
+    expect((await changes()).changes).toEqual([]);
+    expect((await mark()).status).toBe(409);
+    expect((await changesFor(QUESTION, cookies["member-maya"])).status).toBe(403);
+    expect((await mark(undefined, QUESTION, cookies["member-maya"])).status).toBe(403);
+    expect((await changesFor("Nobody asked this")).status).toBe(409);
+    expect(await audits()).toEqual([]);
   });
 });

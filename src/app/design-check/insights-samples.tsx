@@ -13,10 +13,11 @@ import { ChangesTable } from "@/components/admin/activity/changes-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
+import { FixedForm } from "@/components/admin/to-fix/fixed-dialog";
 import { FixForm, fixDraftFrom } from "@/components/admin/to-fix/fix-dialog";
 import { ConflictForm } from "@/components/admin/to-fix/conflict-dialog";
 import { DraftCheckNotice } from "@/components/admin/sources/draft-check";
-import type { ConflictCheck, DraftAnswerResponse, SuggestFixResponse, ToFixConflict, ToFixItem } from "@/lib/contracts/to-fix";
+import type { ConflictCheck, DraftAnswerResponse, RecentChangesResponse, SuggestFixResponse, ToFixConflict, ToFixItem } from "@/lib/contracts/to-fix";
 import { Dialog as DialogRoot } from "@/components/ui/dialog";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
@@ -213,6 +214,15 @@ const FIX: SuggestFixResponse = {
   tooWide: [],
 };
 
+const CHANGED: RecentChangesResponse = {
+  people: 4,
+  changes: [
+    { fileId: "uf-1", documentId: "d-1", title: "Travel and Expenses Policy", fileName: "travel.pdf", liveAt: null, readable: 4 },
+    { fileId: "uf-2", documentId: "d-3", title: "Dublin Office Guide", fileName: "dublin.md", liveAt: NOW - DAY, readable: 1 },
+    { fileId: "uf-3", documentId: "d-4", title: "Finance Close Calendar", fileName: "close.xlsx", liveAt: NOW - 2 * DAY, readable: 0 },
+  ],
+};
+
 const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({
   document: { id, title, fileName: `${id}.md`, synced: false, inDraft },
   effectiveDate: inDraft ? "2027-01-01" : "2025-06-01",
@@ -257,6 +267,8 @@ export function ToFixSamples() {
     replaceDocument: async () => ({ ok: true as const, data: { ...ADDED.data, batchId: "ub-1", fileId: "uf-1" } }),
     putFile: async () => ({ ok: true as const }),
     notAConflict: async () => ({ ok: true as const, data: { ok: true as const } }),
+    recentChanges: async () => ({ ok: true as const, data: CHANGED }),
+    markFixed: async () => ({ ok: true as const, data: { ok: true as const, live: false } }),
   };
   const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true, check: null });
   return (
@@ -283,6 +295,11 @@ export function ToFixSamples() {
       <DialogRoot>
         <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
           <ConflictForm busy={false} conflict={CONFLICT} error={null} onFix={noop} onNotAConflict={noop} />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-lg pt-5`}>
+          <FixedForm busy={false} documentId="d-1" error={null} found={CHANGED} onSave={noop} />
         </div>
       </DialogRoot>
     </div>

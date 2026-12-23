@@ -71,8 +71,8 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
     askedAfter: item.askedAfter,
     requestIds: item.requestIds,
     requestsLabel: `${people(requests)} sent a request`,
-    document: item.document ? { id: item.document.id, title: item.document.title } : null,
-    step: item.document && !mostlyUnanswered(item) ? "fix" : "answer",
+    document: item.document ? { id: item.document.id, title: item.document.title, inDraft: item.document.inDraft } : null,
+    step: !item.document || mostlyUnanswered(item) ? "answer" : item.document.inDraft ? "fixed" : "fix",
     through: item.lastAt,
     problem: problemOf(item),
     meta: [

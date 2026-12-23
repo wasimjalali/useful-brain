@@ -20,7 +20,9 @@ import {
   type ConflictSideView,
   type FixAddedResponse,
   type FixSource,
+  type MarkFixedResponse,
   type NotAConflictResponse,
+  type RecentChangesResponse,
   type ReplacementBody,
   type ReplacementResponse,
   type SuggestFixBody,
@@ -47,6 +49,7 @@ import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/
 import { normalizeRequestQuestion } from "../../../../src/lib/store/document-requests";
 import { checkViewOf, draftTarget, finishConflictScan, startConflictScan, type ScanTarget } from "../../../../src/lib/store/conflicts";
 import { getOpenDraft } from "../../../../src/lib/store/drafts";
+import { loadRecentChanges, markQuestionFixed } from "../../../../src/lib/store/recent-changes";
 import { dismissConflict, loadAskers, loadConflictItems, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
 import { UploadDocumentInDraftError, UploadNameTakenError } from "../../../../src/lib/store/uploads";
 import {
@@ -61,6 +64,7 @@ import {
   type QueueLike,
   type RequestLog,
 } from "../draft-files";
+import { settleFixes } from "./admin-sources";
 
 export type FixesEnv = ChatBackendEnv & {
   OPERATIONS_DB: unknown;
@@ -192,6 +196,7 @@ type Work = {
 };
 
 const NAME_TRIES = 5;
+const NOTHING_WAITS = "Nobody is waiting on this question any more.";
 const CHANGED_AT_SOURCE = "This document comes from a connected source. Change it there, then sync.";
 
 const HANDLERS = {
@@ -255,6 +260,35 @@ const HANDLERS = {
     return { ok: true, ...opened };
   },
 
+  "/admin/to-fix/changes": async (work: Work, body: Body): Promise<RecentChangesResponse> => {
+    const { people, changes } = await changesFor(work, parseQuestion(body.question));
+    return { people, changes: changes.map(({ generationId: _, ...change }) => change) };
+  },
+
+  "/admin/to-fix/fixed": async (work: Work, body: Body): Promise<MarkFixedResponse> => {
+    const { env, operations, corpus, admin, log } = work;
+    const fileId = parseBoundedId(body.fileId, "file id");
+    const { key, changes } = await changesFor(work, parseQuestion(body.question));
+    const change = changes.find((item) => item.fileId === fileId);
+    if (!change) {
+      throw new DraftRefusedError("That document changed again, or someone asked since. Pick it again.");
+    }
+    if (change.readable === 0) {
+      throw new DraftRefusedError("Nobody who asked can read this document.");
+    }
+    await markQuestionFixed(operations, {
+      key,
+      change,
+      by: { adminPrincipalId: admin.userId, requestId: log.requestId },
+      now: log.started,
+    });
+    if (change.liveAt === null) {
+      return { ok: true, live: false };
+    }
+    await settleFixes(env, corpus, log.requestId);
+    return { ok: true, live: true };
+  },
+
   "/admin/to-fix/check": async (work: Work, body: Body): Promise<StartCheckResponse> => {
     const draftId = body.draftId === null ? null : parseBoundedId(body.draftId, "draft id");
     const { corpus, admin, log } = work;
@@ -288,6 +322,14 @@ const HANDLERS = {
     return { ok: true };
   },
 };
+
+async function changesFor({ operations, corpus, admin, log }: Work, question: string) {
+  const found = await loadRecentChanges({ operations, corpus, principal: admin, question, now: log.started });
+  if (!found) {
+    throw new DraftRefusedError(NOTHING_WAITS);
+  }
+  return found;
+}
 
 /** What a check compares: the live library, or the open draft once its checks passed. */
 async function checkTarget(corpus: SqlExecutor, draftId: string | null): Promise<ScanTarget> {

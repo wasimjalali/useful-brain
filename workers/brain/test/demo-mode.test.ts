@@ -133,6 +133,8 @@ describe("demo read-only guard", () => {
     ["POST", "/admin/to-fix/replacement"],
     ["POST", "/admin/to-fix/check"],
     ["POST", "/admin/to-fix/not-a-conflict"],
+    ["POST", "/admin/to-fix/changes"],
+    ["POST", "/admin/to-fix/fixed"],
     ["POST", "/admin/documents/doc-1/reviewed"],
     ["POST", "/approvals/start"],
     ["POST", "/admin/uploads"],

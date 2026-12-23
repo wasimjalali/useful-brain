@@ -8,7 +8,8 @@ const FIXES_MAX = 200;
 /** A second pass takes the fixes a new refusal held back. More could pass D1's queries per call: the upkeep goes on. */
 const PASSES_MAX = 2;
 
-type WaitingFix = { id: string; question: string; createdBy: string };
+/** `fileId` is the upload that carries the fix. */
+type WaitingFix = { id: string; fileId: string; question: string; createdBy: string };
 type LiveFix = WaitingFix & { document: AccessControlled; liveAt: number };
 
 /** A turn that ended with no answer. Its created_at is when it was asked: the refusal lands later, when it ends. */
@@ -32,7 +33,7 @@ export async function settleQuestionFixes(db: OperationsDatabase, corpus: SqlExe
 async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: number): Promise<boolean> {
   const { results: waiting } = await db
     .prepare(
-      `SELECT id, question_normalized AS question, created_by AS createdBy FROM question_fixes
+      `SELECT id, COALESCE(file_id, id) AS fileId, question_normalized AS question, created_by AS createdBy FROM question_fixes
        WHERE status = 'waiting' ORDER BY created_at, id LIMIT ?`,
     )
     .bind(FIXES_MAX)
@@ -80,7 +81,7 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
          AND k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
        WHERE f.id IN (SELECT value FROM json_each(?))`,
     )
-    .bind(JSON.stringify(waiting.map(({ id }) => id)))
+    .bind(JSON.stringify(waiting.map(({ fileId }) => fileId)))
     .all<{
       id: string;
       stage: string;
@@ -95,7 +96,7 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
   const live: LiveFix[] = [];
   const dropped: string[] = [];
   for (const fix of waiting) {
-    const file = files.get(fix.id);
+    const file = files.get(fix.fileId);
     const promoted = file?.state === "active" || file?.state === "archived";
     if (file && !promoted && file.closed_at === null && file.stage !== "failed") {
       continue;

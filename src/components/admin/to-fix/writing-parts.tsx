@@ -186,3 +186,14 @@ export function SourceList({ label, sources, numbered }: { label: string; source
     </section>
   );
 }
+
+/** How many of the people who asked can read a document, in a sentence. */
+export function reachLabel(reached: number, asked: number): string {
+  if (asked === 1) {
+    return reached === 1 ? "The person who asked can read it." : "The person who asked can't read it.";
+  }
+  if (reached === asked) {
+    return `All ${asked} people who asked can read it.`;
+  }
+  return reached === 0 ? `None of the ${asked} people who asked can read it.` : `${reached} of the ${asked} people who asked can read it.`;
+}

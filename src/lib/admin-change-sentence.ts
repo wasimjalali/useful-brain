@@ -87,6 +87,7 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
     return outcome === "declined" ? `declined ${what}` : `closed ${what}`;
   },
   "question.dismiss": () => "dismissed a question in To fix",
+  "question.fixed": () => "marked a question in To fix as fixed",
   "conflict.dismiss": () => "marked two passages as not a conflict",
   "draft.reindex": () => "started a re-index",
   "draft.recheck": () => "ran a draft's checks again",

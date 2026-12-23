@@ -11,7 +11,10 @@ import type {
   DraftAnswerResponse,
   DraftCheckResponse,
   FixAddedResponse,
+  MarkFixedBody,
+  MarkFixedResponse,
   NotAConflictResponse,
+  RecentChangesResponse,
   ReplacementBody,
   ReplacementResponse,
   StartCheckResponse,
@@ -62,6 +65,16 @@ export async function addFixAction(input: AddFixBody): Promise<ActionResult<FixA
 /** Makes room in the open draft for a corrected file; the browser then sends its bytes. */
 export async function replaceDocumentAction(input: ReplacementBody): Promise<ActionResult<ReplacementResponse>> {
   return post("/admin/to-fix/replacement", input, "Couldn't start the upload.");
+}
+
+/** The documents that changed since a question was last asked, for "Mark as fixed". */
+export async function recentChangesAction(question: string): Promise<ActionResult<RecentChangesResponse>> {
+  return post("/admin/to-fix/changes", { question }, "Couldn't load the documents that changed.");
+}
+
+/** Says a document answers a question, so the people who asked are told once it's live. */
+export async function markFixedAction(input: MarkFixedBody): Promise<ActionResult<MarkFixedResponse>> {
+  return post("/admin/to-fix/fixed", input, "Couldn't mark it as fixed.");
 }
 
 /** Compares an open draft's new documents with the rest, or the whole library (null), as this admin reads it. */
