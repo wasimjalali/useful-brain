@@ -13,7 +13,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 
-import { Drafting, GivesAway, SourceList, WritingBox, WritingWindow } from "./writing-parts";
+import { Drafting, GivesAway, reachLabel, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
 /** What an admin is writing for one question. It lives with the page, so closing the window loses nothing. */
 export type AnswerDraft = {
@@ -195,14 +195,3 @@ export function AnswerForm({
     </form>
   );
 }
-
-function reachLabel(reached: number, asked: number): string {
-  if (asked === 1) {
-    return reached === 1 ? "The person who asked can read it." : "The person who asked can't read it.";
-  }
-  if (reached === asked) {
-    return `All ${asked} people who asked can read it.`;
-  }
-  return reached === 0 ? `None of the ${asked} people who asked can read it.` : `${reached} of the ${asked} people who asked can read it.`;
-}
-

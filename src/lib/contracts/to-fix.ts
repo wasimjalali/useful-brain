@@ -38,6 +38,8 @@ export type ToFixQuestion = {
   lastAt: number;
   /** The document the bad answers cited most, when this admin can read it. */
   document: ToFixDocument | null;
+  /** The open draft holds a new version of that document, which may be the fix. */
+  rewritten: boolean;
   /** A fix for it is in the open draft. */
   waiting: boolean;
 };
@@ -142,6 +144,28 @@ export type FixSource = {
   /** It's in the open draft, so there's no live document to open yet. */
   inDraft?: true;
 };
+
+/** A document that changed since a question was last asked, so it may answer it now. */
+export type RecentChange = {
+  /** The upload or synced file that brought the change. */
+  fileId: string;
+  documentId: string;
+  title: string;
+  fileName: string;
+  /** When it went live. Null: it's in the open draft. */
+  liveAt: number | null;
+  /** Of the people the question affects, how many can read it: the ones who'd be told. */
+  readable: number;
+};
+
+/** POST /admin/to-fix/changes: the documents a question can be marked as fixed by, those in the draft first. */
+export type RecentChangesBody = { question: string };
+export type RecentChangesResponse = { people: number; changes: RecentChange[] };
+
+/** POST /admin/to-fix/fixed: says one of them answers the question, wherever the fix was made. */
+export type MarkFixedBody = { question: string; fileId: string };
+/** `live`: the document is live, so people are told now. Otherwise once the draft is promoted. */
+export type MarkFixedResponse = { ok: true; live: boolean };
 
 /** POST /admin/to-fix/draft: a first draft of a document that answers the question. */
 export type DraftAnswerBody = { question: string; askedAfter: string | null };

@@ -29,7 +29,7 @@ export const fixDraftFrom = (suggestion: SuggestFixResponse): FixDraft => ({
 const NEXT: Record<FixRoute, (fileName: string) => string> = {
   edit: () => "Nobody can read the change until you promote the draft.",
   upload: (fileName) => `Correct ${fileName} and upload it. It keeps its readers and dates.`,
-  source: () => "This document comes from a connected source. Change it there, then sync.",
+  source: () => "Change it at its source and sync, then choose Mark as fixed so people hear back.",
 };
 
 /**

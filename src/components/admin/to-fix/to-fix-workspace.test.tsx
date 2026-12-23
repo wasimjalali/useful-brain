@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SuggestFixResponse, ToFixConflict } from "@/lib/contracts/to-fix";
+import type { RecentChangesResponse, SuggestFixResponse, ToFixConflict } from "@/lib/contracts/to-fix";
 import type { ConflictRowView, OverdueRowView, QuestionRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 
@@ -79,6 +79,15 @@ const suggestion = (over: Partial<SuggestFixResponse> = {}): SuggestFixResponse 
   tooWide: [],
   ...over,
 });
+const changed = (count = 3): RecentChangesResponse => ({
+  people: 4,
+  changes: [
+    { fileId: "uf-1", documentId: "d-5", title: "Dublin Office Guide", fileName: "dublin.md", liveAt: null, readable: 3 },
+    { fileId: "uf-2", documentId: "d-7", title: "Travel Policy", fileName: "travel.pdf", liveAt: Date.UTC(2026, 11, 22), readable: 4 },
+    { fileId: "uf-3", documentId: "d-8", title: "Close Calendar", fileName: "close.xlsx", liveAt: Date.UTC(2026, 11, 21), readable: 0 },
+    ...Array.from({ length: 9 }, (_, n) => ({ fileId: `uf-x${n}`, documentId: `d-x${n}`, title: `Guide ${n}`, fileName: `g${n}.md`, liveAt: null, readable: 4 })),
+  ].slice(0, count),
+});
 const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
   closeQuestion: vi.fn(async () => actionSuccess({ closed: true })),
   stillCorrect: vi.fn(async () =>
@@ -114,6 +123,8 @@ const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
   replaceDocument: vi.fn(async () => actionSuccess({ ...ADDED, batchId: "ub-1", fileId: "uf-1" })),
   putFile: vi.fn(async () => ({ ok: true as const })),
   notAConflict: vi.fn(async () => actionSuccess({ ok: true as const })),
+  recentChanges: vi.fn(async () => actionSuccess(changed())),
+  markFixed: vi.fn(async () => actionSuccess({ ok: true as const, live: false })),
   ...over,
 });
 const failed = () => actionFailure(new AppError("VALIDATION_FAILED", "The open draft already changes this document.", false), {
@@ -389,7 +400,7 @@ describe("Suggest a fix", () => {
     show({ suggestFix: suggesting({ route: "source", sources: [] }) });
     open();
     await newWording();
-    expect(screen.getByText("This document comes from a connected source. Change it there, then sync.")).toBeInTheDocument();
+    expect(screen.getByText("Change it at its source and sync, then choose Mark as fixed so people hear back.")).toBeInTheDocument();
     expect(screen.getByText("Nothing else you can read says what's right. Check it before you change it.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy wording" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add to draft|Upload/ })).toBeNull();
@@ -508,5 +519,86 @@ describe("These documents disagree", () => {
     render(<ToFixWorkspace actions={actions({ notAConflict: vi.fn(async () => failed()) })} view={view({ rows: [row] })} />);
     fireEvent.click(within(compare()).getByRole("button", { name: "Not a conflict" }));
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("Mark as fixed", () => {
+  const dialog = () => screen.getByRole("dialog", { name: "Mark as fixed" });
+  const save = () => within(dialog()).getByRole("button", { name: "Mark as fixed" });
+
+  it("lists what changed, with who it would tell, and says one of them answers the question", async () => {
+    const a = actions();
+    render(<ToFixWorkspace actions={a} view={view()} />);
+    more("Is there parking?", "Mark as fixed");
+    const draft = await screen.findByRole("radio", { name: "Dublin Office Guide" });
+    expect(draft).toHaveAccessibleDescription("In the draft. 3 of the 4 people who asked can read it.");
+    expect(a.recentChanges).toHaveBeenCalledExactlyOnceWith("Is there parking?");
+    expect(screen.getByRole("radio", { name: "Travel Policy" })).toHaveAccessibleDescription("Live since 22 Dec 2026. All 4 people who asked can read it.");
+    // It would tell nobody.
+    expect(screen.getByRole("radio", { name: /^Close Calendar/ })).toBeDisabled();
+    expect(save()).toBeDisabled();
+
+    fireEvent.click(draft);
+    fireEvent.click(save());
+    expect(await screen.findByText("Marked as fixed. Whoever asked and can read Dublin Office Guide is told once the draft is live.")).toHaveFocus();
+    expect(a.markFixed).toHaveBeenCalledExactlyOnceWith({ question: "Is there parking?", fileId: "uf-1" });
+    expect(screen.queryByText("Is there parking?")).toBeNull();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("is the step when the draft already changes the document behind a bad answer, which starts picked", async () => {
+    const a = actions({ markFixed: vi.fn(async () => actionSuccess({ ok: true as const, live: true })) });
+    render(<ToFixWorkspace actions={a} view={view({ rows: [{ ...meals, step: "fixed" }] })} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: `More for: ${meals.title}` }), { key: "Enter" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Write the answer", "Add document", "Dismiss"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: `Mark as fixed: ${meals.title}` }));
+    expect(await screen.findByRole("radio", { name: /^Travel Policy/ })).toBeChecked();
+    fireEvent.click(save());
+    expect(await screen.findByText("Marked as fixed. Whoever asked and can read Travel Policy is told in their Library.")).toBeInTheDocument();
+  });
+
+  it("finds a document by its title or file name when many changed", async () => {
+    const a = actions({ recentChanges: vi.fn(async () => actionSuccess(changed(12))) });
+    render(<ToFixWorkspace actions={a} view={view({ rows: [meals] })} />);
+    more(meals.title, "Mark as fixed");
+    expect(await screen.findByRole("radio", { name: "Travel Policy" })).toBeChecked();
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a document" }), { target: { value: "TRAVEL.pdf" } });
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zebra" } });
+    expect(screen.getByText("No document matches.")).toBeInTheDocument();
+    // The picked one is out of sight, so Enter saves nothing.
+    expect(save()).toBeDisabled();
+    fireEvent.submit(save().closest("form")!);
+    expect(a.markFixed).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(save()).toBeEnabled();
+  });
+
+  it("says what to do when nothing changed, and lets a failed load be tried again", async () => {
+    const recentChanges = vi.fn<ToFixActions["recentChanges"]>(async () => actionSuccess(changed(0)));
+    recentChanges.mockResolvedValueOnce(failed());
+    render(<ToFixWorkspace actions={actions({ recentChanges })} view={view()} />);
+    more("Is there parking?", "Mark as fixed");
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/^No document you can read has changed since this was last asked\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as fixed" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the window open, says why and reads the list again when it's refused", async () => {
+    const recentChanges = vi.fn(async () => actionSuccess(changed()));
+    render(<ToFixWorkspace actions={actions({ recentChanges, markFixed: vi.fn(async () => failed()) })} view={view()} />);
+    more("Is there parking?", "Mark as fixed");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Dublin/ }));
+    fireEvent.click(save());
+    // What was picked isn't offered any more.
+    recentChanges.mockResolvedValue(actionSuccess({ people: 4, changes: changed().changes.slice(1) }));
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("The open draft already changes this document.");
+    await waitFor(() => expect(screen.queryByRole("radio", { name: /^Dublin/ })).toBeNull());
+    expect(within(dialog()).getByRole("alert")).toBeVisible();
+    expect(save()).toBeDisabled();
   });
 });
