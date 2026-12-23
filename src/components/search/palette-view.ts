@@ -80,7 +80,7 @@ export type PalettePage = Pick<NavItem, "id" | "label" | "href" | "icon"> & { ke
 const PAGE_DESCRIPTIONS: Record<string, string> = {
   library: "Browse every document you can read.",
   overview: "How answers are doing, and whether the knowledge base is healthy.",
-  "to-fix": "Questions without a good answer and documents due for review.",
+  "to-fix": "Unanswered questions, bad answers, overdue documents and documents that disagree.",
   sources: "Upload, index and promote documents.",
   people: "Roles, access, invites and View as.",
   evals: "Answer quality on the live model.",
@@ -91,7 +91,7 @@ const PAGE_DESCRIPTIONS: Record<string, string> = {
 const PAGE_KEYWORDS: Record<string, string[]> = {
   library: ["documents", "files", "browse"],
   overview: ["dashboard", "home", "health", "metrics"],
-  "to-fix": ["unanswered", "requests", "overdue", "outdated", "problems"],
+  "to-fix": ["unanswered", "requests", "overdue", "outdated", "problems", "conflicts", "disagree"],
   sources: ["upload", "corpus", "generation", "draft", "promote", "connectors"],
   people: ["members", "users", "invite", "roles", "view as"],
   evals: ["evaluations", "quality", "tests"],

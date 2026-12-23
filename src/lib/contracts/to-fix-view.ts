@@ -28,7 +28,12 @@ export type QuestionRowView = RowBase & {
   through: number;
 };
 
-export type OverdueRowView = RowBase & { kind: "overdue"; documentId: string };
+export type OverdueRowView = RowBase & {
+  kind: "overdue";
+  documentId: string;
+  /** False when it comes from a connected source: its dates can't be changed here. */
+  canConfirm: boolean;
+};
 
 /** `title` is the line naming what differs. */
 export type ConflictRowView = RowBase & { kind: "conflict"; conflict: ToFixConflict };

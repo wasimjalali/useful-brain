@@ -488,7 +488,7 @@ async function settleConflict(work: Work, id: string, target: TargetDocument): P
     before: fix.before,
     after: fix.after,
     // The other side is why it changes, whatever the model made of it.
-    sources: [sourceOf(evidence, documents)],
+    sources: [{ ...sourceOf(evidence, documents), ...(other.document.inDraft ? { inDraft: true as const } : {}) }],
   };
 }
 

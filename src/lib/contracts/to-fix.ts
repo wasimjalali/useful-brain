@@ -139,6 +139,8 @@ export type FixSource = {
   text: string;
   /** Who can read the document, to warn when a new one would reach more people. */
   readers: DocumentReaders;
+  /** It's in the open draft, so there's no live document to open yet. */
+  inDraft?: true;
 };
 
 /** POST /admin/to-fix/draft: a first draft of a document that answers the question. */

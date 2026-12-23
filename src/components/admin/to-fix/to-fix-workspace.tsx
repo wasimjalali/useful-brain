@@ -139,6 +139,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 
   function rowActions(row: ToFixRowView) {
     if (row.kind === "overdue") {
+      if (!row.canConfirm) return null;
       return (
         <Button
           aria-label={`Still correct: ${row.title}`}

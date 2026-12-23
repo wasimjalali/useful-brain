@@ -55,6 +55,7 @@ const checklist: OverdueRowView = {
   title: "Vendor Checklist",
   problem: "Review overdue",
   meta: "Review by 1 Sep 2026",
+  canConfirm: true,
 };
 const view = (over: Partial<ToFixView> = {}): ToFixView => ({
   rows: [parking, gym, checklist],
@@ -132,6 +133,12 @@ describe("ToFixWorkspace", () => {
     );
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(within(rows[2]).getByRole("button", { name: "Still correct: Vendor Checklist" })).toBeEnabled();
+  });
+
+  it("offers no Still correct on a document from a connected source", () => {
+    render(<ToFixWorkspace actions={actions()} view={view({ rows: [{ ...checklist, canConfirm: false }] })} />);
+    expect(screen.getByText("Vendor Checklist")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Still correct: Vendor Checklist" })).toBeNull();
   });
 
   it("Still correct saves at once, takes the row away and moves focus to the new date", async () => {
@@ -228,8 +235,8 @@ describe("Write the answer", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Drafting from documents you can read");
     const box = await answerBox();
     expect(a.draftAnswer).toHaveBeenCalledExactlyOnceWith({ question: "Is there parking?", askedAfter: "Where is the Dublin office?" });
+    await waitFor(() => expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: number of spaces]"));
     expect(box).toHaveFocus();
-    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: number of spaces]");
     expect(save()).toBeDisabled();
 
     fireEvent.click(within(screen.getByRole("list", { name: "Blanks" })).getByRole("button", { name: "who to ask" }));
@@ -308,7 +315,7 @@ describe("Suggest a fix", () => {
     expect(a.suggestFix).toHaveBeenCalledExactlyOnceWith({ question: meals.title, conflictId: null, documentId: "d-7" });
     expect(screen.getByText("The limit is $60.")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Evidence" })).getByRole("link", { name: "2027 Rates, opens in a new tab" })).toBeInTheDocument();
-    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: new limit]");
+    await waitFor(() => expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: new limit]"));
     const save = screen.getByRole("button", { name: "Add to draft" });
     expect(save).toBeDisabled();
     // The words the document already has aren't a change.
@@ -441,6 +448,16 @@ describe("These documents disagree", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to draft" }));
     expect(await screen.findByText("Budget Policy is in the draft. People can read it once you promote it.")).toBeInTheDocument();
     expect(a.addFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target));
+  });
+
+  it("doesn't link evidence that's only in the draft: there's no live document to open", async () => {
+    const source = { documentId: "d-1", title: "IT Handbook", section: "Laptops", text: "After 3 years.", readers: { kind: "everyone" as const, names: [] } };
+    const a = actions({ suggestFix: vi.fn(async () => actionSuccess(suggestion({ sources: [{ ...source, inDraft: true }] }))) });
+    render(<ToFixWorkspace actions={a} view={view({ rows: [row] })} />);
+    fireEvent.click(within(compare()).getByRole("button", { name: "Fix this one: Budget Policy" }));
+    await screen.findByRole("textbox", { name: "New" });
+    expect(screen.getByText("IT Handbook")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /IT Handbook/ })).toBeNull();
   });
 
   it("keeps the window open with the reason when it can't be put aside", async () => {

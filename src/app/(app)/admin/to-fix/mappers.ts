@@ -41,9 +41,11 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
       documentId: item.document.id,
       title: item.document.title,
       problem: REVIEW_OVERDUE_LABEL,
+      canConfirm: !item.document.synced,
       meta: [
         `Review by ${effectiveLabel(item.reviewBy)}`,
         ...(item.people > 0 ? [`cited to ${people(item.people)}`] : []),
+        ...(item.document.synced ? ["change it at its source, then sync"] : []),
       ].join(DOT),
     };
   }

@@ -221,6 +221,10 @@ describe("asking for a check", () => {
       expect(check).toMatchObject({ status: "running" });
       expect(found.map(({ difference }) => difference)).toEqual(["Reviews happen each quarter or never"]);
       expect((await call(url, undefined, cookies["member-maya"])).status).toBe(403);
+      // The evidence is only in the draft, so To fix must not link it as a live document.
+      const [{ id }] = found;
+      const fix = await read<SuggestFixResponse>("/admin/to-fix/suggest", { documentId: SECURITY, question: null, conflictId: id });
+      expect(fix.sources).toEqual([expect.objectContaining({ documentId: VENDORS, inDraft: true })]);
       // A draft that changed was checked again, so this result no longer speaks for it.
       await env.CORPUS_DB.prepare("UPDATE draft_checks SET finished_at = 10 WHERE generation_id = ?").bind(draft).run();
       expect((await read<DraftCheckResponse>(url)).check).toBeNull();

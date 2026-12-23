@@ -155,7 +155,11 @@ export function SourceList({ label, sources, numbered }: { label: string; source
           <li className="flex flex-col gap-1" key={`${source.documentId}-${index}`}>
             <span className="flex min-w-0 items-baseline gap-1.5 text-sm leading-5">
               {numbered ? <span className="shrink-0 text-muted-foreground tabular-nums">[{index + 1}]</span> : null}
-              <DocumentLink id={source.documentId} section={source.section} title={source.title} />
+              {source.inDraft ? (
+                <span className="min-w-0 truncate">{source.title}</span>
+              ) : (
+                <DocumentLink id={source.documentId} section={source.section} title={source.title} />
+              )}
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
               {source.section} · {readersLabel(source.readers)}
