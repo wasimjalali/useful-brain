@@ -76,6 +76,7 @@ const suggestion = (over: Partial<SuggestFixResponse> = {}): SuggestFixResponse 
   sources: [
     { documentId: "d-8", title: "2027 Rates", section: "Meals", text: "Meal limits went up.", readers: { kind: "everyone", names: [] } },
   ],
+  tooWide: [],
   ...over,
 });
 const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
@@ -95,6 +96,11 @@ const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
           text: "Spaces are given out by the front desk.",
           readers: { kind: "departments" as const, names: ["operations"] },
         },
+      ],
+      restricted: [
+        { title: "Dublin Office Guide", readers: { kind: "departments" as const, names: ["operations"] } },
+        // Read, not cited: a title or a blank could still give it away.
+        { title: "Lease Terms", readers: { kind: "departments" as const, names: ["operations"] } },
       ],
       askers: [
         { roles: ["standard"], departments: ["operations"] },
@@ -268,7 +274,7 @@ describe("Write the answer", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
     expect(screen.getByText("All 2 people who asked can read it.")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent(
-      "These readers include people who can't read Dublin Office Guide. Check the answer gives nothing away.",
+      "These readers include people who can't read Dublin Office Guide and Lease Terms. Check the answer gives nothing away.",
     );
   });
 
@@ -329,6 +335,15 @@ describe("Suggest a fix", () => {
       question: meals.title, conflictId: null, documentId: "d-7", version: "v1", at: 120, before: "The limit is $60.", after: "The limit is $75.", idempotencyKey: expect.any(String),
     });
     expect(screen.queryByText(meals.title)).toBeNull();
+  });
+
+  it("warns when the document's readers can't all read what the wording rests on", async () => {
+    show({ suggestFix: suggesting({ tooWide: ["2027 Rates"] }) });
+    open();
+    await newWording();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "These readers include people who can't read 2027 Rates. Check the wording gives nothing away.",
+    );
   });
 
   it("offers each question's other step in its menu, only when there's a document to fix", () => {
@@ -418,9 +433,9 @@ describe("answers that arrive late", () => {
     render(<ToFixWorkspace actions={actions({ draftAnswer: vi.fn(async () => failed()) })} view={view()} />);
     fireEvent.click(screen.getByRole("button", { name: `Write the answer: ${parking.title}` }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
-    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Yes, in the garage." } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Parking" } });
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("Yes, in the garage.");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Parking");
   });
 });
 

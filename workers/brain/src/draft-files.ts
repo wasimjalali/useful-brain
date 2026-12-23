@@ -142,7 +142,7 @@ export async function openDraftFile(corpus: SqlExecutor, input: NewDraftFile): P
   const request = {
     ...rest,
     files: [{ name, size }],
-    ...(replaces === undefined ? {} : { replaces: replaces.documentId, replacedDates: "keep" as const }),
+    ...(replaces === undefined ? { newDocuments: true } : { replaces: replaces.documentId, replacedDates: "keep" as const }),
   };
   await releaseFailedKey(corpus, input.idempotencyKey);
   let created = await resolveUploadReplay(corpus, request).catch((error: unknown) => {
@@ -177,21 +177,22 @@ export async function storeTextFile(
   log: RequestLog,
 ): Promise<void> {
   const { corpus, queue, bucket } = env;
-  const row = await getUploadFile(corpus, fileId);
   const sha256 = await sha256Hex(bytes);
-  if (row?.r2_key) {
-    const stored = await bucket.head(row.r2_key);
-    if (stored && stored.customMetadata?.sha256 !== sha256) {
-      throw new DraftRefusedError(EARLIER_VERSION);
+  let winner = (await getUploadFile(corpus, fileId))?.r2_key ?? null;
+  if (winner === null) {
+    // Each try has its own object, so two at once can't write over each other: the first to attach its own wins.
+    const own = `${r2KeyFor(generationId, batchId, fileId)}-${crypto.randomUUID()}`;
+    await bucket.put(own, bytes, { httpMetadata: { contentType: "application/octet-stream" }, customMetadata: { sha256 } });
+    if (!(await recordUploadedObject(corpus, fileId, own, Date.now(), true))) {
+      await bucket.delete(own).catch(() => undefined);
+      winner = (await getUploadFile(corpus, fileId))?.r2_key ?? null;
+      if (winner === null) {
+        throw new DraftRefusedError("The draft just closed. Try again.");
+      }
     }
   }
-  if (row?.r2_key === null) {
-    const key = r2KeyFor(generationId, batchId, fileId);
-    await bucket.put(key, bytes, { httpMetadata: { contentType: "application/octet-stream" }, customMetadata: { sha256 } });
-    if (!(await recordUploadedObject(corpus, fileId, key))) {
-      await bucket.delete(key).catch(() => undefined);
-      throw new DraftRefusedError("The draft just closed. Try again.");
-    }
+  if (winner !== null && (await bucket.head(winner))?.customMetadata?.sha256 !== sha256) {
+    throw new DraftRefusedError(EARLIER_VERSION);
   }
   await publishPendingJobs(corpus, queue, generationId, log);
   await enqueueJob(queue, fileId);

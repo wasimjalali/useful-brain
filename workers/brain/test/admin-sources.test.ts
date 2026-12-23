@@ -988,6 +988,23 @@ describe("draft promote and discard", () => {
     if (kind === "promote") await restoreActive(id);
   });
 
+  it("shows the revision from before it read what the draft holds, so a change it missed can't be confirmed", async () => {
+    const id = await promotableDraft();
+    const seen = await draftRevision(env.CORPUS_DB as never, id);
+    beforeStatement = async (sql) => {
+      if (/SELECT status, reconciled, acl_leaks, live_recall/.test(sql)) {
+        beforeStatement = null;
+        await env.CORPUS_DB.prepare(
+          `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at, finished_at)
+           VALUES ('da-missed', ?, 'remove', 'doc-ops-vendors', 'done', 'member-maya', 1, 1)`,
+        ).bind(id).run();
+      }
+    };
+    const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(view.draft?.revision).toBe(seen);
+    expect((await draftStep(id, "discard", view.draft!.revision)).status).toBe(409);
+  });
+
   it("promote and discard of an unknown draft is 404", async () => {
     expect((await promote("g-unknown")).status).toBe(404);
     expect((await discard("g-unknown")).status).toBe(404);
@@ -1494,12 +1511,15 @@ describe("changing a document through the draft", () => {
     }
   });
 
-  it("Still correct is refused when another version went live while it was read, so old readers never come back", async () => {
+  it.each([
+    ["while it was read", /FROM document_catalog k WHERE/],
+    ["while the draft opened", /INSERT INTO corpus_generations/],
+  ])("Still correct is refused when another version went live %s, so old readers never come back", async (_label, statement) => {
     await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = '2020-01-01' WHERE document_id = 'doc-public-handbook' AND generation_id = ?").bind(activeId).run();
     try {
       await ensureDraftGeneration(env.CORPUS_DB as never, "g-newer");
       beforeStatement = async (sql) => {
-        if (/FROM document_catalog k WHERE/.test(sql)) {
+        if (statement.test(sql)) {
           beforeStatement = null;
           await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = 'g-newer' WHERE singleton = 1").run();
         }
@@ -1508,6 +1528,8 @@ describe("changing a document through the draft", () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({ message: "The live documents changed just now. Try again." });
       expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(0);
+      // The draft it left open starts from what's live, never from what was.
+      expect(await env.CORPUS_DB.prepare("SELECT base_generation_id AS base FROM drafts WHERE closed_at IS NULL").all()).toMatchObject({ results: [{ base: "g-newer" }] });
     } finally {
       await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = '2027-01-01' WHERE document_id = 'doc-public-handbook' AND generation_id = ?").bind(activeId).run();
     }

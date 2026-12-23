@@ -41,23 +41,24 @@ function toDraft(row: DraftRow): OpenDraft {
 
 /**
  * How many changes a draft holds: batches of files, admin changes and syncs, none of which is ever taken out of an
- * open draft. An admin who confirms a step on revision 3 hasn't seen revision 4. Binds the generation id three times.
+ * open draft. An admin who confirms a step on revision 3 hasn't seen revision 4. With "?" it binds the
+ * generation id three times.
  */
-export const DRAFT_REVISION = `(
-  (SELECT COUNT(*) FROM upload_batches WHERE generation_id = ?)
-  + (SELECT COUNT(*) FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck')
-  + (SELECT COUNT(*) FROM source_syncs WHERE generation_id = ?)
+export const draftRevisionSql = (generation: string) => `(
+  (SELECT COUNT(*) FROM upload_batches WHERE generation_id = ${generation})
+  + (SELECT COUNT(*) FROM draft_actions WHERE generation_id = ${generation} AND kind <> 'recheck')
+  + (SELECT COUNT(*) FROM source_syncs WHERE generation_id = ${generation})
 )`;
 
 /** True while the draft is still at `revision`. */
 export const draftAtRevision = (generationId: string, revision: number): SqlCondition => ({
-  sql: `${DRAFT_REVISION} = ?`,
+  sql: `${draftRevisionSql("?")} = ?`,
   params: [generationId, generationId, generationId, revision],
 });
 
 export async function draftRevision(db: SqlExecutor, generationId: string): Promise<number> {
   const row = await db
-    .prepare(`SELECT ${DRAFT_REVISION} AS revision`)
+    .prepare(`SELECT ${draftRevisionSql("?")} AS revision`)
     .bind(generationId, generationId, generationId)
     .first<{ revision: number }>();
   return row!.revision;
@@ -100,6 +101,22 @@ export async function ensureOpenDraft(
     audit?: AdminChange & { action: string };
   },
 ): Promise<{ draft: OpenDraft; created: boolean }> {
+  for (let tries = 0; tries < OPEN_TRIES; tries += 1) {
+    const opened = await openDraft(db, input);
+    if (opened) {
+      return opened;
+    }
+  }
+  throw new Error("the live generation kept changing while a draft was opened");
+}
+
+const OPEN_TRIES = 5;
+
+/** One try. Null when a promotion or rollback moved the live generation first: the draft would copy the wrong one. */
+async function openDraft(
+  db: SqlExecutor,
+  input: Parameters<typeof ensureOpenDraft>[1],
+): Promise<{ draft: OpenDraft; created: boolean } | null> {
   const existing = await getOpenDraft(db);
   if (existing) {
     return { draft: existing, created: false };
@@ -108,6 +125,10 @@ export async function ensureOpenDraft(
   const generationId = newBoundedId("g");
   const baseGenerationId = await activeGenerationId(db);
   await ensureDraftGeneration(db, generationId, now);
+  const baseIsLive: SqlCondition = {
+    sql: `(SELECT active_generation_id FROM corpus_state WHERE singleton = 1) IS ?`,
+    params: [baseGenerationId],
+  };
   const audit = input.audit
     ? [
         adminAuditStatement(
@@ -121,22 +142,24 @@ export async function ensureOpenDraft(
             after: { generationId, kind: input.kind },
             requestId: input.audit.requestId,
           },
-          undefined,
+          baseIsLive,
           now,
         ).statement as unknown as ReturnType<SqlExecutor["prepare"]>,
       ]
     : [];
+  let opened: boolean;
   try {
     // One batch: a losing racer writes neither the draft nor its audit row.
-    await db.batch([
+    const results = await db.batch([
       ...audit,
       db
         .prepare(
           `INSERT INTO drafts (generation_id, kind, base_generation_id, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?)`,
+           SELECT ?, ?, ?, ?, ? WHERE ${baseIsLive.sql}`,
         )
-        .bind(generationId, input.kind, baseGenerationId, input.createdBy, now),
+        .bind(generationId, input.kind, baseGenerationId, input.createdBy, now, baseGenerationId),
     ]);
+    opened = (results.at(-1)?.meta?.changes ?? 0) > 0;
   } catch (error) {
     await db.prepare(`DELETE FROM corpus_generations WHERE id = ?`).bind(generationId).run();
     const winner = await getOpenDraft(db);
@@ -144,6 +167,10 @@ export async function ensureOpenDraft(
       return { draft: winner, created: false };
     }
     throw error;
+  }
+  if (!opened) {
+    await db.prepare(`DELETE FROM corpus_generations WHERE id = ?`).bind(generationId).run();
+    return null;
   }
   const created = await getOpenDraft(db);
   if (!created) {

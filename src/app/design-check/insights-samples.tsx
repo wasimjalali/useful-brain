@@ -183,6 +183,7 @@ const ANSWER: DraftAnswerResponse = {
       readers: { kind: "departments", names: ["hr"] },
     },
   ],
+  restricted: [{ title: "Contractor Engagement Guide", readers: { kind: "departments", names: ["hr"] } }],
   askers: [
     { roles: ["standard"], departments: ["hr"] },
     { roles: ["standard"], departments: ["engineering"] },
@@ -209,6 +210,7 @@ const FIX: SuggestFixResponse = {
       readers: { kind: "everyone", names: [] },
     },
   ],
+  tooWide: [],
 };
 
 const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({

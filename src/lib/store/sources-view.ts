@@ -12,7 +12,7 @@ import type {
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
-import { draftRevision } from "./drafts";
+import { draftRevisionSql } from "./drafts";
 import { readersOf } from "./library-queries";
 
 const PRIVATE_TITLE = "Private document";
@@ -33,7 +33,7 @@ type CatalogRow = {
   synced: number;
 } & DatesRow;
 
-type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string };
+type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string; revision: number };
 
 type CheckRow = {
   status: "running" | "passed" | "failed" | "paused";
@@ -128,11 +128,14 @@ async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesAct
   };
 }
 
-/** The newest draft that is still open, or failed on its own (a discard hides it). */
+/**
+ * The newest draft that is still open, or failed on its own (a discard hides it). Its revision is read here, before
+ * what it holds: a change that lands in between then makes the page's Promote and Discard refuse, never act unseen.
+ */
 async function loadVisibleDraft(db: SqlExecutor): Promise<DraftRow | null> {
   return db
     .prepare(
-      `SELECT d.generation_id, d.kind, d.base_generation_id, g.state
+      `SELECT d.generation_id, d.kind, d.base_generation_id, g.state, ${draftRevisionSql("d.generation_id")} AS revision
        FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
        WHERE g.state IN ('draft', 'indexing', 'reconciling', 'ready')
           OR (g.state = 'failed' AND COALESCE(g.error_code, '') <> 'DISCARDED')
@@ -142,7 +145,7 @@ async function loadVisibleDraft(db: SqlExecutor): Promise<DraftRow | null> {
 }
 
 async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<SourcesDraft> {
-  const [check, files, reindexCounts, actions, revision] = await Promise.all([
+  const [check, files, reindexCounts, actions] = await Promise.all([
     db
       .prepare(
         `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
@@ -178,7 +181,6 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
       )
       .bind(draft.generation_id)
       .first<{ removed: number; changed: number; rechecks: number }>(),
-    draftRevision(db, draft.generation_id),
   ]);
   let embedded = files?.embedded ?? 0;
   let total = files?.total ?? 0;
@@ -193,7 +195,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     id: draft.generation_id,
     kind: draft.kind,
     state: draftState(draft.state, check),
-    revision,
+    revision: draft.revision,
     embeddedChunks: embedded,
     totalChunks: total,
     documents,

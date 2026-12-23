@@ -80,6 +80,14 @@ export class UploadDocumentInDraftError extends WorkerValidationError {
   }
 }
 
+/** A new document's file name went to another document since it was picked. */
+export class UploadNameTakenError extends Error {
+  constructor() {
+    super("The file name is taken.");
+    this.name = "UploadNameTakenError";
+  }
+}
+
 /** Files of an upload replace documents that have other dates, and the request doesn't say which dates win. */
 export class UploadDatesNeededError extends Error {
   constructor(readonly datesNeeded: UploadDatesNeeded["datesNeeded"]) {
@@ -101,6 +109,8 @@ type CreateBatchInput = {
    * has), dates (`replacedDates` must be "keep"), title and place in the library.
    */
   replaces?: string;
+  /** The files are new documents: one that already exists where the draft started is never replaced. */
+  newDocuments?: boolean;
   /** The admin's request, for the audit row. Seeds and tests leave it out. */
   requestId?: string;
   now?: number;
@@ -260,6 +270,16 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
     documentIds.push(input.replaces ?? (await uploadDocumentId(file.name)));
   }
   const documentList = documentIds.map(() => "?").join(", ");
+  if (input.newDocuments && draft?.base_generation_id) {
+    // The draft's base never changes, so there's nothing to race.
+    const taken = await db
+      .prepare(`SELECT 1 AS n FROM document_catalog WHERE generation_id = ? AND document_id IN (${documentList}) LIMIT 1`)
+      .bind(draft.base_generation_id, ...documentIds)
+      .first<{ n: number }>();
+    if (taken) {
+      throw new UploadNameTakenError();
+    }
+  }
   // Conditional on the draft still being open, and on none of its documents
   // being held by another live upload of the draft. The check is part of the
   // batch's first write, so a racing batch cannot slip in.
@@ -352,6 +372,9 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
       .bind(input.generationId, input.generationId, ...documentIds)
       .first<{ document_id: string }>();
     if (held) {
+      if (input.newDocuments) {
+        throw new UploadNameTakenError();
+      }
       throw new UploadDocumentInDraftError(input.files[documentIds.indexOf(held.document_id)].name);
     }
     throw new WorkerValidationError("Promote or discard the current draft first.");
@@ -393,11 +416,13 @@ export async function recordUploadedObject(
   fileId: string,
   r2Key: string,
   now = Date.now(),
+  /** Only when no object is attached yet: of two saves at once, one wins. */
+  first = false,
 ): Promise<boolean> {
   const result = await db
     .prepare(
       `UPDATE upload_files SET r2_key = ?, updated_at = ?
-       WHERE id = ? AND stage = 'parsing' AND source_path IS NULL
+       WHERE id = ? AND stage = 'parsing' AND source_path IS NULL ${first ? "AND r2_key IS NULL" : ""}
          AND EXISTS (
            SELECT 1 FROM upload_batches b
            JOIN drafts d ON d.generation_id = b.generation_id

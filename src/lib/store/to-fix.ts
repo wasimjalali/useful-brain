@@ -15,7 +15,7 @@ import { sha256Hex } from "../ingest/digests";
 import { citedBy, latestAttempt } from "./admin-metrics";
 import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
-import { activeGenerationId, type AdminChange, type SqlExecutor } from "./corpus-d1";
+import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { loadConflicts, openConflicts, type FoundConflict, type FoundSide } from "./conflicts";
 import { fileNameOf } from "./document-catalog";
 import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
@@ -115,8 +115,8 @@ async function loadReach(db: OperationsDatabase, since: number, owner: string | 
   return new Map(results.map((row) => [row.id, row.people]));
 }
 
-/** A person's newest turn on a question. */
-export type AskedTurn = { messageId: string; wording: string; askedAt: number };
+/** The turn that speaks for a person on a question, and when they last got a bad answer to it, in any turn. */
+export type AskedTurn = { messageId: string; wording: string; askedAt: number; lastAskedAt: number };
 
 export type Group = {
   key: string;
@@ -186,11 +186,18 @@ async function loadQuestions(
     if (!group) {
       continue;
     }
-    // A person's newest turn speaks for them.
-    if (group.turns.has(turn.person)) {
+    // A person's newest event speaks for them. That can be a late vote on an old answer, with a newer refusal behind it.
+    const earlier = group.turns.get(turn.person);
+    if (earlier) {
+      earlier.lastAskedAt = Math.max(earlier.lastAskedAt, turn.created_at);
       continue;
     }
-    group.turns.set(turn.person, { messageId: turn.message_id, wording: turn.question, askedAt: turn.created_at });
+    group.turns.set(turn.person, {
+      messageId: turn.message_id,
+      wording: turn.question,
+      askedAt: turn.created_at,
+      lastAskedAt: turn.created_at,
+    });
     if (turn.no_answer === 1) {
       group.noAnswer.add(turn.person);
       continue;
@@ -209,7 +216,7 @@ async function loadQuestions(
 type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
 
 /**
- * Documents of one generation that this admin can read and that are past Review by or named.
+ * Documents of one generation (null: the active one) that this admin can read and that are past Review by or named.
  * Private ones can't be changed here.
  */
 async function loadDocuments(
@@ -217,7 +224,7 @@ async function loadDocuments(
   principal: Principal,
   today: string,
   named: string[],
-  generationId: string,
+  generationId: string | null,
 ): Promise<CatalogDocument[]> {
   const readable = readableCatalogRow(principal);
   const { results } = await corpus
@@ -236,7 +243,8 @@ async function loadDocuments(
                 WHERE o.closed_at IS NULL AND a.document_id = c.document_id
               ) AS in_draft
        FROM document_catalog c
-       WHERE c.generation_id = ? AND c.access_scope <> 'private'
+       WHERE c.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
+         AND c.access_scope <> 'private'
          AND (c.review_by < ? OR c.document_id IN (SELECT value FROM json_each(?)))
          AND ${readable.sql}`,
     )
@@ -350,21 +358,17 @@ export async function loadToFix(input: {
   const { operations, corpus, principal, owner, now } = input;
   const since = now - TO_FIX_DAYS * DAY_MS;
   const today = new Date(now).toISOString().slice(0, 10);
-  // One generation for passages and readers alike: a promotion in between must not show an old passage to the new
-  // version's readers.
-  const live = async () => {
-    const generationId = await activeGenerationId(corpus);
-    return { generationId, found: generationId ? await loadConflicts(corpus, generationId) : [] };
-  };
-  const [{ groups, waiting }, reach, { generationId, found }, dismissed] = await Promise.all([
+  const [{ groups, waiting }, reach, found, dismissed] = await Promise.all([
     loadQuestions(operations, since, owner),
     loadReach(operations, since, owner),
-    live(),
+    loadConflicts(corpus, null),
     loadDismissedConflicts(operations),
   ]);
   const conflicts = openConflicts(found, dismissed);
   const named = [...new Set([...groups.flatMap((group) => [...group.cited.keys()]), ...documentIdsOf(conflicts)])];
-  const documents = generationId ? await loadDocuments(corpus, principal, today, named, generationId) : [];
+  // Passages and readers come from one generation: a promotion in between must not show an old passage to the new
+  // version's readers. With no passage to show there's nothing to match.
+  const documents = await loadDocuments(corpus, principal, today, named, found[0]?.generationId ?? null);
   const byId = new Map(documents.map(({ document }) => [document.id, document]));
   const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
     reviewBy !== null && reviewBy < today

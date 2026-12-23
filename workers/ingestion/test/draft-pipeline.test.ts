@@ -315,6 +315,7 @@ describe("finalization claim", () => {
     // It wakes from a wait for budget: the draft isn't its to check any more.
     expect(await reserveCheckRun(db(), draft.generationId, "instance-a")).toBe("superseded");
     await reserveCheckRun(db(), draft.generationId, "instance-b");
+    expect(await reserveCheckRun(db(), draft.generationId, "instance-a")).toBe("superseded");
     await reconcileDraft({ db: db(), vectors: null, generationId: draft.generationId, owner: "instance-b" });
     // Its reconcile ends late too, with the index unreadable: that's not written over the clean audit.
     await reconcileDraft({ db: db(), vectors: fakeVectors().port, inventoryPartlyConfigured: true, generationId: draft.generationId, owner: "instance-a" });

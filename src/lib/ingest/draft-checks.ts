@@ -569,10 +569,16 @@ export async function reserveCheckRun(
   now = Date.now(),
 ): Promise<"started" | "paused" | "existing" | "superseded"> {
   const current = await db
-    .prepare(`SELECT status FROM draft_checks WHERE generation_id = ?`)
+    .prepare(
+      `SELECT d.finalize_owner AS owner, c.status FROM drafts d LEFT JOIN draft_checks c ON c.generation_id = d.generation_id
+       WHERE d.generation_id = ?`,
+    )
     .bind(generationId)
-    .first<{ status: string }>();
-  if (current && current.status !== "paused") {
+    .first<{ owner: string | null; status: string | null }>();
+  if (current?.owner !== owner) {
+    return "superseded";
+  }
+  if (current.status !== null && current.status !== "paused") {
     return "existing";
   }
   const used = await db

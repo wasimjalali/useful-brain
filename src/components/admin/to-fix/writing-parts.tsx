@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { XIcon } from "@/components/icons";
 import { documentHref } from "@/components/search/search-host";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,6 +66,18 @@ export function Drafting() {
   );
 }
 
+/** Warns that new words may tell people what's in documents they can't read. */
+export function GivesAway({ what, titles }: { what: "answer" | "wording"; titles: string[] }) {
+  const listed = titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}`;
+  return (
+    <Alert className="rounded-card" role="note" variant="warning">
+      <AlertDescription className="text-sm text-wrap md:text-wrap">
+        These readers include people who can&apos;t read {listed}. Check the {what} gives nothing away.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** Text to edit, with a button under it for each blank that selects it. */
 export function WritingBox({
   label,
@@ -72,6 +85,7 @@ export function WritingBox({
   onChange,
   disabled,
   focusOnOpen,
+  maxLength = ANSWER_BODY_MAX,
 }: {
   label: string;
   value: string;
@@ -79,6 +93,7 @@ export function WritingBox({
   disabled: boolean;
   /** Starts on the first blank, the first thing to do. */
   focusOnOpen: boolean;
+  maxLength?: number;
 }) {
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -104,7 +119,7 @@ export function WritingBox({
           className="max-h-90 min-h-50 text-base leading-6"
           disabled={disabled}
           id={id}
-          maxLength={ANSWER_BODY_MAX}
+          maxLength={maxLength}
           onChange={(event) => onChange(event.target.value)}
           ref={ref}
           value={value}

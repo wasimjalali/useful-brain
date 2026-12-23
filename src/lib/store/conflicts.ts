@@ -365,7 +365,7 @@ export async function saveConflict(
 
 /** One side, with the date its document took effect. */
 export type FoundSide = ConflictSide & { effectiveDate: string | null };
-export type FoundConflict = { id: string; difference: string; foundAt: number; a: FoundSide; b: FoundSide };
+export type FoundConflict = { id: string; generationId: string; difference: string; foundAt: number; a: FoundSide; b: FoundSide };
 
 /**
  * The clashes between passages a generation has now, newest first. Not yet checked against anyone's rights: show one
@@ -373,7 +373,8 @@ export type FoundConflict = { id: string; difference: string; foundAt: number; a
  */
 export async function loadConflicts(
   db: SqlExecutor,
-  generationId: string,
+  /** Null: the active one. Each clash says which that was, so its documents can be read from the same one. */
+  generationId: string | null,
 ): Promise<FoundConflict[]> {
   const passage = (side: "a" | "b") =>
     `json_object('chunkId', k${side}.chunk_id, 'documentId', k${side}.document_id, 'documentTitle', t${side}.title,
@@ -383,17 +384,18 @@ export async function loadConflicts(
   // pairs every passage of the generation with every other one first.
   const join = (side: "a" | "b") =>
     `CROSS JOIN chunks k${side} ON k${side}.document_id = f.${side}_document_id AND k${side}.content_digest = f.${side}_digest
-       AND +k${side}.generation_id = ?
+       AND +k${side}.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
      CROSS JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
   const { results } = await db
     .prepare(
-      `SELECT f.id, f.difference, f.found_at, f.a_start, f.a_end, f.b_start, f.b_end, ${passage("a")}, ${passage("b")}
+      `SELECT f.id, ka.generation_id, f.difference, f.found_at, f.a_start, f.a_end, f.b_start, f.b_end, ${passage("a")}, ${passage("b")}
        FROM conflicts f ${join("a")} ${join("b")}
        GROUP BY f.id ORDER BY f.found_at DESC, f.id`,
     )
     .bind(generationId, generationId)
     .all<{
       id: string;
+      generation_id: string;
       difference: string;
       found_at: number;
       a_start: number;
@@ -411,6 +413,7 @@ export async function loadConflicts(
   };
   return results.map((row) => ({
     id: row.id,
+    generationId: row.generation_id,
     difference: row.difference,
     foundAt: row.found_at,
     a: side(row.a_passage, row.a_start, row.a_end, row.a_effective),

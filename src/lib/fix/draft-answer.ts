@@ -89,27 +89,6 @@ export function overlaps(sentence: string, passages: string[]): boolean {
 
 const wordsOf = (passages: CitedRetrievalResult[]) => passages.flatMap((item) => [item.section, item.text]);
 
-/**
- * Restricted passages the draft may rest on without saying so: ones with a word of its title or text that neither the
- * question, a passage it cites nor an open passage has.
- */
-export function uncredited(
-  { title, body, sources }: DraftedAnswer,
-  asked: string[],
-  open: CitedRetrievalResult[],
-  restricted: CitedRetrievalResult[],
-): CitedRetrievalResult[] {
-  const known = stems([...asked, ...wordsOf(sources), ...wordsOf(open)].join("\n"));
-  const unexplained = [...stems(`${title}\n${body}`.replace(/\[Fill in:/g, ""))].filter((stem) => !known.has(stem));
-  return restricted.filter((item) => {
-    if (sources.includes(item)) {
-      return false;
-    }
-    const own = stems(wordsOf([item]).join("\n"));
-    return unexplained.some((stem) => own.has(stem));
-  });
-}
-
 /** The sentence as it may stand in the draft, or null when nothing backs it and it leaves nothing to fill in. */
 function checkedSentence(sentence: string, byLabel: Map<string, CitedRetrievalResult>): string | null {
   const labels = (sentence.match(/\[\d{1,2}\]/g) ?? []).filter((label) => byLabel.has(label));

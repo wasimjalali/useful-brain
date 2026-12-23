@@ -1,5 +1,6 @@
 import { uploadDocumentId } from "../ingest/upload-validation";
 import type { SqlExecutor } from "../store/corpus-d1";
+import { releaseFailedKey } from "../store/uploads";
 
 const SLUG_MAX = 60;
 const TRIES = 50;
@@ -17,9 +18,11 @@ function slugOf(title: string): string {
 
 /**
  * The file name for a new document written in the app. A name another document has gets a number, and nobody is told:
- * that document may be one this admin can't read. The same key gives the same name again.
+ * that document may be one this admin can't read. The same key gives the same name again, while its file still stands.
  */
 export async function newFileName(corpus: SqlExecutor, title: string, idempotencyKey: string): Promise<string> {
+  // A failed file holds no name: another document may have taken it since.
+  await releaseFailedKey(corpus, idempotencyKey);
   const earlier = await corpus
     .prepare(
       `SELECT f.file_name FROM upload_batches b JOIN upload_files f ON f.batch_id = b.id WHERE b.idempotency_key = ? LIMIT 1`,

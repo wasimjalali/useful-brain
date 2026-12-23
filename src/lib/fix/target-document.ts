@@ -14,7 +14,7 @@ export type TargetDocument = {
   fileName: string;
   /** The generation it was read from. */
   generationId: string;
-  /** A digest of its text. */
+  /** A digest of everything an admin's change starts from: its text, stored file, title and file name. */
   version: string;
   readers: DocumentReaders;
   acl: UploadAcl;
@@ -31,7 +31,7 @@ export async function loadTargetDocument(
   principal: Principal,
   documentId: string,
 ): Promise<TargetDocument> {
-  const { row, body, reconstructed } = await loadReadableDocument(corpus, generationId, principal, documentId);
+  const { row, body, reconstructed, originalKey } = await loadReadableDocument(corpus, generationId, principal, documentId);
   if (row.access_scope === "private") {
     throw new WorkerNotFoundError();
   }
@@ -45,7 +45,7 @@ export async function loadTargetDocument(
     title: row.title,
     fileName,
     generationId,
-    version: await sha256Hex(body),
+    version: await sha256Hex(JSON.stringify([body, originalKey, row.title, fileName])),
     readers: readersOf(row),
     acl: {
       accessScope: row.access_scope as UploadAcl["accessScope"],

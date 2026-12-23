@@ -11,7 +11,7 @@ import type {
   ToFixQuestion,
   ToFixResponse,
 } from "../../../src/lib/contracts/to-fix";
-import { sha256Hex } from "../../../src/lib/ingest/digests";
+import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { personaCookies, seedTurn } from "./admin-helpers";
 import { sessionEnv } from "./chat-helpers";
@@ -143,19 +143,13 @@ describe("drafting an answer", () => {
     }
   });
 
-  it("lists a restricted passage the title or a blank sentence may give away, though nothing cites it", async () => {
-    const plain = { title: "New vendors", paragraphs: ["A new vendor is approved by [Fill in: who approves it]."] };
-    reply = JSON.stringify(plain);
-    expect((await draft({ question: QUESTION })).sources).toEqual([]);
-    for (const leak of [
-      { ...plain, title: "Vendors reviewed quarterly" },
-      { ...plain, paragraphs: ["The quarter decides it: [Fill in: who approves it]."] },
-      { ...plain, paragraphs: ["Approved by [Fill in: who runs the quarter review]."] },
-    ]) {
-      reply = JSON.stringify(leak);
-      const { sources } = await draft({ question: QUESTION });
-      expect(sources, JSON.stringify(leak)).toMatchObject([{ documentId: VENDORS, readers: { kind: "departments", names: ["operations"] } }]);
-    }
+  it("names every restricted document the model read, cited or not, so the readers start narrow", async () => {
+    reply = JSON.stringify({ title: "HR won", paragraphs: ["A new vendor is approved by [Fill in: who approves it]."] });
+    const read = [{ title: "Vendor List", readers: { kind: "departments", names: ["operations"] } }];
+    expect(await draft({ question: QUESTION })).toMatchObject({ title: "HR won", sources: [], restricted: read });
+    // Nothing of the model's is in it.
+    reply = "I can't help with that.";
+    expect(await draft({ question: QUESTION })).toMatchObject({ restricted: [] });
   });
 
   it("gives one blank when nothing is found or the model's reply can't be used", async () => {
@@ -232,6 +226,37 @@ describe("adding the answer", () => {
     expect(await (await env.SOURCES.get(fresh.r2_key))!.text()).toContain("operations head");
   });
 
+  it("takes one of two saves at once, and stores what it says it stored", async () => {
+    const body = answerBody({ body: "The operations lead approves new vendors." });
+    const other = { ...body, body: "The operations head approves new vendors." };
+    const responses = await Promise.all([post("/admin/to-fix/answer", body), post("/admin/to-fix/answer", other)]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const [file, ...more] = await files();
+    expect(more).toEqual([]);
+    const kept = responses[0].status === 200 ? body : other;
+    expect(await (await env.SOURCES.get(file.r2_key))!.text()).toBe(`# ${kept.title}\n\n${kept.body}\n`);
+  });
+
+  it("gives a retried answer a new name when another document took the first one, and never replaces it", async () => {
+    const body = answerBody();
+    await post("/admin/to-fix/answer", body);
+    const [failed] = await files();
+    await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = 'failed', error_code = 'INTERNAL' WHERE id = ?").bind(failed.id).run();
+    const taken = await uploadDocumentId("vendor-approval.md");
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, allowed_departments, chunk_count, file_name, updated_at)
+       SELECT ?, active_generation_id, 'Someone else''s', 'department', '["engineering"]', 1, 'vendor-approval.md', 1 FROM corpus_state`,
+    ).bind(taken).run();
+    try {
+      const again = await post("/admin/to-fix/answer", body);
+      expect(again.status, await again.clone().text()).toBe(200);
+      expect(((await again.json()) as FixAddedResponse).documentId).not.toBe(taken);
+      expect((await files()).map(({ file_name }) => file_name).sort()).toEqual(["vendor-approval-2.md", "vendor-approval.md"]);
+    } finally {
+      await env.CORPUS_DB.prepare("DELETE FROM document_catalog WHERE document_id = ?").bind(taken).run();
+    }
+  });
+
   it("queues a stored file again when its job was lost, so the draft never waits for ever", async () => {
     await post("/admin/to-fix/answer", answerBody());
     const [file] = await files();
@@ -298,7 +323,9 @@ const fixBody = (over: Record<string, unknown> = {}) => ({
 });
 let version: string;
 beforeAll(async () => {
-  version = await sha256Hex(VENDORS_TEXT);
+  sent = [];
+  reply = "{}";
+  version = (await suggested()).version;
 });
 const VENDORS_TEXT = `# Vendor List\n\n## Approved\n\n${VENDOR_LINE}`;
 /** Runs with one column of a seeded document changed, and puts it back. */
@@ -340,7 +367,6 @@ describe("suggesting a fix", () => {
       after: "The approved vendor list is reviewed every [Fill in: figure] days.",
     });
     expect(VENDORS_TEXT.slice(fix.at, fix.at + fix.before.length)).toBe(fix.before);
-    expect(fix.version).toBe(version);
     const prompts = sent.join("\n");
     expect(prompts).toContain("People marked the answer outdated.");
     for (const secret of ["Spend above the limit", "Bands are reviewed", "Private planning notes", "Escalate P0"]) {
@@ -353,6 +379,17 @@ describe("suggesting a fix", () => {
     expect(fix.after).toBe(fix.before);
     expect(VENDORS_TEXT).toContain(fix.before);
     expect(fix.sources).toEqual([]);
+  });
+
+  it("says which evidence the document's own readers can't read", async () => {
+    const both = { question: "Does the password manager cover the approved vendor list?", conflictId: null, documentId: "doc-public-security" };
+    const suggest = async () => (await (await post("/admin/to-fix/suggest", both)).json()) as SuggestFixResponse;
+    const { before, tooWide } = await suggest();
+    // Nothing changed, so nothing is given away.
+    expect(tooWide).toEqual([]);
+    reply = JSON.stringify({ passage: 1, old: before, new: `${before} The approved vendor list is reviewed each quarter.`, sources: [1] });
+    expect((await suggest()).tooWide).toEqual(["Vendor List"]);
+    expect((await suggested()).tooWide).toEqual([]);
   });
 
   it("gives the whole text to edit when the document says the passage twice, so the wrong one never changes", async () => {
@@ -436,7 +473,7 @@ describe("adding a fix", () => {
     const bad = [
       { after: "Reviewed every [Fill in: how often]." },
       { after: ` ${VENDOR_LINE} ` },
-      { after: "x".repeat(20_001) },
+      { after: "x".repeat(VENDOR_LINE.length + 20_001) },
       { before: "" },
       { at: -1 },
       { at: 1.5 },
@@ -464,6 +501,12 @@ describe("adding a fix", () => {
       expect(await files()).toEqual([]);
     };
     await withBody(`${VENDORS_TEXT}\n\nA new last line.`, refused);
+    // A new file whose text reads the same, such as a PDF with another diagram.
+    const { r2_key: old } = (await env.CORPUS_DB.prepare("SELECT r2_key FROM document_versions WHERE document_id = ?").bind(VENDORS).first<{ r2_key: string }>())!;
+    const storeAs = (key: string) => env.CORPUS_DB.prepare("UPDATE document_versions SET r2_key = ? WHERE document_id = ?").bind(key, VENDORS).run();
+    await storeAs("uploads/g/b/new-diagram");
+    await refused();
+    await storeAs(old);
     // It changed after it was read: the draft that opened next starts from another generation.
     await env.CORPUS_DB.batch([
       env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, created_at, updated_at) VALUES ('g-fx-new', 'indexing', 1, 1)"),

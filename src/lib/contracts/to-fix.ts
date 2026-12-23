@@ -150,12 +150,19 @@ export type DraftAnswerResponse = {
   /** Markdown paragraphs with "[1]" labels into `sources` and "[Fill in: ...]" where a fact is missing. */
   body: string;
   sources: FixSource[];
+  /**
+   * Restricted documents the model read for it, cited or not: a title or a blank can give one away without citing it.
+   * The readers start from these, and wider ones get a warning.
+   */
+  restricted: { title: string; readers: DocumentReaders }[];
   /** What each person who asked can read by, with no names: how many of them the chosen readers reach. */
   askers: { roles: string[]; departments: string[] }[];
 };
 
 export const ANSWER_TITLE_MAX = 120;
 export const ANSWER_BODY_MAX = 20_000;
+/** New wording can add as much to the words it replaces, which can be a whole long document. */
+export const fixMax = (before: string) => before.length + ANSWER_BODY_MAX;
 
 /** POST /admin/to-fix/answer: the edited draft, as a new Markdown document in the open draft. */
 export type AddAnswerBody = {
@@ -191,6 +198,8 @@ export type SuggestFixResponse = {
   /** What they'd say instead, with "[Fill in: ...]" where a fact is missing. Equal to `before` when nothing better is known. */
   after: string;
   sources: FixSource[];
+  /** Titles of documents the model read for it that some of this document's readers can't read. */
+  tooWide: string[];
 };
 
 /** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */
