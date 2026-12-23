@@ -1406,13 +1406,47 @@ describe("changing a document through the draft", () => {
     try {
       const response = await remove("doc-eng-runbook");
       expect(response.status).toBe(409);
-      expect(((await response.json()) as { message: string }).message).toMatch(/GitHub/);
+      expect(((await response.json()) as { message: string }).message).toBe("This document is synced. Change the original, then sync.");
       const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
       expect(view.documents.find((document) => document.id === "doc-eng-runbook")?.changeable).toBe(false);
       expect(view.documents.find((document) => document.id === "doc-ops-vendors")?.changeable).toBe(true);
       expect(view.documents.find((document) => document.id === "doc-private-maya")?.changeable).toBe(false);
     } finally {
       await env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = 'doc-eng-runbook'").bind(original!.source_id).run();
+    }
+  });
+
+  it("links a Drive document to its original, and lets it be changed here once its folder is disconnected", async () => {
+    const id = "doc-eng-runbook";
+    const url = "https://drive.google.com/open?id=1RunbookDocument";
+    const original = await env.CORPUS_DB.prepare("SELECT source_id FROM documents WHERE id = ?").bind(id).first<{ source_id: string }>();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('source-df-1', 'http', 'Runbooks', '{}', 1)"),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, allowed_roles, allowed_departments,
+           state, next_sync_at, created_by, updated_by, created_at, updated_at)
+         VALUES ('df-1', 'source-df-1', '1RunbooksFolder', 'Runbooks', 'department', '[]', '["engineering"]', 'paused', 1, 'a', 'a', 1, 1)`,
+      ),
+      env.CORPUS_DB.prepare("UPDATE documents SET source_id = 'source-df-1' WHERE id = ?").bind(id),
+      env.CORPUS_DB.prepare(
+        `UPDATE document_catalog SET metadata = json_set(metadata, '$.source_url', ?)
+         WHERE document_id = ? AND generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)`,
+      ).bind(url, id),
+    ]);
+    const shown = async () =>
+      ((await (await call("/admin/sources", admin())).json()) as SourcesResponse).documents.find((document) => document.id === id);
+    try {
+      expect(await shown()).toMatchObject({ source: "Runbooks", sourceUrl: url, changeable: false });
+      expect((await remove(id)).status).toBe(409);
+      await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'disconnected'").run();
+      expect(await shown()).toMatchObject({ source: "Runbooks", sourceUrl: url, changeable: true });
+      expect((await remove(id)).status).toBe(200);
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("UPDATE documents SET source_id = ? WHERE id = ?").bind(original!.source_id, id),
+        env.CORPUS_DB.prepare("DELETE FROM drive_folders"),
+        env.CORPUS_DB.prepare("DELETE FROM sources WHERE id = 'source-df-1'"),
+      ]);
     }
   });
 

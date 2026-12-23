@@ -75,9 +75,8 @@ export async function syncedSourceAclCheck(
 ): Promise<{ syncs: number; documentsChecked: number; aclMismatches: number }> {
   const snapshots = await db
     .prepare(
-      `SELECT c.source_id, s.access_scope, s.allowed_roles, s.allowed_departments
-       FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
-       WHERE s.generation_id = ? ORDER BY s.id`,
+      `SELECT source_id, access_scope, allowed_roles, allowed_departments
+       FROM source_syncs WHERE generation_id = ? ORDER BY id`,
     )
     .bind(generationId)
     .all<SnapshotRow>();
@@ -161,8 +160,7 @@ export async function draftChanges(
        WHERE b.generation_id = ?
          AND (
            d.source_id IN (
-             SELECT c.source_id FROM connector_syncs s JOIN connectors c ON c.id = s.connector_id
-             WHERE s.generation_id = ? AND s.status = 'succeeded'
+             SELECT s.source_id FROM source_syncs s WHERE s.generation_id = ? AND s.status = 'succeeded'
            )
            OR EXISTS (
              SELECT 1 FROM draft_actions a

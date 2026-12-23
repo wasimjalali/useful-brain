@@ -1,0 +1,459 @@
+import { introspectWorkflowInstance } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
+import { syncFileId } from "../../../src/lib/store/connector-syncs";
+import { activeGenerationId, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import {
+  autoPromoteDraft,
+  connectDriveFolder,
+  driveFileIssues,
+  getDriveFolder,
+  requestDriveSync,
+  setDriveAutoPublish,
+  setDriveFolderState,
+  setDriveReaders,
+} from "../../../src/lib/store/drive-folders";
+import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
+import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
+import { ACTIVE_DOCUMENTS, db, docxBytes, resetPipeline } from "./helpers";
+
+const ENGINEERING = readersToAcl({ kind: "departments", names: ["engineering"] });
+const HR = readersToAcl({ kind: "departments", names: ["hr"] });
+const BY: AdminChange = { adminPrincipalId: "admin-test", requestId: "req-test" };
+const LEAVE = "1LeavePolicyDocument";
+const DEPLOYS = "1DeploysMarkdownFile";
+const SUBFOLDER = "1EngineeringSubfolder";
+
+let drive: FakeDrive;
+let key: string;
+let folderId: string;
+let sourceId: string;
+const consoleLines: string[] = [];
+
+beforeAll(async () => {
+  key = await fakeServiceAccountKey();
+});
+
+beforeEach(async () => {
+  await resetPipeline();
+  await env.CORPUS_DB.batch(
+    ["drive_file_issues", "drive_syncs", "drive_folders", "admin_audit"].map((table) => env.CORPUS_DB.prepare(`DELETE FROM ${table}`)),
+  );
+  (env as unknown as Record<string, unknown>).GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY = key;
+  drive = new FakeDrive();
+  drive.put({
+    id: LEAVE,
+    name: "Leave policy",
+    mimeType: DOC_MIME,
+    parent: ROOT,
+    content: await docxBytes([{ heading: 1, text: "Leave policy" }, "Leave is twenty five days a year."]),
+  });
+  drive.folder(SUBFOLDER, "Engineering");
+  drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Tuesdays.", { parent: SUBFOLDER });
+  serve(drive);
+  consoleLines.length = 0;
+  for (const level of ["log", "info", "warn", "error"] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      consoleLines.push(args.map(String).join(" "));
+    });
+  }
+  const base = await seedCorpusDocuments({ db: db(), documents: ACTIVE_DOCUMENTS });
+  await promoteGeneration(db(), base.generationId);
+  const connected = await connectDriveFolder(db(), { folderId: ROOT, name: "Brightwell handbook", acl: ENGINEERING, by: BY });
+  if (connected.outcome !== "connected") throw new Error("not connected");
+  folderId = connected.id;
+  sourceId = (await getDriveFolder(db(), folderId))!.sourceId;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+async function queue(trigger: "manual" | "schedule" = "schedule"): Promise<string> {
+  const result = await requestDriveSync(db(), { id: folderId, idempotencyKey: crypto.randomUUID(), trigger, requestedBy: "admin-test" });
+  if (result.outcome !== "accepted") throw new Error(`sync refused: ${result.outcome}`);
+  return result.syncId;
+}
+
+type Instance = Awaited<ReturnType<typeof introspectWorkflowInstance>>;
+type Modify = Parameters<Instance["modify"]>[0];
+
+/** Runs one sync to its end, with the file jobs it starts, no real sleeps and no retry delays. */
+async function run(syncId: string, modify?: Modify) {
+  await using jobs = new AsyncDisposableStack();
+  for (const id of [...drive.items.keys(), LEAVE, DEPLOYS]) {
+    const job = jobs.use(await introspectWorkflowInstance(env.INGESTION_WORKFLOW, await syncFileId(syncId, id)));
+    await job.modify(async (m) => {
+      await m.disableSleeps();
+      await m.disableRetryDelays();
+    });
+  }
+  await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, syncId);
+  await instance.modify(async (m) => {
+    await m.disableSleeps();
+    await m.disableRetryDelays();
+    await modify?.(m);
+  });
+  await env.INGESTION_WORKFLOW.create({ id: syncId, params: { jobId: syncId, idempotencyKey: syncId } });
+  await instance.waitForStatus("complete");
+  return ((await instance.getOutput()) as { sync: string }).sync;
+}
+
+async function syncRow(id: string) {
+  const row = await env.CORPUS_DB.prepare("SELECT status, error_code, error_item, generation_id, changes_json FROM drive_syncs WHERE id = ?")
+    .bind(id)
+    .first<{ status: string; error_code: string | null; error_item: string | null; generation_id: string | null; changes_json: string }>();
+  return { ...row!, changes: JSON.parse(row!.changes_json) as Array<{ kind: string; name: string }> };
+}
+
+/** The folder's documents in a generation. */
+async function documents(generationId: string) {
+  const rows = await env.CORPUS_DB.prepare(
+    `SELECT k.document_id, k.title, k.file_name, k.allowed_departments, k.metadata, b.body
+     FROM document_catalog k JOIN documents d ON d.id = k.document_id
+     JOIN document_bodies b ON b.document_id = k.document_id AND b.generation_id = k.generation_id
+     WHERE k.generation_id = ? AND d.source_id = ? ORDER BY k.file_name`,
+  )
+    .bind(generationId, sourceId)
+    .all<{ document_id: string; title: string; file_name: string; allowed_departments: string; metadata: string; body: string }>();
+  return rows.results;
+}
+
+/** Passes the draft's checks and makes it live, as an admin does in Sources. The test Worker has no index to check against. */
+async function promote(generationId: string) {
+  await passChecks(generationId);
+  await promoteGeneration(db(), generationId, Date.now(), BY);
+}
+
+async function passChecks(generationId: string) {
+  await env.CORPUS_DB.batch([
+    env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId),
+    env.CORPUS_DB.prepare("UPDATE draft_checks SET status = 'passed', reconciled = 1, acl_leaks = 0, error_code = NULL WHERE generation_id = ?").bind(generationId),
+  ]);
+}
+
+/** One sync, made live. */
+async function synced(): Promise<string> {
+  const id = await queue();
+  expect(await run(id)).toBe("succeeded");
+  const generationId = (await syncRow(id)).generation_id!;
+  await promote(generationId);
+  drive.calls.length = 0;
+  return generationId;
+}
+
+const issueCodes = async () => Object.fromEntries((await driveFileIssues(db(), folderId)).map((issue) => [issue.name, issue.code]));
+
+describe("a Drive folder into its own draft", () => {
+  it("brings in Google Docs and files from every subfolder with the folder's readers and a link to each original", async () => {
+    drive.shortcut("1ShortcutToSomewhere", "Pay bands");
+    drive.put({ id: "1TeamPhotoVideoFile", name: "Offsite.mov", mimeType: "video/quicktime", parent: ROOT, content: new Uint8Array(4) });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const sync = await syncRow(id);
+    const rows = await documents(sync.generation_id!);
+    expect(rows.map((row) => [row.file_name, row.title])).toEqual([
+      ["Engineering/Deploys.md", "Deploys"],
+      ["Leave policy.docx", "Leave policy"],
+    ]);
+    expect(rows[1]!.body).toContain("twenty five days");
+    expect(rows.every((row) => row.allowed_departments === '["engineering"]')).toBe(true);
+    expect(JSON.parse(rows[1]!.metadata)).toMatchObject({ source_path: LEAVE, source_url: `https://drive.google.com/open?id=${LEAVE}` });
+    expect(sync.changes.map(({ kind, name }) => `${kind} ${name}`).sort()).toEqual(["added Engineering/Deploys.md", "added Leave policy.docx"]);
+    // Nothing behind the shortcut was asked for, and both files left out say why.
+    expect(await issueCodes()).toEqual({ "Pay bands": "SHORTCUT", "Offsite.mov": "TYPE_NOT_SYNCED" });
+    expect(drive.calls.some((call) => call.includes("1Shortcut") || call.includes("1TeamPhoto"))).toBe(false);
+  });
+
+  it("replaces a changed file, takes a removed one out and leaves an unchanged one alone", async () => {
+    drive.file("1OnboardingMarkdown", "Onboarding.md", "# Onboarding\n\nPair with a buddy.");
+    await synced();
+    drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Thursdays.", { parent: SUBFOLDER });
+    drive.items.delete(LEAVE);
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const sync = await syncRow(id);
+    const rows = await documents(sync.generation_id!);
+    expect(rows.map((row) => row.file_name)).toEqual(["Engineering/Deploys.md", "Onboarding.md"]);
+    expect(rows[0]!.body).toContain("Thursdays");
+    expect(sync.changes.map(({ kind, name }) => `${kind} ${name}`).sort()).toEqual(["changed Engineering/Deploys.md", "removed Leave policy.docx"]);
+    expect(drive.calls.filter((call) => call.startsWith("download") || call.startsWith("export"))).toEqual([`download ${DEPLOYS}`]);
+  });
+
+  it("opens no draft when nothing changed, and keeps one row for its hourly checks", async () => {
+    await synced();
+    const first = await queue();
+    expect(await run(first)).toBe("no_changes");
+    const second = await queue();
+    expect(await run(second)).toBe("no_changes");
+    expect(await getOpenDraft(db())).toBeNull();
+    const rows = await env.CORPUS_DB.prepare("SELECT id FROM drive_syncs WHERE status = 'no_changes'").all<{ id: string }>();
+    expect(rows.results).toEqual([{ id: second }]);
+  });
+
+  it("gives every document new readers with the next sync, without downloading a file again", async () => {
+    await synced();
+    const folder = (await getDriveFolder(db(), folderId))!;
+    expect(await setDriveReaders(db(), { id: folderId, expectedRevision: folder.revision, acl: HR, by: BY })).toBe("updated");
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const rows = await documents((await syncRow(id)).generation_id!);
+    expect(rows.map((row) => row.allowed_departments)).toEqual(['["hr"]', '["hr"]']);
+    expect(drive.count("download") + drive.count("export")).toBe(0);
+  });
+
+  it("leaves out a folder that's connected on its own, so its own readers hold", async () => {
+    await connectDriveFolder(db(), { folderId: SUBFOLDER, name: "Engineering", acl: HR, by: BY });
+    const id = await queue();
+    await run(id);
+    expect((await documents((await syncRow(id)).generation_id!)).map((row) => row.file_name)).toEqual(["Leave policy.docx"]);
+  });
+
+  it("keeps the key, the token and Drive's answers out of its logs and rows", async () => {
+    drive.before = (url) => (url.pathname.endsWith(DEPLOYS) ? driveError(500, "SECRET-DRIVE-BODY") : null);
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    const everything = [...consoleLines, JSON.stringify(await syncRow(id))].join("\n");
+    for (const secret of [TOKEN_CANARY, "SECRET-DRIVE-BODY", "PRIVATE KEY", "gserviceaccount"]) {
+      expect(everything).not.toContain(secret);
+    }
+  });
+});
+
+describe("an incomplete listing removes nothing", () => {
+  const listOf = (id: string) => (url: URL) => url.searchParams.get("q")?.startsWith(`'${id}'`) === true;
+  it.each<[string, string, () => void]>([
+    ["Drive says its search was incomplete", "LISTING_INCOMPLETE", () => {
+      drive.before = (url) => (listOf(SUBFOLDER)(url) ? Response.json({ files: [], incompleteSearch: true }) : null);
+    }],
+    ["a later page fails", "DRIVE_UNAVAILABLE", () => {
+      drive.pageSize = 1;
+      drive.before = (url) => (url.searchParams.has("pageToken") ? driveError(503, "backendError") : null);
+    }],
+    ["a subfolder can be seen but not opened", "SUBFOLDER_CLOSED", () => {
+      drive.items.get(SUBFOLDER)!.canListChildren = false;
+    }],
+    ["the folder isn't shared any more", "FOLDER_NOT_SHARED", () => {
+      drive.items.delete(ROOT);
+    }],
+    ["the folder is in the trash", "FOLDER_TRASHED", () => {
+      drive.items.get(ROOT)!.trashed = true;
+    }],
+    ["an entry can't be read", "LISTING_INCOMPLETE", () => {
+      drive.before = (url) => (listOf(SUBFOLDER)(url) ? Response.json({ files: [{ id: DEPLOYS }] }) : null);
+    }],
+  ])("%s", async (_case, code, break_) => {
+    const live = await synced();
+    break_();
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    const sync = await syncRow(id);
+    expect(sync).toMatchObject({ error_code: code, generation_id: null, error_item: code === "SUBFOLDER_CLOSED" ? "Engineering" : null });
+    expect(await getOpenDraft(db())).toBeNull();
+    expect(await activeGenerationId(db())).toBe(live);
+    expect(await documents(live)).toHaveLength(2);
+  });
+});
+
+describe("one version of the folder", () => {
+  it("starts over from the newer listing when a file changes while files are read", async () => {
+    let edited = false;
+    drive.before = (url) => {
+      if (!edited && url.pathname.endsWith(`${LEAVE}/export`)) {
+        edited = true;
+        drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Mondays.", { parent: SUBFOLDER });
+        drive.file("1AddedMeanwhileFile", "Added.md", "# Added\n\nAdded meanwhile.");
+      }
+      return null;
+    };
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const rows = await documents((await syncRow(id)).generation_id!);
+    expect(rows.map((row) => row.file_name)).toEqual(["Added.md", "Engineering/Deploys.md", "Leave policy.docx"]);
+    expect(rows[1]!.body).toContain("Mondays");
+    // The first round's export is still that version's, so it isn't asked for again.
+    expect(drive.count(`export ${LEAVE}`)).toBe(1);
+  });
+
+  it("opens no draft for a folder that never stops changing", async () => {
+    let edits = 0;
+    drive.before = (url) => {
+      if (url.searchParams.get("alt") === "media") {
+        edits += 1;
+        drive.file(DEPLOYS, "Deploys.md", `# Deploys\n\nEdit ${edits}.`, { parent: SUBFOLDER });
+      }
+      return null;
+    };
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    expect(await syncRow(id)).toMatchObject({ error_code: "FOLDER_CHANGING", generation_id: null });
+  });
+
+  it("never joins or touches a draft it didn't open, and is due again at once", async () => {
+    const id = await queue();
+    let other = "";
+    drive.before = async (url) => {
+      if (!other && url.pathname.endsWith("/export")) {
+        other = (await ensureOpenDraft(db(), { kind: "upload", createdBy: "someone-else" })).draft.generationId;
+      }
+      return null;
+    };
+    expect(await run(id)).toBe("failed");
+    expect(await syncRow(id)).toMatchObject({ error_code: "DRAFT_BUSY", generation_id: null });
+    expect(await getOpenDraft(db())).toMatchObject({ generationId: other, createdBy: "someone-else" });
+    const batches = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_batches").first<{ n: number }>();
+    expect(batches?.n).toBe(0);
+    expect((await getDriveFolder(db(), folderId))!.nextSyncAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("fails its draft when the folder is disconnected halfway", async () => {
+    const id = await queue();
+    const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
+    const spy = vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
+      // The first file's job is started from the sync's index step, once its draft is open.
+      if (options!.id!.startsWith("sf-")) {
+        await setDriveFolderState(db(), { id: folderId, action: "disconnect", by: BY });
+      }
+      return create(options);
+    });
+    expect(await run(id)).toBe("failed");
+    spy.mockRestore();
+    const sync = await syncRow(id);
+    expect(sync.error_code).toBe("DISCONNECTED");
+    expect(sync.generation_id).not.toBeNull();
+    expect(await getOpenDraft(db())).toBeNull();
+  });
+});
+
+describe("files that can't come in", () => {
+  it("says why, keeps the last version that worked and doesn't fetch it again until it changes or an admin syncs", async () => {
+    await synced();
+    drive.items.get(LEAVE)!.modifiedTime = "2026-12-02T09:00:00.000Z";
+    drive.before = (url) => (url.pathname.endsWith("/export") ? driveError(403, "exportSizeLimitExceeded") : null);
+    const first = await queue();
+    expect(await run(first)).toBe("no_changes");
+    expect(await issueCodes()).toEqual({ "Leave policy.docx": "EXPORT_TOO_LARGE" });
+    expect(await documents((await activeGenerationId(db()))!)).toHaveLength(2);
+
+    let exports = 0;
+    drive.before = (url) => {
+      exports += url.pathname.endsWith("/export") ? 1 : 0;
+      return url.pathname.endsWith("/export") ? driveError(403, "exportSizeLimitExceeded") : null;
+    };
+    await run(await queue("schedule"));
+    expect(exports).toBe(0);
+    await run(await queue("manual"));
+    expect(exports).toBe(1);
+  });
+
+  it("takes an emptied file's old text out instead of keeping it live", async () => {
+    await synced();
+    drive.file(DEPLOYS, "Deploys.md", "", { parent: SUBFOLDER });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const sync = await syncRow(id);
+    expect((await documents(sync.generation_id!)).map((row) => row.file_name)).toEqual(["Leave policy.docx"]);
+    expect(sync.changes.map((change) => change.kind)).toEqual(["removed"]);
+    expect(await issueCodes()).toEqual({ "Engineering/Deploys.md": "EMPTY_FILE" });
+  });
+
+  it("waits out a rate limit and carries on", async () => {
+    let refused = 0;
+    drive.before = (url) => (url.pathname.endsWith("/export") && refused++ === 0 ? driveError(403, "userRateLimitExceeded") : null);
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    expect(await documents((await syncRow(id)).generation_id!)).toHaveLength(2);
+  });
+});
+
+describe("publishing without a click", () => {
+  /** A finished sync's draft with every check passed, and publishing on. */
+  async function readyDraft(): Promise<string> {
+    const folder = (await getDriveFolder(db(), folderId))!;
+    await setDriveAutoPublish(db(), { id: folderId, expectedRevision: folder.revision, on: true, by: BY });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const generationId = (await syncRow(id)).generation_id!;
+    await passChecks(generationId);
+    return generationId;
+  }
+
+  it("makes the sync's own draft live and records it as the sync's, under the admin who turned it on", async () => {
+    const generationId = await readyDraft();
+    expect(await autoPromoteDraft(db(), generationId)).toBe(true);
+    // A retried step finds it done and changes nothing.
+    expect(await autoPromoteDraft(db(), generationId)).toBe(true);
+    expect(await activeGenerationId(db())).toBe(generationId);
+    expect(await getOpenDraft(db())).toBeNull();
+    const audit = await env.CORPUS_DB.prepare("SELECT admin_principal_id, after_json FROM admin_audit WHERE action = 'generation.auto_promote'").all<{
+      admin_principal_id: string;
+      after_json: string;
+    }>();
+    expect(audit.results).toHaveLength(1);
+    expect(audit.results[0]!.admin_principal_id).toBe("admin-test");
+    expect(JSON.parse(audit.results[0]!.after_json)).toMatchObject({ generationId, folder: "Brightwell handbook" });
+  });
+
+  it("runs as part of the sync's checks, and only once they pass", async () => {
+    const folder = (await getDriveFolder(db(), folderId))!;
+    await setDriveAutoPublish(db(), { id: folderId, expectedRevision: folder.revision, on: true, by: BY });
+    const live = await activeGenerationId(db());
+    const id = await queue();
+    await run(id);
+    // The test Worker has no index, so the draft's own checks can't pass.
+    expect(await activeGenerationId(db())).toBe(live);
+    expect((await getOpenDraft(db()))?.generationId).toBe((await syncRow(id)).generation_id);
+  });
+
+  const sql = (statement: string) => (generationId: string) =>
+    env.CORPUS_DB.prepare(statement.replaceAll(":g", `'${generationId}'`)).run().then(() => undefined);
+  it.each<[string, (generationId: string) => Promise<unknown>]>([
+    ["publishing is off", async () => {
+      const folder = (await getDriveFolder(db(), folderId))!;
+      await setDriveAutoPublish(db(), { id: folderId, expectedRevision: folder.revision, on: false, by: BY });
+    }],
+    ["the admin who turned it on isn't one any more", sql("UPDATE drive_folders SET auto_publish_stopped = 1")],
+    ["the folder is paused", () => setDriveFolderState(db(), { id: folderId, action: "pause", by: BY })],
+    ["the readers were changed since", async () => {
+      const folder = (await getDriveFolder(db(), folderId))!;
+      expect(await setDriveReaders(db(), { id: folderId, expectedRevision: folder.revision, acl: HR as UploadAcl, by: BY })).toBe("updated");
+    }],
+    ["an upload joined the draft", sql(`INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, created_at)
+      VALUES ('ub-other', :g, 'someone', 'public', 'k-other', 1)`)],
+    ["an admin changed a document in the draft", sql(`INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at)
+      VALUES ('da-other', :g, 'remove', 'base-salary', 'pending', 'someone', 1)`)],
+    ["a check failed", sql("UPDATE draft_checks SET status = 'failed', error_code = 'RECALL_LOW' WHERE generation_id = :g")],
+    ["the index wasn't reconciled", sql("UPDATE draft_checks SET reconciled = 0 WHERE generation_id = :g")],
+    ["a document leaked", sql("UPDATE draft_checks SET acl_leaks = 1 WHERE generation_id = :g")],
+    ["leaks were never counted", sql("UPDATE draft_checks SET acl_leaks = NULL WHERE generation_id = :g")],
+    ["the draft was discarded", (generationId) => claimDiscard(db(), generationId)],
+    ["the live documents moved on", async () => {
+      const other = await seedCorpusDocuments({ db: db(), documents: ACTIVE_DOCUMENTS });
+      await promoteGeneration(db(), other.generationId);
+    }],
+  ])("waits for a click when %s", async (_case, change) => {
+    const generationId = await readyDraft();
+    await change(generationId);
+    const live = await activeGenerationId(db());
+    expect(await autoPromoteDraft(db(), generationId)).toBe(false);
+    expect(await activeGenerationId(db())).toBe(live);
+    expect(live).not.toBe(generationId);
+  });
+
+  it("doesn't undo a rollback: the next draft waits for a click", async () => {
+    const before = (await activeGenerationId(db()))!;
+    const generationId = await readyDraft();
+    expect(await autoPromoteDraft(db(), generationId)).toBe(true);
+    await rollbackGeneration(db(), before, Date.now() + 1, BY);
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const next = (await syncRow(id)).generation_id!;
+    await passChecks(next);
+    expect(await autoPromoteDraft(db(), next)).toBe(false);
+    expect(await activeGenerationId(db())).toBe(before);
+  });
+});
+

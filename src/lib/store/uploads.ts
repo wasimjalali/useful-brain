@@ -34,8 +34,10 @@ export type UploadFileRow = {
   error_code: string | null;
   chunks_total: number | null;
   chunks_embedded: number;
-  /** The repository path of a synced file; null for an upload. */
+  /** The repository path or Drive file id of a synced file; null for an upload. */
   source_path: string | null;
+  /** The page of a Drive file; null for everything else. */
+  source_url: string | null;
 };
 
 export type UploadBatchRow = {
@@ -322,7 +324,7 @@ export async function getUploadFile(db: SqlExecutor, fileId: string): Promise<Up
   return db
     .prepare(
       `SELECT id, batch_id, file_name, byte_size, document_id, r2_key, stage, error_code,
-              chunks_total, chunks_embedded, source_path
+              chunks_total, chunks_embedded, source_path, source_url
        FROM upload_files WHERE id = ?`,
     )
     .bind(fileId)
