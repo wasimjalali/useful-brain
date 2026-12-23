@@ -77,5 +77,5 @@ Settings: publish a Google Drive folder by itself
 Settings: disconnect a Google Drive folder
   Path:     Settings, Connectors, Google Drive, Manage, Disconnect
   Selector: button "Disconnect", then button "Connect again" and link "Open Sources"
-  Expected: a line under the buttons says what happens: syncing stops and the documents already synced (with their count) stay live until an admin deletes them in Sources. One click disconnects, with no question, since Connect again undoes it. The folder then says how many documents are still live and links to Sources, and the list shows it under Disconnected.
+  Expected: a line under the buttons says what happens: syncing stops and the documents already synced (with their count) stay live until an admin deletes them in Sources. One click disconnects, with no question, since Connect again undoes it. The folder then says how many documents are still live and links to Sources, and the list shows it under Disconnected. If its last draft is still open, it says to promote or discard that in Sources instead. Connect again is refused with a plain message while the old sync is still stopping.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts

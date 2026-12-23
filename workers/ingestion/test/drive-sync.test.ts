@@ -429,6 +429,16 @@ describe("files that may come in next time", () => {
     expect(await issueCodes()).toEqual({});
   });
 
+  it("fails and changes nothing when Drive delivers none of several files", async () => {
+    const live = await activeGenerationId(db());
+    drive.before = (url) => (url.pathname.endsWith("/export") || url.searchParams.get("alt") === "media" ? driveError(500, "backendError") : null);
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    expect((await syncRow(id)).error_code).toBe("DRIVE_UNAVAILABLE");
+    expect(await getOpenDraft(db())).toBeNull();
+    expect(await activeGenerationId(db())).toBe(live);
+  });
+
   it("names the file whose indexing failed, and keeps the live documents", async () => {
     const live = await activeGenerationId(db());
     const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);

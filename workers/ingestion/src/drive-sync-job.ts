@@ -405,6 +405,11 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         moved ||= fetched.moved;
       }
       const again = await list(round);
+      // One undelivered file can be that file's own fault. When it's all of several, Drive was down, so nothing changes.
+      const undelivered = [...failures.values()].filter((code) => code === "NOT_DELIVERED").length;
+      if (undelivered > 1 && undelivered === listed.plan.fetch.length) {
+        throw new SyncStop("DRIVE_UNAVAILABLE");
+      }
       if (!moved && again.digest === listed.digest && again.base === listed.base) {
         plan = leaveOut(listed.plan, failures);
         break;
