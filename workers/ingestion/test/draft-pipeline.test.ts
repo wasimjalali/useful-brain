@@ -16,6 +16,7 @@ import {
   type EvalFixture,
 } from "../../../src/lib/ingest/draft-checks";
 import {
+  baseChunkPages,
   copyBaseChunkPage,
   copyBaseDocuments,
   DISCARD_GRACE_MS,
@@ -33,7 +34,7 @@ import { generationNamespace, vectorIdForChunk } from "../../../src/lib/ingest/d
 import { inventoryFromSettings, VectorInventoryError, type VectorInventory } from "../../../src/lib/ingest/vector-inventory";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
 import { claimDiscard, closeDraft, ensureOpenDraft, failDraft, getOpenDraft, markBaseCopied } from "../../../src/lib/store/drafts";
-import { claimFinalize, startIndexing } from "../../../src/lib/store/draft-state";
+import { checksOwner, claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import {
   failSync,
   finishSync,
@@ -274,6 +275,51 @@ describe("finalization claim", () => {
       .bind(draft.generationId)
       .first<{ state: string }>();
     expect(state?.state).toBe("reconciling");
+  });
+
+  it("a change that lands while the checks run takes the claim away, and their verdict is dropped", async () => {
+    const draft = await readyToFinalize();
+    expect(await claimFinalize(db(), draft.generationId, "instance-a")).toBe(true);
+    await reserveCheckRun(db(), draft.generationId);
+    const batch = await createUploadBatch(db(), {
+      generationId: draft.generationId,
+      createdBy: "admin-test",
+      acl: readersToAcl({ kind: "everyone" }),
+      idempotencyKey: `claim-${crypto.randomUUID()}`,
+      files: [{ name: "late.md", size: 4 }],
+    });
+    expect(await checksOwner(db(), draft.generationId)).toBeNull();
+    const verdict = {
+      status: "passed" as const,
+      reconciled: true,
+      mode: "keyword_only" as const,
+      inventoryChecked: false,
+      orphanVectors: null,
+      orphanVectorsInDraft: null,
+      aclLeaks: 0,
+      liveRecall: 1,
+      questionsRun: 1,
+      errorCode: null,
+    };
+    const row = () =>
+      env.CORPUS_DB.prepare(
+        "SELECT g.state, c.status FROM corpus_generations g LEFT JOIN draft_checks c ON c.generation_id = g.id WHERE g.id = ?",
+      )
+        .bind(draft.generationId)
+        .first();
+    // The first run finishes late: with no new claim, then under the claim the new file's job took.
+    expect(await finishCheckRun(db(), draft.generationId, "instance-a", verdict)).toBe(false);
+    expect(await row()).toEqual({ state: "indexing", status: null });
+    await failUploadFile(db(), batch.files[0].id, "INTERNAL");
+    expect(await claimFinalize(db(), draft.generationId, "instance-b")).toBe(true);
+    await reserveCheckRun(db(), draft.generationId);
+    await reconcileDraft({ db: db(), vectors: null, generationId: draft.generationId });
+    expect(await finishCheckRun(db(), draft.generationId, "instance-a", verdict)).toBe(false);
+    await markDraftReady(db(), draft.generationId, "instance-a");
+    expect(await row()).toEqual({ state: "reconciling", status: "running" });
+    expect(await finishCheckRun(db(), draft.generationId, "instance-b", verdict)).toBe(true);
+    await markDraftReady(db(), draft.generationId, "instance-b");
+    expect(await row()).toEqual({ state: "ready", status: "passed" });
   });
 
   it("is refused while a file is still open, and again after the draft closed", async () => {
@@ -1136,9 +1182,10 @@ describe("reconciliation", () => {
     it("records the inventory columns on the draft check and leaves reconcile_mode alone", async () => {
       const { vectors, draft } = await draftWithVectors();
       addOrphan(vectors, "stray-elsewhere", "some-other-namespace");
+      await env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'checker' WHERE generation_id = ?").bind(draft.generationId).run();
       await reserveCheckRun(db(), draft.generationId);
       const outcome = await reconcileDraft({ db: db(), vectors: vectors.port, inventory: listing(vectors.store), generationId: draft.generationId });
-      await finishCheckRun(db(), draft.generationId, {
+      await finishCheckRun(db(), draft.generationId, "checker", {
         status: "passed",
         reconciled: outcome.reconciled,
         mode: outcome.mode,
@@ -1157,7 +1204,7 @@ describe("reconciliation", () => {
         .first<Record<string, unknown>>();
       expect(row).toEqual({ reconcile_mode: "ledger_getbyids", inventory_checked: 1, orphan_vectors: 1, orphan_vectors_in_draft: 0 });
       // Binding-only: the columns stay NULL, not zero.
-      await finishCheckRun(db(), draft.generationId, {
+      await finishCheckRun(db(), draft.generationId, "checker", {
         status: "passed",
         reconciled: true,
         mode: "ledger_getbyids",
@@ -1271,6 +1318,43 @@ describe("check budget and decision", () => {
     // Removals never hide a leak.
     expect(decideChecks({ ...ok, documentsAdded: 0, documentsRemoved: 1, aclLeaks: 1 }).errorCode).toBe("ACL_LEAK");
     expect(decideChecks({ ...ok, documentsAdded: null, documentsRemoved: null }).status).toBe("passed");
+  });
+});
+
+describe("where the base copy's pages start", () => {
+  it("covers every chunk of the base once, in order, whatever other generations hold", async () => {
+    const active = await seedActive();
+    const template = await env.CORPUS_DB.prepare("SELECT id FROM chunks WHERE generation_id = ? LIMIT 1").bind(active.generationId).first<{ id: number }>();
+    const columns = (await env.CORPUS_DB.prepare("SELECT name FROM pragma_table_info('chunks') WHERE name NOT IN ('id', 'chunk_id', 'vector_id', 'chunk_index')").all<{ name: string }>())
+      .results.map((column) => column.name)
+      .join(", ");
+    // Enough chunks for several pages.
+    await env.CORPUS_DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 130)
+       INSERT INTO chunks (chunk_id, vector_id, chunk_index, ${columns})
+       SELECT 'page-' || i, 'page-' || i, 1000 + i, ${columns} FROM n, chunks WHERE chunks.id = ?`,
+    )
+      .bind(template!.id)
+      .run();
+    const draft = await newDraft();
+    await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active.generationId });
+    const pages = await baseChunkPages(db(), active.generationId);
+    expect(pages.length).toBeGreaterThan(2);
+    const results = [];
+    // Last page first: they run side by side, so their order can't matter.
+    for (const afterId of [...pages].reverse()) {
+      results.unshift(
+        await copyBaseChunkPage(
+          { db: db(), ai: null, vectors: null },
+          { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId },
+        ),
+      );
+    }
+    expect(results.map((page) => page.nextAfterId)).toEqual([...pages.slice(1), null]);
+    const total = active.chunkCount + 130;
+    expect(results.reduce((sum, page) => sum + page.copied, 0)).toBe(total);
+    const held = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ n: number }>();
+    expect(held?.n).toBe(total);
   });
 });
 
@@ -1413,7 +1497,7 @@ describe("reconcileWithFinalRecord", () => {
     }, "ledger_getbyids");
     expect(runs).toBe(4);
     expect(names.filter((name) => !name.includes("wait"))).toEqual(attempts(4));
-    expect(waitedMs).toEqual([15_000, 30_000, 60_000]);
+    expect(waitedMs).toEqual([5_000, 10_000, 15_000]);
     expect(outcome).toMatchObject({ reconciled: true, status: "complete" });
   });
 
@@ -1568,7 +1652,7 @@ describe("applyChangeWithWait", () => {
       if (calls < 3) throw new MutationPendingError();
     });
     expect(calls).toBe(3);
-    expect(fake.waitedMs).toEqual([15_000, 30_000]);
+    expect(fake.waitedMs).toEqual([5_000, 10_000]);
   });
 
   it("gives up inside the bound with a readable index error", async () => {

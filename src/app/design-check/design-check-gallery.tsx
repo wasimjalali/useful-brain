@@ -209,8 +209,7 @@ const DRAFT_BUILDING: DraftGenerationView = {
   label: "Draft",
   embeddedChunks: 640,
   totalChunks: 1412,
-  documents: 31,
-  failed: 0,
+  summary: "Embedding 640 of 1412 chunks · 31 documents",
 };
 
 const PAST_GENERATIONS: PastGenerationView[] = [

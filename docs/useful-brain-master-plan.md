@@ -195,6 +195,8 @@ Vectorize stores only vector IDs, embeddings and indexed metadata needed for fil
 
 `draft -> indexing -> reconciling -> ready -> active -> archived`
 
+A change to an open upload draft sends it from `reconciling` or `ready` back to `indexing` and deletes its check result (decision 0018).
+
 1. Create an immutable draft generation in D1.
 2. Resolve sources to immutable R2 objects and document-version rows.
 3. Parse and chunk with stable IDs and content digests.

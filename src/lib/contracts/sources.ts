@@ -94,7 +94,11 @@ export type SourcesDraft = {
   state: DraftState;
   embeddedChunks: number;
   totalChunks: number;
+  /** Files added or replaced. A re-index: every document. */
   documents: number;
+  /** Documents an admin deleted, and ones they gave new readers or dates. */
+  removed: number;
+  changed: number;
   failedFiles: number;
   checks?: { reconciled: boolean; aclLeaks: number; liveRecall: number | null; errorCode: string | null };
   /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
