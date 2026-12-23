@@ -11,7 +11,7 @@ import type {
   UploadStatus,
 } from "../contracts/sources";
 import { WorkerNotFoundError, WorkerValidationError } from "../cf/worker-errors";
-import type { SqlExecutor } from "./corpus-d1";
+import { auditFirst, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
 import { newBoundedId } from "./conversations";
 
@@ -93,6 +93,8 @@ type CreateBatchInput = {
   files: { name: string; size: number }[];
   dates?: DocumentDates;
   replacedDates?: ReplacedDatesChoice;
+  /** The admin's request, for the audit row. Seeds and tests leave it out. */
+  requestId?: string;
   now?: number;
 };
 
@@ -171,7 +173,7 @@ export async function uploadedDocumentDates(
  */
 export async function resolveUploadReplay(
   db: SqlExecutor,
-  input: Omit<CreateBatchInput, "generationId" | "now">,
+  input: Omit<CreateBatchInput, "generationId" | "requestId" | "now">,
 ): Promise<(UploadCreated & { generationId: string }) | null> {
   const existing = await db
     .prepare(
@@ -224,7 +226,8 @@ const LIVE_DOCUMENT_HOLDERS = `SELECT f.document_id, f.file_name FROM upload_fil
  * idempotency key with the same request returns the original ids; with a
  * different request it is rejected. A file whose document another live upload
  * of the draft already holds rejects the whole batch, and so does one that would
- * change a replaced document's dates without the admin's choice.
+ * change a replaced document's dates without the admin's choice. The upload's
+ * audit row joins the batch when `requestId` is given.
  */
 export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput): Promise<UploadCreated> {
   const now = input.now ?? Date.now();
@@ -245,23 +248,43 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
     documentIds.push(await uploadDocumentId(file.name));
   }
   const documentList = documentIds.map(() => "?").join(", ");
+  // Conditional on the draft still being built, so a batch can never land in a
+  // draft that already started its checks, and on none of its documents being
+  // held by another live upload of the draft. The check is part of the batch's
+  // first write, so a racing batch cannot slip in.
+  const audit = auditFirst(
+    db,
+    input.requestId ? { adminPrincipalId: input.createdBy, requestId: input.requestId } : null,
+    {
+      action: "upload.create",
+      targetType: "upload",
+      targetId: batchId,
+      before: null,
+      after: {
+        generationId: input.generationId,
+        files: input.files.map((file, index) => ({ documentId: documentIds[index], name: file.name })),
+      },
+    },
+    {
+      sql: `EXISTS (
+          SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('draft', 'indexing')
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM (${LIVE_DOCUMENT_HOLDERS}) held WHERE held.document_id IN (${documentList})
+        )`,
+      params: [input.generationId, input.generationId, input.generationId, ...documentIds],
+    },
+    now,
+  );
   const statements = [
+    ...audit.statements,
     db
       .prepare(
-        // Conditional on the draft still being built, so a batch can never land
-        // in a draft that already started its checks, and on none of its
-        // documents being held by another live upload of the draft. The check
-        // and the insert are one statement, so a racing batch cannot slip in.
         `INSERT INTO upload_batches (
            id, generation_id, created_by, access_scope, allowed_roles, allowed_departments,
            idempotency_key, effective_date, review_by, replaced_dates, created_at
          ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-         WHERE EXISTS (
-           SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('draft', 'indexing')
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM (${LIVE_DOCUMENT_HOLDERS}) held WHERE held.document_id IN (${documentList})
-         )`,
+         WHERE ${audit.condition.sql}`,
       )
       .bind(
         batchId,
@@ -275,10 +298,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
         dates.reviewBy,
         input.replacedDates ?? null,
         now,
-        input.generationId,
-        input.generationId,
-        input.generationId,
-        ...documentIds,
+        ...(audit.condition.params as string[]),
       ),
   ];
   for (const [index, file] of input.files.entries()) {
@@ -307,7 +327,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
     }
     throw error;
   }
-  if ((results[0]?.meta?.changes ?? 0) !== 1) {
+  if ((results[audit.statements.length]?.meta?.changes ?? 0) !== 1) {
     const held = await db
       .prepare(`SELECT document_id FROM (${LIVE_DOCUMENT_HOLDERS}) held WHERE held.document_id IN (${documentList}) LIMIT 1`)
       .bind(input.generationId, input.generationId, ...documentIds)

@@ -1640,7 +1640,8 @@ describe("rolling back to a past generation", () => {
     expect(open.status).toBe(409);
     expect(((await open.json()) as { message: string }).message).toMatch(/draft is open/);
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(newer);
-    expect(await totalAudits()).toBe(before);
+    // The upload's own row, and none for a rollback.
+    expect(await totalAudits()).toBe(before + 1);
   });
 
   it("refuses a generation whose vectors are gone from the index, and allows it once they are there", async () => {
@@ -1663,6 +1664,26 @@ describe("rolling back to a past generation", () => {
 });
 
 describe("audit rows for draft changes", () => {
+  it("an upload writes one row with its files; a replay and a refused upload write none", async () => {
+    const json = baseBody({ files: [{ name: "Leave Policy.md", size: 20 }, { name: "Travel.md", size: 5 }] });
+    const created = await call("/admin/uploads", admin(), { json });
+    const { batchId } = (await created.json()) as UploadCreated;
+    const files = await env.CORPUS_DB.prepare("SELECT document_id, file_name FROM upload_files WHERE batch_id = ? ORDER BY file_name")
+      .bind(batchId)
+      .all<{ document_id: string; file_name: string }>();
+    const [row, ...others] = await auditRows(created.headers.get("x-request-id")!);
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ action: "upload.create", target_type: "upload", target_id: batchId, admin_principal_id: "member-jordan" });
+    expect((JSON.parse(row.after_json!) as { files: unknown }).files).toEqual(
+      files.results.map((file) => ({ documentId: file.document_id, name: file.file_name })),
+    );
+
+    const before = await totalAudits();
+    expect((await call("/admin/uploads", admin(), { json })).status).toBe(200);
+    expect((await call("/admin/uploads", admin(), { json: baseBody({ files: [{ name: "travel.md", size: 9 }] }) })).status).toBe(400);
+    expect(await totalAudits()).toBe(before);
+  });
+
   it("promote, discard and re-index each write one row in the batch that makes the change", async () => {
     await createBatch();
     const draft = (await env.CORPUS_DB.prepare("SELECT generation_id FROM drafts").first<{ generation_id: string }>())!.generation_id;

@@ -520,7 +520,7 @@ export async function handleAdminSourcesRoute(input: {
       assertAcceptsUploads(draft);
       generationId = draft.generationId;
       // Rows first, queue second: a job must never start before the files it waits for exist.
-      batch = await createUploadBatch(corpus, { generationId, ...request_ });
+      batch = await createUploadBatch(corpus, { generationId, ...request_, requestId });
     } catch (error) {
       if (error instanceof UploadDatesNeededError) {
         done("admin-uploads-dates-needed");

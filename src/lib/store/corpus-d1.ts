@@ -139,7 +139,7 @@ export type AdminChange = { adminPrincipalId: string; requestId: string };
  * `guard` holds, and the condition every later statement must add so the change
  * and its row commit together. Without an admin the guard alone applies.
  */
-function auditFirst(
+export function auditFirst(
   db: SqlExecutor,
   by: AdminChange | null,
   entry: { action: string; targetType: string; targetId: string; before: unknown; after: unknown },

@@ -102,6 +102,7 @@ import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
+import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
 import { handleAdminGithubRoute } from "./routes/admin-github";
@@ -1146,7 +1147,13 @@ const brainWorker = {
           }
         }
         await backfillDocumentCatalog(env.CORPUS_DB as SqlExecutor, generationId);
-        await promoteGeneration(env.CORPUS_DB as SqlExecutor, generationId);
+        await promoteGeneration(
+          env.CORPUS_DB as SqlExecutor,
+          generationId,
+          Date.now(),
+          // The log is of admins' changes: a service or a person promoting their own upload isn't one.
+          isAdminPrincipal(principal) ? { adminPrincipalId: principal.id, requestId } : null,
+        );
         writeOperationalLog({
           requestId,
           principalKind: principal.kind,
@@ -1181,6 +1188,11 @@ const brainWorker = {
       const documentRequestsResponse = await handleAdminDocumentRequestsRoute({ request, path, env, principal, requestId, started });
       if (documentRequestsResponse) {
         return documentRequestsResponse;
+      }
+
+      const changesResponse = await handleAdminChangesRoute({ request, path, env, principal, requestId, started });
+      if (changesResponse) {
+        return changesResponse;
       }
 
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });

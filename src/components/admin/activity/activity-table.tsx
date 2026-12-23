@@ -27,6 +27,7 @@ import type {
 import { OUTCOME_LABEL } from "@/app/(app)/admin/activity/mappers";
 
 import { groupByDay } from "./by-day";
+import { DayHeading } from "./day-heading";
 import { formatTime, useViewerTimeZone } from "./local-time";
 import { OUTCOME_TONE, wentWrong } from "./outcome-tone";
 import { TraceTimeline } from "./trace-timeline";
@@ -223,14 +224,7 @@ export function ActivityTable({
           </TableHead>
         </TableHeaderRow>
         {groupByDay(rows, timeZone).flatMap(({ day, rows: dayRows }) => [
-          <TableBody key={day}>
-            <tr className="block" role="row">
-              <th className="block px-3 pt-5 pb-1.5 text-left text-xs leading-4 font-medium text-foreground-3" scope="rowgroup">
-                {/* The server and the first paint show UTC, and say so. */}
-                {timeZone ? `${day}, ${timeZone}` : day}
-              </th>
-            </tr>
-          </TableBody>,
+          <DayHeading day={day} key={day} timeZone={timeZone} />,
           ...dayRows.map((row) => (
             <ActivityRow
               isOpen={openId === row.id}

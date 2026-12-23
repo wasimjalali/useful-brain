@@ -3,7 +3,8 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
-import { seedPrincipals, seedSessionUser } from "./seed";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import { CORPUS_DOCUMENTS, seedPrincipals, seedSessionUser } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -95,5 +96,38 @@ describe("knowledge promote authorization", () => {
       },
     );
     expect(foreign.status).toBe(403);
+  });
+
+  it("records an admin's promotion, and none for an operator service", async () => {
+    const cookie = await seedSessionUser({
+      id: "p-promo-admin",
+      email: "promo-admin@example.com",
+      name: "Promo Admin",
+      roles: ["admin"],
+      departments: [],
+    });
+    const operator = await seedSessionUser({
+      id: "p-promo-operator",
+      email: "promo-operator@example.com",
+      name: "Promo Operator",
+      roles: ["operator"],
+      departments: [],
+    });
+    const promoted: string[] = [];
+    for (const session of [cookie, operator]) {
+      const { generationId } = await seedCorpusDocuments({ db: env.CORPUS_DB, documents: CORPUS_DOCUMENTS });
+      const response = await fetchWorker(
+        new IncomingRequest("https://brain.internal/knowledge/promote", {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: session },
+          body: JSON.stringify({ generationId }),
+        }),
+        sessionEnv,
+      );
+      expect(response.status).toBe(200);
+      promoted.push(generationId);
+    }
+    const { results } = await env.CORPUS_DB.prepare("SELECT action, target_id, admin_principal_id FROM admin_audit").all();
+    expect(results).toEqual([{ action: "generation.promote", target_id: promoted[0], admin_principal_id: "p-promo-admin" }]);
   });
 });
