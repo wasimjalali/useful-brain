@@ -168,7 +168,7 @@
           "quote": "| Debug logs | Verbose output used for troubleshooting | 7 days |"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2002",
@@ -200,7 +200,7 @@
           "quote": "A SEV-2 that is still open after 4 hours is reviewed by the VP Engineering"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2003",
@@ -232,7 +232,7 @@
           "quote": "Emergency maintenance needs approval from the COO."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2004",
@@ -264,7 +264,7 @@
           "quote": "An external penetration test runs every **October**."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2005",
@@ -296,7 +296,7 @@
           "quote": "Copyleft licenses, including GPL and AGPL, need Legal approval before use"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2006",
@@ -328,7 +328,7 @@
           "quote": "Requests of 3 or more days must be submitted at least 10 business days before the first day of leave."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2007",
@@ -360,7 +360,7 @@
           "quote": "Up to $600 of unused budget rolls over to the next year only."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2008",
@@ -392,7 +392,7 @@
           "quote": "The notice period in Denver is 3 weeks."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2009",
@@ -424,7 +424,7 @@
           "quote": "A payment is released on the Thursday after the invoice is approved"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2010",
@@ -456,7 +456,7 @@
           "quote": "Submit each expense report within 45 days of the expense date."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2011",
@@ -488,7 +488,7 @@
           "quote": "CAD 184,200"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2012",
@@ -522,7 +522,7 @@
           "quote": "A host must pre-register each visitor in the visitor system **at least 24 hours** before the visit."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2013",
@@ -554,7 +554,7 @@
           "quote": "Engineering laptops are replaced every 3 years."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2014",
@@ -586,7 +586,7 @@
           "quote": "A sales manager can approve a written extension"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2015",
@@ -618,7 +618,7 @@
           "quote": "Lantern Plus"
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2016",
@@ -651,7 +651,7 @@
           "quote": "Registration protects the reseller's position on that deal for 90 days."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2017",
@@ -683,7 +683,7 @@
           "quote": "Articles without a named owner are unpublished after 90 days."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2018",
@@ -715,7 +715,7 @@
           "quote": "A P3 gets an update every 5 business days."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2019",
@@ -747,7 +747,7 @@
           "quote": "Deletion logs are kept for 3 years."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2020",
@@ -780,7 +780,7 @@
           "quote": "The Data Protection Officer adds the vendor to this register, with the purpose and region."
         }
       ],
-      "note": "Two asked facts, each owned by a different document. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2021",
@@ -813,7 +813,7 @@
           "quote": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2022",
@@ -845,7 +845,7 @@
           "quote": "Where a complaint mentions legal action or a regulator, the General Counsel is copied"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2023",
@@ -877,7 +877,7 @@
           "quote": "enters a 15-day grace period"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2024",
@@ -909,7 +909,7 @@
           "quote": "Damage that would cost more than $500 to repair or replace is recorded as a damage claim."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2025",
@@ -941,7 +941,7 @@
           "quote": "The General Counsel approves every settlement document before signature."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2026",
@@ -973,7 +973,7 @@
           "quote": "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2027",
@@ -1006,7 +1006,7 @@
           "quote": "**Canary at 5% for 2 hours.**"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2028",
@@ -1038,7 +1038,7 @@
           "quote": "A change that touches authentication, billing or data export needs **two** approvals"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2029",
@@ -1070,7 +1070,7 @@
           "quote": "must approve every relocation lump sum before the move is confirmed."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2030",
@@ -1102,7 +1102,7 @@
           "quote": "Contractors submit claims with their invoice within 30 days of the expense date."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2031",
@@ -1134,7 +1134,7 @@
           "quote": "a late fee of 1.25% a month applies to the overdue balance."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2032",
@@ -1166,7 +1166,7 @@
           "quote": "Candidates receive a decision within 5 business days of their final interview."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2033",
@@ -1198,7 +1198,7 @@
           "quote": "a flight of 7 hours is premium economy under this table."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2034",
@@ -1230,7 +1230,7 @@
           "quote": "Report any suspected breach of this policy to Legal at legal@brightwell.example within 24 hours of discovering it."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2035",
@@ -1262,7 +1262,7 @@
           "quote": "Emergency spending above the department budget needs the CFO's approval and is reported at the next board meeting."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2036",
@@ -1294,7 +1294,7 @@
           "quote": "Legal reviews redlines and returns them within 3 business days."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2037",
@@ -1327,7 +1327,7 @@
           "quote": "| Dublin, Ireland | EUR | Monthly, on the 25th |"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2038",
@@ -1359,7 +1359,7 @@
           "quote": "Requests of 3 or more days must be submitted at least 10 business days before the first day of leave."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2039",
@@ -1391,7 +1391,7 @@
           "quote": "Customers must request a credit within 30 days of the missed target."
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
     },
     {
       "id": "b2040",
@@ -1423,7 +1423,399 @@
           "quote": "| Expansion (add-on products or more seats on an existing account) | 6% |"
         }
       ],
-      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts lists one per part, in the order of expected_document_ids."
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2041",
+      "category": "cross_doc",
+      "query": "We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, and when is the retrospective due?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_change_management_policy",
+        "bw_engineering_code_deployment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "on-call engineering director"
+        ],
+        [
+          "CAB chair"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "The on-call engineering director approves it, the CAB chair ratifies it, and the retrospective is due within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "The on-call engineering director approves the emergency"
+        },
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "On-call engineering director, ratified by the CAB chair"
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "Each emergency deployment has a retrospective filed within **5 business days**."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2042",
+      "category": "cross_doc",
+      "query": "Someone in Denver was rated 2 for the second cycle in a row and I doubt they'll turn it around. How long is the improvement plan, when is the checkpoint, and what notice do they get if we let them go?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_termination_and_offboarding_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "day 30"
+        ],
+        [
+          "3 weeks"
+        ]
+      ],
+      "answer": "The plan lasts 60 days with a checkpoint at day 30. The Denver notice period is 3 weeks.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_performance_review_policy",
+          "quote": "A Performance Improvement Plan lasts 60 days."
+        },
+        {
+          "document_id": "bw_hr_performance_review_policy",
+          "quote": "The manager runs a checkpoint at day 30"
+        },
+        {
+          "document_id": "bw_hr_termination_and_offboarding_policy",
+          "quote": "The notice period in Denver is 3 weeks."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2043",
+      "category": "cross_doc",
+      "query": "We want to offer a B4 candidate in Denver 4% more than the top of the band. What is the top of the band, who has to approve going over it, and how long does the background check take after they accept?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [
+        "bw_hr_salary_bands",
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$145,000"
+        ],
+        [
+          "CPO and the CFO",
+          "CPO and CFO"
+        ],
+        [
+          "5 to 7 business days"
+        ]
+      ],
+      "answer": "The top of B4 is $145,000. The CPO and the CFO approve going over it. The check usually takes 5 to 7 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "| B4 | $115,000 | $145,000 |"
+        },
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "needs written approval from both the CPO and the CFO."
+        },
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "usually takes 5 to 7 business days."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2044",
+      "category": "cross_doc",
+      "query": "A customer has a major feature down with no workaround and is asking for my manager. How fast do we owe a first response on the ticket, how quickly is the complaint reviewed at manager level, and how much goodwill can my manager offer?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_support_sla_policy",
+        "bw_support_complaint_escalation_path"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "2 hours"
+        ],
+        [
+          "2 business days"
+        ],
+        [
+          "$2,000"
+        ]
+      ],
+      "answer": "First response on a P1 is due in 2 hours. ESC-2 is reviewed within 2 business days. The support manager can offer up to $2,000.",
+      "evidence": [
+        {
+          "document_id": "bw_support_support_sla_policy",
+          "quote": "A P1 has a first response target of 2 hours"
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "The ESC-2 review target is 2 business days."
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "The support manager can offer goodwill up to $2,000."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2045",
+      "category": "cross_doc",
+      "query": "A customer says we billed them wrongly and wants $4,000 back. Who approves a refund that size, how long do they have to appeal if we say no, and how long do they have to dispute the invoice itself?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_finance_customer_refund_policy",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "support manager"
+        ],
+        [
+          "14 days"
+        ],
+        [
+          "30 days"
+        ]
+      ],
+      "answer": "The support manager approves up to $5,000. They can appeal once within 14 days. They have 30 days from the invoice date to dispute it.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_refund_policy",
+          "quote": "| Up to $5,000 | Support manager |"
+        },
+        {
+          "document_id": "bw_finance_customer_refund_policy",
+          "quote": "The customer can appeal once, through support, within 14 days of the denial."
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "within 30 days of the invoice date."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2046",
+      "category": "cross_doc",
+      "query": "Engineering wants to hire one more person in Dublin than we planned. How many engineers are there now, how many roles are already open, and who has to approve going over the budgeted headcount?",
+      "principal": "cfo",
+      "expected_document_ids": [
+        "bw_hr_headcount_2026_11",
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "70"
+        ],
+        [
+          "5"
+        ],
+        [
+          "CEO and the CFO"
+        ]
+      ],
+      "answer": "There are 70 engineers in Dublin and 5 open roles. The CEO and the CFO approve hiring above the budgeted headcount.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_headcount_2026_11",
+          "quote": "engineering,Dublin,70,5"
+        },
+        {
+          "document_id": "bw_hr_headcount_2026_11",
+          "quote": "engineering,Dublin,70,5"
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Hiring above the budgeted headcount needs approval from the CEO and the CFO."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2047",
+      "category": "cross_doc",
+      "query": "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?",
+      "principal": "legal_counsel",
+      "expected_document_ids": [
+        "bw_legal_nda_policy",
+        "bw_legal_trademark_and_brand_usage"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "must be signed before"
+        ],
+        [
+          "3 years",
+          "three-year"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "Yes, an NDA must be signed first and runs 3 years. Legal aims to respond on the press release within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "An NDA must be signed before any confidential information is shared with an outside party."
+        },
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Each has a fixed term of 3 years from signature"
+        },
+        {
+          "document_id": "bw_legal_trademark_and_brand_usage",
+          "quote": "Legal aims to respond within 5 business days."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2048",
+      "category": "cross_doc",
+      "query": "I'm on call, a SEV-1 comes in at 2am and I don't have access to the system. Who approves emergency access, how long does it last, and who gets paged if neither I nor the secondary answers?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_production_access_requests",
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "on-call engineering director"
+        ],
+        [
+          "8 hours"
+        ],
+        [
+          "engineering manager"
+        ]
+      ],
+      "answer": "The on-call engineering director approves break-glass access, which lasts 8 hours. The page goes to the engineering manager of the owning team.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "The on-call engineering director approves it"
+        },
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "It is time-boxed to **8 hours**."
+        },
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "the page goes to the engineering manager of the owning team."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2049",
+      "category": "cross_doc",
+      "query": "A B4 employee is moving from Denver to our Toronto office. Who approves the relocation lump sum, how soon after the move can they leave without repaying it, and what bonus target does their level carry?",
+      "principal": "hr_manager",
+      "expected_document_ids": [
+        "bw_hr_relocation_policy",
+        "bw_hr_salary_bands"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CPO"
+        ],
+        [
+          "12 months"
+        ],
+        [
+          "8%"
+        ]
+      ],
+      "answer": "The CPO approves it. It is repaid if they leave within 12 months of the move. B4 has a bonus target of 8% of base salary.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_relocation_policy",
+          "quote": "must approve every relocation lump sum before the move is confirmed."
+        },
+        {
+          "document_id": "bw_hr_relocation_policy",
+          "quote": "The lump sum is repaid in full if the employee leaves Brightwell within 12 months of the move."
+        },
+        {
+          "document_id": "bw_hr_salary_bands",
+          "quote": "| B3 to B5 | 8% of base salary |"
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2050",
+      "category": "cross_doc",
+      "query": "Water is leaking into the Dublin office and we can't work there. How do I report it, who runs the response, and what happens to critical on-site roles if it lasts more than 10 business days?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_office_and_facilities_guide",
+        "bw_operations_business_continuity_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "by phone"
+        ],
+        [
+          "Head of Facilities"
+        ],
+        [
+          "nearest other office"
+        ]
+      ],
+      "answer": "Report it by phone to the local facilities lead. The Head of Facilities runs the response. Critical roles move to the nearest other office.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "must be reported by phone to the local facilities lead at once."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the Head of Facilities runs the office response."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the crisis team moves the critical on-site roles to the nearest other office."
+        }
+      ],
+      "note": "One situation, three asked facts, two owners. expected_facts has one per part, in the order of evidence."
     }
   ]
 }

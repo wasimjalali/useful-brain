@@ -65,8 +65,8 @@ describe("Brightwell question sets", () => {
     expect(tuning.filter((question) => lockedQueries.has(flat(question.query).toLowerCase()))).toEqual([]);
   });
 
-  it("keeps two-document questions apart from the locked set, with one fact per document", () => {
-    expect(twoDocument).toHaveLength(40);
+  it("keeps two-document questions apart from the locked set, with one expected fact per part", () => {
+    expect(twoDocument).toHaveLength(50);
     const pair = (question: BrightwellQuestion) => [...question.expectedDocumentIds].sort().join();
     const lockedPairs = new Set(locked.map(pair));
     const otherIds = new Set([...locked, ...tuning].map((question) => question.questionId));
@@ -75,13 +75,14 @@ describe("Brightwell question sets", () => {
       expect(otherIds.has(question.questionId), question.questionId).toBe(false);
       expect(lockedPairs.has(pair(question)), question.questionId).toBe(false);
       const quotes = question.evidence.map((item) => item.quote);
-      expect(question.expectedFacts, question.questionId).toHaveLength(question.expectedDocumentIds.length);
-      // Fact n is stated by document n, and not by the other part's quote, so quoting one part never covers both.
+      expect(question.expectedFacts, question.questionId).toHaveLength(question.evidence.length);
+      const owners = question.evidence.map((item) => item.documentId);
+      expect(new Set(owners), question.questionId).toEqual(new Set(question.expectedDocumentIds));
+      // Fact n is stated by document n, and not by another document's quote, so quoting one document never covers both.
       question.expectedFacts!.forEach((spellings, part) => {
-        expect(question.evidence[part].documentId, question.questionId).toBe(question.expectedDocumentIds[part]);
-        expect(statesFact(doc(question.expectedDocumentIds[part]).text, spellings), spellings[0]).toBe(true);
+        expect(statesFact(doc(owners[part]).text, spellings), spellings[0]).toBe(true);
         quotes.forEach((quote, other) => {
-          if (other !== part) expect(statesFact(quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(false);
+          if (owners[other] !== owners[part]) expect(statesFact(quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(false);
         });
       });
     }
