@@ -40,13 +40,16 @@ export function FixedDialog({
   /** Why the last save was refused, shown here because the page behind is covered. */
   error: string | null;
   load: FixedActions["recentChanges"];
-  onSave: (change: RecentChange) => void;
+  /** False when it was refused: the list is out of date then, and is read again. */
+  onSave: (change: RecentChange) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [result, setResult] = useState<ActionResult<RecentChangesResponse> | null>(null);
   async function read() {
-    setResult(null);
     setResult(await load(row.title).catch((cause: unknown) => rejectedAction("to_fix_changes", cause)));
+  }
+  async function save(change: RecentChange) {
+    if (!(await onSave(change))) await read();
   }
   const asked = useRef(false);
   useEffect(() => {
@@ -77,10 +80,13 @@ export function FixedDialog({
         </div>
       ) : !result.ok ? (
         <div className="px-6 pb-6">
-          <InlineAlert action={{ label: "Try again", onClick: () => void read() }}>{result.error.message}</InlineAlert>
+          <InlineAlert action={{ label: "Try again", onClick: () => {
+            setResult(null);
+            void read();
+          } }}>{result.error.message}</InlineAlert>
         </div>
       ) : (
-        <FixedForm busy={busy} documentId={row.document?.id ?? null} error={error} found={result.data} onSave={onSave} />
+        <FixedForm busy={busy} documentId={row.document?.id ?? null} error={error} found={result.data} onSave={(change) => void save(change)} />
       )}
     </Dialog>
   );

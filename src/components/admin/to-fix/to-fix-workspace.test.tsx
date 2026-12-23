@@ -43,7 +43,7 @@ const meals: QuestionRowView = {
   wordings: ["What's the meal limit?"],
   askedAfter: [],
   requestIds: [],
-  document: { id: "d-7", title: "Travel Policy", inDraft: false },
+  document: { id: "d-7", title: "Travel Policy" },
   step: "fix",
   problem: "Marked outdated",
   meta: "4 people · Travel Policy · today",
@@ -540,7 +540,7 @@ describe("Mark as fixed", () => {
 
     fireEvent.click(draft);
     fireEvent.click(save());
-    expect(await screen.findByText("Marked as fixed. Whoever asked and can read Dublin Office Guide is told once you promote the draft.")).toHaveFocus();
+    expect(await screen.findByText("Marked as fixed. Whoever asked and can read Dublin Office Guide is told once the draft is live.")).toHaveFocus();
     expect(a.markFixed).toHaveBeenCalledExactlyOnceWith({ question: "Is there parking?", fileId: "uf-1" });
     expect(screen.queryByText("Is there parking?")).toBeNull();
     expect(refresh).toHaveBeenCalledOnce();
@@ -548,7 +548,7 @@ describe("Mark as fixed", () => {
 
   it("is the step when the draft already changes the document behind a bad answer, which starts picked", async () => {
     const a = actions({ markFixed: vi.fn(async () => actionSuccess({ ok: true as const, live: true })) });
-    render(<ToFixWorkspace actions={a} view={view({ rows: [{ ...meals, step: "fixed", document: { ...meals.document!, inDraft: true } }] })} />);
+    render(<ToFixWorkspace actions={a} view={view({ rows: [{ ...meals, step: "fixed" }] })} />);
     fireEvent.keyDown(screen.getByRole("button", { name: `More for: ${meals.title}` }), { key: "Enter" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Write the answer", "Add document", "Dismiss"]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
@@ -588,11 +588,17 @@ describe("Mark as fixed", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps the window open and says why when it's refused", async () => {
-    render(<ToFixWorkspace actions={actions({ markFixed: vi.fn(async () => failed()) })} view={view()} />);
+  it("keeps the window open, says why and reads the list again when it's refused", async () => {
+    const recentChanges = vi.fn(async () => actionSuccess(changed()));
+    render(<ToFixWorkspace actions={actions({ recentChanges, markFixed: vi.fn(async () => failed()) })} view={view()} />);
     more("Is there parking?", "Mark as fixed");
     fireEvent.click(await screen.findByRole("radio", { name: /^Dublin/ }));
     fireEvent.click(save());
+    // What was picked isn't offered any more.
+    recentChanges.mockResolvedValue(actionSuccess({ people: 4, changes: changed().changes.slice(1) }));
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent("The open draft already changes this document.");
+    await waitFor(() => expect(screen.queryByRole("radio", { name: /^Dublin/ })).toBeNull());
+    expect(within(dialog()).getByRole("alert")).toBeVisible();
+    expect(save()).toBeDisabled();
   });
 });

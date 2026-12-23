@@ -213,7 +213,8 @@ async function loadQuestions(
   return { groups: [...groups.values()], waiting };
 }
 
-type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
+/** `rewritten`: the open draft holds a new version of it, not only new dates or readers. */
+type CatalogDocument = { document: ToFixDocument; reviewBy: string | null; rewritten: boolean };
 
 /**
  * Documents of one generation (null: the active one) that this admin can read and that are past Review by or named.
@@ -238,10 +239,11 @@ async function loadDocuments(
                 SELECT 1 FROM drafts o JOIN upload_batches b ON b.generation_id = o.generation_id
                 JOIN upload_files f ON f.batch_id = b.id AND f.stage <> 'failed'
                 WHERE o.closed_at IS NULL AND f.document_id = c.document_id
-              ) OR EXISTS (
+              ) AS rewritten,
+              EXISTS (
                 SELECT 1 FROM drafts o JOIN draft_actions a ON a.generation_id = o.generation_id
                 WHERE o.closed_at IS NULL AND a.document_id = c.document_id
-              ) AS in_draft
+              ) AS edited
        FROM document_catalog c
        WHERE c.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
          AND c.access_scope <> 'private'
@@ -249,27 +251,29 @@ async function loadDocuments(
          AND ${readable.sql}`,
     )
     .bind(generationId, today, JSON.stringify(named), ...readable.params)
-    .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; in_draft: number }>();
+    .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; rewritten: number; edited: number }>();
   return results.map((row) => ({
     document: {
       id: row.id,
       title: row.title,
       fileName: fileNameOf(row.file_name),
       synced: row.synced === 1,
-      inDraft: row.in_draft === 1,
+      inDraft: row.rewritten === 1 || row.edited === 1,
     },
     reviewBy: row.review_by,
+    rewritten: row.rewritten === 1,
   }));
 }
 
-async function questionItem(group: Group, documents: Map<string, ToFixDocument>, waiting: boolean): Promise<ToFixQuestion> {
+async function questionItem(group: Group, documents: Map<string, CatalogDocument>, waiting: boolean): Promise<ToFixQuestion> {
   const reasons = new Map<FeedbackReason | null, number>();
   for (const reason of group.votes.values()) {
     reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
   }
-  const document = [...group.cited]
+  const cited = [...group.cited]
     .filter(([id]) => documents.has(id))
     .sort(([left, a], [right, b]) => b - a || left.localeCompare(right))[0];
+  const document = cited ? documents.get(cited[0])! : null;
   return {
     kind: "question",
     id: await questionId(group.key),
@@ -280,7 +284,8 @@ async function questionItem(group: Group, documents: Map<string, ToFixDocument>,
     requestIds: group.requestIds,
     votes: [...reasons].map(([reason, people]) => ({ reason, people })).sort((a, b) => b.people - a.people),
     lastAt: group.lastAt,
-    document: document ? documents.get(document[0])! : null,
+    document: document?.document ?? null,
+    rewritten: document?.rewritten ?? false,
     waiting,
   };
 }
@@ -370,12 +375,13 @@ export async function loadToFix(input: {
   // version's readers. With no passage to show there's nothing to match.
   const documents = await loadDocuments(corpus, principal, today, named, found[0]?.generationId ?? null);
   const byId = new Map(documents.map(({ document }) => [document.id, document]));
+  const catalog = new Map(documents.map((item) => [item.document.id, item]));
   const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
     reviewBy !== null && reviewBy < today
       ? [{ kind: "overdue", id: document.id, document, reviewBy, people: reach.get(document.id) ?? 0 }]
       : [],
   );
-  const questions = await Promise.all(groups.map((group) => questionItem(group, byId, waiting.has(group.key))));
+  const questions = await Promise.all(groups.map((group) => questionItem(group, catalog, waiting.has(group.key))));
   const at = (item: ToFixItem) =>
     item.kind === "question" ? item.lastAt : item.kind === "conflict" ? item.foundAt : Date.parse(item.reviewBy);
   return [...questions, ...overdue, ...conflictItems(conflicts, byId, reach)].sort(

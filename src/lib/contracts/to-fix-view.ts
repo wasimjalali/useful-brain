@@ -20,8 +20,8 @@ export type QuestionRowView = RowBase & {
   requestIds: string[];
   /** "2 people sent a request." for the window that closes it. */
   requestsLabel: string;
-  /** The document its bad answers cited most, when this admin can read it. In the draft: it can't be corrected here now. */
-  document: { id: string; title: string; inDraft: boolean } | null;
+  /** The document its bad answers cited most, when this admin can read it. */
+  document: { id: string; title: string } | null;
   /** The first thing to try: write what's missing, correct the document behind a bad answer, or say its change is the fix. */
   step: "answer" | "fix" | "fixed";
   /** The newest event on screen: what putting it aside covers. */

@@ -81,7 +81,8 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 
   const rows = view.rows.filter((row) => !handled.has(row.id));
 
-  async function act<T>(row: ToFixRowView, work: () => Promise<ActionResult<T>>, say: (data: T) => string) {
+  /** False when it was refused. */
+  async function act<T>(row: ToFixRowView, work: () => Promise<ActionResult<T>>, say: (data: T) => string): Promise<boolean> {
     setBusy(row.id);
     setError(null);
     setNotice(null);
@@ -89,9 +90,10 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setBusy(null);
     if (!result.ok) {
       setError(result.error.message);
-      return;
+      return false;
     }
     settled(row, say(result.data));
+    return true;
   }
 
   function settled(row: ToFixRowView, done: string) {
@@ -187,7 +189,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           <DropdownMenuContent align="end">
             {row.step !== "answer" ? (
               <DropdownMenuItem onSelect={() => openWindow("answer", row)}>{STEP.answer}</DropdownMenuItem>
-            ) : row.document && !row.document.inDraft ? (
+            ) : row.document ? (
               <DropdownMenuItem onSelect={() => openWindow("fix", row)}>{STEP.fix}</DropdownMenuItem>
             ) : null}
             <DropdownMenuItem asChild>
@@ -304,13 +306,13 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           load={actions.recentChanges}
           onClose={closeWindow}
           onSave={({ fileId, title }) =>
-            void act(
+            act(
               open.row,
               () => actions.markFixed({ question: open.row.title, fileId }),
               ({ live }) =>
                 live
                   ? `Marked as fixed. Whoever asked and can read ${title} is told in their Library.`
-                  : `Marked as fixed. Whoever asked and can read ${title} is told once you promote the draft.`,
+                  : `Marked as fixed. Whoever asked and can read ${title} is told once the draft is live.`,
             )
           }
           row={open.row}

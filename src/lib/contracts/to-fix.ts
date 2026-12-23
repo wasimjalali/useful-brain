@@ -38,6 +38,8 @@ export type ToFixQuestion = {
   lastAt: number;
   /** The document the bad answers cited most, when this admin can read it. */
   document: ToFixDocument | null;
+  /** The open draft holds a new version of that document, which may be the fix. */
+  rewritten: boolean;
   /** A fix for it is in the open draft. */
   waiting: boolean;
 };

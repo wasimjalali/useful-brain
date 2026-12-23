@@ -362,7 +362,11 @@ describe("a question marked as fixed by a document that changed elsewhere", () =
     await useLiveLibrary();
     expect((await changes()).changes).toEqual([]);
     expect((await mark()).status).toBe(409);
+    // Rolled back to a generation that has had this text since before anyone asked: that isn't a change.
     await corpus("UPDATE document_bodies SET body = 'Contractors can.' WHERE document_id = ?", file).run();
+    await corpus("UPDATE corpus_generations SET promoted_at = ? WHERE id = ?", Date.now(), draft).run();
+    expect((await changes()).changes).toEqual([]);
+    await corpus("UPDATE drafts SET closed_at = ? WHERE generation_id = ?", Date.now() - 1000, draft).run();
     expect((await changes()).changes).toHaveLength(1);
 
     await refuse("member-priya", QUESTION, Date.now());

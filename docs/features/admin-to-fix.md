@@ -40,10 +40,10 @@ To fix: suggest a fix for a bad answer
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, src/lib/fix/suggest-fix.test.ts, workers/brain/test/admin-fixes.test.ts
 
 To fix: mark a question as fixed by a document that changed elsewhere
-  Path:     /admin/to-fix, a question row's menu; it's the row's step when the open draft already changes the document its bad answers cited
+  Path:     /admin/to-fix, a question row's menu; it's the row's step when the open draft holds a new version of the document its bad answers cited
   Selector: menu item "Mark as fixed" or button "Mark as fixed: <question>", dialog "Mark as fixed" (radio group "Document", searchbox "Find a document" with more than 8, buttons "Cancel" and "Mark as fixed")
   Expected: for a fix made in Drive or GitHub, or a file added from Sources. The window lists the documents in the open draft (once built) and the ones that went live after the question was last asked, the draft's first, each with how many of the people who asked can read it. The document the bad answers cited starts picked when it's in the list. One that nobody who asked can read can't be picked. Only documents this admin can read are listed, never a private one, and not a version that a newer one or a rollback replaced. With none it says what to do.
-            One in the draft moves the row to "Waiting in the draft", and people are told when it's live. One that's live already tells them at once, which also covers a Drive folder that publishes by itself. One document can answer several questions. Each mark is one row in Activity, which names neither the question nor the document. If the document changed again or someone asked since, it's refused and says so. The demo offers no steps.
+            One in the draft moves the row to "Waiting in the draft", and people are told when it's live. One that's live already tells them at once, which also covers a Drive folder that publishes by itself. One document can answer several questions. Each mark is one row in Activity, which names neither the question nor the document. If the document changed again or someone asked since, it's refused, says so and the list is read again. The demo offers no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, workers/brain/test/fix-outcomes.test.ts
 
 To fix: check for documents that disagree

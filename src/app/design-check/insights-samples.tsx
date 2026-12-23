@@ -148,12 +148,12 @@ export function OverviewSamples() {
 const TO_FIX: ToFixItem[] = [
   {
     kind: "question", id: "q-1", wordings: ["How many weeks of paid leave do I get if I adopt?"], askedAfter: [], people: 6, noAnswer: 6,
-    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, waiting: false,
+    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false,
   },
   {
     kind: "question", id: "q-2", wordings: ["And in Dublin?"], askedAfter: ["What's the daily meal limit when I travel?"], people: 4, noAnswer: 0,
     requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
-    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, waiting: false,
+    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, rewritten: false, waiting: false,
   },
   {
     kind: "overdue", id: "d-2", reviewBy: "2026-09-01", people: 3,
@@ -161,7 +161,7 @@ const TO_FIX: ToFixItem[] = [
   },
   {
     kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
-    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, waiting: true,
+    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true,
   },
 ];
 

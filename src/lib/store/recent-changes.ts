@@ -27,7 +27,8 @@ type Change = RecentChange & { generationId: string };
 /**
  * Documents that may answer a question now: the ones in the open draft, and the ones that went live after anyone it
  * affects last asked, however they got there. Only what this admin can read, and never a private document. A version
- * that isn't the live text any more (a newer one, a rollback) isn't one. Null when the question isn't a problem now.
+ * that isn't the live text any more (a newer one, a rollback) isn't one. A promoted draft closed when it went live; a
+ * rollback to it moves its `promoted_at`, so that says nothing about what's new. Null when the question isn't a problem now.
  */
 export async function loadRecentChanges(input: {
   operations: OperationsDatabase;
@@ -48,9 +49,9 @@ export async function loadRecentChanges(input: {
       .prepare(
         `SELECT * FROM (
            SELECT f.id AS file_id, f.document_id, g.id AS generation_id, c.title, c.file_name,
-                  CASE WHEN d.closed_at IS NULL THEN NULL ELSE g.promoted_at END AS live_at,
+                  d.closed_at AS live_at,
                   c.access_scope, c.allowed_roles, c.allowed_departments,
-                  ROW_NUMBER() OVER (PARTITION BY d.closed_at IS NULL ORDER BY g.promoted_at DESC, c.title, f.id) AS place
+                  ROW_NUMBER() OVER (PARTITION BY d.closed_at IS NULL ORDER BY d.closed_at DESC, c.title, f.id) AS place
            FROM upload_files f
            JOIN upload_batches b ON b.id = f.batch_id
            JOIN corpus_generations g ON g.id = b.generation_id
@@ -60,7 +61,7 @@ export async function loadRecentChanges(input: {
              ELSE (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) END
            WHERE f.stage = 'ready' AND c.access_scope <> 'private'
              AND CASE WHEN d.closed_at IS NULL THEN g.state <> 'failed'
-               ELSE g.state IN ('active', 'archived') AND g.promoted_at > ? AND ${stillLive("c", "g")} END
+               ELSE g.state IN ('active', 'archived') AND d.closed_at > ? AND ${stillLive("c", "g")} END
              AND ${readable.sql}
          ) WHERE place <= ? ORDER BY live_at IS NOT NULL, place`,
       )
