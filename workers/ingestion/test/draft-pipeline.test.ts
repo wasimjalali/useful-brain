@@ -1507,6 +1507,14 @@ describe("reconcileWithFinalRecord", () => {
     expect(total).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
     // Long enough for the lag seen in #148 (12 tries at 15 s gave up after 3 minutes).
     expect(total).toBeGreaterThan(15 * 60 * 1000);
+    // The index catches up within 4 minutes; until then a ready one is noticed within 15 seconds (#379).
+    let waited = 0;
+    for (const seconds of RECONCILE_WAITS_S) {
+      if (waited < 4 * 60) {
+        expect(seconds).toBeLessThanOrEqual(15);
+      }
+      waited += seconds;
+    }
     for (let index = 1; index < RECONCILE_WAITS_S.length; index += 1) {
       expect(RECONCILE_WAITS_S[index]).toBeGreaterThanOrEqual(RECONCILE_WAITS_S[index - 1]);
     }

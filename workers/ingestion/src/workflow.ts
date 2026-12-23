@@ -92,14 +92,15 @@ const STEP_CONFIG = {
 } as const;
 /**
  * Seconds to wait before each further reconcile attempt while the index
- * catches up with the draft's writes, which took about 2 minutes on staging
- * (#337): close together until then, backing off to 3 min after, 19 min 40 s
- * in all. Each attempt and each wait is its own durable step, so a replay
+ * catches up with the draft's writes, which takes 2 to 4 minutes on staging
+ * (evals/system-evals/2026-12-24-draft-check-time.md): 15 s apart until then, so a
+ * draft hardly waits on an index that's ready, backing off to 3 min after,
+ * 18 min 45 s in all. Each attempt and each wait is its own durable step, so a replay
  * resumes where it was. After the last wait one more attempt runs, and then
  * the final recorded attempt.
  */
 export const RECONCILE_WAITS_S = [
-  5, 10, 15, 15, 20, 20, 30, 30, 45, 60, 60, 90, 120, 120, 180, 180, 180,
+  5, 10, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 30, 30, 60, 60, 90, 120, 120, 180, 180,
 ] as const;
 /** The stated bound on the wait: the sum of RECONCILE_WAITS_S stays under it. */
 export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;

@@ -67,7 +67,9 @@ export function folderSummary(folder: DriveFolderStatus): FolderSummary {
     return say(
       "Checking the draft",
       "muted",
-      byItself ? "It's published when every check passes." : "You can promote it in Sources when every check passes.",
+      byItself
+        ? "It's published when every check passes, usually within 5 minutes."
+        : "You can promote it in Sources when every check passes, usually within 5 minutes.",
     );
   }
   if (draft === "ready") {

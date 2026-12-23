@@ -45,7 +45,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
         headline: "Checking the draft",
         icon: <Spinner className="text-foreground-3" label="Running checks" />,
         detail: draft.summary,
-        next: "You can promote it once the checks pass.",
+        next: "You can promote it once the checks pass, usually within 5 minutes.",
       };
     case "checks_passed":
       return {
