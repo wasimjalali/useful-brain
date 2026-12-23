@@ -141,7 +141,7 @@ export function FixedForm({
           <div aria-label="Document" className="-mx-2 flex max-h-90 flex-col overflow-y-auto" role="radiogroup">
             {shown.map((change) => (
               <label
-                className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-fill has-checked:bg-fill has-disabled:cursor-not-allowed has-disabled:hover:bg-transparent"
+                className="group/change flex cursor-pointer items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-fill has-checked:bg-fill has-disabled:cursor-not-allowed has-disabled:hover:bg-transparent"
                 key={change.fileId}
               >
                 <input
@@ -155,7 +155,7 @@ export function FixedForm({
                   type="radio"
                 />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-base leading-5 wrap-anywhere text-foreground" id={`${group}-${change.fileId}`}>
+                  <span className="text-base leading-5 wrap-anywhere text-foreground group-has-disabled/change:text-muted-foreground" id={`${group}-${change.fileId}`}>
                     {change.title}
                   </span>
                   <span className="text-xs leading-4 text-muted-foreground" id={`${group}-${change.fileId}-who`}>
