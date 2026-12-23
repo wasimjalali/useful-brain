@@ -112,14 +112,14 @@ export async function markQuestionFixed(
       after: { documentId: change.documentId },
       requestId: by.requestId,
     },
-    { sql: `NOT EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`, params: [id] },
+    { sql: `NOT EXISTS (SELECT 1 FROM question_marks WHERE id = ? AND status = 'waiting')`, params: [id] },
     now,
   );
   await db.batch([
     audit.statement,
     db
       .prepare(
-        `INSERT INTO question_fixes (id, file_id, question_normalized, generation_id, document_id, created_by, created_at)
+        `INSERT INTO question_marks (id, file_id, question_normalized, generation_id, document_id, created_by, created_at)
          SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${audit.ifAudited.sql}
          ON CONFLICT (id) DO UPDATE SET
            status = 'waiting', settled_at = NULL, created_by = excluded.created_by, created_at = excluded.created_at`,

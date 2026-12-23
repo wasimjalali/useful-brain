@@ -36,7 +36,7 @@ beforeAll(async () => {
 afterAll(useLiveLibrary);
 beforeEach(async () => {
   await env.OPERATIONS_DB.batch(
-    ["document_requests", "admin_audit", "message_feedback", "evidence_snapshots", "question_fixes", "dismissed_problems", "messages", "conversations"].map(
+    ["document_requests", "admin_audit", "message_feedback", "evidence_snapshots", "question_fixes", "question_marks", "dismissed_problems", "messages", "conversations"].map(
       (table) => env.OPERATIONS_DB.prepare(`DELETE FROM ${table}`),
     ),
   );
@@ -57,7 +57,7 @@ const unseen = async (person: PersonaId) =>
 const question = async () =>
   ((await (await call("/admin/to-fix", admin)).json()) as ToFixResponse).items.find((item): item is ToFixQuestion => item.kind === "question");
 const fixStatus = async () =>
-  (await env.OPERATIONS_DB.prepare("SELECT status FROM question_fixes").first<{ status: string }>())!.status;
+  (await env.OPERATIONS_DB.prepare("SELECT status FROM question_fixes UNION ALL SELECT status FROM question_marks").first<{ status: string }>())!.status;
 const action = async (path: string) => {
   const revision = await draftRevision(env.CORPUS_DB as never, path.split("/")[3]);
   const response = await call(path, admin, { json: { revision } });

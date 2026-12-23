@@ -93,7 +93,8 @@ const closedKey = (question: string, person: string) => `${person}\n${question}`
 
 async function loadWaiting(db: OperationsDatabase): Promise<Set<string>> {
   const { results } = await db
-    .prepare(`SELECT DISTINCT question_normalized AS key FROM question_fixes WHERE status = 'waiting'`)
+    .prepare(`SELECT question_normalized AS key FROM question_fixes WHERE status = 'waiting'
+       UNION SELECT question_normalized FROM question_marks WHERE status = 'waiting'`)
     .all<{ key: string }>();
   return new Set(results.map((row) => row.key));
 }

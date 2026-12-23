@@ -9,8 +9,11 @@ const FIXES_MAX = 200;
 /** A second pass takes the fixes a new refusal held back. More could pass D1's queries per call: the upkeep goes on. */
 const PASSES_MAX = 2;
 
-/** `fileId` is the upload that carries the fix. */
-type WaitingFix = { id: string; fileId: string; question: string; createdBy: string };
+/** Fixes made on To fix, and questions marked as fixed by a document that changed elsewhere. */
+const TABLES = ["question_fixes", "question_marks"] as const;
+
+/** `fileId` is the upload that carries the fix. Ids are unique across both tables. */
+type WaitingFix = { source: (typeof TABLES)[number]; id: string; fileId: string; question: string; createdBy: string };
 type LiveFix = WaitingFix & { document: AccessControlled; liveAt: number };
 
 /** A turn that ended with no answer. Its created_at is when it was asked: the refusal lands later, when it ends. */
@@ -34,8 +37,11 @@ export async function settleQuestionFixes(db: OperationsDatabase, corpus: SqlExe
 async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: number): Promise<boolean> {
   const { results: waiting } = await db
     .prepare(
-      `SELECT id, COALESCE(file_id, id) AS fileId, question_normalized AS question, created_by AS createdBy FROM question_fixes
-       WHERE status = 'waiting' ORDER BY created_at, id LIMIT ?`,
+      `SELECT 'question_fixes' AS source, id, id AS fileId, question_normalized AS question, created_by AS createdBy, created_at
+       FROM question_fixes WHERE status = 'waiting'
+       UNION ALL
+       SELECT 'question_marks', id, file_id, question_normalized, created_by, created_at FROM question_marks WHERE status = 'waiting'
+       ORDER BY created_at, id LIMIT ?`,
     )
     .bind(FIXES_MAX)
     .all<WaitingFix>();
@@ -44,13 +50,16 @@ async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: numb
   }
   const { live, dropped } = await sortFixes(corpus, waiting);
   if (dropped.length > 0) {
-    await db
-      .prepare(
-        `UPDATE question_fixes SET status = 'dropped', settled_at = ?
-         WHERE status = 'waiting' AND id IN (SELECT value FROM json_each(?))`,
-      )
-      .bind(now, JSON.stringify(dropped))
-      .run();
+    await db.batch(
+      TABLES.map((table) =>
+        db
+          .prepare(
+            `UPDATE ${table} SET status = 'dropped', settled_at = ?
+             WHERE status = 'waiting' AND id IN (SELECT value FROM json_each(?))`,
+          )
+          .bind(now, JSON.stringify(dropped)),
+      ),
+    );
   }
   if (live.length === 0) {
     return true;
@@ -145,7 +154,7 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
              WHERE ${REFUSED} AND m.created_at >= ? AND c.owner_principal_id IN (SELECT value FROM json_each(?))
                AND m.id NOT IN (SELECT value FROM json_each(?)))`;
   const since = [fix.liveAt, JSON.stringify(readers), known];
-  const stillWaiting = `EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`;
+  const stillWaiting = `EXISTS (SELECT 1 FROM ${fix.source} WHERE id = ? AND status = 'waiting')`;
   const results = (await db.batch([
     db
       .prepare(
@@ -172,7 +181,7 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
       .bind(fix.question, now, fix.createdBy, JSON.stringify(asked), ...since, fix.id),
     db
       .prepare(
-        `UPDATE question_fixes SET status = 'live', settled_at = ?
+        `UPDATE ${fix.source} SET status = 'live', settled_at = ?
          WHERE id = ? AND status = 'waiting' AND ${noneRefusedSince}`,
       )
       .bind(now, fix.id, ...since),
