@@ -53,6 +53,13 @@ describe("pages", () => {
     ]);
   });
 
+  it("says what every page is for and finds it by other words", () => {
+    for (const page of palettePages(true)) {
+      expect(page.description, page.id).not.toBe("");
+      expect(page.keywords, page.id).not.toEqual([]);
+    }
+  });
+
   it("matches a page when every word starts a word of its label or keywords", () => {
     const sources = palettePages(true).find((page) => page.id === "sources")!;
     const fields = [sources.label, ...sources.keywords];
