@@ -2,7 +2,7 @@ import type { CitedRetrievalResult } from "../answer/contract";
 import { exactQuote } from "../conflicts/quotes";
 import type { FeedbackReason } from "../contracts/chat";
 import { jsonObjectIn, type JsonChat } from "../models/json-chat";
-import { withoutBlanks } from "./blanks";
+import { blanksIn, withoutBlanks } from "./blanks";
 import { overlaps, withoutLabels } from "./draft-answer";
 import { blankUnbackedFigures } from "./figures";
 
@@ -123,9 +123,26 @@ export function checkedFix(
   const at = passage.text.indexOf(old);
   const [start, end] = sentenceAround(passage.text, at, at + old.length);
   const before = passage.text.slice(start, end);
+  if (sources.length === 0 && blanksIn(words).length > 0 && !keepsWords(old, words)) {
+    // Nothing says what's right, so a blank would only take away what the document knows.
+    return { passage, before, start, after: before, sources };
+  }
   const after = `${passage.text.slice(start, at)}${words}${passage.text.slice(at + old.length, end)}`;
   return after === before ? unchangedFix(passages) : { passage, before, start, after, sources };
 }
+
+/** Whether every word of the old wording is still in the new one, in order: it only adds to it. */
+function keepsWords(old: string, words: string): boolean {
+  const kept = wordsOf(withoutBlanks(words));
+  let from = 0;
+  return wordsOf(old).every((word) => {
+    const at = kept.indexOf(word, from);
+    from = at + 1;
+    return at !== -1;
+  });
+}
+
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** The sentences, table rows or list items a span touches, without the space around them. */
 function sentenceAround(text: string, from: number, to: number): [number, number] {
