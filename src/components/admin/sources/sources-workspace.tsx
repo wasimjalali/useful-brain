@@ -33,8 +33,8 @@ export const SOURCES_MAX_POLLS = 900;
 export type SourcesActions = UploadActions & DraftCheckActions & {
   loadSources: () => Promise<ActionResult<SourcesResponse>>;
   reindex: () => Promise<ActionResult<ReindexResponse>>;
-  promoteDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
-  discardDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
+  promoteDraft: (generationId: string, revision: number) => Promise<ActionResult<DraftActionResponse>>;
+  discardDraft: (generationId: string, revision: number) => Promise<ActionResult<DraftActionResponse>>;
   rerunChecks: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
   removeDocument: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
   setDocumentReaders: (
@@ -46,7 +46,9 @@ export type SourcesActions = UploadActions & DraftCheckActions & {
 };
 
 type Confirm =
-  | { kind: "promote" | "discard" | "reindex" }
+  /** The draft as the admin saw it when the question opened. */
+  | { kind: "promote" | "discard"; draft: { id: string; revision: number } }
+  | { kind: "reindex" }
   | { kind: "remove"; row: SourceRowView }
   | { kind: "rollback"; generation: PastGenerationView }
   | null;
@@ -165,13 +167,16 @@ export function SourcesWorkspace({
     }
   }
 
-  function work(step: NonNullable<Confirm>): (() => Promise<ActionResult<unknown>>) | null {
-    const draftId = data.draft?.id;
+  function askAboutDraft(kind: "promote" | "discard") {
+    if (data.draft) setConfirm({ kind, draft: { id: data.draft.id, revision: data.draft.revision } });
+  }
+
+  function work(step: NonNullable<Confirm>): () => Promise<ActionResult<unknown>> {
     switch (step.kind) {
       case "promote":
-        return draftId ? () => actions.promoteDraft(draftId) : null;
+        return () => actions.promoteDraft(step.draft.id, step.draft.revision);
       case "discard":
-        return draftId ? () => actions.discardDraft(draftId) : null;
+        return () => actions.discardDraft(step.draft.id, step.draft.revision);
       case "reindex":
         return () => actions.reindex();
       case "remove":
@@ -182,9 +187,9 @@ export function SourcesWorkspace({
   }
 
   async function confirmed() {
-    const step = confirm ? work(confirm) : null;
-    if (step) {
-      await run(step);
+    // A refused step may mean the draft isn't what this page shows any more, so it's read again.
+    if (confirm && !(await run(work(confirm))) && "draft" in confirm) {
+      await reload();
     }
     setConfirm(null);
   }
@@ -244,9 +249,9 @@ export function SourcesWorkspace({
           setError(null);
           setReadersOf(row);
         }}
-        onDiscard={() => setConfirm({ kind: "discard" })}
+        onDiscard={() => askAboutDraft("discard")}
         onFilterChange={setFilter}
-        onPromote={() => setConfirm({ kind: "promote" })}
+        onPromote={() => askAboutDraft("promote")}
         onQueryChange={setQuery}
         onReindex={() => setConfirm({ kind: "reindex" })}
         onRemove={(row) => setConfirm({ kind: "remove", row })}

@@ -15,7 +15,7 @@ import { sha256Hex } from "../ingest/digests";
 import { citedBy, latestAttempt } from "./admin-metrics";
 import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
-import type { AdminChange, SqlExecutor } from "./corpus-d1";
+import { activeGenerationId, type AdminChange, type SqlExecutor } from "./corpus-d1";
 import { loadConflicts, openConflicts, type FoundConflict, type FoundSide } from "./conflicts";
 import { fileNameOf } from "./document-catalog";
 import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
@@ -209,7 +209,7 @@ async function loadQuestions(
 type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
 
 /**
- * Documents of the active generation, or a draft's, that this admin can read and that are past Review by or named.
+ * Documents of one generation that this admin can read and that are past Review by or named.
  * Private ones can't be changed here.
  */
 async function loadDocuments(
@@ -217,7 +217,7 @@ async function loadDocuments(
   principal: Principal,
   today: string,
   named: string[],
-  draftId: string | null = null,
+  generationId: string,
 ): Promise<CatalogDocument[]> {
   const readable = readableCatalogRow(principal);
   const { results } = await corpus
@@ -235,12 +235,12 @@ async function loadDocuments(
                 SELECT 1 FROM drafts o JOIN draft_actions a ON a.generation_id = o.generation_id
                 WHERE o.closed_at IS NULL AND a.document_id = c.document_id
               ) AS in_draft
-       FROM corpus_state s JOIN document_catalog c ON c.generation_id = COALESCE(?, s.active_generation_id)
-       WHERE s.singleton = 1 AND c.access_scope <> 'private'
+       FROM document_catalog c
+       WHERE c.generation_id = ? AND c.access_scope <> 'private'
          AND (c.review_by < ? OR c.document_id IN (SELECT value FROM json_each(?)))
          AND ${readable.sql}`,
     )
-    .bind(draftId, today, JSON.stringify(named), ...readable.params)
+    .bind(generationId, today, JSON.stringify(named), ...readable.params)
     .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; in_draft: number }>();
   return results.map((row) => ({
     document: {
@@ -322,17 +322,17 @@ function conflictItems(
   });
 }
 
-/** What an admin sees of the disagreements between a generation's documents: the active one's, or a draft's. */
+/** What an admin sees of the disagreements between a generation's documents. */
 export async function loadConflictItems(input: {
   operations: OperationsDatabase;
   corpus: SqlExecutor;
   principal: Principal;
-  draftId: string | null;
+  generationId: string;
 }): Promise<ToFixConflict[]> {
-  const { operations, corpus, principal, draftId } = input;
-  const [found, dismissed] = await Promise.all([loadConflicts(corpus, draftId), loadDismissedConflicts(operations)]);
+  const { operations, corpus, principal, generationId } = input;
+  const [found, dismissed] = await Promise.all([loadConflicts(corpus, generationId), loadDismissedConflicts(operations)]);
   const open = openConflicts(found, dismissed);
-  const documents = await loadDocuments(corpus, principal, "", documentIdsOf(open), draftId);
+  const documents = await loadDocuments(corpus, principal, "", documentIdsOf(open), generationId);
   return conflictItems(open, new Map(documents.map(({ document }) => [document.id, document])), new Map());
 }
 
@@ -350,15 +350,21 @@ export async function loadToFix(input: {
   const { operations, corpus, principal, owner, now } = input;
   const since = now - TO_FIX_DAYS * DAY_MS;
   const today = new Date(now).toISOString().slice(0, 10);
-  const [{ groups, waiting }, reach, found, dismissed] = await Promise.all([
+  // One generation for passages and readers alike: a promotion in between must not show an old passage to the new
+  // version's readers.
+  const live = async () => {
+    const generationId = await activeGenerationId(corpus);
+    return { generationId, found: generationId ? await loadConflicts(corpus, generationId) : [] };
+  };
+  const [{ groups, waiting }, reach, { generationId, found }, dismissed] = await Promise.all([
     loadQuestions(operations, since, owner),
     loadReach(operations, since, owner),
-    loadConflicts(corpus, null),
+    live(),
     loadDismissedConflicts(operations),
   ]);
   const conflicts = openConflicts(found, dismissed);
   const named = [...new Set([...groups.flatMap((group) => [...group.cited.keys()]), ...documentIdsOf(conflicts)])];
-  const documents = await loadDocuments(corpus, principal, today, named);
+  const documents = generationId ? await loadDocuments(corpus, principal, today, named, generationId) : [];
   const byId = new Map(documents.map(({ document }) => [document.id, document]));
   const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
     reviewBy !== null && reviewBy < today

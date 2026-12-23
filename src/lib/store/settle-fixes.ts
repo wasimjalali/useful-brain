@@ -98,11 +98,15 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
 /** Gives the outcome to the people who can read the fix, and settles it, in one batch. */
 async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | undefined, now: number): Promise<void> {
   const grants = group ? await loadGrants(db, peopleOf(group)) : [];
-  const readers = grants.filter((person) => canAccessChunk(person, fix.document).allowed).map(({ userId }) => userId);
-  // Who asked again after the fix went live has seen what it does. They aren't told it's answered.
+  // Who asked again after the fix went live and still got a bad answer has seen what it does. They aren't told it's
+  // answered, and an open request of theirs stays open.
+  const readers = grants
+    .filter((person) => canAccessChunk(person, fix.document).allowed)
+    .map(({ userId }) => userId)
+    .filter((person) => (group?.turns.get(person)?.askedAt ?? 0) < fix.liveAt);
   const asked = readers.flatMap((person) => {
     const turn = group?.turns.get(person);
-    return turn && turn.askedAt < fix.liveAt ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
+    return turn ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
   });
   const stillWaiting = `EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`;
   await db.batch([

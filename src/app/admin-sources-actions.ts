@@ -41,15 +41,15 @@ export async function reindexAction(): Promise<ActionResult<ReindexResponse>> {
   );
 }
 
-export async function promoteDraftAction(generationId: string): Promise<ActionResult<DraftActionResponse>> {
+export async function promoteDraftAction(generationId: string, revision: number): Promise<ActionResult<DraftActionResponse>> {
   return run("Couldn't promote the draft.", () =>
-    brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/promote`, { method: "POST" }),
+    brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/promote`, { method: "POST", json: { revision } }),
   );
 }
 
-export async function discardDraftAction(generationId: string): Promise<ActionResult<DraftActionResponse>> {
+export async function discardDraftAction(generationId: string, revision: number): Promise<ActionResult<DraftActionResponse>> {
   return run("Couldn't discard the draft.", () =>
-    brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/discard`, { method: "POST" }),
+    brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/discard`, { method: "POST", json: { revision } }),
   );
 }
 

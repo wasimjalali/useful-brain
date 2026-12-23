@@ -1,5 +1,5 @@
 import { WorkerValidationError } from "../cf/worker-errors";
-import { adminAuditStatement } from "./admin-audit";
+import { adminAuditStatement, type SqlCondition } from "./admin-audit";
 import { activeGenerationId, ensureDraftGeneration, type AdminChange, type SqlExecutor } from "./corpus-d1";
 import { newBoundedId } from "./conversations";
 import type { GenerationState } from "./generations";
@@ -37,6 +37,30 @@ function toDraft(row: DraftRow): OpenDraft {
     baseCopiedAt: row.base_copied_at,
     state: row.state,
   };
+}
+
+/**
+ * How many changes a draft holds: batches of files, admin changes and syncs, none of which is ever taken out of an
+ * open draft. An admin who confirms a step on revision 3 hasn't seen revision 4. Binds the generation id three times.
+ */
+export const DRAFT_REVISION = `(
+  (SELECT COUNT(*) FROM upload_batches WHERE generation_id = ?)
+  + (SELECT COUNT(*) FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck')
+  + (SELECT COUNT(*) FROM source_syncs WHERE generation_id = ?)
+)`;
+
+/** True while the draft is still at `revision`. */
+export const draftAtRevision = (generationId: string, revision: number): SqlCondition => ({
+  sql: `${DRAFT_REVISION} = ?`,
+  params: [generationId, generationId, generationId, revision],
+});
+
+export async function draftRevision(db: SqlExecutor, generationId: string): Promise<number> {
+  const row = await db
+    .prepare(`SELECT ${DRAFT_REVISION} AS revision`)
+    .bind(generationId, generationId, generationId)
+    .first<{ revision: number }>();
+  return row!.revision;
 }
 
 export async function getOpenDraft(db: SqlExecutor): Promise<OpenDraft | null> {
@@ -185,8 +209,12 @@ export async function claimDiscard(
   generationId: string,
   now = Date.now(),
   by: AdminChange | null = null,
+  /** The revision the admin saw. A draft that holds more by now isn't discarded. */
+  revision: number | null = null,
 ): Promise<boolean> {
-  const claimable = `id = ? AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')`;
+  const seen = revision === null ? null : draftAtRevision(generationId, revision);
+  const claimable = `id = ? AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')${seen ? ` AND ${seen.sql}` : ""}`;
+  const claimParams = [generationId, ...((seen?.params ?? []) as Array<string | number>)];
   const audit = by
     ? adminAuditStatement(
         db,
@@ -199,7 +227,7 @@ export async function claimDiscard(
           after: { discarded: true },
           requestId: by.requestId,
         },
-        { sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE ${claimable})`, params: [generationId] },
+        { sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE ${claimable})`, params: claimParams },
         now,
       )
     : null;
@@ -211,7 +239,7 @@ export async function claimDiscard(
         `UPDATE corpus_generations SET state = 'failed', error_code = 'DISCARDED', updated_at = ?
          WHERE ${claimable} AND ${claim.sql}`,
       )
-      .bind(now, generationId, ...(claim.params as string[])),
+      .bind(now, ...claimParams, ...(claim.params as string[])),
     db
       .prepare(
         `UPDATE drafts SET closed_at = COALESCE(closed_at, ?)

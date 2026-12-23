@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SuggestFixResponse, ToFixConflict } from "@/lib/contracts/to-fix";
@@ -67,6 +67,7 @@ const view = (over: Partial<ToFixView> = {}): ToFixView => ({
 const ADDED = { ok: true as const, generationId: "g-1", documentId: "upl-1" };
 const suggestion = (over: Partial<SuggestFixResponse> = {}): SuggestFixResponse => ({
   document: { id: "d-7", title: "Travel Policy", fileName: "travel.md" },
+  version: "v1",
   route: "edit",
   section: "Meals",
   before: "The limit is $60.",
@@ -325,7 +326,7 @@ describe("Suggest a fix", () => {
     fireEvent.click(save);
     expect(await screen.findByText("Travel Policy is in the draft. People can read it once you promote it.")).toHaveFocus();
     expect(a.addFix).toHaveBeenCalledExactlyOnceWith({
-      question: meals.title, conflictId: null, documentId: "d-7", at: 120, before: "The limit is $60.", after: "The limit is $75.", idempotencyKey: expect.any(String),
+      question: meals.title, conflictId: null, documentId: "d-7", version: "v1", at: 120, before: "The limit is $60.", after: "The limit is $75.", idempotencyKey: expect.any(String),
     });
     expect(screen.queryByText(meals.title)).toBeNull();
   });
@@ -392,6 +393,34 @@ describe("Suggest a fix", () => {
     open();
     expect(await newWording()).toHaveValue("The limit is $75.");
     expect(a.suggestFix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("answers that arrive late", () => {
+  it("keeps the wording an admin edited when an earlier request for it answers after all", async () => {
+    const answers: ((result: Awaited<ReturnType<ToFixActions["suggestFix"]>>) => void)[] = [];
+    const a = actions({ suggestFix: vi.fn(() => new Promise<Awaited<ReturnType<ToFixActions["suggestFix"]>>>((resolve) => answers.push(resolve))) });
+    render(<ToFixWorkspace actions={a} view={view({ rows: [meals] })} />);
+    const open = () => fireEvent.click(screen.getByRole("button", { name: `Suggest a fix: ${meals.title}` }));
+    open();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    open();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1](actionSuccess(suggestion())));
+    const box = await screen.findByRole("textbox", { name: "New" });
+    fireEvent.change(box, { target: { value: "The limit is $80." } });
+    await act(async () => answers[0](actionSuccess(suggestion({ after: "The limit is $1." }))));
+    expect(box).toHaveValue("The limit is $80.");
+  });
+
+  it("stops offering another try once the admin is writing the answer, which it would replace", async () => {
+    render(<ToFixWorkspace actions={actions({ draftAnswer: vi.fn(async () => failed()) })} view={view()} />);
+    fireEvent.click(screen.getByRole("button", { name: `Write the answer: ${parking.title}` }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Yes, in the garage." } });
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("Yes, in the garage.");
   });
 });
 

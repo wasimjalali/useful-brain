@@ -5,6 +5,7 @@ import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-re
 import type { ShellResponse } from "../../../src/lib/contracts/shell";
 import type { ToFixQuestion, ToFixResponse } from "../../../src/lib/contracts/to-fix";
 import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
+import { draftRevision } from "../../../src/lib/store/drafts";
 import { settleQuestionFixes } from "../../../src/lib/store/settle-fixes";
 import { recordQuestionFix } from "../../../src/lib/store/to-fix";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
@@ -58,7 +59,8 @@ const question = async () =>
 const fixStatus = async () =>
   (await env.OPERATIONS_DB.prepare("SELECT status FROM question_fixes").first<{ status: string }>())!.status;
 const action = async (path: string) => {
-  const response = await call(path, admin, { json: {} });
+  const revision = await draftRevision(env.CORPUS_DB as never, path.split("/")[3]);
+  const response = await call(path, admin, { json: { revision } });
   expect(response.status, await response.clone().text()).toBe(200);
 };
 
@@ -150,16 +152,22 @@ describe("when a fix goes live", () => {
 
   it("doesn't tell someone who asked again after it went live and still got no answer", async () => {
     await refuse("member-maya");
+    // Priya had sent a request too: it stays open for the admin.
+    await refuse("member-priya");
+    await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
     const draft = await draftWithFix([]);
     await env.CORPUS_DB.batch([
       corpus("UPDATE corpus_generations SET state = 'active', promoted_at = ? WHERE id = ?", Date.now() - 1000, draft),
       corpus("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1", draft),
     ]);
     await refuse("member-maya", QUESTION, Date.now());
+    await refuse("member-priya", QUESTION, Date.now());
     await settleQuestionFixes(env.OPERATIONS_DB as never, env.CORPUS_DB as never, Date.now() + 1);
     expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
     expect(await fixStatus()).toBe("live");
-    expect(await question()).toMatchObject({ people: 1, waiting: false });
+    expect(await question()).toMatchObject({ people: 2, waiting: false });
   });
 });
 

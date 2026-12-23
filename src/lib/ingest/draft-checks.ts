@@ -157,6 +157,8 @@ export async function reconcileDraft(
     knownPageSize?: number;
     orphanResolveCap?: number;
     generationId: string;
+    /** The check run this is part of: its audit is dropped once it no longer owns the draft. */
+    owner?: string;
     now?: number;
     /**
      * When true, ids missing from the index throw MutationPendingError so the
@@ -167,7 +169,7 @@ export async function reconcileDraft(
   },
 ): Promise<ReconcileOutcome> {
   const now = input.now ?? Date.now();
-  const { db, vectors, generationId } = input;
+  const { db, vectors, generationId, owner = null } = input;
   const expected = await loadExpectedVectorIds(db, generationId);
   const expectedCount = Object.keys(expected).length;
   if (!vectors) {
@@ -178,7 +180,7 @@ export async function reconcileDraft(
       expectedVectorIds: () => ({}),
       vectorIds: () => [],
     });
-    await recordAudit(db, generationId, report, now);
+    await recordAudit(db, generationId, report, now, owner);
     return {
       mode: "keyword_only",
       reconciled: report.clean,
@@ -206,6 +208,7 @@ export async function reconcileDraft(
         clean: false,
       },
       now,
+      owner,
     );
     return {
       mode: "ledger_getbyids",
@@ -317,7 +320,7 @@ export async function reconcileDraft(
   } else if (input.missingIsPending && (report.missingVectors.length > 0 || report.status === "partial")) {
     throw new MutationPendingError();
   }
-  await recordAudit(db, generationId, report, now);
+  await recordAudit(db, generationId, report, now, owner);
   const notes: string[] = [];
   if (inventoried && inventoried.inDraft.length > 0) {
     notes.push(`${inventoried.inDraft.length} vectors in the draft namespace have no database row`);
@@ -557,12 +560,14 @@ export function startOfUtcDay(now: number): number {
 /**
  * Starts (or resumes) the check row for a draft. A draft gets one run; once
  * DRAFT_CHECKS_PER_DAY runs have started in the UTC day, new drafts wait as paused.
+ * "superseded" when the draft was reopened since `owner` claimed it: another run checks it.
  */
 export async function reserveCheckRun(
   db: SqlExecutor,
   generationId: string,
+  owner: string,
   now = Date.now(),
-): Promise<"started" | "paused" | "existing"> {
+): Promise<"started" | "paused" | "existing" | "superseded"> {
   const current = await db
     .prepare(`SELECT status FROM draft_checks WHERE generation_id = ?`)
     .bind(generationId)
@@ -578,13 +583,17 @@ export async function reserveCheckRun(
     .bind(startOfUtcDay(now), generationId)
     .first<{ n: number }>();
   const status = (used?.n ?? 0) >= DRAFT_CHECKS_PER_DAY ? "paused" : "running";
-  await db
+  const reserved = await db
     .prepare(
-      `INSERT INTO draft_checks (generation_id, status, started_at) VALUES (?, ?, ?)
+      `INSERT INTO draft_checks (generation_id, status, started_at)
+       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM drafts WHERE generation_id = ? AND finalize_owner = ?)
        ON CONFLICT(generation_id) DO UPDATE SET status = excluded.status, started_at = excluded.started_at`,
     )
-    .bind(generationId, status, now)
+    .bind(generationId, status, now, generationId, owner)
     .run();
+  if ((reserved.meta?.changes ?? 0) === 0) {
+    return "superseded";
+  }
   return status === "paused" ? "paused" : "started";
 }
 

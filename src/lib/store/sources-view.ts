@@ -12,6 +12,7 @@ import type {
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
+import { draftRevision } from "./drafts";
 import { readersOf } from "./library-queries";
 
 const PRIVATE_TITLE = "Private document";
@@ -141,7 +142,7 @@ async function loadVisibleDraft(db: SqlExecutor): Promise<DraftRow | null> {
 }
 
 async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<SourcesDraft> {
-  const [check, files, reindexCounts, actions] = await Promise.all([
+  const [check, files, reindexCounts, actions, revision] = await Promise.all([
     db
       .prepare(
         `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
@@ -177,6 +178,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
       )
       .bind(draft.generation_id)
       .first<{ removed: number; changed: number; rechecks: number }>(),
+    draftRevision(db, draft.generation_id),
   ]);
   let embedded = files?.embedded ?? 0;
   let total = files?.total ?? 0;
@@ -191,6 +193,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     id: draft.generation_id,
     kind: draft.kind,
     state: draftState(draft.state, check),
+    revision,
     embeddedChunks: embedded,
     totalChunks: total,
     documents,

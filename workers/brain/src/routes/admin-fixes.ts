@@ -28,7 +28,7 @@ import {
 } from "../../../../src/lib/contracts/to-fix";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { blanksIn } from "../../../../src/lib/fix/blanks";
-import { draftAnswer, emptyDraft, withoutLabels } from "../../../../src/lib/fix/draft-answer";
+import { draftAnswer, emptyDraft, uncredited, withoutLabels } from "../../../../src/lib/fix/draft-answer";
 import { newFileName } from "../../../../src/lib/fix/file-name";
 import { findPassages, loadFoundDocuments, type FoundDocument } from "../../../../src/lib/fix/find-passages";
 import { badAnswer, disagreement, suggestFix, unchangedFix, type FixPassage } from "../../../../src/lib/fix/suggest-fix";
@@ -47,6 +47,7 @@ import { getOpenDraft } from "../../../../src/lib/store/drafts";
 import { dismissConflict, loadAskers, loadConflictItems, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
 import { UploadDocumentInDraftError } from "../../../../src/lib/store/uploads";
 import {
+  DOCUMENT_CHANGED,
   DraftRefusedError,
   enqueueJob,
   openDraftFile,
@@ -93,6 +94,8 @@ function parseQuestion(value: unknown): string {
 function parseKey(value: unknown): string {
   return parseBoundedId(value, "idempotency key");
 }
+
+const parseVersion = (value: unknown): string => parseBoundedId(value, "document version");
 
 function refuseBlanks(...texts: string[]): void {
   if (texts.some((text) => blanksIn(text).length > 0)) {
@@ -156,11 +159,16 @@ function parseFixBody(body: Body): AddFixBody {
   if (after.trim() === before.trim()) {
     throw new WorkerValidationError("Change the wording first.");
   }
-  return { ...parseSuggestBody(body), at, before, after, idempotencyKey: parseKey(body.idempotencyKey) };
+  return { ...parseSuggestBody(body), version: parseVersion(body.version), at, before, after, idempotencyKey: parseKey(body.idempotencyKey) };
 }
 
 function parseReplacementBody(body: Body): ReplacementBody {
-  return { ...parseSuggestBody(body), file: parseUploadFile(body.file), idempotencyKey: parseKey(body.idempotencyKey) };
+  return {
+    ...parseSuggestBody(body),
+    version: parseVersion(body.version),
+    file: parseUploadFile(body.file),
+    idempotencyKey: parseKey(body.idempotencyKey),
+  };
 }
 
 function bound<T>(value: T | undefined, name: string): T {
@@ -206,27 +214,30 @@ const HANDLERS = {
   },
 
   "/admin/to-fix/fix": async (work: Work, body: Body): Promise<FixAddedResponse> => {
-    const { question, documentId, at, before, after, idempotencyKey } = parseFixBody(body);
+    const { question, documentId, version, at, before, after, idempotencyKey } = parseFixBody(body);
     const target = await loadTarget(work, documentId);
     if (target.route !== "edit") {
       throw new DraftRefusedError(target.route === "source" ? CHANGED_AT_SOURCE : "This document needs a corrected file.");
     }
     const end = at + before.length;
-    if (target.body.slice(at, end) !== before) {
-      throw new DraftRefusedError("This document changed since. Close this and suggest a fix again.");
+    if (target.version !== version || target.body.slice(at, end) !== before) {
+      throw new DraftRefusedError(DOCUMENT_CHANGED);
     }
     const text = `${target.body.slice(0, at)}${after}${target.body.slice(end)}\n`;
-    return addText(work, question, text, { name: target.fileName, acl: target.acl, replaces: documentId, idempotencyKey });
+    return addText(work, question, text, { name: target.fileName, acl: target.acl, replaces: { documentId, generationId: target.generationId }, idempotencyKey });
   },
 
   "/admin/to-fix/replacement": async (work: Work, body: Body): Promise<ReplacementResponse> => {
-    const { question, documentId, file, idempotencyKey } = parseReplacementBody(body);
+    const { question, documentId, version, file, idempotencyKey } = parseReplacementBody(body);
     const target = await loadTarget(work, documentId);
     if (target.route === "source") {
       throw new DraftRefusedError(CHANGED_AT_SOURCE);
     }
+    if (target.version !== version) {
+      throw new DraftRefusedError(DOCUMENT_CHANGED);
+    }
     const queue = bound(work.env.INGEST_QUEUE, "INGEST_QUEUE");
-    const opened = await openFile(work, question, { ...file, acl: target.acl, replaces: documentId, idempotencyKey });
+    const opened = await openFile(work, question, { ...file, acl: target.acl, replaces: { documentId, generationId: target.generationId }, idempotencyKey });
     await publishPendingJobs(work.corpus, queue, opened.generationId, work.log);
     return { ok: true, ...opened };
   },
@@ -394,22 +405,35 @@ async function draftFor(work: Work, question: string, askedAfter: string | null)
   }
   const { evidence, documents } = await tools.find(askedAfter ? `${askedAfter}\n${question}` : question);
   const drafted = await draftAnswer(tools.chat, { question, askedAfter, evidence, signal: work.signal });
-  return { ...drafted, sources: drafted.sources.map((source) => sourceOf(source, documents)) };
+  // A title or a sentence with a blank cites nothing, but the model read everything here. A restricted passage it may
+  // have used joins the sources, so the readers start from that document's and the admin is warned before widening them.
+  const isOpen = (item: CitedRetrievalResult) => documents.get(item.documentId!)!.readers.kind === "everyone";
+  const hidden = uncredited(
+    drafted,
+    [question, askedAfter ?? ""],
+    evidence.filter(isOpen),
+    evidence.filter((item) => !isOpen(item)),
+  );
+  return { ...drafted, sources: [...drafted.sources, ...hidden].map((source) => sourceOf(source, documents)) };
 }
+
+/** Words the text has in one place. Two sections that say the same can't be told apart, and the wrong one could change. */
+const occursOnce = (body: string, text: string) => body.includes(text) && body.indexOf(text) === body.lastIndexOf(text);
 
 /** Passages of the document shown to the model: the ones an answer to this question would use. */
 const TARGET_PASSAGES = 4;
 
 async function suggestFor(work: Work, question: string, target: TargetDocument): Promise<SuggestFixResponse> {
-  const { id: documentId, title, fileName, body, route } = target;
+  const { id: documentId, title, fileName, version, body, route } = target;
   const describe = (passage: FixPassage, start: number) => ({
     document: { id: documentId, title, fileName },
+    version,
     route,
     section: passage.section,
     at: body.indexOf(passage.text) + start,
   });
   const tools = await writingTools(work);
-  const own = tools ? (await tools.find(question, documentId)).evidence.filter(({ text }) => body.includes(text)) : [];
+  const own = tools ? (await tools.find(question, documentId)).evidence.filter(({ text }) => occursOnce(body, text)) : [];
   if (!tools || own.length === 0) {
     // With no passage to point at, the whole text is there to edit.
     const { passage, before, start, after } = unchangedFix([{ section: title, text: body }]);
@@ -448,7 +472,7 @@ async function findConflict(
 ): Promise<{ conflict: ToFixConflict; generationId: string }> {
   const [active, draft] = await Promise.all([activeGenerationId(corpus), getOpenDraft(corpus)]);
   for (const generationId of [active, draft?.generationId]) {
-    const conflicts = generationId ? await loadConflictItems({ operations, corpus, principal, draftId: generationId }) : [];
+    const conflicts = generationId ? await loadConflictItems({ operations, corpus, principal, generationId }) : [];
     const conflict = conflicts.find((item) => item.id === id);
     if (generationId && conflict) {
       return { conflict, generationId };
@@ -466,12 +490,14 @@ async function settleConflict(work: Work, id: string, target: TargetDocument): P
   }
   const other = own === conflict.a ? conflict.b : conflict.a;
   const evidence = evidenceOf(other);
-  const passages: [FixPassage] = [{ section: own.section, text: own.text }];
+  const once = occursOnce(target.body, own.text);
+  // Said twice in the document: the whole text is there to edit, so the admin picks the place.
+  const passages: [FixPassage] = [once ? { section: own.section, text: own.text } : { section: target.title, text: target.body }];
   const [documents, tools] = await Promise.all([
     loadFoundDocuments(work.corpus, generationId, work.admin, [other.document.id]),
     writingTools(work),
   ]);
-  const fix = tools
+  const fix = tools && once
     ? await suggestFix(tools.chat, {
         problem: disagreement(conflict.difference),
         title: target.title,
@@ -482,9 +508,10 @@ async function settleConflict(work: Work, id: string, target: TargetDocument): P
     : unchangedFix(passages);
   return {
     document: { id: target.id, title: target.title, fileName: target.fileName },
+    version: target.version,
     route: target.route,
-    section: own.section,
-    at: target.body.indexOf(own.text) + fix.start,
+    section: fix.passage.section,
+    at: target.body.indexOf(fix.passage.text) + fix.start,
     before: fix.before,
     after: fix.after,
     // The other side is why it changes, whatever the model made of it.

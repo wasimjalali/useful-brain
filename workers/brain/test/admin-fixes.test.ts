@@ -11,6 +11,8 @@ import type {
   ToFixQuestion,
   ToFixResponse,
 } from "../../../src/lib/contracts/to-fix";
+import { sha256Hex } from "../../../src/lib/ingest/digests";
+import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { personaCookies, seedTurn } from "./admin-helpers";
 import { sessionEnv } from "./chat-helpers";
 import { seedCorpus, type PersonaId } from "./seed";
@@ -132,11 +134,27 @@ describe("drafting an answer", () => {
     await env.OPERATIONS_DB.prepare("INSERT INTO roles (principal_id, role) VALUES (?, 'admin')").bind(maya).run();
     try {
       const { sources } = await draft({ question: "What are the private planning notes for the quarter?" }, cookies[maya]);
-      const prompts = sent.filter((call) => call.includes("Evidence:")).join("\n");
-      expect(prompts).not.toContain("Private planning notes for the quarter.");
+      // Not the drafting model, and not the reranker before it.
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.join("\n")).not.toContain("Private planning notes for the quarter.");
       expect(sources.map((source) => source.documentId)).not.toContain("doc-private-maya");
     } finally {
       await env.OPERATIONS_DB.prepare("DELETE FROM roles WHERE principal_id = ? AND role = 'admin'").bind(maya).run();
+    }
+  });
+
+  it("lists a restricted passage the title or a blank sentence may give away, though nothing cites it", async () => {
+    const plain = { title: "New vendors", paragraphs: ["A new vendor is approved by [Fill in: who approves it]."] };
+    reply = JSON.stringify(plain);
+    expect((await draft({ question: QUESTION })).sources).toEqual([]);
+    for (const leak of [
+      { ...plain, title: "Vendors reviewed quarterly" },
+      { ...plain, paragraphs: ["The quarter decides it: [Fill in: who approves it]."] },
+      { ...plain, paragraphs: ["Approved by [Fill in: who runs the quarter review]."] },
+    ]) {
+      reply = JSON.stringify(leak);
+      const { sources } = await draft({ question: QUESTION });
+      expect(sources, JSON.stringify(leak)).toMatchObject([{ documentId: VENDORS, readers: { kind: "departments", names: ["operations"] } }]);
     }
   });
 
@@ -191,6 +209,42 @@ describe("adding the answer", () => {
     expect(fixes!.n).toBe(2);
   });
 
+  it("never drops words changed after a lost answer, and starts over once the first try failed", async () => {
+    const body = answerBody({ body: "The operations lead approves new vendors." });
+    const changed = { ...body, body: "The operations head approves new vendors." };
+    const first = (await (await post("/admin/to-fix/answer", body)).json()) as FixAddedResponse;
+    // As long as the first one, or longer: neither is stored, and the admin hears it.
+    for (const other of [changed, { ...body, body: "Someone else entirely approves every new vendor." }]) {
+      const response = await post("/admin/to-fix/answer", other);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ message: "An earlier version of this is already in the draft. Promote or discard it first." });
+    }
+    const [file] = await files();
+    expect(await (await env.SOURCES.get(file.r2_key))!.text()).toContain("operations lead");
+
+    await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = 'failed', error_code = 'INTERNAL' WHERE id = ?").bind(file.id).run();
+    const again = await post("/admin/to-fix/answer", changed);
+    expect(again.status, await again.clone().text()).toBe(200);
+    expect(((await again.json()) as FixAddedResponse).documentId).toBe(first.documentId);
+    const stored = await files();
+    expect(stored).toHaveLength(2);
+    const fresh = stored.find(({ id }) => id !== file.id)!;
+    expect(await (await env.SOURCES.get(fresh.r2_key))!.text()).toContain("operations head");
+  });
+
+  it("queues a stored file again when its job was lost, so the draft never waits for ever", async () => {
+    await post("/admin/to-fix/answer", answerBody());
+    const [file] = await files();
+    jobs = [];
+    await runSourcesMaintenance(testEnv as never);
+    expect(jobs).toEqual([]);
+    await runSourcesMaintenance(testEnv as never, Date.now() + 11 * 60_000);
+    expect(jobs).toEqual([file.id]);
+    await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = 'ready' WHERE id = ?").bind(file.id).run();
+    await runSourcesMaintenance(testEnv as never, Date.now() + 11 * 60_000);
+    expect(jobs).toEqual([file.id]);
+  });
+
   it("refuses blanks, missing words, unknown readers and members before anything is stored", async () => {
     const bad = [
       answerBody({ body: "Ask [Fill in: who approves]." }),
@@ -235,11 +289,16 @@ const fixBody = (over: Record<string, unknown> = {}) => ({
   question: QUESTION,
   conflictId: null,
   documentId: VENDORS,
+  version,
   at: VENDORS_TEXT.indexOf(VENDOR_LINE),
   before: VENDOR_LINE,
   after: "The approved vendor list is reviewed every month.",
   idempotencyKey: crypto.randomUUID(),
   ...over,
+});
+let version: string;
+beforeAll(async () => {
+  version = await sha256Hex(VENDORS_TEXT);
 });
 const VENDORS_TEXT = `# Vendor List\n\n## Approved\n\n${VENDOR_LINE}`;
 /** Runs with one column of a seeded document changed, and puts it back. */
@@ -252,6 +311,17 @@ async function withDocument(table: "documents" | "document_catalog", column: str
     await run();
   } finally {
     await write(old!.v);
+  }
+}
+
+/** Runs with other live text in the vendor list, and puts it back. */
+async function withBody(text: string, run: () => Promise<void>) {
+  const write = (body: string) => env.CORPUS_DB.prepare("UPDATE document_bodies SET body = ? WHERE document_id = ?").bind(body, VENDORS).run();
+  await write(text);
+  try {
+    await run();
+  } finally {
+    await write(VENDORS_TEXT);
   }
 }
 
@@ -270,6 +340,7 @@ describe("suggesting a fix", () => {
       after: "The approved vendor list is reviewed every [Fill in: figure] days.",
     });
     expect(VENDORS_TEXT.slice(fix.at, fix.at + fix.before.length)).toBe(fix.before);
+    expect(fix.version).toBe(version);
     const prompts = sent.join("\n");
     expect(prompts).toContain("People marked the answer outdated.");
     for (const secret of ["Spend above the limit", "Bands are reviewed", "Private planning notes", "Escalate P0"]) {
@@ -284,12 +355,20 @@ describe("suggesting a fix", () => {
     expect(fix.sources).toEqual([]);
   });
 
+  it("gives the whole text to edit when the document says the passage twice, so the wrong one never changes", async () => {
+    const twice = `${VENDORS_TEXT}\n\n${VENDORS_TEXT}`;
+    await withBody(twice, async () => {
+      reply = JSON.stringify({ passage: 1, old: VENDOR_LINE, new: "The approved vendor list is reviewed for good.", sources: [] });
+      expect(await suggested()).toMatchObject({ before: twice, after: twice, at: 0 });
+    });
+  });
+
   it("doesn't know a document this admin can't read, or a private one, and sends nothing to the model", async () => {
     for (const id of ["doc-finance-policy", "doc-eng-runbook", "doc-private-maya", "doc-nowhere"]) {
       expect((await ask(id)).status, id).toBe(404);
       expect((await post("/admin/to-fix/fix", fixBody({ documentId: id }))).status, id).toBe(404);
       const file = { name: "new.pdf", size: 10 };
-      expect((await post("/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: id, file, idempotencyKey: "k-404" })).status, id).toBe(404);
+      expect((await post("/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: id, version, file, idempotencyKey: "k-404" })).status, id).toBe(404);
     }
     expect((await ask(VENDORS, cookies["member-maya"])).status).toBe(403);
     expect(sent).toEqual([]);
@@ -310,7 +389,7 @@ describe("suggesting a fix", () => {
       const file = { name: "vendor-list.md", size: 10 };
       for (const [path, body] of [
         ["/admin/to-fix/fix", fixBody()],
-        ["/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: VENDORS, file, idempotencyKey: "k-synced" }],
+        ["/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: VENDORS, version, file, idempotencyKey: "k-synced" }],
       ] as const) {
         const response = await post(path, body);
         expect(response.status, path).toBe(409);
@@ -353,7 +432,7 @@ describe("adding a fix", () => {
   it("refuses words the document no longer has there, blanks, and a change that changes nothing", async () => {
     const moved = await post("/admin/to-fix/fix", fixBody({ at: 0 }));
     expect(moved.status).toBe(409);
-    expect(await moved.json()).toMatchObject({ message: "This document changed since. Close this and suggest a fix again." });
+    expect(await moved.json()).toMatchObject({ message: "This document changed since. Reload the page and suggest a fix again." });
     const bad = [
       { after: "Reviewed every [Fill in: how often]." },
       { after: ` ${VENDOR_LINE} ` },
@@ -370,8 +449,31 @@ describe("adding a fix", () => {
     expect(await files()).toEqual([]);
   });
 
+  it("never saves over a version that went live since the suggestion, even when the wording itself still stands", async () => {
+    const file = { name: "vendors-2027.pdf", size: 10 };
+    const saves = [
+      ["/admin/to-fix/fix", fixBody()],
+      ["/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: VENDORS, version, file, idempotencyKey: "k-stale" }],
+    ] as const;
+    const refused = async () => {
+      for (const [path, body] of saves) {
+        const response = await post(path, body);
+        expect(response.status, path).toBe(409);
+        expect(await response.json()).toMatchObject({ message: "This document changed since. Reload the page and suggest a fix again." });
+      }
+      expect(await files()).toEqual([]);
+    };
+    await withBody(`${VENDORS_TEXT}\n\nA new last line.`, refused);
+    // It changed after it was read: the draft that opened next starts from another generation.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, created_at, updated_at) VALUES ('g-fx-new', 'indexing', 1, 1)"),
+      env.CORPUS_DB.prepare("INSERT INTO drafts (generation_id, kind, base_generation_id, created_by, created_at) VALUES ('g-fx-new', 'upload', 'g-other', 'member-jordan', 1)"),
+    ]);
+    await refused();
+  });
+
   it("makes room for a corrected file that keeps the document's readers, whatever the file is called", async () => {
-    const body = { question: QUESTION, conflictId: null, documentId: VENDORS, file: { name: "vendors-2027.pdf", size: 10 }, idempotencyKey: crypto.randomUUID() };
+    const body = { question: QUESTION, conflictId: null, documentId: VENDORS, version, file: { name: "vendors-2027.pdf", size: 10 }, idempotencyKey: crypto.randomUUID() };
     const response = await post("/admin/to-fix/replacement", body);
     expect(response.status, await response.clone().text()).toBe(200);
     const place = (await response.json()) as ReplacementResponse;

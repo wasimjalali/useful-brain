@@ -21,7 +21,7 @@ const actions = (over: Partial<DraftCheckActions> = {}): DraftCheckActions => ({
   notAConflict: vi.fn(async () => actionSuccess({ ok: true as const })),
   suggestFix: vi.fn(async () =>
     actionSuccess({
-      document: { id: "Handbook", title: "Handbook", fileName: "x.md" }, route: "edit" as const, section: "Laptops", before: "After 3 years.", at: 0, after: "After 4 years.", sources: [],
+      document: { id: "Handbook", title: "Handbook", fileName: "x.md" }, version: "v1", route: "edit" as const, section: "Laptops", before: "After 3 years.", at: 0, after: "After 4 years.", sources: [],
     }),
   ),
   addFix: vi.fn(async () => actionSuccess({ ok: true as const, generationId: "g-1", documentId: "Handbook" })),

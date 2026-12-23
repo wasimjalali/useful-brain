@@ -425,6 +425,33 @@ export async function expireUndeliveredFiles(db: SqlExecutor, batchId: string, n
   return result.meta?.changes ?? 0;
 }
 
+/** Files whose text arrived by `before` and that nothing has started to read. A synced file has its sync's job. */
+export async function unreadFileIds(db: SqlExecutor, generationId: string, before: number): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT f.id FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
+       WHERE b.generation_id = ? AND f.stage = 'parsing' AND f.r2_key IS NOT NULL AND f.source_path IS NULL
+         AND f.updated_at <= ? ORDER BY f.created_at, f.id`,
+    )
+    .bind(generationId, before)
+    .all<{ id: string }>();
+  return results.map((row) => row.id);
+}
+
+/** Frees the key of a one-file batch that never got anywhere: its file failed, or its draft was discarded. */
+export async function releaseFailedKey(db: SqlExecutor, idempotencyKey: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE upload_batches SET idempotency_key = idempotency_key || ':' || id
+       WHERE idempotency_key = ? AND (
+         EXISTS (SELECT 1 FROM upload_files f WHERE f.batch_id = upload_batches.id AND f.stage = 'failed')
+         OR EXISTS (SELECT 1 FROM corpus_generations g WHERE g.id = upload_batches.generation_id AND g.state = 'failed')
+       )`,
+    )
+    .bind(idempotencyKey)
+    .run();
+}
+
 /** Stages only move forward; failed and ready are terminal. Returns true when the row moved. */
 export async function advanceStage(
   db: SqlExecutor,

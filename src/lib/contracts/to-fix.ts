@@ -181,6 +181,8 @@ export type FixTarget = { documentId: string } & ({ question: string; conflictId
 export type SuggestFixBody = FixTarget;
 export type SuggestFixResponse = {
   document: { id: string; title: string; fileName: string };
+  /** The live version this is about. Saving sends it back: a document that changed since is refused, not overwritten. */
+  version: string;
   route: FixRoute;
   section: string;
   /** The words the live document has, and where they start in its text. */
@@ -192,8 +194,12 @@ export type SuggestFixResponse = {
 };
 
 /** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */
-export type AddFixBody = SuggestFixBody & { at: number; before: string; after: string; idempotencyKey: string };
+export type AddFixBody = SuggestFixBody & { version: string; at: number; before: string; after: string; idempotencyKey: string };
 
 /** POST /admin/to-fix/replacement: a corrected file for a document that can't be edited here. Its bytes follow. */
-export type ReplacementBody = SuggestFixBody & { file: { name: string; size: number }; idempotencyKey: string };
+export type ReplacementBody = SuggestFixBody & {
+  version: string;
+  file: { name: string; size: number };
+  idempotencyKey: string;
+};
 export type ReplacementResponse = FixAddedResponse & { batchId: string; fileId: string };

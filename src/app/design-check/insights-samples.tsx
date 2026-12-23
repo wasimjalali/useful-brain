@@ -194,6 +194,7 @@ const ADDED = { ok: true as const, data: { ok: true as const, generationId: "g-1
 
 const FIX: SuggestFixResponse = {
   document: { id: "d-travel", title: "Travel and Expenses Policy", fileName: "travel-and-expenses.pdf" },
+  version: "v1",
   route: "upload",
   section: "Meals",
   before: "The daily meal limit is $60 in every office.",

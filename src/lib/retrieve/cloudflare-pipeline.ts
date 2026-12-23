@@ -128,6 +128,8 @@ export class CloudflareKnowledgePipeline {
      * authorization. The caller must already have resolved readability.
      */
     documentId?: string;
+    /** Leave private documents out before fusion, even the asker's own: the text is for other people to read. */
+    withoutPrivate?: boolean;
   }): Promise<SearchResponse> {
     input.signal?.throwIfAborted();
     const fingerprint: RetrievalFingerprint = this.input.fingerprint ?? REAL_STACK_FINGERPRINT;
@@ -153,7 +155,12 @@ export class CloudflareKnowledgePipeline {
     const vectorMatches: Array<{ vectorId: string; score: number }> = [];
     const aclSqlParts = aclSqlAndParams(acl);
     const scoped = input.documentId !== undefined;
-    const sql = scoped ? `${aclSqlParts.sql} AND c.document_id = ?` : aclSqlParts.sql;
+    const withoutPrivate = input.withoutPrivate === true;
+    const sql = [
+      aclSqlParts.sql,
+      ...(withoutPrivate ? ["c.access_scope <> 'private'"] : []),
+      ...(scoped ? ["c.document_id = ?"] : []),
+    ].join(" AND ");
     const params = scoped ? [...aclSqlParts.params, input.documentId as string] : aclSqlParts.params;
     // The keyword promise is always settled exactly once, even when the
     // vector path throws first: the catch swallows the expected error and
@@ -186,9 +193,10 @@ export class CloudflareKnowledgePipeline {
           }))
           .catch((embeddingError: unknown) => ({ embeddingError }))
       : null;
+    const shapes = await memoizedAclShapes(this.input.db, generationId, this.aclShapes);
     const aclKeys = await enumerateAllowedAclGroups(
       acl,
-      await memoizedAclShapes(this.input.db, generationId, this.aclShapes),
+      withoutPrivate ? shapes.filter((shape) => shape.accessScope !== "private") : shapes,
     );
     if (embeddingSettled && this.input.vectorize && aclKeys.length > 0) {
       const vectorQuery = await buildVectorizeQuery({ generationId, aclGroupKeys: aclKeys });
@@ -253,9 +261,10 @@ export class CloudflareKnowledgePipeline {
     const candidateIds = [...new Set([...vectorHits, ...keywordHits].map((hit) => hit.chunkId))].sort();
     const loaded = await loadChunks(this.input.db, candidateIds);
     const { allowed: aclAllowed } = filterChunks(input.principal, loaded);
-    const allowed = scoped
-      ? aclAllowed.filter((chunk) => chunk.documentId === input.documentId)
-      : aclAllowed;
+    const allowed = aclAllowed.filter(
+      (chunk) =>
+        (!scoped || chunk.documentId === input.documentId) && !(withoutPrivate && chunk.accessScope === "private"),
+    );
     const allowedIds = new Set(allowed.map((chunk) => chunk.chunkId));
     const chunksById = Object.fromEntries(allowed.map((chunk) => [chunk.chunkId, chunk]));
     const allowedVectorHits = vectorHits.filter((hit) => allowedIds.has(hit.chunkId));

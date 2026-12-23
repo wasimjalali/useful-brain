@@ -369,12 +369,11 @@ export type FoundConflict = { id: string; difference: string; foundAt: number; a
 
 /**
  * The clashes between passages a generation has now, newest first. Not yet checked against anyone's rights: show one
- * only to an admin who can read both its documents.
+ * only to an admin who can read both its documents in the same generation.
  */
 export async function loadConflicts(
   db: SqlExecutor,
-  /** Null: the active one. */
-  generationId: string | null,
+  generationId: string,
 ): Promise<FoundConflict[]> {
   const passage = (side: "a" | "b") =>
     `json_object('chunkId', k${side}.chunk_id, 'documentId', k${side}.document_id, 'documentTitle', t${side}.title,
@@ -384,7 +383,7 @@ export async function loadConflicts(
   // pairs every passage of the generation with every other one first.
   const join = (side: "a" | "b") =>
     `CROSS JOIN chunks k${side} ON k${side}.document_id = f.${side}_document_id AND k${side}.content_digest = f.${side}_digest
-       AND +k${side}.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
+       AND +k${side}.generation_id = ?
      CROSS JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
   const { results } = await db
     .prepare(

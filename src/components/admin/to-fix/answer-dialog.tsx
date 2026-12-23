@@ -25,7 +25,7 @@ export type AnswerDraft = {
   readers: ReadersChoice;
   dates: DocumentDates;
   idempotencyKey: string;
-  /** The model couldn't be reached: the admin writes from nothing, or asks again. */
+  /** The model couldn't be reached: the admin writes from nothing, or asks again while nothing is written. */
   failed: boolean;
 };
 
@@ -131,7 +131,7 @@ export function AnswerForm({
         if (readers && canSave) onSave({ title, body, readers, dates, idempotencyKey });
       }}
     >
-      {failed ? (
+      {failed && body.trim() === "" ? (
         <InlineAlert action={{ label: "Try again", onClick: onRetry }}>
           Couldn&apos;t draft this one. Write it yourself or try again.
         </InlineAlert>

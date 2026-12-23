@@ -87,6 +87,29 @@ export function overlaps(sentence: string, passages: string[]): boolean {
   return own.length === 0 || own.filter((stem) => known.has(stem)).length * 2 >= own.length;
 }
 
+const wordsOf = (passages: CitedRetrievalResult[]) => passages.flatMap((item) => [item.section, item.text]);
+
+/**
+ * Restricted passages the draft may rest on without saying so: ones with a word of its title or text that neither the
+ * question, a passage it cites nor an open passage has.
+ */
+export function uncredited(
+  { title, body, sources }: DraftedAnswer,
+  asked: string[],
+  open: CitedRetrievalResult[],
+  restricted: CitedRetrievalResult[],
+): CitedRetrievalResult[] {
+  const known = stems([...asked, ...wordsOf(sources), ...wordsOf(open)].join("\n"));
+  const unexplained = [...stems(`${title}\n${body}`.replace(/\[Fill in:/g, ""))].filter((stem) => !known.has(stem));
+  return restricted.filter((item) => {
+    if (sources.includes(item)) {
+      return false;
+    }
+    const own = stems(wordsOf([item]).join("\n"));
+    return unexplained.some((stem) => own.has(stem));
+  });
+}
+
 /** The sentence as it may stand in the draft, or null when nothing backs it and it leaves nothing to fill in. */
 function checkedSentence(sentence: string, byLabel: Map<string, CitedRetrievalResult>): string | null {
   const labels = (sentence.match(/\[\d{1,2}\]/g) ?? []).filter((label) => byLabel.has(label));
@@ -120,11 +143,14 @@ export function checkedDraft(reply: string, question: string, evidence: CitedRet
   }
   const used = [...new Set(kept.join("\n").match(/\[\d{1,2}\]/g) ?? [])];
   const renumbered = new Map(used.map((label, index) => [label, `[${index + 1}]`]));
+  const sources = used.map((label) => byLabel.get(label)!);
   const title = typeof parsed?.title === "string" ? titleFrom(parsed.title) : "";
+  // A figure in the title needs a cited passage like any other.
+  const backed = title !== "" && blankUnbackedFigures(title, [question, ...wordsOf(sources)]) === title;
   return {
-    title: title || titleFrom(question),
+    title: backed ? title : titleFrom(question),
     body: kept.join("\n\n").replace(/\[\d{1,2}\]/g, (label) => renumbered.get(label)!),
-    sources: used.map((label) => byLabel.get(label)!),
+    sources,
   };
 }
 

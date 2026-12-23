@@ -174,6 +174,8 @@ export async function promoteGeneration(
   now = Date.now(),
   by: AdminChange | null = null,
   unattended: UnattendedPromotion | null = null,
+  /** What must still hold when it lands, such as the draft being as the admin saw it. */
+  seen: SqlCondition | null = null,
 ): Promise<void> {
   const row = await getGeneration(db, generationId);
   if (!row || row.state !== "ready") {
@@ -183,6 +185,7 @@ export async function promoteGeneration(
   if (unattended && !by) {
     throw new Error("an unattended promotion needs the admin who allowed it");
   }
+  const guards = [unattended?.guard, seen].filter((guard) => guard != null);
   const audit = auditFirst(
     db,
     by,
@@ -194,8 +197,8 @@ export async function promoteGeneration(
       after: { generationId, ...unattended?.after },
     },
     {
-      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'ready')${unattended ? ` AND ${unattended.guard.sql}` : ""}`,
-      params: [generationId, ...(unattended?.guard.params ?? [])],
+      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'ready')${guards.map(({ sql }) => ` AND ${sql}`).join("")}`,
+      params: [generationId, ...guards.flatMap(({ params }) => params)],
     },
     now,
   );
@@ -318,12 +321,15 @@ export async function recordAudit(
   generationId: string,
   report: ConsistencyReport,
   now = Date.now(),
+  /** The check run it's for. One that no longer owns the draft writes nothing over the run that does. */
+  owner: string | null = null,
 ): Promise<void> {
   await db
     .prepare(
       `INSERT INTO reconciliation_audits (
          id, generation_id, status, missing_count, orphan_count, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?)
+       ) SELECT ?, ?, ?, ?, ?, ?
+       WHERE ? IS NULL OR EXISTS (SELECT 1 FROM drafts WHERE generation_id = ? AND finalize_owner = ?)
        ON CONFLICT(id) DO UPDATE SET
          status = excluded.status,
          missing_count = excluded.missing_count,
@@ -337,6 +343,9 @@ export async function recordAudit(
       report.missingVectors.length,
       report.orphanVectors.length,
       now,
+      owner,
+      generationId,
+      owner,
     )
     .run();
 }

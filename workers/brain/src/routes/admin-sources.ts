@@ -43,6 +43,8 @@ import {
   closeDraft,
   discardedDraftsToPurge,
   draftAcceptsWrites,
+  draftAtRevision,
+  draftRevision,
   ensureOpenDraft,
   failDraft,
   getDraft,
@@ -65,7 +67,7 @@ import {
   UploadDatesNeededError,
   UploadDocumentInDraftError,
 } from "../../../../src/lib/store/uploads";
-import { enqueueJob, publishPendingJobs, r2KeyFor, type BucketLike, type QueueLike } from "../draft-files";
+import { enqueueJob, publishPendingJobs, r2KeyFor, republishFileJobs, type BucketLike, type QueueLike } from "../draft-files";
 
 export type SourcesEnv = {
   CORPUS_DB?: unknown;
@@ -203,6 +205,7 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
     const open = await getOpenDraft(corpus);
     if (open) {
       await publishPendingJobs(corpus, env.INGEST_QUEUE, open.generationId, { requestId, started: now }, "maintenance");
+      await republishFileJobs(corpus, env.INGEST_QUEUE, open.generationId, { requestId, started: now });
     }
   }
   await settleFixes(env, corpus, requestId);
@@ -245,21 +248,23 @@ function refuse(message: string, requestId: string): Response {
  * bring a removed one back; once disconnected it's changed like an upload.
  * Unknown documents are 404.
  */
-async function changeRefusal(corpus: SqlExecutor, documentId: string, change: DocumentChange): Promise<string | null> {
-  const activeId = await activeGenerationId(corpus);
-  const row = activeId
-    ? await corpus
-        .prepare(
-          `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
-                  EXISTS (
-                    SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
-                    WHERE d.id = k.document_id AND s.connected = 1
-                  ) AS synced
-           FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
-        )
-        .bind(activeId, documentId)
-        .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number } & DatesRow>()
-    : null;
+async function changeRefusal(
+  corpus: SqlExecutor,
+  activeId: string,
+  documentId: string,
+  change: DocumentChange,
+): Promise<string | null> {
+  const row = await corpus
+    .prepare(
+      `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
+              EXISTS (
+                SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
+                WHERE d.id = k.document_id AND s.connected = 1
+              ) AS synced
+       FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
+    )
+    .bind(activeId, documentId)
+    .first<{ access_scope: string; allowed_roles: string; allowed_departments: string; synced: number } & DatesRow>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
@@ -285,6 +290,17 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
   return null;
 }
 
+const DRAFT_CHANGED = "The draft changed since you opened this page. Look at it again first.";
+
+/** The draft's revision the admin saw when they confirmed. */
+function parseRevision(body: unknown): number {
+  const revision = (body as { revision?: unknown } | null)?.revision;
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new WorkerValidationError();
+  }
+  return revision;
+}
+
 /** The same day a year on, as YYYY-MM-DD. 29 February becomes 28 February. */
 function yearFrom(now: number): string {
   const date = new Date(now);
@@ -302,6 +318,7 @@ function yearFrom(now: number): string {
  */
 async function reviewedChange(
   corpus: SqlExecutor,
+  generationId: string,
   principal: DirectoryRecord,
   documentId: string,
   now: number,
@@ -310,10 +327,9 @@ async function reviewedChange(
   const row = await corpus
     .prepare(
       `SELECT c.access_scope, c.allowed_roles, c.allowed_departments, c.effective_date, c.review_by
-       FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
-       WHERE s.singleton = 1 AND c.document_id = ? AND ${readable.sql}`,
+       FROM document_catalog c WHERE c.generation_id = ? AND c.document_id = ? AND ${readable.sql}`,
     )
-    .bind(documentId, ...readable.params)
+    .bind(generationId, documentId, ...readable.params)
     .first<{ access_scope: string; allowed_roles: string; allowed_departments: string } & DatesRow>();
   if (!row || row.access_scope === "private") {
     throw new WorkerNotFoundError();
@@ -449,20 +465,28 @@ export async function handleAdminSourcesRoute(input: {
 
   if (documentAction) {
     const documentId = boundedId(documentAction[1], "document id");
+    const activeId = await activeGenerationId(corpus);
+    if (!activeId) {
+      throw new WorkerNotFoundError();
+    }
     let change: DocumentChange = { kind: "remove" };
     if (documentAction[2] === "readers") {
       const { readers, dates } = parseReadersBody(await readJson(request));
       change = { kind: "readers", acl: readersToAcl(readers), ...(dates ? { dates } : {}) };
     }
     if (documentAction[2] === "reviewed") {
-      change = await reviewedChange(corpus, principal, documentId, started);
+      change = await reviewedChange(corpus, activeId, principal, documentId, started);
     }
     const queue = requireQueue(env);
-    const refusal = await changeRefusal(corpus, documentId, change);
+    const refusal = await changeRefusal(corpus, activeId, documentId, change);
     if (refusal) {
       return refuse(refusal, requestId);
     }
     const { draft } = await ensureOpenDraft(corpus, { kind: "upload", createdBy: principal.id });
+    // Another draft went live in between: what was read above, readers included, may no longer be the document.
+    if (draft.baseGenerationId !== activeId) {
+      return refuse("The live documents changed just now. Try again.", requestId);
+    }
     const outcome = await requestDocumentChange(corpus, {
       generationId: draft.generationId,
       documentId,
@@ -676,12 +700,19 @@ export async function handleAdminSourcesRoute(input: {
     return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
   }
 
+  // An admin confirms the draft they saw. Someone may have added to it since, and its checks passed again.
+  const revision = parseRevision(await readJson(request));
+  const changedSince = async () => (await draftRevision(corpus, generationId)) !== revision;
+
   if (draftAction![2] === "promote") {
     if (generation?.state === "active") {
       // A previous promote landed but the draft row was not closed yet.
       await closeDraft(corpus, generationId);
       await settleFixes(env, corpus, requestId);
       return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
+    }
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
     }
     const checks = await corpus
       .prepare(`SELECT status, reconciled, acl_leaks FROM draft_checks WHERE generation_id = ?`)
@@ -697,12 +728,15 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     try {
-      await promoteGeneration(corpus, generationId, Date.now(), by);
+      await promoteGeneration(corpus, generationId, Date.now(), by, null, draftAtRevision(generationId, revision));
     } catch (error) {
       if (error instanceof GenerationTransitionError) {
         throw new WorkerValidationError("This draft hasn't passed its checks.");
       }
       throw error;
+    }
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
     }
     // The promotion is conditional on the draft still being ready, so a discard
     // that landed first leaves it a no-op. Only report success if it took effect.
@@ -718,7 +752,10 @@ export async function handleAdminSourcesRoute(input: {
   // discard: claim the draft atomically, then remove what it holds. Nothing is
   // deleted unless the claim succeeded, so a promotion that wins the race (or a
   // live generation) is never touched. The claim also stops further writes.
-  if (!(await claimDiscard(corpus, generationId, Date.now(), by))) {
+  if (!(await claimDiscard(corpus, generationId, Date.now(), by, revision))) {
+    if (await changedSince()) {
+      return refuse(DRAFT_CHANGED, requestId);
+    }
     throw new WorkerValidationError();
   }
   await settleFixes(env, corpus, requestId);
