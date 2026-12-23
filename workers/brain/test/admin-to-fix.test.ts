@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ToFixItem, ToFixOverdue, ToFixQuestion, ToFixResponse, ToFixSummaryResponse } from "../../../src/lib/contracts/to-fix";
+import { loadQuestionGroups } from "../../../src/lib/store/to-fix";
 import { personaCookies, seedTurn, type SeedMessage } from "./admin-helpers";
 import { call } from "./chat-helpers";
 import { seedCorpus, type PersonaId } from "./seed";
@@ -72,6 +73,29 @@ const close = async (item: ToFixQuestion, outcome: string) => {
 };
 
 describe("questions to fix", () => {
+  it("reads each bad answer's own question, not every answer again", async () => {
+    const at = Date.now() - DAY;
+    const id = (index: number) => `tf-many-${index}`;
+    await Promise.all(Array.from({ length: 200 }, (_, index) => seedTurn({ id: id(index), owner: "member-priya", question: `Answered ${index}`, at })));
+    await Promise.all(Array.from({ length: 20 }, (_, index) => asked("member-maya", `Not answered ${index}`)));
+    let rowsRead = 0;
+    const metered = {
+      prepare: (sql: string) => {
+        const read = (statement: D1PreparedStatement) => ({
+          all: async () => {
+            const result = await statement.all();
+            rowsRead += result.meta.rows_read;
+            return result;
+          },
+        });
+        const statement = env.OPERATIONS_DB.prepare(sql);
+        return { ...read(statement), bind: (...params: unknown[]) => read(statement.bind(...params)) };
+      },
+    };
+    expect((await loadQuestionGroups(metered as never, Date.now())).size).toBe(20);
+    expect(rowsRead).toBeLessThan(4000);
+  });
+
   it("makes one row of a question asked, requested and voted down, and counts each person once", async () => {
     await asked("member-maya", "Can contractors take  PARENTAL leave?");
     await asked("member-maya", "can contractors take parental leave?");

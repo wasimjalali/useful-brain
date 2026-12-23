@@ -37,7 +37,8 @@ type TurnRow = {
 
 /**
  * The latest attempt at each question that ended with no answer, or that its asker voted down, unless the same person
- * got an answer to the same words since and didn't vote that one down.
+ * got an answer to the same words since and didn't vote that one down. Each + makes SQLite look up one conversation or
+ * question instead of reading every turn of its kind again.
  */
 async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
   const down = (message: string, person: string) =>
@@ -60,10 +61,10 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
          AND (? IS NULL OR c.owner_principal_id = ?)
          AND NOT EXISTS (
            SELECT 1 FROM conversations c2
-           JOIN messages q2 ON q2.conversation_id = c2.id AND q2.role = 'user'
+           JOIN messages q2 ON q2.conversation_id = c2.id AND +q2.role = 'user'
              AND lower(trim(q2.content)) = lower(trim(q.content))
-           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND m2.role = 'assistant'
-             AND m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
+           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND +m2.role = 'assistant'
+             AND +m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
            WHERE c2.owner_principal_id = c.owner_principal_id
              AND NOT EXISTS (SELECT 1 FROM ${down("m2.id", "c2.owner_principal_id")})
          )
