@@ -1,0 +1,84 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "<scratchpad>/three-part.json",
+  "harnessGitSha": "50112cee0d8f2608c936dd3914325853d313d4ea",
+  "harnessDirty": true,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "d8b6fbb0b6d56cde33c5f0bd5658e569",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-437baf68-ac22-4710-9ac6-e08a5455ff08",
+  "latency": {
+    "count": 10,
+    "total": 10,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 7901,
+    "p50Ms": 7126,
+    "p95Ms": 12706
+  },
+  "live": {
+    "total": 10,
+    "scored": 10,
+    "passed": 9,
+    "failed": 1,
+    "passRate": 0.9,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 10,
+        "passed": 9,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 0.95,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 1,
+    "citedOtherCount": 0,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "b2047",
+        "category": "cross_doc",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      }
+    ]
+  }
+}
