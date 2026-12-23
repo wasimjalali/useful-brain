@@ -380,10 +380,12 @@ export async function loadConflicts(
     `json_object('chunkId', k${side}.chunk_id, 'documentId', k${side}.document_id, 'documentTitle', t${side}.title,
        'sectionHeading', k${side}.heading, 'content', k${side}.content, 'charStart', k${side}.start_offset) AS ${side}_passage,
      t${side}.effective_date AS ${side}_effective`;
+  // CROSS JOIN and + keep SQLite to this order: from the few findings to their documents' passages. Left to choose, it
+  // pairs every passage of the generation with every other one first.
   const join = (side: "a" | "b") =>
-    `JOIN chunks k${side} ON k${side}.document_id = f.${side}_document_id AND k${side}.content_digest = f.${side}_digest
-       AND k${side}.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
-     JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
+    `CROSS JOIN chunks k${side} ON k${side}.document_id = f.${side}_document_id AND k${side}.content_digest = f.${side}_digest
+       AND +k${side}.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
+     CROSS JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
   const { results } = await db
     .prepare(
       `SELECT f.id, f.difference, f.found_at, f.a_start, f.a_end, f.b_start, f.b_end, ${passage("a")}, ${passage("b")}

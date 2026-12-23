@@ -130,6 +130,26 @@ describe("a check for documents that disagree", () => {
     expect(await getConflictScan(db(), scan.id, NOW)).toMatchObject({ status: "done", partial: false });
   });
 
+  it("reads what was found without pairing every passage of the library, since To fix and Overview ask each time", async () => {
+    const many = Array.from({ length: 80 }, (_, index) => document(`cf-other-${index}`, `Room ${index} seats ${index} people.`));
+    const { generationId, host } = await library([THREE, FOUR, ...many]);
+    await runConflictJob(host, steps().step, await start(generationId));
+    let rowsRead = 0;
+    const metered = {
+      prepare: (sql: string) => ({
+        bind: (...params: unknown[]) => ({
+          all: async () => {
+            const result = await env.CORPUS_DB.prepare(sql).bind(...params).all();
+            rowsRead += result.meta.rows_read;
+            return result;
+          },
+        }),
+      }),
+    };
+    expect(await loadConflicts(metered as never, generationId)).toHaveLength(1);
+    expect(rowsRead).toBeLessThan(200);
+  });
+
   it("never sends, stores or asks the index for a passage its admin can't read, nor a private one of their own", async () => {
     const { generationId, host, prompts, queries } = await library([THREE, FOUR, FIVE_HR, PRIVATE]);
     await runConflictJob(host, steps().step, await start(generationId));
