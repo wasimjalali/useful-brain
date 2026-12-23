@@ -522,6 +522,23 @@ describe("These documents disagree", () => {
   });
 });
 
+it("gives focus back to a row's menu button when a window opened from it closes", async () => {
+  render(<ToFixWorkspace actions={actions()} view={view()} />);
+  const menu = screen.getByRole("button", { name: "More for: Is there parking?" });
+  for (const [item, name] of [["Mark as fixed", "Mark as fixed"], ["Resolve request", "Resolve request"]]) {
+    menu.focus();
+    fireEvent.keyDown(menu, { key: "Enter" });
+    const choice = screen.getByRole("menuitem", { name: item });
+    choice.focus();
+    fireEvent.click(choice);
+    await screen.findByRole("dialog", { name });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(menu).toHaveFocus();
+  }
+});
+
 describe("Mark as fixed", () => {
   const dialog = () => screen.getByRole("dialog", { name: "Mark as fixed" });
   const save = () => within(dialog()).getByRole("button", { name: "Mark as fixed" });

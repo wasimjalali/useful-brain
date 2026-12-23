@@ -32,11 +32,16 @@ export function windowProps(top?: number, width?: number, height?: number): { cl
   };
 }
 
-/** Radix restores focus on close a tick late; callers unmount a window to close it, so this restores it at once. */
+/**
+ * Radix restores focus on close a tick late; callers unmount a window to close it, so this restores it at once. A window
+ * opened from a menu gives it to the menu's button: the item that opened it is gone by then.
+ */
 export function useFocusReturn() {
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus?.();
+    const active = document.activeElement as HTMLElement | null;
+    const button = active?.closest("[role=menu]")?.getAttribute("aria-labelledby");
+    const previous = button ? document.getElementById(button) : active;
+    return () => previous?.focus();
   }, []);
 }
 
