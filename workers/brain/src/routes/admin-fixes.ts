@@ -15,19 +15,23 @@ import {
   type AddFixBody,
   type DraftAnswerBody,
   type DraftAnswerResponse,
+  type ConflictSideView,
   type FixAddedResponse,
   type FixSource,
+  type NotAConflictResponse,
   type ReplacementBody,
   type ReplacementResponse,
   type SuggestFixBody,
+  type StartCheckResponse,
   type SuggestFixResponse,
+  type ToFixConflict,
 } from "../../../../src/lib/contracts/to-fix";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { blanksIn } from "../../../../src/lib/fix/blanks";
 import { draftAnswer, emptyDraft, withoutLabels } from "../../../../src/lib/fix/draft-answer";
 import { newFileName } from "../../../../src/lib/fix/file-name";
-import { findPassages, type FoundDocument } from "../../../../src/lib/fix/find-passages";
-import { suggestFix, unchangedFix, type FixPassage } from "../../../../src/lib/fix/suggest-fix";
+import { findPassages, loadFoundDocuments, type FoundDocument } from "../../../../src/lib/fix/find-passages";
+import { badAnswer, disagreement, suggestFix, unchangedFix, type FixPassage } from "../../../../src/lib/fix/suggest-fix";
 import { loadTargetDocument, type TargetDocument } from "../../../../src/lib/fix/target-document";
 import { parseDocumentDates, parseUploadFile, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import { withAiHealth } from "../../../../src/lib/models/ai-health-wrap";
@@ -38,10 +42,13 @@ import type { CorpusSql, VectorizeIndex } from "../../../../src/lib/retrieve/clo
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { normalizeRequestQuestion } from "../../../../src/lib/store/document-requests";
-import { loadAskers, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
+import { checkViewOf, draftTarget, finishConflictScan, startConflictScan, type ScanTarget } from "../../../../src/lib/store/conflicts";
+import { getOpenDraft } from "../../../../src/lib/store/drafts";
+import { dismissConflict, loadAskers, loadConflictItems, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
 import { UploadDocumentInDraftError } from "../../../../src/lib/store/uploads";
 import {
   DraftRefusedError,
+  enqueueJob,
   openDraftFile,
   publishPendingJobs,
   storeTextFile,
@@ -123,7 +130,13 @@ function parseAnswerBody(body: Body): AddAnswerBody {
 }
 
 function parseSuggestBody(body: Body): SuggestFixBody {
-  return { question: parseQuestion(body.question), documentId: parseBoundedId(body.documentId, "document id") };
+  const documentId = parseBoundedId(body.documentId, "document id");
+  if ((body.question === null) === (body.conflictId === null)) {
+    throw new WorkerValidationError();
+  }
+  return body.question === null
+    ? { documentId, question: null, conflictId: parseBoundedId(body.conflictId, "conflict id") }
+    : { documentId, question: parseQuestion(body.question), conflictId: null };
 }
 
 function parseFixBody(body: Body): AddFixBody {
@@ -187,8 +200,9 @@ const HANDLERS = {
   },
 
   "/admin/to-fix/suggest": async (work: Work, body: Body): Promise<SuggestFixResponse> => {
-    const { question, documentId } = parseSuggestBody(body);
-    return suggestFor(work, question, documentId);
+    const { question, conflictId, documentId } = parseSuggestBody(body);
+    const target = await loadTarget(work, documentId);
+    return question === null ? settleConflict(work, conflictId, target) : suggestFor(work, question, target);
   },
 
   "/admin/to-fix/fix": async (work: Work, body: Body): Promise<FixAddedResponse> => {
@@ -216,7 +230,56 @@ const HANDLERS = {
     await publishPendingJobs(work.corpus, queue, opened.generationId, work.log);
     return { ok: true, ...opened };
   },
+
+  "/admin/to-fix/check": async (work: Work, body: Body): Promise<StartCheckResponse> => {
+    const draftId = body.draftId === null ? null : parseBoundedId(body.draftId, "draft id");
+    const { corpus, admin, log } = work;
+    const target = await checkTarget(corpus, draftId);
+    const queue = bound(work.env.INGEST_QUEUE, "INGEST_QUEUE");
+    const start = await startConflictScan(corpus, { target, principal: admin, now: log.started });
+    if (start.status === "busy" || start.status === "budget") {
+      throw new DraftRefusedError(
+        start.status === "busy" ? "A check is already running. Try again in a few minutes." : "Today's checks are used up. Try again tomorrow.",
+      );
+    }
+    if (start.status === "started") {
+      try {
+        await enqueueJob(queue, start.scan.id);
+      } catch (error) {
+        await finishConflictScan(corpus, start.scan.id, { status: "failed", unchecked: 0, overLimit: 0 });
+        throw error;
+      }
+    }
+    return { check: checkViewOf(start.scan) };
+  },
+
+  "/admin/to-fix/not-a-conflict": async (work: Work, body: Body): Promise<NotAConflictResponse> => {
+    const { conflict } = await findConflict(work, parseBoundedId(body.id, "conflict id"));
+    const { operations, admin, log } = work;
+    await dismissConflict(operations, {
+      id: conflict.id,
+      by: { adminPrincipalId: admin.userId, requestId: log.requestId },
+      now: log.started,
+    });
+    return { ok: true };
+  },
 };
+
+/** What a check compares: the live library, or the open draft once its checks passed. */
+async function checkTarget(corpus: SqlExecutor, draftId: string | null): Promise<ScanTarget> {
+  if (draftId === null) {
+    const generationId = await activeGenerationId(corpus);
+    if (!generationId) {
+      throw new WorkerNotFoundError();
+    }
+    return { scope: "library", generationId };
+  }
+  const target = await draftTarget(corpus, draftId);
+  if (!target) {
+    throw new DraftRefusedError("This draft hasn't passed its checks.");
+  }
+  return target;
+}
 
 /**
  * Writing what the knowledge is missing and correcting what it has wrong. A draft or a suggestion is made only from
@@ -265,8 +328,8 @@ export async function handleAdminFixesRoute(input: {
 
 type FileInput = Omit<NewDraftFile, "createdBy">;
 
-/** Opens a file in the draft and notes that it answers the question, before anything can index it. */
-async function openFile({ corpus, operations, admin, log }: Work, question: string, file: FileInput) {
+/** Opens a file in the draft and notes which question it answers, if any, before anything can index it. */
+async function openFile({ corpus, operations, admin, log }: Work, question: string | null, file: FileInput) {
   const createdBy = admin.userId;
   const opened = await openDraftFile(corpus, { ...file, createdBy }).catch((error: unknown) => {
     throw error instanceof UploadDocumentInDraftError
@@ -274,11 +337,13 @@ async function openFile({ corpus, operations, admin, log }: Work, question: stri
       : error;
   });
   const { fileId: id, generationId, documentId } = opened;
-  await recordQuestionFix(operations, { id, question, generationId, documentId, createdBy, now: log.started });
+  if (question !== null) {
+    await recordQuestionFix(operations, { id, question, generationId, documentId, createdBy, now: log.started });
+  }
   return opened;
 }
 
-async function addText(work: Work, question: string, text: string, file: Omit<FileInput, "size">): Promise<FixAddedResponse> {
+async function addText(work: Work, question: string | null, text: string, file: Omit<FileInput, "size">): Promise<FixAddedResponse> {
   const { env, corpus, log } = work;
   const store = { corpus, queue: bound(env.INGEST_QUEUE, "INGEST_QUEUE"), bucket: bound(env.SOURCES, "SOURCES") };
   const bytes = new TextEncoder().encode(text);
@@ -335,8 +400,8 @@ async function draftFor(work: Work, question: string, askedAfter: string | null)
 /** Passages of the document shown to the model: the ones an answer to this question would use. */
 const TARGET_PASSAGES = 4;
 
-async function suggestFor(work: Work, question: string, documentId: string): Promise<SuggestFixResponse> {
-  const { title, fileName, body, route } = await loadTarget(work, documentId);
+async function suggestFor(work: Work, question: string, target: TargetDocument): Promise<SuggestFixResponse> {
+  const { id: documentId, title, fileName, body, route } = target;
   const describe = (passage: FixPassage, start: number) => ({
     document: { id: documentId, title, fileName },
     route,
@@ -357,8 +422,7 @@ async function suggestFor(work: Work, question: string, documentId: string): Pro
     loadReasons(work.operations, question, work.log.started),
   ]);
   const fix = await suggestFix(tools.chat, {
-    question,
-    reasons,
+    problem: badAnswer(question, reasons),
     title,
     passages: [first, ...others],
     evidence: evidence
@@ -373,3 +437,69 @@ async function suggestFor(work: Work, question: string, documentId: string): Pro
     sources: fix.sources.map((source) => sourceOf(source, documents)),
   };
 }
+
+/**
+ * A disagreement this admin can see, in the live library or the open draft, and the generation it's in. One between
+ * documents they can't both read doesn't exist for them.
+ */
+async function findConflict(
+  { operations, corpus, admin: principal }: Work,
+  id: string,
+): Promise<{ conflict: ToFixConflict; generationId: string }> {
+  const [active, draft] = await Promise.all([activeGenerationId(corpus), getOpenDraft(corpus)]);
+  for (const generationId of [active, draft?.generationId]) {
+    const conflicts = generationId ? await loadConflictItems({ operations, corpus, principal, draftId: generationId }) : [];
+    const conflict = conflicts.find((item) => item.id === id);
+    if (generationId && conflict) {
+      return { conflict, generationId };
+    }
+  }
+  throw new WorkerNotFoundError();
+}
+
+/** New wording for the side the admin says is wrong, so that it agrees with the other. */
+async function settleConflict(work: Work, id: string, target: TargetDocument): Promise<SuggestFixResponse> {
+  const { conflict, generationId } = await findConflict(work, id);
+  const own = [conflict.a, conflict.b].find((side) => side.document.id === target.id);
+  if (!own || !target.body.includes(own.text)) {
+    throw new WorkerNotFoundError();
+  }
+  const other = own === conflict.a ? conflict.b : conflict.a;
+  const evidence = evidenceOf(other);
+  const passages: [FixPassage] = [{ section: own.section, text: own.text }];
+  const [documents, tools] = await Promise.all([
+    loadFoundDocuments(work.corpus, generationId, work.admin, [other.document.id]),
+    writingTools(work),
+  ]);
+  const fix = tools
+    ? await suggestFix(tools.chat, {
+        problem: disagreement(conflict.difference),
+        title: target.title,
+        passages,
+        evidence: [{ item: evidence, title: other.document.title, effectiveDate: other.effectiveDate }],
+        signal: work.signal,
+      })
+    : unchangedFix(passages);
+  return {
+    document: { id: target.id, title: target.title, fileName: target.fileName },
+    route: target.route,
+    section: own.section,
+    at: target.body.indexOf(own.text) + fix.start,
+    before: fix.before,
+    after: fix.after,
+    // The other side is why it changes, whatever the model made of it.
+    sources: [sourceOf(evidence, documents)],
+  };
+}
+
+const evidenceOf = ({ document, section, text }: ConflictSideView): CitedRetrievalResult => ({
+  rank: 1,
+  score: 1,
+  chunkId: document.id,
+  source: document.fileName,
+  section,
+  text,
+  tokenEstimate: Math.ceil(text.length / 4),
+  documentId: document.id,
+  citationLabel: "[1]",
+});

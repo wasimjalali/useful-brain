@@ -20,6 +20,7 @@ import { DocumentPanel } from "@/components/chat/evidence/document-panel";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 
 import { ConfirmDialog } from "./confirm-dialog";
+import { DraftCheck, type DraftCheckActions } from "./draft-check";
 import { ReadersDialog } from "./readers-dialog";
 import { filterRows, mapSources } from "./sources-mappers";
 import { SourcesView } from "./sources-view";
@@ -29,7 +30,7 @@ export const SOURCES_POLL_MS = 2000;
 /** 30 minutes of polling at 2s. A draft still building after that needs a manual refresh. */
 export const SOURCES_MAX_POLLS = 900;
 
-export type SourcesActions = UploadActions & {
+export type SourcesActions = UploadActions & DraftCheckActions & {
   loadSources: () => Promise<ActionResult<SourcesResponse>>;
   reindex: () => Promise<ActionResult<ReindexResponse>>;
   promoteDraft: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
@@ -213,6 +214,11 @@ export function SourcesWorkspace({
         busy={busy}
         counts={model.counts}
         draft={model.draft}
+        draftCheck={
+          data.draft?.kind === "upload" && draftState === "checks_passed" ? (
+            <DraftCheck actions={actions} draftId={data.draft.id} onDraftChanged={() => void reload()} />
+          ) : undefined
+        }
         filter={filter}
         notice={
           error ? (

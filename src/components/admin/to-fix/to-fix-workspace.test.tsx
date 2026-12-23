@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SuggestFixResponse } from "@/lib/contracts/to-fix";
-import type { OverdueRowView, QuestionRowView, ToFixView } from "@/lib/contracts/to-fix-view";
+import type { SuggestFixResponse, ToFixConflict } from "@/lib/contracts/to-fix";
+import type { ConflictRowView, OverdueRowView, QuestionRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 
 const refresh = vi.fn();
@@ -105,6 +105,7 @@ const actions = (over: Partial<ToFixActions> = {}): ToFixActions => ({
   addFix: vi.fn(async () => actionSuccess(ADDED)),
   replaceDocument: vi.fn(async () => actionSuccess({ ...ADDED, batchId: "ub-1", fileId: "uf-1" })),
   putFile: vi.fn(async () => ({ ok: true as const })),
+  notAConflict: vi.fn(async () => actionSuccess({ ok: true as const })),
   ...over,
 });
 const failed = () => actionFailure(new AppError("VALIDATION_FAILED", "The open draft already changes this document.", false), {
@@ -304,7 +305,7 @@ describe("Suggest a fix", () => {
     const a = show();
     open();
     const box = await newWording();
-    expect(a.suggestFix).toHaveBeenCalledExactlyOnceWith({ question: meals.title, documentId: "d-7" });
+    expect(a.suggestFix).toHaveBeenCalledExactlyOnceWith({ question: meals.title, conflictId: null, documentId: "d-7" });
     expect(screen.getByText("The limit is $60.")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Evidence" })).getByRole("link", { name: "2027 Rates, opens in a new tab" })).toBeInTheDocument();
     expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("[Fill in: new limit]");
@@ -317,7 +318,7 @@ describe("Suggest a fix", () => {
     fireEvent.click(save);
     expect(await screen.findByText("Travel Policy is in the draft. People can read it once you promote it.")).toHaveFocus();
     expect(a.addFix).toHaveBeenCalledExactlyOnceWith({
-      question: meals.title, documentId: "d-7", at: 120, before: "The limit is $60.", after: "The limit is $75.", idempotencyKey: expect.any(String),
+      question: meals.title, conflictId: null, documentId: "d-7", at: 120, before: "The limit is $60.", after: "The limit is $75.", idempotencyKey: expect.any(String),
     });
     expect(screen.queryByText(meals.title)).toBeNull();
   });
@@ -384,5 +385,67 @@ describe("Suggest a fix", () => {
     open();
     expect(await newWording()).toHaveValue("The limit is $75.");
     expect(a.suggestFix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("These documents disagree", () => {
+  const side = (id: string, title: string, text: string, words: string): ToFixConflict["a"] => ({
+    document: { id, title, fileName: `${id}.md`, synced: false, inDraft: false },
+    effectiveDate: id === "d-1" ? "2026-01-01" : null,
+    section: "Laptops",
+    text,
+    start: text.indexOf(words),
+    end: text.indexOf(words) + words.length,
+  });
+  const row: ConflictRowView = {
+    kind: "conflict",
+    id: "cf-1",
+    title: "Laptops replaced after 3 or 4 years",
+    problem: "Documents disagree",
+    meta: "IT Handbook and Budget Policy",
+    conflict: {
+      kind: "conflict",
+      id: "cf-1",
+      difference: "Laptops replaced after 3 or 4 years",
+      a: side("d-1", "IT Handbook", "Every laptop is replaced after 3 years. Ask IT.", "after 3 years"),
+      b: side("d-2", "Budget Policy", "Finance replaces laptops after 4 years.", "after 4 years"),
+      people: 0,
+      foundAt: 1,
+    },
+  };
+  const compare = () => {
+    fireEvent.click(screen.getByRole("button", { name: `Compare: ${row.title}` }));
+    return screen.getByRole("dialog", { name: "These documents disagree" });
+  };
+
+  it("shows both passages with the words that clash, and puts the pair aside", async () => {
+    const a = actions();
+    render(<ToFixWorkspace actions={a} view={view({ rows: [row] })} />);
+    const dialog = compare();
+    expect([...dialog.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["after 3 years", "after 4 years"]);
+    expect(within(dialog).getByRole("region", { name: "IT Handbook" })).toHaveTextContent("Laptops · Effective 1 Jan 2026");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Not a conflict" }));
+    expect(await screen.findByText("Put aside. It comes back if either passage changes.")).toHaveFocus();
+    expect(a.notAConflict).toHaveBeenCalledExactlyOnceWith("cf-1");
+    expect(screen.queryByText(row.title)).toBeNull();
+  });
+
+  it("fixes the side the admin says is wrong, through the same window as any other fix", async () => {
+    const a = actions();
+    render(<ToFixWorkspace actions={a} view={view({ rows: [row] })} />);
+    fireEvent.click(within(compare()).getByRole("button", { name: "Fix this one: Budget Policy" }));
+    const box = await screen.findByRole("textbox", { name: "New" });
+    const target = { documentId: "d-2", question: null, conflictId: "cf-1" };
+    expect(a.suggestFix).toHaveBeenCalledExactlyOnceWith(target);
+    fireEvent.change(box, { target: { value: "Finance replaces laptops after 3 years." } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to draft" }));
+    expect(await screen.findByText("Budget Policy is in the draft. People can read it once you promote it.")).toBeInTheDocument();
+    expect(a.addFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target));
+  });
+
+  it("keeps the window open with the reason when it can't be put aside", async () => {
+    render(<ToFixWorkspace actions={actions({ notAConflict: vi.fn(async () => failed()) })} view={view({ rows: [row] })} />);
+    fireEvent.click(within(compare()).getByRole("button", { name: "Not a conflict" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toBeInTheDocument();
   });
 });

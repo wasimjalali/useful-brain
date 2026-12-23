@@ -132,11 +132,12 @@ export function uploadHref(question?: string): string {
 }
 
 /** To fix in two lines: how many problems, and what they are. */
-export function mapToFixSummary({ questions, documents }: ToFixSummaryResponse): ToFixSummaryView {
-  const total = questions + documents;
+export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummaryResponse): ToFixSummaryView {
+  const total = questions + documents + conflicts;
   const parts = [
     ...(questions > 0 ? [`${questions} ${questions === 1 ? "question" : "questions"}`] : []),
     ...(documents > 0 ? [`${documents} ${documents === 1 ? "document" : "documents"}`] : []),
+    ...(conflicts > 0 ? [`${conflicts} ${conflicts === 1 ? "disagreement" : "disagreements"}`] : []),
   ];
   return {
     headline: total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "problem" : "problems"}`,

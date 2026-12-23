@@ -1,11 +1,22 @@
 import { readableCatalogRow, type Principal } from "../acl/access";
 import type { FeedbackReason } from "../contracts/chat";
-import { TO_FIX_DAYS, TO_FIX_MAX, type ToFixDocument, type ToFixItem, type ToFixOverdue, type ToFixQuestion } from "../contracts/to-fix";
+import {
+  TO_FIX_DAYS,
+  TO_FIX_MAX,
+  type ConflictSideView,
+  type ToFixConflict,
+  type ToFixDocument,
+  type ToFixItem,
+  type ToFixOverdue,
+  type ToFixQuestion,
+  type ToFixSummaryResponse,
+} from "../contracts/to-fix";
 import { sha256Hex } from "../ingest/digests";
 import { citedBy, latestAttempt } from "./admin-metrics";
 import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
+import { loadConflicts, openConflicts, type FoundConflict, type FoundSide } from "./conflicts";
 import { fileNameOf } from "./document-catalog";
 import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
 
@@ -196,12 +207,16 @@ async function loadQuestions(
 
 type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
 
-/** Documents this admin can read that are past Review by, or that bad answers cited. Private ones can't be changed here. */
+/**
+ * Documents of the active generation, or a draft's, that this admin can read and that are past Review by or named.
+ * Private ones can't be changed here.
+ */
 async function loadDocuments(
   corpus: SqlExecutor,
   principal: Principal,
   today: string,
-  cited: string[],
+  named: string[],
+  draftId: string | null = null,
 ): Promise<CatalogDocument[]> {
   const readable = readableCatalogRow(principal);
   const { results } = await corpus
@@ -216,12 +231,12 @@ async function loadDocuments(
                 SELECT 1 FROM drafts o JOIN draft_actions a ON a.generation_id = o.generation_id
                 WHERE o.closed_at IS NULL AND a.document_id = c.document_id
               ) AS in_draft
-       FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
+       FROM corpus_state s JOIN document_catalog c ON c.generation_id = COALESCE(?, s.active_generation_id)
        WHERE s.singleton = 1 AND c.access_scope <> 'private'
          AND (c.review_by < ? OR c.document_id IN (SELECT value FROM json_each(?)))
          AND ${readable.sql}`,
     )
-    .bind(today, JSON.stringify(cited), ...readable.params)
+    .bind(draftId, today, JSON.stringify(named), ...readable.params)
     .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; in_draft: number }>();
   return results.map((row) => ({
     document: {
@@ -260,7 +275,62 @@ async function questionItem(group: Group, documents: Map<string, ToFixDocument>,
 
 const questionId = async (key: string) => `q-${(await sha256Hex(key)).slice(0, 24)}`;
 
-const isWaiting = (item: ToFixItem) => (item.kind === "question" ? item.waiting : item.document.inDraft);
+function isWaiting(item: ToFixItem): boolean {
+  switch (item.kind) {
+    case "question":
+      return item.waiting;
+    case "overdue":
+      return item.document.inDraft;
+    case "conflict":
+      return item.a.document.inDraft || item.b.document.inDraft;
+  }
+}
+
+/** Pairs of passages an admin said don't disagree. */
+async function loadDismissedConflicts(db: OperationsDatabase): Promise<Set<string>> {
+  const { results } = await db
+    .prepare(`SELECT problem_key AS id FROM dismissed_problems WHERE kind = 'conflict'`)
+    .bind()
+    .all<{ id: string }>();
+  return new Set(results.map((row) => row.id));
+}
+
+const documentIdsOf = (conflicts: FoundConflict[]) =>
+  conflicts.flatMap(({ a, b }) => [a.passage.documentId, b.passage.documentId]);
+
+/** The ones between two documents this admin can read. Any other isn't shown, counted or hinted at. */
+function conflictItems(
+  conflicts: FoundConflict[],
+  documents: Map<string, ToFixDocument>,
+  reach: Map<string, number>,
+): ToFixConflict[] {
+  const sideView = ({ passage, quote, effectiveDate }: FoundSide): ConflictSideView | null => {
+    const document = documents.get(passage.documentId);
+    const start = passage.content.indexOf(quote);
+    return document
+      ? { document, effectiveDate, section: passage.sectionHeading, text: passage.content, start, end: start + quote.length }
+      : null;
+  };
+  return conflicts.flatMap(({ id, difference, foundAt, a, b }): ToFixConflict[] => {
+    const [left, right] = [sideView(a), sideView(b)];
+    const people = Math.max(reach.get(a.passage.documentId) ?? 0, reach.get(b.passage.documentId) ?? 0);
+    return left && right ? [{ kind: "conflict", id, difference, a: left, b: right, people, foundAt }] : [];
+  });
+}
+
+/** What an admin sees of the disagreements between a generation's documents: the active one's, or a draft's. */
+export async function loadConflictItems(input: {
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  principal: Principal;
+  draftId: string | null;
+}): Promise<ToFixConflict[]> {
+  const { operations, corpus, principal, draftId } = input;
+  const [found, dismissed] = await Promise.all([loadConflicts(corpus, draftId), loadDismissedConflicts(operations)]);
+  const open = openConflicts(found, dismissed);
+  const documents = await loadDocuments(corpus, principal, "", documentIdsOf(open), draftId);
+  return conflictItems(open, new Map(documents.map(({ document }) => [document.id, document])), new Map());
+}
 
 /**
  * Everything wrong with the knowledge that this admin may know about, one item per problem, the ones that affect most
@@ -276,12 +346,15 @@ export async function loadToFix(input: {
   const { operations, corpus, principal, owner, now } = input;
   const since = now - TO_FIX_DAYS * DAY_MS;
   const today = new Date(now).toISOString().slice(0, 10);
-  const [{ groups, waiting }, reach] = await Promise.all([
+  const [{ groups, waiting }, reach, found, dismissed] = await Promise.all([
     loadQuestions(operations, since, owner),
     loadReach(operations, since, owner),
+    loadConflicts(corpus, null),
+    loadDismissedConflicts(operations),
   ]);
-  const cited = [...new Set(groups.flatMap((group) => [...group.cited.keys()]))];
-  const documents = await loadDocuments(corpus, principal, today, cited);
+  const conflicts = openConflicts(found, dismissed);
+  const named = [...new Set([...groups.flatMap((group) => [...group.cited.keys()]), ...documentIdsOf(conflicts)])];
+  const documents = await loadDocuments(corpus, principal, today, named);
   const byId = new Map(documents.map(({ document }) => [document.id, document]));
   const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
     reviewBy !== null && reviewBy < today
@@ -289,8 +362,9 @@ export async function loadToFix(input: {
       : [],
   );
   const questions = await Promise.all(groups.map((group) => questionItem(group, byId, waiting.has(group.key))));
-  const at = (item: ToFixItem) => (item.kind === "question" ? item.lastAt : Date.parse(item.reviewBy));
-  return [...questions, ...overdue].sort(
+  const at = (item: ToFixItem) =>
+    item.kind === "question" ? item.lastAt : item.kind === "conflict" ? item.foundAt : Date.parse(item.reviewBy);
+  return [...questions, ...overdue, ...conflictItems(conflicts, byId, reach)].sort(
     (left, right) =>
       Number(isWaiting(left)) - Number(isWaiting(right)) ||
       right.people - left.people ||
@@ -299,10 +373,10 @@ export async function loadToFix(input: {
   );
 }
 
-export function summarizeToFix(items: ToFixItem[]): { questions: number; documents: number } {
+export function summarizeToFix(items: ToFixItem[]): ToFixSummaryResponse {
   const open = items.filter((item) => !isWaiting(item));
-  const questions = open.filter((item) => item.kind === "question").length;
-  return { questions, documents: open.length - questions };
+  const count = (kind: ToFixItem["kind"]) => open.filter((item) => item.kind === kind).length;
+  return { questions: count("question"), documents: count("overdue"), conflicts: count("conflict") };
 }
 
 export const pageOfToFix = (items: ToFixItem[]) => items.slice(0, TO_FIX_MAX);
@@ -313,13 +387,29 @@ export async function dismissQuestion(
   input: { question: string; through: number; by: AdminChange; now: number },
 ): Promise<void> {
   const key = normalizeRequestQuestion(input.question);
+  await dismissProblem(db, { ...input, kind: "question", key, targetId: await questionId(key) });
+}
+
+/** Puts a pair of passages aside for everyone. Its id comes from their digests, so a changed passage is a new pair. */
+export async function dismissConflict(
+  db: OperationsDatabase,
+  input: { id: string; by: AdminChange; now: number },
+): Promise<void> {
+  await dismissProblem(db, { ...input, kind: "conflict", key: input.id, targetId: input.id, through: input.now });
+}
+
+async function dismissProblem(
+  db: OperationsDatabase,
+  input: { kind: "question" | "conflict"; key: string; targetId: string; through: number; by: AdminChange; now: number },
+): Promise<void> {
+  const { kind, key, targetId } = input;
   const audit = adminAuditStatement(
     db,
     {
       adminPrincipalId: input.by.adminPrincipalId,
-      action: "question.dismiss",
-      targetType: "question",
-      targetId: await questionId(key),
+      action: `${kind}.dismiss`,
+      targetType: kind,
+      targetId,
       before: null,
       after: { through: input.through },
       requestId: input.by.requestId,
@@ -332,12 +422,12 @@ export async function dismissQuestion(
     db
       .prepare(
         `INSERT INTO dismissed_problems (kind, problem_key, through, dismissed_by, dismissed_at)
-         VALUES ('question', ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (kind, problem_key) DO UPDATE SET
            through = MAX(dismissed_problems.through, excluded.through),
            dismissed_by = excluded.dismissed_by, dismissed_at = excluded.dismissed_at`,
       )
-      .bind(key, input.through, input.by.adminPrincipalId, input.now),
+      .bind(kind, key, input.through, input.by.adminPrincipalId, input.now),
   ]);
 }
 

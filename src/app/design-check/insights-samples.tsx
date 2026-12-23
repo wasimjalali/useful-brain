@@ -12,7 +12,9 @@ import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
 import { FixForm, fixDraftFrom } from "@/components/admin/to-fix/fix-dialog";
-import type { DraftAnswerResponse, SuggestFixResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { ConflictForm } from "@/components/admin/to-fix/conflict-dialog";
+import { DraftCheckNotice } from "@/components/admin/sources/draft-check";
+import type { ConflictCheck, DraftAnswerResponse, SuggestFixResponse, ToFixConflict, ToFixItem } from "@/lib/contracts/to-fix";
 import { Dialog as DialogRoot } from "@/components/ui/dialog";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
@@ -132,7 +134,7 @@ export function OverviewSamples() {
           ],
           note: "1 answer has no recorded usage.",
         })}
-        toFix={ok(mapToFixSummary({ questions: 6, documents: 3 }))}
+        toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
       <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS)} system={system(HEALTHY)} />
     </div>
@@ -205,6 +207,38 @@ const FIX: SuggestFixResponse = {
   ],
 };
 
+const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({
+  document: { id, title, fileName: `${id}.md`, synced: false, inDraft },
+  effectiveDate: inDraft ? "2027-01-01" : "2025-06-01",
+  section,
+  text,
+  start: text.indexOf(words),
+  end: text.indexOf(words) + words.length,
+});
+
+const CONFLICT: ToFixConflict = {
+  kind: "conflict",
+  id: "cf-1",
+  difference: "Laptops are replaced after 3 or 4 years",
+  a: clashing("d-it", "IT Equipment Handbook", "Replacement", "Every laptop is replaced after 3 years. Ask IT for a loan unit while yours is set up.", "replaced after 3 years"),
+  b: clashing("d-budget", "Budget Policy 2027", "Equipment", "Finance plans to replace laptops after 4 years. Phones are leased.", "replace laptops after 4 years", true),
+  people: 0,
+  foundAt: NOW,
+};
+const check = (status: ConflictCheck["status"], partial = false): ConflictCheck => ({ status, at: NOW, partial });
+
+/** What comparing a draft says in each state, under the draft on Sources. */
+export function DraftCheckSamples() {
+  return (
+    <div className="flex flex-col gap-6">
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("running"), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done"), conflicts: [CONFLICT] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done", true), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result="failed" />
+    </div>
+  );
+}
+
 /** The writing windows' insides stand still here, in a closed dialog's context for their Cancel button. */
 export function ToFixSamples() {
   const actions = {
@@ -216,8 +250,9 @@ export function ToFixSamples() {
     addFix: async () => ADDED,
     replaceDocument: async () => ({ ok: true as const, data: { ...ADDED.data, batchId: "ub-1", fileId: "uf-1" } }),
     putFile: async () => ({ ok: true as const }),
+    notAConflict: async () => ({ ok: true as const, data: { ok: true as const } }),
   };
-  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true });
+  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true, check: null });
   return (
     <div className="flex flex-col gap-10">
       <ToFixWorkspace actions={actions} view={view} />
@@ -237,6 +272,11 @@ export function ToFixSamples() {
       <DialogRoot>
         <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
           <FixForm busy={false} draft={fixDraftFrom(FIX)} error={null} onChange={noop} onSave={noop} onUpload={noop} />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <ConflictForm busy={false} conflict={CONFLICT} error={null} onFix={noop} onNotAConflict={noop} />
         </div>
       </DialogRoot>
     </div>

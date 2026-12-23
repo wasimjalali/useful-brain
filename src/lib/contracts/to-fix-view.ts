@@ -1,10 +1,12 @@
 /** View models for the admin To fix screen. */
 
+import type { ToFixConflict } from "./to-fix";
+
 /** One problem as a row: what it is, who it affects, and what an admin can do about it. */
 type RowBase = {
   id: string;
   title: string;
-  /** What's wrong, in two or three words: "No answer", "Marked outdated", "Review overdue". */
+  /** What's wrong, in two or three words: "No answer", "Marked outdated", "Review overdue", "Documents disagree". */
   problem: string;
   /** Who it affects and when, after the problem. */
   meta: string;
@@ -28,7 +30,13 @@ export type QuestionRowView = RowBase & {
 
 export type OverdueRowView = RowBase & { kind: "overdue"; documentId: string };
 
-export type ToFixRowView = QuestionRowView | OverdueRowView;
+/** `title` is the line naming what differs. */
+export type ConflictRowView = RowBase & { kind: "conflict"; conflict: ToFixConflict };
+
+export type ToFixRowView = QuestionRowView | OverdueRowView | ConflictRowView;
+
+/** The newest check for documents that disagree: whether one runs now, and a line about the last. */
+export type CheckView = { running: boolean; label: string | null };
 
 export type ToFixView = {
   rows: ToFixRowView[];

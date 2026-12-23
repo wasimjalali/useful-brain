@@ -17,41 +17,41 @@ import type { RequestOutcome } from "@/lib/contracts/document-requests";
 import type { DocumentChangeResponse } from "@/lib/contracts/sources";
 import type {
   AddAnswerBody,
-  AddFixBody,
   CloseQuestionBody,
   CloseQuestionResponse,
   DraftAnswerBody,
   DraftAnswerResponse,
   FixAddedResponse,
-  ReplacementBody,
-  ReplacementResponse,
-  SuggestFixBody,
-  SuggestFixResponse,
+  FixTarget,
+  NotAConflictResponse,
 } from "@/lib/contracts/to-fix";
-import type { OverdueRowView, QuestionRowView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
+import type { ConflictRowView, OverdueRowView, QuestionRowView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { REQUEST_STATUS_LABEL } from "@/lib/labels";
 import { effectiveLabel } from "@/lib/library/mappers";
-import { actionSuccess, rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 import { Button, IconButton } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { InlineAlert } from "@/ui/inline-alert";
 import { SectionHeader, SectionLink } from "@/ui/section-header";
 
 import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
-import { FixDialog, fixDraftFrom, type FixDraft } from "./fix-dialog";
+import { ConflictDialog } from "./conflict-dialog";
+import { FixWindow, inDraft, type FixActions, type KeptFix } from "./fix-window";
 import { ResolveRequestDialog } from "./resolve-request-dialog";
 import { ToFixList } from "./to-fix-list";
 
-export type ToFixActions = {
+export type ToFixActions = FixActions & {
   closeQuestion: (input: CloseQuestionBody) => Promise<ActionResult<CloseQuestionResponse>>;
   stillCorrect: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
   draftAnswer: (input: DraftAnswerBody) => Promise<ActionResult<DraftAnswerResponse>>;
   addAnswer: (input: AddAnswerBody) => Promise<ActionResult<FixAddedResponse>>;
-  suggestFix: (input: SuggestFixBody) => Promise<ActionResult<SuggestFixResponse>>;
-  addFix: (input: AddFixBody) => Promise<ActionResult<FixAddedResponse>>;
-  replaceDocument: (input: ReplacementBody) => Promise<ActionResult<ReplacementResponse>>;
-  putFile: (batchId: string, fileId: string, file: File) => Promise<{ ok: true } | { ok: false; message: string }>;
+  notAConflict: (id: string) => Promise<ActionResult<NotAConflictResponse>>;
 };
+
+type OpenWindow =
+  | { window: "answer" | "resolve"; row: QuestionRowView }
+  | { window: "compare"; row: ConflictRowView }
+  | { window: "fix"; row: QuestionRowView | ConflictRowView; target: FixTarget; title: string };
 
 /** Everything wrong with the knowledge that this admin may know about, and the one next step for each. */
 export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: ToFixActions }) {
@@ -59,12 +59,10 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ window: "answer" | "fix" | "resolve"; row: QuestionRowView } | null>(null);
+  const [open, setOpen] = useState<OpenWindow | null>(null);
   // Kept by row while the page is open, so closing the window by accident loses no writing. Null: being drafted.
   const [answers, setAnswers] = useState<Record<string, AnswerDraft | null>>({});
-  const [fixes, setFixes] = useState<Record<string, FixDraft | "failed" | null>>({});
-  // A corrected file that didn't arrive is sent again under the same key, so it takes the place made for it.
-  const uploadKeys = useRef(new Map<string, string>());
+  const [fixes, setFixes] = useState<Record<string, KeptFix>>({});
   const [openDoc, setOpenDoc] = useState<{ id: string; title: string } | null>(null);
   // Dealt with here: the row goes at once, before the page is read again. New data starts afresh.
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -92,9 +90,13 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
       setError(result.error.message);
       return;
     }
+    settled(row, say(result.data));
+  }
+
+  function settled(row: ToFixRowView, done: string) {
     setOpen(null);
     setHandled((current) => new Set([...current, row.id]));
-    setNotice(say(result.data));
+    setNotice(done);
     router.refresh();
   }
 
@@ -121,37 +123,18 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setAnswers((current) => ({ ...current, [row.id]: answerDraftFrom(result.ok ? result.data : null, row.title) }));
   }
 
-  async function suggestFix(row: QuestionRowView, documentId: string) {
-    setFixes((current) => ({ ...current, [row.id]: null }));
-    const result = await actions
-      .suggestFix({ question: row.title, documentId })
-      .catch((cause: unknown) => rejectedAction("to_fix_suggest", cause));
-    setFixes((current) => ({ ...current, [row.id]: result.ok ? fixDraftFrom(result.data) : "failed" }));
-  }
-
-  async function sendCorrectedFile(row: QuestionRowView, documentId: string, file: File): Promise<ActionResult<null>> {
-    const name = [documentId, file.name, file.size, file.lastModified].join("/");
-    const idempotencyKey = uploadKeys.current.get(name) ?? crypto.randomUUID();
-    uploadKeys.current.set(name, idempotencyKey);
-    const place = await actions.replaceDocument({
-      question: row.title,
-      documentId,
-      file: { name: file.name, size: file.size },
-      idempotencyKey,
-    });
-    if (!place.ok) return place;
-    const sent = await actions.putFile(place.data.batchId, place.data.fileId, file);
-    return sent.ok
-      ? actionSuccess(null)
-      : { ok: false, error: { code: "PROVIDER_TEMPORARY", message: sent.message, retryable: true } };
-  }
-
   function openWindow(window: "answer" | "fix" | "resolve", row: QuestionRowView) {
     setError(null);
     setNotice(null);
+    if (window === "fix") {
+      if (row.document) {
+        const { id: documentId, title } = row.document;
+        setOpen({ window, row, target: { documentId, question: row.title, conflictId: null }, title });
+      }
+      return;
+    }
     setOpen({ window, row });
     if (window === "answer" && !(row.id in answers)) void draftAnswer(row);
-    if (window === "fix" && row.document && !(row.id in fixes)) void suggestFix(row, row.document.id);
   }
 
   function rowActions(row: ToFixRowView) {
@@ -164,6 +147,22 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           size={32}
         >
           Still correct
+        </Button>
+      );
+    }
+    if (row.kind === "conflict") {
+      return (
+        <Button
+          aria-label={`Compare: ${row.title}`}
+          disabled={busy !== null}
+          onClick={() => {
+            setError(null);
+            setNotice(null);
+            setOpen({ window: "compare", row });
+          }}
+          size={32}
+        >
+          Compare
         </Button>
       );
     }
@@ -231,7 +230,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           />
         ) : (
           <EmptyState
-            description="Questions with no answer, answers people marked wrong and documents past their Review by date show up here."
+            description="Questions with no answer, answers people marked wrong, documents past their Review by date and documents that disagree show up here."
             icon={<CheckIcon className="size-5" />}
             title="Nothing to fix"
           />
@@ -264,37 +263,31 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           question={open.row.title}
         />
       ) : null}
-      {open?.window === "fix" && open.row.document ? (
-        <FixDialog
+      {open?.window === "compare" ? (
+        <ConflictDialog
           busy={busy !== null}
-          draft={fixes[open.row.id] ?? null}
+          conflict={open.row.conflict}
           error={error}
-          onChange={(draft) => setFixes((current) => ({ ...current, [open.row.id]: draft }))}
           onClose={closeWindow}
-          onRetry={() => void suggestFix(open.row, open.row.document!.id)}
-          onSave={({ suggestion, after, idempotencyKey }) =>
-            void act(
-              open.row,
-              () =>
-                actions.addFix({
-                  question: open.row.title,
-                  documentId: suggestion.document.id,
-                  at: suggestion.at,
-                  before: suggestion.before,
-                  after,
-                  idempotencyKey,
-                }),
-              () => inDraft(suggestion.document.title),
-            )
+          onFix={({ id, title }) => {
+            setError(null);
+            setOpen({ window: "fix", row: open.row, target: { documentId: id, question: null, conflictId: open.row.id }, title });
+          }}
+          onNotAConflict={() =>
+            void act(open.row, () => actions.notAConflict(open.row.id), () => "Put aside. It comes back if either passage changes.")
           }
-          onUpload={(file) =>
-            void act(
-              open.row,
-              () => sendCorrectedFile(open.row, open.row.document!.id, file),
-              () => inDraft(open.row.document!.title),
-            )
-          }
-          question={open.row.title}
+        />
+      ) : null}
+      {open?.window === "fix" ? (
+        <FixWindow
+          actions={actions}
+          kept={fixes[`${open.row.id}/${open.target.documentId}`]}
+          onClose={closeWindow}
+          onDone={(done) => settled(open.row, done)}
+          onKeep={(fix) => setFixes((current) => ({ ...current, [`${open.row.id}/${open.target.documentId}`]: fix }))}
+          problem={open.row.title}
+          target={open.target}
+          title={open.title}
         />
       ) : null}
       {open?.window === "resolve" ? (
@@ -312,8 +305,6 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 }
 
 const STEP = { answer: "Write the answer", fix: "Suggest a fix" } as const;
-
-const inDraft = (title: string) => `${title} is in the draft. People can read it once you promote it.`;
 
 function resolvedNotice(outcome: RequestOutcome, people: number): string {
   return `${REQUEST_STATUS_LABEL[outcome]}. ${people === 1 ? "The person who sent a request sees" : `The ${people} people who sent a request see`} it in Library.`;

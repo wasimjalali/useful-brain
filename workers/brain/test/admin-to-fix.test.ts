@@ -169,7 +169,7 @@ describe("questions to fix", () => {
       ["Waiting?", true],
     ]);
     const summary = (await (await call("/admin/to-fix/summary", admin)).json()) as ToFixSummaryResponse;
-    expect(summary).toEqual({ questions: 1, documents: 0 });
+    expect(summary).toEqual({ questions: 1, documents: 0, conflicts: 0 });
   });
 });
 
@@ -186,7 +186,7 @@ describe("overdue documents", () => {
       [HANDBOOK, 1, false],
     ]);
     const summary = (await (await call("/admin/to-fix/summary", admin)).json()) as ToFixSummaryResponse;
-    expect(summary).toEqual({ questions: 0, documents: 2 });
+    expect(summary).toEqual({ questions: 0, documents: 2, conflicts: 0 });
     // Due today isn't overdue.
     await setReviewBy(HANDBOOK, new Date().toISOString().slice(0, 10));
     expect((await overdue()).map((item) => item.id)).toEqual([VENDORS]);

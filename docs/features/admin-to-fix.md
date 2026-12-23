@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 To fix: everything wrong with the knowledge, one row per problem
   Path:     /admin/to-fix (admins only), also from Overview's To fix, "See all"
   Selector: list "To fix", region and list "Waiting in the draft" (link "Open sources"), a row's title button (overdue documents), complementary "Document"
-  Expected: one list, no tabs or filters. A row is a question or a document past its Review by date. Its second line says what's wrong, then who it affects: "No answer · 6 people · 2 requests · yesterday", "Marked outdated · 4 people · Travel and Expenses Policy · today", "Review overdue · Review by 30 Nov 2026 · cited to 12 people".
+  Expected: one list, no tabs or filters. A row is a question, a document past its Review by date or two documents that disagree. Its second line says what's wrong, then who it affects: "No answer · 6 people · 2 requests · yesterday", "Marked outdated · 4 people · Travel and Expenses Policy · today", "Review overdue · Review by 30 Nov 2026 · cited to 12 people", "Documents disagree · IT Handbook and Budget Policy · cited to 3 people".
             The same question asked, requested and voted down is one row, matched by its words whatever the case or spacing and headed by the newest wording. A follow-up also shows what was asked before it. People are counted once each; the rows that affect most people come first, then the newest.
             Questions with no answer and down votes count for 30 days, an open request until it's resolved. A question goes once its asker got an answer to the same words and didn't vote that down. "Marked ..." follows the reason most voters gave; "Voted down" is a vote with no reason.
             A bad answer's row names the document it cited most, unless every vote said the source is missing. The admin role gives no read rights: a document this admin can't read is neither named nor listed nor counted. A private document never is.
@@ -38,6 +38,21 @@ To fix: suggest a fix for a bad answer
             For a PDF, Word, Excel or image, Copy wording copies the text and Upload corrected file takes the new file, which keeps the document's readers and dates whatever it's called. A file that didn't arrive can be sent again. A document from a connected source only offers the wording: it's changed there, then synced.
             Closing the window keeps the wording while the page is open. The row moves to "Waiting in the draft". The demo offers no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, src/lib/fix/suggest-fix.test.ts, workers/brain/test/admin-fixes.test.ts
+
+To fix: check for documents that disagree
+  Path:     /admin/to-fix, page header
+  Selector: button "Check documents" ("Checking documents" while it runs), alert dialog "Check for disagreements", status line beside the button
+  Expected: asks first, says it spends model usage and takes a few minutes. The check runs in the background, so the page can be left; To fix refreshes itself while one runs. It compares every passage this admin can read with its nearest ones in other documents, and never a private document (decision 0019). The line then says "Checked today", that some passages couldn't be compared, or that the last check didn't finish. One library check runs at a time, five a UTC day for the workspace; a refusal shows beside the button. The demo has no button.
+  Covered:  src/components/admin/to-fix/check-documents-button.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
+            workers/ingestion/test/conflict-scan.test.ts, workers/brain/test/admin-conflicts.test.ts, src/lib/conflicts/conflicts.test.ts
+
+To fix: settle two documents that disagree
+  Path:     /admin/to-fix, a "Documents disagree" row; /admin/sources, under a ready draft
+  Selector: button "Compare: <what differs>", dialog "These documents disagree" (a region per document, buttons "Fix this one: <title>", "Not a conflict" and "Cancel")
+  Expected: both passages show side by side with the words that clash marked, each with its section and Effective date. A row shows only when the admin can read both documents; nothing hints at any other.
+            Fix this one opens Suggest a fix for that document, with the other passage as the evidence. The row moves to "Waiting in the draft" and is gone once the passage changed. A document the open draft already changes says "In the open draft" and has no button.
+            Not a conflict puts the pair aside for every admin until either passage changes, with one audit row. The same clash seen in two overlapping passages is one row.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
 
 To fix: people hear when their fix is live
   Path:     /admin/sources (promote or discard the draft), then Library, Your requests, as the person who asked

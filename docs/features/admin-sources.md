@@ -60,6 +60,12 @@ Sources: re-index, roll back and history
             src/components/admin/sources/confirm-dialog.test.tsx, workers/brain/test/admin-sources.test.ts,
             workers/brain/test/demo-mode.test.ts, src/lib/store/generations.test.ts
 
+Sources: a ready draft is compared with the rest
+  Path:     /admin/sources, with an upload draft whose checks passed
+  Selector: region "Disagreements" (status line, list "Passages that may disagree", buttons "Compare: <what differs>" and "Try again")
+  Expected: opening Sources compares the draft's new documents with the rest by itself, once per admin for the draft as it stands, with that admin's own read rights. It says it's comparing, that nothing disagrees, or lists what may disagree, and Promote works the whole time: it only warns. Compare opens the window [To fix](admin-to-fix.md) uses. A fix joins the draft, which is then checked and compared again. A comparison that failed offers Try again, at most three tries. What's left when the draft goes live shows on To fix.
+  Covered:  src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
+
 Sources: a synced GitHub draft
   Path:     /admin/sources, after Settings, GitHub, Sync now
   Selector: the documents table's file line ("owner/repo · path")

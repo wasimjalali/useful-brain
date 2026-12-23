@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { ToFixOverdue, ToFixQuestion } from "@/lib/contracts/to-fix";
+import type { ToFixConflict, ToFixOverdue, ToFixQuestion } from "@/lib/contracts/to-fix";
 
-import { mapToFix } from "./mappers";
+import { mapCheck, mapToFix } from "./mappers";
 
 const NOW = Date.UTC(2026, 11, 23, 9);
 const DAY = 86_400_000;
@@ -14,8 +14,14 @@ const question = (over: Partial<ToFixQuestion> = {}): ToFixQuestion => ({
 const overdue = (over: Partial<ToFixOverdue> = {}): ToFixOverdue => ({
   kind: "overdue", id: "d-1", document, reviewBy: "2026-11-30", people: 0, ...over,
 });
-const map = (item: ToFixQuestion | ToFixOverdue) => {
-  const view = mapToFix({ generatedAt: NOW, items: [item], draftOpen: false, canAct: true });
+const side = (title: string, inDraft = false) => ({
+  document: { ...document, id: title, title, inDraft }, effectiveDate: null, section: "S", text: "t", start: 0, end: 1,
+});
+const conflict = (over: Partial<ToFixConflict> = {}): ToFixConflict => ({
+  kind: "conflict", id: "cf-1", difference: "Laptops after 3 or 4 years", a: side("IT Handbook"), b: side("Budget"), people: 0, foundAt: NOW, ...over,
+});
+const map = (item: ToFixQuestion | ToFixOverdue | ToFixConflict) => {
+  const view = mapToFix({ generatedAt: NOW, items: [item], draftOpen: false, canAct: true, check: null });
   return [...view.rows, ...view.waiting][0];
 };
 
@@ -30,6 +36,8 @@ describe("mapToFix", () => {
     [question({ people: 2, votes: [{ reason: "wrong", people: 1 }] }), "No answer", "2 people · today"],
     [question({ people: 3, votes: [{ reason: "wrong", people: 2 }], lastAt: NOW - 5 * DAY }), "Marked wrong", "3 people · 5 days ago"],
     [overdue(), "Review overdue", "Review by 30 Nov 2026"],
+    [conflict(), "Documents disagree", "IT Handbook and Budget"],
+    [conflict({ people: 1 }), "Documents disagree", "IT Handbook and Budget · cited to 1 person"],
     [overdue({ people: 12 }), "Review overdue", "Review by 30 Nov 2026 · cited to 12 people"],
   ])("%#: says what's wrong and who it affects", (item, problem, meta) => {
     expect(map(item)).toMatchObject({ problem, meta });
@@ -45,12 +53,25 @@ describe("mapToFix", () => {
   it("keeps what waits in the draft apart", () => {
     const view = mapToFix({
       generatedAt: NOW,
-      items: [question(), question({ id: "q-2", waiting: true }), overdue({ document: { ...document, inDraft: true } })],
+      items: [question(), question({ id: "q-2", waiting: true }), overdue({ document: { ...document, inDraft: true } }), conflict({ b: side("Budget", true) })],
       draftOpen: true,
       canAct: false,
+      check: null,
     });
     expect(view.rows.map((row) => row.id)).toEqual(["q-1"]);
-    expect(view.waiting.map((row) => row.id)).toEqual(["q-2", "d-1"]);
+    expect(view.waiting.map((row) => row.id)).toEqual(["q-2", "d-1", "cf-1"]);
     expect(view).toMatchObject({ draftOpen: true, canAct: false });
+  });
+});
+
+describe("mapCheck", () => {
+  it.each([
+    [null, false, null],
+    [{ status: "running", at: NOW, partial: false }, true, "This takes a few minutes"],
+    [{ status: "done", at: NOW - DAY, partial: false }, false, "Checked yesterday"],
+    [{ status: "done", at: NOW, partial: true }, false, "Checked today · some passages couldn't be compared"],
+    [{ status: "failed", at: NOW, partial: false }, false, "The last check didn't finish"],
+  ] as const)("%o", (check, running, label) => {
+    expect(mapCheck(check, NOW)).toEqual({ running, label });
   });
 });

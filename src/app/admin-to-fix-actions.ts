@@ -9,9 +9,12 @@ import type {
   CloseQuestionResponse,
   DraftAnswerBody,
   DraftAnswerResponse,
+  DraftCheckResponse,
   FixAddedResponse,
+  NotAConflictResponse,
   ReplacementBody,
   ReplacementResponse,
+  StartCheckResponse,
   SuggestFixBody,
   SuggestFixResponse,
 } from "@/lib/contracts/to-fix";
@@ -59,4 +62,23 @@ export async function addFixAction(input: AddFixBody): Promise<ActionResult<FixA
 /** Makes room in the open draft for a corrected file; the browser then sends its bytes. */
 export async function replaceDocumentAction(input: ReplacementBody): Promise<ActionResult<ReplacementResponse>> {
   return post("/admin/to-fix/replacement", input, "Couldn't start the upload.");
+}
+
+/** Compares an open draft's new documents with the rest, or the whole library (null), as this admin reads it. */
+export async function checkDocumentsAction(draftId: string | null): Promise<ActionResult<StartCheckResponse>> {
+  return post("/admin/to-fix/check", { draftId }, "Couldn't start the check.");
+}
+
+/** What the check of an open draft found so far. */
+export async function loadDraftCheckAction(draftId: string): Promise<ActionResult<DraftCheckResponse>> {
+  try {
+    return actionSuccess(await brainJson<DraftCheckResponse>(`/admin/to-fix/draft-check?draft=${encodeURIComponent(draftId)}`));
+  } catch (error) {
+    return actionFailure(error, { code: "INTERNAL_ERROR", message: "Couldn't load the check.", retryable: true });
+  }
+}
+
+/** Puts a pair of passages aside until either one changes. */
+export async function notAConflictAction(id: string): Promise<ActionResult<NotAConflictResponse>> {
+  return post("/admin/to-fix/not-a-conflict", { id }, "Couldn't save that.");
 }

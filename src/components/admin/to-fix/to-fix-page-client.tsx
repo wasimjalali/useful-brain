@@ -5,6 +5,7 @@ import {
   addFixAction,
   closeQuestionAction,
   draftAnswerAction,
+  notAConflictAction,
   replaceDocumentAction,
   stillCorrectAction,
   suggestFixAction,
@@ -27,6 +28,7 @@ export function ToFixPageClient({ view }: { view: ToFixView }) {
         addFix: addFixAction,
         replaceDocument: replaceDocumentAction,
         putFile: putFileToRoute,
+        notAConflict: notAConflictAction,
       }}
       view={view}
     />

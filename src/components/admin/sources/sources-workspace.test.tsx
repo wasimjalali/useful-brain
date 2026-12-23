@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
+import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
 import { SourcesWorkspace, SOURCES_MAX_POLLS, SOURCES_POLL_MS, type SourcesActions } from "./sources-workspace";
@@ -66,6 +67,12 @@ function actions(over: Partial<SourcesActions> = {}): SourcesActions {
     ),
     uploadStatus: vi.fn(async () => ok<UploadStatus>({ batchId: "b1", files: [] })),
     putFile: vi.fn(async () => ({ ok: true as const })),
+    loadDraftCheck: vi.fn(async () => ok<DraftCheckResponse>({ check: { status: "done", at: NOW, partial: false }, conflicts: [] })),
+    startCheck: vi.fn(async () => ok<StartCheckResponse>({ check: { status: "running", at: NOW, partial: false } })),
+    notAConflict: vi.fn(async () => ok({ ok: true as const })),
+    suggestFix: vi.fn(async () => fail("not used here")),
+    addFix: vi.fn(async () => fail("not used here")),
+    replaceDocument: vi.fn(async () => fail("not used here")),
     ...over,
   };
 }

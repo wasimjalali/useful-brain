@@ -225,7 +225,7 @@ describe("adding the answer", () => {
 const VENDORS = "doc-ops-vendors";
 const VENDOR_LINE = "The approved vendor list is reviewed each quarter.";
 const ask = async (documentId = VENDORS, cookie = admin) =>
-  post("/admin/to-fix/suggest", { question: QUESTION, documentId }, cookie);
+  post("/admin/to-fix/suggest", { question: QUESTION, conflictId: null, documentId }, cookie);
 const suggested = async (documentId?: string): Promise<SuggestFixResponse> => {
   const response = await ask(documentId);
   expect(response.status, await response.clone().text()).toBe(200);
@@ -233,6 +233,7 @@ const suggested = async (documentId?: string): Promise<SuggestFixResponse> => {
 };
 const fixBody = (over: Record<string, unknown> = {}) => ({
   question: QUESTION,
+  conflictId: null,
   documentId: VENDORS,
   at: VENDORS_TEXT.indexOf(VENDOR_LINE),
   before: VENDOR_LINE,
@@ -288,7 +289,7 @@ describe("suggesting a fix", () => {
       expect((await ask(id)).status, id).toBe(404);
       expect((await post("/admin/to-fix/fix", fixBody({ documentId: id }))).status, id).toBe(404);
       const file = { name: "new.pdf", size: 10 };
-      expect((await post("/admin/to-fix/replacement", { question: QUESTION, documentId: id, file, idempotencyKey: "k-404" })).status, id).toBe(404);
+      expect((await post("/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: id, file, idempotencyKey: "k-404" })).status, id).toBe(404);
     }
     expect((await ask(VENDORS, cookies["member-maya"])).status).toBe(403);
     expect(sent).toEqual([]);
@@ -309,7 +310,7 @@ describe("suggesting a fix", () => {
       const file = { name: "vendor-list.md", size: 10 };
       for (const [path, body] of [
         ["/admin/to-fix/fix", fixBody()],
-        ["/admin/to-fix/replacement", { question: QUESTION, documentId: VENDORS, file, idempotencyKey: "k-synced" }],
+        ["/admin/to-fix/replacement", { question: QUESTION, conflictId: null, documentId: VENDORS, file, idempotencyKey: "k-synced" }],
       ] as const) {
         const response = await post(path, body);
         expect(response.status, path).toBe(409);
@@ -367,7 +368,7 @@ describe("adding a fix", () => {
   });
 
   it("makes room for a corrected file that keeps the document's readers, whatever the file is called", async () => {
-    const body = { question: QUESTION, documentId: VENDORS, file: { name: "vendors-2027.pdf", size: 10 }, idempotencyKey: crypto.randomUUID() };
+    const body = { question: QUESTION, conflictId: null, documentId: VENDORS, file: { name: "vendors-2027.pdf", size: 10 }, idempotencyKey: crypto.randomUUID() };
     const response = await post("/admin/to-fix/replacement", body);
     expect(response.status, await response.clone().text()).toBe(200);
     const place = (await response.json()) as ReplacementResponse;

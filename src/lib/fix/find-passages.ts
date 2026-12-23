@@ -36,13 +36,14 @@ export async function findPassages(input: {
     fingerprint: REAL_STACK_FINGERPRINT,
   });
   const { hits } = await pipeline.search({ query, principal, documentId, signal });
-  const documents = await loadDocuments(corpus as unknown as SqlExecutor, generationId, principal, [
+  const documents = await loadFoundDocuments(corpus as unknown as SqlExecutor, generationId, principal, [
     ...new Set(hits.map((hit) => hit.citation.documentId)),
   ]);
   return { evidence: hitsToEvidence(hits.filter((hit) => documents.has(hit.citation.documentId))), documents };
 }
 
-async function loadDocuments(
+/** The documents among these that this admin can read, private ones left out. */
+export async function loadFoundDocuments(
   corpus: SqlExecutor,
   generationId: string,
   principal: Principal,

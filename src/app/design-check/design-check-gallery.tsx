@@ -51,7 +51,7 @@ import type {
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
 
-import { ActivitySamples, OverviewSamples, ToFixSamples } from "./insights-samples";
+import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
 
 const noop = () => {};
@@ -646,6 +646,7 @@ export function DesignCheckGallery() {
 
       <Group title="Admin to fix">
         <ToFixSamples />
+        <DraftCheckSamples />
       </Group>
 
       <Group title="Admin evals">

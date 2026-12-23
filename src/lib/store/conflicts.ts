@@ -1,6 +1,7 @@
 import { readableCatalogRow, type Principal } from "../acl/access";
 import { CONFLICT_DETECTOR } from "../conflicts/config";
 import { samePair } from "../conflicts/quotes";
+import type { ConflictCheck } from "../contracts/to-fix";
 import type { ConflictDocument, ConflictPassage, ConflictSide } from "../conflicts/types";
 import { sha256Hex } from "../ingest/digests";
 import { newBoundedId } from "./conversations";
@@ -66,10 +67,26 @@ export type ScanTarget =
   /** `checkedAt` is when the draft's checks ended: a draft that changed since is another target. */
   | { scope: "draft"; generationId: string; checkedAt: number };
 
+/** The open draft as its passed checks left it, or null while there's nothing to compare yet. */
+export async function draftTarget(db: SqlExecutor, generationId: string): Promise<ScanTarget | null> {
+  const row = await db
+    .prepare(
+      `SELECT c.finished_at FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
+       JOIN draft_checks c ON c.generation_id = d.generation_id
+       WHERE d.generation_id = ? AND d.closed_at IS NULL AND g.state = 'ready' AND c.status = 'passed'`,
+    )
+    .bind(generationId)
+    .first<{ finished_at: number | null }>();
+  return row?.finished_at ? { scope: "draft", generationId, checkedAt: row.finished_at } : null;
+}
+
 export type ScanStart =
-  | { status: "started" | "existing"; scan: ConflictScan }
-  /** A library check is running, or today's are used up. */
-  | { status: "busy" | "budget" };
+  | { status: "started"; scan: ConflictScan }
+  | { status: "existing"; scan: ConflictScan }
+  /** A library check is running. */
+  | { status: "busy" }
+  /** Today's library checks are used up. */
+  | { status: "budget" };
 
 /** Adds the scan's row, once: one library check at a time, one check per admin of a draft as it stands. */
 export async function startConflictScan(
@@ -141,10 +158,17 @@ export async function getConflictScan(db: SqlExecutor, id: string, now = Date.no
   return row ? scanOf(row, now) : null;
 }
 
+/** What an admin sees of a check. */
+export const checkViewOf = (scan: ConflictScan): ConflictCheck => ({
+  status: scan.status,
+  at: scan.finishedAt ?? scan.createdAt,
+  partial: scan.status === "done" && scan.partial,
+});
+
 /** This admin's newest check of the library, or of a draft as it stands. Another admin's may have read other documents. */
 export async function latestConflictScan(
   db: SqlExecutor,
-  input: { target: ScanTarget; userId: string; now: number },
+  input: { target: { scope: "library" } | ScanTarget; userId: string; now: number },
 ): Promise<ConflictScan | null> {
   const { target, userId, now } = input;
   const draft = target.scope === "draft" ? [target.generationId, target.checkedAt] : [];
@@ -339,19 +363,26 @@ export async function saveConflict(
     .run();
 }
 
-export type FoundConflict = { id: string; difference: string; foundAt: number; a: ConflictSide; b: ConflictSide };
+/** One side, with the date its document took effect. */
+export type FoundSide = ConflictSide & { effectiveDate: string | null };
+export type FoundConflict = { id: string; difference: string; foundAt: number; a: FoundSide; b: FoundSide };
 
 /**
  * The clashes between passages a generation has now, newest first. Not yet checked against anyone's rights: show one
  * only to an admin who can read both its documents.
  */
-export async function loadConflicts(db: SqlExecutor, generationId: string): Promise<FoundConflict[]> {
+export async function loadConflicts(
+  db: SqlExecutor,
+  /** Null: the active one. */
+  generationId: string | null,
+): Promise<FoundConflict[]> {
   const passage = (side: "a" | "b") =>
     `json_object('chunkId', k${side}.chunk_id, 'documentId', k${side}.document_id, 'documentTitle', t${side}.title,
-       'sectionHeading', k${side}.heading, 'content', k${side}.content, 'charStart', k${side}.start_offset) AS ${side}_passage`;
+       'sectionHeading', k${side}.heading, 'content', k${side}.content, 'charStart', k${side}.start_offset) AS ${side}_passage,
+     t${side}.effective_date AS ${side}_effective`;
   const join = (side: "a" | "b") =>
     `JOIN chunks k${side} ON k${side}.document_id = f.${side}_document_id AND k${side}.content_digest = f.${side}_digest
-       AND k${side}.generation_id = ?
+       AND k${side}.generation_id = COALESCE(?, (SELECT active_generation_id FROM corpus_state WHERE singleton = 1))
      JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
   const { results } = await db
     .prepare(
@@ -369,18 +400,20 @@ export async function loadConflicts(db: SqlExecutor, generationId: string): Prom
       b_start: number;
       b_end: number;
       a_passage: string;
+      a_effective: string | null;
       b_passage: string;
+      b_effective: string | null;
     }>();
-  const side = (json: string, start: number, end: number): ConflictSide => {
+  const side = (json: string, start: number, end: number, effectiveDate: string | null): FoundSide => {
     const read = JSON.parse(json) as ConflictPassage;
-    return { passage: read, quote: read.content.slice(start, end) };
+    return { passage: read, quote: read.content.slice(start, end), effectiveDate };
   };
   return results.map((row) => ({
     id: row.id,
     difference: row.difference,
     foundAt: row.found_at,
-    a: side(row.a_passage, row.a_start, row.a_end),
-    b: side(row.b_passage, row.b_start, row.b_end),
+    a: side(row.a_passage, row.a_start, row.a_end, row.a_effective),
+    b: side(row.b_passage, row.b_start, row.b_end, row.b_effective),
   }));
 }
 
