@@ -450,7 +450,9 @@ export async function handleAdminSourcesRoute(input: {
       return refuse(
         outcome.reason === "document_in_draft"
           ? "The open draft already changes this document. Promote or discard it first."
-          : "The open draft is past adding changes. Promote or discard it first.",
+          : draft.kind === "reindex"
+            ? "A re-index draft is open. Promote or discard it first."
+            : "The draft just closed. Try again.",
         requestId,
       );
     }

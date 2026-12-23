@@ -27,7 +27,7 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
 }
 
 const building = (embeddedChunks = 10) =>
-  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, failedFiles: 0, canRerunChecks: false } });
+  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, removed: 0, changed: 0, failedFiles: 0, canRerunChecks: false } });
 const passed = () =>
   sources({
     draft: {
@@ -37,6 +37,8 @@ const passed = () =>
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,
+      removed: 0,
+      changed: 0,
       failedFiles: 0,
       checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, errorCode: null },
       canRerunChecks: false,
@@ -161,7 +163,7 @@ describe("SourcesWorkspace rendering", () => {
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
     await tick(0);
     expect(a.loadSources).toHaveBeenCalledOnce();
-    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents")).toBeInTheDocument();
   });
 });
 
@@ -186,7 +188,7 @@ describe("SourcesWorkspace polling", () => {
     expect(loadSources).not.toHaveBeenCalled();
     await tick(1);
     expect(loadSources).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Embedding 30 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 30 of 58 chunks · 2 documents")).toBeInTheDocument();
     await tick(SOURCES_POLL_MS);
     expect(loadSources).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
@@ -399,7 +401,7 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(a.loadSources).toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
-    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents · 0 failed")).toBeInTheDocument();
+    expect(screen.getByText("Embedding 0 of 58 chunks · 2 documents")).toBeInTheDocument();
   });
 
   it("marks files failed with the server message when the batch cannot be created", async () => {
@@ -732,6 +734,8 @@ const checksLagged = () =>
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,
+      removed: 0,
+      changed: 0,
       failedFiles: 0,
       checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
       canRerunChecks: true,
@@ -810,7 +814,7 @@ describe("SourcesWorkspace admin changes", () => {
   });
 
   it("keeps the readers dialog open with Brain's refusal", async () => {
-    const a = actions({ setDocumentReaders: vi.fn(async () => fail("The open draft is past adding changes. Promote or discard it first.")) });
+    const a = actions({ setDocumentReaders: vi.fn(async () => fail("A re-index draft is open. Promote or discard it first.")) });
     mount(changeable(), a);
     fireEvent.click(screen.getByRole("button", { name: "Edit readers and dates of Leave Policy" }));
     const dialog = screen.getByRole("dialog");
@@ -821,7 +825,7 @@ describe("SourcesWorkspace admin changes", () => {
     await tick(0);
     expect(a.setDocumentReaders).toHaveBeenCalledWith("d1", { kind: "roles", names: ["manager"] }, undefined);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The open draft is past adding changes.");
+    expect(screen.getByRole("alert")).toHaveTextContent("A re-index draft is open.");
   });
 
   const past = {

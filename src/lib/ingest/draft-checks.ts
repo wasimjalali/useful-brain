@@ -588,9 +588,14 @@ export async function reserveCheckRun(
   return status === "paused" ? "paused" : "started";
 }
 
+/**
+ * Records the verdict of the checks `owner` ran. False when the draft was reopened for another change meanwhile:
+ * the verdict is about a draft that no longer exists as it was checked, so nothing is written.
+ */
 export async function finishCheckRun(
   db: SqlExecutor,
   generationId: string,
+  owner: string,
   result: {
     status: "passed" | "failed";
     reconciled: boolean;
@@ -604,13 +609,14 @@ export async function finishCheckRun(
     errorCode: string | null;
   },
   now = Date.now(),
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const written = await db
     .prepare(
       `UPDATE draft_checks SET status = ?, reconciled = ?, reconcile_mode = ?, inventory_checked = ?,
          orphan_vectors = ?, orphan_vectors_in_draft = ?, acl_leaks = ?,
          live_recall = ?, questions_run = ?, error_code = ?, finished_at = ?
-       WHERE generation_id = ?`
+       WHERE generation_id = ?
+         AND EXISTS (SELECT 1 FROM drafts d WHERE d.generation_id = draft_checks.generation_id AND d.finalize_owner = ?)`,
     )
     .bind(
       result.status,
@@ -625,8 +631,10 @@ export async function finishCheckRun(
       result.errorCode,
       now,
       generationId,
+      owner,
     )
     .run();
+  return (written.meta?.changes ?? 0) > 0;
 }
 
 export function decideChecks(input: {
