@@ -1,25 +1,35 @@
+import type { Principal } from "../../../../src/lib/acl/access";
+import type { CitedRetrievalResult } from "../../../../src/lib/answer/contract";
 import { requireAdmin } from "../../../../src/lib/auth/admin";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
-import { WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { REQUEST_WORDING_MAX_CHARS } from "../../../../src/lib/contracts/document-requests";
 import type { UploadReaders } from "../../../../src/lib/contracts/sources";
 import {
   ANSWER_BODY_MAX,
   ANSWER_TITLE_MAX,
   type AddAnswerBody,
+  type AddFixBody,
   type DraftAnswerBody,
   type DraftAnswerResponse,
   type FixAddedResponse,
+  type FixSource,
+  type ReplacementBody,
+  type ReplacementResponse,
+  type SuggestFixBody,
+  type SuggestFixResponse,
 } from "../../../../src/lib/contracts/to-fix";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { blanksIn } from "../../../../src/lib/fix/blanks";
 import { draftAnswer, emptyDraft, withoutLabels } from "../../../../src/lib/fix/draft-answer";
 import { newFileName } from "../../../../src/lib/fix/file-name";
-import { findPassages } from "../../../../src/lib/fix/find-passages";
-import { parseDocumentDates, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
+import { findPassages, type FoundDocument } from "../../../../src/lib/fix/find-passages";
+import { suggestFix, unchangedFix, type FixPassage } from "../../../../src/lib/fix/suggest-fix";
+import { loadTargetDocument, type TargetDocument } from "../../../../src/lib/fix/target-document";
+import { parseDocumentDates, parseUploadFile, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import { withAiHealth } from "../../../../src/lib/models/ai-health-wrap";
 import { answerModel } from "../../../../src/lib/models/answer-model";
 import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
@@ -28,9 +38,18 @@ import type { CorpusSql, VectorizeIndex } from "../../../../src/lib/retrieve/clo
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { normalizeRequestQuestion } from "../../../../src/lib/store/document-requests";
-import { loadAskers, recordQuestionFix } from "../../../../src/lib/store/to-fix";
+import { loadAskers, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
 import { UploadDocumentInDraftError } from "../../../../src/lib/store/uploads";
-import { addTextFile, DraftRefusedError, type BucketLike, type QueueLike } from "../draft-files";
+import {
+  DraftRefusedError,
+  openDraftFile,
+  publishPendingJobs,
+  storeTextFile,
+  type BucketLike,
+  type NewDraftFile,
+  type QueueLike,
+  type RequestLog,
+} from "../draft-files";
 
 export type FixesEnv = ChatBackendEnv & {
   OPERATIONS_DB: unknown;
@@ -47,12 +66,14 @@ function json(body: unknown, requestId: string, status = 200): Response {
   return response;
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown>> {
+type Body = Record<string, unknown>;
+
+async function readBody(request: Request): Promise<Body> {
   const body: unknown = await request.json().catch(() => null);
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new WorkerValidationError();
   }
-  return body as Record<string, unknown>;
+  return body as Body;
 }
 
 function parseQuestion(value: unknown): string {
@@ -62,14 +83,24 @@ function parseQuestion(value: unknown): string {
   return value.trim();
 }
 
-function parseDraftBody(body: Record<string, unknown>): DraftAnswerBody {
+function parseKey(value: unknown): string {
+  return parseBoundedId(value, "idempotency key");
+}
+
+function refuseBlanks(...texts: string[]): void {
+  if (texts.some((text) => blanksIn(text).length > 0)) {
+    throw new WorkerValidationError("Fill in or remove every blank first.");
+  }
+}
+
+function parseDraftBody(body: Body): DraftAnswerBody {
   return {
     question: parseQuestion(body.question),
     askedAfter: body.askedAfter === null ? null : parseQuestion(body.askedAfter),
   };
 }
 
-function parseAnswerBody(body: Record<string, unknown>): AddAnswerBody {
+function parseAnswerBody(body: Body): AddAnswerBody {
   const { title, body: text } = body;
   if (typeof title !== "string" || typeof text !== "string" || title.length > ANSWER_TITLE_MAX || text.length > ANSWER_BODY_MAX) {
     throw new WorkerValidationError();
@@ -80,17 +111,43 @@ function parseAnswerBody(body: Record<string, unknown>): AddAnswerBody {
   if (!heading || !content) {
     throw new WorkerValidationError("Add a title and the answer.");
   }
-  if (blanksIn(heading).length > 0 || blanksIn(content).length > 0) {
-    throw new WorkerValidationError("Fill in or remove every blank first.");
-  }
+  refuseBlanks(heading, content);
   return {
     question: parseQuestion(body.question),
     title: heading,
     body: content,
     readers: body.readers as UploadReaders,
     dates: parseDocumentDates(body.dates),
-    idempotencyKey: parseBoundedId(body.idempotencyKey, "idempotency key"),
+    idempotencyKey: parseKey(body.idempotencyKey),
   };
+}
+
+function parseSuggestBody(body: Body): SuggestFixBody {
+  return { question: parseQuestion(body.question), documentId: parseBoundedId(body.documentId, "document id") };
+}
+
+function parseFixBody(body: Body): AddFixBody {
+  const { at, before, after } = body;
+  if (
+    typeof at !== "number" ||
+    !Number.isSafeInteger(at) ||
+    at < 0 ||
+    typeof before !== "string" ||
+    before.length === 0 ||
+    typeof after !== "string" ||
+    after.length > ANSWER_BODY_MAX
+  ) {
+    throw new WorkerValidationError();
+  }
+  refuseBlanks(after);
+  if (after.trim() === before.trim()) {
+    throw new WorkerValidationError("Change the wording first.");
+  }
+  return { ...parseSuggestBody(body), at, before, after, idempotencyKey: parseKey(body.idempotencyKey) };
+}
+
+function parseReplacementBody(body: Body): ReplacementBody {
+  return { ...parseSuggestBody(body), file: parseUploadFile(body.file), idempotencyKey: parseKey(body.idempotencyKey) };
 }
 
 function bound<T>(value: T | undefined, name: string): T {
@@ -100,10 +157,71 @@ function bound<T>(value: T | undefined, name: string): T {
   return value;
 }
 
+/** What every route here works with. */
+type Work = {
+  env: FixesEnv;
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  admin: Principal;
+  log: RequestLog;
+  signal: AbortSignal;
+};
+
+const CHANGED_AT_SOURCE = "This document comes from a connected source. Change it there, then sync.";
+
+const HANDLERS = {
+  "/admin/to-fix/draft": async (work: Work, body: Body): Promise<DraftAnswerResponse> => {
+    const { question, askedAfter } = parseDraftBody(body);
+    const [askers, drafted] = await Promise.all([
+      loadAskers(work.operations, question, work.log.started),
+      draftFor(work, question, askedAfter),
+    ]);
+    return { ...drafted, askers };
+  },
+
+  "/admin/to-fix/answer": async (work: Work, body: Body): Promise<FixAddedResponse> => {
+    const { question, title, body: text, readers, dates, idempotencyKey } = parseAnswerBody(body);
+    const acl = readersToAcl(readers);
+    const name = await newFileName(work.corpus, title, idempotencyKey);
+    return addText(work, question, `# ${title}\n\n${text}\n`, { name, acl, dates, idempotencyKey });
+  },
+
+  "/admin/to-fix/suggest": async (work: Work, body: Body): Promise<SuggestFixResponse> => {
+    const { question, documentId } = parseSuggestBody(body);
+    return suggestFor(work, question, documentId);
+  },
+
+  "/admin/to-fix/fix": async (work: Work, body: Body): Promise<FixAddedResponse> => {
+    const { question, documentId, at, before, after, idempotencyKey } = parseFixBody(body);
+    const target = await loadTarget(work, documentId);
+    if (target.route !== "edit") {
+      throw new DraftRefusedError(target.route === "source" ? CHANGED_AT_SOURCE : "This document needs a corrected file.");
+    }
+    const end = at + before.length;
+    if (target.body.slice(at, end) !== before) {
+      throw new DraftRefusedError("This document changed since. Close this and suggest a fix again.");
+    }
+    const text = `${target.body.slice(0, at)}${after}${target.body.slice(end)}\n`;
+    return addText(work, question, text, { name: target.fileName, acl: target.acl, replaces: documentId, idempotencyKey });
+  },
+
+  "/admin/to-fix/replacement": async (work: Work, body: Body): Promise<ReplacementResponse> => {
+    const { question, documentId, file, idempotencyKey } = parseReplacementBody(body);
+    const target = await loadTarget(work, documentId);
+    if (target.route === "source") {
+      throw new DraftRefusedError(CHANGED_AT_SOURCE);
+    }
+    const queue = bound(work.env.INGEST_QUEUE, "INGEST_QUEUE");
+    const opened = await openFile(work, question, { ...file, acl: target.acl, replaces: documentId, idempotencyKey });
+    await publishPendingJobs(work.corpus, queue, opened.generationId, work.log);
+    return { ok: true, ...opened };
+  },
+};
+
 /**
- * Writing what the knowledge is missing. A draft is made only from passages this admin can read, and what an admin
- * writes joins the open draft like an uploaded file: nothing reaches readers before a person promotes it.
- * Returns null for paths it does not own.
+ * Writing what the knowledge is missing and correcting what it has wrong. A draft or a suggestion is made only from
+ * passages this admin can read, and what an admin accepts joins the open draft like an uploaded file: nothing reaches
+ * readers before a person promotes it. Returns null for paths it does not own.
  */
 export async function handleAdminFixesRoute(input: {
   request: Request;
@@ -114,99 +232,144 @@ export async function handleAdminFixesRoute(input: {
   started: number;
 }): Promise<Response | null> {
   const { request, path, env, principal, requestId, started } = input;
-  const draft = path === "/admin/to-fix/draft";
-  const answer = path === "/admin/to-fix/answer";
-  if (request.method !== "POST" || (!draft && !answer)) {
+  if (request.method !== "POST" || !Object.hasOwn(HANDLERS, path)) {
     return null;
   }
   requireAdmin(principal);
-  const operations = env.OPERATIONS_DB as OperationsDatabase;
-  const corpus = bound(env.CORPUS_DB, "CORPUS_DB") as SqlExecutor;
-  const done = (operation: string) =>
-    writeOperationalLog({
-      requestId,
-      principalKind: principal.kind,
-      operation,
-      status: "ok",
-      durationMs: Date.now() - started,
-    });
-
-  if (draft) {
-    const { question, askedAfter } = parseDraftBody(await readBody(request));
-    const [askers, drafted] = await Promise.all([
-      loadAskers(operations, question, started),
-      draftFor({ env, operations, corpus, principal, question, askedAfter, signal: request.signal }),
-    ]);
-    done("admin-to-fix-draft");
-    return json({ ...drafted, askers } satisfies DraftAnswerResponse, requestId);
-  }
-
-  const { question, title, body, readers, dates, idempotencyKey } = parseAnswerBody(await readBody(request));
-  const acl = readersToAcl(readers);
+  const work: Work = {
+    env,
+    operations: env.OPERATIONS_DB as OperationsDatabase,
+    corpus: bound(env.CORPUS_DB, "CORPUS_DB") as SqlExecutor,
+    admin: { userId: principal.id, roles: principal.roles, departments: principal.departments },
+    log: { requestId, started },
+    signal: request.signal,
+  };
+  let response: unknown;
   try {
-    const file = await addTextFile(
-      { corpus, queue: bound(env.INGEST_QUEUE, "INGEST_QUEUE"), bucket: bound(env.SOURCES, "SOURCES") },
-      {
-        createdBy: principal.id,
-        name: await newFileName(corpus, title, idempotencyKey),
-        text: `# ${title}\n\n${body}\n`,
-        acl,
-        dates,
-        idempotencyKey,
-      },
-      { requestId, started },
-      ({ fileId, generationId, documentId }) =>
-        recordQuestionFix(operations, { id: fileId, question, generationId, documentId, createdBy: principal.id, now: started }),
-    );
-    done("admin-to-fix-answer");
-    return json({ ok: true, generationId: file.generationId, documentId: file.documentId } satisfies FixAddedResponse, requestId);
+    response = await HANDLERS[path as keyof typeof HANDLERS](work, await readBody(request));
   } catch (error) {
-    if (error instanceof DraftRefusedError || error instanceof UploadDocumentInDraftError) {
+    if (error instanceof DraftRefusedError) {
       return json({ code: "CONFLICT", message: error.message, retryable: false, requestId }, requestId, 409);
     }
     throw error;
   }
+  writeOperationalLog({
+    requestId,
+    principalKind: principal.kind,
+    operation: path.slice(1).replaceAll("/", "-"),
+    status: "ok",
+    durationMs: Date.now() - started,
+  });
+  return json(response, requestId);
 }
 
-async function draftFor(input: {
-  env: FixesEnv;
-  operations: OperationsDatabase;
-  corpus: SqlExecutor;
-  principal: DirectoryRecord;
-  question: string;
-  askedAfter: string | null;
-  signal: AbortSignal;
-}): Promise<Omit<DraftAnswerResponse, "askers">> {
-  const { env, operations, corpus, principal, question, askedAfter, signal } = input;
+type FileInput = Omit<NewDraftFile, "createdBy">;
+
+/** Opens a file in the draft and notes that it answers the question, before anything can index it. */
+async function openFile({ corpus, operations, admin, log }: Work, question: string, file: FileInput) {
+  const createdBy = admin.userId;
+  const opened = await openDraftFile(corpus, { ...file, createdBy }).catch((error: unknown) => {
+    throw error instanceof UploadDocumentInDraftError
+      ? new DraftRefusedError("The open draft already changes this document. Promote or discard it first.")
+      : error;
+  });
+  const { fileId: id, generationId, documentId } = opened;
+  await recordQuestionFix(operations, { id, question, generationId, documentId, createdBy, now: log.started });
+  return opened;
+}
+
+async function addText(work: Work, question: string, text: string, file: Omit<FileInput, "size">): Promise<FixAddedResponse> {
+  const { env, corpus, log } = work;
+  const store = { corpus, queue: bound(env.INGEST_QUEUE, "INGEST_QUEUE"), bucket: bound(env.SOURCES, "SOURCES") };
+  const bytes = new TextEncoder().encode(text);
+  const opened = await openFile(work, question, { ...file, size: bytes.byteLength });
+  await storeTextFile(store, opened, bytes, log);
+  return { ok: true, generationId: opened.generationId, documentId: opened.documentId };
+}
+
+async function loadTarget({ corpus, admin }: Work, documentId: string): Promise<TargetDocument> {
   const generationId = await activeGenerationId(corpus);
-  // With no library or no model there's nothing to draft from: the admin starts from the question.
+  if (!generationId) {
+    throw new WorkerNotFoundError();
+  }
+  return loadTargetDocument(corpus, generationId, admin, documentId);
+}
+
+/** Search and the answer model, or null with no library or no model: the admin then writes alone. */
+async function writingTools({ env, operations, corpus, admin, signal }: Work) {
+  const generationId = await activeGenerationId(corpus);
   if (!generationId || !env.AI) {
-    return { ...emptyDraft(question), sources: [] };
+    return null;
   }
   const ai = withAiHealth(operations, env.AI as WorkersAiRunner);
-  const { evidence, documents } = await findPassages({
+  const { model, runner } = answerModel({ ai, chatBackend: resolveChatBackend(env), operations });
+  const library = {
     corpus: corpus as unknown as CorpusSql,
     vectorize: (env.VECTORIZE as VectorizeIndex | undefined) ?? null,
     ai,
     generationId,
-    principal: { userId: principal.id, roles: principal.roles, departments: principal.departments },
-    query: askedAfter ? `${askedAfter}\n${question}` : question,
+    principal: admin,
     signal,
-  });
-  const { model, runner } = answerModel({ ai, chatBackend: resolveChatBackend(env), operations });
-  const { title, body, sources } = await draftAnswer(createJsonChat(runner, model.id), { question, askedAfter, evidence, signal });
+  };
   return {
+    chat: createJsonChat(runner, model.id),
+    find: (query: string, documentId?: string) => findPassages({ ...library, query, documentId }),
+  };
+}
+
+function sourceOf(passage: CitedRetrievalResult, documents: Map<string, FoundDocument>): FixSource {
+  const { title, readers } = documents.get(passage.documentId!)!;
+  return { documentId: passage.documentId!, title, section: passage.section, text: passage.text, readers };
+}
+
+async function draftFor(work: Work, question: string, askedAfter: string | null): Promise<Omit<DraftAnswerResponse, "askers">> {
+  const tools = await writingTools(work);
+  if (!tools) {
+    return { ...emptyDraft(question), sources: [] };
+  }
+  const { evidence, documents } = await tools.find(askedAfter ? `${askedAfter}\n${question}` : question);
+  const drafted = await draftAnswer(tools.chat, { question, askedAfter, evidence, signal: work.signal });
+  return { ...drafted, sources: drafted.sources.map((source) => sourceOf(source, documents)) };
+}
+
+/** Passages of the document shown to the model: the ones an answer to this question would use. */
+const TARGET_PASSAGES = 4;
+
+async function suggestFor(work: Work, question: string, documentId: string): Promise<SuggestFixResponse> {
+  const { title, fileName, body, route } = await loadTarget(work, documentId);
+  const describe = (passage: FixPassage, start: number) => ({
+    document: { id: documentId, title, fileName },
+    route,
+    section: passage.section,
+    at: body.indexOf(passage.text) + start,
+  });
+  const tools = await writingTools(work);
+  const own = tools ? (await tools.find(question, documentId)).evidence.filter(({ text }) => body.includes(text)) : [];
+  if (!tools || own.length === 0) {
+    // With no passage to point at, the whole text is there to edit.
+    const { passage, before, start, after } = unchangedFix([{ section: title, text: body }]);
+    return { ...describe(passage, start), before, after, sources: [] };
+  }
+  const [first, ...others] = own.slice(0, TARGET_PASSAGES);
+  const shown = new Set([first, ...others].map(({ chunkId }) => chunkId));
+  const [{ evidence, documents }, reasons] = await Promise.all([
+    tools.find(question),
+    loadReasons(work.operations, question, work.log.started),
+  ]);
+  const fix = await suggestFix(tools.chat, {
+    question,
+    reasons,
     title,
-    body,
-    sources: sources.map((source) => {
-      const document = documents.get(source.documentId!)!;
-      return {
-        documentId: source.documentId!,
-        title: document.title,
-        section: source.section,
-        text: source.text,
-        readers: document.readers,
-      };
-    }),
+    passages: [first, ...others],
+    evidence: evidence
+      .filter(({ chunkId }) => !shown.has(chunkId))
+      .map((item) => ({ item, ...documents.get(item.documentId!)! })),
+    signal: work.signal,
+  });
+  return {
+    ...describe(fix.passage, fix.start),
+    before: fix.before,
+    after: fix.after,
+    sources: fix.sources.map((source) => sourceOf(source, documents)),
   };
 }

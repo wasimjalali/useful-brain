@@ -29,6 +29,16 @@ To fix: write the answer to a question
             Closing the window keeps the writing while the page is open. Add to draft puts a Markdown document (the labels removed) into the open draft, opening one if needed: the same checks as an upload, and nobody reads it until it's promoted. The row moves to "Waiting in the draft". A title another document has gets a numbered file name. A re-index draft refuses it and says why. The demo offers no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/lib/fix/draft-answer.test.ts, workers/brain/test/admin-fixes.test.ts
 
+To fix: suggest a fix for a bad answer
+  Path:     /admin/to-fix, a question row that names a document
+  Selector: button "Suggest a fix: <question>", dialog "Suggest a fix" (quote "Now", textbox "New", list "Blanks", region "Evidence", buttons "Cancel" and "Add to draft", or "Copy wording" and "Upload corrected file"); the row's other step is in its menu
+  Expected: it's the row's step when more people voted the answer down than got none, and the document it cited can be read by this admin; else "Write the answer" is, and Suggest a fix is in the menu whenever a document is named.
+            The window shows the document's own words beside what they could say instead. The model sees passages of that document and other live passages this admin can read, with the date each took effect, and why people marked the answer; never a private document. Only whole sentences the document really has are replaced, a figure no passage states becomes a blank, and with nothing better known both sides start the same. The evidence it used shows below with who can read it, or a line says there is none.
+            A Markdown or text document takes the new wording as a new version in the open draft, with its readers, dates and title kept. Add to draft stays off until the words differ and no blank is left. If the document changed meanwhile, or the draft already changes it, it's refused and says why.
+            For a PDF, Word, Excel or image, Copy wording copies the text and Upload corrected file takes the new file, which keeps the document's readers and dates whatever it's called. A file that didn't arrive can be sent again. A document from a connected source only offers the wording: it's changed there, then synced.
+            Closing the window keeps the wording while the page is open. The row moves to "Waiting in the draft". The demo offers no steps.
+  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, src/lib/fix/suggest-fix.test.ts, workers/brain/test/admin-fixes.test.ts
+
 To fix: close a question without a document
   Path:     /admin/to-fix, a question row's menu
   Selector: button "More for: <question>", menu items "Resolve request" and "Dismiss", dialog "Resolve request" (buttons "Decline request" and "Mark answered")

@@ -9,7 +9,7 @@ import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
 import type { SqlExecutor } from "../store/corpus-d1";
 import { readersOf } from "../store/library-queries";
 
-export type FoundDocument = { title: string; readers: DocumentReaders };
+export type FoundDocument = { title: string; readers: DocumentReaders; effectiveDate: string | null };
 
 /**
  * The live passages closest to a question that this admin may read, found and ranked as an answer's are. Private
@@ -22,9 +22,11 @@ export async function findPassages(input: {
   generationId: string;
   principal: Principal;
   query: string;
+  /** Only passages of this document, which the admin can read. */
+  documentId?: string;
   signal?: AbortSignal;
 }): Promise<{ evidence: CitedRetrievalResult[]; documents: Map<string, FoundDocument> }> {
-  const { corpus, vectorize, ai, generationId, principal, query, signal } = input;
+  const { corpus, vectorize, ai, generationId, principal, query, documentId, signal } = input;
   const pipeline = new CloudflareKnowledgePipeline({
     db: corpus,
     vectorize,
@@ -33,7 +35,7 @@ export async function findPassages(input: {
     generationId,
     fingerprint: REAL_STACK_FINGERPRINT,
   });
-  const { hits } = await pipeline.search({ query, principal, signal });
+  const { hits } = await pipeline.search({ query, principal, documentId, signal });
   const documents = await loadDocuments(corpus as unknown as SqlExecutor, generationId, principal, [
     ...new Set(hits.map((hit) => hit.citation.documentId)),
   ]);
@@ -49,11 +51,11 @@ async function loadDocuments(
   const readable = readableCatalogRow(principal);
   const { results } = await corpus
     .prepare(
-      `SELECT c.document_id, c.title, c.access_scope, c.allowed_roles, c.allowed_departments FROM document_catalog c
+      `SELECT c.document_id, c.title, c.access_scope, c.allowed_roles, c.allowed_departments, c.effective_date FROM document_catalog c
        WHERE c.generation_id = ? AND c.access_scope <> 'private'
          AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}`,
     )
     .bind(generationId, JSON.stringify(ids), ...readable.params)
-    .all<{ document_id: string; title: string; access_scope: string; allowed_roles: string; allowed_departments: string }>();
-  return new Map(results.map((row) => [row.document_id, { title: row.title, readers: readersOf(row) }]));
+    .all<{ document_id: string; title: string; access_scope: string; allowed_roles: string; allowed_departments: string; effective_date: string | null }>();
+  return new Map(results.map((row) => [row.document_id, { title: row.title, readers: readersOf(row), effectiveDate: row.effective_date }]));
 }

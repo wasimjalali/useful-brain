@@ -115,3 +115,30 @@ export type AddAnswerBody = {
   idempotencyKey: string;
 };
 export type FixAddedResponse = { ok: true; generationId: string; documentId: string };
+
+/**
+ * How a document can be corrected: a text file here ("edit"), another format with a corrected file ("upload"), a synced
+ * one where it comes from ("source").
+ */
+export type FixRoute = "edit" | "upload" | "source";
+
+/** POST /admin/to-fix/suggest: new wording for the passage behind a bad answer. */
+export type SuggestFixBody = { question: string; documentId: string };
+export type SuggestFixResponse = {
+  document: { id: string; title: string; fileName: string };
+  route: FixRoute;
+  section: string;
+  /** The words the live document has, and where they start in its text. */
+  before: string;
+  at: number;
+  /** What they'd say instead, with "[Fill in: ...]" where a fact is missing. Equal to `before` when nothing better is known. */
+  after: string;
+  sources: FixSource[];
+};
+
+/** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */
+export type AddFixBody = SuggestFixBody & { at: number; before: string; after: string; idempotencyKey: string };
+
+/** POST /admin/to-fix/replacement: a corrected file for a document that can't be edited here. Its bytes follow. */
+export type ReplacementBody = SuggestFixBody & { file: { name: string; size: number }; idempotencyKey: string };
+export type ReplacementResponse = FixAddedResponse & { batchId: string; fileId: string };

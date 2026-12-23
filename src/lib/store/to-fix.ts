@@ -337,6 +337,17 @@ export async function dismissQuestion(
   ]);
 }
 
+async function findQuestion(db: OperationsDatabase, question: string, now: number): Promise<Group | undefined> {
+  const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
+  return groups.find(({ key }) => key === normalizeRequestQuestion(question));
+}
+
+/** Why people voted a question's answers down: each different reason once. */
+export async function loadReasons(db: OperationsDatabase, question: string, now: number): Promise<FeedbackReason[]> {
+  const group = await findQuestion(db, question, now);
+  return [...new Set(group?.votes.values())].filter((reason) => reason !== null);
+}
+
 /**
  * What each person a question affects can read by, with no names: how many of them a new document would reach.
  * Removed accounts are left out.
@@ -346,8 +357,7 @@ export async function loadAskers(
   question: string,
   now: number,
 ): Promise<{ roles: string[]; departments: string[] }[]> {
-  const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
-  const group = groups.find(({ key }) => key === normalizeRequestQuestion(question));
+  const group = await findQuestion(db, question, now);
   if (!group) {
     return [];
   }

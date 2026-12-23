@@ -74,37 +74,29 @@ export class DraftRefusedError extends Error {
   }
 }
 
-export type DraftFile = { generationId: string; fileId: string; documentId: string };
+export type DraftFile = { generationId: string; batchId: string; fileId: string; documentId: string };
+
+export type NewDraftFile = {
+  createdBy: string;
+  name: string;
+  size: number;
+  acl: UploadAcl;
+  dates?: DocumentDates;
+  /** The live document it's a new version of. It keeps its dates. */
+  replaces?: string;
+  idempotencyKey: string;
+};
 
 /**
- * Puts a document written in the app into the open draft, opening one when there's none: the same rows, checks and jobs
- * as an uploaded file. The same key again gives the same file and finishes what the first try didn't.
- * `onCreated` runs once the file's rows exist and before anything can index it.
+ * Makes room for one file in the open draft, opening one when there's none: the same rows as an uploaded file. The same
+ * key again gives the same file.
  */
-export async function addTextFile(
-  env: { corpus: SqlExecutor; queue: QueueLike; bucket: BucketLike },
-  input: {
-    createdBy: string;
-    name: string;
-    text: string;
-    acl: UploadAcl;
-    dates?: DocumentDates;
-    /** The live document it's a new version of. It keeps its dates. */
-    replaces?: string;
-    idempotencyKey: string;
-  },
-  log: RequestLog,
-  onCreated: (file: DraftFile) => Promise<void>,
-): Promise<DraftFile> {
-  const { corpus, queue, bucket } = env;
-  const bytes = new TextEncoder().encode(input.text);
+export async function openDraftFile(corpus: SqlExecutor, input: NewDraftFile): Promise<DraftFile> {
+  const { name, size, replaces, ...rest } = input;
   const request = {
-    createdBy: input.createdBy,
-    acl: input.acl,
-    idempotencyKey: input.idempotencyKey,
-    files: [{ name: input.name, size: bytes.byteLength }],
-    dates: input.dates,
-    ...(input.replaces === undefined ? {} : { replaces: input.replaces, replacedDates: "keep" as const }),
+    ...rest,
+    files: [{ name, size }],
+    ...(replaces === undefined ? {} : { replaces, replacedDates: "keep" as const }),
   };
   let created = await resolveUploadReplay(corpus, request);
   if (!created) {
@@ -115,22 +107,30 @@ export async function addTextFile(
     const batch = await createUploadBatch(corpus, { generationId: draft.generationId, ...request });
     created = { ...batch, generationId: draft.generationId };
   }
-  const { batchId, generationId } = created;
   const row = await getUploadFile(corpus, created.files[0].id);
   if (!row) {
     throw new Error("the file's row is missing");
   }
-  const file = { generationId, fileId: row.id, documentId: row.document_id };
-  await onCreated(file);
-  if (row.r2_key === null) {
-    const key = r2KeyFor(generationId, batchId, row.id);
+  return { generationId: created.generationId, batchId: created.batchId, fileId: row.id, documentId: row.document_id };
+}
+
+/** Stores the text of a file written in the app and starts its indexing. Safe to run again after a lost answer. */
+export async function storeTextFile(
+  env: { corpus: SqlExecutor; queue: QueueLike; bucket: BucketLike },
+  { generationId, batchId, fileId }: DraftFile,
+  bytes: Uint8Array,
+  log: RequestLog,
+): Promise<void> {
+  const { corpus, queue, bucket } = env;
+  const row = await getUploadFile(corpus, fileId);
+  if (row?.r2_key === null) {
+    const key = r2KeyFor(generationId, batchId, fileId);
     await bucket.put(key, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
-    if (!(await recordUploadedObject(corpus, row.id, key))) {
+    if (!(await recordUploadedObject(corpus, fileId, key))) {
       await bucket.delete(key).catch(() => undefined);
       throw new DraftRefusedError("The draft just closed. Try again.");
     }
   }
   await publishPendingJobs(corpus, queue, generationId, log);
-  await enqueueJob(queue, row.id);
-  return file;
+  await enqueueJob(queue, fileId);
 }

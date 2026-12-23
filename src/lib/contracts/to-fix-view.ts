@@ -18,6 +18,10 @@ export type QuestionRowView = RowBase & {
   requestIds: string[];
   /** "2 people sent a request." for the window that closes it. */
   requestsLabel: string;
+  /** The document its bad answers cited most, when this admin can read it. */
+  document: { id: string; title: string } | null;
+  /** The first thing to try: write what's missing, or correct the document behind a bad answer. */
+  step: "answer" | "fix";
   /** The newest event on screen: what putting it aside covers. */
   through: number;
 };

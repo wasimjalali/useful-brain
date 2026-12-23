@@ -35,6 +35,13 @@ describe("mapToFix", () => {
     expect(map(item)).toMatchObject({ problem, meta });
   });
 
+  it("suggests a fix only for a bad answer whose document this admin can see, unless more people got no answer", () => {
+    const bad = { noAnswer: 0, votes: [{ reason: "wrong" as const, people: 1 }] };
+    expect(map(question({ ...bad, document }))).toMatchObject({ step: "fix", document: { id: "d-1", title: "Travel Policy" } });
+    expect(map(question(bad))).toMatchObject({ step: "answer", document: null });
+    expect(map(question({ ...bad, noAnswer: 1, document }))).toMatchObject({ step: "answer", document: { id: "d-1" } });
+  });
+
   it("keeps what waits in the draft apart", () => {
     const view = mapToFix({
       generatedAt: NOW,

@@ -1,6 +1,15 @@
 "use client";
 
-import { addAnswerAction, closeQuestionAction, draftAnswerAction, stillCorrectAction } from "@/app/admin-to-fix-actions";
+import {
+  addAnswerAction,
+  addFixAction,
+  closeQuestionAction,
+  draftAnswerAction,
+  replaceDocumentAction,
+  stillCorrectAction,
+  suggestFixAction,
+} from "@/app/admin-to-fix-actions";
+import { putFileToRoute } from "@/components/admin/sources/upload-flow";
 import type { ToFixView } from "@/lib/contracts/to-fix-view";
 
 import { ToFixWorkspace } from "./to-fix-workspace";
@@ -14,6 +23,10 @@ export function ToFixPageClient({ view }: { view: ToFixView }) {
         stillCorrect: stillCorrectAction,
         draftAnswer: draftAnswerAction,
         addAnswer: addAnswerAction,
+        suggestFix: suggestFixAction,
+        addFix: addFixAction,
+        replaceDocument: replaceDocumentAction,
+        putFile: putFileToRoute,
       }}
       view={view}
     />

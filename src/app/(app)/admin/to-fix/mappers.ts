@@ -24,10 +24,12 @@ const MARKED: Record<FeedbackReason, string> = {
 };
 
 /** No answer outweighs a bad one unless more people got the bad one. */
-function problemOf({ noAnswer, votes }: ToFixQuestion): string {
-  const voted = votes.reduce((sum, vote) => sum + vote.people, 0);
-  if (noAnswer >= voted) return "No answer";
-  const reason = votes.find((vote) => vote.reason !== null)?.reason;
+const mostlyUnanswered = ({ noAnswer, votes }: ToFixQuestion) =>
+  noAnswer >= votes.reduce((sum, vote) => sum + vote.people, 0);
+
+function problemOf(item: ToFixQuestion): string {
+  if (mostlyUnanswered(item)) return "No answer";
+  const reason = item.votes.find((vote) => vote.reason !== null)?.reason;
   return reason ? MARKED[reason] : "Voted down";
 }
 
@@ -54,6 +56,8 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
     askedAfter: item.askedAfter,
     requestIds: item.requestIds,
     requestsLabel: `${people(requests)} sent a request`,
+    document: item.document ? { id: item.document.id, title: item.document.title } : null,
+    step: item.document && !mostlyUnanswered(item) ? "fix" : "answer",
     through: item.lastAt,
     problem: problemOf(item),
     meta: [

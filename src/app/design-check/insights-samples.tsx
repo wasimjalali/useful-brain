@@ -11,7 +11,9 @@ import { ActivityTable } from "@/components/admin/activity/activity-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
-import type { DraftAnswerResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { FixForm, fixDraftFrom } from "@/components/admin/to-fix/fix-dialog";
+import type { DraftAnswerResponse, SuggestFixResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { Dialog as DialogRoot } from "@/components/ui/dialog";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
@@ -183,28 +185,60 @@ const ANSWER: DraftAnswerResponse = {
   ],
 };
 
+const ADDED = { ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } };
+
+const FIX: SuggestFixResponse = {
+  document: { id: "d-travel", title: "Travel and Expenses Policy", fileName: "travel-and-expenses.pdf" },
+  route: "upload",
+  section: "Meals",
+  before: "The daily meal limit is $60 in every office.",
+  at: 120,
+  after: "The daily meal limit is $75 in Denver and Toronto and [Fill in: Dublin limit] in Dublin.",
+  sources: [
+    {
+      documentId: "d-rates",
+      title: "2027 Travel Rates",
+      section: "Meals",
+      text: "From 1 January 2027 the daily meal limit in Denver and Toronto is $75.",
+      readers: { kind: "everyone", names: [] },
+    },
+  ],
+};
+
+/** The writing windows' insides stand still here, in a closed dialog's context for their Cancel button. */
 export function ToFixSamples() {
   const actions = {
     closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
     stillCorrect: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", actionId: "da-1" } }),
     draftAnswer: async () => ({ ok: true as const, data: ANSWER }),
-    addAnswer: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } }),
+    addAnswer: async () => ADDED,
+    suggestFix: async () => ({ ok: true as const, data: FIX }),
+    addFix: async () => ADDED,
+    replaceDocument: async () => ({ ok: true as const, data: { ...ADDED.data, batchId: "ub-1", fileId: "uf-1" } }),
+    putFile: async () => ({ ok: true as const }),
   };
   const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true });
   return (
     <div className="flex flex-col gap-10">
       <ToFixWorkspace actions={actions} view={view} />
       <ToFixWorkspace actions={actions} view={{ ...view, rows: [], waiting: [] }} />
-      <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
-        <AnswerForm
-          busy={false}
-          draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
-          error={null}
-          onChange={noop}
-          onRetry={noop}
-          onSave={noop}
-        />
-      </div>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <AnswerForm
+            busy={false}
+            draft={{ ...answerDraftFrom(ANSWER, ""), dates: { effectiveDate: "2026-12-23", reviewBy: "2027-12-23" }, readers: { scope: "everyone", groups: [] } }}
+            error={null}
+            onChange={noop}
+            onRetry={noop}
+            onSave={noop}
+          />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <FixForm busy={false} draft={fixDraftFrom(FIX)} error={null} onChange={noop} onSave={noop} onUpload={noop} />
+        </div>
+      </DialogRoot>
     </div>
   );
 }
