@@ -183,3 +183,45 @@ describe("Support desk action", () => {
     expect(brainFetch).not.toHaveBeenCalled();
   });
 });
+
+describe("Google Drive actions", () => {
+  const readers = { kind: "departments", names: ["hr"] } as const;
+
+  it.each([
+    ["connectDriveAction", [{ link: " https://drive.google.com/drive/folders/hr ", readers: { ...readers, extra: 1 }, extra: 1 }], "", { link: "https://drive.google.com/drive/folders/hr", readers }],
+    ["setDriveReadersAction", ["f-1", { readers, revision: 2, extra: 1 }], "/f-1/readers", { readers, revision: 2 }],
+    ["setDriveAutoPublishAction", ["f-1", { on: true, revision: 2, extra: 1 }], "/f-1/auto-publish", { on: true, revision: 2 }],
+    ["syncDriveAction", ["f-1", { idempotencyKey: "key-1", extra: 1 }], "/f-1/sync", { idempotencyKey: "key-1" }],
+    ["changeDriveFolderAction", ["f-1", "pause"], "/f-1/pause", {}],
+  ] as const)("%s forwards only its named fields", async (name, args, path, body) => {
+    brainFetch.mockResolvedValue(Response.json({ outcome: "updated", folder: { id: "f-1" } }));
+    const actions = (await import("./settings-actions")) as unknown as Record<string, (...input: unknown[]) => Promise<unknown>>;
+    expect(await actions[name](...args)).toMatchObject({ ok: true });
+    const [request] = brainFetch.mock.calls[0];
+    expect([request.method, new URL(request.url).pathname]).toEqual(["POST", `/admin/connectors/drive${path}`]);
+    expect(await request.json()).toEqual(body);
+  });
+
+  it.each([
+    ["connectDriveAction", [undefined], "Paste the link of a Google Drive folder."],
+    ["connectDriveAction", [{ link: "x", readers: { kind: "private", names: ["a"] } }], "Pick who can read these files."],
+    ["connectDriveAction", [{ link: "x", readers: { kind: "roles", names: [] } }], "Pick who can read these files."],
+    ["setDriveReadersAction", ["../github", { readers, revision: 1 }], "Reload this folder and try again."],
+    ["setDriveAutoPublishAction", ["f-1", { on: "yes", revision: 1 }], "Reload this folder and try again."],
+    ["syncDriveAction", ["f-1", { idempotencyKey: 5 }], "Reload this folder and try again."],
+    ["changeDriveFolderAction", ["f-1", "delete"], "Reload this folder and try again."],
+  ] as const)("%s refuses a malformed input without calling Brain", async (name, args, message) => {
+    const actions = (await import("./settings-actions")) as unknown as Record<string, (...input: unknown[]) => Promise<unknown>>;
+    expect(await actions[name](...args)).toMatchObject({ ok: false, error: { code: "VALIDATION_FAILED", message } });
+    expect(brainFetch).not.toHaveBeenCalled();
+  });
+
+  it("passes on Brain's Drive messages and hides anything else", async () => {
+    const { connectDriveAction, loadDriveConnectorAction } = await import("./settings-actions");
+    const notShared = "Useful Brain can't open this folder. Share it with the address above, then try again.";
+    brainFetch.mockResolvedValueOnce(Response.json({ code: "VALIDATION_FAILED", message: notShared }, { status: 400 }));
+    expect(await connectDriveAction({ link: "x", readers: { kind: "everyone" } })).toMatchObject({ ok: false, error: { message: notShared } });
+    brainFetch.mockResolvedValueOnce(Response.json({ code: "INTERNAL", message: "private_key leaked" }, { status: 500 }));
+    expect(await loadDriveConnectorAction()).toMatchObject({ ok: false, error: { message: "Couldn't load Google Drive. Try again." } });
+  });
+});

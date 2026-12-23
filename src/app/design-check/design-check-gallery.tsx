@@ -51,6 +51,7 @@ import type {
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
 
+import { DriveSamples } from "./drive-samples";
 import { ActivitySamples, OverviewSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
 
@@ -188,11 +189,18 @@ const MODEL_CONFIG: SettingsModelConfig = {
   configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
 };
 
-// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action and GitHub.
+// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action, GitHub and Google Drive.
 const CONNECTORS: SettingsConnector[] = [
   { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
   { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
+  {
+    id: "google-drive",
+    name: "Google Drive",
+    description: "Keep documents from shared folders up to date",
+    status: "not_connected",
+    connectable: true,
+  },
 ];
 
 const ACTIVE_GEN: ActiveGenerationView = {
@@ -754,6 +762,7 @@ export function DesignCheckGallery() {
             />
           </div>
         </Sample>
+        <DriveSamples />
         <Sample name="member, account">
           <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
             <SettingsPanel account={ACCOUNT} initialSection="account" isAdmin={false} onClose={noop} onSignOut={noop} />
