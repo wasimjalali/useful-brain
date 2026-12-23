@@ -11,19 +11,17 @@ import {
   syncDriveAction,
 } from "@/app/settings-actions";
 import { DriveLink } from "@/components/drive-link";
-import { ArrowLeftIcon } from "@/components/icons";
+import { ConnectorHeader, ConnectorLoading } from "@/components/settings/connector-parts";
 import { driveStatus, isMoving } from "@/components/settings/drive-status";
-import { FOCUS, FolderForm, FolderList, FolderView, NotSetUp, ShareAddress } from "@/components/settings/drive-views";
+import { FOCUS, FolderForm, FolderList, FolderView, NotSetUp } from "@/components/settings/drive-views";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import type { DriveConnectorResponse, DriveFolderMutation, DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { SettingsConnector } from "@/lib/contracts/settings-view";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
-import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
 export const DRIVE_POLL_MS = 5000;
 
-const SHARE_HINT = "Share a Drive folder with this address as a viewer, then paste its link.";
 const READERS_NOTE = "Only these people see the files here. Google Drive's own sharing isn't copied.";
 const EDIT_NOTE = "Changes apply after the next sync is published.";
 const STALE = "Someone changed this folder first. Check it and try again.";
@@ -214,15 +212,9 @@ export function DriveConnector({
 
   return (
     <section className="flex flex-col gap-4" ref={root}>
-      <div className="flex items-center gap-2">
-        <Button icon={<ArrowLeftIcon className="size-4" />} onClick={back} size={32} variant="ghost">
-          {backLabel}
-        </Button>
-        <h3 className="min-w-0 text-base leading-5 font-semibold wrap-anywhere outline-none" ref={heading} tabIndex={-1}>
-          {title}
-        </h3>
+      <ConnectorHeader backLabel={backLabel} headingRef={heading} id="google-drive" onBack={back} title={title}>
         {shown.name === "folder" && folder ? <DriveLink name={folder.name} url={folder.url} /> : null}
-      </div>
+      </ConnectorHeader>
       {error ? (
         <InlineAlert
           action={
@@ -246,18 +238,8 @@ export function DriveConnector({
           {notice}
         </p>
       ) : null}
-      {data === null && !error ? (
-        <p className="text-xs leading-4 text-muted-foreground" role="status">
-          Loading
-        </p>
-      ) : null}
-      {data && shown.name !== "folder" && shown.name !== "readers" ? (
-        shareAddress ? (
-          <ShareAddress address={shareAddress} hint={shown.name === "reconnect" ? undefined : SHARE_HINT} />
-        ) : (
-          <NotSetUp />
-        )
-      ) : null}
+      {data === null && !error ? <ConnectorLoading /> : null}
+      {data && !shareAddress && shown.name !== "folder" && shown.name !== "readers" ? <NotSetUp /> : null}
       {data && shown.name === "list" && data.folders.length > 0 ? (
         <FolderList
           canConnect={shareAddress !== null}
@@ -268,7 +250,13 @@ export function DriveConnector({
         />
       ) : null}
       {data && shareAddress && (shown.name === "add" || (shown.name === "list" && data.folders.length === 0)) ? (
-        <FolderForm busy={busy} note={READERS_NOTE} onSubmit={(link, readers) => void connect(link, readers)} submitLabel="Connect and sync" />
+        <FolderForm
+          busy={busy}
+          note={READERS_NOTE}
+          onSubmit={(link, readers) => void connect(link, readers)}
+          shareAddress={shareAddress}
+          submitLabel="Connect and sync"
+        />
       ) : null}
       {folder && shareAddress && shown.name === "reconnect" ? (
         <FolderForm
@@ -277,6 +265,7 @@ export function DriveConnector({
           key={folder.id}
           note={READERS_NOTE}
           onSubmit={(link, readers) => void connect(link, readers)}
+          shareAddress={shareAddress}
           submitLabel="Connect and sync"
         />
       ) : null}

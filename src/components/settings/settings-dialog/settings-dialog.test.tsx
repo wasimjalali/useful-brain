@@ -106,7 +106,7 @@ describe("SettingsDialog", () => {
           status: "not_connected",
           connectable: true,
         },
-        { id: "mail", name: "Mail", description: "Sends email", status: "not_connected" },
+        { id: "google-drive", name: "Google Drive", description: "Folders", status: "not_connected" },
       ],
     });
     fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
@@ -148,8 +148,8 @@ describe("SettingsDialog", () => {
     setup({
       isAdmin: true,
       connectors: [
-        { id: "desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "connected" },
-        { id: "other", name: "Other", description: "Not wired", status: "not_connected" },
+        { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "connected" },
+        { id: "github", name: "GitHub", description: "Not wired", status: "not_connected" },
       ],
     });
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
@@ -158,11 +158,16 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     const rows = screen.getAllByRole("list").find((list) => list.getAttribute("data-slot") === "item-group");
-    expect(rows && within(rows).getAllByRole("listitem")).toHaveLength(2);
+    const items = within(rows!).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items.map((item) => item.querySelector("[data-connector-logo]")?.getAttribute("data-connector-logo"))).toEqual([
+      "support-desk",
+      "github",
+    ]);
   });
 
   const desk = (status: "connected" | "revoked" | "not_connected") => ({
-    id: "support-desk",
+    id: "support-desk" as const,
     name: "Support desk",
     description: "Creates tickets, each one needs your approval",
     status,

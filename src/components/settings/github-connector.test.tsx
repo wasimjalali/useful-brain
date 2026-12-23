@@ -67,6 +67,21 @@ describe("GithubConnector", () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
+  it("links to GitHub's own token page, read-only and for the repository's owner", async () => {
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: null } });
+    setup();
+    const link = await screen.findByRole("link", { name: "Create a token on GitHub" });
+    const page = "https://github.com/settings/personal-access-tokens/new?name=Useful+Brain+sync&contents=read";
+    expect(link).toHaveAttribute("href", page);
+    type("Repository", "brightwell-synthetic");
+    expect(link).toHaveAttribute("href", page);
+    type("Repository", "brightwell-synthetic/handbook");
+    expect(link).toHaveAttribute("href", `${page}&target_name=brightwell-synthetic`);
+    type("Repository", "a&b=c/handbook");
+    expect(new URL(link.getAttribute("href")!).searchParams.get("target_name")).toBe("a&b=c");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
   it("shows the status without the token, and Brain's edit lock copy on a refused edit", async () => {
     actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: CONNECTED } });
     actions.editGithubAction.mockResolvedValue({
@@ -146,7 +161,8 @@ describe("GithubConnector", () => {
     const lastSync = { status: "failed", errorCode, finishedAt: null };
     actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: { ...CONNECTED, lastSync } } });
     setup();
-    expect(await screen.findByText(`Failed · ${reason}`)).toBeInTheDocument();
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
   });
 
   it("offers Sync now only to a connected repository and shows Brain's refusal", async () => {

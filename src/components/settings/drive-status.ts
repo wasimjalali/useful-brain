@@ -131,10 +131,10 @@ export function changeCounts(changes: DriveChange[]): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
 }
 
-/** What Disconnect does, beside its button: it runs at once, and Connect again undoes it. */
+/** What Disconnect does, under its title: it runs at once, and Connect again undoes it. */
 export function disconnectNote(documents: number): string {
-  if (documents === 0) return "Disconnect stops syncing.";
-  return `Disconnect stops syncing. ${
+  if (documents === 0) return "Stops syncing.";
+  return `Stops syncing. ${
     documents === 1 ? "The 1 document already synced stays live until you delete it" : `The ${documents} documents already synced stay live until you delete them`
   } in Sources.`;
 }

@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { DriveLink } from "@/components/drive-link";
 import { CheckIcon, CopyIcon } from "@/components/icons";
+import { StateTag, StatusCard, Step, Steps } from "@/components/settings/connector-parts";
 import {
   CHANGE_LABEL,
   changeCounts,
@@ -16,7 +17,7 @@ import {
   isSyncing,
   SYNC_LABEL,
 } from "@/components/settings/drive-status";
-import { chosenReaders, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
+import { chosenReaders, READERS_TITLE, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import { Switch } from "@/components/ui/switch";
@@ -24,9 +25,9 @@ import { groupsFor } from "@/lib/contracts/admin-manage-view";
 import { DRIVE_COPY, type DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
 import { Button, ButtonLink } from "@/ui/button";
-import { Field } from "@/ui/field";
+import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
-import { StatusDot, type StatusTone } from "@/ui/status";
+import type { StatusTone } from "@/ui/status";
 
 const SOURCES = "/admin/sources";
 /** A longer list of files folds to this many. */
@@ -43,10 +44,6 @@ export const FOCUS = {
   readers: "readers",
   folder: (id: string) => `folder:${id}`,
 } as const;
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-4 text-muted-foreground">{children}</p>;
-}
 
 function When({ at }: { at: number }) {
   return (
@@ -75,7 +72,7 @@ function SourcesLink() {
 }
 
 /** The address to share folders with. Copy says it worked only once the address reached the clipboard. */
-export function ShareAddress({ address, hint }: { address: string; hint?: string }) {
+export function ShareAddress({ address }: { address: string }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (copy !== "copied") return;
@@ -111,7 +108,6 @@ export function ShareAddress({ address, hint }: { address: string; hint?: string
         {copy === "copied" ? "Copied" : ""}
       </span>
       {copy === "failed" ? <InlineAlert>Couldn&apos;t copy the address. Select it and copy it yourself.</InlineAlert> : null}
-      {hint ? <Note>{hint}</Note> : null}
     </div>
   );
 }
@@ -139,10 +135,7 @@ export function FolderList({
           {folders.map((folder) =>
             folder.state === "disconnected" ? null : (
               <SettingsRow description={folderLine(folder)} key={folder.id} title={folder.name} wrap>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-                  <StatusDot tone={STATE[folder.state].tone} />
-                  {STATE[folder.state].label}
-                </span>
+                <StateTag tone={STATE[folder.state].tone}>{STATE[folder.state].label}</StateTag>
                 <Button
                   aria-label={`Manage ${folder.name}`}
                   data-focus-key={FOCUS.folder(folder.id)}
@@ -191,11 +184,13 @@ export function FolderList({
 }
 
 /**
- * Who can read a folder, with its link when it's a new one. A new folder starts with no readers picked, so its admin
- * always chooses them; a known one starts from its own.
+ * Who can read a folder. With an address to share it with, it's the steps of connecting one: share it, paste its link
+ * (a new folder only) and pick its readers. A new folder starts with no readers picked, so its admin always chooses
+ * them; a known one starts from its own.
  */
 export function FolderForm({
   folder,
+  shareAddress,
   note,
   submitLabel,
   busy,
@@ -203,6 +198,8 @@ export function FolderForm({
 }: {
   /** The folder being changed or connected again. Left out, the form asks for a link. */
   folder?: DriveFolderStatus;
+  /** Set while connecting. Left out, the form only changes the readers. */
+  shareAddress?: string;
   note: string;
   submitLabel: string;
   busy: boolean;
@@ -218,20 +215,33 @@ export function FolderForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit}>
-      {folder ? null : (
-        <Field
-          autoComplete="off"
-          inputMode="url"
-          label="Folder link"
-          onChange={(event) => setLink(event.target.value)}
-          placeholder="https://drive.google.com/drive/folders/"
-          required
-          spellCheck={false}
-          value={link}
-        />
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      {shareAddress ? (
+        <Steps>
+          <Step n={1} note="In Google Drive, share it with this address as a viewer." title="Share the folder">
+            <ShareAddress address={shareAddress} />
+          </Step>
+          {folder ? null : (
+            <Step n={2} title="Paste its link">
+              <RowInput
+                autoComplete="off"
+                inputMode="url"
+                label="Folder link"
+                onChange={(event) => setLink(event.target.value)}
+                placeholder="https://drive.google.com/drive/folders/"
+                required
+                spellCheck={false}
+                value={link}
+              />
+            </Step>
+          )}
+          <Step n={folder ? 2 : 3} title={READERS_TITLE}>
+            <ReadersPicker hideTitle note={note} onChange={setChoice} value={choice} />
+          </Step>
+        </Steps>
+      ) : (
+        <ReadersPicker note={note} onChange={setChoice} value={choice} />
       )}
-      <ReadersPicker note={note} onChange={setChoice} value={choice} />
       <div className="flex justify-end">
         <Button disabled={busy || !readers || link.trim() === ""} type="submit" variant="primary">
           {submitLabel}
@@ -329,43 +339,31 @@ export function FolderView({
     <>
       {/* A failure can ask to share the folder "with the address above". */}
       {failed && shareAddress && folder.state !== "disconnected" ? <ShareAddress address={shareAddress} /> : null}
-      <div className="flex items-center gap-3 rounded-lg px-4 py-3 shadow-edge">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5" role="status">
-          <span className="flex items-center gap-2 text-[13px] leading-5 font-medium">
-            <StatusDot tone={summary.tone} />
-            {summary.label}
-          </span>
-          {summary.detail ? <span className="text-xs leading-4 wrap-anywhere text-muted-foreground">{summary.detail}</span> : null}
-        </div>
-        {summary.inSources ? <SourcesLink /> : null}
-      </div>
-      {folder.state === "disconnected" ? (
-        shareAddress ? (
-          <div>
+      <StatusCard
+        actions={
+          folder.state !== "disconnected" ? (
+            <>
+              {paused ? null : (
+                <Button disabled={busy || isSyncing(folder)} onClick={actions.onSync} variant="primary">
+                  {isSyncing(folder) ? "Syncing" : "Sync now"}
+                </Button>
+              )}
+              {/* One button that changes its label, so focus stays on it. */}
+              <Button disabled={busy} onClick={paused ? actions.onResume : actions.onPause} variant={paused ? "primary" : "secondary"}>
+                {paused ? "Resume" : "Pause"}
+              </Button>
+            </>
+          ) : shareAddress ? (
             <Button onClick={actions.onReconnect} variant="primary">
               Connect again
             </Button>
-          </div>
-        ) : null
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            {paused ? null : (
-              <Button disabled={busy || isSyncing(folder)} onClick={actions.onSync} variant="primary">
-                {isSyncing(folder) ? "Syncing" : "Sync now"}
-              </Button>
-            )}
-            {/* One button that changes its label, so focus stays on it. */}
-            <Button disabled={busy} onClick={paused ? actions.onResume : actions.onPause} variant={paused ? "primary" : "secondary"}>
-              {paused ? "Resume" : "Pause"}
-            </Button>
-            <Button disabled={busy} onClick={actions.onDisconnect} variant="ghost">
-              Disconnect
-            </Button>
-          </div>
-          <Note>{disconnectNote(folder.documents)}</Note>
-        </div>
-      )}
+          ) : null
+        }
+        aside={summary.inSources ? <SourcesLink /> : null}
+        detail={summary.detail}
+        label={summary.label}
+        tone={summary.tone}
+      />
       <SettingsGroup>
         <SettingsRow description={folder.readers.kind === "everyone" ? "Everyone" : groups.join(", ")} title="Readers" wrap>
           {folder.state === "disconnected" ? undefined : (
@@ -412,6 +410,13 @@ export function FolderView({
               disabled={busy}
               onCheckedChange={actions.onAutoPublish}
             />
+          </SettingsRow>
+        )}
+        {folder.state === "disconnected" ? null : (
+          <SettingsRow description={disconnectNote(folder.documents)} title="Disconnect" wrap>
+            <Button disabled={busy} onClick={actions.onDisconnect} size={32}>
+              Disconnect
+            </Button>
           </SettingsRow>
         )}
       </SettingsGroup>

@@ -86,7 +86,7 @@ export const DRIVE_COPY = {
   revision: "Reload this folder and try again.",
   syncKey: "Reload this folder and try again.",
   notSetUp: "Google Drive isn't set up yet. The operator needs to add its key.",
-  notShared: "Useful Brain can't open this folder. Share it with the address above, then try again.",
+  notShared: "Useful Brain can't open this folder. Share it with the address in step 1, then try again.",
   notAFolder: "That link opens a file. Paste the link of a folder.",
   trashed: "This folder is in the trash in Google Drive.",
   alreadyConnected: "This folder is already connected.",

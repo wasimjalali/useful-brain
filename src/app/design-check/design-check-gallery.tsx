@@ -51,7 +51,7 @@ import type {
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
 
-import { DriveSamples } from "./drive-samples";
+import { ConnectorSamples } from "./connector-samples";
 import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
 
@@ -766,7 +766,7 @@ export function DesignCheckGallery() {
             />
           </div>
         </Sample>
-        <DriveSamples />
+        <ConnectorSamples />
         <Sample name="member, account">
           <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
             <SettingsPanel account={ACCOUNT} initialSection="account" isAdmin={false} onClose={noop} onSignOut={noop} />

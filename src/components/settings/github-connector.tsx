@@ -10,10 +10,11 @@ import {
   replaceGithubTokenAction,
   syncGithubAction,
 } from "@/app/settings-actions";
-import { ArrowLeftIcon } from "@/components/icons";
+import { ExternalLinkIcon } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { syncFailureMessage } from "@/components/admin/sources/sources-mappers";
-import { chosenReaders, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
+import { ConnectorHeader, ConnectorLoading, StatusCard, Step, Steps } from "@/components/settings/connector-parts";
+import { chosenReaders, READERS_TITLE, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import { groupsFor } from "@/lib/contracts/admin-manage-view";
 import type { GithubConnectorMutation, GithubConnectorStatus } from "@/lib/contracts/github-connector";
@@ -23,7 +24,7 @@ import type { ActionResult } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
-import { StatusDot, type StatusTone } from "@/ui/status";
+import type { StatusTone } from "@/ui/status";
 
 type Mode = "status" | "connect" | "edit" | "token";
 
@@ -59,9 +60,30 @@ function lastSyncLabel(sync: GithubConnectorStatus["lastSync"]): string {
     return "Never";
   }
   const status = SYNC_STATUS[sync.status] ?? sync.status;
-  const label = sync.finishedAt ? `${status}, ${new Date(sync.finishedAt).toLocaleString()}` : status;
-  // A failed sync says why, in the words Sources' sync history uses; a code with no copy shows as itself.
-  return sync.errorCode ? `${label} · ${syncFailureMessage(sync.errorCode) ?? sync.errorCode}` : label;
+  if (!sync.finishedAt) {
+    return status;
+  }
+  return `${status}, ${new Date(sync.finishedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+}
+
+/** Why the last sync failed, in the words Sources' sync history uses. A code with no copy shows as itself. */
+function lastSyncReason(sync: GithubConnectorStatus["lastSync"]): string | undefined {
+  return sync?.errorCode ? (syncFailureMessage(sync.errorCode) ?? sync.errorCode) : undefined;
+}
+
+/**
+ * GitHub's own page for a new token, filled in as this connector needs it: read-only contents, and the repository's
+ * owner once it's typed. The admin still picks the one repository there.
+ */
+function newTokenUrl(repository: string): string {
+  const url = new URL("https://github.com/settings/personal-access-tokens/new");
+  url.searchParams.set("name", "Useful Brain sync");
+  url.searchParams.set("contents", "read");
+  const [owner, name] = repository.trim().split("/");
+  if (owner && name) {
+    url.searchParams.set("target_name", owner);
+  }
+  return url.href;
 }
 
 function syncing(connector: GithubConnectorStatus): boolean {
@@ -140,16 +162,15 @@ export function GithubConnector({
   }
 
   return (
-    <section className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-2">
-        <Button icon={<ArrowLeftIcon className="size-4" />} onClick={onBack} size={32} variant="ghost">
-          Connectors
-        </Button>
-        <h3 className="text-base leading-5 font-semibold">GitHub</h3>
-      </div>
+    <section className="flex flex-col gap-4">
+      <ConnectorHeader backLabel="Connectors" id="github" onBack={onBack} title="GitHub" />
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {notice ? <p className="text-xs leading-4 text-muted-foreground">{notice}</p> : null}
-      {connector === undefined && !error ? <p className="text-xs leading-4 text-muted-foreground">Loading</p> : null}
+      {notice ? (
+        <p className="text-xs leading-4 text-muted-foreground" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {connector === undefined && !error ? <ConnectorLoading /> : null}
       {connector && mode === "status" ? (
         <>
           {connector.status === "needs_token" ? (
@@ -157,40 +178,50 @@ export function GithubConnector({
               GitHub rejected the token. Replace it to sync again.
             </InlineAlert>
           ) : null}
-          <SettingsGroup label="Repository">
-            <SettingsRow title="Status">
-              <span className="inline-flex items-center gap-1.5">
-                <StatusDot tone={STATUS[connector.status].tone} />
-                {STATUS[connector.status].label}
-              </span>
-            </SettingsRow>
+          <StatusCard
+            actions={
+              connector.status === "revoked" ? (
+                <Button onClick={() => setMode("connect")} variant="primary">
+                  Connect again
+                </Button>
+              ) : (
+                <>
+                  {connector.status === "connected" ? (
+                    <Button disabled={busy || syncing(connector)} onClick={() => void syncNow()} variant="primary">
+                      {syncing(connector) ? "Syncing" : "Sync now"}
+                    </Button>
+                  ) : null}
+                  <Button onClick={() => setMode("edit")}>Edit</Button>
+                </>
+              )
+            }
+            label={STATUS[connector.status].label}
+            tone={STATUS[connector.status].tone}
+          />
+          <SettingsGroup>
             <SettingsRow title="Repository">{connector.repository}</SettingsRow>
             <SettingsRow title="Branch">{connector.branch}</SettingsRow>
             <SettingsRow title="Path prefix">{connector.pathPrefix || "Whole repository"}</SettingsRow>
             <SettingsRow title="Readers">{readersLabel(connector)}</SettingsRow>
-            <SettingsRow title="Token">{connector.hasToken ? "Stored" : "None"}</SettingsRow>
-            <SettingsRow title="Last sync">{lastSyncLabel(connector.lastSync)}</SettingsRow>
-          </SettingsGroup>
-          <div className="flex gap-2">
-            {connector.status === "revoked" ? (
-              <Button onClick={() => setMode("connect")} variant="primary">
-                Connect again
-              </Button>
-            ) : (
-              <>
-                {connector.status === "connected" ? (
-                  <Button disabled={busy || syncing(connector)} onClick={() => void syncNow()} variant="primary">
-                    {syncing(connector) ? "Syncing" : "Sync now"}
-                  </Button>
-                ) : null}
-                <Button onClick={() => setMode("edit")}>Edit</Button>
-                <Button onClick={() => setMode("token")}>Replace token</Button>
-                <Button onClick={() => setConfirming(true)} variant="ghost">
+            <SettingsRow description={lastSyncReason(connector.lastSync)} title="Last sync" wrap>
+              {lastSyncLabel(connector.lastSync)}
+            </SettingsRow>
+            <SettingsRow title="Token">
+              {connector.hasToken ? "Stored" : "None"}
+              {connector.status === "revoked" ? null : (
+                <Button onClick={() => setMode("token")} size={32}>
+                  Replace token
+                </Button>
+              )}
+            </SettingsRow>
+            {connector.status === "revoked" ? null : (
+              <SettingsRow description="Stops syncing and removes the token." title="Disconnect" wrap>
+                <Button onClick={() => setConfirming(true)} size={32}>
                   Disconnect
                 </Button>
-              </>
+              </SettingsRow>
             )}
-          </div>
+          </SettingsGroup>
         </>
       ) : null}
       {connector !== undefined && (mode === "connect" || mode === "edit") ? (
@@ -212,6 +243,7 @@ export function GithubConnector({
         <TokenForm
           busy={busy}
           onCancel={() => setMode("status")}
+          repository={connector.repository}
           onSubmit={(token) => run(() => replaceGithubTokenAction({ token, revision: connector.revision }))}
         />
       ) : null}
@@ -229,9 +261,29 @@ export function GithubConnector({
   );
 }
 
-function TokenField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function TokenField({
+  repository,
+  value,
+  onChange,
+}: {
+  repository: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2.5">
+      <a
+        className="ub-ring inline-flex w-max items-center gap-1.5 rounded-sm text-[13px] leading-5 font-medium underline decoration-border underline-offset-4 hover:decoration-foreground"
+        href={newTokenUrl(repository)}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        Create a token on GitHub
+        <ExternalLinkIcon className="size-3.5" />
+      </a>
+      <p className="text-xs leading-4 text-muted-foreground">
+        Read-only access to contents is already set. Pick this one repository and nothing else.
+      </p>
       <Field
         autoComplete="off"
         label="Fine-grained token"
@@ -242,9 +294,6 @@ function TokenField({ value, onChange }: { value: string; onChange: (value: stri
         type="password"
         value={value}
       />
-      <p className="text-xs leading-4 text-muted-foreground">
-        Give it this one repository with Contents: Read-only and nothing else.
-      </p>
     </div>
   );
 }
@@ -260,7 +309,8 @@ function FormActions({ busy, label, onCancel }: { busy: boolean; label: string; 
   );
 }
 
-function TargetForm({
+/** What to sync and who reads it, as the steps of connecting or as one form to edit. */
+export function TargetForm({
   busy,
   connector,
   mode,
@@ -292,8 +342,8 @@ function TargetForm({
     }
   }
 
-  return (
-    <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+  const source = (
+    <div className="flex flex-col gap-4">
       <Field
         autoComplete="off"
         label="Repository"
@@ -302,15 +352,15 @@ function TargetForm({
         required
         value={repository}
       />
-      <Field
-        autoComplete="off"
-        label="Branch"
-        onChange={(event) => setBranch(event.target.value)}
-        placeholder={mode === "connect" ? "Default branch" : "main"}
-        required={mode === "edit"}
-        value={branch}
-      />
-      <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          autoComplete="off"
+          label="Branch"
+          onChange={(event) => setBranch(event.target.value)}
+          placeholder={mode === "connect" ? "Default branch" : "main"}
+          required={mode === "edit"}
+          value={branch}
+        />
         <Field
           autoComplete="off"
           label="Path prefix"
@@ -318,23 +368,41 @@ function TargetForm({
           placeholder="docs"
           value={pathPrefix}
         />
-        <p className="text-xs leading-4 text-muted-foreground">
-          {pathPrefix.trim() === "" ? "Blank syncs every Markdown and text file in the repository." : "Only files under this folder sync."}
-        </p>
       </div>
-      <ReadersPicker
-        note={
-          mode === "edit"
-            ? "Changes apply after the next sync is promoted."
-            : "These readers decide who sees the files here. GitHub's own access isn't copied."
-        }
-        onChange={setChoice}
-        value={choice}
-      />
-      {mode === "connect" ? <TokenField onChange={setToken} value={token} /> : null}
+      <p className="text-xs leading-4 text-muted-foreground">
+        {pathPrefix.trim() === ""
+          ? "Every Markdown and text file in the repository syncs."
+          : "Only Markdown and text files under this folder sync."}
+        {mode === "connect" ? " Git LFS files aren't supported." : null}
+      </p>
+    </div>
+  );
+
+  return (
+    <form className="flex flex-col gap-5" onSubmit={(event) => void submit(event)}>
       {mode === "connect" ? (
-        <p className="text-xs leading-4 text-muted-foreground">Git LFS files aren&apos;t supported.</p>
-      ) : null}
+        <Steps>
+          <Step n={1} title="Choose what to sync">
+            {source}
+          </Step>
+          <Step n={2} title={READERS_TITLE}>
+            <ReadersPicker
+              hideTitle
+              note="Only these people see the files here. GitHub's own access isn't copied."
+              onChange={setChoice}
+              value={choice}
+            />
+          </Step>
+          <Step n={3} title="Give read-only access">
+            <TokenField onChange={setToken} repository={repository} value={token} />
+          </Step>
+        </Steps>
+      ) : (
+        <>
+          {source}
+          <ReadersPicker note="Changes apply after the next sync is promoted." onChange={setChoice} value={choice} />
+        </>
+      )}
       <FormActions busy={busy || !readers} label={mode === "edit" ? "Save changes" : "Connect GitHub"} onCancel={onCancel} />
     </form>
   );
@@ -342,10 +410,12 @@ function TargetForm({
 
 function TokenForm({
   busy,
+  repository,
   onCancel,
   onSubmit,
 }: {
   busy: boolean;
+  repository: string;
   onCancel: () => void;
   onSubmit: (token: string) => Promise<boolean>;
 }) {
@@ -358,7 +428,7 @@ function TokenForm({
         void onSubmit(token).then((done) => done && setToken(""));
       }}
     >
-      <TokenField onChange={setToken} value={token} />
+      <TokenField onChange={setToken} repository={repository} value={token} />
       <p className="text-xs leading-4 text-muted-foreground">
         The old token keeps working until you delete it on GitHub.
       </p>
