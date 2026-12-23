@@ -42,6 +42,8 @@ import {
   type IndexContext,
   type VectorPort,
 } from "../../../src/lib/ingest/draft-index";
+import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
+import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
 import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
@@ -69,6 +71,8 @@ import {
   UPLOAD_DELIVERY_TTL_MS,
   uploadedDocumentDates,
 } from "../../../src/lib/store/uploads";
+import { getConflictScan, type ConflictScan } from "../../../src/lib/store/conflicts";
+import { runConflictJob, type ConflictHost } from "./conflict-job";
 import { runSyncJob, type SyncHost } from "./sync-job";
 
 export type IngestionWorkflowParams = {
@@ -223,6 +227,8 @@ type ChangeJob = {
 };
 /** An admin's re-run of a draft's checks; the job id is the action id. */
 type RecheckJob = { kind: "recheck"; actionId: string; generationId: string };
+/** A check for documents that disagree; the job id is the scan id. */
+type ConflictJob = { kind: "conflicts"; scan: ConflictScan };
 type Job =
   | FileJob
   | DraftJob
@@ -230,6 +236,7 @@ type Job =
   | SyncJob
   | ChangeJob
   | RecheckJob
+  | ConflictJob
   | { kind: "unknown" }
   | { kind: "closed" };
 
@@ -283,10 +290,20 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await this.runChangeJob(step, job, event.instanceId);
     } else if (job.kind === "recheck") {
       await this.runRecheckJob(step, job);
+    } else if (job.kind === "conflicts") {
+      await runConflictJob(this.conflictHost(), step, job.scan);
     } else if (job.kind === "sync") {
       return { ...accepted, outcome: job.kind, sync: await runSyncJob(this.syncHost(), step, job.syncId, event.instanceId) };
     }
     return { ...accepted, outcome: job.kind };
+  }
+
+  private conflictHost(): ConflictHost {
+    return {
+      db: this.db(),
+      model: createWorkersAiConflictModel(this.env.AI as unknown as WorkersAiRunner),
+      vectors: (this.env.VECTORIZE as unknown as ConflictHost["vectors"] | undefined) ?? null,
+    };
   }
 
   private syncHost(): SyncHost {
@@ -383,6 +400,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
             : null,
         dates: datesOfAction(action),
       };
+    }
+    const scan = await getConflictScan(db, jobId);
+    if (scan) {
+      return scan.status === "running" ? { kind: "conflicts", scan } : { kind: "closed" };
     }
     return (await getConnectorSync(db, jobId)) ? { kind: "sync", syncId: jobId } : { kind: "unknown" };
   }
