@@ -45,8 +45,24 @@ describe("checkedFix", () => {
   it("turns a figure neither the passage nor the named evidence states into a blank", () => {
     const { after } = check({ passage: 1, old: "The daily meal limit is $60 in every office.", new: "The daily meal limit is $90 in every office.", sources: [1] });
     expect(after).toBe("The daily meal limit is [Fill in: figure] in every office.");
-    // $75 is in the evidence, but the model didn't say it used it.
-    expect(check({ passage: 1, old: "limit is $60", new: "limit is $75", sources: [] }).after).toContain("[Fill in: figure]");
+  });
+
+  it.each([
+    ["a figure in evidence the model didn't name", "limit is $60", "limit is $75"],
+    ["a blank for a fact the document states", "limit is $60", "limit is [Fill in: current limit]"],
+    ["a blank for a whole sentence nobody questioned", "The daily meal limit is $60 in every office. Alcohol is never covered.", "The daily meal limit is [Fill in: limit]. [Fill in: what isn't covered]."],
+  ])("keeps the document's own words when nothing backs the new ones: %s", (_label, old, words) => {
+    const fix = check({ passage: 1, old, new: words, sources: [] });
+    expect(fix.after).toBe(fix.before);
+    // On the sentence behind the problem, not the whole passage.
+    expect(fix.before).toMatch(/^The daily meal limit is \$60 in every office\./);
+    expect(fix.before).not.toContain("Keep every receipt");
+  });
+
+  it("still marks what a sentence left out with a blank, when all its words stay", () => {
+    expect(check({ passage: 2, old: "Book hotels through the travel desk.", new: "Book hotels through the travel desk, at least [Fill in: days] ahead.", sources: [] }).after).toBe(
+      "Book hotels through the travel desk, at least [Fill in: days] ahead.",
+    );
   });
 
   it.each([
