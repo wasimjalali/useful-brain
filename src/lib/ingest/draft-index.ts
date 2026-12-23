@@ -31,6 +31,8 @@ const EMBED_BATCH = 8;
  * (evals/system-evals/2026-12-24-draft-check-time.md).
  */
 const COPY_PAGE = VECTOR_UPSERT_LIMIT;
+/** Rows per D1 batch of a copy page: one batch call may take at most 30 seconds. */
+const COPY_WRITE_BATCH = 100;
 /** Vector reads in flight at a time. */
 const COPY_READS = 6;
 export const EMBED_RANGE = 40;
@@ -854,7 +856,9 @@ export async function copyBaseChunkPage(
       ),
     );
   }
-  await db.batch(statements);
+  for (let index = 0; index < statements.length; index += COPY_WRITE_BATCH) {
+    await db.batch(statements.slice(index, index + COPY_WRITE_BATCH));
+  }
   let missing = 0;
   if (ctx.vectors) {
     const namespace = await generationNamespace(input.draftGenerationId);
