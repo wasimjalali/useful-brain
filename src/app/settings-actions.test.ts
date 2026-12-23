@@ -218,7 +218,7 @@ describe("Google Drive actions", () => {
 
   it("passes on Brain's Drive messages and hides anything else", async () => {
     const { connectDriveAction, loadDriveConnectorAction } = await import("./settings-actions");
-    const notShared = "Useful Brain can't open this folder. Share it with the address above, then try again.";
+    const notShared = "Useful Brain can't open this folder. Share it with the address in step 1, then try again.";
     brainFetch.mockResolvedValueOnce(Response.json({ code: "VALIDATION_FAILED", message: notShared }, { status: 400 }));
     expect(await connectDriveAction({ link: "x", readers: { kind: "everyone" } })).toMatchObject({ ok: false, error: { message: notShared } });
     brainFetch.mockResolvedValueOnce(Response.json({ code: "INTERNAL", message: "private_key leaked" }, { status: 500 }));

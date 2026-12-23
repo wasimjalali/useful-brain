@@ -94,9 +94,13 @@ export function StatusCard({
   );
 }
 
-/** The steps of connecting something, in order. */
+/** The steps of connecting something, in order. The role is there for Safari, which drops an unstyled list's semantics. */
 export function Steps({ children }: { children: ReactNode }) {
-  return <ol className="flex flex-col gap-5">{children}</ol>;
+  return (
+    <ol className="flex flex-col gap-5" role="list">
+      {children}
+    </ol>
+  );
 }
 
 export function Step({ n, title, note, children }: { n: number; title: string; note?: ReactNode; children: ReactNode }) {
