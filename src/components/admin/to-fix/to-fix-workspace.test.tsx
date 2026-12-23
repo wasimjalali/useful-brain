@@ -560,12 +560,20 @@ describe("Mark as fixed", () => {
   });
 
   it("finds a document by its title or file name when many changed", async () => {
-    render(<ToFixWorkspace actions={actions({ recentChanges: vi.fn(async () => actionSuccess(changed(12))) })} view={view()} />);
-    more("Is there a gym?", "Mark as fixed");
+    const a = actions({ recentChanges: vi.fn(async () => actionSuccess(changed(12))) });
+    render(<ToFixWorkspace actions={a} view={view({ rows: [meals] })} />);
+    more(meals.title, "Mark as fixed");
+    expect(await screen.findByRole("radio", { name: "Travel Policy" })).toBeChecked();
     fireEvent.change(await screen.findByRole("searchbox", { name: "Find a document" }), { target: { value: "TRAVEL.pdf" } });
     expect(screen.getAllByRole("radio")).toHaveLength(1);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zebra" } });
     expect(screen.getByText("No document matches.")).toBeInTheDocument();
+    // The picked one is out of sight, so Enter saves nothing.
+    expect(save()).toBeDisabled();
+    fireEvent.submit(save().closest("form")!);
+    expect(a.markFixed).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(save()).toBeEnabled();
   });
 
   it("says what to do when nothing changed, and lets a failed load be tried again", async () => {

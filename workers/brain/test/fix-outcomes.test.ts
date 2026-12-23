@@ -321,6 +321,8 @@ describe("a question marked as fixed by a document that changed elsewhere", () =
       expect((await mark(undefined, text)).status).toBe(200);
       expect((await mark(undefined, text)).status).toBe(200);
     }
+    // Marking twice is one change in the log.
+    expect(await audits()).toHaveLength(2);
     await promote(draft);
     expect((await own("member-maya")).map((request) => request.question).sort()).toEqual([QUESTION, other]);
   });
@@ -368,6 +370,43 @@ describe("a question marked as fixed by a document that changed elsewhere", () =
     await env.CORPUS_DB.batch(
       ["document_catalog", "chunks", "document_bodies"].map((table) => corpus(`DELETE FROM ${table} WHERE document_id = ?`, file)),
     );
+  });
+
+  it("tells nobody when a rollback took the document's new text away before they were told", async () => {
+    await refuse("member-maya");
+    const draft = await draftWith([]);
+    expect((await mark()).status).toBe(200);
+    // Live by itself, then rolled back to a version of the document that says something else, all before the upkeep ran.
+    const file = `upl-fo-${drafts}`;
+    await env.CORPUS_DB.batch([
+      corpus("UPDATE corpus_generations SET state = 'archived', promoted_at = ? WHERE id = ?", Date.now() - 500, draft),
+      corpus("UPDATE drafts SET closed_at = 2 WHERE generation_id = ?", draft),
+      corpus("UPDATE document_catalog SET generation_id = ? WHERE document_id = ?", activeId, file),
+      corpus("INSERT INTO document_bodies (document_id, generation_id, body) VALUES (?, ?, 'They can not.')", file, activeId),
+    ]);
+    await runSourcesMaintenance(sessionEnv as never);
+    expect(await own("member-maya")).toEqual([]);
+    expect(await fixStatus()).toBe("dropped");
+    expect(await question()).toMatchObject({ waiting: false });
+    await env.CORPUS_DB.batch(
+      ["document_catalog", "chunks", "document_bodies"].map((table) => corpus(`DELETE FROM ${table} WHERE document_id = ?`, file)),
+    );
+  });
+
+  it("still offers what's live beside a draft with hundreds of documents", async () => {
+    await refuse("member-maya");
+    await promote(await draftWith([]));
+    const live = `uf-fo-${drafts}`;
+    await draftWith([]);
+    await corpus(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+       INSERT INTO upload_files (id, batch_id, file_name, byte_size, document_id, stage, created_at, updated_at)
+       SELECT id || '-' || i, batch_id, file_name, byte_size, document_id, stage, created_at, updated_at FROM upload_files JOIN n WHERE id = ?`,
+      `uf-fo-${drafts}`,
+    ).run();
+    const offered = (await changes()).changes;
+    expect(offered).toHaveLength(501);
+    expect(offered.at(-1)).toMatchObject({ fileId: live, liveAt: expect.any(Number) });
   });
 
   it("never names a document this admin can't read, and only admins may ask", async () => {

@@ -108,13 +108,15 @@ export function FixedForm({
   );
   const words = query.trim().toLowerCase();
   const shown = changes.filter(({ title, fileName }) => `${title}\n${fileName}`.toLowerCase().includes(words));
+  // One the search hides isn't picked: Enter must never save what nobody sees.
+  const chosen = picked && shown.some(({ fileId }) => fileId === picked.fileId) ? picked : null;
 
   return (
     <form
       className="flex flex-col gap-4 px-6 pb-5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (picked && !busy) onSave(picked);
+        if (chosen && !busy) onSave(chosen);
       }}
     >
       {changes.length === 0 ? (
@@ -174,7 +176,7 @@ export function FixedForm({
           </Button>
         </DialogClose>
         {changes.length > 0 ? (
-          <Button disabled={!picked || busy} size={36} type="submit" variant="primary">
+          <Button disabled={!chosen || busy} size={36} type="submit" variant="primary">
             Mark as fixed
           </Button>
         ) : null}

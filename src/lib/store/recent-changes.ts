@@ -4,10 +4,11 @@ import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { fileNameOf } from "./document-catalog";
+import { stillLive } from "./live-text";
 import { findQuestion, loadGrants, peopleOf, questionId } from "./to-fix";
 
-/** The newest changes offered at once. */
-const CHANGES_MAX = 200;
+/** The most offered from the draft, and the newest that went live: a big draft never hides those. */
+const CHANGES_MAX = 500;
 
 type ChangeRow = {
   file_id: string;
@@ -45,24 +46,23 @@ export async function loadRecentChanges(input: {
     loadGrants(operations, peopleOf(group)),
     corpus
       .prepare(
-        `SELECT f.id AS file_id, f.document_id, g.id AS generation_id, c.title, c.file_name,
-                CASE WHEN d.closed_at IS NULL THEN NULL ELSE g.promoted_at END AS live_at,
-                c.access_scope, c.allowed_roles, c.allowed_departments
-         FROM upload_files f
-         JOIN upload_batches b ON b.id = f.batch_id
-         JOIN corpus_generations g ON g.id = b.generation_id
-         JOIN drafts d ON d.generation_id = g.id
-         JOIN document_catalog c ON c.document_id = f.document_id AND c.generation_id = CASE
-           WHEN d.closed_at IS NULL THEN g.id
-           ELSE (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) END
-         WHERE f.stage = 'ready' AND c.access_scope <> 'private'
-           AND CASE WHEN d.closed_at IS NULL THEN g.state <> 'failed'
-             ELSE g.state IN ('active', 'archived') AND g.promoted_at > ? AND EXISTS (
-               SELECT 1 FROM document_bodies live JOIN document_bodies then_
-                 ON then_.document_id = live.document_id AND then_.generation_id = g.id AND then_.body = live.body
-               WHERE live.document_id = c.document_id AND live.generation_id = c.generation_id) END
-           AND ${readable.sql}
-         ORDER BY d.closed_at IS NOT NULL, g.promoted_at DESC, c.title, f.id LIMIT ?`,
+        `SELECT * FROM (
+           SELECT f.id AS file_id, f.document_id, g.id AS generation_id, c.title, c.file_name,
+                  CASE WHEN d.closed_at IS NULL THEN NULL ELSE g.promoted_at END AS live_at,
+                  c.access_scope, c.allowed_roles, c.allowed_departments,
+                  ROW_NUMBER() OVER (PARTITION BY d.closed_at IS NULL ORDER BY g.promoted_at DESC, c.title, f.id) AS place
+           FROM upload_files f
+           JOIN upload_batches b ON b.id = f.batch_id
+           JOIN corpus_generations g ON g.id = b.generation_id
+           JOIN drafts d ON d.generation_id = g.id
+           JOIN document_catalog c ON c.document_id = f.document_id AND c.generation_id = CASE
+             WHEN d.closed_at IS NULL THEN g.id
+             ELSE (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) END
+           WHERE f.stage = 'ready' AND c.access_scope <> 'private'
+             AND CASE WHEN d.closed_at IS NULL THEN g.state <> 'failed'
+               ELSE g.state IN ('active', 'archived') AND g.promoted_at > ? AND ${stillLive("c", "g")} END
+             AND ${readable.sql}
+         ) WHERE place <= ? ORDER BY live_at IS NOT NULL, place`,
       )
       .bind(group.lastAt, ...readable.params, CHANGES_MAX)
       .all<ChangeRow>(),
@@ -90,7 +90,8 @@ export async function loadRecentChanges(input: {
 
 /**
  * Ties a question to a document that changed, as if the fix had been made on To fix: it waits for the draft, then the
- * people it affects are told. Marked again after an earlier mark was settled, it waits again.
+ * people it affects are told. Marked again after an earlier mark was settled, it waits again. While one waits, a second
+ * changes nothing.
  */
 export async function markQuestionFixed(
   db: OperationsDatabase,
@@ -98,6 +99,7 @@ export async function markQuestionFixed(
 ): Promise<void> {
   const { key, change, by, now } = input;
   const targetId = await questionId(key);
+  const id = `${change.fileId}.${targetId}`;
   const audit = adminAuditStatement(
     db,
     {
@@ -109,7 +111,7 @@ export async function markQuestionFixed(
       after: { documentId: change.documentId },
       requestId: by.requestId,
     },
-    undefined,
+    { sql: `NOT EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`, params: [id] },
     now,
   );
   await db.batch([
@@ -117,11 +119,10 @@ export async function markQuestionFixed(
     db
       .prepare(
         `INSERT INTO question_fixes (id, file_id, question_normalized, generation_id, document_id, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${audit.ifAudited.sql}
          ON CONFLICT (id) DO UPDATE SET
-           status = 'waiting', settled_at = NULL, created_by = excluded.created_by, created_at = excluded.created_at
-         WHERE question_fixes.status <> 'waiting'`,
+           status = 'waiting', settled_at = NULL, created_by = excluded.created_by, created_at = excluded.created_at`,
       )
-      .bind(`${change.fileId}.${targetId}`, change.fileId, key, change.generationId, change.documentId, by.adminPrincipalId, now),
+      .bind(id, change.fileId, key, change.generationId, change.documentId, by.adminPrincipalId, now, ...audit.ifAudited.params),
   ]);
 }

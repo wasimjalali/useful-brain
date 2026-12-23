@@ -1,6 +1,7 @@
 import { canAccessChunk, type AccessControlled } from "../acl/access";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 import type { SqlExecutor } from "./corpus-d1";
+import { stillLive } from "./live-text";
 import { loadGrants, loadQuestionGroups, peopleOf, type Group } from "./to-fix";
 
 /** Fixes settled in one pass. The next pass takes the rest. */
@@ -68,7 +69,10 @@ async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: numb
   return settled;
 }
 
-/** Which fixes are live, with who can read them now, and which will never be. The others still wait in the draft. */
+/**
+ * Which fixes are live, with who can read them now, and which will never be: a rollback or a newer version took it away
+ * before anyone was told. The others still wait in the draft.
+ */
 async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ live: LiveFix[]; dropped: string[] }> {
   const { results } = await corpus
     .prepare(
@@ -79,6 +83,7 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
        JOIN drafts d ON d.generation_id = g.id
        LEFT JOIN document_catalog k ON k.document_id = f.document_id
          AND k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
+         AND (g.state NOT IN ('active', 'archived') OR ${stillLive("k", "g")})
        WHERE f.id IN (SELECT value FROM json_each(?))`,
     )
     .bind(JSON.stringify(waiting.map(({ fileId }) => fileId)))
