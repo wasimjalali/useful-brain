@@ -111,6 +111,11 @@ export function AppShell({
 
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
+  // The docked panel and the sheet both offer a host. The one going away (a closing sheet is last) takes only itself.
+  const attachPanelHost = useCallback((node: HTMLDivElement) => {
+    setPanelHost(node);
+    return () => setPanelHost((host) => (host === node ? null : host));
+  }, []);
   // The docked panel's width, set by its grip. It never passes 62% of the space beside the rail nor leaves the page
   // under 400px, so it follows the window: a narrower window shows it narrower without forgetting the picked width.
   const [panelWidth, setPanelWidth] = useState(PANEL_DEFAULT);
@@ -514,7 +519,7 @@ export function AppShell({
           {panelMode ? (
             // The width is the grip's, so it's computed, not a static style.
             <div className="ub-panel" style={{ flexBasis: shownPanelWidth }}>
-              <div className="ub-panel-body" ref={setPanelHost} />
+              <div className="ub-panel-body" ref={attachPanelHost} />
             </div>
           ) : null}
         </SidebarProvider>
@@ -527,7 +532,7 @@ export function AppShell({
         >
           <SheetContent aria-describedby={undefined} className="ub-sheet-right" showCloseButton={false} side="right">
             <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
-            <div className="ub-panel-body" ref={setPanelHost} />
+            <div className="ub-panel-body" ref={attachPanelHost} />
           </SheetContent>
         </Sheet>
 
