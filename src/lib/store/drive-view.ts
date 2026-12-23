@@ -12,7 +12,7 @@ import type { DriveIssueCode } from "../connectors/drive-listing";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders } from "../ingest/upload-validation";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { driveFileIssues, type DriveFolderRow } from "./drive-folders";
+import { driveFileIssues, heldByRollback, type DriveFolderRow } from "./drive-folders";
 
 function issueReason(code: DriveIssueCode): string {
   return Object.hasOwn(DRIVE_FILE_ISSUES, code)
@@ -58,7 +58,7 @@ export async function driveFolderStatus(
   names: ReadonlyMap<string, string>,
   now = Date.now(),
 ): Promise<DriveFolderStatus> {
-  const [documents, last, change, issues, draftOpen] = await Promise.all([
+  const [documents, last, change, issues, draftOpen, held] = await Promise.all([
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM document_catalog k JOIN documents d ON d.id = k.document_id
@@ -88,6 +88,7 @@ export async function driveFolderStatus(
       .first<ChangeRow>(),
     driveFileIssues(db, folder.id),
     draftIsOpen(db),
+    heldByRollback(db),
   ]);
   const syncing = last?.status === "queued" || last?.status === "running";
   const connected = folder.state === "connected";
@@ -101,6 +102,7 @@ export async function driveFolderStatus(
       on: folder.autoPublishBy !== null,
       by: folder.autoPublishBy === null ? null : (names.get(folder.autoPublishBy) ?? null),
       stopped: folder.autoPublishStopped,
+      held: folder.autoPublishBy !== null && held,
     },
     revision: folder.revision,
     documents: documents?.n ?? 0,

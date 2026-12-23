@@ -255,7 +255,7 @@ export function planDriveSync(input: {
       continue;
     }
     const failed = known.get(file.fileId);
-    if (failed?.version === file.version) {
+    if (failed?.version === file.version && isPermanentIssue(failed.code)) {
       leaveOut({ ...failed, name: file.name });
     } else {
       plan.fetch.push({ file, previous });
@@ -270,9 +270,17 @@ export function planDriveSync(input: {
   return plan;
 }
 
+const DRIVE_ISSUE_KIND: Record<DriveFileIssueCode, "permanent" | "transient"> = {
+  EXPORT_TOO_LARGE: "permanent",
+  DOWNLOAD_BLOCKED: "permanent",
+  SHORTCUT: "permanent",
+  TYPE_NOT_SYNCED: "permanent",
+  NOT_DELIVERED: "transient",
+};
+
 /** Codes a retry can't fix: the same version of the file fails the same way. */
 export function isPermanentIssue(code: DriveIssueCode): boolean {
-  return code === "EXPORT_TOO_LARGE" || code === "DOWNLOAD_BLOCKED" || code === "SHORTCUT" || code === "TYPE_NOT_SYNCED"
-    ? true
-    : isPermanentFileFailure(code);
+  return Object.hasOwn(DRIVE_ISSUE_KIND, code)
+    ? DRIVE_ISSUE_KIND[code as DriveFileIssueCode] === "permanent"
+    : isPermanentFileFailure(code as UploadErrorCode);
 }

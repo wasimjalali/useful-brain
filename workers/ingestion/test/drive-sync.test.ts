@@ -2,6 +2,7 @@ import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { syncFileId } from "../../../src/lib/store/connector-syncs";
 import { activeGenerationId, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
@@ -205,8 +206,11 @@ describe("a Drive folder into its own draft", () => {
     expect(drive.count("download") + drive.count("export")).toBe(0);
   });
 
-  it("leaves out a folder that's connected on its own, so its own readers hold", async () => {
-    await connectDriveFolder(db(), { folderId: SUBFOLDER, name: "Engineering", acl: HR, by: BY });
+  it.each(["connected", "disconnected"])("leaves out a folder that was given its own readers, while it's %s", async (state) => {
+    const inner = await connectDriveFolder(db(), { folderId: SUBFOLDER, name: "Engineering", acl: HR, by: BY });
+    if (state === "disconnected" && inner.outcome === "connected") {
+      await setDriveFolderState(db(), { id: inner.id, action: "disconnect", by: BY });
+    }
     const id = await queue();
     await run(id);
     expect((await documents((await syncRow(id)).generation_id!)).map((row) => row.file_name)).toEqual(["Leave policy.docx"]);
@@ -215,7 +219,8 @@ describe("a Drive folder into its own draft", () => {
   it("keeps the key, the token and Drive's answers out of its logs and rows", async () => {
     drive.before = (url) => (url.pathname.endsWith(DEPLOYS) ? driveError(500, "SECRET-DRIVE-BODY") : null);
     const id = await queue();
-    expect(await run(id)).toBe("failed");
+    expect(await run(id)).toBe("succeeded");
+    expect(await issueCodes()).toEqual({ "Engineering/Deploys.md": "NOT_DELIVERED" });
     const everything = [...consoleLines, JSON.stringify(await syncRow(id))].join("\n");
     for (const secret of [TOKEN_CANARY, "SECRET-DRIVE-BODY", "PRIVATE KEY", "gserviceaccount"]) {
       expect(everything).not.toContain(secret);
@@ -366,6 +371,45 @@ describe("files that can't come in", () => {
     const id = await queue();
     expect(await run(id)).toBe("succeeded");
     expect(await documents((await syncRow(id)).generation_id!)).toHaveLength(2);
+  });
+});
+
+describe("files that may come in next time", () => {
+  it("leaves out one Drive doesn't deliver, brings in the rest and tries it again at the next check", async () => {
+    drive.before = (url) => (url.pathname.endsWith("/export") ? driveError(500, "backendError") : null);
+    const first = await queue();
+    expect(await run(first)).toBe("succeeded");
+    expect((await documents((await syncRow(first)).generation_id!)).map((row) => row.file_name)).toEqual(["Engineering/Deploys.md"]);
+    expect(await issueCodes()).toEqual({ "Leave policy.docx": "NOT_DELIVERED" });
+    await passChecks((await syncRow(first)).generation_id!);
+    await promoteGeneration(db(), (await syncRow(first)).generation_id!);
+
+    drive.before = null;
+    const second = await queue();
+    expect(await run(second)).toBe("succeeded");
+    expect(await documents((await syncRow(second)).generation_id!)).toHaveLength(2);
+    expect(await issueCodes()).toEqual({});
+  });
+
+  it("names the file whose indexing failed, and keeps the live documents", async () => {
+    const live = await activeGenerationId(db());
+    const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
+    vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
+      if (!options!.id!.startsWith("sf-")) {
+        return create(options);
+      }
+      await env.CORPUS_DB.prepare(
+        `UPDATE upload_files SET stage = 'failed', error_code = CASE file_name WHEN 'Leave policy.docx' THEN 'TIMED_OUT' ELSE 'EMPTY_FILE' END WHERE id = ?`,
+      ).bind(options!.id).run();
+      return {} as never;
+    });
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    const sync = await syncRow(id);
+    expect([sync.error_code, sync.error_item]).toEqual(["TIMED_OUT", "Leave policy.docx"]);
+    expect(driveSyncErrorMessage("TIMED_OUT", "Leave policy.docx")).toMatch(/^"Leave policy.docx" couldn't be read this time/);
+    expect(driveSyncErrorMessage("TIMED_OUT", null)).toMatch(/^The sync took too long/);
+    expect(await activeGenerationId(db())).toBe(live);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 
-import { changeCounts, disconnectNote, folderLine, folderSummary, isMoving } from "./drive-status";
+import { changeCounts, disconnectNote, folderLine, folderSummary, HELD, isMoving } from "./drive-status";
 
 const AT = Date.UTC(2026, 11, 9);
 const sync = (status: "queued" | "running" | "succeeded" | "no_changes" | "failed", error: string | null = null) => ({
@@ -23,7 +23,7 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   url: "https://drive.google.com/drive/folders/f1",
   state: "connected",
   readers: { kind: "everyone" },
-  autoPublish: { on: false, by: null, stopped: false },
+  autoPublish: { on: false, by: null, stopped: false, held: false },
   revision: 1,
   documents: 12,
   waiting: false,
@@ -49,12 +49,23 @@ describe("folderSummary", () => {
     ["Up to date", { lastSync: sync("no_changes"), lastChange: change("discarded") }, false],
     ["Sync failed", { lastSync: sync("failed", "Google Drive didn't answer.") }, false],
     ["Waiting for another draft", { waiting: true }, true],
+    ["Waiting for another draft", { waiting: true, lastSync: sync("failed", "Google Drive didn't answer.") }, true],
     // Pausing ends a running sync as failed: that's not a failure to act on.
     ["Paused", { state: "paused", lastSync: sync("failed", "Stopped because the folder was paused.") }, false],
     ["Disconnected", { state: "disconnected", lastSync: sync("running") }, true],
     ["Not synced yet", { lastSync: null, lastChange: null }, false],
   ])("says %s", (label, over, inSources) => {
     expect(folderSummary(folder(over))).toMatchObject({ label, inSources });
+  });
+
+  it("says why a folder that may publish by itself waits after a rollback", () => {
+    const autoPublish = { on: true, by: "Jordan Ellis", stopped: false, held: true };
+    expect(folderSummary(folder({ autoPublish, lastChange: change("ready") })).detail).toBe(HELD);
+    expect(folderSummary(folder({ autoPublish, lastChange: change("checking") })).detail).toMatch(/You can promote it/);
+  });
+
+  it("points a disconnected folder's admin to the draft it left open", () => {
+    expect(folderSummary(folder({ state: "disconnected", lastChange: change("ready") })).detail).toMatch(/still open in Sources/);
   });
 
   it("gives a failed sync's reason", () => {

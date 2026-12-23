@@ -21,6 +21,9 @@ export function isMoving(folder: DriveFolderStatus): boolean {
   return folder.state !== "disconnected" && (isSyncing(folder) || folder.lastChange?.outcome === "checking");
 }
 
+/** Why a folder that may publish by itself doesn't. */
+export const HELD = "Publishing by itself is on hold since the rollback. Promote a draft to resume it.";
+
 export type FolderSummary = {
   label: string;
   tone: StatusTone;
@@ -30,8 +33,9 @@ export type FolderSummary = {
 };
 
 /**
- * Where one folder stands, as the one thing worth saying. An open draft of its own comes before a pause, a failure or a
- * wait, since it's what an admin acts on; a pause comes before a failure, since pausing ends a running sync as failed.
+ * Where one folder stands, as the one thing worth saying. An open draft of its own comes before a pause, a wait or a
+ * failure, since it's what an admin acts on; a pause comes before a failure, since pausing ends a running sync as
+ * failed, and so does a wait, since it's what Sync now just did. Last sync still says why the failed one failed.
  */
 export function folderSummary(folder: DriveFolderStatus): FolderSummary {
   const { state, lastSync, lastChange, autoPublish, documents, waiting } = folder;
@@ -42,7 +46,13 @@ export function folderSummary(folder: DriveFolderStatus): FolderSummary {
     inSources,
   });
 
+  const draft = lastChange?.outcome;
+  const byItself = autoPublish.on && !autoPublish.stopped && !autoPublish.held;
+
   if (state === "disconnected") {
+    if (draft === "checking" || draft === "ready" || draft === "blocked") {
+      return say("Disconnected", "faint", "Its last draft is still open in Sources. Promote or discard it.", true);
+    }
     return documents === 0
       ? say("Disconnected", "faint")
       : say("Disconnected", "faint", `${countOf(documents, "document")} still live, not updating.`, true);
@@ -53,28 +63,27 @@ export function folderSummary(folder: DriveFolderStatus): FolderSummary {
       ? say(running ? "First sync running" : "First sync queued", "muted", "This can take a few minutes.")
       : say(running ? "Syncing" : "Sync queued", "muted");
   }
-  if (lastChange?.outcome === "checking") {
-    const byItself = autoPublish.on && !autoPublish.stopped;
+  if (draft === "checking") {
     return say(
       "Checking the draft",
       "muted",
       byItself ? "It's published when every check passes." : "You can promote it in Sources when every check passes.",
     );
   }
-  if (lastChange?.outcome === "ready") {
-    return say("A draft is ready to promote", "warning", null, true);
+  if (draft === "ready") {
+    return say("A draft is ready to promote", "warning", autoPublish.on && autoPublish.held ? HELD : null, true);
   }
-  if (lastChange?.outcome === "blocked") {
+  if (draft === "blocked") {
     return say("The draft can't go live", "danger", "Its checks failed or are paused. Sources says why.", true);
   }
   if (state === "paused") {
     return say("Paused", "faint", "Nothing syncs until you resume it.");
   }
-  if (lastSync?.status === "failed") {
-    return say("Sync failed", "danger", lastSync.error, waiting);
-  }
   if (waiting) {
     return say("Waiting for another draft", "warning", "The sync starts once the open draft is promoted or discarded.", true);
+  }
+  if (lastSync?.status === "failed") {
+    return say("Sync failed", "danger", lastSync.error);
   }
   if (lastSync === null) {
     return say("Not synced yet", "faint");

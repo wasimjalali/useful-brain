@@ -49,11 +49,11 @@ function driveEnv(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function call(path: string, body?: unknown, overrides: Record<string, unknown> = {}, cookie = cookies["member-jordan"]) {
+async function call(path: string, body?: unknown, overrides: Record<string, unknown> = {}, cookie = cookies["member-jordan"], method = "POST") {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: body === undefined ? "GET" : method,
       headers: { "content-type": "application/json", cookie },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
@@ -132,7 +132,7 @@ describe("connect", () => {
       url: `https://drive.google.com/drive/folders/${FOLDER}`,
       state: "connected",
       readers: { kind: "departments", names: ["engineering"] },
-      autoPublish: { on: false, by: null, stopped: false },
+      autoPublish: { on: false, by: null, stopped: false, held: false },
       documents: 0,
       waiting: false,
       nextCheckAt: null,
@@ -190,6 +190,15 @@ describe("connect", () => {
     expect(again.body.folder).toMatchObject({ id: folder.id, state: "connected", readers: { kind: "everyone" } });
   });
 
+  it("has the other folders checked next, since one may hold this folder's files under its own readers", async () => {
+    const outer = await connect();
+    await finishSync();
+    expect((await status()).nextCheckAt).toBeGreaterThan(Date.now() + 1_000);
+    await call(BASE, { ...CONNECT, link: "https://drive.google.com/drive/folders/1PayrollSubfolder" });
+    const [first] = await rows<{ next_sync_at: number }>(`SELECT next_sync_at FROM drive_folders WHERE id = '${outer.id}'`);
+    expect(first!.next_sync_at).toBeLessThanOrEqual(Date.now());
+  });
+
   it("refuses the 21st folder", async () => {
     await env.CORPUS_DB.batch(
       Array.from({ length: 20 }, (_, n) => [
@@ -223,11 +232,11 @@ describe("edits", () => {
   it("publishes by itself only once an admin turns it on, under their name", async () => {
     const { id, revision } = await connect();
     const on = await call(`${BASE}/${id}/auto-publish`, { on: true, revision });
-    expect(on.body.folder.autoPublish).toEqual({ on: true, by: "Jordan Ellis", stopped: false });
+    expect(on.body.folder.autoPublish).toEqual({ on: true, by: "Jordan Ellis", stopped: false, held: false });
     expect((await call(`${BASE}/${id}/auto-publish`, { on: false, revision })).body.outcome).toBe("stale");
     expect((await call(`${BASE}/${id}/auto-publish`, { on: "yes", revision: revision + 1 })).status).toBe(400);
     const off = await call(`${BASE}/${id}/auto-publish`, { on: false, revision: revision + 1 });
-    expect(off.body.folder.autoPublish).toEqual({ on: false, by: null, stopped: false });
+    expect(off.body.folder.autoPublish).toEqual({ on: false, by: null, stopped: false, held: false });
     expect((await audit()).map((row) => row.action)).toEqual(["drive.connect", "drive.auto_publish_on", "drive.auto_publish_off"]);
   });
 
@@ -250,7 +259,7 @@ describe("edits", () => {
     await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = 1 WHERE id = ?").bind(id).run();
     await maintain();
     expect(await publishing()).toBe(false);
-    expect((await status()).autoPublish).toEqual({ on: true, by: "Dana Webb", stopped: true });
+    expect((await status()).autoPublish).toEqual({ on: true, by: "Dana Webb", stopped: true, held: false });
 
     await env.OPERATIONS_DB.prepare("UPDATE auth_users SET disabled_at = NULL WHERE id = ?").bind(id).run();
     await maintain();
@@ -258,6 +267,41 @@ describe("edits", () => {
     await env.OPERATIONS_DB.prepare("UPDATE roles SET role = 'standard' WHERE principal_id = ?").bind(id).run();
     await maintain();
     expect(await publishing()).toBe(false);
+  });
+
+  it("stops publishing by itself the moment its admin loses the role or the account", async () => {
+    const id = "member-drive-owner";
+    const cookie = await seedSessionUser({
+      id,
+      email: "drive.owner@brightwell.example",
+      name: "Rosa Lind",
+      roles: ["admin"],
+      departments: ["operations"],
+    });
+    const folder = await connect();
+    await call(`${BASE}/${folder.id}/auto-publish`, { on: true, revision: folder.revision }, {}, cookie);
+    const stopped = () => rows<{ stopped: number }>("SELECT auto_publish_stopped AS stopped FROM drive_folders").then(([row]) => row!.stopped);
+    const change = async (action: string, body: unknown = {}) => {
+      expect((await call(`/admin/people/${id}/${action}`, body, {}, cookies["member-jordan"], action === "role" ? "PUT" : "POST")).status).toBe(200);
+      return stopped();
+    };
+    expect(await change("role", { role: "member" })).toBe(1);
+    expect(await change("role", { role: "admin" })).toBe(0);
+    expect(await change("remove")).toBe(1);
+  });
+
+  it("says when a rollback holds publishing by itself", async () => {
+    const folder = await connect();
+    await call(`${BASE}/${folder.id}/auto-publish`, { on: true, revision: folder.revision });
+    const recorded = (action: string, at: number) =>
+      env.CORPUS_DB.prepare(
+        `INSERT INTO admin_audit (id, admin_principal_id, action, target_type, target_id, request_id, created_at)
+         VALUES (?, 'member-jordan', ?, 'generation', 'g', 'r', ?)`,
+      ).bind(`aa-${at}`, action, at).run();
+    await recorded("generation.rollback", 1);
+    expect((await status()).autoPublish.held).toBe(true);
+    await recorded("generation.promote", 2);
+    expect((await status()).autoPublish.held).toBe(false);
   });
 
   it("pauses, resumes and disconnects in one call each, and a repeat records nothing", async () => {

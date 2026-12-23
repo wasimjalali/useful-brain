@@ -11,7 +11,7 @@
  * acts, and no step returns a token, a header or a Drive body.
  */
 
-import type { WorkflowStep } from "cloudflare:workers";
+import type { WorkflowStep, WorkflowStepContext } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 
 import { driveFileUrl, DriveClient, DriveClientError, parseServiceAccountKey } from "../../../src/lib/connectors/drive-client";
@@ -48,7 +48,7 @@ import {
   driveFileIssues,
   failDriveSync,
   getDriveSync,
-  otherConnectedFolderIds,
+  otherFolderIds,
   recordDriveResult,
   renameDriveFolder,
   tidyDriveSyncs,
@@ -100,6 +100,9 @@ function syncErrorCode(error: unknown): string {
   const message = (error instanceof Error ? error.message : "").replace(/^(?:[A-Za-z]*Error: )+/, "");
   return SYNC_ERROR_CODES.has(message) || isUploadErrorCode(message) ? message : "INTERNAL";
 }
+
+/** Rate-limit waits so far, and whether the step has no retry left. */
+type DriveAttempt = { waits: number; lastAttempt: boolean };
 
 type RateLimited = { rateLimitedUntil: number; nowMs: number };
 
@@ -176,7 +179,7 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
   const { folder } = sync;
   let listing;
   try {
-    listing = await listDriveFolder(openClient(host), folder.folderId, await otherConnectedFolderIds(host.db, folder.id));
+    listing = await listDriveFolder(openClient(host), folder.folderId, await otherFolderIds(host.db, folder.id));
   } catch (error) {
     return driveFailure(error, waits);
   }
@@ -215,8 +218,16 @@ type Fetched = {
   moved: boolean;
 };
 
-/** One page of originals into R2, each under its version. One stored by an earlier round or sync isn't fetched again. */
-async function fetchStep(host: DriveSyncHost, syncId: string, files: DriveFile[], waits: number): Promise<Fetched | RateLimited> {
+/**
+ * One page of originals into R2, each under its version. One stored by an earlier round, sync or attempt isn't fetched
+ * again. A file Drive still doesn't deliver on the last attempt is left out by name, so it can't hold up the others.
+ */
+async function fetchStep(
+  host: DriveSyncHost,
+  syncId: string,
+  files: DriveFile[],
+  { waits, lastAttempt }: DriveAttempt,
+): Promise<Fetched | RateLimited> {
   const { folder } = await guard(host, syncId, ["queued"]);
   const client = openClient(host);
   const result: Fetched = { failed: [], moved: false };
@@ -237,6 +248,10 @@ async function fetchStep(host: DriveSyncHost, syncId: string, files: DriveFile[]
       }
       if (error instanceof DriveClientError && error.code === "NOT_FOUND") {
         result.moved = true;
+        continue;
+      }
+      if (lastAttempt && error instanceof DriveClientError && error.code === "UNAVAILABLE") {
+        result.failed.push({ fileId: file.fileId, code: "NOT_DELIVERED" });
         continue;
       }
       return driveFailure(error, waits);
@@ -319,12 +334,14 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
   let folderId = "";
   let errorItem: string | null = null;
   /** A Drive step, run again under a new name after each rate-limit wait. */
-  const driveStep = async <T extends object>(name: string, run: (waits: number) => Promise<T | RateLimited>): Promise<T> => {
+  const driveStep = async <T extends object>(name: string, run: (attempt: DriveAttempt) => Promise<T | RateLimited>): Promise<T> => {
     for (let attempt = 0; ; attempt += 1) {
       const waited = waits;
       // Both shapes are plain data; the cast only spares the step API's Serializable mapping over a generic.
-      const result = (await step.do(attempt === 0 ? name : `${name}-after-wait-${attempt}`, STEP_CONFIG, (() =>
-        run(waited)) as unknown as () => Promise<RateLimited>)) as T | RateLimited;
+      const result = (await step.do(attempt === 0 ? name : `${name}-after-wait-${attempt}`, STEP_CONFIG, ((ctx: WorkflowStepContext) =>
+        run({ waits: waited, lastAttempt: ctx.attempt > STEP_CONFIG.retries.limit })) as unknown as () => Promise<RateLimited>)) as
+        | T
+        | RateLimited;
       if (!isRateLimited(result)) {
         return result;
       }
@@ -342,7 +359,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     }
   };
   const list = async (round: number): Promise<Listed> => {
-    const listed = await driveStep<Listed | ListingFailure>(`drive-list-${round}`, (waited) => listStep(host, syncId, waited));
+    const listed = await driveStep<Listed | ListingFailure>(`drive-list-${round}`, ({ waits: waited }) => listStep(host, syncId, waited));
     if (!listed.ok) {
       errorItem = listed.item;
       throw new SyncStop(listed.code);
@@ -378,8 +395,8 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       const failures = new Map<string, DriveIssueCode>();
       let moved = false;
       for (const [page, files] of pages(listed.plan.fetch, DRIVE_FETCH_PAGE).entries()) {
-        const fetched = await driveStep<Fetched>(`drive-fetch-${round}-${page}`, (waited) =>
-          fetchStep(host, syncId, files.map(({ file }) => file), waited),
+        const fetched = await driveStep<Fetched>(`drive-fetch-${round}-${page}`, (attempt) =>
+          fetchStep(host, syncId, files.map(({ file }) => file), attempt),
         );
         fetched.failed.forEach(({ fileId, code }) => failures.set(fileId, code));
         moved ||= fetched.moved;
@@ -425,6 +442,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         const code = outcome?.code ?? "INTERNAL";
         if (!isPermanentIssue(code)) {
           // A retry could fix it: never promote a mix of two versions of the folder.
+          errorItem = file.name;
           throw new SyncStop(code);
         }
         failures.set(file.fileId, code);

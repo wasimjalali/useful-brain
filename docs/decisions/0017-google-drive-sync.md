@@ -13,7 +13,7 @@ People keep documents in Google Drive. An admin uploaded every file by hand, so 
 - One Google service account per environment, with the `drive.readonly` scope. It has no role in the Google Cloud project and no domain-wide delegation, so it sees only the folders someone shares with its address. Settings shows that address.
 - Its key is the Worker secret `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY`, on Ingestion only. It's never in D1, a log or the repo. Brain asks Ingestion two questions over a private Service Binding (`DriveAccess`): the address, and whether one folder can be opened. No public route reaches that entrypoint.
 - An admin picks the readers in Useful Brain. Drive's own sharing is never read or copied, and Settings says so.
-- An admin can connect up to 20 folders, each with its own readers. A connected folder inside another one belongs to its own connection only.
+- An admin can connect up to 20 folders, each with its own readers. A folder connected inside another one belongs to its own connection only, also after it's disconnected: the outer folder's readers could be wider. Connecting one has the outer folder checked next, and its copies leave with that draft.
 
 **One version of a folder, or none**
 
@@ -24,6 +24,7 @@ People keep documents in Google Drive. An admin uploaded every file by hand, so 
 - Shortcuts are never followed: they can point outside the folder.
 - Docs come in as Word files and Sheets as Excel files, through Google's own export, so they read like an upload. Google stops an export at 10 MB; that file fails with that reason and the rest go on.
 - A file that can't come in keeps its last version that worked, unless its readers changed or it was emptied. Settings lists it with the reason. It isn't fetched again until it changes or an admin syncs by hand.
+- A file Drive doesn't deliver after four tries is left out the same way, and every check tries it again. One whose indexing fails for a passing reason ends the sync and is named.
 
 **When**
 
@@ -37,8 +38,8 @@ People keep documents in Google Drive. An admin uploaded every file by hand, so 
   - every check passed, reconciliation included, with 0 leaks;
   - the folder is still connected with the option on, and its readers are the ones the draft carries;
   - the live documents are the ones the draft was built on;
-  - the admin who turned it on is still an active admin;
-  - the last promotion wasn't a rollback. Otherwise the next sync would undo it. An admin's next promotion ends the hold.
+  - the admin who turned it on is still an active admin (a flag on the folder: only Brain can see the roles, so it sets the flag when a role or an account changes and checks it again every five minutes);
+  - the last promotion wasn't a rollback. Otherwise the next sync would undo it. An admin's next promotion ends the hold, and Settings says so.
 - Anything else leaves the draft waiting for an admin. The change log records the publish as the sync's and names the admin who turned the option on.
 
 **Pause and Disconnect**

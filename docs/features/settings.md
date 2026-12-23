@@ -71,7 +71,7 @@ Settings: sync a Google Drive folder
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage
   Selector: switch "Publish when checks pass", button "Turn on again"
-  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. A change made from an older view changes nothing and shows the folder as it is now.
+  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A change made from an older view changes nothing and shows the folder as it is now.
   Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts
 
 Settings: disconnect a Google Drive folder

@@ -25,7 +25,7 @@ const HR: DriveFolderStatus = {
   url: "https://drive.google.com/drive/folders/hr",
   state: "connected",
   readers: { kind: "departments", names: ["hr"] },
-  autoPublish: { on: false, by: null, stopped: false },
+  autoPublish: { on: false, by: null, stopped: false, held: false },
   revision: 3,
   documents: 12,
   waiting: false,
@@ -195,7 +195,7 @@ describe("one folder", () => {
 
 describe("publish when checks pass", () => {
   it("is off by default, and a stale revision changes nothing but shows who was first", async () => {
-    const theirs = { ...HR, revision: 4, autoPublish: { on: true, by: "Priya Shah", stopped: false } };
+    const theirs = { ...HR, revision: 4, autoPublish: { on: true, by: "Priya Shah", stopped: false, held: false } };
     actions.setDriveAutoPublishAction.mockResolvedValue({ ok: true, data: { outcome: "stale", folder: theirs } });
     await openFolder(HR);
     const toggle = screen.getByRole("switch", { name: "Publish when checks pass" });
@@ -208,8 +208,8 @@ describe("publish when checks pass", () => {
   });
 
   it("says publishing is paused when its admin left, and turns on again under the current one", async () => {
-    actions.setDriveAutoPublishAction.mockResolvedValue(updated({ ...HR, autoPublish: { on: true, by: "Jordan Ellis", stopped: false } }));
-    await openFolder({ ...HR, autoPublish: { on: true, by: "Priya Shah", stopped: true } });
+    actions.setDriveAutoPublishAction.mockResolvedValue(updated({ ...HR, autoPublish: { on: true, by: "Jordan Ellis", stopped: false, held: false } }));
+    await openFolder({ ...HR, autoPublish: { on: true, by: "Priya Shah", stopped: true, held: false } });
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Publishing is paused because Priya Shah isn't an admin any more. Turning it on again puts it under your name.",
     );

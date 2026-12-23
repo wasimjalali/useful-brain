@@ -16,7 +16,7 @@ const PUBLISHED: DriveFolderStatus = {
   url: "https://drive.google.com/drive/folders/hr",
   state: "connected",
   readers: { kind: "everyone" },
-  autoPublish: { on: true, by: "Jordan Ellis", stopped: false },
+  autoPublish: { on: true, by: "Jordan Ellis", stopped: false, held: false },
   revision: 4,
   documents: 12,
   waiting: false,
@@ -49,7 +49,7 @@ const READY: DriveFolderStatus = {
   id: "eng",
   name: "Engineering runbooks",
   readers: { kind: "departments", names: ["engineering"] },
-  autoPublish: { on: true, by: "Priya Shah", stopped: true },
+  autoPublish: { on: true, by: "Priya Shah", stopped: true, held: false },
   lastChange: { at: AT, outcome: "ready", autoPublished: false, changes: [] },
   issues: [],
 };
@@ -59,7 +59,7 @@ const FAILED: DriveFolderStatus = {
   id: "sales",
   name: "Sales playbooks",
   readers: { kind: "departments", names: ["sales"] },
-  autoPublish: { on: false, by: null, stopped: false },
+  autoPublish: { on: false, by: null, stopped: false, held: false },
   lastSync: {
     status: "failed",
     startedAt: AT,
