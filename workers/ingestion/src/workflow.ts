@@ -925,7 +925,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (!claimed.claimed) {
       return;
     }
-    if (!(await this.reserveWithinBudget(step, generationId))) {
+    if (!(await this.reserveWithinBudget(step, generationId, owner))) {
       return;
     }
     await this.runChecks(step, generationId, owner);
@@ -950,6 +950,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           inventory,
           inventoryPartlyConfigured: partlyConfigured,
           generationId,
+          owner,
           missingIsPending,
         }),
       context.vectors ? "ledger_getbyids" : "keyword_only",
@@ -1031,13 +1032,13 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    * waiting: it sleeps to the start of the next UTC day and tries again in a new
    * durable step, so a paused draft resumes by itself. Gives up (draft stays
    * paused for an operator) after MAX_BUDGET_WINDOWS days, or as soon as the
-   * draft is no longer open.
+   * draft is no longer open or was reopened for another change.
    */
-  private async reserveWithinBudget(step: WorkflowStep, generationId: string): Promise<boolean> {
+  private async reserveWithinBudget(step: WorkflowStep, generationId: string, owner: string): Promise<boolean> {
     const first = await step.do("reserve-checks", STEP_CONFIG, async () => ({
-      outcome: await reserveCheckRun(this.db(), generationId),
+      outcome: await reserveCheckRun(this.db(), generationId, owner),
     }));
-    let outcome: "started" | "paused" | "existing" | "closed" = first.outcome;
+    let outcome: "started" | "paused" | "existing" | "superseded" | "closed" = first.outcome;
     for (let window = 0; outcome === "paused"; window += 1) {
       if (window >= MAX_BUDGET_WINDOWS) {
         return false;
@@ -1053,11 +1054,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           return { outcome: "closed" as const };
         }
         // The window opened at `next.at`; count the day from there even if the wake-up was early.
-        return { outcome: await reserveCheckRun(this.db(), generationId, Math.max(Date.now(), next.at)) };
+        return { outcome: await reserveCheckRun(this.db(), generationId, owner, Math.max(Date.now(), next.at)) };
       });
       outcome = retry.outcome;
     }
-    return outcome !== "closed";
+    return outcome !== "closed" && outcome !== "superseded";
   }
 
   /**

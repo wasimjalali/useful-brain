@@ -6,12 +6,12 @@ import { CheckIcon, CopyIcon, LayersIcon, UploadIcon } from "@/components/icons"
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { UPLOAD_ACCEPTED_EXTENSIONS } from "@/lib/contracts/admin-manage-view";
 import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
-import type { FixRoute, SuggestFixResponse } from "@/lib/contracts/to-fix";
+import { fixMax, type FixRoute, type SuggestFixResponse } from "@/lib/contracts/to-fix";
 import { blanksIn } from "@/lib/fix/blanks";
 import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
-import { DocumentLink, Drafting, SourceList, WritingBox, WritingWindow } from "./writing-parts";
+import { DocumentLink, Drafting, GivesAway, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
 /** The wording an admin is correcting for one bad answer. It lives with the page, so closing the window loses nothing. */
 export type FixDraft = {
@@ -102,7 +102,7 @@ export function FixForm({
 }) {
   const beforeId = useId();
   const { suggestion, after } = draft;
-  const { document, route, section, before, sources } = suggestion;
+  const { document, route, section, before, sources, tooWide } = suggestion;
   const ready = !busy && after.trim() !== before.trim() && blanksIn(after).length === 0;
 
   return (
@@ -133,6 +133,7 @@ export function FixForm({
           disabled={busy}
           focusOnOpen={focusOnOpen}
           label="New"
+          maxLength={fixMax(before)}
           onChange={(value) => onChange({ ...draft, after: value })}
           value={after}
         />
@@ -144,6 +145,7 @@ export function FixForm({
           Nothing else you can read says what&apos;s right. Check it before you change it.
         </p>
       )}
+      {tooWide.length > 0 ? <GivesAway what="wording" titles={tooWide} /> : null}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <DialogFooter className="items-center pt-1">
         <span className="mr-auto flex min-w-0 items-center gap-2 text-sm leading-5 text-foreground-3">

@@ -39,6 +39,7 @@ describe("mapToFix", () => {
     [conflict(), "Documents disagree", "IT Handbook and Budget"],
     [conflict({ people: 1 }), "Documents disagree", "IT Handbook and Budget · cited to 1 person"],
     [overdue({ people: 12 }), "Review overdue", "Review by 30 Nov 2026 · cited to 12 people"],
+    [overdue({ document: { ...document, synced: true } }), "Review overdue", "Review by 30 Nov 2026 · change it at its source, then sync"],
   ])("%#: says what's wrong and who it affects", (item, problem, meta) => {
     expect(map(item)).toMatchObject({ problem, meta });
   });
@@ -48,6 +49,11 @@ describe("mapToFix", () => {
     expect(map(question({ ...bad, document }))).toMatchObject({ step: "fix", document: { id: "d-1", title: "Travel Policy" } });
     expect(map(question(bad))).toMatchObject({ step: "answer", document: null });
     expect(map(question({ ...bad, noAnswer: 1, document }))).toMatchObject({ step: "answer", document: { id: "d-1" } });
+  });
+
+  it("offers Still correct only for a document whose dates can be changed here", () => {
+    expect(map(overdue())).toMatchObject({ canConfirm: true });
+    expect(map(overdue({ document: { ...document, synced: true } }))).toMatchObject({ canConfirm: false });
   });
 
   it("keeps what waits in the draft apart", () => {

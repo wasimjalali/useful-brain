@@ -183,6 +183,7 @@ const ANSWER: DraftAnswerResponse = {
       readers: { kind: "departments", names: ["hr"] },
     },
   ],
+  restricted: [{ title: "Contractor Engagement Guide", readers: { kind: "departments", names: ["hr"] } }],
   askers: [
     { roles: ["standard"], departments: ["hr"] },
     { roles: ["standard"], departments: ["engineering"] },
@@ -194,6 +195,7 @@ const ADDED = { ok: true as const, data: { ok: true as const, generationId: "g-1
 
 const FIX: SuggestFixResponse = {
   document: { id: "d-travel", title: "Travel and Expenses Policy", fileName: "travel-and-expenses.pdf" },
+  version: "v1",
   route: "upload",
   section: "Meals",
   before: "The daily meal limit is $60 in every office.",
@@ -208,6 +210,7 @@ const FIX: SuggestFixResponse = {
       readers: { kind: "everyone", names: [] },
     },
   ],
+  tooWide: [],
 };
 
 const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({

@@ -57,6 +57,12 @@ describe("checkedDraft", () => {
     );
   });
 
+  it("takes the question as the title when the model's has a figure nothing cited states", () => {
+    const titled = (title: string) => checkedDraft(reply(["Each eligible parent receives 18 weeks of leave [1]."], title), "Can contractors take leave?", EVIDENCE).title;
+    expect(titled("Leave of 18 Weeks")).toBe("Leave of 18 Weeks");
+    expect(titled("Opens at 8:00")).toBe("Can contractors take leave");
+  });
+
   it.each([
     ["nothing it can keep", reply(["Contractors get unpaid leave."])],
     ["no JSON", "Contractors can take leave."],

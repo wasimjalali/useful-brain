@@ -280,7 +280,7 @@ describe("finalization claim", () => {
   it("a change that lands while the checks run takes the claim away, and their verdict is dropped", async () => {
     const draft = await readyToFinalize();
     expect(await claimFinalize(db(), draft.generationId, "instance-a")).toBe(true);
-    await reserveCheckRun(db(), draft.generationId);
+    await reserveCheckRun(db(), draft.generationId, "instance-a");
     const batch = await createUploadBatch(db(), {
       generationId: draft.generationId,
       createdBy: "admin-test",
@@ -312,8 +312,13 @@ describe("finalization claim", () => {
     expect(await row()).toEqual({ state: "indexing", status: null });
     await failUploadFile(db(), batch.files[0].id, "INTERNAL");
     expect(await claimFinalize(db(), draft.generationId, "instance-b")).toBe(true);
-    await reserveCheckRun(db(), draft.generationId);
-    await reconcileDraft({ db: db(), vectors: null, generationId: draft.generationId });
+    // It wakes from a wait for budget: the draft isn't its to check any more.
+    expect(await reserveCheckRun(db(), draft.generationId, "instance-a")).toBe("superseded");
+    await reserveCheckRun(db(), draft.generationId, "instance-b");
+    expect(await reserveCheckRun(db(), draft.generationId, "instance-a")).toBe("superseded");
+    await reconcileDraft({ db: db(), vectors: null, generationId: draft.generationId, owner: "instance-b" });
+    // Its reconcile ends late too, with the index unreadable: that's not written over the clean audit.
+    await reconcileDraft({ db: db(), vectors: fakeVectors().port, inventoryPartlyConfigured: true, generationId: draft.generationId, owner: "instance-a" });
     expect(await finishCheckRun(db(), draft.generationId, "instance-a", verdict)).toBe(false);
     await markDraftReady(db(), draft.generationId, "instance-a");
     expect(await row()).toEqual({ state: "reconciling", status: "running" });
@@ -1183,7 +1188,7 @@ describe("reconciliation", () => {
       const { vectors, draft } = await draftWithVectors();
       addOrphan(vectors, "stray-elsewhere", "some-other-namespace");
       await env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'checker' WHERE generation_id = ?").bind(draft.generationId).run();
-      await reserveCheckRun(db(), draft.generationId);
+      await reserveCheckRun(db(), draft.generationId, "checker");
       const outcome = await reconcileDraft({ db: db(), vectors: vectors.port, inventory: listing(vectors.store), generationId: draft.generationId });
       await finishCheckRun(db(), draft.generationId, "checker", {
         status: "passed",
@@ -1277,6 +1282,14 @@ describe("ACL parity probe", () => {
 });
 
 describe("check budget and decision", () => {
+  /** Closed, so several can exist at once: only who claimed it matters here. */
+  async function claimedDraft(id: string) {
+    await ensureDraftGeneration(db(), id);
+    await env.CORPUS_DB.prepare(
+      "INSERT INTO drafts (generation_id, kind, created_by, created_at, closed_at, finalize_owner) VALUES (?, 'upload', 'admin-test', 1, 1, 'instance-a')",
+    ).bind(id).run();
+  }
+
   it("pauses the eleventh draft in a UTC day and does not count yesterday or paused runs", async () => {
     const now = Date.UTC(2026, 9, 8, 12);
     const yesterday = Date.UTC(2026, 9, 7, 12);
@@ -1287,19 +1300,20 @@ describe("check budget and decision", () => {
         .bind(id, index < 2 ? yesterday : now)
         .run();
     }
-    await ensureDraftGeneration(db(), "g-budget-new");
+    await claimedDraft("g-budget-new");
     // 8 today, so the new one is the ninth: allowed.
-    expect(await reserveCheckRun(db(), "g-budget-new", now)).toBe("started");
-    await ensureDraftGeneration(db(), "g-budget-new-2");
+    expect(await reserveCheckRun(db(), "g-budget-new", "instance-a", now)).toBe("started");
+    await claimedDraft("g-budget-new-2");
     // 9 counted today, the tenth is allowed and the eleventh is not.
-    expect(await reserveCheckRun(db(), "g-budget-new-2", now)).toBe("started");
-    await ensureDraftGeneration(db(), "g-budget-new-3");
-    expect(await reserveCheckRun(db(), "g-budget-new-3", now)).toBe("paused");
+    expect(await reserveCheckRun(db(), "g-budget-new-2", "instance-a", now)).toBe("started");
+    await claimedDraft("g-budget-new-3");
+    expect(await reserveCheckRun(db(), "g-budget-new-3", "instance-a", now)).toBe("paused");
     const paused = await env.CORPUS_DB.prepare("SELECT status FROM draft_checks WHERE generation_id = 'g-budget-new-3'").first<{ status: string }>();
     expect(paused?.status).toBe("paused");
     // Replays do not recount.
-    expect(await reserveCheckRun(db(), "g-budget-new", now)).toBe("existing");
+    expect(await reserveCheckRun(db(), "g-budget-new", "instance-a", now)).toBe("existing");
     await env.CORPUS_DB.prepare("DELETE FROM draft_checks WHERE generation_id LIKE 'g-budget-%'").run();
+    await env.CORPUS_DB.prepare("DELETE FROM drafts WHERE generation_id LIKE 'g-budget-%'").run();
   });
 
   it("decides pass only when every gate holds", () => {

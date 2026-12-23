@@ -87,6 +87,8 @@ export function overlaps(sentence: string, passages: string[]): boolean {
   return own.length === 0 || own.filter((stem) => known.has(stem)).length * 2 >= own.length;
 }
 
+const wordsOf = (passages: CitedRetrievalResult[]) => passages.flatMap((item) => [item.section, item.text]);
+
 /** The sentence as it may stand in the draft, or null when nothing backs it and it leaves nothing to fill in. */
 function checkedSentence(sentence: string, byLabel: Map<string, CitedRetrievalResult>): string | null {
   const labels = (sentence.match(/\[\d{1,2}\]/g) ?? []).filter((label) => byLabel.has(label));
@@ -120,11 +122,14 @@ export function checkedDraft(reply: string, question: string, evidence: CitedRet
   }
   const used = [...new Set(kept.join("\n").match(/\[\d{1,2}\]/g) ?? [])];
   const renumbered = new Map(used.map((label, index) => [label, `[${index + 1}]`]));
+  const sources = used.map((label) => byLabel.get(label)!);
   const title = typeof parsed?.title === "string" ? titleFrom(parsed.title) : "";
+  // A figure in the title needs a cited passage like any other.
+  const backed = title !== "" && blankUnbackedFigures(title, [question, ...wordsOf(sources)]) === title;
   return {
-    title: title || titleFrom(question),
+    title: backed ? title : titleFrom(question),
     body: kept.join("\n\n").replace(/\[\d{1,2}\]/g, (label) => renumbered.get(label)!),
-    sources: used.map((label) => byLabel.get(label)!),
+    sources,
   };
 }
 

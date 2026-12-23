@@ -3,7 +3,6 @@
 import { ReadersField, type ReadersChoice } from "@/components/admin/readers-field";
 import { DateFields } from "@/components/admin/sources/date-fields";
 import { LayersIcon } from "@/components/icons";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { groupsFor, readersFor } from "@/lib/contracts/admin-manage-view";
 import type { DocumentDates } from "@/lib/contracts/library";
@@ -14,18 +13,19 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 
-import { Drafting, SourceList, WritingBox, WritingWindow } from "./writing-parts";
+import { Drafting, GivesAway, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
 /** What an admin is writing for one question. It lives with the page, so closing the window loses nothing. */
 export type AnswerDraft = {
   title: string;
   body: string;
   sources: FixSource[];
+  restricted: DraftAnswerResponse["restricted"];
   askers: DraftAnswerResponse["askers"];
   readers: ReadersChoice;
   dates: DocumentDates;
   idempotencyKey: string;
-  /** The model couldn't be reached: the admin writes from nothing, or asks again. */
+  /** The model couldn't be reached: the admin writes from nothing, or asks again while nothing is changed. */
   failed: boolean;
 };
 
@@ -40,13 +40,14 @@ function yearFromToday(): DocumentDates {
 }
 
 export function answerDraftFrom(response: DraftAnswerResponse | null, question: string): AnswerDraft {
-  const sources = response?.sources ?? [];
+  const restricted = response?.restricted ?? [];
   return {
     title: response?.title ?? question.slice(0, ANSWER_TITLE_MAX),
     body: response?.body ?? "",
-    sources,
+    sources: response?.sources ?? [],
+    restricted,
     askers: response?.askers ?? [],
-    readers: groupsFor(startingReaders(sources)),
+    readers: groupsFor(startingReaders(restricted)),
     dates: yearFromToday(),
     idempotencyKey: crypto.randomUUID(),
     failed: response === null,
@@ -115,10 +116,12 @@ export function AnswerForm({
   onRetry: () => void;
   onSave: (answer: Omit<AddAnswerBody, "question">) => void;
 }) {
-  const { title, body, sources, askers, dates, idempotencyKey, failed } = draft;
+  const { title, body, sources, restricted, askers, dates, idempotencyKey, failed } = draft;
+  // Another try would replace what the admin changed, so it's only offered before the first change.
+  const edit = (change: Partial<AnswerDraft>) => onChange({ ...draft, ...change, failed: false });
   const readers = readersFor(draft.readers.scope, draft.readers.groups);
   const tooWide = readers
-    ? [...new Set(sources.filter((source) => reachesPast(readers, source.readers)).map((source) => source.title))]
+    ? [...new Set(restricted.filter((document) => reachesPast(readers, document.readers)).map(({ title: name }) => name))]
     : [];
   const canSave =
     !busy && readers !== null && title.trim() !== "" && body.trim() !== "" && blanksIn(body).length === 0;
@@ -142,14 +145,14 @@ export function AnswerForm({
             disabled={busy}
             label="Title"
             maxLength={ANSWER_TITLE_MAX}
-            onChange={(event) => onChange({ ...draft, title: event.target.value })}
+            onChange={(event) => edit({ title: event.target.value })}
             value={title}
           />
           <WritingBox
             disabled={busy}
             focusOnOpen={focusOnOpen}
             label="Answer"
-            onChange={(value) => onChange({ ...draft, body: value })}
+            onChange={(value) => edit({ body: value })}
             value={body}
           />
         </div>
@@ -159,7 +162,7 @@ export function AnswerForm({
         <div className="flex flex-col gap-2.5">
           <ReadersField
             disabled={busy}
-            onChange={(value) => onChange({ ...draft, readers: value })}
+            onChange={(value) => edit({ readers: value })}
             peopleCount={null}
             value={draft.readers}
           />
@@ -169,14 +172,10 @@ export function AnswerForm({
             </span>
           ) : null}
         </div>
-        <DateFields disabled={busy} onChange={(value) => onChange({ ...draft, dates: value })} value={dates} />
+        <DateFields disabled={busy} onChange={(value) => edit({ dates: value })} value={dates} />
       </div>
       {tooWide.length > 0 ? (
-        <Alert className="rounded-card" role="note" variant="warning">
-          <AlertDescription className="text-sm text-wrap md:text-wrap">
-            These readers include people who can&apos;t read {listed(tooWide)}. Check the answer gives nothing away.
-          </AlertDescription>
-        </Alert>
+        <GivesAway what="answer" titles={tooWide} />
       ) : null}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <DialogFooter className="items-center pt-1">
@@ -207,6 +206,3 @@ function reachLabel(reached: number, asked: number): string {
   return reached === 0 ? `None of the ${asked} people who asked can read it.` : `${reached} of the ${asked} people who asked can read it.`;
 }
 
-function listed(titles: string[]): string {
-  return titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}`;
-}

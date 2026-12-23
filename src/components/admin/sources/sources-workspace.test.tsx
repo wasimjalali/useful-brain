@@ -28,13 +28,14 @@ function sources(over: Partial<SourcesResponse> = {}): SourcesResponse {
 }
 
 const building = (embeddedChunks = 10) =>
-  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", embeddedChunks, totalChunks: 58, documents: 2, removed: 0, changed: 0, failedFiles: 0, canRerunChecks: false } });
+  sources({ draft: { id: "g-7d19a4e0", kind: "upload", state: "building", revision: 1, embeddedChunks, totalChunks: 58, documents: 2, removed: 0, changed: 0, failedFiles: 0, canRerunChecks: false } });
 const passed = () =>
   sources({
     draft: {
       id: "g-7d19a4e0",
       kind: "upload",
       state: "checks_passed",
+      revision: 3,
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,
@@ -267,7 +268,7 @@ describe("SourcesWorkspace promote and discard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
-    expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0");
+    expect(a.promoteDraft).toHaveBeenCalledWith("g-7d19a4e0", 3);
     expect(a.loadSources).toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "A draft is ready to promote" })).not.toBeInTheDocument();
@@ -286,13 +287,32 @@ describe("SourcesWorkspace promote and discard", () => {
   });
 
   it("keeps the draft and shows Brain's message when promote is refused", async () => {
-    const a = actions({ promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")) });
+    const a = actions({
+      promoteDraft: vi.fn(async () => fail("This draft hasn't passed its checks.")),
+      loadSources: vi.fn(async () => ok(passed())),
+    });
     mount(passed(), a);
     fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
     await tick(0);
     expect(screen.getByRole("alert")).toHaveTextContent("This draft hasn't passed its checks.");
     expect(screen.getByRole("heading", { name: "A draft is ready to promote" })).toBeInTheDocument();
+  });
+
+  it("sends the draft as it was when the question opened, and reads it again when someone changed it", async () => {
+    const newer = passed();
+    const a = actions({
+      promoteDraft: vi.fn(async () => fail("The draft changed since you opened this page. Look at it again first.")),
+      loadSources: vi.fn(async () => ok({ ...newer, draft: { ...newer.draft!, revision: 4 } })),
+    });
+    mount(passed(), a);
+    for (const revision of [3, 4]) {
+      fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
+      fireEvent.click(within(screen.getByRole("alertdialog", { name: "Promote draft" })).getByRole("button", { name: "Promote" }));
+      await tick(0);
+      expect(a.promoteDraft).toHaveBeenLastCalledWith("g-7d19a4e0", revision);
+      expect(screen.getByRole("alert")).toHaveTextContent("The draft changed since you opened this page.");
+    }
   });
 
   it("asks before discarding and discards only after confirming", async () => {
@@ -303,7 +323,7 @@ describe("SourcesWorkspace promote and discard", () => {
     expect(a.discardDraft).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
     await tick(0);
-    expect(a.discardDraft).toHaveBeenCalledWith("g-7d19a4e0");
+    expect(a.discardDraft).toHaveBeenCalledWith("g-7d19a4e0", 3);
   });
 
   it("does not send a second request while one is in flight", async () => {
@@ -738,6 +758,7 @@ const checksLagged = () =>
       id: "g-7d19a4e0",
       kind: "upload",
       state: "checks_failed",
+      revision: 1,
       embeddedChunks: 58,
       totalChunks: 58,
       documents: 2,

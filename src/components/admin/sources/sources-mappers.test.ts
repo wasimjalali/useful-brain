@@ -27,6 +27,7 @@ function draft(over: Partial<SourcesDraft> = {}): SourcesDraft {
     id: "g-7d19a4e0",
     kind: "upload",
     state: "building",
+    revision: 1,
     embeddedChunks: 41,
     totalChunks: 58,
     documents: 2,

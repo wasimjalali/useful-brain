@@ -35,7 +35,7 @@ export async function findPassages(input: {
     generationId,
     fingerprint: REAL_STACK_FINGERPRINT,
   });
-  const { hits } = await pipeline.search({ query, principal, documentId, signal });
+  const { hits } = await pipeline.search({ query, principal, documentId, withoutPrivate: true, signal });
   const documents = await loadFoundDocuments(corpus as unknown as SqlExecutor, generationId, principal, [
     ...new Set(hits.map((hit) => hit.citation.documentId)),
   ]);

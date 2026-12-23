@@ -98,21 +98,31 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
 /** Gives the outcome to the people who can read the fix, and settles it, in one batch. */
 async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | undefined, now: number): Promise<void> {
   const grants = group ? await loadGrants(db, peopleOf(group)) : [];
-  const readers = grants.filter((person) => canAccessChunk(person, fix.document).allowed).map(({ userId }) => userId);
-  // Who asked again after the fix went live has seen what it does. They aren't told it's answered.
+  // Who asked again after the fix went live and still got a bad answer has seen what it does. They aren't told it's
+  // answered, and an open request of theirs stays open.
+  const readers = grants
+    .filter((person) => canAccessChunk(person, fix.document).allowed)
+    .map(({ userId }) => userId)
+    .filter((person) => (group?.turns.get(person)?.lastAskedAt ?? 0) < fix.liveAt);
   const asked = readers.flatMap((person) => {
     const turn = group?.turns.get(person);
-    return turn && turn.askedAt < fix.liveAt ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
+    return turn ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
   });
+  // The same again inside the batch, for a refusal that landed since the questions were read.
+  const askedSince = (person: string) =>
+    `EXISTS (SELECT 1 FROM conversations c JOIN messages q ON q.conversation_id = c.id AND q.role = 'user'
+               JOIN messages m ON m.parent_user_message_id = q.id AND m.role = 'assistant'
+             WHERE c.owner_principal_id = ${person} AND m.answer_type = 'insufficient_evidence' AND m.created_at >= ?
+               AND lower(trim(q.content)) = ?)`;
   const stillWaiting = `EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`;
   await db.batch([
     db
       .prepare(
         `UPDATE document_requests SET status = 'answered', resolved_at = ?, resolved_by = ?, seen_at = NULL
          WHERE status = 'open' AND question_normalized = ? AND created_at < ?
-           AND principal_id IN (SELECT value FROM json_each(?)) AND ${stillWaiting}`,
+           AND principal_id IN (SELECT value FROM json_each(?)) AND NOT ${askedSince("principal_id")} AND ${stillWaiting}`,
       )
-      .bind(now, fix.createdBy, fix.question, fix.liveAt, JSON.stringify(readers), fix.id),
+      .bind(now, fix.createdBy, fix.question, fix.liveAt, JSON.stringify(readers), fix.liveAt, fix.question, fix.id),
     // Who never sent a request gets one that's already answered, in their own words. An open one, or an outcome set
     // since they asked, stands.
     db
@@ -121,14 +131,14 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
            (id, principal_id, message_id, question, question_normalized, created_at, status, resolved_at, resolved_by)
          SELECT value ->> 'id', value ->> 'person', value ->> 'messageId', value ->> 'wording', ?, value ->> 'askedAt',
                 'answered', ?, ?
-         FROM json_each(?) WHERE ${stillWaiting}
+         FROM json_each(?) WHERE NOT ${askedSince("value ->> 'person'")} AND ${stillWaiting}
          ON CONFLICT (principal_id, question_normalized) DO UPDATE SET
            id = excluded.id, message_id = excluded.message_id, question = excluded.question,
            created_at = excluded.created_at, status = excluded.status, resolved_at = excluded.resolved_at,
            resolved_by = excluded.resolved_by, seen_at = NULL
          WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= excluded.created_at`,
       )
-      .bind(fix.question, now, fix.createdBy, JSON.stringify(asked), fix.id),
+      .bind(fix.question, now, fix.createdBy, JSON.stringify(asked), fix.liveAt, fix.question, fix.id),
     db
       .prepare(`UPDATE question_fixes SET status = 'live', settled_at = ? WHERE id = ? AND status = 'waiting'`)
       .bind(now, fix.id),

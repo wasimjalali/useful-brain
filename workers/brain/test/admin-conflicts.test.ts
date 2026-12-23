@@ -14,6 +14,7 @@ import type {
 } from "../../../src/lib/contracts/to-fix";
 import { getConflictScan, loadScanPassages, saveConflict } from "../../../src/lib/store/conflicts";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
+import { loadToFix } from "../../../src/lib/store/to-fix";
 import { personaCookies } from "./admin-helpers";
 import { sessionEnv } from "./chat-helpers";
 import { seedCorpus, type PersonaId } from "./seed";
@@ -118,6 +119,56 @@ describe("disagreements on To fix", () => {
     expect(await (await call("/admin/to-fix")).text()).not.toMatch(/SECRET DIFFERENCE|Incident Runbook/);
   });
 
+  it("never shows a restricted old passage because its new version is open and went live mid-read", async () => {
+    await clash([RUNBOOK, "Paging note"], [SECURITY, "password manager"]);
+    const next = "g-cf-next";
+    const copy = (table: string, columns: string, changed: Record<string, string>) =>
+      env.CORPUS_DB.prepare(
+        `INSERT INTO ${table} (generation_id, ${columns}) SELECT '${next}', ${columns.split(", ").map((column) => changed[column] ?? column).join(", ")}
+         FROM ${table} WHERE generation_id = ?`,
+      ).bind(activeId);
+    // The next version of the runbook says something else, to everyone.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES (?, 'ready', 1, 1)").bind(next),
+      copy("document_versions", "id, document_id, r2_key, content_digest, byte_size, created_at", { id: "id || '-n'" }),
+      copy("document_catalog", "document_id, title, access_scope, allowed_roles, allowed_departments, chunk_count, file_name, updated_at", {
+        access_scope: "'public'",
+      }),
+      copy("document_bodies", "document_id, body", { body: "'New words.'" }),
+      copy(
+        "chunks",
+        `chunk_id, document_id, document_version_id, heading, chunk_index, content, start_offset, end_offset, content_digest, vector_id, acl_group,
+         access_scope, allowed_roles, allowed_departments, metadata, created_at`.replace(/\s+/g, " "),
+        { chunk_id: "chunk_id || '-n'", document_version_id: "document_version_id || '-n'", vector_id: "vector_id || '-n'", content: "'New words.'",
+          content_digest: "content_digest || '-n'", access_scope: "'public'" },
+      ),
+    ]);
+    const go = (id: string) => env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1").bind(id).run();
+    const racing = {
+      batch: corpus.batch,
+      prepare(sql: string) {
+        const statement = env.CORPUS_DB.prepare(sql);
+        if (!sql.includes("FROM conflicts f")) return statement;
+        return {
+          bind: (...values: string[]) => ({
+            all: async () => {
+              const rows = await statement.bind(...values).all();
+              await go(next);
+              return rows;
+            },
+          }),
+        };
+      },
+    } as unknown as SqlExecutor;
+    const principal = { userId: "member-jordan", roles: ["admin"], departments: ["operations"] };
+    try {
+      const items = await loadToFix({ operations: env.OPERATIONS_DB as never, corpus: racing, principal, owner: null, now: Date.now() });
+      expect(items.filter((item) => item.kind === "conflict")).toEqual([]);
+    } finally {
+      await go(activeId);
+    }
+  });
+
   it("puts a pair aside for everyone with an audit row, but not one the admin can't see", async () => {
     await vendorsAndSecurity();
     await clash([RUNBOOK, "Paging note"], [SECURITY, "password manager"]);
@@ -147,7 +198,7 @@ describe("disagreements on To fix", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("Reviews happen each quarter or never");
 
-    const added = await read<FixAddedResponse>("/admin/to-fix/fix", { ...target, at: fix.at, before: fix.before, after: fix.after, idempotencyKey: "k-conflict" });
+    const added = await read<FixAddedResponse>("/admin/to-fix/fix", { ...target, version: fix.version, at: fix.at, before: fix.before, after: fix.after, idempotencyKey: "k-conflict" });
     expect(added.documentId).toBe(VENDORS);
     expect(await env.OPERATIONS_DB.prepare("SELECT COUNT(*) AS n FROM question_fixes").first()).toEqual({ n: 0 });
     // Its document is in the draft, so the row only waits.
@@ -221,6 +272,10 @@ describe("asking for a check", () => {
       expect(check).toMatchObject({ status: "running" });
       expect(found.map(({ difference }) => difference)).toEqual(["Reviews happen each quarter or never"]);
       expect((await call(url, undefined, cookies["member-maya"])).status).toBe(403);
+      // The evidence is only in the draft, so To fix must not link it as a live document.
+      const [{ id }] = found;
+      const fix = await read<SuggestFixResponse>("/admin/to-fix/suggest", { documentId: SECURITY, question: null, conflictId: id });
+      expect(fix.sources).toEqual([expect.objectContaining({ documentId: VENDORS, inDraft: true })]);
       // A draft that changed was checked again, so this result no longer speaks for it.
       await env.CORPUS_DB.prepare("UPDATE draft_checks SET finished_at = 10 WHERE generation_id = ?").bind(draft).run();
       expect((await read<DraftCheckResponse>(url)).check).toBeNull();

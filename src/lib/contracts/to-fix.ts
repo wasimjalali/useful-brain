@@ -139,6 +139,8 @@ export type FixSource = {
   text: string;
   /** Who can read the document, to warn when a new one would reach more people. */
   readers: DocumentReaders;
+  /** It's in the open draft, so there's no live document to open yet. */
+  inDraft?: true;
 };
 
 /** POST /admin/to-fix/draft: a first draft of a document that answers the question. */
@@ -148,12 +150,19 @@ export type DraftAnswerResponse = {
   /** Markdown paragraphs with "[1]" labels into `sources` and "[Fill in: ...]" where a fact is missing. */
   body: string;
   sources: FixSource[];
+  /**
+   * Restricted documents the model read for it, cited or not: a title or a blank can give one away without citing it.
+   * The readers start from these, and wider ones get a warning.
+   */
+  restricted: { title: string; readers: DocumentReaders }[];
   /** What each person who asked can read by, with no names: how many of them the chosen readers reach. */
   askers: { roles: string[]; departments: string[] }[];
 };
 
 export const ANSWER_TITLE_MAX = 120;
 export const ANSWER_BODY_MAX = 20_000;
+/** New wording can add as much to the words it replaces, which can be a whole long document. */
+export const fixMax = (before: string) => before.length + ANSWER_BODY_MAX;
 
 /** POST /admin/to-fix/answer: the edited draft, as a new Markdown document in the open draft. */
 export type AddAnswerBody = {
@@ -179,6 +188,8 @@ export type FixTarget = { documentId: string } & ({ question: string; conflictId
 export type SuggestFixBody = FixTarget;
 export type SuggestFixResponse = {
   document: { id: string; title: string; fileName: string };
+  /** The live version this is about. Saving sends it back: a document that changed since is refused, not overwritten. */
+  version: string;
   route: FixRoute;
   section: string;
   /** The words the live document has, and where they start in its text. */
@@ -187,11 +198,17 @@ export type SuggestFixResponse = {
   /** What they'd say instead, with "[Fill in: ...]" where a fact is missing. Equal to `before` when nothing better is known. */
   after: string;
   sources: FixSource[];
+  /** Titles of documents the model read for it that some of this document's readers can't read. */
+  tooWide: string[];
 };
 
 /** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */
-export type AddFixBody = SuggestFixBody & { at: number; before: string; after: string; idempotencyKey: string };
+export type AddFixBody = SuggestFixBody & { version: string; at: number; before: string; after: string; idempotencyKey: string };
 
 /** POST /admin/to-fix/replacement: a corrected file for a document that can't be edited here. Its bytes follow. */
-export type ReplacementBody = SuggestFixBody & { file: { name: string; size: number }; idempotencyKey: string };
+export type ReplacementBody = SuggestFixBody & {
+  version: string;
+  file: { name: string; size: number };
+  idempotencyKey: string;
+};
 export type ReplacementResponse = FixAddedResponse & { batchId: string; fileId: string };

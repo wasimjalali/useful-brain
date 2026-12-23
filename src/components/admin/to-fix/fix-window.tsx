@@ -34,6 +34,7 @@ export function FixWindow({
   title,
   kept,
   actions,
+  onSuggested,
   onKeep,
   onDone,
   onClose,
@@ -45,6 +46,8 @@ export function FixWindow({
   title: string;
   kept: KeptFix | undefined;
   actions: FixActions;
+  /** A suggestion arrived, maybe after the window was closed and opened again. */
+  onSuggested: (fix: KeptFix) => void;
   onKeep: (fix: KeptFix) => void;
   /** It's in the draft: what to tell the admin. */
   onDone: (notice: string) => void;
@@ -57,7 +60,7 @@ export function FixWindow({
   async function suggest() {
     setFailed(false);
     const result = await actions.suggestFix(target).catch((cause: unknown) => rejectedAction("to_fix_suggest", cause));
-    if (result.ok) onKeep({ draft: fixDraftFrom(result.data), uploadKeys: {} });
+    if (result.ok) onSuggested({ draft: fixDraftFrom(result.data), uploadKeys: {} });
     else setFailed(true);
   }
   const asked = useRef(kept !== undefined);
@@ -81,7 +84,12 @@ export function FixWindow({
     const name = [file.name, file.size, file.lastModified].join("/");
     const idempotencyKey = uploadKeys[name] ?? crypto.randomUUID();
     onKeep({ draft, uploadKeys: { ...uploadKeys, [name]: idempotencyKey } });
-    const place = await actions.replaceDocument({ ...target, file: { name: file.name, size: file.size }, idempotencyKey });
+    const place = await actions.replaceDocument({
+      ...target,
+      version: draft.suggestion.version,
+      file: { name: file.name, size: file.size },
+      idempotencyKey,
+    });
     return place.ok ? actions.putFile(place.data.batchId, place.data.fileId, file) : messageOf(place);
   }
 
@@ -93,8 +101,8 @@ export function FixWindow({
       onChange={(draft) => onKeep({ draft, uploadKeys: kept?.uploadKeys ?? {} })}
       onClose={onClose}
       onRetry={() => void suggest()}
-      onSave={({ suggestion: { at, before }, after, idempotencyKey }) =>
-        void send(async () => messageOf(await actions.addFix({ ...target, at, before, after, idempotencyKey })))
+      onSave={({ suggestion: { version, at, before }, after, idempotencyKey }) =>
+        void send(async () => messageOf(await actions.addFix({ ...target, version, at, before, after, idempotencyKey })))
       }
       onUpload={(file) => {
         if (kept) void send(() => sendFile(file, kept));

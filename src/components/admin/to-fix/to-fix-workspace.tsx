@@ -139,6 +139,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 
   function rowActions(row: ToFixRowView) {
     if (row.kind === "overdue") {
+      if (!row.canConfirm) return null;
       return (
         <Button
           aria-label={`Still correct: ${row.title}`}
@@ -281,10 +282,12 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
       {open?.window === "fix" ? (
         <FixWindow
           actions={actions}
-          kept={fixes[`${open.row.id}/${open.target.documentId}`]}
+          kept={fixes[fixKey(open)]}
           onClose={closeWindow}
           onDone={(done) => settled(open.row, done)}
-          onKeep={(fix) => setFixes((current) => ({ ...current, [`${open.row.id}/${open.target.documentId}`]: fix }))}
+          onKeep={(fix) => setFixes((current) => ({ ...current, [fixKey(open)]: fix }))}
+          // The first one stands: a second, asked for by closing and opening the window, must not replace edited words.
+          onSuggested={(fix) => setFixes((current) => ({ [fixKey(open)]: fix, ...current }))}
           problem={open.row.title}
           target={open.target}
           title={open.title}
@@ -303,6 +306,8 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     </>
   );
 }
+
+const fixKey = ({ row, target }: Extract<OpenWindow, { window: "fix" }>) => `${row.id}/${target.documentId}`;
 
 const STEP = { answer: "Write the answer", fix: "Suggest a fix" } as const;
 

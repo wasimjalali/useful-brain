@@ -124,7 +124,7 @@ export async function handleAdminToFixRoute(input: {
     const [scan, conflicts] = target
       ? await Promise.all([
           latestConflictScan(corpus, { target, userId: principal.id, now }),
-          loadConflictItems({ operations, corpus, principal: reader, draftId }),
+          loadConflictItems({ operations, corpus, principal: reader, generationId: draftId }),
         ])
       : [null, []];
     done("admin-to-fix-draft-check");

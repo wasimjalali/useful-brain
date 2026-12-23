@@ -92,6 +92,8 @@ export type SourcesDraft = {
   id: string;
   kind: "upload" | "reindex";
   state: DraftState;
+  /** Goes up with every change added to the draft. Promote and discard name the one the admin saw. */
+  revision: number;
   embeddedChunks: number;
   totalChunks: number;
   /** Files added or replaced. A re-index: every document. */

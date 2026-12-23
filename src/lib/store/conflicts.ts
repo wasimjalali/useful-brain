@@ -365,15 +365,15 @@ export async function saveConflict(
 
 /** One side, with the date its document took effect. */
 export type FoundSide = ConflictSide & { effectiveDate: string | null };
-export type FoundConflict = { id: string; difference: string; foundAt: number; a: FoundSide; b: FoundSide };
+export type FoundConflict = { id: string; generationId: string; difference: string; foundAt: number; a: FoundSide; b: FoundSide };
 
 /**
  * The clashes between passages a generation has now, newest first. Not yet checked against anyone's rights: show one
- * only to an admin who can read both its documents.
+ * only to an admin who can read both its documents in the same generation.
  */
 export async function loadConflicts(
   db: SqlExecutor,
-  /** Null: the active one. */
+  /** Null: the active one. Each clash says which that was, so its documents can be read from the same one. */
   generationId: string | null,
 ): Promise<FoundConflict[]> {
   const passage = (side: "a" | "b") =>
@@ -388,13 +388,14 @@ export async function loadConflicts(
      CROSS JOIN document_catalog t${side} ON t${side}.document_id = k${side}.document_id AND t${side}.generation_id = k${side}.generation_id`;
   const { results } = await db
     .prepare(
-      `SELECT f.id, f.difference, f.found_at, f.a_start, f.a_end, f.b_start, f.b_end, ${passage("a")}, ${passage("b")}
+      `SELECT f.id, ka.generation_id, f.difference, f.found_at, f.a_start, f.a_end, f.b_start, f.b_end, ${passage("a")}, ${passage("b")}
        FROM conflicts f ${join("a")} ${join("b")}
        GROUP BY f.id ORDER BY f.found_at DESC, f.id`,
     )
     .bind(generationId, generationId)
     .all<{
       id: string;
+      generation_id: string;
       difference: string;
       found_at: number;
       a_start: number;
@@ -412,6 +413,7 @@ export async function loadConflicts(
   };
   return results.map((row) => ({
     id: row.id,
+    generationId: row.generation_id,
     difference: row.difference,
     foundAt: row.found_at,
     a: side(row.a_passage, row.a_start, row.a_end, row.a_effective),

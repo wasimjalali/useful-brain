@@ -122,13 +122,15 @@ export function DraftCheck({
       {fixing ? (
         <FixWindow
           actions={actions}
-          kept={kept[fixing.conflict.id]}
+          kept={kept[keyOf(fixing)]}
           onClose={() => setFixing(null)}
           onDone={() => {
             setFixing(null);
             onDraftChanged();
           }}
-          onKeep={(fix) => setKept((current) => ({ ...current, [fixing.conflict.id]: fix }))}
+          onKeep={(fix) => setKept((current) => ({ ...current, [keyOf(fixing)]: fix }))}
+          // The first one stands: one that arrives late must not replace edited words.
+          onSuggested={(fix) => setKept((current) => ({ [keyOf(fixing)]: fix, ...current }))}
           problem={fixing.conflict.difference}
           target={{ documentId: fixing.document.id, question: null, conflictId: fixing.conflict.id }}
           title={fixing.document.title}
@@ -137,6 +139,9 @@ export function DraftCheck({
     </>
   );
 }
+
+/** Either side of a disagreement can be the wrong one, and each has its own wording. */
+const keyOf = ({ conflict, document }: { conflict: ToFixConflict; document: { id: string } }) => `${conflict.id}/${document.id}`;
 
 const PARTIAL = "Some passages couldn't be compared.";
 

@@ -2,6 +2,7 @@ import type { Principal } from "../acl/access";
 import { WorkerNotFoundError } from "../cf/worker-errors";
 import type { DocumentReaders } from "../contracts/library";
 import type { FixRoute } from "../contracts/to-fix";
+import { sha256Hex } from "../ingest/digests";
 import { fileExtension, type UploadAcl } from "../ingest/upload-validation";
 import type { SqlExecutor } from "../store/corpus-d1";
 import { fileNameOf } from "../store/document-catalog";
@@ -11,6 +12,10 @@ export type TargetDocument = {
   id: string;
   title: string;
   fileName: string;
+  /** The generation it was read from. */
+  generationId: string;
+  /** A digest of everything an admin's change starts from: its text, stored file, title and file name. */
+  version: string;
   readers: DocumentReaders;
   acl: UploadAcl;
   body: string;
@@ -26,7 +31,7 @@ export async function loadTargetDocument(
   principal: Principal,
   documentId: string,
 ): Promise<TargetDocument> {
-  const { row, body, reconstructed } = await loadReadableDocument(corpus, generationId, principal, documentId);
+  const { row, body, reconstructed, originalKey } = await loadReadableDocument(corpus, generationId, principal, documentId);
   if (row.access_scope === "private") {
     throw new WorkerNotFoundError();
   }
@@ -39,6 +44,8 @@ export async function loadTargetDocument(
     id: row.document_id,
     title: row.title,
     fileName,
+    generationId,
+    version: await sha256Hex(JSON.stringify([body, originalKey, row.title, fileName])),
     readers: readersOf(row),
     acl: {
       accessScope: row.access_scope as UploadAcl["accessScope"],

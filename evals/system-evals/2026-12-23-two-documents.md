@@ -1,8 +1,10 @@
 # Questions that need two documents
 
 **TL;DR.** `bw060` misses one of its two documents in about 4 of 10 answers (#333). 50 new tuning questions on other
-document pairs don't show that failure: 144 of 150 answers passed, and none lost a part whose passage had been
-retrieved. With no such miss to fix, nothing in the answer path changes. The question set and the measurement ship.
+document pairs don't show that failure: 144 of 150 answers passed, and neither the draft nor the coverage pass skipped a
+retrieved part. One question did lose found facts another way: it cited two of its three, then refused the whole answer
+at the search cap (#359). With nothing to prove a `bw060` fix against, the answer path is unchanged. The question set
+and the measurement ship.
 
 ## What ran
 
