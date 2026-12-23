@@ -1,0 +1,89 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "questionsFile": "content/brightwell/tuning-two-document-questions.json",
+  "harnessGitSha": "95bdd2f8e8bc0415bfe1564f945cc97a2dc698a8",
+  "harnessDirty": true,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "f1f04765b2345d6a6f412c0936e617c5",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1",
+  "generationId": "g-437baf68-ac22-4710-9ac6-e08a5455ff08",
+  "latency": {
+    "count": 50,
+    "total": 50,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 5375,
+    "p50Ms": 4509,
+    "p95Ms": 10289
+  },
+  "live": {
+    "total": 50,
+    "scored": 50,
+    "passed": 48,
+    "failed": 2,
+    "passRate": 0.96,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 50,
+        "passed": 48,
+        "citedOther": 3
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 0.98,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 1,
+    "citedOtherCount": 3,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "b2037",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_payroll_and_tax_withholding."
+      },
+      {
+        "questionId": "b2047",
+        "category": "cross_doc",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      }
+    ]
+  }
+}

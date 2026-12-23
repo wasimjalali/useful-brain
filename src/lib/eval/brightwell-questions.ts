@@ -146,3 +146,5 @@ export function loadBrightwellQuestions(file: string): { principals: Record<stri
 
 export const BRIGHTWELL_LOCKED_FILE = path.join(BRIGHTWELL_ROOT, "questions.json");
 export const BRIGHTWELL_TUNING_FILE = path.join(BRIGHTWELL_ROOT, "tuning-questions.json");
+/** Two asked facts in two documents; expected_facts has one per part, so a missing part fails as well as a missing citation. */
+export const BRIGHTWELL_TWO_DOCUMENT_FILE = path.join(BRIGHTWELL_ROOT, "tuning-two-document-questions.json");

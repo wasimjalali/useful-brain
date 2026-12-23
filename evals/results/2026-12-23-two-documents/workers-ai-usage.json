@@ -1,0 +1,11 @@
+{
+  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, 2026-12-23 14:11 UTC to the end of the last run (15:03:55 UTC). Account-wide: other eval work on the account in that window is included, so this is an upper bound.",
+  "pricePer1000Neurons": 0.011,
+  "totalNeurons": 90772.03,
+  "totalUsd": 1.0,
+  "models": {
+    "@cf/baai/bge-m3": { "calls": 1063, "inputTokens": 598510, "neurons": 643.15 },
+    "@cf/baai/bge-reranker-base": { "calls": 865, "inputTokens": 5554820, "neurons": 1569.95 },
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017": { "calls": 2151, "inputTokens": 4847596, "outputTokens": 229553, "neurons": 88558.93 }
+  }
+}
