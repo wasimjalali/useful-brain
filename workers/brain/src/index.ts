@@ -106,7 +106,7 @@ import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
-import { handleAdminDocumentRequestsRoute } from "./routes/admin-document-requests";
+import { handleAdminToFixRoute } from "./routes/admin-to-fix";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
 import { handleAdminSourcesRoute, runSourcesMaintenance, type SourcesEnv } from "./routes/admin-sources";
@@ -1169,9 +1169,9 @@ const brainWorker = {
         return peopleResponse;
       }
 
-      const documentRequestsResponse = await handleAdminDocumentRequestsRoute({ request, path, env, principal, requestId, started });
-      if (documentRequestsResponse) {
-        return documentRequestsResponse;
+      const toFixResponse = await handleAdminToFixRoute({ request, path, env, principal, requestId, started });
+      if (toFixResponse) {
+        return toFixResponse;
       }
 
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });

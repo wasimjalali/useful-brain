@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals, UnansweredQuestion } from "@/lib/contracts/admin-metrics";
+import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } from "@/lib/contracts/admin-metrics";
 
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -108,39 +108,13 @@ describe("mapKpis", () => {
   });
 });
 
-describe("mapUnanswered", () => {
-  const now = Date.UTC(2026, 9, 8, 12);
-  const q = (over: Partial<UnansweredQuestion> = {}): UnansweredQuestion => ({
-    question: "Is there parking?", asks: 3, lastAskedAt: now - 3600_000, requests: 1, likelyDepartment: "HR", ...over,
-  });
-  it("joins the present parts only", () => {
-    expect(mapUnanswered([q()], now)[0].meta).toBe("Asked 3 times, last today · 1 document request · likely HR");
-    expect(mapUnanswered([q({ asks: 1, requests: 0, likelyDepartment: undefined })], now)[0].meta).toBe("Asked once, today");
-    expect(mapUnanswered([q({ requests: 2, lastAskedAt: now - 3 * 86_400_000 })], now)[0].meta).toBe("Asked 3 times, last 3 days ago · 2 document requests · likely HR");
-    expect(mapUnanswered([q({ lastAskedAt: now - 86_400_000 })], now)[0].meta).toContain("yesterday");
-  });
-});
-
-describe("mapOpenRequests", () => {
-  it("heads a group with its newest wording and says how many people asked, and when last", () => {
-    const now = Date.UTC(2026, 9, 8, 12);
-    const view = mapOpenRequests({
-      generatedAt: now,
-      draftOpen: true,
-      canResolve: false,
-      groups: [
-        { ids: ["dr-2", "dr-1"], wordings: ["Is there parking?", "is there PARKING?"], askedAfter: ["Is there a gym?"], lastAskedAt: now - 86_400_000 },
-        { ids: ["dr-3"], wordings: ["Gym"], askedAfter: [], lastAskedAt: now - 40 * 86_400_000 },
-      ],
-    });
-    expect(view).toEqual({
-      draftOpen: true,
-      canResolve: false,
-      items: [
-        { requestIds: ["dr-2", "dr-1"], question: "Is there parking?", wordings: ["Is there parking?", "is there PARKING?"], askedAfter: ["Is there a gym?"], meta: "2 people asked, last yesterday" },
-        { requestIds: ["dr-3"], question: "Gym", wordings: ["Gym"], askedAfter: [], meta: "1 person asked, 40 days ago" },
-      ],
-    });
+describe("mapToFixSummary", () => {
+  it.each([
+    [{ questions: 6, documents: 3 }, "9 problems", "6 questions · 3 documents"],
+    [{ questions: 1, documents: 0 }, "1 problem", "1 question"],
+    [{ questions: 0, documents: 0 }, "Nothing to fix", ""],
+  ])("%o", (summary, headline, detail) => {
+    expect(mapToFixSummary(summary)).toEqual({ headline, detail });
   });
 });
 

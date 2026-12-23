@@ -1,0 +1,204 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import type { ToFixItem, ToFixOverdue, ToFixQuestion, ToFixResponse, ToFixSummaryResponse } from "../../../src/lib/contracts/to-fix";
+import { personaCookies, seedTurn, type SeedMessage } from "./admin-helpers";
+import { call } from "./chat-helpers";
+import { seedCorpus, type PersonaId } from "./seed";
+
+const DAY = 24 * 3_600_000;
+const HANDBOOK = "doc-public-handbook";
+const VENDORS = "doc-ops-vendors";
+/** Jordan, the admin, can't read these: the role gives no read rights. */
+const FINANCE = "doc-finance-policy";
+const PRIVATE = "doc-private-maya";
+let cookies: Record<PersonaId, string>;
+let admin: string;
+let activeId: string;
+
+beforeAll(async () => {
+  cookies = await personaCookies();
+  admin = cookies["member-jordan"];
+  await seedCorpus();
+  const active = await env.CORPUS_DB.prepare("SELECT active_generation_id AS id FROM corpus_state").first<{ id: string }>();
+  activeId = active!.id;
+});
+
+beforeEach(async () => {
+  await env.OPERATIONS_DB.batch(
+    ["document_requests", "admin_audit", "message_feedback", "evidence_snapshots", "question_fixes", "dismissed_problems", "messages", "conversations"].map(
+      (table) => env.OPERATIONS_DB.prepare(`DELETE FROM ${table}`),
+    ),
+  );
+  await env.CORPUS_DB.batch([
+    env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = NULL"),
+    env.CORPUS_DB.prepare("DELETE FROM draft_actions"),
+    env.CORPUS_DB.prepare("DELETE FROM drafts"),
+  ]);
+});
+
+async function toFix(): Promise<ToFixItem[]> {
+  const response = await call("/admin/to-fix", admin);
+  expect(response.status).toBe(200);
+  return ((await response.json()) as ToFixResponse).items;
+}
+const questions = async () => (await toFix()).filter((item): item is ToFixQuestion => item.kind === "question");
+const overdue = async () => (await toFix()).filter((item): item is ToFixOverdue => item.kind === "overdue");
+
+let turns = 0;
+async function asked(owner: PersonaId, question: string, over: Partial<SeedMessage> = {}): Promise<string> {
+  turns += 1;
+  const id = `tf-${turns}`;
+  await seedTurn({ id, owner, question, at: Date.now() - DAY, answerType: "insufficient_evidence", ...over });
+  return id;
+}
+const answered = (owner: PersonaId, question: string, over: Partial<SeedMessage> = {}) =>
+  asked(owner, question, { answerType: "grounded", evidenceDocuments: [HANDBOOK], citedLabels: ["[1]"], ...over });
+const voteDown = (messageId: string, person: PersonaId, reason: string | null = null) =>
+  env.OPERATIONS_DB.prepare(
+    "INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at) VALUES (?, ?, 'down', ?, ?)",
+  )
+    .bind(messageId, person, reason, Date.now() - 1000)
+    .run();
+const request = (person: PersonaId, question: string) => call("/document-requests", cookies[person], { json: { question } });
+const setReviewBy = (id: string, date: string) =>
+  env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = ? WHERE document_id = ? AND generation_id = ?").bind(date, id, activeId).run();
+const close = async (item: ToFixQuestion, outcome: string) => {
+  const response = await call("/admin/to-fix/close", admin, {
+    json: { question: item.wordings[0], requestIds: item.requestIds, outcome, through: item.lastAt },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as { closed: boolean };
+};
+
+describe("questions to fix", () => {
+  it("makes one row of a question asked, requested and voted down, and counts each person once", async () => {
+    await asked("member-maya", "Can contractors take  PARENTAL leave?");
+    await asked("member-maya", "can contractors take parental leave?");
+    await request("member-maya", "Can contractors take parental leave?");
+    await voteDown(await answered("member-priya", "can contractors take parental leave?"), "member-priya", "outdated");
+    await asked("member-priya", "Is there parking?");
+
+    const items = await questions();
+    expect(items.map((item) => [item.people, item.noAnswer, item.requestIds.length, item.votes])).toEqual([
+      [2, 1, 1, [{ reason: "outdated", people: 1 }]],
+      [1, 1, 0, []],
+    ]);
+    // The newest wording leads: Maya's request came last.
+    expect(items[0].wordings[0]).toBe("Can contractors take parental leave?");
+    expect(items[0].document).toMatchObject({ id: HANDBOOK, synced: false, inDraft: false });
+  });
+
+  it("drops a question once its asker got an answer to it, unless they voted that down too", async () => {
+    await asked("member-maya", "Is there a gym?", { at: Date.now() - 3 * DAY });
+    const later = await answered("member-maya", " is there a GYM? ");
+    expect(await questions()).toEqual([]);
+    await voteDown(later, "member-maya", "wrong");
+    expect(await questions()).toMatchObject([{ people: 1, noAnswer: 0, votes: [{ reason: "wrong", people: 1 }] }]);
+    // Somebody else's answer settles nothing for them.
+    await asked("member-priya", "Is there a gym?", { at: Date.now() - 2 * DAY });
+    expect(await questions()).toMatchObject([{ people: 2, noAnswer: 1 }]);
+  });
+
+  it("looks back 30 days for asks, and keeps an open request however old", async () => {
+    await asked("member-maya", "Asked long ago", { at: Date.now() - 31 * DAY });
+    await asked("member-maya", "Asked last month", { at: Date.now() - 29 * DAY });
+    await asked("member-maya", "Failed", { status: "failed" });
+    await answered("member-maya", "Answered well");
+    await request("member-maya", "Old request");
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = 5").run();
+    expect((await questions()).map((item) => item.wordings[0])).toEqual(["Asked last month", "Old request"]);
+  });
+
+  it("names a cited document only when this admin can read it, and never for a missing source", async () => {
+    await voteDown(await answered("member-maya", "Finance?", { evidenceDocuments: [FINANCE] }), "member-maya", "wrong");
+    await voteDown(await answered("member-maya", "Private?", { evidenceDocuments: [PRIVATE] }), "member-maya", "wrong");
+    await voteDown(await answered("member-maya", "No source?"), "member-maya", "missing_source");
+    // Retrieved, not cited.
+    await voteDown(await answered("member-maya", "Uncited?", { citedLabels: [] }), "member-maya", "wrong");
+    await voteDown(
+      await answered("member-maya", "Both?", { evidenceDocuments: [FINANCE, VENDORS], citedLabels: ["[1]", "[2]"] }),
+      "member-maya",
+    );
+    const response = await call("/admin/to-fix", admin);
+    const text = await response.text();
+    const items = (JSON.parse(text) as ToFixResponse).items as ToFixQuestion[];
+    expect(Object.fromEntries(items.map((item) => [item.wordings[0], item.document?.id ?? null]))).toEqual({
+      "Finance?": null,
+      "Private?": null,
+      "No source?": null,
+      "Uncited?": null,
+      "Both?": VENDORS,
+    });
+    expect(text).not.toContain(FINANCE);
+    expect(text).not.toContain(PRIVATE);
+  });
+
+  it("puts a question aside until someone asks it again", async () => {
+    await asked("member-maya", "Is there a cat?", { at: Date.now() - 2 * DAY });
+    const [item] = await questions();
+    expect(await close(item, "dismissed")).toEqual({ closed: true });
+    expect(await questions()).toEqual([]);
+    expect(await env.OPERATIONS_DB.prepare("SELECT action, target_id FROM admin_audit").all()).toMatchObject({
+      results: [{ action: "question.dismiss", target_id: item.id }],
+    });
+    await asked("member-priya", "is there a cat?");
+    expect(await questions()).toMatchObject([{ people: 1 }]);
+  });
+
+  it("closing a requested question clears the people who only asked, and one who asks later is a new problem", async () => {
+    await asked("member-maya", "Is there parking?");
+    await request("member-priya", "Is there parking?");
+    const [item] = await questions();
+    expect(item).toMatchObject({ people: 2, requestIds: [expect.any(String)] });
+    expect(await close(item, "declined")).toEqual({ closed: true });
+    expect(await questions()).toEqual([]);
+    expect(await close(item, "answered")).toEqual({ closed: false });
+  });
+
+  it("lists a question whose fix waits in the draft last, and doesn't count it", async () => {
+    await asked("member-maya", "Waiting?");
+    await asked("member-priya", "Waiting?");
+    await asked("member-maya", "Open?");
+    await env.OPERATIONS_DB.prepare(
+      `INSERT INTO question_fixes (id, question_normalized, generation_id, document_id, created_by, created_at)
+       VALUES ('uf-1', 'waiting?', 'g-x', 'upl-x', 'member-jordan', 1)`,
+    ).run();
+    expect((await questions()).map((item) => [item.wordings[0], item.waiting])).toEqual([
+      ["Open?", false],
+      ["Waiting?", true],
+    ]);
+    const summary = (await (await call("/admin/to-fix/summary", admin)).json()) as ToFixSummaryResponse;
+    expect(summary).toEqual({ questions: 1, documents: 0 });
+  });
+});
+
+describe("overdue documents", () => {
+  it("lists the ones this admin can read, the most cited first, and says which the draft already changes", async () => {
+    for (const id of [HANDBOOK, VENDORS, FINANCE, PRIVATE]) {
+      await setReviewBy(id, "2026-01-31");
+    }
+    await answered("member-maya", "What are the core hours?", { evidenceDocuments: [VENDORS] });
+    await answered("member-priya", "Which vendors?", { evidenceDocuments: [VENDORS] });
+    await answered("member-priya", "Core hours?");
+    expect((await overdue()).map((item) => [item.id, item.people, item.document.inDraft])).toEqual([
+      [VENDORS, 2, false],
+      [HANDBOOK, 1, false],
+    ]);
+    const summary = (await (await call("/admin/to-fix/summary", admin)).json()) as ToFixSummaryResponse;
+    expect(summary).toEqual({ questions: 0, documents: 2 });
+    // Due today isn't overdue.
+    await setReviewBy(HANDBOOK, new Date().toISOString().slice(0, 10));
+    expect((await overdue()).map((item) => item.id)).toEqual([VENDORS]);
+
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, created_at, updated_at) VALUES ('g-tf', 'indexing', 1, 1)"),
+      env.CORPUS_DB.prepare("INSERT INTO drafts (generation_id, kind, created_by, created_at) VALUES ('g-tf', 'upload', 'member-jordan', 1)"),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at)
+         VALUES ('da-tf', 'g-tf', 'remove', ?, 'pending', 'member-jordan', 1)`,
+      ).bind(VENDORS),
+    ]);
+    expect((await overdue())[0].document.inDraft).toBe(true);
+  });
+});

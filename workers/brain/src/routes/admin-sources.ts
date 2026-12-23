@@ -1,4 +1,5 @@
 import { requireAdmin } from "../../../../src/lib/auth/admin";
+import { readableCatalogRow } from "../../../../src/lib/acl/access";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
@@ -15,6 +16,7 @@ import type {
   UploadFileAccepted,
   UploadReaders,
 } from "../../../../src/lib/contracts/sources";
+import { isReviewOverdue } from "../../../../src/lib/document-dates";
 import { DRAFT_CHECKS_PER_DAY, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
 import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
@@ -23,6 +25,7 @@ import {
   parseUploadRequest,
   readersToAcl,
   MAX_UPLOAD_BYTES,
+  type UploadAcl,
 } from "../../../../src/lib/ingest/upload-validation";
 import {
   activeGenerationId,
@@ -308,6 +311,53 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
   return null;
 }
 
+/** The same day a year on, as YYYY-MM-DD. 29 February becomes 28 February. */
+function yearFrom(now: number): string {
+  const date = new Date(now);
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() + 1);
+  if (date.getUTCMonth() !== month) {
+    date.setUTCDate(0);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * "Still correct": a document past its Review by date is due again in a year; its readers and Effective date stay.
+ * Saying so takes reading it, so a document this admin can't read is unknown to them.
+ */
+async function reviewedChange(
+  corpus: SqlExecutor,
+  principal: DirectoryRecord,
+  documentId: string,
+  now: number,
+): Promise<DocumentChange> {
+  const readable = readableCatalogRow({ userId: principal.id, roles: principal.roles, departments: principal.departments });
+  const row = await corpus
+    .prepare(
+      `SELECT c.access_scope, c.allowed_roles, c.allowed_departments, c.effective_date, c.review_by
+       FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
+       WHERE s.singleton = 1 AND c.document_id = ? AND ${readable.sql}`,
+    )
+    .bind(documentId, ...readable.params)
+    .first<{ access_scope: string; allowed_roles: string; allowed_departments: string } & DatesRow>();
+  if (!row || row.access_scope === "private") {
+    throw new WorkerNotFoundError();
+  }
+  if (!isReviewOverdue(row.review_by, now)) {
+    throw new WorkerValidationError("This document isn't past its Review by date.");
+  }
+  return {
+    kind: "readers",
+    acl: {
+      accessScope: row.access_scope as UploadAcl["accessScope"],
+      allowedRoles: JSON.parse(row.allowed_roles) as string[],
+      allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+    },
+    dates: { effectiveDate: row.effective_date, reviewBy: yearFrom(now) },
+  };
+}
+
 /** Ledger vectors sampled per rollback check: enough to tell a kept namespace from a purged one. */
 const ROLLBACK_VECTOR_SAMPLE = 20;
 
@@ -389,7 +439,7 @@ export async function handleAdminSourcesRoute(input: {
   const putFile = path.match(/^\/admin\/uploads\/([^/]+)\/files\/([^/]+)$/);
   const batchStatus = path.match(/^\/admin\/uploads\/([^/]+)$/);
   const draftAction = path.match(/^\/admin\/drafts\/([^/]+)\/(promote|discard|recheck)$/);
-  const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers)$/);
+  const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers|reviewed)$/);
   const rollbackAction = path.match(/^\/admin\/generations\/([^/]+)\/rollback$/);
   const owned =
     (path === "/admin/uploads" && method === "POST") ||
@@ -434,6 +484,9 @@ export async function handleAdminSourcesRoute(input: {
       const { readers, dates } = parseReadersBody(await readJson(request));
       change = { kind: "readers", acl: readersToAcl(readers), ...(dates ? { dates } : {}) };
     }
+    if (documentAction[2] === "reviewed") {
+      change = await reviewedChange(corpus, principal, documentId, started);
+    }
     const queue = requireQueue(env);
     const refusal = await changeRefusal(corpus, documentId, change);
     if (refusal) {
@@ -459,7 +512,12 @@ export async function handleAdminSourcesRoute(input: {
     await publishPendingJobs(corpus, queue, draft.generationId, { requestId, started });
     done(`admin-document-${change.kind}`);
     return json(
-      { ok: true, generationId: draft.generationId, actionId: outcome.actionId } satisfies DocumentChangeResponse,
+      {
+        ok: true,
+        generationId: draft.generationId,
+        actionId: outcome.actionId,
+        ...(change.kind === "readers" && change.dates ? { dates: change.dates } : {}),
+      } satisfies DocumentChangeResponse,
       requestId,
     );
   }

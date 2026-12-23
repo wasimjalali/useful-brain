@@ -2,8 +2,9 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ConversationView } from "../../../src/lib/contracts/chat";
-import type { OpenRequestsResponse, OwnRequestsResponse } from "../../../src/lib/contracts/document-requests";
+import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-requests";
 import type { ShellResponse } from "../../../src/lib/contracts/shell";
+import type { ToFixQuestion, ToFixResponse } from "../../../src/lib/contracts/to-fix";
 import { personaCookies, seedTurn } from "./admin-helpers";
 import { call } from "./chat-helpers";
 import type { PersonaId } from "./seed";
@@ -34,20 +35,32 @@ async function json<T>(path: string, cookie: string, body?: unknown): Promise<T>
   return (await response.json()) as T;
 }
 
-const open = () => json<OpenRequestsResponse>("/admin/document-requests", admin);
+/** The question behind each request To fix has listed, so a page loaded earlier can still try to resolve it. */
+const questionOf = new Map<string, string>();
+async function open() {
+  const { items, draftOpen, canAct } = await json<ToFixResponse>("/admin/to-fix", admin);
+  const listed = items.filter((item): item is ToFixQuestion => item.kind === "question" && item.requestIds.length > 0);
+  for (const item of listed) item.requestIds.forEach((id) => questionOf.set(id, item.wordings[0]));
+  return { draftOpen, canAct, groups: listed.map((item) => ({ ...item, ids: item.requestIds })) };
+}
 const own = async (cookie: string) => (await json<OwnRequestsResponse>("/document-requests", cookie)).requests;
 const askLibrary = (cookie: string, question: string) => json("/document-requests", cookie, { question });
 const askFrom = (cookie: string, messageId: string) =>
   json<{ requested: boolean; outcome?: string }>(`/messages/${messageId}/request-document`, cookie, {});
 const resolve = (ids: string[], outcome = "answered") =>
-  json<{ resolved: number }>("/admin/document-requests/resolve", admin, { ids, outcome });
+  json<{ closed: boolean }>("/admin/to-fix/close", admin, {
+    question: questionOf.get(ids[0]),
+    requestIds: ids,
+    outcome,
+    through: Date.now(),
+  });
 const refusal = async (id: string, cookie: string) =>
   (await json<ConversationView>(`/conversations/conv-${id}`, cookie)).turns[0];
 const unseenAt = async (cookie: string) => (await json<ShellResponse>("/shell", cookie)).unseenOutcomeAt;
 const audits = async () =>
   (
     await env.OPERATIONS_DB.prepare(
-      `SELECT admin_principal_id, action, before_json, after_json FROM admin_audit ORDER BY created_at`,
+      `SELECT admin_principal_id, action, before_json, after_json FROM admin_audit WHERE action = 'document_request.resolve' ORDER BY created_at`,
     ).all<{ admin_principal_id: string; action: string; before_json: string; after_json: string }>()
   ).results;
 
@@ -77,10 +90,10 @@ describe("open requests", () => {
        VALUES ('dr-old', 'member-maya', NULL, 'who fixes the printer?', 5)`,
     ).run();
 
-    const { groups, canResolve } = await open();
-    expect(canResolve).toBe(true);
+    const { groups, canAct } = await open();
+    expect(canAct).toBe(true);
     expect(groups.map((group) => [group.wordings, group.ids.length])).toEqual([
-      [["can contractors take parental leave?", "Can contractors take  PARENTAL leave?"], 2],
+      [["can contractors take parental leave?", "Can contractors take PARENTAL leave?"], 2],
       [["Parking in Toronto"], 1],
       [["who fixes the printer?"], 1],
     ]);
@@ -139,8 +152,10 @@ describe("open requests", () => {
   });
 
   it("is for admins only", async () => {
-    expect((await call("/admin/document-requests", maya)).status).toBe(403);
-    expect((await call("/admin/document-requests/resolve", maya, { json: { ids: ["dr-1"], outcome: "answered" } })).status).toBe(403);
+    for (const path of ["/admin/to-fix", "/admin/to-fix/summary"]) {
+      expect((await call(path, maya)).status).toBe(403);
+    }
+    expect((await call("/admin/to-fix/close", maya, { json: { question: "Q", requestIds: ["dr-1"], outcome: "answered", through: 1 } })).status).toBe(403);
   });
 });
 
@@ -150,7 +165,7 @@ describe("resolving", () => {
     const [seen] = (await open()).groups;
     await askLibrary(priya, "Parking in Toronto");
 
-    expect(await resolve(seen.ids, "declined")).toEqual({ resolved: 1 });
+    expect(await resolve(seen.ids, "declined")).toEqual({ closed: true });
     expect((await own(maya))[0]).toMatchObject({ status: "declined", question: "Parking in Toronto", unseen: true });
     expect((await own(priya))[0]).toMatchObject({ status: "open", resolvedAt: null, unseen: false });
     const rows = await audits();
@@ -163,15 +178,29 @@ describe("resolving", () => {
     await askLibrary(maya, "Parking in Toronto");
     const [{ ids }] = (await open()).groups;
     const results = await Promise.all([resolve(ids, "answered"), resolve(ids, "declined"), resolve(ids, "answered")]);
-    expect(results.map((result) => result.resolved).sort()).toEqual([0, 0, 1]);
+    expect(results.filter((result) => result.closed)).toHaveLength(1);
     const rows = await audits();
     expect(rows).toHaveLength(1);
     expect((await own(maya))[0].status).toBe(JSON.parse(rows[0].after_json).status);
   });
 
   it("refuses an empty, malformed or unknown body before storage", async () => {
-    for (const body of [{}, { ids: [], outcome: "answered" }, { ids: ["dr-1"], outcome: "open" }, { ids: ["no good"], outcome: "answered" }, { ids: "dr-1", outcome: "answered" }, null]) {
-      expect((await call("/admin/document-requests/resolve", admin, { json: body })).status, JSON.stringify(body)).toBe(400);
+    const good = { question: "Parking", requestIds: ["dr-1"], outcome: "answered", through: 1 };
+    const bad = [
+      {},
+      { ...good, question: " " },
+      { ...good, requestIds: [] },
+      { ...good, requestIds: ["no good"] },
+      { ...good, requestIds: "dr-1" },
+      { ...good, outcome: "open" },
+      // People who sent a request always hear what came of it.
+      { ...good, outcome: "dismissed" },
+      { ...good, through: 0 },
+      { ...good, through: "now" },
+      null,
+    ];
+    for (const body of bad) {
+      expect((await call("/admin/to-fix/close", admin, { json: body })).status, JSON.stringify(body)).toBe(400);
     }
     expect(await audits()).toEqual([]);
   });
@@ -219,7 +248,7 @@ describe("the asker's side", () => {
     expect(await refusal(before, maya)).toMatchObject({ documentRequested: true });
     expect(await own(maya)).toMatchObject([{ status: "open", question: "is there a GYM?", unseen: false }]);
     // An admin's page from before the request was made again can't resolve it.
-    expect(await resolve(ids, "declined")).toEqual({ resolved: 0 });
+    expect(await resolve(ids, "declined")).toEqual({ closed: false });
     expect((await own(maya))[0].status).toBe("open");
   });
 

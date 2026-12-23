@@ -177,7 +177,8 @@ export type SourcesSummaryResponse = Pick<SourcesResponse, "active">;
 
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };
-export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string };
+/** `dates`: the ones the change gives the document, when it sets them. */
+export type DocumentChangeResponse = { ok: true; generationId: string; actionId: string; dates?: DocumentDates };
 export type RollbackResponse = { ok: true; generationId: string };
 /** `dates` sets both dates (null clears one). Absent: the document keeps the dates it has. */
 export type DocumentReadersRequest = { readers: UploadReaders; dates?: DocumentDates };

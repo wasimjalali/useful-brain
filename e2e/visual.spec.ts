@@ -77,6 +77,7 @@ const SCREENS: Screen[] = [
     },
   },
   { name: "admin-overview", path: "/admin/overview", ready: (page) => heading(page, "Overview") },
+  { name: "admin-to-fix", path: "/admin/to-fix", ready: (page) => heading(page, "To fix") },
   { name: "admin-sources", path: "/admin/sources", ready: (page) => heading(page, "Sources") },
   {
     // The reader docked beside Sources: the table keeps its titles and gives up its secondary columns.

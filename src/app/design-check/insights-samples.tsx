@@ -1,7 +1,7 @@
 "use client";
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapOpenRequests, mapUnanswered } from "@/app/(app)/admin/overview/mappers";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -9,6 +9,9 @@ import { ActivityFilters } from "@/components/admin/activity/activity-filters";
 import { ActivitySummary } from "@/components/admin/activity/activity-summary";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
+import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
+import type { ToFixItem } from "@/lib/contracts/to-fix";
+import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
 import type {
@@ -105,28 +108,10 @@ const system = (services: HealthRow[]) => ok(mapHealth({ services, checkedAt: NO
 const EVALS = ok(mapEvalsSummary([run("eval-b", 9, NOW - DAY), run("eval-a", 8, NOW - 4 * DAY)]));
 const QUIET_WEEK = ok(mapRecentAnswers(WEEK.map((day) => ({ ...day, errors: 0 }))));
 
-const UNANSWERED = [
-  { question: "Can contractors take parental leave?", asks: 6, lastAskedAt: NOW - 3_600_000, requests: 2, likelyDepartment: "hr" },
-  { question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", asks: 3, lastAskedAt: NOW - DAY, requests: 0, likelyDepartment: "finance" },
-  { question: "Who approves a second monitor?", asks: 2, lastAskedAt: NOW - 2 * DAY, requests: 1 },
-  { question: "Is there parking at the Toronto office?", asks: 1, lastAskedAt: NOW - 3 * DAY, requests: 0 },
-];
-
-const REQUESTS = {
-  generatedAt: NOW,
-  groups: [
-    { ids: ["dr-1", "dr-2"], wordings: ["Can contractors take parental leave?"], askedAfter: [], lastAskedAt: NOW - 3_600_000 },
-    { ids: ["dr-3"], wordings: ["And for Toronto?"], askedAfter: ["Is there parking at the Dublin office?"], lastAskedAt: NOW - 40 * DAY },
-  ],
-  draftOpen: true,
-  canResolve: true,
-};
-
 export function OverviewSamples() {
   return (
     <div className="flex flex-col gap-10">
       <OverviewView
-        days={7}
         evals={EVALS}
         facts={ok(
           mapFacts({
@@ -134,7 +119,6 @@ export function OverviewSamples() {
           }),
         )}
         kpis={ok(mapKpis(OVERVIEW))}
-        requests={ok(mapOpenRequests(REQUESTS))}
         status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS)}
         system={system(SYNC_FAILED)}
         tokens={ok({
@@ -144,9 +128,43 @@ export function OverviewSamples() {
           ],
           note: "1 answer has no recorded usage.",
         })}
-        unanswered={ok(mapUnanswered(UNANSWERED, NOW))}
+        toFix={ok(mapToFixSummary({ questions: 6, documents: 3 }))}
       />
       <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS)} system={system(HEALTHY)} />
+    </div>
+  );
+}
+
+const TO_FIX: ToFixItem[] = [
+  {
+    kind: "question", id: "q-1", wordings: ["How many weeks of paid leave do I get if I adopt?"], askedAfter: [], people: 6, noAnswer: 6,
+    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, waiting: false,
+  },
+  {
+    kind: "question", id: "q-2", wordings: ["And in Dublin?"], askedAfter: ["What's the daily meal limit when I travel?"], people: 4, noAnswer: 0,
+    requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
+    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, waiting: false,
+  },
+  {
+    kind: "overdue", id: "d-2", reviewBy: "2026-09-01", people: 3,
+    document: { id: "d-2", title: "Vendor Security Checklist", fileName: "vendor.md", synced: false, inDraft: false },
+  },
+  {
+    kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
+    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, waiting: true,
+  },
+];
+
+export function ToFixSamples() {
+  const actions = {
+    closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
+    stillCorrect: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", actionId: "da-1" } }),
+  };
+  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true });
+  return (
+    <div className="flex flex-col gap-10">
+      <ToFixWorkspace actions={actions} view={view} />
+      <ToFixWorkspace actions={actions} view={{ ...view, rows: [], waiting: [] }} />
     </div>
   );
 }

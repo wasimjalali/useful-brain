@@ -1,6 +1,5 @@
 import {
   OPEN_REQUESTS_MAX,
-  type OpenRequestGroup,
   type OwnRequest,
   type RequestOutcome,
 } from "../contracts/document-requests";
@@ -145,46 +144,31 @@ export async function markOutcomesSeen(
     .run();
 }
 
+export type OpenRequestRow = {
+  id: string;
+  principalId: string;
+  wording: string;
+  createdAt: number;
+  /** What was asked just before it in its chat: what a follow-up like "And for Dublin?" is about. */
+  askedAfter: string | null;
+};
+
 /**
- * Every open request, however old and wherever it was made, grouped by question for display. The oldest
- * OPEN_REQUESTS_MAX are read, so none waits forever behind newer ones.
- * `owner` limits it to one person's own (the public demo).
+ * Every open request, however old and wherever it was made. The oldest OPEN_REQUESTS_MAX are read, so none waits
+ * forever behind newer ones. `owner` limits it to one person's own (the public demo).
  */
-export async function listOpenRequests(
-  db: OperationsDatabase,
-  owner: string | null = null,
-): Promise<OpenRequestGroup[]> {
+export async function listOpenRequestRows(db: OperationsDatabase, owner: string | null = null): Promise<OpenRequestRow[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, question_normalized, COALESCE(question, question_normalized) AS wording, created_at,
-              ${questionBefore("content")} AS asked_after
+      `SELECT id, principal_id AS principalId, COALESCE(question, question_normalized) AS wording, created_at AS createdAt,
+              ${questionBefore("content")} AS askedAfter
        FROM document_requests
        WHERE status = 'open' AND (? IS NULL OR principal_id = ?)
        ORDER BY created_at, id LIMIT ?`,
     )
     .bind(owner, owner, OPEN_REQUESTS_MAX)
-    .all<{ id: string; question_normalized: string; wording: string; created_at: number; asked_after: string | null }>();
-  const groups = new Map<string, OpenRequestGroup>();
-  for (const row of results.reverse()) {
-    const group = groups.get(row.question_normalized);
-    if (!group) {
-      groups.set(row.question_normalized, {
-        ids: [row.id],
-        wordings: [row.wording],
-        askedAfter: row.asked_after === null ? [] : [row.asked_after],
-        lastAskedAt: row.created_at,
-      });
-      continue;
-    }
-    group.ids.push(row.id);
-    if (!group.wordings.includes(row.wording)) {
-      group.wordings.push(row.wording);
-    }
-    if (row.asked_after !== null && !group.askedAfter.includes(row.asked_after)) {
-      group.askedAfter.push(row.asked_after);
-    }
-  }
-  return [...groups.values()].sort((a, b) => b.ids.length - a.ids.length || b.lastAskedAt - a.lastAskedAt);
+    .all<OpenRequestRow>();
+  return results;
 }
 
 /** Whether a draft is waiting to go live: documents added to it can't answer anyone yet. */

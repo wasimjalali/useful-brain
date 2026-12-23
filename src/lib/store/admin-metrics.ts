@@ -10,15 +10,12 @@ import {
   type OverviewDay,
   type OverviewResponse,
   type OverviewTotals,
-  type UnansweredQuestion,
 } from "../contracts/admin-metrics";
 import type { FeedbackReason, FeedbackValue } from "../contracts/chat";
 import type { OperationsDatabase } from "./conversations";
-import { normalizeRequestQuestion } from "./document-requests";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DAYS = 7;
-const MAX_UNANSWERED = 20;
 const MAX_QUESTION_CHARS = 300;
 
 export const ACTIVITY_PAGE_DEFAULT = 25;
@@ -98,13 +95,24 @@ export function computeOverview(rows: TurnMetricRow[], now: number, range: Admin
   };
 }
 
+/** True for a passage `e` the finished answer cites. An answer whose paragraphs can't be read cites nothing. */
+export function citedBy(message: string): string {
+  return `e.citation_label IN (
+    SELECT cited.value
+    FROM json_each(CASE WHEN json_valid(${message}.structured_paragraphs_json)
+                         AND json_type(${message}.structured_paragraphs_json) = 'array'
+                        THEN ${message}.structured_paragraphs_json ELSE '[]' END) p,
+         json_each(p.value, '$.citations') cited
+  )`;
+}
+
 /**
  * One row per asked question: when a saved user message has several attempts
  * (a failed answer and its retry), only the newest completed one counts, else
  * the newest failed one. The same rule the conversation view uses, so Overview
  * and Activity agree with each other and with what the asker sees.
  */
-function latestAttempt(alias: string): string {
+export function latestAttempt(alias: string): string {
   return `NOT EXISTS (
     SELECT 1 FROM messages n
     WHERE n.parent_user_message_id = ${alias}.parent_user_message_id
@@ -157,89 +165,6 @@ export async function loadOverview(
   return computeOverview(results, now, range);
 }
 
-type UnansweredRow = {
-  created_at: number;
-  question: string | null;
-  best_candidate_department: string | null;
-};
-
-export async function loadUnanswered(
-  db: OperationsDatabase,
-  now: number,
-  owner: string | null = null,
-  range: AdminRange = "7d",
-): Promise<UnansweredQuestion[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT m.created_at AS created_at, q.content AS question,
-              m.best_candidate_department AS best_candidate_department
-       FROM messages m
-       JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
-       WHERE m.role = 'assistant' AND m.status = 'completed'
-         AND m.answer_type = 'insufficient_evidence'
-         AND m.created_at >= ? AND m.created_at <= ?
-         AND ${latestAttempt("m")}
-         AND ${OWNED_BY}
-       ORDER BY m.created_at DESC, m.id DESC`,
-    )
-    .bind(windowStart(now, ADMIN_RANGE_DAYS[range]), now, owner, owner)
-    .all<UnansweredRow>();
-
-  const groups = new Map<string, UnansweredQuestion>();
-  for (const row of results) {
-    if (!row.question) {
-      continue;
-    }
-    const key = normalizeRequestQuestion(row.question);
-    if (!key) {
-      continue;
-    }
-    // Rows arrive newest first: the first row of a group carries the latest wording.
-    const group = groups.get(key);
-    if (group) {
-      group.asks += 1;
-      if (!group.likelyDepartment && row.best_candidate_department) {
-        group.likelyDepartment = row.best_candidate_department;
-      }
-    } else {
-      groups.set(key, {
-        question: row.question.trim().replace(/\s+/g, " ").slice(0, MAX_QUESTION_CHARS),
-        asks: 1,
-        lastAskedAt: row.created_at,
-        requests: 0,
-        ...(row.best_candidate_department ? { likelyDepartment: row.best_candidate_department } : {}),
-      });
-    }
-  }
-  if (groups.size === 0) {
-    return [];
-  }
-
-  const keys = [...groups.keys()];
-  const requestCounts = new Map<string, number>();
-  for (let offset = 0; offset < keys.length; offset += 50) {
-    const batch = keys.slice(offset, offset + 50);
-    const counted = await db
-      .prepare(
-        `SELECT question_normalized AS key, COUNT(*) AS n FROM document_requests
-         WHERE question_normalized IN (${batch.map(() => "?").join(",")})
-           AND (? IS NULL OR principal_id = ?)
-         GROUP BY question_normalized`,
-      )
-      .bind(...batch, owner, owner)
-      .all<{ key: string; n: number }>();
-    for (const item of counted.results) {
-      requestCounts.set(item.key, item.n);
-    }
-  }
-  for (const [key, group] of groups) {
-    group.requests = requestCounts.get(key) ?? 0;
-  }
-  return [...groups.values()]
-    .sort((a, b) => b.asks - a.asks || b.lastAskedAt - a.lastAskedAt)
-    .slice(0, MAX_UNANSWERED);
-}
-
 /**
  * Outcome precedence: a recorded approval decision (approved, rejected or
  * expired), then a failed or unavailable turn, then each refusal type, then
@@ -253,13 +178,7 @@ const ACTIVITY_CTE = `
            (SELECT COUNT(DISTINCT COALESCE(e.document_id, e.source))
               FROM evidence_snapshots e
               WHERE e.message_id = m.id
-                AND e.citation_label IN (
-                  SELECT c.value
-                  FROM json_each(CASE WHEN json_valid(m.structured_paragraphs_json)
-                                       AND json_type(m.structured_paragraphs_json) = 'array'
-                                      THEN m.structured_paragraphs_json ELSE '[]' END) p,
-                       json_each(p.value, '$.citations') c
-                )) AS sources,
+                AND ${citedBy("m")}) AS sources,
            ${FEEDBACK_OF("m")} AS feedback,
            ${FEEDBACK_OF("m", "reason")} AS reason,
            CASE

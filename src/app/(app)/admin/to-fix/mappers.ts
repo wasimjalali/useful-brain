@@ -1,0 +1,73 @@
+import type { FeedbackReason } from "@/lib/contracts/chat";
+import type { ToFixItem, ToFixQuestion, ToFixResponse } from "@/lib/contracts/to-fix";
+import type { ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
+import { REVIEW_OVERDUE_LABEL } from "@/lib/document-dates";
+import { effectiveLabel } from "@/lib/library/mappers";
+
+const DOT = " · ";
+const DAY_MS = 86_400_000;
+
+const people = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
+
+/** Whole UTC days, as everywhere else the app counts days. */
+function daysAgo(at: number, now: number): string {
+  const days = Math.floor(now / DAY_MS) - Math.floor(at / DAY_MS);
+  if (days <= 0) return "today";
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+const MARKED: Record<FeedbackReason, string> = {
+  wrong: "Marked wrong",
+  outdated: "Marked outdated",
+  incomplete: "Marked incomplete",
+  missing_source: "Missing source",
+};
+
+/** No answer outweighs a bad one unless more people got the bad one. */
+function problemOf({ noAnswer, votes }: ToFixQuestion): string {
+  const voted = votes.reduce((sum, vote) => sum + vote.people, 0);
+  if (noAnswer >= voted) return "No answer";
+  const reason = votes.find((vote) => vote.reason !== null)?.reason;
+  return reason ? MARKED[reason] : "Voted down";
+}
+
+function mapItem(item: ToFixItem, now: number): ToFixRowView {
+  if (item.kind === "overdue") {
+    return {
+      kind: "overdue",
+      id: item.id,
+      documentId: item.document.id,
+      title: item.document.title,
+      problem: REVIEW_OVERDUE_LABEL,
+      meta: [
+        `Review by ${effectiveLabel(item.reviewBy)}`,
+        ...(item.people > 0 ? [`cited to ${people(item.people)}`] : []),
+      ].join(DOT),
+    };
+  }
+  const requests = item.requestIds.length;
+  return {
+    kind: "question",
+    id: item.id,
+    title: item.wordings[0],
+    wordings: item.wordings,
+    askedAfter: item.askedAfter,
+    requestIds: item.requestIds,
+    requestsLabel: `${people(requests)} sent a request`,
+    through: item.lastAt,
+    problem: problemOf(item),
+    meta: [
+      people(item.people),
+      ...(requests > 0 ? [`${requests} ${requests === 1 ? "request" : "requests"}`] : []),
+      ...(item.document ? [item.document.title] : []),
+      daysAgo(item.lastAt, now),
+    ].join(DOT),
+  };
+}
+
+export function mapToFix(response: ToFixResponse): ToFixView {
+  const isWaiting = (item: ToFixItem) => (item.kind === "question" ? item.waiting : item.document.inDraft);
+  const rows = (waiting: boolean) =>
+    response.items.filter((item) => isWaiting(item) === waiting).map((item) => mapItem(item, response.generatedAt));
+  return { rows: rows(false), waiting: rows(true), draftOpen: response.draftOpen, canAct: response.canAct };
+}

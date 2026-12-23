@@ -1,5 +1,5 @@
 /** View models for the Library page body and the search dialog. */
-import type { MarkedText, MatchRange, SearchSnippet } from "@/lib/contracts/library";
+import type { MarkedText, MatchRange, SearchSnippet } from "./library";
 
 export type LibraryRowView = {
   id: string;
