@@ -316,21 +316,24 @@ export async function countReadableDocuments(
 
 /**
  * `ReadableCorpus.activeDocuments` without reading any ACL: distinct documents with chunks in the active generation.
- * The corpus total, never shown to a member. No active generation reads as 0.
+ * The corpus total, never shown to a member. No active generation reads as 0. `uploadedDocuments` leaves out what a
+ * connector synced (GitHub, Google Drive): their sources have their own kind.
  */
 export async function countActiveDocuments(db: {
   prepare(query: string): { first<T>(): Promise<T | null> };
-}): Promise<number> {
+}): Promise<{ activeDocuments: number; uploadedDocuments: number }> {
   const row = await db
     .prepare(
-      `SELECT COUNT(DISTINCT k.document_id) AS n FROM corpus_state s JOIN chunks k ON k.generation_id = s.active_generation_id
+      `SELECT COUNT(DISTINCT k.document_id) AS n, COUNT(DISTINCT CASE WHEN o.kind = 'upload' THEN k.document_id END) AS uploaded
+       FROM corpus_state s JOIN chunks k ON k.generation_id = s.active_generation_id
+       LEFT JOIN documents d ON d.id = k.document_id LEFT JOIN sources o ON o.id = d.source_id
        WHERE s.singleton = 1`,
     )
-    .first<{ n: number }>();
+    .first<{ n: number; uploaded: number }>();
   if (!row) {
     throw new Error("active document count returned no row");
   }
-  return Number(row.n);
+  return { activeDocuments: Number(row.n), uploadedDocuments: Number(row.uploaded) };
 }
 
 /**

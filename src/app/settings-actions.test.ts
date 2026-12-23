@@ -146,7 +146,7 @@ describe("admin settings load", () => {
             activeGenerationId: null,
             connectors: [{ id: "uploads", kind: "upload", status: "active" }],
           })
-        : Response.json({ total: 3, enabledTotal: 3, activeDocuments: 62 }),
+        : Response.json({ total: 3, enabledTotal: 3, activeDocuments: 62, uploadedDocuments: 55 }),
     );
     const { loadAdminSettingsAction } = await import("./settings-actions");
     const result = await loadAdminSettingsAction();
@@ -156,7 +156,7 @@ describe("admin settings load", () => {
     ]);
     expect(result).toMatchObject({
       ok: true,
-      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Built in · 62 documents" }] },
+      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Built in · 55 documents" }] },
     });
   });
 });

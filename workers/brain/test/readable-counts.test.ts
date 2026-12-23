@@ -196,7 +196,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
         .bind(generationId)
         .first<{ n: number }>();
       expect(corpus.activeDocuments, `seed ${seed}`).toBe(chunkDocuments!.n);
-      expect(await countActiveDocuments(env.CORPUS_DB), `seed ${seed}`).toBe(chunkDocuments!.n);
+      expect((await countActiveDocuments(env.CORPUS_DB)).activeDocuments, `seed ${seed}`).toBe(chunkDocuments!.n);
       for (let p = 0; p < PRINCIPALS_PER_CASE; p += 1) {
         const asker = principal(random);
         const oracle = await countReadableDocuments(env.CORPUS_DB, generationId, asker);
@@ -282,12 +282,37 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
     }
   });
 
+  it("the uploaded count leaves out what a connector synced", async () => {
+    const db = env.CORPUS_DB;
+    await clear();
+    const kinds = { "rc-up": "upload", "rc-git": "github", "rc-drive": "http" };
+    await db.batch(
+      Object.entries(kinds).flatMap(([id, kind], index) => [
+        db.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES (?, ?, 'S', '{}', 1)`).bind(id, kind),
+        db.prepare(`INSERT INTO documents (id, source_id, path, access_scope, created_at) VALUES (?, ?, 'p', 'public', 1)`).bind(id, id),
+        // Two chunks each: documents are counted, not chunks.
+        ...[0, 1].map((k) =>
+          db
+            .prepare(
+              `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content,
+                 start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, allowed_roles,
+                 allowed_departments, metadata, created_at)
+               VALUES (?, ?, 'v', 'rc-kinds', 'h', ?, 'text', 0, 4, 'd', ?, ?, 'public', '[]', '[]', '{}', 1)`,
+            )
+            .bind(`rc-kind-${index}-${k}`, id, k, `rc-kind-vector-${index}-${k}`, "0".repeat(32)),
+        ),
+      ]),
+    );
+    await db.prepare(`UPDATE corpus_state SET active_generation_id = 'rc-kinds' WHERE singleton = 1`).run();
+    expect(await countActiveDocuments(db)).toEqual({ activeDocuments: 3, uploadedDocuments: 1 });
+  });
+
   it("with no active generation every count is 0", async () => {
     await clear();
     await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = NULL WHERE singleton = 1`).run();
     const corpus = await loadReadableCorpus(env.CORPUS_DB);
     expect(corpus).toEqual({ activeDocuments: 0, documents: [] });
-    expect(await countActiveDocuments(env.CORPUS_DB)).toBe(0);
+    expect(await countActiveDocuments(env.CORPUS_DB)).toEqual({ activeDocuments: 0, uploadedDocuments: 0 });
     const asker = { userId: "user-a", roles: ["manager"], departments: ["hr"] };
     expect(countReadable(corpus, asker)).toBe(0);
     expect(await countReadableActiveDocuments(env.CORPUS_DB, asker)).toBe(0);

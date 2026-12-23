@@ -19,7 +19,8 @@ export const STEP_CONFIG = {
   timeout: "10 minutes",
 } as const;
 export const REMOVE_PAGE = 20;
-export const WAIT_POLL = "30 seconds";
+/** Close together while the base copy and the files' own jobs likely run, then further apart. */
+export const waitPoll = (poll: number) => (poll < 20 ? ("3 seconds" as const) : ("30 seconds" as const));
 
 export type SyncDraftHost = {
   db: SqlExecutor;

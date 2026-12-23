@@ -22,13 +22,13 @@ export function mapAccount(identity: WorkspaceIdentity, totalDocuments?: number)
 }
 
 /** One Settings row per `/config` connector. An id this build doesn't know throws instead of vanishing from the list. */
-function mapConnector(connector: BrainConfigConnector, activeDocuments: number): SettingsConnector {
+function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number): SettingsConnector {
   switch (connector.id) {
     case "uploads":
       return {
         id: connector.id,
         name: "Uploads",
-        description: `Built in · ${activeDocuments} ${activeDocuments === 1 ? "document" : "documents"}`,
+        description: `Built in · ${uploadedDocuments} ${uploadedDocuments === 1 ? "document" : "documents"}`,
         status: connector.status,
       };
     case "support-desk":
@@ -61,7 +61,7 @@ function mapConnector(connector: BrainConfigConnector, activeDocuments: number):
 
 export function mapAdminSettings(
   config: BrainConfig,
-  activeDocuments: number,
+  uploadedDocuments: number,
 ): { config: SettingsModelConfig; connectors: SettingsConnector[] } {
   return {
     config: {
@@ -74,6 +74,6 @@ export function mapAdminSettings(
       activeGeneration: config.activeGenerationId ? shortGenerationId(config.activeGenerationId) : "None",
       configVersion: config.retrieval.configVersion,
     },
-    connectors: config.connectors.map((connector) => mapConnector(connector, activeDocuments)),
+    connectors: config.connectors.map((connector) => mapConnector(connector, uploadedDocuments)),
   };
 }

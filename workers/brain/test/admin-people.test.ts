@@ -151,7 +151,7 @@ describe("GET /admin/people", () => {
   it("the count route carries the same head counts and corpus total as the list, without the list", async () => {
     const list = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     const count = (await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse;
-    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: CORPUS_DOCUMENT_IDS.length });
+    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: CORPUS_DOCUMENT_IDS.length, uploadedDocuments: CORPUS_DOCUMENT_IDS.length });
   });
 
   it("readable counts equal the whoami counts per persona", async () => {

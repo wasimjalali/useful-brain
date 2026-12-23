@@ -27,7 +27,6 @@ import {
   type RetrievalBatchResult,
 } from "../../../src/lib/ingest/draft-checks";
 import {
-  baseChunkPages,
   copyBaseChunkPage,
   copyBaseDocuments,
   embedChunkRange,
@@ -92,14 +91,15 @@ const STEP_CONFIG = {
 } as const;
 /**
  * Seconds to wait before each further reconcile attempt while the index
- * catches up with the draft's writes, which took about 2 minutes on staging
- * (#337): close together until then, backing off to 3 min after, 19 min 40 s
- * in all. Each attempt and each wait is its own durable step, so a replay
+ * catches up with the draft's writes, which takes 2 to 4 minutes on staging
+ * (evals/system-evals/2026-12-24-draft-check-time.md): 15 s apart until then, so a
+ * draft hardly waits on an index that's ready, backing off to 3 min after,
+ * 18 min 45 s in all. Each attempt and each wait is its own durable step, so a replay
  * resumes where it was. After the last wait one more attempt runs, and then
  * the final recorded attempt.
  */
 export const RECONCILE_WAITS_S = [
-  5, 10, 15, 15, 20, 20, 30, 30, 45, 60, 60, 90, 120, 120, 180, 180, 180,
+  5, 10, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 30, 30, 60, 60, 90, 120, 120, 180, 180,
 ] as const;
 /** The stated bound on the wait: the sum of RECONCILE_WAITS_S stays under it. */
 export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
@@ -194,8 +194,6 @@ export async function reconcileWithFinalRecord(
 const WAIT_BASE_ITERATIONS = 80;
 /** Close together while the copy is likely running, then further apart. */
 const waitBaseSeconds = (attempt: number) => (attempt < 20 ? 3 : 30);
-/** Base pages copied at a time. */
-const COPY_WAVE = 6;
 /** A paused draft waits at most this many UTC days for budget before it stays paused for an operator. */
 const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -791,21 +789,21 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await copyBaseDocuments(this.db(), { draftGenerationId: job.generationId, baseGenerationId: base });
       return { copied: true };
     });
-    // The base never changes, so its pages are known up front and copy side by side.
-    const pages = await step.do("plan-copy", STEP_CONFIG, async () => baseChunkPages(this.db(), base));
-    for (let from = 0; from < pages.length; from += COPY_WAVE) {
-      await Promise.all(
-        pages.slice(from, from + COPY_WAVE).map((afterId, offset) =>
-          step.do(`copy-chunks-${from + offset}`, STEP_CONFIG, async () => {
-            await this.assertOpen(job.generationId);
-            return copyBaseChunkPage(this.context(), {
-              draftGenerationId: job.generationId,
-              baseGenerationId: base,
-              afterId,
-            });
-          }),
-        ),
-      );
+    // One page after another: side by side, their upserts are refused as too many requests.
+    let after = 0;
+    for (let page = 0; ; page += 1) {
+      const result = await step.do(`copy-chunks-${page}`, STEP_CONFIG, async () => {
+        await this.assertOpen(job.generationId);
+        return copyBaseChunkPage(this.context(), {
+          draftGenerationId: job.generationId,
+          baseGenerationId: base,
+          afterId: after,
+        });
+      });
+      if (result.nextAfterId === null) {
+        break;
+      }
+      after = result.nextAfterId;
     }
   }
 

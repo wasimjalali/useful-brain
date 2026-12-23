@@ -21,10 +21,20 @@ import { contentDigest, generationNamespace, sha256Hex, vectorIdForChunk } from 
 export const UPLOADS_SOURCE_ID = "src-uploads";
 const WRITE_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
-const VECTOR_UPSERT_LIMIT = 20;
+/** The most one upsert from a Worker may carry. */
+const VECTOR_UPSERT_LIMIT = 1000;
 const VECTOR_DELETE_LIMIT = 100;
 const EMBED_BATCH = 8;
-const COPY_PAGE = 40;
+/**
+ * Base chunks per copy page: as many as one upsert carries. Vectorize refuses upserts that come too fast (40041, Too Many
+ * Requests): 50 small ones took up to 2 minutes and some passed only on their last retry
+ * (evals/system-evals/2026-12-24-draft-check-time.md).
+ */
+const COPY_PAGE = VECTOR_UPSERT_LIMIT;
+/** Rows per D1 batch of a copy page: one batch call may take at most 30 seconds. */
+const COPY_WRITE_BATCH = 100;
+/** Vector reads in flight at a time. */
+const COPY_READS = 6;
 export const EMBED_RANGE = 40;
 
 export type VectorRecord = {
@@ -775,19 +785,6 @@ type BaseChunkRow = {
   metadata: string;
 };
 
-/** Where each page of `copyBaseChunkPage` starts (its `afterId`), for a base that holds at least one chunk. */
-export async function baseChunkPages(db: SqlExecutor, baseGenerationId: string): Promise<number[]> {
-  const rows = await db
-    .prepare(
-      `SELECT id FROM (
-         SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS n FROM chunks WHERE generation_id = ?
-       ) WHERE n % ? = 0 ORDER BY id`,
-    )
-    .bind(baseGenerationId, COPY_PAGE)
-    .all<{ id: number }>();
-  return [0, ...rows.results.map((row) => row.id)];
-}
-
 /**
  * Copies one page of base chunks into the draft: new chunk and vector ids. When
  * the base was embedded by the current model its vectors are reused through
@@ -796,7 +793,7 @@ export async function baseChunkPages(db: SqlExecutor, baseGenerationId: string):
  * vector the index doesn't return is embedded again too: a chunk left without
  * one could never reconcile, and the draft could never go live.
  * Returns the cursor for the next page, or null when the base is exhausted.
- * `documentId` limits the copy to one document.
+ * `documentId` limits the copy to one document; `pageSize` is a test hook.
  */
 export async function copyBaseChunkPage(
   ctx: IndexContext,
@@ -805,17 +802,19 @@ export async function copyBaseChunkPage(
     baseGenerationId: string;
     afterId: number;
     documentId?: string;
+    pageSize?: number;
     now?: number;
   },
 ): Promise<{ nextAfterId: number | null; copied: number; baseVectorsMissing: number }> {
   const now = input.now ?? Date.now();
+  const pageSize = input.pageSize ?? COPY_PAGE;
   const { db } = ctx;
   const only = input.documentId === undefined ? "" : " AND document_id = ?";
   const scope = input.documentId === undefined ? [] : [input.documentId];
   const page = (
     await db
       .prepare(`SELECT * FROM chunks WHERE generation_id = ? AND id > ?${only} ORDER BY id LIMIT ?`)
-      .bind(input.baseGenerationId, input.afterId, ...scope, COPY_PAGE)
+      .bind(input.baseGenerationId, input.afterId, ...scope, pageSize)
       .all<BaseChunkRow>()
   ).results;
   if (page.length === 0) {
@@ -857,17 +856,22 @@ export async function copyBaseChunkPage(
       ),
     );
   }
-  await db.batch(statements);
+  for (let index = 0; index < statements.length; index += COPY_WRITE_BATCH) {
+    await db.batch(statements.slice(index, index + COPY_WRITE_BATCH));
+  }
   let missing = 0;
   if (ctx.vectors) {
     const namespace = await generationNamespace(input.draftGenerationId);
     const valuesById = new Map<string, number[]>();
     if (reuse) {
-      for (const batch of chunksOf(
+      const { vectors } = ctx;
+      const reads = chunksOf(
         moved.map((entry) => entry.row.vector_id),
         VECTOR_GET_LIMIT,
-      )) {
-        for (const vector of await ctx.vectors.getByIds(batch)) {
+      );
+      for (let from = 0; from < reads.length; from += COPY_READS) {
+        const found = await Promise.all(reads.slice(from, from + COPY_READS).map((ids) => vectors.getByIds(ids)));
+        for (const vector of found.flat()) {
           if (vector.values && vector.values.length === EMBEDDING_DIMENSIONS) {
             valuesById.set(vector.id, Array.from(vector.values));
           }
@@ -908,7 +912,7 @@ export async function copyBaseChunkPage(
     }
   }
   return {
-    nextAfterId: page.length < COPY_PAGE ? null : page[page.length - 1].id,
+    nextAfterId: page.length < pageSize ? null : page[page.length - 1].id,
     copied: page.length,
     baseVectorsMissing: missing,
   };

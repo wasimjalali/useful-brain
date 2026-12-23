@@ -16,7 +16,6 @@ import {
   type EvalFixture,
 } from "../../../src/lib/ingest/draft-checks";
 import {
-  baseChunkPages,
   copyBaseChunkPage,
   copyBaseDocuments,
   DISCARD_GRACE_MS,
@@ -1358,9 +1357,12 @@ describe("check budget and decision", () => {
   });
 });
 
-describe("where the base copy's pages start", () => {
-  it("covers every chunk of the base once, in order, whatever other generations hold", async () => {
-    const active = await seedActive();
+describe("the base copy's pages", () => {
+  /** A live library of several pages' worth of chunks, and an open draft on it. */
+  async function bigBase() {
+    const vectors = fakeVectors();
+    const prefix = `page-${crypto.randomUUID().slice(0, 8)}-`;
+    const active = await seedActive({ ai: fakeAi(), vectors });
     const template = await env.CORPUS_DB.prepare("SELECT id FROM chunks WHERE generation_id = ? LIMIT 1").bind(active.generationId).first<{ id: number }>();
     const columns = (await env.CORPUS_DB.prepare("SELECT name FROM pragma_table_info('chunks') WHERE name NOT IN ('id', 'chunk_id', 'vector_id', 'chunk_index')").all<{ name: string }>())
       .results.map((column) => column.name)
@@ -1369,29 +1371,55 @@ describe("where the base copy's pages start", () => {
     await env.CORPUS_DB.prepare(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 130)
        INSERT INTO chunks (chunk_id, vector_id, chunk_index, ${columns})
-       SELECT 'page-' || i, 'page-' || i, 1000 + i, ${columns} FROM n, chunks WHERE chunks.id = ?`,
+       SELECT ? || i, ? || i, 1000 + i, ${columns} FROM n, chunks WHERE chunks.id = ?`,
     )
-      .bind(template!.id)
+      .bind(prefix, prefix, template!.id)
       .run();
     const draft = await newDraft();
     await copyBaseDocuments(db(), { draftGenerationId: draft.generationId, baseGenerationId: active.generationId });
-    const pages = await baseChunkPages(db(), active.generationId);
-    expect(pages.length).toBeGreaterThan(2);
-    const results = [];
-    // Last page first: they run side by side, so their order can't matter.
-    for (const afterId of [...pages].reverse()) {
-      results.unshift(
-        await copyBaseChunkPage(
-          { db: db(), ai: null, vectors: null },
-          { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId },
-        ),
-      );
+    const values = [...vectors.store.values()][0].values;
+    for (let index = 1; index <= 130; index += 1) {
+      vectors.store.set(`${prefix}${index}`, { id: `${prefix}${index}`, values, namespace: "base", metadata: {} });
     }
-    expect(results.map((page) => page.nextAfterId)).toEqual([...pages.slice(1), null]);
-    const total = active.chunkCount + 130;
-    expect(results.reduce((sum, page) => sum + page.copied, 0)).toBe(total);
-    const held = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?").bind(draft.generationId).first<{ n: number }>();
-    expect(held?.n).toBe(total);
+    return { vectors, active, draft, total: active.chunkCount + 130 };
+  }
+
+  const held = async (generationId: string) =>
+    (await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?").bind(generationId).first<{ n: number }>())?.n;
+
+  it("cover every chunk of the base once, whatever other generations hold", async () => {
+    const { active, draft, total } = await bigBase();
+    const copied: number[] = [];
+    for (let afterId: number | null = 0; afterId !== null; ) {
+      const page: Awaited<ReturnType<typeof copyBaseChunkPage>> = await copyBaseChunkPage(
+        { db: db(), ai: null, vectors: null },
+        { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId, pageSize: 40 },
+      );
+      copied.push(page.copied);
+      afterId = page.nextAfterId;
+    }
+    expect(copied.length).toBeGreaterThan(3);
+    expect(copied.reduce((sum, count) => sum + count, 0)).toBe(total);
+    expect(await held(draft.generationId)).toBe(total);
+  });
+
+  it("send a page's vectors to the index in one request, since it refuses many at once", async () => {
+    const { vectors, active, draft, total } = await bigBase();
+    const upserts: number[] = [];
+    const port = {
+      ...vectors.port,
+      upsert: async (records: Parameters<typeof vectors.port.upsert>[0]) => {
+        upserts.push(records.length);
+        return vectors.port.upsert(records);
+      },
+    };
+    const page = await copyBaseChunkPage(
+      { db: db(), ai: null, vectors: port },
+      { draftGenerationId: draft.generationId, baseGenerationId: active.generationId, afterId: 0 },
+    );
+    expect(page).toEqual({ nextAfterId: null, copied: total, baseVectorsMissing: 0 });
+    expect(upserts).toEqual([total]);
+    expect(await reconcileDraft({ db: db(), vectors: vectors.port, generationId: draft.generationId })).toMatchObject({ reconciled: true, missing: 0 });
   });
 });
 
@@ -1507,6 +1535,14 @@ describe("reconcileWithFinalRecord", () => {
     expect(total).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
     // Long enough for the lag seen in #148 (12 tries at 15 s gave up after 3 minutes).
     expect(total).toBeGreaterThan(15 * 60 * 1000);
+    // The index catches up within 4 minutes; until then a ready one is noticed within 15 seconds (#379).
+    let waited = 0;
+    for (const seconds of RECONCILE_WAITS_S) {
+      if (waited < 4 * 60) {
+        expect(seconds).toBeLessThanOrEqual(15);
+      }
+      waited += seconds;
+    }
     for (let index = 1; index < RECONCILE_WAITS_S.length; index += 1) {
       expect(RECONCILE_WAITS_S[index]).toBeGreaterThanOrEqual(RECONCILE_WAITS_S[index - 1]);
     }

@@ -91,7 +91,10 @@ export type PeopleResponse = {
 };
 
 /** `GET /admin/people/count` (admin only): the head counts and the corpus total alone, for pages that need no list. */
-export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal" | "activeDocuments">;
+export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal" | "activeDocuments"> & {
+  /** The active documents no connector synced: the built-in library and what admins uploaded. */
+  uploadedDocuments: number;
+};
 
 export type GroupView = {
   id: string;
