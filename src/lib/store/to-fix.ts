@@ -14,6 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TURNS_MAX = 2000;
 
 type TurnRow = {
+  message_id: string;
   question: string;
   person: string;
   created_at: number;
@@ -32,7 +33,7 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
     `message_feedback f WHERE f.message_id = ${message} AND f.principal_id = ${person} AND f.value = 'down'`;
   const { results } = await db
     .prepare(
-      `SELECT q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
+      `SELECT m.id AS message_id, q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
               m.answer_type = 'insufficient_evidence' AS no_answer,
               (SELECT f.created_at FROM ${down("m.id", "c.owner_principal_id")}) AS down_at,
               (SELECT f.reason FROM ${down("m.id", "c.owner_principal_id")}) AS reason,
@@ -102,12 +103,15 @@ async function loadReach(db: OperationsDatabase, since: number, owner: string | 
   return new Map(results.map((row) => [row.id, row.people]));
 }
 
-type Group = {
+/** A person's newest turn on a question. */
+export type AskedTurn = { messageId: string; wording: string; askedAt: number };
+
+export type Group = {
   key: string;
   wordings: string[];
   askedAfter: string[];
-  /** People whose newest turn on this question is counted. */
-  heard: Set<string>;
+  /** By person. Only their newest turn counts. */
+  turns: Map<string, AskedTurn>;
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
   requestIds: string[];
@@ -136,7 +140,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], heard: new Set(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -171,10 +175,10 @@ async function loadQuestions(
       continue;
     }
     // A person's newest turn speaks for them.
-    if (group.heard.has(turn.person)) {
+    if (group.turns.has(turn.person)) {
       continue;
     }
-    group.heard.add(turn.person);
+    group.turns.set(turn.person, { messageId: turn.message_id, wording: turn.question, askedAt: turn.created_at });
     if (turn.no_answer === 1) {
       group.noAnswer.add(turn.person);
       continue;
@@ -337,10 +341,16 @@ export async function dismissQuestion(
   ]);
 }
 
-async function findQuestion(db: OperationsDatabase, question: string, now: number): Promise<Group | undefined> {
+/** Every question that's a problem now, by its normalized words, with who it affects. For the server only. */
+export async function loadQuestionGroups(db: OperationsDatabase, now: number): Promise<Map<string, Group>> {
   const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
-  return groups.find(({ key }) => key === normalizeRequestQuestion(question));
+  return new Map(groups.map((group) => [group.key, group]));
 }
+
+const findQuestion = async (db: OperationsDatabase, question: string, now: number) =>
+  (await loadQuestionGroups(db, now)).get(normalizeRequestQuestion(question));
+
+export const peopleOf = (group: Group): string[] => [...new Set([...group.noAnswer, ...group.votes.keys()])];
 
 /** Why people voted a question's answers down: each different reason once. */
 export async function loadReasons(db: OperationsDatabase, question: string, now: number): Promise<FeedbackReason[]> {
@@ -348,34 +358,35 @@ export async function loadReasons(db: OperationsDatabase, question: string, now:
   return [...new Set(group?.votes.values())].filter((reason) => reason !== null);
 }
 
-/**
- * What each person a question affects can read by, with no names: how many of them a new document would reach.
- * Removed accounts are left out.
- */
-export async function loadAskers(
-  db: OperationsDatabase,
-  question: string,
-  now: number,
-): Promise<{ roles: string[]; departments: string[] }[]> {
-  const group = await findQuestion(db, question, now);
-  if (!group) {
-    return [];
-  }
+/** What each of these people can read by. Removed accounts are left out. */
+export async function loadGrants(db: OperationsDatabase, people: string[]): Promise<Principal[]> {
   const { results } = await db
     .prepare(
-      `SELECT (SELECT json_group_array(role) FROM roles WHERE principal_id = p.id) AS roles,
+      `SELECT p.id, (SELECT json_group_array(role) FROM roles WHERE principal_id = p.id) AS roles,
               (SELECT json_group_array(department) FROM departments WHERE principal_id = p.id) AS departments
        FROM principals p
        WHERE p.id IN (SELECT value FROM json_each(?))
          AND NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id = p.id AND u.disabled_at IS NOT NULL)
        ORDER BY p.id`,
     )
-    .bind(JSON.stringify([...new Set([...group.noAnswer, ...group.votes.keys()])]))
-    .all<{ roles: string; departments: string }>();
+    .bind(JSON.stringify(people))
+    .all<{ id: string; roles: string; departments: string }>();
   return results.map((row) => ({
+    userId: row.id,
     roles: JSON.parse(row.roles) as string[],
     departments: JSON.parse(row.departments) as string[],
   }));
+}
+
+/** What each person a question affects can read by, with no names: how many of them a new document would reach. */
+export async function loadAskers(
+  db: OperationsDatabase,
+  question: string,
+  now: number,
+): Promise<{ roles: string[]; departments: string[] }[]> {
+  const group = await findQuestion(db, question, now);
+  const grants = group ? await loadGrants(db, peopleOf(group)) : [];
+  return grants.map(({ roles, departments }) => ({ roles, departments }));
 }
 
 /** Notes that the open draft holds a fix for a question, so its row waits instead of asking for another. */

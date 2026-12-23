@@ -39,6 +39,14 @@ To fix: suggest a fix for a bad answer
             Closing the window keeps the wording while the page is open. The row moves to "Waiting in the draft". The demo offers no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts, src/lib/fix/suggest-fix.test.ts, workers/brain/test/admin-fixes.test.ts
 
+To fix: people hear when their fix is live
+  Path:     /admin/sources (promote or discard the draft), then Library, Your requests, as the person who asked
+  Selector: tab "Your requests", button "Ask again: ..."
+  Expected: promoting a draft that holds an answer, a fix or a corrected file from To fix tells each person the question affects (asked it, requested it or voted its answer down) who can read the new document: Answered in Your requests, in their own words, with the dot, and Ask again. It never names the document.
+            Someone who can't read it isn't told, and their question goes back to being a problem to fix. So does the whole question when the draft is discarded or its file failed. Someone who asked again after it went live isn't told, and an outcome given since they asked stands. If telling them fails, the promotion still stands and the 5-minute upkeep finishes it.
+            A document added from the row's menu or straight from Sources isn't tied to the question: resolve its request by hand.
+  Covered:  workers/brain/test/fix-outcomes.test.ts
+
 To fix: close a question without a document
   Path:     /admin/to-fix, a question row's menu
   Selector: button "More for: <question>", menu items "Resolve request" and "Dismiss", dialog "Resolve request" (buttons "Decline request" and "Mark answered")
