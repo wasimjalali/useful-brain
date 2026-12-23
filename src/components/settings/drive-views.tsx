@@ -9,6 +9,7 @@ import {
   CHANGE_LABEL,
   changeCounts,
   countOf,
+  disconnectNote,
   folderLine,
   folderSummary,
   isSyncing,
@@ -346,19 +347,22 @@ export function FolderView({
           </div>
         ) : null
       ) : (
-        <div className="flex gap-2">
-          {paused ? null : (
-            <Button disabled={busy || isSyncing(folder)} onClick={actions.onSync} variant="primary">
-              {isSyncing(folder) ? "Syncing" : "Sync now"}
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            {paused ? null : (
+              <Button disabled={busy || isSyncing(folder)} onClick={actions.onSync} variant="primary">
+                {isSyncing(folder) ? "Syncing" : "Sync now"}
+              </Button>
+            )}
+            {/* One button that changes its label, so focus stays on it. */}
+            <Button disabled={busy} onClick={paused ? actions.onResume : actions.onPause} variant={paused ? "primary" : "secondary"}>
+              {paused ? "Resume" : "Pause"}
             </Button>
-          )}
-          {/* One button that changes its label, so focus stays on it. */}
-          <Button disabled={busy} onClick={paused ? actions.onResume : actions.onPause} variant={paused ? "primary" : "secondary"}>
-            {paused ? "Resume" : "Pause"}
-          </Button>
-          <Button disabled={busy} onClick={actions.onDisconnect} variant="ghost">
-            Disconnect
-          </Button>
+            <Button disabled={busy} onClick={actions.onDisconnect} variant="ghost">
+              Disconnect
+            </Button>
+          </div>
+          <Note>{disconnectNote(folder.documents)}</Note>
         </div>
       )}
       <SettingsGroup>

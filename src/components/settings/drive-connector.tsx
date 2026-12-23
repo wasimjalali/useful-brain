@@ -10,10 +10,9 @@ import {
   setDriveReadersAction,
   syncDriveAction,
 } from "@/app/settings-actions";
-import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { DriveLink } from "@/components/drive-link";
 import { ArrowLeftIcon } from "@/components/icons";
-import { disconnectBody, driveStatus, isMoving } from "@/components/settings/drive-status";
+import { driveStatus, isMoving } from "@/components/settings/drive-status";
 import { FOCUS, FolderForm, FolderList, FolderView, NotSetUp, ShareAddress } from "@/components/settings/drive-views";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import type { DriveConnectorResponse, DriveFolderMutation, DriveFolderStatus } from "@/lib/contracts/drive-connector";
@@ -68,7 +67,6 @@ export function DriveConnector({
   const [view, setView] = useState<View>({ name: "list" });
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -198,13 +196,6 @@ export function DriveConnector({
     if (await write(() => syncDriveAction(id, { idempotencyKey }))) syncKeys.current.delete(id);
   }
 
-  async function disconnect(id: string) {
-    const done = await write(() => changeDriveFolderAction(id, "disconnect"));
-    // Closed either way: a failure's message shows on the panel, which the confirm would cover.
-    setConfirming(false);
-    if (done) go({ name: "list" }, FOCUS.folder(id));
-  }
-
   const folder = data ? folderOf(view, data.folders) : null;
   // A folder that's gone from the list leaves nothing to manage.
   const shown: View = folder === undefined ? { name: "list" } : view;
@@ -305,7 +296,7 @@ export function DriveConnector({
             onSync: () => void sync(folder.id),
             onPause: () => void write(() => changeDriveFolderAction(folder.id, "pause")),
             onResume: () => void write(() => changeDriveFolderAction(folder.id, "resume")),
-            onDisconnect: () => setConfirming(true),
+            onDisconnect: () => void write(() => changeDriveFolderAction(folder.id, "disconnect")),
             onReconnect: () => go({ name: "reconnect", id: folder.id }),
             onEditReaders: () => go({ name: "readers", id: folder.id, revision: folder.revision }),
             onAutoPublish: (on) =>
@@ -314,16 +305,6 @@ export function DriveConnector({
           busy={busy}
           folder={folder}
           shareAddress={shareAddress}
-        />
-      ) : null}
-      {confirming && folder ? (
-        <ConfirmDialog
-          body={disconnectBody(folder.documents)}
-          busy={busy}
-          confirmLabel="Disconnect folder"
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => void disconnect(folder.id)}
-          title={`Disconnect ${folder.name}?`}
         />
       ) : null}
     </section>

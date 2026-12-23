@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 
-import { changeCounts, disconnectBody, folderLine, folderSummary, isMoving } from "./drive-status";
+import { changeCounts, disconnectNote, folderLine, folderSummary, isMoving } from "./drive-status";
 
 const AT = Date.UTC(2026, 11, 9);
 const sync = (status: "queued" | "running" | "succeeded" | "no_changes" | "failed", error: string | null = null) => ({
@@ -51,7 +51,7 @@ describe("folderSummary", () => {
     ["Waiting for another draft", { waiting: true }, true],
     // Pausing ends a running sync as failed: that's not a failure to act on.
     ["Paused", { state: "paused", lastSync: sync("failed", "Stopped because the folder was paused.") }, false],
-    ["Disconnected", { state: "disconnected", lastSync: sync("running") }, false],
+    ["Disconnected", { state: "disconnected", lastSync: sync("running") }, true],
     ["Not synced yet", { lastSync: null, lastChange: null }, false],
   ])("says %s", (label, over, inSources) => {
     expect(folderSummary(folder(over))).toMatchObject({ label, inSources });
@@ -79,9 +79,7 @@ it("counts changes and files in plain words", () => {
 });
 
 it("says what a disconnect keeps, by how many documents are live", () => {
-  expect(disconnectBody(12)).toBe(
-    "Syncing stops. The 12 documents already synced stay live and stop updating. Delete them in Sources if they shouldn't be used.",
-  );
-  expect(disconnectBody(1)).toContain("The 1 document already synced stays live");
-  expect(disconnectBody(0)).toBe("Syncing stops. No documents from this folder are live.");
+  expect(disconnectNote(12)).toBe("Disconnect stops syncing. The 12 documents already synced stay live until you delete them in Sources.");
+  expect(disconnectNote(1)).toContain("The 1 document already synced stays live until you delete it in Sources.");
+  expect(disconnectNote(0)).toBe("Disconnect stops syncing.");
 });

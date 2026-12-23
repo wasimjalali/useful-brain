@@ -220,20 +220,20 @@ describe("publish when checks pass", () => {
 });
 
 describe("disconnecting", () => {
-  it("says exactly what happens first, then lists the folder as disconnected", async () => {
+  it("says what stays live beside the button, disconnects in one click and offers the way back", async () => {
     actions.changeDriveFolderAction.mockResolvedValue(updated({ ...HR, state: "disconnected" }));
     await openFolder(HR);
+    expect(
+      screen.getByText("Disconnect stops syncing. The 12 documents already synced stay live until you delete them in Sources."),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Disconnect HR policies?" });
-    expect(confirm).toHaveTextContent(
-      "Syncing stops. The 12 documents already synced stay live and stop updating. Delete them in Sources if they shouldn't be used.",
-    );
-    expect(actions.changeDriveFolderAction).not.toHaveBeenCalled();
-    fireEvent.click(within(confirm).getByRole("button", { name: "Disconnect folder" }));
-    const again = await screen.findByRole("button", { name: "Connect again, HR policies" });
-    await waitFor(() => expect(again).toHaveFocus());
+    expect(await screen.findByText("12 documents still live, not updating.")).toBeInTheDocument();
     expect(actions.changeDriveFolderAction).toHaveBeenCalledExactlyOnceWith("hr", "disconnect");
-    expect(screen.queryByRole("button", { name: "Manage HR policies" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "HR policies" })).toHaveFocus());
+    expect(screen.getByRole("link", { name: "Open Sources" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect again" }));
+    expect(await screen.findByRole("button", { name: "Connect and sync" })).toBeEnabled();
   });
 });
 
