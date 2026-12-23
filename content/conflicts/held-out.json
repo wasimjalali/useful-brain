@@ -167,7 +167,7 @@
       "department": "operations",
       "file_name": "webcast.md",
       "effective_date": null,
-      "body": "# Producing a Live Town Hall\n\n## Seating and cues\n\nStart with a list of everyone who needs to be on camera. Assign one runner to bring speakers in as the previous group leaves. No more than six people may occupy the Denver recording studio at once. Remote guests can watch the return feed from their own desks until the producer calls their names.\n\n## Going on air\n\nAt the Denver studio the transmitter must already be on when the sound check begins for a live broadcast. Keep the holding slide up until the host is seated. Give a silent count with your fingers and step clear of the wide shot before the director cuts to camera.\n\nIn 2025 the opening music ran for exactly 45 seconds. Editors using old project files should check the length of the title sequence against the current cue sheet.\n\n## After the questions\n\nRead back any questions that arrived in the room so viewers at home can follow the answers. The town hall replay allowance is 12 GB per recording. Cut the holding slide and any discussion after the closing credits before you export. Play the end of the file locally to check that the last answer is complete. Send the caption editor the final cut so that the time codes match the version employees will actually watch."
+      "body": "# Producing a Live Town Hall\n\n## Seating and cues\n\nStart with a list of everyone who needs to be on camera. Assign one runner to bring speakers in as the previous group leaves. The Denver recording studio is rated for a maximum of six people at once. Remote guests can watch the return feed from their own desks until the producer calls their names.\n\n## Going on air\n\nAt the Denver studio the transmitter must already be on when the sound check begins for a live broadcast. Keep the holding slide up until the host is seated. Give a silent count with your fingers and step clear of the wide shot before the director cuts to camera.\n\nIn 2025 the opening music ran for exactly 45 seconds. Editors using old project files should check the length of the title sequence against the current cue sheet.\n\n## After the questions\n\nRead back any questions that arrived in the room so viewers at home can follow the answers. The town hall replay allowance is 12 GB per recording. Cut the holding slide and any discussion after the closing credits before you export. Play the end of the file locally to check that the last answer is complete. Send the caption editor the final cut so that the time codes match the version employees will actually watch."
     },
     {
       "id": "ch_legal_archive",
@@ -1139,7 +1139,7 @@
       },
       "b": {
         "document_id": "ch_operations_webcast",
-        "quote": "No more than six people may occupy the Denver recording studio at once."
+        "quote": "The Denver recording studio is rated for a maximum of six people at once."
       },
       "why": "The stated Denver occupancy ceilings differ."
     },
