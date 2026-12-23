@@ -20,7 +20,7 @@ const LOGOS: Record<ConnectorId, ReactNode> = {
   "support-desk": <LifeBuoyIcon className="size-4.5" />,
   github: <GithubMark />,
   // Google's own file (drive_2026, gstatic.com), in its own colors.
-  "google-drive": <Image alt="" height={20} src="/brand/google-drive.svg" unoptimized width={20} />,
+  "google-drive": <Image alt="" height={20} loading="eager" src="/brand/google-drive.svg" unoptimized width={20} />,
 };
 
 /** A connector's logo, or its icon when it's built in, on a tile. Decorative: its name is always beside it. */

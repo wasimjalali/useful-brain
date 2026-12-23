@@ -318,6 +318,7 @@ function ConnectorList({
               key={connector.id}
               media={<ConnectorLogo id={connector.id} />}
               title={connector.name}
+              wrap
             >
               {connector.status === "not_connected" && opens ? null : (
                 <StateTag tone={status.tone}>{status.label}</StateTag>
