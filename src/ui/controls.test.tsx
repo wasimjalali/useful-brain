@@ -75,7 +75,9 @@ describe("Segmented", () => {
     const onChange = vi.fn();
     render(<Segmented label="Evidence view" onChange={onChange} options={options} value="" />);
     const cited = screen.getByRole("radio", { name: "Cited" });
-    act(() => cited.focus());
+    // Tab focuses the group, which hands the focus to its first option.
+    act(() => screen.getByRole("radiogroup", { name: "Evidence view" }).focus());
+    expect(cited).toHaveFocus();
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.keyDown(cited, { key: "ArrowRight" });
     await waitFor(() => expect(onChange).toHaveBeenCalledExactlyOnceWith("retrieved"));
