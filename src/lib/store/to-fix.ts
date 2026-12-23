@@ -1,0 +1,338 @@
+import { readableCatalogRow, type Principal } from "../acl/access";
+import type { FeedbackReason } from "../contracts/chat";
+import { TO_FIX_DAYS, TO_FIX_MAX, type ToFixDocument, type ToFixItem, type ToFixOverdue, type ToFixQuestion } from "../contracts/to-fix";
+import { sha256Hex } from "../ingest/digests";
+import { citedBy, latestAttempt } from "./admin-metrics";
+import { adminAuditStatement } from "./admin-audit";
+import type { OperationsDatabase } from "./conversations";
+import type { AdminChange, SqlExecutor } from "./corpus-d1";
+import { fileNameOf } from "./document-catalog";
+import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The newest turns read: a busy month's refusals and down votes. */
+const TURNS_MAX = 2000;
+
+type TurnRow = {
+  question: string;
+  person: string;
+  created_at: number;
+  no_answer: number;
+  down_at: number | null;
+  reason: FeedbackReason | null;
+  cited_json: string;
+};
+
+/**
+ * The latest attempt at each question that ended with no answer, or that its asker voted down, unless the same person
+ * got an answer to the same words since and didn't vote that one down.
+ */
+async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
+  const down = (message: string, person: string) =>
+    `message_feedback f WHERE f.message_id = ${message} AND f.principal_id = ${person} AND f.value = 'down'`;
+  const { results } = await db
+    .prepare(
+      `SELECT q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
+              m.answer_type = 'insufficient_evidence' AS no_answer,
+              (SELECT f.created_at FROM ${down("m.id", "c.owner_principal_id")}) AS down_at,
+              (SELECT f.reason FROM ${down("m.id", "c.owner_principal_id")}) AS reason,
+              (SELECT json_group_array(document_id) FROM (
+                 SELECT DISTINCT e.document_id FROM evidence_snapshots e
+                 WHERE e.message_id = m.id AND e.document_id IS NOT NULL AND ${citedBy("m")})) AS cited_json
+       FROM messages m
+       JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.created_at >= ?
+         AND (m.answer_type = 'insufficient_evidence' OR EXISTS (SELECT 1 FROM ${down("m.id", "c.owner_principal_id")}))
+         AND ${latestAttempt("m")}
+         AND (? IS NULL OR c.owner_principal_id = ?)
+         AND NOT EXISTS (
+           SELECT 1 FROM conversations c2
+           JOIN messages q2 ON q2.conversation_id = c2.id AND q2.role = 'user'
+             AND lower(trim(q2.content)) = lower(trim(q.content))
+           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND m2.role = 'assistant'
+             AND m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
+           WHERE c2.owner_principal_id = c.owner_principal_id
+             AND NOT EXISTS (SELECT 1 FROM ${down("m2.id", "c2.owner_principal_id")})
+         )
+       ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
+    )
+    .bind(since, owner, owner, TURNS_MAX)
+    .all<TurnRow>();
+  return results;
+}
+
+/** Up to when each question is settled: for one person by the outcome they were given, for everyone by a dismissal. */
+async function loadClosed(db: OperationsDatabase, since: number): Promise<Map<string, number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT question_normalized AS key, principal_id AS person, resolved_at AS through FROM document_requests
+       WHERE status <> 'open' AND resolved_at >= ?
+       UNION ALL
+       SELECT problem_key, '', through FROM dismissed_problems WHERE kind = 'question' AND through >= ?`,
+    )
+    .bind(since, since)
+    .all<{ key: string; person: string; through: number }>();
+  return new Map(results.map((row) => [closedKey(row.key, row.person), row.through]));
+}
+
+const closedKey = (question: string, person: string) => `${person}\n${question}`;
+
+async function loadWaiting(db: OperationsDatabase): Promise<Set<string>> {
+  const { results } = await db
+    .prepare(`SELECT DISTINCT question_normalized AS key FROM question_fixes WHERE status = 'waiting'`)
+    .all<{ key: string }>();
+  return new Set(results.map((row) => row.key));
+}
+
+/** How many different people an answer cited each document to. */
+async function loadReach(db: OperationsDatabase, since: number, owner: string | null): Promise<Map<string, number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT e.document_id AS id, COUNT(DISTINCT c.owner_principal_id) AS people
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       JOIN evidence_snapshots e ON e.message_id = m.id AND e.document_id IS NOT NULL
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.created_at >= ?
+         AND (? IS NULL OR c.owner_principal_id = ?) AND ${citedBy("m")}
+       GROUP BY e.document_id`,
+    )
+    .bind(since, owner, owner)
+    .all<{ id: string; people: number }>();
+  return new Map(results.map((row) => [row.id, row.people]));
+}
+
+type Group = {
+  key: string;
+  wordings: string[];
+  askedAfter: string[];
+  /** People whose newest turn on this question is counted. */
+  heard: Set<string>;
+  noAnswer: Set<string>;
+  votes: Map<string, FeedbackReason | null>;
+  requestIds: string[];
+  lastAt: number;
+  /** Cited by answers voted down for what they said, with how many of those cite each. */
+  cited: Map<string, number>;
+};
+
+/** One group per question: who it affects, how, and which documents its bad answers cited. */
+async function loadQuestions(
+  db: OperationsDatabase,
+  since: number,
+  owner: string | null,
+): Promise<{ groups: Group[]; waiting: Set<string> }> {
+  const [turns, requests, closed, waiting] = await Promise.all([
+    loadBadTurns(db, since, owner),
+    listOpenRequestRows(db, owner),
+    loadClosed(db, since),
+    loadWaiting(db),
+  ]);
+  const groups = new Map<string, Group>();
+  const groupOf = (question: string, at: number): Group | null => {
+    const key = normalizeRequestQuestion(question);
+    if (!key) {
+      return null;
+    }
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, wordings: [], askedAfter: [], heard: new Set(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      groups.set(key, group);
+    }
+    const wording = question.trim().replace(/\s+/g, " ");
+    if (!group.wordings.includes(wording)) {
+      group.wordings.push(wording);
+    }
+    group.lastAt = Math.max(group.lastAt, at);
+    return group;
+  };
+
+  // Both lists read newest first, so the newest wording leads.
+  const events = [
+    ...turns.map((turn) => ({ at: Math.max(turn.created_at, turn.down_at ?? 0), turn, request: null })),
+    ...requests.map((request) => ({ at: request.createdAt, turn: null, request })),
+  ].sort((left, right) => right.at - left.at);
+  for (const { at, turn, request } of events) {
+    if (request) {
+      const group = groupOf(request.wording, at);
+      if (group) {
+        group.requestIds.push(request.id);
+        group.noAnswer.add(request.principalId);
+        if (request.askedAfter !== null && !group.askedAfter.includes(request.askedAfter)) {
+          group.askedAfter.push(request.askedAfter);
+        }
+      }
+      continue;
+    }
+    const key = normalizeRequestQuestion(turn.question);
+    const through = Math.max(closed.get(closedKey(key, turn.person)) ?? 0, closed.get(closedKey(key, "")) ?? 0);
+    const group = at <= through ? null : groupOf(turn.question, at);
+    if (!group) {
+      continue;
+    }
+    // A person's newest turn speaks for them.
+    if (group.heard.has(turn.person)) {
+      continue;
+    }
+    group.heard.add(turn.person);
+    if (turn.no_answer === 1) {
+      group.noAnswer.add(turn.person);
+      continue;
+    }
+    group.votes.set(turn.person, turn.reason);
+    // "Missing a source" says the document isn't there, not that the cited one is wrong.
+    if (turn.reason !== "missing_source") {
+      for (const id of JSON.parse(turn.cited_json) as string[]) {
+        group.cited.set(id, (group.cited.get(id) ?? 0) + 1);
+      }
+    }
+  }
+  return { groups: [...groups.values()], waiting };
+}
+
+type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
+
+/** Documents this admin can read that are past Review by, or that bad answers cited. Private ones can't be changed here. */
+async function loadDocuments(
+  corpus: SqlExecutor,
+  principal: Principal,
+  today: string,
+  cited: string[],
+): Promise<CatalogDocument[]> {
+  const readable = readableCatalogRow(principal);
+  const { results } = await corpus
+    .prepare(
+      `SELECT c.document_id AS id, c.title, c.file_name, c.review_by,
+              EXISTS (SELECT 1 FROM documents d JOIN connectors x ON x.source_id = d.source_id WHERE d.id = c.document_id) AS synced,
+              EXISTS (
+                SELECT 1 FROM drafts o JOIN upload_batches b ON b.generation_id = o.generation_id
+                JOIN upload_files f ON f.batch_id = b.id AND f.stage <> 'failed'
+                WHERE o.closed_at IS NULL AND f.document_id = c.document_id
+              ) OR EXISTS (
+                SELECT 1 FROM drafts o JOIN draft_actions a ON a.generation_id = o.generation_id
+                WHERE o.closed_at IS NULL AND a.document_id = c.document_id
+              ) AS in_draft
+       FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
+       WHERE s.singleton = 1 AND c.access_scope <> 'private'
+         AND (c.review_by < ? OR c.document_id IN (SELECT value FROM json_each(?)))
+         AND ${readable.sql}`,
+    )
+    .bind(today, JSON.stringify(cited), ...readable.params)
+    .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; in_draft: number }>();
+  return results.map((row) => ({
+    document: {
+      id: row.id,
+      title: row.title,
+      fileName: fileNameOf(row.file_name),
+      synced: row.synced === 1,
+      inDraft: row.in_draft === 1,
+    },
+    reviewBy: row.review_by,
+  }));
+}
+
+async function questionItem(group: Group, documents: Map<string, ToFixDocument>, waiting: boolean): Promise<ToFixQuestion> {
+  const reasons = new Map<FeedbackReason | null, number>();
+  for (const reason of group.votes.values()) {
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  }
+  const document = [...group.cited]
+    .filter(([id]) => documents.has(id))
+    .sort(([left, a], [right, b]) => b - a || left.localeCompare(right))[0];
+  return {
+    kind: "question",
+    id: await questionId(group.key),
+    wordings: group.wordings,
+    askedAfter: group.askedAfter,
+    people: new Set([...group.noAnswer, ...group.votes.keys()]).size,
+    noAnswer: group.noAnswer.size,
+    requestIds: group.requestIds,
+    votes: [...reasons].map(([reason, people]) => ({ reason, people })).sort((a, b) => b.people - a.people),
+    lastAt: group.lastAt,
+    document: document ? documents.get(document[0])! : null,
+    waiting,
+  };
+}
+
+const questionId = async (key: string) => `q-${(await sha256Hex(key)).slice(0, 24)}`;
+
+const isWaiting = (item: ToFixItem) => (item.kind === "question" ? item.waiting : item.document.inDraft);
+
+/**
+ * Everything wrong with the knowledge that this admin may know about, one item per problem, the ones that affect most
+ * people first. `owner` limits the questions to one person's own (the public demo).
+ */
+export async function loadToFix(input: {
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  principal: Principal;
+  owner: string | null;
+  now: number;
+}): Promise<ToFixItem[]> {
+  const { operations, corpus, principal, owner, now } = input;
+  const since = now - TO_FIX_DAYS * DAY_MS;
+  const today = new Date(now).toISOString().slice(0, 10);
+  const [{ groups, waiting }, reach] = await Promise.all([
+    loadQuestions(operations, since, owner),
+    loadReach(operations, since, owner),
+  ]);
+  const cited = [...new Set(groups.flatMap((group) => [...group.cited.keys()]))];
+  const documents = await loadDocuments(corpus, principal, today, cited);
+  const byId = new Map(documents.map(({ document }) => [document.id, document]));
+  const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
+    reviewBy !== null && reviewBy < today
+      ? [{ kind: "overdue", id: document.id, document, reviewBy, people: reach.get(document.id) ?? 0 }]
+      : [],
+  );
+  const questions = await Promise.all(groups.map((group) => questionItem(group, byId, waiting.has(group.key))));
+  const at = (item: ToFixItem) => (item.kind === "question" ? item.lastAt : Date.parse(item.reviewBy));
+  return [...questions, ...overdue].sort(
+    (left, right) =>
+      Number(isWaiting(left)) - Number(isWaiting(right)) ||
+      right.people - left.people ||
+      at(right) - at(left) ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+export function summarizeToFix(items: ToFixItem[]): { questions: number; documents: number } {
+  const open = items.filter((item) => !isWaiting(item));
+  const questions = open.filter((item) => item.kind === "question").length;
+  return { questions, documents: open.length - questions };
+}
+
+export const pageOfToFix = (items: ToFixItem[]) => items.slice(0, TO_FIX_MAX);
+
+/** Puts a question aside for everyone up to `through`. Asked again after that, it's a problem again. */
+export async function dismissQuestion(
+  db: OperationsDatabase,
+  input: { question: string; through: number; by: AdminChange; now: number },
+): Promise<void> {
+  const key = normalizeRequestQuestion(input.question);
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: input.by.adminPrincipalId,
+      action: "question.dismiss",
+      targetType: "question",
+      targetId: await questionId(key),
+      before: null,
+      after: { through: input.through },
+      requestId: input.by.requestId,
+    },
+    undefined,
+    input.now,
+  );
+  await db.batch([
+    audit.statement,
+    db
+      .prepare(
+        `INSERT INTO dismissed_problems (kind, problem_key, through, dismissed_by, dismissed_at)
+         VALUES ('question', ?, ?, ?, ?)
+         ON CONFLICT (kind, problem_key) DO UPDATE SET
+           through = MAX(dismissed_problems.through, excluded.through),
+           dismissed_by = excluded.dismissed_by, dismissed_at = excluded.dismissed_at`,
+      )
+      .bind(key, input.through, input.by.adminPrincipalId, input.now),
+  ]);
+}

@@ -42,7 +42,6 @@ import {
   assistantMessageExists,
   loadActivity,
   loadOverview,
-  loadUnanswered,
   parseActivityCursor,
 } from "../../../../src/lib/store/admin-metrics";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
@@ -70,7 +69,7 @@ function json(body: unknown, requestId: string, status = 200): Response {
   return response;
 }
 
-/** Overview, Unanswered and Activity read 7 or 30 days; any other range is refused. */
+/** Overview and Activity read 7 or 30 days; any other range is refused. */
 function requireRange(url: URL): AdminRange {
   const range = parseAdminRange(url.searchParams.get("range"));
   if (!range) {
@@ -350,7 +349,6 @@ export async function handleAdminMetricsRoute(input: {
   const startRun = path === "/admin/evals/runs" && request.method === "POST";
   const owned =
     path === "/admin/overview" ||
-    path === "/admin/unanswered" ||
     path === "/admin/health" ||
     path === "/admin/activity" ||
     path === "/admin/evals/runs" ||
@@ -446,13 +444,6 @@ export async function handleAdminMetricsRoute(input: {
     };
     done("admin-overview");
     return json(body, requestId);
-  }
-
-  if (path === "/admin/unanswered") {
-    const range = requireRange(url);
-    const questions = await loadUnanswered(operations, now, owner, range);
-    done("admin-unanswered");
-    return json({ range, generatedAt: now, questions }, requestId);
   }
 
   if (path === "/admin/health") {

@@ -85,9 +85,9 @@ const BUDGETS: Record<string, number> = {
   "/admin/invites": 2,
   "/admin/overview?range=7d": 3,
   "/admin/overview?range=30d": 3,
-  "/admin/unanswered?range=7d": 2,
-  "/admin/unanswered?range=30d": 2,
-  "/admin/document-requests": 2,
+  // Sign-in, then what people asked, then the documents it names.
+  "/admin/to-fix": 3,
+  "/admin/to-fix/summary": 3,
   "/document-requests": 2,
   "/admin/health": 3,
   "/admin/evals/runs": 2,

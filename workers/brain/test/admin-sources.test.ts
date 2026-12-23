@@ -1421,6 +1421,43 @@ describe("changing a document through the draft", () => {
     expect(await count("SELECT COUNT(*) AS n FROM draft_actions")).toBe(1);
   });
 
+  it("Still correct moves an overdue document's Review by a year on, in the draft, and changes nothing else about it", async () => {
+    const reviewed = (id: string) => call(`/admin/documents/${id}/reviewed`, admin(), { method: "POST" });
+    const setReviewBy = (id: string, date: string | null) =>
+      env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = ? WHERE document_id = ? AND generation_id = ?").bind(date, id, activeId).run();
+    // Not due yet, then due today: nothing to say.
+    expect((await reviewed("doc-public-handbook")).status).toBe(400);
+    const today = new Date().toISOString().slice(0, 10);
+    await setReviewBy("doc-public-handbook", today);
+    expect((await reviewed("doc-public-handbook")).status).toBe(400);
+    // Overdue, but this admin can't read them.
+    for (const id of ["doc-finance-policy", "doc-private-maya", "doc-no-such-document"]) {
+      await setReviewBy(id, "2020-01-01");
+      expect((await reviewed(id)).status, id).toBe(404);
+      await setReviewBy(id, null);
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM drafts")).toBe(0);
+
+    await setReviewBy("doc-public-handbook", "2020-01-01");
+    try {
+      const response = await reviewed("doc-public-handbook");
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as DocumentChangeResponse;
+      const year = Number(today.slice(0, 4)) + 1;
+      expect(body.dates).toEqual({ effectiveDate: "2026-01-01", reviewBy: expect.stringMatching(new RegExp(`^${year}-`)) });
+      const action = await env.CORPUS_DB.prepare(
+        "SELECT kind, access_scope, sets_dates, effective_date, review_by FROM draft_actions WHERE id = ?",
+      )
+        .bind(body.actionId)
+        .first();
+      expect(action).toEqual({ kind: "readers", access_scope: "public", sets_dates: 1, effective_date: "2026-01-01", review_by: body.dates!.reviewBy });
+      // A second click is the same change.
+      expect(((await (await reviewed("doc-public-handbook")).json()) as DocumentChangeResponse).actionId).toBe(body.actionId);
+    } finally {
+      await setReviewBy("doc-public-handbook", "2027-01-01");
+    }
+  });
+
   it("refuses what it can't change, and writes nothing when it refuses", async () => {
     const before = await totalAudits();
     expect((await setReaders("doc-finance-policy", { kind: "roles", names: ["finance_manager"] })).status).toBe(409); // same readers

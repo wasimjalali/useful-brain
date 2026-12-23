@@ -125,7 +125,8 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/reindex"],
     ["POST", "/admin/invites"],
     ["POST", "/admin/evals/runs"],
-    ["POST", "/admin/document-requests/resolve"],
+    ["POST", "/admin/to-fix/close"],
+    ["POST", "/admin/documents/doc-1/reviewed"],
     ["POST", "/approvals/start"],
     ["POST", "/admin/uploads"],
     ["POST", "/admin/reindex"],
@@ -302,7 +303,8 @@ describe("demo auth routes", () => {
 describe("demo admin pages without a model", () => {
   it.each([
     "/admin/overview?range=7d",
-    "/admin/unanswered?range=7d",
+    "/admin/to-fix",
+    "/admin/to-fix/summary",
     "/admin/activity?range=7d",
     "/admin/health",
     "/admin/sources",
@@ -346,7 +348,7 @@ describe("demo admin pages without a model", () => {
     const turn = await ask(author.cookie, secret, "demo-private-q");
     const asAuthor = JSON.stringify(await (await call("/admin/activity?range=7d", author.cookie)).json());
     expect(asAuthor).toContain("123456");
-    for (const path of ["/admin/activity?range=7d", "/admin/unanswered?range=7d"]) {
+    for (const path of ["/admin/activity?range=7d", "/admin/to-fix"]) {
       const body = JSON.stringify(await (await call(path, reader.cookie)).json());
       expect(body).not.toContain("123456");
     }
@@ -358,13 +360,13 @@ describe("demo admin pages without a model", () => {
 });
 
 describe("demo document requests", () => {
-  it("shows each visitor their own open requests only, with nothing to resolve", async () => {
+  it("shows each visitor their own open requests only, with nothing to act on", async () => {
     const [mine, theirs] = [await newVisitor(), await newVisitor()];
     expect((await call("/document-requests", mine.cookie, { json: { question: "Parking rules" } })).status).toBe(200);
     const open = async (cookie: string) =>
-      (await (await call("/admin/document-requests", cookie)).json()) as { groups: Array<{ wordings: string[] }>; canResolve: boolean };
-    expect(await open(mine.cookie)).toMatchObject({ groups: [{ wordings: ["Parking rules"] }], canResolve: false });
-    expect(await open(theirs.cookie)).toMatchObject({ groups: [], canResolve: false });
+      (await (await call("/admin/to-fix", cookie)).json()) as { items: Array<{ wordings?: string[] }>; canAct: boolean };
+    expect(await open(mine.cookie)).toMatchObject({ items: [{ wordings: ["Parking rules"] }], canAct: false });
+    expect(await open(theirs.cookie)).toMatchObject({ items: [], canAct: false });
   });
 });
 

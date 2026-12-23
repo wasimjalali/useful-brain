@@ -1,7 +1,7 @@
-import { isoDayLabel } from "@/lib/format";
-import { departmentLabel, roleLabel } from "@/lib/labels";
-import type { DocumentReaders, LibraryDocument } from "@/lib/contracts/library";
-import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
+import { isoDayLabel } from "../format";
+import { departmentLabel, roleLabel } from "../labels";
+import type { DocumentReaders, LibraryDocument } from "../contracts/library";
+import type { LibraryChipView, LibraryRowView } from "../contracts/library-view";
 
 const NO_DEPARTMENT = "General";
 

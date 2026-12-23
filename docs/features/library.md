@@ -26,7 +26,7 @@ Library: no match
 
 Library: request a document
   Selector: button "Request this document"
-  Expected: the request is recorded once, in the person's own words, and the button shows Requested. An admin sees it under Open requests, and it joins Your requests at once. Asking for one that was already resolved opens it again. A person can have 50 of these open at a time; resolved ones don't count.
+  Expected: the request is recorded once, in the person's own words, and the button shows Requested. An admin sees it in To fix, and it joins Your requests at once. Asking for one that was already resolved opens it again. A person can have 50 of these open at a time; resolved ones don't count.
   Covered:  src/components/library/library-client.test.tsx, workers/brain/test/chat-document-request-text.test.ts
 
 Library: your requests
