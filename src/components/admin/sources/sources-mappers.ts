@@ -1,5 +1,6 @@
 import { utcDayLabel } from "@/lib/format";
 import { isReviewOverdue } from "@/lib/document-dates";
+import { driveHref } from "@/lib/drive-href";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
   ActiveGenerationView,
@@ -103,8 +104,9 @@ function mapRow(document: SourcesDocument): SourceRowView {
   return {
     id: document.id,
     title: isPrivate ? null : document.title,
-    // A synced file names its repository, so "docs/setup.md" isn't mistaken for an upload.
+    // A synced file names its repository or Drive folder, so "docs/setup.md" isn't mistaken for an upload.
     fileName: isPrivate ? null : [document.source, document.fileName].filter(Boolean).join(" · ") || null,
+    originalUrl: isPrivate ? undefined : (driveHref(document.sourceUrl) ?? undefined),
     errorMessage: document.errorMessage ?? null,
     department: document.department ? departmentLabel(document.department) : "None",
     readers: readersLabel(document.readers),

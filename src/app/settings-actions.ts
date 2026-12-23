@@ -11,6 +11,17 @@ import {
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import {
+  DRIVE_COPY,
+  type DriveAutoPublishInput,
+  type DriveConnectInput,
+  type DriveConnectorResponse,
+  type DriveFolderAction,
+  type DriveFolderMutation,
+  type DriveReadersInput,
+  type DriveSyncInput,
+} from "@/lib/contracts/drive-connector";
+import type { UploadReaders } from "@/lib/contracts/sources";
 import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
 import {
   GITHUB_COPY,
@@ -88,7 +99,17 @@ export async function saveWorkspaceAction(input: WorkspaceBranding): Promise<Act
 
 const GITHUB = "/admin/connectors/github";
 
-const PASSED_ON = new Set<string>([...Object.values(GITHUB_COPY), "Sign in to continue.", "You cannot access that resource."]);
+const REFUSALS = ["Sign in to continue.", "You cannot access that resource."];
+const GITHUB_PASSED_ON = new Set<string>([...Object.values(GITHUB_COPY), ...REFUSALS]);
+
+/** A failure with Brain's message only when it's one of the known fixed ones, and `fallback` in place of any other. */
+function knownFailure(error: unknown, fallback: string, passedOn: ReadonlySet<string>): ActionResult<never> {
+  const result = actionFailure(error, { code: "INTERNAL_ERROR", message: fallback, retryable: true });
+  if (!result.ok && !passedOn.has(result.error.message)) {
+    return { ok: false, error: { code: result.error.code, message: fallback, retryable: result.error.retryable } };
+  }
+  return result;
+}
 
 /**
  * The GitHub connector actions. Each forwards only the named fields to Brain,
@@ -96,11 +117,7 @@ const PASSED_ON = new Set<string>([...Object.values(GITHUB_COPY), "Sign in to co
  * error path can return the request body or the token.
  */
 function githubFailure(error: unknown, fallback: string): ActionResult<never> {
-  const result = actionFailure(error, { code: "INTERNAL_ERROR", message: fallback, retryable: true });
-  if (!result.ok && !PASSED_ON.has(result.error.message)) {
-    return { ok: false, error: { code: result.error.code, message: fallback, retryable: result.error.retryable } };
-  }
-  return result;
+  return knownFailure(error, fallback, GITHUB_PASSED_ON);
 }
 
 async function githubWrite(path: string, json: Record<string, unknown>): Promise<ActionResult<GithubConnectorMutation>> {
@@ -145,4 +162,93 @@ export async function syncGithubAction(input: GithubSyncInput): Promise<ActionRe
   } catch (error) {
     return githubFailure(error, "Couldn't start the sync.");
   }
+}
+
+const DRIVE = "/admin/connectors/drive";
+const DRIVE_PASSED_ON = new Set<string>([...Object.values(DRIVE_COPY), ...REFUSALS]);
+const DRIVE_ACTIONS: readonly DriveFolderAction[] = ["pause", "resume", "disconnect"];
+const DRIVE_LINK_MAX = 2000;
+
+function refused(message: string): ActionResult<never> {
+  return { ok: false, error: { code: "VALIDATION_FAILED", message, retryable: false } };
+}
+
+/** A server action takes whatever a caller posts, so its input is read as unknown fields. */
+function fieldsOf(input: unknown): Record<string, unknown> {
+  return input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {};
+}
+
+/** An id or a key that's safe as one path segment. */
+function isToken(value: unknown): value is string {
+  return typeof value === "string" && /^[\w-]{1,100}$/.test(value);
+}
+
+function isRevision(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+/** The readers' shape, rebuilt from its named fields. Brain checks the names against the access vocabulary. */
+function readersOf(value: unknown): UploadReaders | null {
+  const { kind, names } = fieldsOf(value);
+  if (kind === "everyone") return { kind };
+  if (kind !== "departments" && kind !== "roles") return null;
+  if (!Array.isArray(names) || names.length === 0 || names.length > 100) return null;
+  return names.every(isToken) ? { kind, names: [...names] } : null;
+}
+
+async function driveWrite(path: string, json: Record<string, unknown>, fallback: string): Promise<ActionResult<DriveFolderMutation>> {
+  try {
+    return actionSuccess(await brainJson<DriveFolderMutation>(path, { method: "POST", json }));
+  } catch (error) {
+    return knownFailure(error, fallback, DRIVE_PASSED_ON);
+  }
+}
+
+/**
+ * The Google Drive actions (admin only, refused by Brain for anyone else). Each checks its input's shape, forwards only
+ * the named fields and answers a failure only with DRIVE_COPY.
+ */
+export async function loadDriveConnectorAction(): Promise<ActionResult<DriveConnectorResponse>> {
+  try {
+    return actionSuccess(await brainJson<DriveConnectorResponse>(DRIVE));
+  } catch (error) {
+    return knownFailure(error, "Couldn't load Google Drive. Try again.", DRIVE_PASSED_ON);
+  }
+}
+
+export async function connectDriveAction(input: DriveConnectInput): Promise<ActionResult<DriveFolderMutation>> {
+  const { link, readers } = fieldsOf(input);
+  if (typeof link !== "string" || link.trim() === "" || link.length > DRIVE_LINK_MAX) return refused(DRIVE_COPY.link);
+  const checked = readersOf(readers);
+  if (!checked) return refused(DRIVE_COPY.readers);
+  return driveWrite(DRIVE, { link: link.trim(), readers: checked }, "Couldn't connect the folder. Try again.");
+}
+
+export async function setDriveReadersAction(id: string, input: DriveReadersInput): Promise<ActionResult<DriveFolderMutation>> {
+  const { readers, revision } = fieldsOf(input);
+  if (!isToken(id) || !isRevision(revision)) return refused(DRIVE_COPY.revision);
+  const checked = readersOf(readers);
+  if (!checked) return refused(DRIVE_COPY.readers);
+  return driveWrite(`${DRIVE}/${id}/readers`, { readers: checked, revision }, "Couldn't save the readers. Try again.");
+}
+
+export async function setDriveAutoPublishAction(
+  id: string,
+  input: DriveAutoPublishInput,
+): Promise<ActionResult<DriveFolderMutation>> {
+  const { on, revision } = fieldsOf(input);
+  if (!isToken(id) || !isRevision(revision) || typeof on !== "boolean") return refused(DRIVE_COPY.revision);
+  return driveWrite(`${DRIVE}/${id}/auto-publish`, { on, revision }, "Couldn't change publishing. Try again.");
+}
+
+export async function syncDriveAction(id: string, input: DriveSyncInput): Promise<ActionResult<DriveFolderMutation>> {
+  const { idempotencyKey } = fieldsOf(input);
+  if (!isToken(id) || !isToken(idempotencyKey)) return refused(DRIVE_COPY.syncKey);
+  return driveWrite(`${DRIVE}/${id}/sync`, { idempotencyKey }, "Couldn't start the sync. Try again.");
+}
+
+/** Pause, resume or disconnect: safe to repeat, so there's no key and no revision. */
+export async function changeDriveFolderAction(id: string, action: DriveFolderAction): Promise<ActionResult<DriveFolderMutation>> {
+  if (!isToken(id) || !DRIVE_ACTIONS.includes(action)) return refused(DRIVE_COPY.revision);
+  return driveWrite(`${DRIVE}/${id}/${action}`, {}, "Couldn't change the folder. Try again.");
 }

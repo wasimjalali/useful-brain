@@ -16,6 +16,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
+import { DriveConnector } from "@/components/settings/drive-connector";
 import { GithubConnector } from "@/components/settings/github-connector";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
@@ -74,6 +75,10 @@ const CONNECTOR_STATUS: Record<
 const REVOKE_BODY =
   "Useful Brain stops creating tickets. Approving a ticket, new or already waiting, turns it down instead. Tickets already created stay. Restoring it later doesn't bring back tickets turned down meanwhile.";
 const REVOKED_NOTE = "Support desk is revoked. Approving a ticket turns it down until you restore it.";
+
+/** The connectors with a panel of their own. */
+const PANELS = ["github", "google-drive"] as const;
+type PanelId = (typeof PANELS)[number];
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
@@ -238,19 +243,22 @@ function AdminPending({ section, error, onRetry }: { section: SettingsSection; e
 }
 
 /**
- * The connectors, one row each with its status. Only a connector Brain wires gets a button: GitHub (outside the demo)
- * opens its panel, and Support desk, once connected, can be revoked (after a confirm) and restored.
+ * The connectors, one row each with its status. Only a connector Brain wires gets a button: GitHub and Google Drive
+ * (outside the demo) open their panels, and Support desk, once connected, can be revoked (after a confirm) and restored.
  */
 function ConnectorList({
   connectors,
-  githubStatus,
-  onOpenGithub,
+  panelStatus,
+  returnTo,
+  onOpen,
   onSetSupportDesk,
 }: {
   connectors: SettingsConnector[];
-  /** What the GitHub panel last saw, so the list doesn't show a stale status after a change. */
-  githubStatus: SettingsConnector["status"] | null;
-  onOpenGithub: () => void;
+  /** What each panel last saw, so the list doesn't show a stale status after a change. */
+  panelStatus: Record<PanelId, SettingsConnector["status"] | null>;
+  /** The connector whose panel just closed: its button takes focus back. */
+  returnTo: PanelId | null;
+  onOpen: (id: PanelId) => void;
   onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -259,6 +267,11 @@ function ConnectorList({
   const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
   const deskButton = useRef<HTMLButtonElement>(null);
   const refocusDesk = useRef(false);
+
+  const returnButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    returnButton.current?.focus();
+  }, []);
 
   // The button is disabled while a change runs, which drops keyboard focus; it gets it back once the change ends.
   useEffect(() => {
@@ -289,9 +302,10 @@ function ConnectorList({
     <div className="flex flex-col gap-3">
       <SettingsGroup footer={deskRevoked ? REVOKED_NOTE : undefined}>
         {connectors.map((listed) => {
-          const connector = listed.id === "github" && githubStatus ? { ...listed, status: githubStatus } : listed;
+          const panel = PANELS.find((id) => id === listed.id);
+          const connector = { ...listed, status: (panel && panelStatus[panel]) ?? listed.status };
           const status = CONNECTOR_STATUS[connector.status];
-          const opens = connector.id === "github" && connector.connectable;
+          const opens = panel && connector.connectable ? panel : null;
           const desk =
             connector.id === "support-desk" && onSetSupportDesk && (connector.status === "connected" || connector.status === "revoked")
               ? connector.status
@@ -305,7 +319,7 @@ function ConnectorList({
                 </span>
               )}
               {opens ? (
-                <Button onClick={onOpenGithub} size={32}>
+                <Button onClick={() => onOpen(opens)} ref={opens === returnTo ? returnButton : undefined} size={32}>
                   {connector.status === "not_connected" ? "Connect" : "Manage"}
                 </Button>
               ) : null}
@@ -354,8 +368,9 @@ function SettingsBody({
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
   const { choice, resolved, setChoice } = useTheme();
-  const [githubOpen, setGithubOpen] = useState(false);
-  // What the GitHub panel last saw, so the list doesn't show a stale status after a change.
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [closedPanel, setClosedPanel] = useState<PanelId | null>(null);
+  const [driveStatus, setDriveStatus] = useState<SettingsConnector["status"] | null>(null);
   const [githubStatus, setGithubStatus] = useState<SettingsConnector["status"] | null>(null);
   const admin = (section === "model" || section === "connectors") && isAdmin;
 
@@ -475,17 +490,26 @@ function SettingsBody({
     );
   }
 
-  if (section === "connectors" && admin && githubOpen) {
-    return <GithubConnector onBack={() => setGithubOpen(false)} onStatus={setGithubStatus} />;
+  if (section === "connectors" && admin && panel) {
+    const back = () => {
+      setClosedPanel(panel);
+      setPanel(null);
+    };
+    return panel === "github" ? (
+      <GithubConnector onBack={back} onStatus={setGithubStatus} />
+    ) : (
+      <DriveConnector onBack={back} onStatus={setDriveStatus} />
+    );
   }
 
   if (section === "connectors" && admin) {
     return (
       <ConnectorList
         connectors={connectors ?? []}
-        githubStatus={githubStatus}
-        onOpenGithub={() => setGithubOpen(true)}
+        onOpen={setPanel}
         onSetSupportDesk={onSetSupportDesk}
+        panelStatus={{ github: githubStatus, "google-drive": driveStatus }}
+        returnTo={closedPanel}
       />
     );
   }

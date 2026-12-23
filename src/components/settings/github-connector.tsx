@@ -10,34 +10,22 @@ import {
   replaceGithubTokenAction,
   syncGithubAction,
 } from "@/app/settings-actions";
-import { CheckIcon, ArrowLeftIcon } from "@/components/icons";
+import { ArrowLeftIcon } from "@/components/icons";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { syncFailureMessage } from "@/components/admin/sources/sources-mappers";
+import { chosenReaders, ReadersPicker, type ReadersChoice } from "@/components/settings/readers-picker";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
-import {
-  groupsFor,
-  readersFor,
-  UPLOAD_DEPARTMENTS,
-  UPLOAD_ROLES,
-  type UploadScope,
-} from "@/lib/contracts/admin-manage-view";
+import { groupsFor } from "@/lib/contracts/admin-manage-view";
 import type { GithubConnectorMutation, GithubConnectorStatus } from "@/lib/contracts/github-connector";
 import type { SettingsConnector } from "@/lib/contracts/settings-view";
+import type { UploadReaders } from "@/lib/contracts/sources";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { FilterChip } from "@/ui/chip";
 import { InlineAlert } from "@/ui/inline-alert";
-import { Segmented } from "@/ui/segmented";
 import { StatusDot, type StatusTone } from "@/ui/status";
 
 type Mode = "status" | "connect" | "edit" | "token";
-
-const SCOPES = [
-  { value: "everyone", label: "Everyone" },
-  { value: "departments", label: "Departments" },
-  { value: "roles", label: "Roles" },
-];
 
 const STATUS: Record<GithubConnectorStatus["status"], { label: string; tone: StatusTone }> = {
   connected: { label: "Connected", tone: "success" },
@@ -284,19 +272,18 @@ function TargetForm({
   mode: "connect" | "edit";
   onCancel: () => void;
   onSubmit: (
-    target: { repository: string; branch: string; pathPrefix: string; readers: NonNullable<ReturnType<typeof readersFor>> },
+    target: { repository: string; branch: string; pathPrefix: string; readers: UploadReaders },
     token: string,
   ) => Promise<boolean>;
 }) {
-  const initial = connector ? groupsFor(connector.readers) : { scope: "departments" as UploadScope, groups: ["Engineering"] };
   const [repository, setRepository] = useState(connector?.repository ?? "");
   const [branch, setBranch] = useState(connector?.branch ?? "");
   const [pathPrefix, setPathPrefix] = useState(connector?.pathPrefix ?? "");
-  const [scope, setScope] = useState<UploadScope>(initial.scope);
-  const [groups, setGroups] = useState<string[]>(initial.groups);
+  const [choice, setChoice] = useState<ReadersChoice>(
+    connector ? groupsFor(connector.readers) : { scope: "departments", groups: ["Engineering"] },
+  );
   const [token, setToken] = useState("");
-  const readers = readersFor(scope, groups);
-  const choices = scope === "roles" ? UPLOAD_ROLES : UPLOAD_DEPARTMENTS;
+  const readers = chosenReaders(choice);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -335,42 +322,15 @@ function TargetForm({
           {pathPrefix.trim() === "" ? "Blank syncs every Markdown and text file in the repository." : "Only files under this folder sync."}
         </p>
       </div>
-      <div className="flex flex-col gap-2.5">
-        <span className="text-xs leading-4 font-medium text-muted-foreground">Who can read these</span>
-        <div className="w-max">
-          <Segmented
-            label="Who can read these"
-            onChange={(value) => {
-              setScope(value as UploadScope);
-              setGroups([]);
-            }}
-            options={SCOPES}
-            value={scope}
-          />
-        </div>
-        {scope === "everyone" ? null : (
-          <div className="flex flex-wrap gap-1.5">
-            {choices.map((group) => {
-              const on = groups.includes(group);
-              return (
-                <FilterChip
-                  key={group}
-                  onClick={() => setGroups(on ? groups.filter((g) => g !== group) : [...groups, group])}
-                  pressed={on}
-                >
-                  {on ? <CheckIcon className="size-3.5" strokeWidth={2} /> : null}
-                  {group}
-                </FilterChip>
-              );
-            })}
-          </div>
-        )}
-        <p className="text-xs leading-4 text-muted-foreground">
-          {mode === "edit"
+      <ReadersPicker
+        note={
+          mode === "edit"
             ? "Changes apply after the next sync is promoted."
-            : "These readers decide who sees the files here. GitHub's own access isn't copied."}
-        </p>
-      </div>
+            : "These readers decide who sees the files here. GitHub's own access isn't copied."
+        }
+        onChange={setChoice}
+        value={choice}
+      />
       {mode === "connect" ? <TokenField onChange={setToken} value={token} /> : null}
       {mode === "connect" ? (
         <p className="text-xs leading-4 text-muted-foreground">Git LFS files aren&apos;t supported.</p>

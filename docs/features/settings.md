@@ -8,7 +8,7 @@ Settings: open the dialog
   Expected: General holds Appearance (the theme: light, dark, system, as a radio group whose arrows pick, with a short note of what it follows, read in full like every row's note) and Workspace (the names); Account holds the account, the active generation and readable count; for an admin the Role row says admin doesn't grant read access to documents; admins also see models, retrieval profile (its configuration version in full, on hover) and connectors, members never call the admin endpoints. The answer model is the one Brain's chat backend runs, by its real name with its id below (DeepSeek V4.1 Flash on Workers AI today, Gemini 3.8 Flash once `CHAT_BACKEND` is `vertex-gateway`); the demo shows its script.
             Laid out as shadcn's sidebar in a dialog: the base Sidebar as the section nav (the picked one has aria-current), a "Settings > section" breadcrumb whose last crumb is the section's heading, and every setting as a base Item row with its title and one-line description on the left and its control or value on the right.
             The window opens at once, 96px from the top, at one fixed size for every section (760 by 600px, capped to the viewport): the nav and header stay put and only the body scrolls, and each section keeps its own scroll position. An admin's sections fill in place: skeleton rows the size of the real ones while their data loads, then the rows, or the error with Retry (no Retry for a refusal; a load call that fails outright says "Couldn't load the settings. Try again." with Retry). A crash inside Settings closes it with a toast. A new section is one more nav entry.
-            In Connectors, Brain's `GET /config` sends exactly the rows shown (Uploads, Support desk, GitHub); a row Settings doesn't know fails the load instead of vanishing. The corpus total comes from `GET /admin/people/count`, never the people list. Only a connector Brain wires gets a button (GitHub, outside the demo: Connect, or Manage once set up, which opens its panel; Support desk: Revoke or Restore, one button whose label switches, and keyboard focus stays on it through a change); the rest show their status.
+            In Connectors, Brain's `GET /config` sends exactly the rows shown (Uploads, Support desk, GitHub, Google Drive); a row Settings doesn't know fails the load instead of vanishing. The corpus total comes from `GET /admin/people/count`, never the people list. Only a connector Brain wires gets a button (GitHub and Google Drive, outside the demo: Connect, or Manage once set up, which opens its panel, and focus returns to that button when the panel closes; Support desk: Revoke or Restore, one button whose label switches, and keyboard focus stays on it through a change); the rest show their status.
   Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx,
             src/components/settings/settings-mapper.test.ts, src/components/shell/settings-host.test.tsx,
             src/lib/theme.test.ts, src/lib/labels.test.ts, workers/brain/test/admin-whoami.test.ts, src/ui/dialog.test.tsx,
@@ -47,3 +47,35 @@ Settings: sync GitHub now
   Covered:  src/components/settings/github-connector.test.tsx, src/app/settings-actions.test.ts,
             workers/brain/test/admin-github.test.ts, workers/brain/test/admin-whoami.test.ts,
             workers/ingestion/test/connector-sync.test.ts
+
+Settings: connect a Google Drive folder
+  Path:     Settings, Connectors, Google Drive, Connect (or Manage once a folder is connected)
+  Selector: button "Copy share address", field "Folder link", radiogroup "Who can read these", buttons "Add a folder", "Connect and sync", "Manage <folder>", "Connect again, <folder>"
+  Expected: the panel opens on the share address with Copy ("Copied" shows only once it reached the clipboard) and "Share a Drive folder with this address as a viewer, then paste its link." With no folders the form is right there; otherwise it's behind Add a folder. Until the operator adds the key it says "Google Drive isn't set up yet. The operator needs to add its key." and has no form.
+            The form takes the link and the readers: Everyone, or departments or roles. Nothing is picked at first and tabbing in picks nothing, so Connect and sync stays off until the admin chooses. It says "Only these people see the files here. Google Drive's own sharing isn't copied." A refused link shows one plain message and keeps what was typed; a connected folder opens on its own view.
+            Each connected folder is a row with where it stands ("Up to date", "A draft is ready to promote") and how many files didn't sync, a Connected or Paused pill and Manage. Disconnected folders sit apart and muted; Connect again opens the form with the readers they had. Not in the demo.
+  Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
+            src/app/settings-actions.test.ts, src/components/settings/settings-dialog/settings-dialog.test.tsx,
+            src/components/settings/settings-mapper.test.ts, src/ui/controls.test.tsx
+
+Settings: sync a Google Drive folder
+  Path:     Settings, Connectors, Google Drive, Manage
+  Selector: buttons "Sync now" ("Syncing" while one is queued or running), "Pause", "Resume" and "Edit readers", link "Open Sources", region "What changed", buttons "Show all <n> files" and "Show fewer"
+  Expected: the folder opens with the one thing to know: a queued or running sync (the first one says it can take a few minutes), "Checking the draft", "A draft is ready to promote", "The draft can't go live", "The draft was discarded", "Paused", "Sync failed" with its reason, "Waiting for another draft" or "Up to date". What's next in Sources links there. After a failure the share address shows again, since the reason can ask to share the folder.
+            Sync now replays the same request after a lost answer. A paused folder offers Resume in its place. Edit readers starts from the current ones and says "Changes apply after the next sync is published."; if someone changed the folder first, nothing is saved and it says so. Last sync shows its result and local time.
+            What changed holds the newest sync that changed something: the counts, when, how it ended (published by itself, by an admin, or discarded) and the file names, folded after five. Files that didn't sync each show their reason and a link that opens them in Google Drive in a new tab (https links on docs.google.com or drive.google.com only).
+            While a sync runs or a draft is checked the panel reads again every 5 seconds, one read at a time, until it settles or closes. A read that started before a change never undoes it on screen.
+  Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
+            src/app/settings-actions.test.ts, src/lib/drive-href.test.ts
+
+Settings: publish a Google Drive folder by itself
+  Path:     Settings, Connectors, Google Drive, Manage
+  Selector: switch "Publish when checks pass", button "Turn on again"
+  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. A change made from an older view changes nothing and shows the folder as it is now.
+  Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts
+
+Settings: disconnect a Google Drive folder
+  Path:     Settings, Connectors, Google Drive, Manage, Disconnect
+  Selector: button "Disconnect", alertdialog "Disconnect <folder>?" with buttons "Cancel" and "Disconnect folder"
+  Expected: one click asks first and says what happens: syncing stops, the documents already synced (with their count) stay live and stop updating, and they can be deleted in Sources. Then the folder shows under Disconnected. A failure closes the confirm so its message shows.
+  Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts
