@@ -19,7 +19,7 @@ export const STEP_CONFIG = {
   timeout: "10 minutes",
 } as const;
 export const REMOVE_PAGE = 20;
-/** Close together while the base copy (about 20 s) and the files' own jobs likely run, then further apart. */
+/** Close together while the base copy and the files' own jobs likely run, then further apart. */
 export const waitPoll = (poll: number) => (poll < 20 ? ("3 seconds" as const) : ("30 seconds" as const));
 
 export type SyncDraftHost = {

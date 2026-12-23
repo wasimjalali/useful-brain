@@ -1,13 +1,10 @@
-"""The same question in the order a real draft writes: the base copy, then the changed file (3 vectors).
+"""How long Vectorize takes to show a draft's vectors, in the order a real draft writes them.
 
-Today the copy sends 50 requests of 20, 6 at a time. Uses the indexes index-lag.py seeded.
+The base copy goes first (1,000 vectors), then the changed file (3 vectors). Today the copy sends
+50 requests of 20, 6 at a time; the others send one of 1,000, with and without the file after it.
+Uses the three indexes index-lag.py created and seeded. A round ends when every sampled id can be read back.
 
-
-Three throwaway indexes, each seeded to about staging's size. Every round sends the
-same 1,000 vectors three ways at once, one way per index, rotating between rounds.
-A round ends when 21 ids spread over the write (first and last included) can be read back.
-
-  python3 index-lag.py <work-dir> <rounds>     needs a signed-in wrangler
+  python3 index-lag-real-order.py <work-dir> <rounds>     needs a signed-in wrangler
 """
 import json, os, random, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor as Pool
