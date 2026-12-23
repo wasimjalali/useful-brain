@@ -14,7 +14,7 @@ export type TargetDocument = {
   fileName: string;
   /** The generation it was read from. */
   generationId: string;
-  /** A digest of everything an admin's change starts from: its text, stored file, title and file name. */
+  /** A digest of everything an admin's change starts from: its text, stored file, title, file name and readers. */
   version: string;
   readers: DocumentReaders;
   acl: UploadAcl;
@@ -40,18 +40,21 @@ export async function loadTargetDocument(
     .bind(documentId)
     .first<{ n: number }>();
   const fileName = fileNameOf(row.file_name);
+  const acl: UploadAcl = {
+    accessScope: row.access_scope as UploadAcl["accessScope"],
+    allowedRoles: JSON.parse(row.allowed_roles) as string[],
+    allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+  };
+  // The readers too: a warning shown for the old ones says nothing about wider ones. The order of names means nothing.
+  const readers = [acl.accessScope, [...acl.allowedRoles].sort(), [...acl.allowedDepartments].sort()];
   return {
     id: row.document_id,
     title: row.title,
     fileName,
     generationId,
-    version: await sha256Hex(JSON.stringify([body, originalKey, row.title, fileName])),
+    version: await sha256Hex(JSON.stringify([body, originalKey, row.title, fileName, readers])),
     readers: readersOf(row),
-    acl: {
-      accessScope: row.access_scope as UploadAcl["accessScope"],
-      allowedRoles: JSON.parse(row.allowed_roles) as string[],
-      allowedDepartments: JSON.parse(row.allowed_departments) as string[],
-    },
+    acl,
     body,
     // Only a text file's stored text is the file itself, word for word.
     route: synced ? "source" : !reconstructed && TEXT_FORMATS.includes(fileExtension(fileName) ?? "") ? "edit" : "upload",

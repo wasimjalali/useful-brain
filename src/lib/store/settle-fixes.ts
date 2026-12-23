@@ -5,9 +5,14 @@ import { loadGrants, loadQuestionGroups, peopleOf, type Group } from "./to-fix";
 
 /** Fixes settled in one pass. The next pass takes the rest. */
 const FIXES_MAX = 200;
+/** A second pass takes the fixes a new refusal held back. More could pass D1's queries per call: the upkeep goes on. */
+const PASSES_MAX = 2;
 
 type WaitingFix = { id: string; question: string; createdBy: string };
 type LiveFix = WaitingFix & { document: AccessControlled; liveAt: number };
+
+/** A turn that ended with no answer. Its created_at is when it was asked: the refusal lands later, when it ends. */
+const REFUSED = `m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'insufficient_evidence'`;
 
 /**
  * Ends the wait of every fix whose draft was promoted or discarded, or whose file failed. When the fix is live, each
@@ -16,6 +21,15 @@ type LiveFix = WaitingFix & { document: AccessControlled; liveAt: number };
  * named. Safe to run at any time and twice at once.
  */
 export async function settleQuestionFixes(db: OperationsDatabase, corpus: SqlExecutor, now: number): Promise<void> {
+  for (let pass = 1; pass <= PASSES_MAX; pass += 1) {
+    if (await settlePass(db, corpus, now)) {
+      return;
+    }
+  }
+}
+
+/** One pass. False when a fix was held back, and the questions have to be read again. */
+async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: number): Promise<boolean> {
   const { results: waiting } = await db
     .prepare(
       `SELECT id, question_normalized AS question, created_by AS createdBy FROM question_fixes
@@ -24,7 +38,7 @@ export async function settleQuestionFixes(db: OperationsDatabase, corpus: SqlExe
     .bind(FIXES_MAX)
     .all<WaitingFix>();
   if (waiting.length === 0) {
-    return;
+    return true;
   }
   const { live, dropped } = await sortFixes(corpus, waiting);
   if (dropped.length > 0) {
@@ -37,12 +51,20 @@ export async function settleQuestionFixes(db: OperationsDatabase, corpus: SqlExe
       .run();
   }
   if (live.length === 0) {
-    return;
+    return true;
   }
+  // Read before the questions, so they hold every refusal in it. One that lands later isn't in it.
+  const { results: refused } = await db
+    .prepare(`SELECT m.id FROM messages m WHERE ${REFUSED} AND m.created_at >= ?`)
+    .bind(Math.min(...live.map(({ liveAt }) => liveAt)))
+    .all<{ id: string }>();
+  const known = JSON.stringify(refused.map(({ id }) => id));
   const groups = await loadQuestionGroups(db, now);
+  let settled = true;
   for (const fix of live) {
-    await announce(db, fix, groups.get(fix.question), now);
+    settled = (await announce(db, fix, groups.get(fix.question), known, now)) && settled;
   }
+  return settled;
 }
 
 /** Which fixes are live, with who can read them now, and which will never be. The others still wait in the draft. */
@@ -95,8 +117,11 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
   return { live, dropped };
 }
 
-/** Gives the outcome to the people who can read the fix, and settles it, in one batch. */
-async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | undefined, now: number): Promise<void> {
+/**
+ * Gives the outcome to the people who can read the fix, and settles it, in one batch. Writes nothing and returns false
+ * when one of them was refused since `known` was read, or when the fix no longer waits.
+ */
+async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | undefined, known: string, now: number): Promise<boolean> {
   const grants = group ? await loadGrants(db, peopleOf(group)) : [];
   // Who asked again after the fix went live and still got a bad answer has seen what it does. They aren't told it's
   // answered, and an open request of theirs stays open.
@@ -108,21 +133,21 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
     const turn = group?.turns.get(person);
     return turn ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
   });
-  // The same again inside the batch, for a refusal that landed since the questions were read.
-  const askedSince = (person: string) =>
-    `EXISTS (SELECT 1 FROM conversations c JOIN messages q ON q.conversation_id = c.id AND q.role = 'user'
-               JOIN messages m ON m.parent_user_message_id = q.id AND m.role = 'assistant'
-             WHERE c.owner_principal_id = ${person} AND m.answer_type = 'insufficient_evidence' AND m.created_at >= ?
-               AND lower(trim(q.content)) = ?)`;
+  // One of them may have been refused since the questions were read, and only the questions know which words are the
+  // same question. So whatever the words, nothing is written then, and the next pass reads again.
+  const noneRefusedSince = `NOT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+             WHERE ${REFUSED} AND m.created_at >= ? AND c.owner_principal_id IN (SELECT value FROM json_each(?))
+               AND m.id NOT IN (SELECT value FROM json_each(?)))`;
+  const since = [fix.liveAt, JSON.stringify(readers), known];
   const stillWaiting = `EXISTS (SELECT 1 FROM question_fixes WHERE id = ? AND status = 'waiting')`;
-  await db.batch([
+  const results = (await db.batch([
     db
       .prepare(
         `UPDATE document_requests SET status = 'answered', resolved_at = ?, resolved_by = ?, seen_at = NULL
          WHERE status = 'open' AND question_normalized = ? AND created_at < ?
-           AND principal_id IN (SELECT value FROM json_each(?)) AND NOT ${askedSince("principal_id")} AND ${stillWaiting}`,
+           AND principal_id IN (SELECT value FROM json_each(?)) AND ${noneRefusedSince} AND ${stillWaiting}`,
       )
-      .bind(now, fix.createdBy, fix.question, fix.liveAt, JSON.stringify(readers), fix.liveAt, fix.question, fix.id),
+      .bind(now, fix.createdBy, fix.question, fix.liveAt, JSON.stringify(readers), ...since, fix.id),
     // Who never sent a request gets one that's already answered, in their own words. An open one, or an outcome set
     // since they asked, stands.
     db
@@ -131,16 +156,20 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
            (id, principal_id, message_id, question, question_normalized, created_at, status, resolved_at, resolved_by)
          SELECT value ->> 'id', value ->> 'person', value ->> 'messageId', value ->> 'wording', ?, value ->> 'askedAt',
                 'answered', ?, ?
-         FROM json_each(?) WHERE NOT ${askedSince("value ->> 'person'")} AND ${stillWaiting}
+         FROM json_each(?) WHERE ${noneRefusedSince} AND ${stillWaiting}
          ON CONFLICT (principal_id, question_normalized) DO UPDATE SET
            id = excluded.id, message_id = excluded.message_id, question = excluded.question,
            created_at = excluded.created_at, status = excluded.status, resolved_at = excluded.resolved_at,
            resolved_by = excluded.resolved_by, seen_at = NULL
          WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= excluded.created_at`,
       )
-      .bind(fix.question, now, fix.createdBy, JSON.stringify(asked), fix.liveAt, fix.question, fix.id),
+      .bind(fix.question, now, fix.createdBy, JSON.stringify(asked), ...since, fix.id),
     db
-      .prepare(`UPDATE question_fixes SET status = 'live', settled_at = ? WHERE id = ? AND status = 'waiting'`)
-      .bind(now, fix.id),
-  ]);
+      .prepare(
+        `UPDATE question_fixes SET status = 'live', settled_at = ?
+         WHERE id = ? AND status = 'waiting' AND ${noneRefusedSince}`,
+      )
+      .bind(now, fix.id, ...since),
+  ])) as { meta?: { changes?: number } }[];
+  return (results.at(-1)?.meta?.changes ?? 0) > 0;
 }

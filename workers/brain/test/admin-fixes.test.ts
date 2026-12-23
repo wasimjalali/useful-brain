@@ -147,6 +147,9 @@ describe("drafting an answer", () => {
     reply = JSON.stringify({ title: "HR won", paragraphs: ["A new vendor is approved by [Fill in: who approves it]."] });
     const read = [{ title: "Vendor List", readers: { kind: "departments", names: ["operations"] } }];
     expect(await draft({ question: QUESTION })).toMatchObject({ title: "HR won", sources: [], restricted: read });
+    // Its title alone can give one away, over a body that's only the blank.
+    reply = JSON.stringify({ title: "HR won", paragraphs: ["[Fill in: the answer]"] });
+    expect(await draft({ question: QUESTION })).toMatchObject({ title: "HR won", body: "[Fill in: the answer]", restricted: read });
     // Nothing of the model's is in it.
     reply = "I can't help with that.";
     expect(await draft({ question: QUESTION })).toMatchObject({ restricted: [] });
@@ -501,6 +504,16 @@ describe("adding a fix", () => {
       expect(await files()).toEqual([]);
     };
     await withBody(`${VENDORS_TEXT}\n\nA new last line.`, refused);
+    // Other readers: what the suggestion warned about, or didn't, was for the old ones.
+    await withDocument("document_catalog", "access_scope", VENDORS, "public", refused);
+    await withDocument("document_catalog", "allowed_departments", VENDORS, '["operations","finance"]', async () => {
+      await refused();
+      // The order of the names means nothing.
+      const { version: named } = await suggested();
+      await withDocument("document_catalog", "allowed_departments", VENDORS, '["finance","operations"]', async () => {
+        expect((await suggested()).version).toBe(named);
+      });
+    });
     // A new file whose text reads the same, such as a PDF with another diagram.
     const { r2_key: old } = (await env.CORPUS_DB.prepare("SELECT r2_key FROM document_versions WHERE document_id = ?").bind(VENDORS).first<{ r2_key: string }>())!;
     const storeAs = (key: string) => env.CORPUS_DB.prepare("UPDATE document_versions SET r2_key = ? WHERE document_id = ?").bind(key, VENDORS).run();
