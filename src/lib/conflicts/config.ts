@@ -1,0 +1,33 @@
+/** Everything that decides what the detector flags. Change a value or a prompt only with a measured eval, and give it a new version. */
+export type ConflictDetectorConfig = {
+  version: string;
+  /** Neighbours asked for per passage, from other documents. */
+  neighbours: number;
+  /** Cosine similarity below which two passages aren't compared. */
+  similarityFloor: number;
+  /** Most passage pairs one scan screens: every passage's closest neighbour first, then the second. This caps what a scan costs. */
+  maxPairs: number;
+  /** Passage pairs in one screening call. */
+  pairsPerCall: number;
+  screenMaxTokens: number;
+  /** Clauses shown on either side of a flagged one. */
+  clausesAround: number;
+  verifyMaxTokens: number;
+  /** Verdicts a conflict needs, all of them agreeing. The second one sees the two sides swapped. */
+  votes: 1 | 2;
+  /** Model calls in flight at once. */
+  concurrency: number;
+};
+
+export const CONFLICT_DETECTOR: ConflictDetectorConfig = {
+  version: "conflicts-v3",
+  neighbours: 4,
+  similarityFloor: 0.5,
+  maxPairs: 1600,
+  pairsPerCall: 8,
+  screenMaxTokens: 1500,
+  clausesAround: 5,
+  verifyMaxTokens: 1000,
+  votes: 2,
+  concurrency: 6,
+};
