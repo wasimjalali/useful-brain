@@ -27,6 +27,7 @@ import {
   type RetrievalBatchResult,
 } from "../../../src/lib/ingest/draft-checks";
 import {
+  baseChunkPages,
   copyBaseChunkPage,
   copyBaseDocuments,
   embedChunkRange,
@@ -53,7 +54,7 @@ import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/
 import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
 import { datesMetadata } from "../../../src/lib/store/document-catalog";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
-import { claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
+import { checksOwner, claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
 import { originalKeySql } from "../../../src/lib/store/originals";
 import {
   advanceStage,
@@ -83,12 +84,15 @@ const STEP_CONFIG = {
 } as const;
 /**
  * Seconds to wait before each further reconcile attempt while the index
- * catches up with the draft's writes: backing off from 15 s to 4 min, 19 min
- * 45 s in all. Each attempt and each wait is its own durable step, so a replay
+ * catches up with the draft's writes, which took about 2 minutes on staging
+ * (#337): close together until then, backing off to 3 min after, 19 min 40 s
+ * in all. Each attempt and each wait is its own durable step, so a replay
  * resumes where it was. After the last wait one more attempt runs, and then
  * the final recorded attempt.
  */
-export const RECONCILE_WAITS_S = [15, 30, 60, 120, 240, 240, 240, 240] as const;
+export const RECONCILE_WAITS_S = [
+  5, 10, 15, 15, 20, 20, 30, 30, 45, 60, 60, 90, 120, 120, 180, 180, 180,
+] as const;
 /** The stated bound on the wait: the sum of RECONCILE_WAITS_S stays under it. */
 export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
 
@@ -178,7 +182,12 @@ export async function reconcileWithFinalRecord(
     };
   }
 }
-const WAIT_BASE_ITERATIONS = 60;
+/** Looks for the base copy, about 15 s of work, before giving up: about 30 minutes in all. */
+const WAIT_BASE_ITERATIONS = 80;
+/** Close together while the copy is likely running, then further apart. */
+const waitBaseSeconds = (attempt: number) => (attempt < 20 ? 3 : 30);
+/** Base pages copied at a time. */
+const COPY_WAVE = 6;
 /** A paused draft waits at most this many UTC days for budget before it stays paused for an operator. */
 const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -423,9 +432,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    */
   private async runRecheckJob(step: WorkflowStep, job: RecheckJob): Promise<void> {
     const open = await step.do("recheck-open", STEP_CONFIG, async () => ({
-      open: await draftAcceptsWrites(this.db(), job.generationId),
+      // Null once the draft closed, or was reopened for another change: that change brings its own checks.
+      owner: await checksOwner(this.db(), job.generationId),
     }));
-    if (open.open) {
+    if (open.owner !== null) {
       await step.do("recheck-repair-readers", STEP_CONFIG, async () => {
         let upserted = 0;
         for (const { documentId } of await changedReaders(this.db(), job.generationId)) {
@@ -440,10 +450,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         }
         return { upserted };
       });
-      await this.runChecks(step, job.generationId);
+      await this.runChecks(step, job.generationId, open.owner);
     }
     await step.do("recheck-finish", STEP_CONFIG, async () => {
-      await finishDraftAction(this.db(), job.actionId, open.open ? null : "DRAFT_CLOSED");
+      await finishDraftAction(this.db(), job.actionId, open.owner !== null ? null : "DRAFT_CLOSED");
       return { finished: true };
     });
   }
@@ -588,7 +598,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       if (state.ready) {
         return;
       }
-      await step.sleep(`wait-base-${attempt}`, "30 seconds");
+      await step.sleep(`wait-base-${attempt}`, `${waitBaseSeconds(attempt)} seconds`);
     }
     throw new UploadFailure("TIMED_OUT");
   }
@@ -625,33 +635,37 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       if (synced && !sourceSha) {
         throw new UploadFailure("INTERNAL");
       }
-      const doc: DocumentToIndex = {
-        documentId: job.documentId,
-        title: extracted.title,
-        sourcePath: synced ? `${synced.owner}/${synced.repo}/${synced.path}` : uploadSourcePath(file.file_name),
-        sourceName: file.file_name,
-        accessScope: acl.accessScope,
-        allowedRoles: acl.allowedRoles,
-        allowedDepartments: acl.allowedDepartments,
-        // A synced document records its repository path and blob SHA: the next sync diffs against them.
-        metadata: synced
-          ? { source_path: synced.path, source_sha: sourceSha }
-          : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
-        r2Key: file.r2_key,
-        ...(synced ? { fileName: synced.path } : {}),
-      };
+      const replaced = batch.replaces_document === 1 ? await this.replacedDocument(job) : null;
+      const doc: DocumentToIndex = replaced
+        ? { ...replaced.doc, r2Key: file.r2_key }
+        : {
+            documentId: job.documentId,
+            title: extracted.title,
+            sourcePath: synced ? `${synced.owner}/${synced.repo}/${synced.path}` : uploadSourcePath(file.file_name),
+            sourceName: file.file_name,
+            accessScope: acl.accessScope,
+            allowedRoles: acl.allowedRoles,
+            allowedDepartments: acl.allowedDepartments,
+            // A synced document records its repository path and blob SHA: the next sync diffs against them.
+            metadata: synced
+              ? { source_path: synced.path, source_sha: sourceSha }
+              : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
+            r2Key: file.r2_key,
+            ...(synced ? { fileName: synced.path } : {}),
+          };
       const context = this.context();
       const written = await writeDocumentChunks(context, {
         generationId: job.generationId,
         doc,
         body: extracted.text,
-        documentSourceId: synced ? synced.sourceId : UPLOADS_SOURCE_ID,
+        // A replaced document stays under the source it came from.
+        documentSourceId: synced ? synced.sourceId : replaced ? null : UPLOADS_SOURCE_ID,
       });
       await finalizeDocument(context, {
         generationId: job.generationId,
         doc,
         body: extracted.text,
-        department: null,
+        department: replaced?.department ?? null,
       });
       await setChunksTotal(db, job.fileId, written.chunkCount);
       await advanceStage(db, job.fileId, "embedding");
@@ -727,20 +741,21 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       await copyBaseDocuments(this.db(), { draftGenerationId: job.generationId, baseGenerationId: base });
       return { copied: true };
     });
-    let after = 0;
-    for (let page = 0; ; page += 1) {
-      const result = await step.do(`copy-chunks-${page}`, STEP_CONFIG, async () => {
-        await this.assertOpen(job.generationId);
-        return copyBaseChunkPage(this.context(), {
-          draftGenerationId: job.generationId,
-          baseGenerationId: base,
-          afterId: after,
-        });
-      });
-      if (result.nextAfterId === null) {
-        return;
-      }
-      after = result.nextAfterId;
+    // The base never changes, so its pages are known up front and copy side by side.
+    const pages = await step.do("plan-copy", STEP_CONFIG, async () => baseChunkPages(this.db(), base));
+    for (let from = 0; from < pages.length; from += COPY_WAVE) {
+      await Promise.all(
+        pages.slice(from, from + COPY_WAVE).map((afterId, offset) =>
+          step.do(`copy-chunks-${from + offset}`, STEP_CONFIG, async () => {
+            await this.assertOpen(job.generationId);
+            return copyBaseChunkPage(this.context(), {
+              draftGenerationId: job.generationId,
+              baseGenerationId: base,
+              afterId,
+            });
+          }),
+        ),
+      );
     }
   }
 
@@ -765,10 +780,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     }
   }
 
-  private async reindexDocument(generationId: string, base: string, documentId: string): Promise<{ chunks: number }> {
-    const db = this.db();
-    const original = originalKeySql(base, documentId);
-    const row = await db
+  /** One document as a generation holds it: what a new version keeps, whatever its text or file become. */
+  private async storedDocument(generationId: string, documentId: string) {
+    const original = originalKeySql(generationId, documentId);
+    const row = await this.db()
       .prepare(
         `SELECT k.title, k.department, k.access_scope, k.allowed_roles, k.allowed_departments,
                 k.metadata, k.file_name, b.body, d.path, ${original.sql} AS original_key
@@ -777,7 +792,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
          JOIN documents d ON d.id = k.document_id
          WHERE k.generation_id = ? AND k.document_id = ?`,
       )
-      .bind(...original.params, base, documentId)
+      .bind(...original.params, generationId, documentId)
       .first<{
         title: string;
         department: string | null;
@@ -794,7 +809,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       throw new UploadFailure("INTERNAL");
     }
     const metadata = JSON.parse(row.metadata) as Record<string, unknown>;
-    const doc: DocumentToIndex = {
+    const doc: Omit<DocumentToIndex, "r2Key"> = {
       documentId,
       title: row.title,
       sourcePath: row.path,
@@ -803,12 +818,26 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       allowedRoles: JSON.parse(row.allowed_roles) as string[],
       allowedDepartments: JSON.parse(row.allowed_departments) as string[],
       metadata,
-      // The file it came from, so it can still be downloaded. A seeded document has none.
-      r2Key: row.original_key ?? `corpus/${generationId}/${documentId}.md`,
       fileName: row.file_name,
     };
+    return { doc, department: row.department, body: row.body, originalKey: row.original_key };
+  }
+
+  /** The live document a replacement file is a new version of. */
+  private async replacedDocument(job: FileJob) {
+    if (!job.baseGenerationId) {
+      throw new UploadFailure("INTERNAL");
+    }
+    return this.storedDocument(job.baseGenerationId, job.documentId);
+  }
+
+  private async reindexDocument(generationId: string, base: string, documentId: string): Promise<{ chunks: number }> {
+    const db = this.db();
+    const stored = await this.storedDocument(base, documentId);
+    // The file it came from, so it can still be downloaded. A seeded document has none.
+    const doc: DocumentToIndex = { ...stored.doc, r2Key: stored.originalKey ?? `corpus/${generationId}/${documentId}.md` };
     // A re-index reads the stored text, not the file: text read from a picture gets its tables written here too.
-    const body = isImageFile(row.file_name) ? pipeTables(row.body).text : row.body;
+    const body = isImageFile(doc.fileName ?? "") ? pipeTables(stored.body).text : stored.body;
     const context = this.context();
     const written = await writeDocumentChunks(context, {
       generationId,
@@ -825,7 +854,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         reuseFromGenerationId: null,
       });
     }
-    await finalizeDocument(context, { generationId, doc, body, department: row.department });
+    await finalizeDocument(context, { generationId, doc, body, department: stored.department });
     return { chunks: written.chunkCount };
   }
 
@@ -846,11 +875,15 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (!(await this.reserveWithinBudget(step, generationId))) {
       return;
     }
-    await this.runChecks(step, generationId);
+    await this.runChecks(step, generationId, owner);
   }
 
-  /** Reconcile, the ACL parity probe, the retrieval and ACL guard, then the recorded verdict. */
-  private async runChecks(step: WorkflowStep, generationId: string): Promise<void> {
+  /**
+   * Reconcile, the ACL parity probe, the retrieval and ACL guard, then the
+   * recorded verdict. `owner` holds the draft's finalize claim: if the draft was
+   * reopened for another change since, the verdict is dropped.
+   */
+  private async runChecks(step: WorkflowStep, generationId: string, owner: string): Promise<void> {
     const context = this.context();
     const { inventory, partlyConfigured } = this.inventorySettings();
     // A MutationPendingError is thrown on purpose: the step retries until every
@@ -873,28 +906,28 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       return aclParityProbe(this.db(), generationId, documents);
     });
     const retrievalAvailable = Boolean(context.ai) && reconciled.reconciled;
-    const batches: RetrievalBatchResult[] = [];
+    let batches: RetrievalBatchResult[] = [];
     let retrievalFailed = false;
     if (retrievalAvailable) {
-      for (let from = 0; from < fixture.questions.length && !retrievalFailed; from += RETRIEVAL_BATCH) {
-        try {
-          batches.push(
-            await step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
-              runRetrievalBatch({
-                db: context.db,
-                ai: context.ai!,
-                vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
-                generationId,
-                fixture,
-                from,
-                to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
-              }),
-            ),
-          );
-        } catch {
-          retrievalFailed = true;
-        }
-      }
+      const starts = Array.from({ length: Math.ceil(fixture.questions.length / RETRIEVAL_BATCH) }, (_, i) => i * RETRIEVAL_BATCH);
+      // Each batch asks its questions one after another, and the batches run side by side.
+      const settled = await Promise.allSettled(
+        starts.map((from) =>
+          step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
+            runRetrievalBatch({
+              db: context.db,
+              ai: context.ai!,
+              vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
+              generationId,
+              fixture,
+              from,
+              to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
+            }),
+          ),
+        ),
+      );
+      batches = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+      retrievalFailed = batches.length < starts.length;
     }
     await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
@@ -914,7 +947,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         documentsRemoved: changes?.removed ?? null,
       });
       const { errorCode, status } = decision;
-      await finishCheckRun(this.db(), generationId, {
+      const recorded = await finishCheckRun(this.db(), generationId, owner, {
         status,
         reconciled: reconciled.reconciled,
         mode: reconciled.mode,
@@ -926,8 +959,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         questionsRun: summary.questionsRun,
         errorCode,
       });
+      if (!recorded) {
+        return { status: "superseded" as const };
+      }
       if (status === "passed") {
-        await markDraftReady(this.db(), generationId);
+        await markDraftReady(this.db(), generationId, owner);
       }
       return { status };
     });

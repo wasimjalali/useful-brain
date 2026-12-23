@@ -50,7 +50,7 @@ describe("GenerationCard", () => {
   });
 
   it("building: its kind, progress, percent and a disabled Promote draft", () => {
-    card({ state: "building", id: "g-7d19a4e0", label: "Re-index draft", embeddedChunks: 41, totalChunks: 58, documents: 2, failed: 1 });
+    card({ state: "building", id: "g-7d19a4e0", label: "Re-index draft", embeddedChunks: 41, totalChunks: 58, summary: "Embedding 41 of 58 chunks · 2 documents · 1 failed" });
     expect(screen.getByRole("heading", { name: "Building a re-index draft" })).toBeInTheDocument();
     expect(screen.getByText("Embedding 41 of 58 chunks · 2 documents · 1 failed")).toBeInTheDocument();
     expect(screen.getByText("71%")).toBeInTheDocument();
@@ -68,9 +68,10 @@ describe("GenerationCard", () => {
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
 
-  it("building with zero total chunks shows 0% and does not divide by zero", () => {
-    card({ state: "building", id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, documents: 0, failed: 0 });
-    expect(screen.getByText("0%")).toBeInTheDocument();
+  it("building with nothing to embed has no progress bar", () => {
+    card({ state: "building", id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, summary: "1 deleted" });
+    expect(screen.getByText("1 deleted")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("checks passed: Discard and Promote draft fire their callbacks", () => {
@@ -86,7 +87,7 @@ describe("GenerationCard", () => {
     card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
     expect(screen.getByRole("heading", { name: "The draft can't go live" })).toBeInTheDocument();
     expect(screen.getByText("ACL leaks 1")).toBeInTheDocument();
-    expect(screen.getByText("Readers still see the active generation. Discard the draft to start again.")).toBeInTheDocument();
+    expect(screen.getByText("Readers still see the active generation. Discard the draft, or change it and the checks run again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });

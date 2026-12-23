@@ -25,8 +25,9 @@ export class GenerationTransitionError extends Error {
 const ALLOWED: Record<GenerationState, GenerationState[]> = {
   draft: ["indexing", "failed"],
   indexing: ["reconciling", "failed"],
-  reconciling: ["ready", "failed"],
-  ready: ["active", "failed"],
+  // Back to indexing: an upload draft takes another change and is checked again (decision 0018).
+  reconciling: ["ready", "indexing", "failed"],
+  ready: ["active", "indexing", "failed"],
   active: ["archived"],
   archived: [],
   failed: [],
