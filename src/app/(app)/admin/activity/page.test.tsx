@@ -5,9 +5,11 @@ import type { ActivityPage as Rows } from "@/app/admin-insights-actions";
 
 const loadActivity = vi.fn();
 const loadTrace = vi.fn();
+const loadChanges = vi.fn();
 vi.mock("@/app/admin-insights-actions", () => ({
   loadActivityAction: (...a: unknown[]) => loadActivity(...a),
   loadActivityTraceAction: (...a: unknown[]) => loadTrace(...a),
+  loadChangesAction: (...a: unknown[]) => loadChanges(...a),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -45,4 +47,16 @@ it("a refresh after a pick changed the URL keeps the feedback filter and the ope
   expect(screen.getByRole("radio", { name: /Thumbs down/ })).toBeChecked();
   expect(screen.getByText("0.4 s")).toBeInTheDocument();
   expect(loadTrace).toHaveBeenCalledOnce();
+});
+
+it("opens the admin changes a link names, and reads no questions for them", async () => {
+  loadActivity.mockClear();
+  loadChanges.mockResolvedValue({ ok: true, data: { rows: [{ id: "c", createdAt: 0, sentence: "Wasim removed Priya" }], people: [], nextCursor: null } });
+  render(await ActivityPage({ searchParams: Promise.resolve({ view: "changes", kind: "people", person: "p-1" }) }));
+  expect(screen.getByRole("radio", { name: "Admin changes" })).toBeChecked();
+  expect(screen.getByText("Wasim removed Priya")).toBeInTheDocument();
+  expect(loadChanges).toHaveBeenCalledExactlyOnceWith({ kind: "people", person: "p-1" });
+  expect(loadActivity).not.toHaveBeenCalled();
+  await ActivityPage({ searchParams: Promise.resolve({ view: "changes", kind: "secrets", person: "../x" }) });
+  expect(loadChanges).toHaveBeenLastCalledWith({ kind: "all", person: null });
 });

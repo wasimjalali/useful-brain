@@ -6,11 +6,15 @@
  * and a stale replay changes nothing and gets the current state back. The
  * sealed token is written and removed only here. `ConnectorView` never carries
  * it; `readSealedToken` is the one read of the envelope, for Ingestion.
+ *
+ * Every admin write takes the request's id and records its audit row in its own
+ * batch, never with the token. Tests may leave the id out.
  */
 
 import type { UploadAcl } from "../ingest/upload-validation";
 import type { SealedToken } from "../connectors/token-envelope";
-import type { SqlExecutor } from "./corpus-d1";
+import { AuditSql, type SqlCondition } from "./admin-audit";
+import { auditFirst, type AdminChange, type SqlExecutor } from "./corpus-d1";
 
 export type ConnectorStatus = "connected" | "needs_token" | "revoked";
 
@@ -118,6 +122,35 @@ function changed(result: { meta?: { changes?: number } }): boolean {
   return (result.meta?.changes ?? 0) > 0;
 }
 
+function adminChange(adminPrincipalId: string, requestId: string | undefined): AdminChange | null {
+  return requestId ? { adminPrincipalId, requestId } : null;
+}
+
+function bound(condition: SqlCondition): Array<string | number> {
+  return condition.params as Array<string | number>;
+}
+
+/** What an audit row says about a repository and its readers. */
+function auditedTarget(target: GithubTarget) {
+  return {
+    repository: `${target.owner}/${target.repo}`,
+    branch: target.branch,
+    pathPrefix: target.pathPrefix,
+    readers: target.acl,
+  };
+}
+
+/** `auditedTarget` of the stored row, read inside the batch. */
+function storedTarget(id: string): AuditSql {
+  return new AuditSql(
+    `SELECT json_object('repository', owner || '/' || repo, 'branch', branch, 'pathPrefix', path_prefix,
+              'readers', json_object('accessScope', access_scope, 'allowedRoles', json(allowed_roles),
+                                     'allowedDepartments', json(allowed_departments)))
+     FROM connectors WHERE id = ?`,
+    [id],
+  );
+}
+
 /**
  * Records a newly connected GitHub repository: its `sources` row and its
  * connector row, sealed token included, in one batch. The partial unique index
@@ -125,11 +158,20 @@ function changed(result: { meta?: { changes?: number } }): boolean {
  */
 export async function createGithubConnector(
   db: SqlExecutor,
-  input: { id: string; sourceId: string; target: GithubTarget; sealed: SealedToken; createdBy: string; now?: number },
+  input: { id: string; sourceId: string; target: GithubTarget; sealed: SealedToken; createdBy: string; requestId?: string; now?: number },
 ): Promise<ConnectorView> {
   const now = input.now ?? Date.now();
   const { target, sealed } = input;
+  const audit = auditFirst(
+    db,
+    adminChange(input.createdBy, input.requestId),
+    { action: "github.connect", targetType: "github", targetId: input.id, before: null, after: auditedTarget(target) },
+    { sql: "1", params: [] },
+    now,
+  );
+  // Unguarded inserts: if the index refuses the connector, the whole batch and its audit row go with it.
   await db.batch([
+    ...audit.statements,
     db
       .prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES (?, 'github', ?, '{}', ?)`)
       .bind(input.sourceId, `${target.owner}/${target.repo}`, now),
@@ -164,46 +206,87 @@ export async function createGithubConnector(
 }
 
 /**
- * Replace token, and reconnect after a disconnect: writes a new envelope and
- * marks the row connected, only at the revision the caller saw. Always
- * allowed while a sync runs; the sync's next step reads whatever token the
- * row holds then.
+ * Replace token: writes a new envelope and marks the row connected, only at
+ * the revision the caller saw. Always allowed while a sync runs; the sync's
+ * next step reads whatever token the row holds then.
  */
 export async function replaceConnectorToken(
   db: SqlExecutor,
-  input: { id: string; expectedRevision: number; sealed: SealedToken; updatedBy: string; now?: number },
+  input: { id: string; expectedRevision: number; sealed: SealedToken; updatedBy: string; requestId?: string; now?: number },
 ): Promise<CasResult> {
   const now = input.now ?? Date.now();
   const { sealed } = input;
-  const result = await db
-    .prepare(
-      `UPDATE connectors SET token_ciphertext = ?, token_iv = ?, token_wrapped_key = ?, token_key_id = ?,
-         status = 'connected', revoked_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ?
-       WHERE id = ? AND revision = ?`,
-    )
-    .bind(sealed.ciphertext, sealed.iv, sealed.wrappedKey, sealed.keyId, input.updatedBy, now, input.id, input.expectedRevision)
-    .run();
+  const audit = auditFirst(
+    db,
+    adminChange(input.updatedBy, input.requestId),
+    { action: "github.token", targetType: "github", targetId: input.id, before: null, after: storedTarget(input.id) },
+    { sql: `EXISTS (SELECT 1 FROM connectors WHERE id = ? AND revision = ?)`, params: [input.id, input.expectedRevision] },
+    now,
+  );
+  const results = await db.batch([
+    ...audit.statements,
+    db
+      .prepare(
+        `UPDATE connectors SET token_ciphertext = ?, token_iv = ?, token_wrapped_key = ?, token_key_id = ?,
+           status = 'connected', revoked_at = NULL, revision = revision + 1, updated_by = ?, updated_at = ?
+         WHERE id = ? AND ${audit.condition.sql}`,
+      )
+      .bind(
+        sealed.ciphertext,
+        sealed.iv,
+        sealed.wrappedKey,
+        sealed.keyId,
+        input.updatedBy,
+        now,
+        input.id,
+        ...bound(audit.condition),
+      ),
+  ]);
   const current = await requireConnector(db, input.id);
-  return { outcome: changed(result) ? "updated" : "stale", current };
+  return { outcome: changed(results[audit.statements.length]) ? "updated" : "stale", current };
 }
 
 /**
  * Edits the repository, branch, prefix or readers at the revision the caller
  * saw, and only while no sync of the connector is queued or running (the
- * edit lock). The lock and the write are one statement.
+ * edit lock). The lock is part of the batch's first write. With `reconnect`, a
+ * disconnected row comes back with this new token in the same batch.
  */
 export async function updateConnectorTarget(
   db: SqlExecutor,
-  input: { id: string; expectedRevision: number; target: GithubTarget; updatedBy: string; now?: number },
+  input: { id: string; expectedRevision: number; target: GithubTarget; reconnect?: SealedToken; updatedBy: string; requestId?: string; now?: number },
 ): Promise<CasResult> {
   const now = input.now ?? Date.now();
-  const { target } = input;
-  const [result] = await db.batch([
+  const { target, reconnect } = input;
+  const audit = auditFirst(
+    db,
+    adminChange(input.updatedBy, input.requestId),
+    {
+      action: reconnect ? "github.connect" : "github.edit",
+      targetType: "github",
+      targetId: input.id,
+      before: storedTarget(input.id),
+      after: auditedTarget(target),
+    },
+    {
+      sql: `EXISTS (SELECT 1 FROM connectors WHERE id = ? AND revision = ? AND ${NO_LIVE_SYNC})`,
+      params: [input.id, input.expectedRevision],
+    },
+    now,
+  );
+  const results = await db.batch([
+    ...audit.statements,
     db
       .prepare(
         `UPDATE connectors SET owner = ?, repo = ?, branch = ?, path_prefix = ?, access_scope = ?,
            allowed_roles = ?, allowed_departments = ?, revision = revision + 1, updated_by = ?, updated_at = ?
-         WHERE id = ? AND revision = ? AND ${NO_LIVE_SYNC}`,
+           ${
+             reconnect
+               ? `, status = 'connected', revoked_at = NULL,
+                  token_ciphertext = ?, token_iv = ?, token_wrapped_key = ?, token_key_id = ?`
+               : ""
+           }
+         WHERE id = ? AND ${audit.condition.sql}`,
       )
       .bind(
         target.owner,
@@ -215,8 +298,9 @@ export async function updateConnectorTarget(
         JSON.stringify(target.acl.allowedDepartments),
         input.updatedBy,
         now,
+        ...(reconnect ? [reconnect.ciphertext, reconnect.iv, reconnect.wrappedKey, reconnect.keyId] : []),
         input.id,
-        input.expectedRevision,
+        ...bound(audit.condition),
       ),
     // The Sources view names the source after the repository, so it follows
     // whatever the connector row holds after the statement above.
@@ -228,7 +312,7 @@ export async function updateConnectorTarget(
       .bind(input.id, input.id),
   ]);
   const current = await requireConnector(db, input.id);
-  if (changed(result)) {
+  if (changed(results[audit.statements.length])) {
     return { outcome: "updated", current };
   }
   // Same revision, so the edit lock refused it.
@@ -244,17 +328,26 @@ export async function updateConnectorTarget(
  */
 export async function revokeConnector(
   db: SqlExecutor,
-  input: { id: string; revokedBy: string; now?: number },
+  input: { id: string; revokedBy: string; requestId?: string; now?: number },
 ): Promise<ConnectorView> {
   const now = input.now ?? Date.now();
-  await db
-    .prepare(
-      `UPDATE connectors SET status = 'revoked', revoked_at = ?, token_ciphertext = NULL, token_iv = NULL,
-         token_wrapped_key = NULL, token_key_id = NULL, revision = revision + 1, updated_by = ?, updated_at = ?
-       WHERE id = ? AND status <> 'revoked'`,
-    )
-    .bind(now, input.revokedBy, now, input.id)
-    .run();
+  const audit = auditFirst(
+    db,
+    adminChange(input.revokedBy, input.requestId),
+    { action: "github.disconnect", targetType: "github", targetId: input.id, before: storedTarget(input.id), after: null },
+    { sql: `EXISTS (SELECT 1 FROM connectors WHERE id = ? AND status <> 'revoked')`, params: [input.id] },
+    now,
+  );
+  await db.batch([
+    ...audit.statements,
+    db
+      .prepare(
+        `UPDATE connectors SET status = 'revoked', revoked_at = ?, token_ciphertext = NULL, token_iv = NULL,
+           token_wrapped_key = NULL, token_key_id = NULL, revision = revision + 1, updated_by = ?, updated_at = ?
+         WHERE id = ? AND ${audit.condition.sql}`,
+      )
+      .bind(now, input.revokedBy, now, input.id, ...bound(audit.condition)),
+  ]);
   return requireConnector(db, input.id);
 }
 

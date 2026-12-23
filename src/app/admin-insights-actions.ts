@@ -7,9 +7,11 @@ import type {
   ActivityRowView,
   TraceStepView,
 } from "@/lib/contracts/admin-insights-view";
+import type { AdminChangesResponse } from "@/lib/contracts/admin-changes";
 import type { ActivityResponse, ActivityTraceResponse, AdminRange } from "@/lib/contracts/admin-metrics";
 import type { ResolveRequestsBody, ResolveRequestsResponse } from "@/lib/contracts/document-requests";
 import { mapFeedbackFilters, mapRows, mapFilters, mapTrace } from "@/app/(app)/admin/activity/mappers";
+import { mapChanges, type ChangeFilters, type ChangesPage } from "@/app/(app)/admin/activity/changes";
 import { actionSuccess, toPublicAppError, type ActionResult } from "@/lib/rag/app-errors";
 
 export type ActivityPage = {
@@ -61,6 +63,24 @@ export async function loadActivityTraceAction(
     return {
       ok: false,
       error: toPublicAppError(error, { ...FALLBACK, message: "The trace could not be loaded." }),
+    };
+  }
+}
+
+/** One page of the admin change log. Pass the cursor from the previous page to continue. */
+export async function loadChangesAction(
+  input: ChangeFilters & { cursor?: string | null },
+): Promise<ActionResult<ChangesPage>> {
+  try {
+    const query = new URLSearchParams();
+    if (input.kind !== "all") query.set("kind", input.kind);
+    if (input.person) query.set("person", input.person);
+    if (input.cursor) query.set("cursor", input.cursor);
+    return actionSuccess(mapChanges(await brainJson<AdminChangesResponse>(`/admin/changes?${query.toString()}`)));
+  } catch (error) {
+    return {
+      ok: false,
+      error: toPublicAppError(error, { ...FALLBACK, message: "The admin changes could not be loaded." }),
     };
   }
 }

@@ -67,6 +67,7 @@ export async function handleAdminWorkspaceRoute(input: {
   const saved = await saveWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, {
     ...parsed.value,
     principalId: principal.id,
+    requestId,
     now: Date.now(),
   });
   writeOperationalLog({

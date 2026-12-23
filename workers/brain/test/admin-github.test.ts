@@ -95,6 +95,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await env.CORPUS_DB.batch([
     env.CORPUS_DB.prepare("DELETE FROM connector_syncs"),
+    env.CORPUS_DB.prepare("DELETE FROM admin_audit"),
     env.CORPUS_DB.prepare("DELETE FROM connectors"),
     env.CORPUS_DB.prepare("DELETE FROM sources WHERE kind = 'github'"),
   ]);
@@ -121,7 +122,8 @@ afterEach(async () => {
   // No token in any response, log line or stored text column but the envelope's own ciphertext.
   const stored = JSON.stringify(await env.CORPUS_DB.prepare("SELECT * FROM connectors").all());
   const sources = JSON.stringify(await env.CORPUS_DB.prepare("SELECT * FROM sources").all());
-  for (const seen of [...responses, ...logs, stored, sources]) {
+  const audits = JSON.stringify(await env.CORPUS_DB.prepare("SELECT * FROM admin_audit").all());
+  for (const seen of [...responses, ...logs, stored, sources, audits]) {
     expect(seen).not.toContain(CANARY);
     expect(seen).not.toContain(CANARY_2);
   }
@@ -276,6 +278,38 @@ describe("edit, replace token and disconnect", () => {
     const reconnect = await call(BASE, { ...CONNECT, pathPrefix: "handbook", token: CANARY_2, revision: first.body.connector.revision });
     expect(reconnect.body).toMatchObject({ outcome: "updated", connector: { status: "connected", hasToken: true, pathPrefix: "handbook" } });
     expect((await connectorRow())?.id).toBe(id);
+  });
+
+  it("records each change once, and nothing for a stale, refused or repeated one", async () => {
+    const recorded = async () =>
+      (
+        await env.CORPUS_DB.prepare("SELECT action, before_json, after_json, admin_principal_id AS admin FROM admin_audit ORDER BY rowid").all<{
+          action: string;
+          before_json: string;
+          after_json: string;
+          admin: string;
+        }>()
+      ).results;
+    const { revision } = await connected();
+    expect((await call(`${BASE}/edit`, { ...EDIT, revision })).body.outcome).toBe("updated");
+    expect((await call(`${BASE}/edit`, { ...EDIT, revision })).body.outcome).toBe("stale");
+    githubAnswers.push(REPO_OK(), BRANCH_OK());
+    expect((await call(`${BASE}/token`, { token: CANARY_2, revision: revision + 1 })).body.outcome).toBe("updated");
+    expect((await call(`${BASE}/token`, { token: CANARY_2, revision })).body.outcome).toBe("stale");
+    const { body } = await call(`${BASE}/disconnect`, {});
+    await call(`${BASE}/disconnect`, {});
+    // A reconnect is one change, though it sets the repository and the token.
+    githubAnswers.push(REPO_OK(), BRANCH_OK());
+    expect((await call(BASE, { ...CONNECT, revision: body.connector.revision })).body.outcome).toBe("updated");
+
+    const rows = await recorded();
+    expect(rows.map((row) => row.action)).toEqual(["github.connect", "github.edit", "github.token", "github.disconnect", "github.connect"]);
+    expect(rows.every((row) => row.admin === "member-jordan")).toBe(true);
+    const readers = { accessScope: "department", allowedRoles: [], allowedDepartments: ["engineering"] };
+    const first = { repository: "brightwell-synthetic/handbook", branch: "main", pathPrefix: "docs", readers };
+    expect(JSON.parse(rows[0].after_json)).toEqual(first);
+    expect(JSON.parse(rows[1].before_json)).toEqual(first);
+    expect(JSON.parse(rows[1].after_json)).toMatchObject({ branch: "release", pathPrefix: "", readers: { accessScope: "public" } });
   });
 
   it("answers 404 for edit, replace and disconnect before any connect", async () => {

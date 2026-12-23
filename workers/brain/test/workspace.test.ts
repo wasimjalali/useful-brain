@@ -122,6 +122,26 @@ describe("workspace names", () => {
     expect(rows[0]).toMatchObject({ company_name: "Globex", product_name: "Useful Brain" });
   });
 
+  it("each save that changes a name writes one audit row, and saving the same names again writes none", async () => {
+    const audits = async () =>
+      (
+        await env.OPERATIONS_DB.prepare(
+          `SELECT admin_principal_id, before_json, after_json FROM admin_audit WHERE action = 'workspace.rename' ORDER BY rowid`,
+        ).all<{ admin_principal_id: string; before_json: string; after_json: string }>()
+      ).results;
+    const names = { companyName: "Globex", productName: "Globex Brain" };
+    const before = (await audits()).length;
+    expect((await put(names, cookies["member-jordan"])).status).toBe(200);
+    expect((await put(names, cookies["member-jordan"])).status).toBe(200);
+    expect((await put({ ...names, companyName: "" }, cookies["member-jordan"])).status).toBe(400);
+    const rows = (await audits()).slice(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].admin_principal_id).toBe("member-jordan");
+    expect(JSON.parse(rows[0].before_json)).toEqual({ companyName: "Globex", productName: "Useful Brain" });
+    expect(JSON.parse(rows[0].after_json)).toEqual(names);
+    await put({ companyName: "Globex", productName: "Useful Brain" }, cookies["member-jordan"]);
+  });
+
   it("the demo serves the names and refuses a change, even from its own admin visitor", async () => {
     const before = (await stored()).results;
     const visitor = await call("/auth/demo", { method: "POST", body: "{}", workerEnv: demoEnv });
