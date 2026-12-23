@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-23 | System | [Conflict detector: tuning](results/2026-12-23-conflict-detector-tuning.md) | Two-stage contradiction detector (#345), `conflicts-v3`: 23 of 24 planted conflicts and no false flag on the tuning set; 9 flags on Brightwell, 4 of 8 clashes clearly real, 3 debatable and 1 wrong; $0.22 and 299 chat calls per 90-document scan. The held-out gate (80% precision) has not run yet |
 | 2026-12-22 | System | [The policy in force](system-evals/2026-12-22-policy-in-force.md) | Dates reach the model only when two versions of a policy, or an upcoming one, are in the evidence (v17, #318): 5/15 to 15/15 on a new dates set, twice; locked 116/120 against 113 and 117 before, 0 leaks. A first version (v16) put the rule in every prompt and missed its gate |
 | 2026-12-22 | System | [Follow-up questions](system-evals/2026-12-22-follow-up-questions.md) | First measurement of multi-turn chat: 8 locked conversations, 20/20 turns twice, tuning 9/9; no fix needed (#317) |
 | 2026-12-21 | System | [Showing paragraphs early](system-evals/2026-12-21-early-paragraphs.md) | `EARLY_PARAGRAPHS=on` (#292) on Brightwell, 2 runs per mode: 117/117 off, 115/115 on, 0 leaks; the first paragraph came 0.30 s before the full answer at the median, so it stays off. The off runs cover the table rule of #274: tables 10/10, recall 1.000; $0.78 |
@@ -30,6 +31,7 @@ evals/
   model-evals/         one report per model comparison campaign
   system-evals/        one report per application improvement campaign
   embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
+  conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
   results/<date>/      frozen findings JSON backing each report
 ```
 
