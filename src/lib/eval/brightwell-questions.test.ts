@@ -66,7 +66,7 @@ describe("Brightwell question sets", () => {
   });
 
   it("keeps two-document questions apart from the locked set, with one fact per document", () => {
-    expect(twoDocument).toHaveLength(20);
+    expect(twoDocument).toHaveLength(40);
     const pair = (question: BrightwellQuestion) => [...question.expectedDocumentIds].sort().join();
     const lockedPairs = new Set(locked.map(pair));
     const otherIds = new Set([...locked, ...tuning].map((question) => question.questionId));
