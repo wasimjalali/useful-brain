@@ -365,7 +365,7 @@
     {
       "id": "b2008",
       "category": "cross_doc",
-      "query": "Someone in Denver is on a performance improvement plan and it isn't going well. How long does the plan run, and what notice period applies if we have to let them go?",
+      "query": "Someone in Denver is on a performance improvement plan and has hinted they might resign. How long does the plan run, and how much notice do they have to give us if they do resign?",
       "principal": "hr_manager",
       "expected_document_ids": [
         "bw_hr_performance_review_policy",
@@ -381,7 +381,7 @@
           "3 weeks"
         ]
       ],
-      "answer": "The plan lasts 60 days. The notice period in Denver is 3 weeks.",
+      "answer": "The plan lasts 60 days. The notice period for resigning in Denver is 3 weeks.",
       "evidence": [
         {
           "document_id": "bw_hr_performance_review_policy",
@@ -1467,7 +1467,7 @@
     {
       "id": "b2042",
       "category": "cross_doc",
-      "query": "Someone in Denver was rated 2 for the second cycle in a row and I doubt they'll turn it around. How long is the improvement plan, when is the checkpoint, and what notice do they get if we let them go?",
+      "query": "Someone in Denver was rated 2 for the second cycle in a row and says they may resign instead of doing an improvement plan. How long is the plan, when is the checkpoint, and how much notice do they have to give if they resign?",
       "principal": "hr_manager",
       "expected_document_ids": [
         "bw_hr_performance_review_policy",
@@ -1486,7 +1486,7 @@
           "3 weeks"
         ]
       ],
-      "answer": "The plan lasts 60 days with a checkpoint at day 30. The Denver notice period is 3 weeks.",
+      "answer": "The plan lasts 60 days with a checkpoint at day 30. The notice period for resigning in Denver is 3 weeks.",
       "evidence": [
         {
           "document_id": "bw_hr_performance_review_policy",
