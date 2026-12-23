@@ -12,6 +12,7 @@ import {
 import type {
   CloseQuestionBody,
   CloseQuestionResponse,
+  DraftCheckResponse,
   ToFixResponse,
   ToFixSummaryResponse,
 } from "../../../../src/lib/contracts/to-fix";
@@ -19,7 +20,8 @@ import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { draftIsOpen, normalizeRequestQuestion, resolveRequests } from "../../../../src/lib/store/document-requests";
-import { dismissQuestion, loadToFix, pageOfToFix, summarizeToFix } from "../../../../src/lib/store/to-fix";
+import { checkViewOf, draftTarget, latestConflictScan } from "../../../../src/lib/store/conflicts";
+import { dismissQuestion, loadConflictItems, loadToFix, pageOfToFix, summarizeToFix } from "../../../../src/lib/store/to-fix";
 
 type ToFixEnv = { OPERATIONS_DB: unknown; CORPUS_DB?: unknown; DEMO_MODE?: string };
 
@@ -70,7 +72,8 @@ export async function handleAdminToFixRoute(input: {
   const list = path === "/admin/to-fix" && request.method === "GET";
   const summary = path === "/admin/to-fix/summary" && request.method === "GET";
   const close = path === "/admin/to-fix/close" && request.method === "POST";
-  if (!list && !summary && !close) {
+  const draftCheck = path === "/admin/to-fix/draft-check" && request.method === "GET";
+  if (!list && !summary && !close && !draftCheck) {
     return null;
   }
   requireAdmin(principal);
@@ -114,22 +117,53 @@ export async function handleAdminToFixRoute(input: {
     throw new Error("CORPUS_DB is not bound");
   }
   const corpus = env.CORPUS_DB as SqlExecutor;
+  const reader = { userId: principal.id, roles: principal.roles, departments: principal.departments };
+  if (draftCheck) {
+    const draftId = parseBoundedId(new URL(request.url).searchParams.get("draft"), "draft id");
+    const target = await draftTarget(corpus, draftId);
+    const [scan, conflicts] = target
+      ? await Promise.all([
+          latestConflictScan(corpus, { target, userId: principal.id, now }),
+          loadConflictItems({ operations, corpus, principal: reader, draftId }),
+        ])
+      : [null, []];
+    done("admin-to-fix-draft-check");
+    return json(
+      {
+        check: scan ? checkViewOf(scan) : null,
+        // What was there before the draft is To fix's to show.
+        conflicts: conflicts.filter(({ a, b }) => a.document.inDraft || b.document.inDraft),
+      } satisfies DraftCheckResponse,
+      requestId,
+    );
+  }
+
   const demo = isDemoMode(env);
-  const [items, draftOpen] = await Promise.all([
+  const [items, draftOpen, scan] = await Promise.all([
     loadToFix({
       operations,
       corpus,
-      principal: { userId: principal.id, roles: principal.roles, departments: principal.departments },
+      principal: reader,
       // Demo visitors are all admins: each sees only their own questions.
       owner: demo ? principal.id : null,
       now,
     }),
     list ? draftIsOpen(corpus) : false,
+    list ? latestConflictScan(corpus, { target: { scope: "library" }, userId: principal.id, now }) : null,
   ]);
   if (summary) {
     done("admin-to-fix-summary");
     return json(summarizeToFix(items) satisfies ToFixSummaryResponse, requestId);
   }
   done("admin-to-fix");
-  return json({ generatedAt: now, items: pageOfToFix(items), draftOpen, canAct: !demo } satisfies ToFixResponse, requestId);
+  return json(
+    {
+      generatedAt: now,
+      items: pageOfToFix(items),
+      draftOpen,
+      canAct: !demo,
+      check: scan ? checkViewOf(scan) : null,
+    } satisfies ToFixResponse,
+    requestId,
+  );
 }

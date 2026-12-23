@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
+const drive = vi.hoisted(() => ({ loadDriveConnectorAction: vi.fn() }));
+vi.mock("@/app/settings-actions", async (original) => ({ ...(await original<object>()), ...drive }));
+
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
 import { windowProps } from "@/ui/dialog";
@@ -124,6 +127,21 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
     expect(screen.getAllByText("Not connected")).toHaveLength(1);
     expect(screen.getByText("Active")).toBeInTheDocument();
+  });
+
+  it("opens Google Drive's panel, then shows what it saw and gives its button focus back", async () => {
+    drive.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: null, folders: [] } });
+    setup({
+      isAdmin: true,
+      connectors: [{ id: "google-drive", name: "Google Drive", description: "Folders", status: "connected", connectable: true }],
+      initialSection: "connectors",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(screen.getByRole("heading", { name: "Google Drive" })).toHaveFocus();
+    await screen.findByText(/Google Drive isn't set up yet/);
+    fireEvent.click(screen.getByRole("button", { name: "Connectors", current: false }));
+    const connect = await screen.findByRole("button", { name: "Connect" });
+    expect(connect).toHaveFocus();
   });
 
   it("lists connectors as a grouped list with status pills", () => {

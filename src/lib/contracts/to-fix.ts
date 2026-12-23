@@ -52,7 +52,56 @@ export type ToFixOverdue = {
   people: number;
 };
 
-export type ToFixItem = ToFixQuestion | ToFixOverdue;
+/** One of two passages that can't both be right. */
+export type ConflictSideView = {
+  document: ToFixDocument;
+  /** When the document took effect, if it says: often what settles which one is right. */
+  effectiveDate: string | null;
+  section: string;
+  text: string;
+  /** Where in `text` the words that clash are. */
+  start: number;
+  end: number;
+};
+
+/** Two documents that disagree. It's gone once either passage changes. */
+export type ToFixConflict = {
+  kind: "conflict";
+  id: string;
+  /** One line naming what differs. */
+  difference: string;
+  a: ConflictSideView;
+  b: ConflictSideView;
+  /** Different people an answer cited one of them to: the higher of the two. */
+  people: number;
+  foundAt: number;
+};
+
+export type ToFixItem = ToFixQuestion | ToFixOverdue | ToFixConflict;
+
+/** This admin's newest check for documents that disagree. It compared only what they can read. */
+export type ConflictCheck = {
+  status: "running" | "done" | "failed";
+  /** When it ended, or started while it runs. */
+  at: number;
+  /** Some passages weren't compared. */
+  partial: boolean;
+};
+
+/** POST /admin/to-fix/check: compares a draft's new documents with the rest, or the whole library (null). */
+export type StartCheckBody = { draftId: string | null };
+export type StartCheckResponse = { check: ConflictCheck };
+
+/** GET /admin/to-fix/draft-check?draft=...: what the check of an open draft found, before anyone promotes it. */
+export type DraftCheckResponse = {
+  /** Null: not checked since the draft last changed. */
+  check: ConflictCheck | null;
+  conflicts: ToFixConflict[];
+};
+
+/** POST /admin/to-fix/not-a-conflict: puts the pair aside until either passage changes. */
+export type NotAConflictBody = { id: string };
+export type NotAConflictResponse = { ok: true };
 
 /** GET /admin/to-fix. Only what this admin can read is listed or counted. */
 export type ToFixResponse = {
@@ -63,10 +112,11 @@ export type ToFixResponse = {
   draftOpen: boolean;
   /** False in the public demo, where nothing shared can change. */
   canAct: boolean;
+  check: ConflictCheck | null;
 };
 
 /** GET /admin/to-fix/summary: problems with no fix on its way. */
-export type ToFixSummaryResponse = { questions: number; documents: number };
+export type ToFixSummaryResponse = { questions: number; documents: number; conflicts: number };
 
 /**
  * POST /admin/to-fix/close. Answered and declined resolve the named requests, and the people who sent them see it.
@@ -115,3 +165,33 @@ export type AddAnswerBody = {
   idempotencyKey: string;
 };
 export type FixAddedResponse = { ok: true; generationId: string; documentId: string };
+
+/**
+ * How a document can be corrected: a text file here ("edit"), another format with a corrected file ("upload"), a synced
+ * one where it comes from ("source").
+ */
+export type FixRoute = "edit" | "upload" | "source";
+
+/** The document to correct, and the problem behind it: a question with a bad answer, or a disagreement (its id). */
+export type FixTarget = { documentId: string } & ({ question: string; conflictId: null } | { question: null; conflictId: string });
+
+/** POST /admin/to-fix/suggest: new wording for the passage behind the problem. */
+export type SuggestFixBody = FixTarget;
+export type SuggestFixResponse = {
+  document: { id: string; title: string; fileName: string };
+  route: FixRoute;
+  section: string;
+  /** The words the live document has, and where they start in its text. */
+  before: string;
+  at: number;
+  /** What they'd say instead, with "[Fill in: ...]" where a fact is missing. Equal to `before` when nothing better is known. */
+  after: string;
+  sources: FixSource[];
+};
+
+/** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */
+export type AddFixBody = SuggestFixBody & { at: number; before: string; after: string; idempotencyKey: string };
+
+/** POST /admin/to-fix/replacement: a corrected file for a document that can't be edited here. Its bytes follow. */
+export type ReplacementBody = SuggestFixBody & { file: { name: string; size: number }; idempotencyKey: string };
+export type ReplacementResponse = FixAddedResponse & { batchId: string; fileId: string };

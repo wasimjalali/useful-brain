@@ -1,0 +1,52 @@
+import type { Principal } from "../acl/access";
+import { WorkerNotFoundError } from "../cf/worker-errors";
+import type { DocumentReaders } from "../contracts/library";
+import type { FixRoute } from "../contracts/to-fix";
+import { fileExtension, type UploadAcl } from "../ingest/upload-validation";
+import type { SqlExecutor } from "../store/corpus-d1";
+import { fileNameOf } from "../store/document-catalog";
+import { loadReadableDocument, readersOf } from "../store/library-queries";
+
+export type TargetDocument = {
+  id: string;
+  title: string;
+  fileName: string;
+  readers: DocumentReaders;
+  acl: UploadAcl;
+  body: string;
+  route: FixRoute;
+};
+
+const TEXT_FORMATS = ["md", "markdown", "txt"];
+
+/** The live document an admin wants to correct. One they can't read, or a private one, doesn't exist for them. */
+export async function loadTargetDocument(
+  corpus: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  documentId: string,
+): Promise<TargetDocument> {
+  const { row, body, reconstructed } = await loadReadableDocument(corpus, generationId, principal, documentId);
+  if (row.access_scope === "private") {
+    throw new WorkerNotFoundError();
+  }
+  const synced = await corpus
+    .prepare(`SELECT 1 AS n FROM documents d JOIN synced_sources s ON s.source_id = d.source_id WHERE d.id = ? AND s.connected = 1`)
+    .bind(documentId)
+    .first<{ n: number }>();
+  const fileName = fileNameOf(row.file_name);
+  return {
+    id: row.document_id,
+    title: row.title,
+    fileName,
+    readers: readersOf(row),
+    acl: {
+      accessScope: row.access_scope as UploadAcl["accessScope"],
+      allowedRoles: JSON.parse(row.allowed_roles) as string[],
+      allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+    },
+    body,
+    // Only a text file's stored text is the file itself, word for word.
+    route: synced ? "source" : !reconstructed && TEXT_FORMATS.includes(fileExtension(fileName) ?? "") ? "edit" : "upload",
+  };
+}

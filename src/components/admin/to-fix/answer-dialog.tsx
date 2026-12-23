@@ -1,33 +1,20 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
-
 import { ReadersField, type ReadersChoice } from "@/components/admin/readers-field";
 import { DateFields } from "@/components/admin/sources/date-fields";
-import { LayersIcon, XIcon } from "@/components/icons";
-import { documentHref } from "@/components/search/search-host";
+import { LayersIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
+import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { groupsFor, readersFor } from "@/lib/contracts/admin-manage-view";
 import type { DocumentDates } from "@/lib/contracts/library";
-import {
-  ANSWER_BODY_MAX,
-  ANSWER_TITLE_MAX,
-  type AddAnswerBody,
-  type DraftAnswerResponse,
-  type FixSource,
-} from "@/lib/contracts/to-fix";
+import { ANSWER_TITLE_MAX, type AddAnswerBody, type DraftAnswerResponse, type FixSource } from "@/lib/contracts/to-fix";
 import { blanksIn } from "@/lib/fix/blanks";
 import { reachesPast, reachOf, startingReaders } from "@/lib/fix/readers";
-import { readersLabel } from "@/lib/library/mappers";
-import { Button, IconButton } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
+import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
-import { Skeleton } from "@/ui/skeleton";
+
+import { Drafting, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
 /** What an admin is writing for one question. It lives with the page, so closing the window loses nothing. */
 export type AnswerDraft = {
@@ -91,22 +78,7 @@ export function AnswerDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog
-      onClose={() => {
-        if (!busy) onClose();
-      }}
-      top={64}
-      width={920}
-    >
-      <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
-        <DialogTitle className="flex-1 truncate text-lg leading-6 font-semibold tracking-[-0.01em]">Write the answer</DialogTitle>
-        <DialogClose asChild>
-          <IconButton aria-label="Close" disabled={busy}>
-            <XIcon className="size-4" />
-          </IconButton>
-        </DialogClose>
-      </DialogHeader>
-      <p className="m-0 px-6 pb-5 text-base leading-5 wrap-anywhere text-foreground-3">{question}</p>
+    <WritingWindow busy={busy} onClose={onClose} question={question} title="Write the answer">
       {draft ? (
         <AnswerForm
           busy={busy}
@@ -120,19 +92,7 @@ export function AnswerDialog({
       ) : (
         <Drafting />
       )}
-    </Dialog>
-  );
-}
-
-function Drafting() {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-3 px-6 pb-6">
-      <p className="m-0 text-sm leading-5 text-muted-foreground" role="status">
-        Drafting from documents you can read
-      </p>
-      <Skeleton height={40} radius={10} />
-      <Skeleton height={200} radius={10} />
-    </div>
+    </WritingWindow>
   );
 }
 
@@ -155,25 +115,13 @@ export function AnswerForm({
   onRetry: () => void;
   onSave: (answer: Omit<AddAnswerBody, "question">) => void;
 }) {
-  const bodyId = useId();
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const { title, body, sources, askers, dates, idempotencyKey, failed } = draft;
-  const blanks = blanksIn(body);
   const readers = readersFor(draft.readers.scope, draft.readers.groups);
   const tooWide = readers
     ? [...new Set(sources.filter((source) => reachesPast(readers, source.readers)).map((source) => source.title))]
     : [];
-  const canSave = !busy && readers !== null && title.trim() !== "" && body.trim() !== "" && blanks.length === 0;
-
-  function select({ start, end }: { start: number; end: number }) {
-    bodyRef.current?.focus();
-    bodyRef.current?.setSelectionRange(start, end);
-  }
-
-  const start = useRef(focusOnOpen ? (blanks[0] ?? { start: body.length, end: body.length }) : null);
-  useEffect(() => {
-    if (start.current) select(start.current);
-  }, []);
+  const canSave =
+    !busy && readers !== null && title.trim() !== "" && body.trim() !== "" && blanksIn(body).length === 0;
 
   return (
     <form
@@ -197,64 +145,15 @@ export function AnswerForm({
             onChange={(event) => onChange({ ...draft, title: event.target.value })}
             value={title}
           />
-          <div className="flex flex-col gap-1.5">
-            <FieldLabel className="text-xs leading-4 font-medium text-muted-foreground" htmlFor={bodyId}>
-              Answer
-            </FieldLabel>
-            <Textarea
-              className="max-h-90 min-h-50 text-base leading-6"
-              disabled={busy}
-              id={bodyId}
-              maxLength={ANSWER_BODY_MAX}
-              onChange={(event) => onChange({ ...draft, body: event.target.value })}
-              ref={bodyRef}
-              value={body}
-            />
-          </div>
-          {blanks.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-xs leading-4 text-foreground-3" role="status">
-                {blanks.length === 1 ? "1 blank to fill in" : `${blanks.length} blanks to fill in`}
-              </span>
-              <ul aria-label="Blanks" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                {blanks.map((blank) => (
-                  <li key={blank.start}>
-                    <Button disabled={busy} onClick={() => select(blank)} size={32}>
-                      {blank.text.slice("[Fill in: ".length, -1)}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <WritingBox
+            disabled={busy}
+            focusOnOpen={focusOnOpen}
+            label="Answer"
+            onChange={(value) => onChange({ ...draft, body: value })}
+            value={body}
+          />
         </div>
-        {sources.length > 0 ? (
-          <section aria-label="Drafted from" className="flex min-w-0 flex-col gap-3">
-            <h3 className="m-0 text-xs leading-4 font-medium text-muted-foreground">Drafted from</h3>
-            <ol className="m-0 flex max-h-90 list-none flex-col gap-4 overflow-y-auto p-0">
-              {sources.map((source, index) => (
-                <li className="flex flex-col gap-1" key={`${source.documentId}-${index}`}>
-                  <span className="flex min-w-0 items-baseline gap-1.5 text-sm leading-5">
-                    <span className="shrink-0 text-muted-foreground tabular-nums">[{index + 1}]</span>
-                    <Link
-                      aria-label={`${source.title}, opens in a new tab`}
-                      className="ub-ring min-w-0 truncate rounded-sm text-foreground hover:underline"
-                      href={documentHref(source.documentId, source.section)}
-                      rel="noopener"
-                      target="_blank"
-                    >
-                      {source.title}
-                    </Link>
-                  </span>
-                  <span className="text-xs leading-4 text-muted-foreground">
-                    {source.section} · {readersLabel(source.readers)}
-                  </span>
-                  <p className="m-0 line-clamp-6 text-sm leading-5 wrap-anywhere text-foreground-3">{source.text}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ) : null}
+        {sources.length > 0 ? <SourceList label="Drafted from" numbered sources={sources} /> : null}
       </div>
       <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-2">
         <div className="flex flex-col gap-2.5">

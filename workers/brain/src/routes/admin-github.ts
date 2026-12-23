@@ -22,7 +22,7 @@ import {
 } from "../../../../src/lib/contracts/github-connector";
 import { aclToReaders, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import { markSyncPublished, requestConnectorSync } from "../../../../src/lib/store/connector-syncs";
-import type { SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import type { AdminChange, SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   createGithubConnector,
   getGithubConnector,
@@ -157,6 +157,8 @@ async function mutation(db: SqlExecutor, result: CasResult): Promise<GithubConne
   return { outcome: result.outcome, connector: await statusOf(db, result.current) };
 }
 
+const stamp = (by: AdminChange) => ({ updatedBy: by.adminPrincipalId, requestId: by.requestId });
+
 async function requireGithub(db: SqlExecutor): Promise<ConnectorView> {
   const view = await getGithubConnector(db);
   if (!view) {
@@ -170,7 +172,7 @@ async function requireGithub(db: SqlExecutor): Promise<ConnectorView> {
  * document ids stay stable). The token is checked against GitHub before
  * anything is sealed or stored.
  */
-async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: string) {
+async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: AdminChange) {
   const target = parseTarget(body, true);
   const token = parseToken(body.token);
   const key = publicKey(env);
@@ -190,7 +192,8 @@ async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unk
         sourceId: `source-${id}`,
         target: resolved,
         sealed: await sealToken(token, id, key),
-        createdBy: by,
+        createdBy: by.adminPrincipalId,
+        requestId: by.requestId,
       });
       return { outcome: "updated" as const, connector: await statusOf(db, view) };
     } catch (error) {
@@ -202,23 +205,27 @@ async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unk
       return { outcome: "stale" as const, connector: await statusOf(db, current) };
     }
   }
-  const retarget = await updateConnectorTarget(db, { id: existing.id, expectedRevision: existing.revision, target: resolved, updatedBy: by });
-  if (retarget.outcome !== "updated") {
-    return mutation(db, retarget);
-  }
-  const sealed = await sealToken(token, existing.id, key);
-  return mutation(db, await replaceConnectorToken(db, { id: existing.id, expectedRevision: existing.revision + 1, sealed, updatedBy: by }));
+  return mutation(
+    db,
+    await updateConnectorTarget(db, {
+      id: existing.id,
+      expectedRevision: existing.revision,
+      target: resolved,
+      reconnect: await sealToken(token, existing.id, key),
+      ...stamp(by),
+    }),
+  );
 }
 
-async function edit(db: SqlExecutor, body: Record<string, unknown>, by: string) {
+async function edit(db: SqlExecutor, body: Record<string, unknown>, by: AdminChange) {
   const target = parseTarget(body, false);
   const expectedRevision = revision(body);
   const existing = await requireGithub(db);
-  return mutation(db, await updateConnectorTarget(db, { id: existing.id, expectedRevision, target, updatedBy: by }));
+  return mutation(db, await updateConnectorTarget(db, { id: existing.id, expectedRevision, target, ...stamp(by) }));
 }
 
 /** Always allowed, even mid-sync: the sync's next step reads whatever token the row holds then. */
-async function replaceToken(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: string) {
+async function replaceToken(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: AdminChange) {
   const token = parseToken(body.token);
   const expectedRevision = revision(body);
   const key = publicKey(env);
@@ -228,13 +235,13 @@ async function replaceToken(db: SqlExecutor, env: GithubEnv, body: Record<string
   }
   await checkAccess(token, existing);
   const sealed = await sealToken(token, existing.id, key);
-  return mutation(db, await replaceConnectorToken(db, { id: existing.id, expectedRevision, sealed, updatedBy: by }));
+  return mutation(db, await replaceConnectorToken(db, { id: existing.id, expectedRevision, sealed, ...stamp(by) }));
 }
 
 /** Always allowed and safe to repeat: it NULLs the token columns in one statement. */
-async function disconnect(db: SqlExecutor, by: string) {
+async function disconnect(db: SqlExecutor, by: AdminChange) {
   const existing = await requireGithub(db);
-  const view = await revokeConnector(db, { id: existing.id, revokedBy: by });
+  const view = await revokeConnector(db, { id: existing.id, revokedBy: by.adminPrincipalId, requestId: by.requestId });
   return { outcome: "updated" as const, connector: await statusOf(db, view) };
 }
 
@@ -335,15 +342,16 @@ export async function handleAdminGithubRoute(input: {
       durationMs: Date.now() - started,
       errorCode,
     });
+  const by: AdminChange = { adminPrincipalId: principal.id, requestId };
   try {
     const body = path === `${BASE}/disconnect` ? {} : await readBody(request);
     const result =
       path === BASE
-        ? await connect(db, env, body, principal.id)
+        ? await connect(db, env, body, by)
         : path === `${BASE}/edit`
-          ? await edit(db, body, principal.id)
+          ? await edit(db, body, by)
           : path === `${BASE}/token`
-            ? await replaceToken(db, env, body, principal.id)
+            ? await replaceToken(db, env, body, by)
             : path === `${BASE}/sync`
               ? await sync(db, env, body, principal.id, () =>
                   writeOperationalLog({
@@ -355,7 +363,7 @@ export async function handleAdminGithubRoute(input: {
                     errorCode: "ENQUEUE_FAILED",
                   }),
                 )
-              : await disconnect(db, principal.id);
+              : await disconnect(db, by);
     log(result.outcome === "stale" ? "STALE" : undefined);
     return respond(result);
   } catch (caught) {

@@ -1,3 +1,4 @@
+import { CheckDocumentsButton } from "@/components/admin/to-fix/check-documents-button";
 import { ToFixPageClient } from "@/components/admin/to-fix/to-fix-page-client";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { ToFixResponse } from "@/lib/contracts/to-fix";
@@ -5,7 +6,7 @@ import { PageHeader } from "@/ui/page-header";
 import { RetryAlert } from "@/ui/retry-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 
-import { mapToFix } from "./mappers";
+import { mapCheck, mapToFix } from "./mappers";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function ToFixPage() {
   return (
     <ScrollPane className="flex-1">
       <PageHeader
+        actions={response?.canAct ? <CheckDocumentsButton check={mapCheck(response.check, response.generatedAt)} /> : undefined}
         subtitle={response && response.items.length > 0 ? "The ones that affect most people first" : undefined}
         title="To fix"
       />

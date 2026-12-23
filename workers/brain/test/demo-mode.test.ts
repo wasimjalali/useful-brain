@@ -126,6 +126,13 @@ describe("demo read-only guard", () => {
     ["POST", "/admin/invites"],
     ["POST", "/admin/evals/runs"],
     ["POST", "/admin/to-fix/close"],
+    ["POST", "/admin/to-fix/draft"],
+    ["POST", "/admin/to-fix/answer"],
+    ["POST", "/admin/to-fix/suggest"],
+    ["POST", "/admin/to-fix/fix"],
+    ["POST", "/admin/to-fix/replacement"],
+    ["POST", "/admin/to-fix/check"],
+    ["POST", "/admin/to-fix/not-a-conflict"],
     ["POST", "/admin/documents/doc-1/reviewed"],
     ["POST", "/approvals/start"],
     ["POST", "/admin/uploads"],
@@ -151,11 +158,14 @@ describe("demo read-only guard", () => {
   });
 });
 
-describe("demo GitHub connector", () => {
+describe("demo connectors", () => {
   it.each([
     ["GET", "/admin/connectors/github", 404],
     ["POST", "/admin/connectors/github", 403],
     ["POST", "/admin/connectors/github/sync", 403],
+    ["GET", "/admin/connectors/drive", 404],
+    ["POST", "/admin/connectors/drive", 403],
+    ["POST", "/admin/connectors/drive/df-1/sync", 403],
   ])("%s %s answers %i and calls nothing outside", async (method, path, status) => {
     const outbound = vi.spyOn(globalThis, "fetch");
     try {
@@ -333,6 +343,7 @@ describe("demo admin pages without a model", () => {
       { id: "uploads", status: "active", connectable: undefined },
       { id: "support-desk", status: "not_connected", connectable: undefined },
       { id: "github", status: "not_connected", connectable: false },
+      { id: "google-drive", status: "not_connected", connectable: false },
     ]);
     const health = (await (await call("/admin/health", visitor.cookie)).json()) as {
       services: Array<{ service: string; status: string }>;

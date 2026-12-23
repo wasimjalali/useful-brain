@@ -115,8 +115,10 @@ export type SourcesDocument = {
   updatedAt: number;
   status: "active" | "draft" | "failed";
   errorMessage?: string;
-  /** The repository a synced document came from. Absent for uploads. */
+  /** The repository or Drive folder a synced document came from. Absent for uploads. */
   source?: string;
+  /** The page of a Drive file, to open its original. */
+  sourceUrl?: string;
   /** An active document an admin can remove or give new readers through the draft: not private, not synced. */
   changeable?: boolean;
   /** What the open draft does to this active document. `readers` covers its dates too. */

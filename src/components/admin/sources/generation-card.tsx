@@ -80,6 +80,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
 export function GenerationCard({
   active,
   draft,
+  draftCheck,
   pastGenerations = [],
   busy = false,
   onPromote,
@@ -89,6 +90,8 @@ export function GenerationCard({
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
+  /** What comparing a ready draft's new documents with the rest found. */
+  draftCheck?: ReactNode;
   pastGenerations?: PastGenerationView[];
   /** True while a request on Sources is in flight. */
   busy?: boolean;
@@ -134,6 +137,7 @@ export function GenerationCard({
           <span className="text-xs leading-4 text-foreground-3">{progressOf(draft)}%</span>
         </div>
       ) : null}
+      {draftCheck}
       <StatList className="border-t border-border pt-4.5 [grid-template-columns:repeat(auto-fit,minmax(--spacing(25),1fr))]">
         <Stat hint={active.id} label="Active generation" mono value={shortGenerationId(active.id)} />
         <Stat label="Promoted" value={active.promotedLabel} />

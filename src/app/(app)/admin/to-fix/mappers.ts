@@ -1,6 +1,6 @@
 import type { FeedbackReason } from "@/lib/contracts/chat";
-import type { ToFixItem, ToFixQuestion, ToFixResponse } from "@/lib/contracts/to-fix";
-import type { ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
+import type { ConflictCheck, ToFixItem, ToFixQuestion, ToFixResponse } from "@/lib/contracts/to-fix";
+import type { CheckView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { REVIEW_OVERDUE_LABEL } from "@/lib/document-dates";
 import { effectiveLabel } from "@/lib/library/mappers";
 
@@ -24,10 +24,12 @@ const MARKED: Record<FeedbackReason, string> = {
 };
 
 /** No answer outweighs a bad one unless more people got the bad one. */
-function problemOf({ noAnswer, votes }: ToFixQuestion): string {
-  const voted = votes.reduce((sum, vote) => sum + vote.people, 0);
-  if (noAnswer >= voted) return "No answer";
-  const reason = votes.find((vote) => vote.reason !== null)?.reason;
+const mostlyUnanswered = ({ noAnswer, votes }: ToFixQuestion) =>
+  noAnswer >= votes.reduce((sum, vote) => sum + vote.people, 0);
+
+function problemOf(item: ToFixQuestion): string {
+  if (mostlyUnanswered(item)) return "No answer";
+  const reason = item.votes.find((vote) => vote.reason !== null)?.reason;
   return reason ? MARKED[reason] : "Voted down";
 }
 
@@ -45,6 +47,19 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
       ].join(DOT),
     };
   }
+  if (item.kind === "conflict") {
+    return {
+      kind: "conflict",
+      id: item.id,
+      title: item.difference,
+      problem: "Documents disagree",
+      meta: [
+        `${item.a.document.title} and ${item.b.document.title}`,
+        ...(item.people > 0 ? [`cited to ${people(item.people)}`] : []),
+      ].join(DOT),
+      conflict: item,
+    };
+  }
   const requests = item.requestIds.length;
   return {
     kind: "question",
@@ -54,6 +69,8 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
     askedAfter: item.askedAfter,
     requestIds: item.requestIds,
     requestsLabel: `${people(requests)} sent a request`,
+    document: item.document ? { id: item.document.id, title: item.document.title } : null,
+    step: item.document && !mostlyUnanswered(item) ? "fix" : "answer",
     through: item.lastAt,
     problem: problemOf(item),
     meta: [
@@ -66,8 +83,26 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
 }
 
 export function mapToFix(response: ToFixResponse): ToFixView {
-  const isWaiting = (item: ToFixItem) => (item.kind === "question" ? item.waiting : item.document.inDraft);
+  const isWaiting = (item: ToFixItem) => {
+    if (item.kind === "conflict") return item.a.document.inDraft || item.b.document.inDraft;
+    return item.kind === "question" ? item.waiting : item.document.inDraft;
+  };
   const rows = (waiting: boolean) =>
     response.items.filter((item) => isWaiting(item) === waiting).map((item) => mapItem(item, response.generatedAt));
   return { rows: rows(false), waiting: rows(true), draftOpen: response.draftOpen, canAct: response.canAct };
+}
+
+export function mapCheck(check: ConflictCheck | null, now: number): CheckView {
+  if (!check) return { running: false, label: null };
+  switch (check.status) {
+    case "running":
+      return { running: true, label: "This takes a few minutes" };
+    case "failed":
+      return { running: false, label: "The last check didn't finish" };
+    case "done":
+      return {
+        running: false,
+        label: `Checked ${daysAgo(check.at, now)}${check.partial ? `${DOT}some passages couldn't be compared` : ""}`,
+      };
+  }
 }

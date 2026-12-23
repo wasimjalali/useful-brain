@@ -1,11 +1,22 @@
 import { readableCatalogRow, type Principal } from "../acl/access";
 import type { FeedbackReason } from "../contracts/chat";
-import { TO_FIX_DAYS, TO_FIX_MAX, type ToFixDocument, type ToFixItem, type ToFixOverdue, type ToFixQuestion } from "../contracts/to-fix";
+import {
+  TO_FIX_DAYS,
+  TO_FIX_MAX,
+  type ConflictSideView,
+  type ToFixConflict,
+  type ToFixDocument,
+  type ToFixItem,
+  type ToFixOverdue,
+  type ToFixQuestion,
+  type ToFixSummaryResponse,
+} from "../contracts/to-fix";
 import { sha256Hex } from "../ingest/digests";
 import { citedBy, latestAttempt } from "./admin-metrics";
 import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
+import { loadConflicts, openConflicts, type FoundConflict, type FoundSide } from "./conflicts";
 import { fileNameOf } from "./document-catalog";
 import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
 
@@ -14,6 +25,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TURNS_MAX = 2000;
 
 type TurnRow = {
+  message_id: string;
   question: string;
   person: string;
   created_at: number;
@@ -25,14 +37,15 @@ type TurnRow = {
 
 /**
  * The latest attempt at each question that ended with no answer, or that its asker voted down, unless the same person
- * got an answer to the same words since and didn't vote that one down.
+ * got an answer to the same words since and didn't vote that one down. Each + makes SQLite look up one conversation or
+ * question instead of reading every turn of its kind again.
  */
 async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
   const down = (message: string, person: string) =>
     `message_feedback f WHERE f.message_id = ${message} AND f.principal_id = ${person} AND f.value = 'down'`;
   const { results } = await db
     .prepare(
-      `SELECT q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
+      `SELECT m.id AS message_id, q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
               m.answer_type = 'insufficient_evidence' AS no_answer,
               (SELECT f.created_at FROM ${down("m.id", "c.owner_principal_id")}) AS down_at,
               (SELECT f.reason FROM ${down("m.id", "c.owner_principal_id")}) AS reason,
@@ -48,10 +61,10 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
          AND (? IS NULL OR c.owner_principal_id = ?)
          AND NOT EXISTS (
            SELECT 1 FROM conversations c2
-           JOIN messages q2 ON q2.conversation_id = c2.id AND q2.role = 'user'
+           JOIN messages q2 ON q2.conversation_id = c2.id AND +q2.role = 'user'
              AND lower(trim(q2.content)) = lower(trim(q.content))
-           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND m2.role = 'assistant'
-             AND m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
+           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND +m2.role = 'assistant'
+             AND +m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
            WHERE c2.owner_principal_id = c.owner_principal_id
              AND NOT EXISTS (SELECT 1 FROM ${down("m2.id", "c2.owner_principal_id")})
          )
@@ -102,12 +115,15 @@ async function loadReach(db: OperationsDatabase, since: number, owner: string | 
   return new Map(results.map((row) => [row.id, row.people]));
 }
 
-type Group = {
+/** A person's newest turn on a question. */
+export type AskedTurn = { messageId: string; wording: string; askedAt: number };
+
+export type Group = {
   key: string;
   wordings: string[];
   askedAfter: string[];
-  /** People whose newest turn on this question is counted. */
-  heard: Set<string>;
+  /** By person. Only their newest turn counts. */
+  turns: Map<string, AskedTurn>;
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
   requestIds: string[];
@@ -136,7 +152,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], heard: new Set(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -171,10 +187,10 @@ async function loadQuestions(
       continue;
     }
     // A person's newest turn speaks for them.
-    if (group.heard.has(turn.person)) {
+    if (group.turns.has(turn.person)) {
       continue;
     }
-    group.heard.add(turn.person);
+    group.turns.set(turn.person, { messageId: turn.message_id, wording: turn.question, askedAt: turn.created_at });
     if (turn.no_answer === 1) {
       group.noAnswer.add(turn.person);
       continue;
@@ -192,18 +208,25 @@ async function loadQuestions(
 
 type CatalogDocument = { document: ToFixDocument; reviewBy: string | null };
 
-/** Documents this admin can read that are past Review by, or that bad answers cited. Private ones can't be changed here. */
+/**
+ * Documents of the active generation, or a draft's, that this admin can read and that are past Review by or named.
+ * Private ones can't be changed here.
+ */
 async function loadDocuments(
   corpus: SqlExecutor,
   principal: Principal,
   today: string,
-  cited: string[],
+  named: string[],
+  draftId: string | null = null,
 ): Promise<CatalogDocument[]> {
   const readable = readableCatalogRow(principal);
   const { results } = await corpus
     .prepare(
       `SELECT c.document_id AS id, c.title, c.file_name, c.review_by,
-              EXISTS (SELECT 1 FROM documents d JOIN connectors x ON x.source_id = d.source_id WHERE d.id = c.document_id) AS synced,
+              EXISTS (
+                SELECT 1 FROM documents d JOIN synced_sources x ON x.source_id = d.source_id
+                WHERE d.id = c.document_id AND x.connected = 1
+              ) AS synced,
               EXISTS (
                 SELECT 1 FROM drafts o JOIN upload_batches b ON b.generation_id = o.generation_id
                 JOIN upload_files f ON f.batch_id = b.id AND f.stage <> 'failed'
@@ -212,12 +235,12 @@ async function loadDocuments(
                 SELECT 1 FROM drafts o JOIN draft_actions a ON a.generation_id = o.generation_id
                 WHERE o.closed_at IS NULL AND a.document_id = c.document_id
               ) AS in_draft
-       FROM corpus_state s JOIN document_catalog c ON c.generation_id = s.active_generation_id
+       FROM corpus_state s JOIN document_catalog c ON c.generation_id = COALESCE(?, s.active_generation_id)
        WHERE s.singleton = 1 AND c.access_scope <> 'private'
          AND (c.review_by < ? OR c.document_id IN (SELECT value FROM json_each(?)))
          AND ${readable.sql}`,
     )
-    .bind(today, JSON.stringify(cited), ...readable.params)
+    .bind(draftId, today, JSON.stringify(named), ...readable.params)
     .all<{ id: string; title: string; file_name: string; review_by: string | null; synced: number; in_draft: number }>();
   return results.map((row) => ({
     document: {
@@ -256,7 +279,62 @@ async function questionItem(group: Group, documents: Map<string, ToFixDocument>,
 
 const questionId = async (key: string) => `q-${(await sha256Hex(key)).slice(0, 24)}`;
 
-const isWaiting = (item: ToFixItem) => (item.kind === "question" ? item.waiting : item.document.inDraft);
+function isWaiting(item: ToFixItem): boolean {
+  switch (item.kind) {
+    case "question":
+      return item.waiting;
+    case "overdue":
+      return item.document.inDraft;
+    case "conflict":
+      return item.a.document.inDraft || item.b.document.inDraft;
+  }
+}
+
+/** Pairs of passages an admin said don't disagree. */
+async function loadDismissedConflicts(db: OperationsDatabase): Promise<Set<string>> {
+  const { results } = await db
+    .prepare(`SELECT problem_key AS id FROM dismissed_problems WHERE kind = 'conflict'`)
+    .bind()
+    .all<{ id: string }>();
+  return new Set(results.map((row) => row.id));
+}
+
+const documentIdsOf = (conflicts: FoundConflict[]) =>
+  conflicts.flatMap(({ a, b }) => [a.passage.documentId, b.passage.documentId]);
+
+/** The ones between two documents this admin can read. Any other isn't shown, counted or hinted at. */
+function conflictItems(
+  conflicts: FoundConflict[],
+  documents: Map<string, ToFixDocument>,
+  reach: Map<string, number>,
+): ToFixConflict[] {
+  const sideView = ({ passage, quote, effectiveDate }: FoundSide): ConflictSideView | null => {
+    const document = documents.get(passage.documentId);
+    const start = passage.content.indexOf(quote);
+    return document
+      ? { document, effectiveDate, section: passage.sectionHeading, text: passage.content, start, end: start + quote.length }
+      : null;
+  };
+  return conflicts.flatMap(({ id, difference, foundAt, a, b }): ToFixConflict[] => {
+    const [left, right] = [sideView(a), sideView(b)];
+    const people = Math.max(reach.get(a.passage.documentId) ?? 0, reach.get(b.passage.documentId) ?? 0);
+    return left && right ? [{ kind: "conflict", id, difference, a: left, b: right, people, foundAt }] : [];
+  });
+}
+
+/** What an admin sees of the disagreements between a generation's documents: the active one's, or a draft's. */
+export async function loadConflictItems(input: {
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  principal: Principal;
+  draftId: string | null;
+}): Promise<ToFixConflict[]> {
+  const { operations, corpus, principal, draftId } = input;
+  const [found, dismissed] = await Promise.all([loadConflicts(corpus, draftId), loadDismissedConflicts(operations)]);
+  const open = openConflicts(found, dismissed);
+  const documents = await loadDocuments(corpus, principal, "", documentIdsOf(open), draftId);
+  return conflictItems(open, new Map(documents.map(({ document }) => [document.id, document])), new Map());
+}
 
 /**
  * Everything wrong with the knowledge that this admin may know about, one item per problem, the ones that affect most
@@ -272,12 +350,15 @@ export async function loadToFix(input: {
   const { operations, corpus, principal, owner, now } = input;
   const since = now - TO_FIX_DAYS * DAY_MS;
   const today = new Date(now).toISOString().slice(0, 10);
-  const [{ groups, waiting }, reach] = await Promise.all([
+  const [{ groups, waiting }, reach, found, dismissed] = await Promise.all([
     loadQuestions(operations, since, owner),
     loadReach(operations, since, owner),
+    loadConflicts(corpus, null),
+    loadDismissedConflicts(operations),
   ]);
-  const cited = [...new Set(groups.flatMap((group) => [...group.cited.keys()]))];
-  const documents = await loadDocuments(corpus, principal, today, cited);
+  const conflicts = openConflicts(found, dismissed);
+  const named = [...new Set([...groups.flatMap((group) => [...group.cited.keys()]), ...documentIdsOf(conflicts)])];
+  const documents = await loadDocuments(corpus, principal, today, named);
   const byId = new Map(documents.map(({ document }) => [document.id, document]));
   const overdue = documents.flatMap(({ document, reviewBy }): ToFixOverdue[] =>
     reviewBy !== null && reviewBy < today
@@ -285,8 +366,9 @@ export async function loadToFix(input: {
       : [],
   );
   const questions = await Promise.all(groups.map((group) => questionItem(group, byId, waiting.has(group.key))));
-  const at = (item: ToFixItem) => (item.kind === "question" ? item.lastAt : Date.parse(item.reviewBy));
-  return [...questions, ...overdue].sort(
+  const at = (item: ToFixItem) =>
+    item.kind === "question" ? item.lastAt : item.kind === "conflict" ? item.foundAt : Date.parse(item.reviewBy);
+  return [...questions, ...overdue, ...conflictItems(conflicts, byId, reach)].sort(
     (left, right) =>
       Number(isWaiting(left)) - Number(isWaiting(right)) ||
       right.people - left.people ||
@@ -295,10 +377,10 @@ export async function loadToFix(input: {
   );
 }
 
-export function summarizeToFix(items: ToFixItem[]): { questions: number; documents: number } {
+export function summarizeToFix(items: ToFixItem[]): ToFixSummaryResponse {
   const open = items.filter((item) => !isWaiting(item));
-  const questions = open.filter((item) => item.kind === "question").length;
-  return { questions, documents: open.length - questions };
+  const count = (kind: ToFixItem["kind"]) => open.filter((item) => item.kind === kind).length;
+  return { questions: count("question"), documents: count("overdue"), conflicts: count("conflict") };
 }
 
 export const pageOfToFix = (items: ToFixItem[]) => items.slice(0, TO_FIX_MAX);
@@ -309,13 +391,29 @@ export async function dismissQuestion(
   input: { question: string; through: number; by: AdminChange; now: number },
 ): Promise<void> {
   const key = normalizeRequestQuestion(input.question);
+  await dismissProblem(db, { ...input, kind: "question", key, targetId: await questionId(key) });
+}
+
+/** Puts a pair of passages aside for everyone. Its id comes from their digests, so a changed passage is a new pair. */
+export async function dismissConflict(
+  db: OperationsDatabase,
+  input: { id: string; by: AdminChange; now: number },
+): Promise<void> {
+  await dismissProblem(db, { ...input, kind: "conflict", key: input.id, targetId: input.id, through: input.now });
+}
+
+async function dismissProblem(
+  db: OperationsDatabase,
+  input: { kind: "question" | "conflict"; key: string; targetId: string; through: number; by: AdminChange; now: number },
+): Promise<void> {
+  const { kind, key, targetId } = input;
   const audit = adminAuditStatement(
     db,
     {
       adminPrincipalId: input.by.adminPrincipalId,
-      action: "question.dismiss",
-      targetType: "question",
-      targetId: await questionId(key),
+      action: `${kind}.dismiss`,
+      targetType: kind,
+      targetId,
       before: null,
       after: { through: input.through },
       requestId: input.by.requestId,
@@ -328,44 +426,61 @@ export async function dismissQuestion(
     db
       .prepare(
         `INSERT INTO dismissed_problems (kind, problem_key, through, dismissed_by, dismissed_at)
-         VALUES ('question', ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (kind, problem_key) DO UPDATE SET
            through = MAX(dismissed_problems.through, excluded.through),
            dismissed_by = excluded.dismissed_by, dismissed_at = excluded.dismissed_at`,
       )
-      .bind(key, input.through, input.by.adminPrincipalId, input.now),
+      .bind(kind, key, input.through, input.by.adminPrincipalId, input.now),
   ]);
 }
 
-/**
- * What each person a question affects can read by, with no names: how many of them a new document would reach.
- * Removed accounts are left out.
- */
-export async function loadAskers(
-  db: OperationsDatabase,
-  question: string,
-  now: number,
-): Promise<{ roles: string[]; departments: string[] }[]> {
+/** Every question that's a problem now, by its normalized words, with who it affects. For the server only. */
+export async function loadQuestionGroups(db: OperationsDatabase, now: number): Promise<Map<string, Group>> {
   const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
-  const group = groups.find(({ key }) => key === normalizeRequestQuestion(question));
-  if (!group) {
-    return [];
-  }
+  return new Map(groups.map((group) => [group.key, group]));
+}
+
+const findQuestion = async (db: OperationsDatabase, question: string, now: number) =>
+  (await loadQuestionGroups(db, now)).get(normalizeRequestQuestion(question));
+
+export const peopleOf = (group: Group): string[] => [...new Set([...group.noAnswer, ...group.votes.keys()])];
+
+/** Why people voted a question's answers down: each different reason once. */
+export async function loadReasons(db: OperationsDatabase, question: string, now: number): Promise<FeedbackReason[]> {
+  const group = await findQuestion(db, question, now);
+  return [...new Set(group?.votes.values())].filter((reason) => reason !== null);
+}
+
+/** What each of these people can read by. Removed accounts are left out. */
+export async function loadGrants(db: OperationsDatabase, people: string[]): Promise<Principal[]> {
   const { results } = await db
     .prepare(
-      `SELECT (SELECT json_group_array(role) FROM roles WHERE principal_id = p.id) AS roles,
+      `SELECT p.id, (SELECT json_group_array(role) FROM roles WHERE principal_id = p.id) AS roles,
               (SELECT json_group_array(department) FROM departments WHERE principal_id = p.id) AS departments
        FROM principals p
        WHERE p.id IN (SELECT value FROM json_each(?))
          AND NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id = p.id AND u.disabled_at IS NOT NULL)
        ORDER BY p.id`,
     )
-    .bind(JSON.stringify([...new Set([...group.noAnswer, ...group.votes.keys()])]))
-    .all<{ roles: string; departments: string }>();
+    .bind(JSON.stringify(people))
+    .all<{ id: string; roles: string; departments: string }>();
   return results.map((row) => ({
+    userId: row.id,
     roles: JSON.parse(row.roles) as string[],
     departments: JSON.parse(row.departments) as string[],
   }));
+}
+
+/** What each person a question affects can read by, with no names: how many of them a new document would reach. */
+export async function loadAskers(
+  db: OperationsDatabase,
+  question: string,
+  now: number,
+): Promise<{ roles: string[]; departments: string[] }[]> {
+  const group = await findQuestion(db, question, now);
+  const grants = group ? await loadGrants(db, peopleOf(group)) : [];
+  return grants.map(({ roles, departments }) => ({ roles, departments }));
 }
 
 /** Notes that the open draft holds a fix for a question, so its row waits instead of asking for another. */

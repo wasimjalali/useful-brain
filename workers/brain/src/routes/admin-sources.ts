@@ -48,9 +48,11 @@ import {
   getDraft,
   getOpenDraft,
 } from "../../../../src/lib/store/drafts";
+import { settleQuestionFixes } from "../../../../src/lib/store/settle-fixes";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
 import { buildSourcesSummary, buildSourcesView } from "../../../../src/lib/store/sources-view";
+import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { DatesRow } from "../../../../src/lib/store/document-catalog";
 import {
   assertReplacedDatesChosen,
@@ -128,12 +130,32 @@ function vectorContext(corpus: SqlExecutor, env: SourcesEnv): IndexContext {
 }
 
 /**
+ * Tells the people a fix was for once it's live. It never fails the promotion or the discard it follows: what's left
+ * is picked up by the scheduled maintenance.
+ */
+async function settleFixes(env: SourcesEnv, corpus: SqlExecutor, requestId: string): Promise<void> {
+  const started = Date.now();
+  try {
+    await settleQuestionFixes(env.OPERATIONS_DB as OperationsDatabase, corpus, started);
+  } catch {
+    writeOperationalLog({
+      requestId,
+      operation: "question-fixes-settle",
+      status: "error",
+      durationMs: Date.now() - started,
+      errorCode: "INTERNAL",
+    });
+  }
+}
+
+/**
  * Scheduled upkeep that must not wait for a client request: fails connector
  * syncs past their deadline (and the drafts they linked), republishes sync jobs
  * that never reached the queue, republishes every job intent of the open draft
  * that never reached the queue (a batch expiry job above all, or a never-PUT
  * batch would hold the draft open for ever), and empties discarded drafts,
- * including what a writer that was in flight at the discard added afterwards.
+ * including what a writer that was in flight at the discard added afterwards. It also settles the fixes of questions
+ * whose draft went live or whose file failed.
  * Idempotent; each run does a bounded amount of work.
  */
 export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): Promise<void> {
@@ -183,6 +205,7 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
       await publishPendingJobs(corpus, env.INGEST_QUEUE, open.generationId, { requestId, started: now }, "maintenance");
     }
   }
+  await settleFixes(env, corpus, requestId);
   for (const generationId of await discardedDraftsToPurge(corpus)) {
     try {
       await purgeDiscardedDraft(vectorContext(corpus, env), generationId, { now });
@@ -218,8 +241,9 @@ function refuse(message: string, requestId: string): Response {
 /**
  * Why an admin can't change this document through the draft, or null when
  * they can: it must be in the live generation, not private and not synced. A
- * synced document's readers come from its connector, and the next sync would
- * bring a removed one back. Unknown documents are 404.
+ * synced document's readers come from its connection, and the next sync would
+ * bring a removed one back; once disconnected it's changed like an upload.
+ * Unknown documents are 404.
  */
 async function changeRefusal(corpus: SqlExecutor, documentId: string, change: DocumentChange): Promise<string | null> {
   const activeId = await activeGenerationId(corpus);
@@ -228,7 +252,8 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
         .prepare(
           `SELECT k.access_scope, k.allowed_roles, k.allowed_departments, k.effective_date, k.review_by,
                   EXISTS (
-                    SELECT 1 FROM documents d JOIN connectors c ON c.source_id = d.source_id WHERE d.id = k.document_id
+                    SELECT 1 FROM documents d JOIN synced_sources s ON s.source_id = d.source_id
+                    WHERE d.id = k.document_id AND s.connected = 1
                   ) AS synced
            FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = ?`,
         )
@@ -242,7 +267,7 @@ async function changeRefusal(corpus: SqlExecutor, documentId: string, change: Do
     return "Private documents can't be changed here.";
   }
   if (row.synced === 1) {
-    return "This document comes from GitHub. Change it there, then sync.";
+    return "This document is synced. Change the original, then sync.";
   }
   if (
     change.kind === "readers" &&
@@ -523,7 +548,7 @@ export async function handleAdminSourcesRoute(input: {
       assertAcceptsUploads(draft);
       generationId = draft.generationId;
       // Rows first, queue second: a job must never start before the files it waits for exist.
-      batch = await createUploadBatch(corpus, { generationId, ...request_ });
+      batch = await createUploadBatch(corpus, { generationId, ...request_, requestId });
     } catch (error) {
       if (error instanceof UploadDatesNeededError) {
         done("admin-uploads-dates-needed");
@@ -655,6 +680,7 @@ export async function handleAdminSourcesRoute(input: {
     if (generation?.state === "active") {
       // A previous promote landed but the draft row was not closed yet.
       await closeDraft(corpus, generationId);
+      await settleFixes(env, corpus, requestId);
       return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
     }
     const checks = await corpus
@@ -684,6 +710,7 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     await closeDraft(corpus, generationId);
+    await settleFixes(env, corpus, requestId);
     done("admin-draft-promote");
     return json({ ok: true, generationId } satisfies DraftActionResponse, requestId);
   }
@@ -694,6 +721,7 @@ export async function handleAdminSourcesRoute(input: {
   if (!(await claimDiscard(corpus, generationId, Date.now(), by))) {
     throw new WorkerValidationError();
   }
+  await settleFixes(env, corpus, requestId);
   // Rows and vectors go now. The vector ids stay as tombstones until the
   // scheduled maintenance deletes them once more, after any writer that was in
   // flight at the claim can no longer upsert one.

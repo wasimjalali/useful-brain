@@ -84,6 +84,7 @@ import {
 } from "../../../src/lib/store/corpus-seed";
 import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
+import { listDriveFolders } from "../../../src/lib/store/drive-folders";
 import { connectorStatus } from "../../../src/lib/store/connector-states";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
@@ -101,7 +102,9 @@ import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
+import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
+import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
@@ -520,10 +523,11 @@ const brainWorker = {
         // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
         // no approval workflow, so Support desk isn't connected there.
         const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
-        const [activeId, github, deskState] = await Promise.all([
+        const [activeId, github, driveFolders, deskState] = await Promise.all([
           env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
           // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
           env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
+          env.CORPUS_DB && !demo ? listDriveFolders(env.CORPUS_DB as SqlExecutor) : [],
           deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
         ]);
         // Exactly the rows Settings shows, in its order.
@@ -539,6 +543,12 @@ const brainWorker = {
             id: "github",
             kind: "github",
             status: github?.status === "connected" || github?.status === "needs_token" ? github.status : "not_connected",
+            connectable: Boolean(env.CORPUS_DB) && !demo,
+          },
+          {
+            id: "google-drive",
+            kind: "google-drive",
+            status: driveFolders.some((folder) => folder.state !== "disconnected") ? "connected" : "not_connected",
             connectable: Boolean(env.CORPUS_DB) && !demo,
           },
         ];
@@ -1138,7 +1148,13 @@ const brainWorker = {
           }
         }
         await backfillDocumentCatalog(env.CORPUS_DB as SqlExecutor, generationId);
-        await promoteGeneration(env.CORPUS_DB as SqlExecutor, generationId);
+        await promoteGeneration(
+          env.CORPUS_DB as SqlExecutor,
+          generationId,
+          Date.now(),
+          // The log is of admins' changes: a service or a person promoting their own upload isn't one.
+          isAdminPrincipal(principal) ? { adminPrincipalId: principal.id, requestId } : null,
+        );
         writeOperationalLog({
           requestId,
           principalKind: principal.kind,
@@ -1180,6 +1196,11 @@ const brainWorker = {
         return fixesResponse;
       }
 
+      const changesResponse = await handleAdminChangesRoute({ request, path, env, principal, requestId, started });
+      if (changesResponse) {
+        return changesResponse;
+      }
+
       const connectorsResponse = await handleAdminConnectorsRoute({ request, path, env, principal, requestId, started });
       if (connectorsResponse) {
         return connectorsResponse;
@@ -1193,6 +1214,11 @@ const brainWorker = {
       const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
       if (githubResponse) {
         return githubResponse;
+      }
+
+      const driveResponse = await handleAdminDriveRoute({ request, path, env, demo, principal, requestId, started });
+      if (driveResponse) {
+        return driveResponse;
       }
 
       const sourcesResponse = await handleAdminSourcesRoute({ request, path, env, principal, requestId, started });
@@ -1316,6 +1342,14 @@ const brainWorker = {
         await runSourcesMaintenance(env as unknown as SourcesEnv);
       } catch {
         console.error("sources_maintenance_failed");
+      }
+      // The demo connects no Drive folder and has no Ingestion Worker to sync one.
+      if (!isDemoMode(env)) {
+        try {
+          await runDriveMaintenance(env as unknown as DriveEnv);
+        } catch {
+          console.error("drive_maintenance_failed");
+        }
       }
     }
     if (!env.APPROVAL_RESUME_QUEUE) {

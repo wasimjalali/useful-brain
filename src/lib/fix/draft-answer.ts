@@ -81,7 +81,7 @@ function sentencesOf(paragraph: string): string[] {
 const stems = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((word) => word.slice(0, 5)));
 
 /** At least half the sentence's own words must be in what it cites. A person still reads it: this drops the unrelated. */
-function overlaps(sentence: string, passages: string[]): boolean {
+export function overlaps(sentence: string, passages: string[]): boolean {
   const own = [...stems(withoutBlanks(sentence).replace(LABELS, ""))];
   const known = stems(passages.join("\n"));
   return own.length === 0 || own.filter((stem) => known.has(stem)).length * 2 >= own.length;

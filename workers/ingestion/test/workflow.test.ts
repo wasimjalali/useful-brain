@@ -489,11 +489,11 @@ describe("a corrected file for one document", () => {
       .bind(generationId)
       .first<Record<string, unknown>>();
 
-  async function replaceHandbook(modify?: Modify) {
+  async function replaceHandbook(modify?: Modify, seed: typeof seedActive = seedActive) {
     const s = await setup(
       [{ name: "Handbook fixed.md", bytes: enc("# Another heading\n\nCore hours are nine to three.") }],
       { kind: "everyone" },
-      seedActive,
+      seed,
       { replaces: "base-handbook", replacedDates: "keep" },
     );
     await runWorkflow(s.draft.generationId);
@@ -515,6 +515,24 @@ describe("a corrected file for one document", () => {
       .bind(s.draft.generationId)
       .first<{ r2_key: string }>();
     expect(file?.r2_key).toBe((await stageOf(s.batch.files[0].id))!.r2_key);
+  });
+
+  it("cuts a once synced document loose from its original: no link to it, and no version a later sync would take for its own", async () => {
+    const seedSynced = async () => {
+      const active = await seedActive();
+      await env.CORPUS_DB.prepare(
+        `UPDATE document_catalog SET metadata = json_set(metadata, '$.source_path', 'file-1', '$.source_sha', 'v1', '$.source_url', 'https://drive.google.com/open?id=file-1')
+         WHERE generation_id = ? AND document_id = 'base-handbook'`,
+      ).bind(active.generationId).run();
+      return active;
+    };
+    const s = await replaceHandbook(undefined, seedSynced);
+    const row = await env.CORPUS_DB.prepare("SELECT metadata FROM document_catalog WHERE generation_id = ? AND document_id = 'base-handbook'")
+      .bind(s.draft.generationId)
+      .first<{ metadata: string }>();
+    const metadata = JSON.parse(row!.metadata) as Record<string, unknown>;
+    expect(metadata).toMatchObject({ source_path: "file-1", source_sha: "" });
+    expect(metadata).not.toHaveProperty("source_url");
   });
 
   it("puts the live version back in the draft when the file can't be added", async () => {

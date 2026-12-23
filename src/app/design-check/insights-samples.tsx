@@ -1,6 +1,7 @@
 "use client";
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
+import { mapChanges } from "@/app/(app)/admin/activity/changes";
 import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
@@ -8,15 +9,20 @@ import { ActivityError } from "@/components/admin/activity/activity-error";
 import { ActivityFilters } from "@/components/admin/activity/activity-filters";
 import { ActivitySummary } from "@/components/admin/activity/activity-summary";
 import { ActivityTable } from "@/components/admin/activity/activity-table";
+import { ChangesTable } from "@/components/admin/activity/changes-table";
 import { TraceTimeline } from "@/components/admin/activity/trace-timeline";
 import { AnswerForm, answerDraftFrom } from "@/components/admin/to-fix/answer-dialog";
 import { ToFixWorkspace } from "@/components/admin/to-fix/to-fix-workspace";
-import type { DraftAnswerResponse, ToFixItem } from "@/lib/contracts/to-fix";
+import { FixForm, fixDraftFrom } from "@/components/admin/to-fix/fix-dialog";
+import { ConflictForm } from "@/components/admin/to-fix/conflict-dialog";
+import { DraftCheckNotice } from "@/components/admin/sources/draft-check";
+import type { ConflictCheck, DraftAnswerResponse, SuggestFixResponse, ToFixConflict, ToFixItem } from "@/lib/contracts/to-fix";
 import { Dialog as DialogRoot } from "@/components/ui/dialog";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
+import type { AdminChange } from "@/lib/contracts/admin-changes";
 import type {
   ActivityRow,
   EvalRunListItem,
@@ -131,7 +137,7 @@ export function OverviewSamples() {
           ],
           note: "1 answer has no recorded usage.",
         })}
-        toFix={ok(mapToFixSummary({ questions: 6, documents: 3 }))}
+        toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
       <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS)} system={system(HEALTHY)} />
     </div>
@@ -184,15 +190,72 @@ const ANSWER: DraftAnswerResponse = {
   ],
 };
 
+const ADDED = { ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } };
+
+const FIX: SuggestFixResponse = {
+  document: { id: "d-travel", title: "Travel and Expenses Policy", fileName: "travel-and-expenses.pdf" },
+  route: "upload",
+  section: "Meals",
+  before: "The daily meal limit is $60 in every office.",
+  at: 120,
+  after: "The daily meal limit is $75 in Denver and Toronto and [Fill in: Dublin limit] in Dublin.",
+  sources: [
+    {
+      documentId: "d-rates",
+      title: "2027 Travel Rates",
+      section: "Meals",
+      text: "From 1 January 2027 the daily meal limit in Denver and Toronto is $75.",
+      readers: { kind: "everyone", names: [] },
+    },
+  ],
+};
+
+const clashing = (id: string, title: string, section: string, text: string, words: string, inDraft = false): ToFixConflict["a"] => ({
+  document: { id, title, fileName: `${id}.md`, synced: false, inDraft },
+  effectiveDate: inDraft ? "2027-01-01" : "2025-06-01",
+  section,
+  text,
+  start: text.indexOf(words),
+  end: text.indexOf(words) + words.length,
+});
+
+const CONFLICT: ToFixConflict = {
+  kind: "conflict",
+  id: "cf-1",
+  difference: "Laptops are replaced after 3 or 4 years",
+  a: clashing("d-it", "IT Equipment Handbook", "Replacement", "Every laptop is replaced after 3 years. Ask IT for a loan unit while yours is set up.", "replaced after 3 years"),
+  b: clashing("d-budget", "Budget Policy 2027", "Equipment", "Finance plans to replace laptops after 4 years. Phones are leased.", "replace laptops after 4 years", true),
+  people: 0,
+  foundAt: NOW,
+};
+const check = (status: ConflictCheck["status"], partial = false): ConflictCheck => ({ status, at: NOW, partial });
+
+/** What comparing a draft says in each state, under the draft on Sources. */
+export function DraftCheckSamples() {
+  return (
+    <div className="flex flex-col gap-6">
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("running"), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done"), conflicts: [CONFLICT] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result={{ check: check("done", true), conflicts: [] }} />
+      <DraftCheckNotice onOpen={noop} onRetry={noop} result="failed" />
+    </div>
+  );
+}
+
 /** The writing windows' insides stand still here, in a closed dialog's context for their Cancel button. */
 export function ToFixSamples() {
   const actions = {
     closeQuestion: async () => ({ ok: true as const, data: { closed: true } }),
     stillCorrect: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", actionId: "da-1" } }),
     draftAnswer: async () => ({ ok: true as const, data: ANSWER }),
-    addAnswer: async () => ({ ok: true as const, data: { ok: true as const, generationId: "g-1", documentId: "upl-1" } }),
+    addAnswer: async () => ADDED,
+    suggestFix: async () => ({ ok: true as const, data: FIX }),
+    addFix: async () => ADDED,
+    replaceDocument: async () => ({ ok: true as const, data: { ...ADDED.data, batchId: "ub-1", fileId: "uf-1" } }),
+    putFile: async () => ({ ok: true as const }),
+    notAConflict: async () => ({ ok: true as const, data: { ok: true as const } }),
   };
-  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true });
+  const view = mapToFix({ generatedAt: NOW, items: TO_FIX, draftOpen: true, canAct: true, check: null });
   return (
     <div className="flex flex-col gap-10">
       <ToFixWorkspace actions={actions} view={view} />
@@ -207,6 +270,16 @@ export function ToFixSamples() {
             onRetry={noop}
             onSave={noop}
           />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <FixForm busy={false} draft={fixDraftFrom(FIX)} error={null} onChange={noop} onSave={noop} onUpload={noop} />
+        </div>
+      </DialogRoot>
+      <DialogRoot>
+        <div className={`${DIALOG_PANEL} max-w-4xl pt-5`}>
+          <ConflictForm busy={false} conflict={CONFLICT} error={null} onFix={noop} onNotAConflict={noop} />
         </div>
       </DialogRoot>
     </div>
@@ -244,6 +317,13 @@ const STEPS: TurnStep[] = [
   { seq: 7, step: "result", detail: { answerType: "grounded" }, durationMs: null },
 ];
 
+const CHANGES: AdminChange[] = [
+  { id: "c1", at: NOW - 35 * 60_000, actor: "Jordan Ellis", action: "person.role", target: "Priya Raman", details: { role: "admin" } },
+  { id: "c2", at: NOW - 80 * 60_000, actor: "Jordan Ellis", action: "generation.auto_promote", target: null, details: { folder: "HR policies", draft: { total: 6, added: 4, changed: 1, removed: 1, names: ["Parental Leave Policy", "Travel and Expenses", "Remote Work"] } } },
+  { id: "c3", at: NOW - DAY, actor: "Maya Chen", action: "document.readers", target: null, details: { readers: { kind: "departments", names: ["hr", "legal"] } } },
+  { id: "c4", at: NOW - DAY - 20 * 60_000, actor: "Maya Chen", action: "connector.revoke", target: "Support desk", details: {} },
+];
+
 export function ActivitySamples() {
   return (
     <div className="flex flex-col gap-8">
@@ -262,6 +342,7 @@ export function ActivitySamples() {
       <div className="rounded-card bg-fill px-4 py-3.5">
         <TraceTimeline steps={mapTrace(STEPS)} total="2.4 s" />
       </div>
+      <ChangesTable rows={mapChanges({ changes: CHANGES, people: [], nextCursor: null }).rows} />
       <ActivityEmpty message="No denied actions in the last 7 days" onShowAll={noop} />
       <ActivityError onRetry={noop} />
     </div>

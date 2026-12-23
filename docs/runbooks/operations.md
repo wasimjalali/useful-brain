@@ -78,6 +78,34 @@ Behavior to know:
 
 Verify after setting the secrets: upload one file on staging, let the draft finish, and confirm its `draft_checks` row has `inventory_checked = 1`. The live API's all-namespace listing and `totalCount` semantics are unverified until this runs once. If it fails closed with a "list is incomplete" or "more ids than totalCount" error, the count semantics differ from the docs and the check needs adjusting.
 
+## Google Drive service account (Ingestion)
+
+Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as a Google service account. Use one per environment. Without its key everything else works and Settings says Google Drive isn't set up.
+
+1. In the Google Cloud project, turn on the Drive API and create the account. Give it no project role and no domain-wide delegation: it only ever sees folders shared with its address.
+
+   ```bash
+   gcloud services enable drive.googleapis.com
+   gcloud iam service-accounts create drive-sync-staging --display-name "Drive sync (staging)"
+   ```
+
+2. Create a key and send it straight into the GitHub Environment. It never touches disk, the repo or a chat.
+
+   ```bash
+   gcloud iam service-accounts keys create /dev/stdout --iam-account <the account's address> \
+     | jq -c '{client_email, private_key_id, private_key}' \
+     | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env staging
+   ```
+
+3. The next CI deploy uploads it to Ingestion. Settings, Connectors, Google Drive then shows the address to share folders with.
+
+Behavior to know:
+
+- **Rotation:** repeat step 2, let a deploy run, sync a folder, then delete the old key (`gcloud iam service-accounts keys list`, then `keys delete`). The address stays the same, so no folder is shared again.
+- **A leaked key:** delete it in Google first. Its holder could read every folder shared with the account until then. Syncs fail with "Google Drive isn't set up" and remove nothing.
+- A sync that failed shows why in Settings. The codes are in `drive_syncs.error_code` in the corpus database.
+- To stop every folder at once, delete the key in Google.
+
 ## Connector token key pair (Ingestion and Brain)
 
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.

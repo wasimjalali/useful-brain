@@ -71,6 +71,16 @@ describe("Segmented", () => {
     expect(retrieved).toHaveAttribute("aria-checked", "true");
   });
 
+  it("picks nothing when Tab lands on an empty choice, and still picks on an arrow", async () => {
+    const onChange = vi.fn();
+    render(<Segmented label="Evidence view" onChange={onChange} options={options} value="" />);
+    const cited = screen.getByRole("radio", { name: "Cited" });
+    act(() => cited.focus());
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(cited, { key: "ArrowRight" });
+    await waitFor(() => expect(onChange).toHaveBeenCalledExactlyOnceWith("retrieved"));
+  });
+
   it("tablist mode uses tab roles with aria-selected", () => {
     render(<Segmented label="Evidence" mode="tablist" onChange={() => {}} options={options} value="retrieved" />);
     expect(screen.getByRole("tablist", { name: "Evidence" })).toBeInTheDocument();

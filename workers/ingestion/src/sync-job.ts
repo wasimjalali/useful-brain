@@ -31,8 +31,7 @@ import {
 import { openToken, TokenEnvelopeError, type SealedToken } from "../../../src/lib/connectors/token-envelope";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { isUploadErrorCode } from "../../../src/lib/ingest/error-codes";
-import { isWorkflowAlreadyExists } from "../../../src/lib/ingest/workflow-id";
-import { activeGenerationId, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
+import { activeGenerationId } from "../../../src/lib/store/corpus-d1";
 import {
   connectorCatalog,
   failSync,
@@ -40,9 +39,7 @@ import {
   finishSync,
   getConnectorSync,
   insertSyncedFile,
-  linkSyncToDraft,
   recordSyncCommit,
-  syncBatchId,
   syncDocumentId,
   syncedFileStage,
   syncedObjectKey,
@@ -51,25 +48,24 @@ import {
   type SyncStatus,
 } from "../../../src/lib/store/connector-syncs";
 import { getConnector, markConnectorNeedsToken, readSealedToken } from "../../../src/lib/store/connectors";
-import { draftAcceptsWrites, ensureOpenDraft, getDraft, getOpenDraft, markJobPublished } from "../../../src/lib/store/drafts";
+import { getOpenDraft } from "../../../src/lib/store/drafts";
+import {
+  filesSettled,
+  openSyncDraft,
+  removeFromDraft,
+  REMOVE_PAGE,
+  startJob,
+  STEP_CONFIG,
+  SyncStop,
+  WAIT_POLL,
+  type SyncDraftHost,
+  type WaitState,
+} from "./sync-draft";
 
-const STEP_CONFIG = {
-  retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
-  timeout: "10 minutes",
-} as const;
 /** One request at a time, 10 files a step. */
 export const FETCH_PAGE = 10;
-const REMOVE_PAGE = 20;
-const WAIT_POLL = "30 seconds";
 
-export type SyncHost = {
-  db: SqlExecutor;
-  sources: { put(key: string, value: Uint8Array): Promise<unknown> };
-  workflow: { create(options: { id: string; params: { jobId: string; idempotencyKey: string } }): Promise<unknown> };
-  privateKey: unknown;
-  removeDocument(generationId: string, documentId: string): Promise<void>;
-  finalizeDraft(step: WorkflowStep, generationId: string, owner: string): Promise<void>;
-};
+export type SyncHost = SyncDraftHost & { privateKey: unknown };
 
 /** The codes a sync fails with. A thrown error's message is one of them, never free text. */
 const SYNC_ERROR_CODES = new Set([
@@ -91,14 +87,6 @@ const SYNC_ERROR_CODES = new Set([
   "SYNC_TOO_LARGE",
   "INTERNAL",
 ]);
-
-/** A stop outside a step. Inside one, `NonRetryableError` with the code does the same. */
-class SyncStop extends Error {
-  constructor(code: string) {
-    super(code);
-    this.name = "SyncStop";
-  }
-}
 
 /** A failed step rejects with the step's error, its name sometimes folded into the message. */
 function syncErrorCode(error: unknown): string {
@@ -229,55 +217,10 @@ async function listStep(host: SyncHost, syncId: string): Promise<Listed | RateLi
   };
 }
 
-async function startJob(host: SyncHost, id: string): Promise<void> {
-  try {
-    await host.workflow.create({ id, params: { jobId: id, idempotencyKey: id } });
-  } catch (error) {
-    if (!isWorkflowAlreadyExists(error)) {
-      throw error;
-    }
-  }
-}
-
-/** The draft's own job: created once the draft exists, so it's never orphaned, and marked so maintenance doesn't republish it. */
-async function startDraftJob(host: SyncHost, generationId: string): Promise<void> {
-  await startJob(host, generationId);
-  await markJobPublished(host.db, generationId, generationId);
-}
-
-/**
- * Opens a draft and links the sync to it (plan §3 step 4). Nothing is written
- * unless the base is still the generation the listing diffed against and this
- * sync created the draft.
- */
+/** The sync's own draft, opened only on the generation the listing was compared with. */
 async function openStep(host: SyncHost, syncId: string, listed: Listed): Promise<{ generationId: string }> {
   const { sync } = await guard(host, syncId, ["queued", "running"]);
-  if (sync.status === "running" && sync.generationId) {
-    // A re-run after the link committed and the answer was lost.
-    if (await linkSyncToDraft(host.db, { syncId, generationId: sync.generationId })) {
-      await startDraftJob(host, sync.generationId);
-      return { generationId: sync.generationId };
-    }
-    throw new NonRetryableError("SYNC_CLOSED");
-  }
-  if ((await activeGenerationId(host.db)) !== listed.activeGenerationId) {
-    throw new NonRetryableError("BASE_CHANGED");
-  }
-  const { draft, created } = await ensureOpenDraft(host.db, { kind: "upload", createdBy: sync.requestedBy });
-  if (!created) {
-    throw new NonRetryableError("DRAFT_BUSY");
-  }
-  if (draft.baseGenerationId !== listed.activeGenerationId) {
-    // A promotion landed in between. The draft still gets its job, so it ends like any draft that added nothing.
-    await startDraftJob(host, draft.generationId);
-    throw new NonRetryableError("BASE_CHANGED");
-  }
-  const linked = await linkSyncToDraft(host.db, { syncId, generationId: draft.generationId });
-  await startDraftJob(host, draft.generationId);
-  if (!linked) {
-    throw new NonRetryableError("DRAFT_BUSY");
-  }
-  return { generationId: draft.generationId };
+  return openSyncDraft(host, { sync, expectedBase: listed.activeGenerationId });
 }
 
 type Ctx = { syncId: string; generationId: string; connectorId: string; sourceId: string };
@@ -345,41 +288,14 @@ async function fetchStep(host: SyncHost, ctx: Ctx, files: ListedFile[]): Promise
   return { rate: client.lastRateLimit, nowMs: Date.now() };
 }
 
-type WaitState = { done: false } | { done: true; outcomes: FileOutcome[] };
-
-/** Base copy done and every file of the sync's batch terminal. */
 async function waitStep(host: SyncHost, ctx: Ctx): Promise<WaitState> {
   await guard(host, ctx.syncId, ["running"], ctx.generationId);
-  const draft = await getDraft(host.db, ctx.generationId);
-  if (!draft || draft.closedAt !== null) {
-    throw new NonRetryableError("DRAFT_CLOSED");
-  }
-  const rows = await host.db
-    .prepare(`SELECT source_path, stage, error_code FROM upload_files WHERE batch_id = ? ORDER BY source_path`)
-    .bind(syncBatchId(ctx.syncId))
-    .all<{ source_path: string; stage: string; error_code: string | null }>();
-  if (draft.baseCopiedAt === null || rows.results.some((row) => row.stage !== "ready" && row.stage !== "failed")) {
-    return { done: false };
-  }
-  return {
-    done: true,
-    outcomes: rows.results.map((row): FileOutcome =>
-      row.stage === "ready"
-        ? { path: row.source_path, status: "ready" }
-        : { path: row.source_path, status: "failed", code: isUploadErrorCode(row.error_code) ? row.error_code : "INTERNAL" },
-    ),
-  };
+  return filesSettled(host.db, ctx);
 }
 
 async function removeStep(host: SyncHost, ctx: Ctx, documentIds: string[]): Promise<{ removed: number }> {
   await guard(host, ctx.syncId, ["running"], ctx.generationId);
-  if (!(await draftAcceptsWrites(host.db, ctx.generationId))) {
-    throw new NonRetryableError("DRAFT_CLOSED");
-  }
-  for (const documentId of documentIds) {
-    await host.removeDocument(ctx.generationId, documentId);
-  }
-  return { removed: documentIds.length };
+  return removeFromDraft(host, ctx.generationId, documentIds);
 }
 
 /**

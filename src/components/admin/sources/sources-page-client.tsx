@@ -12,6 +12,14 @@ import {
   setDocumentReadersAction,
   uploadStatusAction,
 } from "@/app/admin-sources-actions";
+import {
+  addFixAction,
+  checkDocumentsAction,
+  loadDraftCheckAction,
+  notAConflictAction,
+  replaceDocumentAction,
+  suggestFixAction,
+} from "@/app/admin-to-fix-actions";
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
 import { SourcesWorkspace } from "./sources-workspace";
@@ -44,6 +52,12 @@ export function SourcesPageClient({
         createUpload: createUploadAction,
         uploadStatus: uploadStatusAction,
         putFile: putFileToRoute,
+        loadDraftCheck: loadDraftCheckAction,
+        startCheck: checkDocumentsAction,
+        notAConflict: notAConflictAction,
+        suggestFix: suggestFixAction,
+        addFix: addFixAction,
+        replaceDocument: replaceDocumentAction,
       }}
       initial={initial}
       initialUploadOpen={initialUploadOpen}

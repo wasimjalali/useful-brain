@@ -22,8 +22,10 @@ import type {
   DraftAnswerBody,
   DraftAnswerResponse,
   FixAddedResponse,
+  FixTarget,
+  NotAConflictResponse,
 } from "@/lib/contracts/to-fix";
-import type { OverdueRowView, QuestionRowView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
+import type { ConflictRowView, OverdueRowView, QuestionRowView, ToFixRowView, ToFixView } from "@/lib/contracts/to-fix-view";
 import { REQUEST_STATUS_LABEL } from "@/lib/labels";
 import { effectiveLabel } from "@/lib/library/mappers";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
@@ -33,15 +35,23 @@ import { InlineAlert } from "@/ui/inline-alert";
 import { SectionHeader, SectionLink } from "@/ui/section-header";
 
 import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
+import { ConflictDialog } from "./conflict-dialog";
+import { FixWindow, inDraft, type FixActions, type KeptFix } from "./fix-window";
 import { ResolveRequestDialog } from "./resolve-request-dialog";
 import { ToFixList } from "./to-fix-list";
 
-export type ToFixActions = {
+export type ToFixActions = FixActions & {
   closeQuestion: (input: CloseQuestionBody) => Promise<ActionResult<CloseQuestionResponse>>;
   stillCorrect: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
   draftAnswer: (input: DraftAnswerBody) => Promise<ActionResult<DraftAnswerResponse>>;
   addAnswer: (input: AddAnswerBody) => Promise<ActionResult<FixAddedResponse>>;
+  notAConflict: (id: string) => Promise<ActionResult<NotAConflictResponse>>;
 };
+
+type OpenWindow =
+  | { window: "answer" | "resolve"; row: QuestionRowView }
+  | { window: "compare"; row: ConflictRowView }
+  | { window: "fix"; row: QuestionRowView | ConflictRowView; target: FixTarget; title: string };
 
 /** Everything wrong with the knowledge that this admin may know about, and the one next step for each. */
 export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: ToFixActions }) {
@@ -49,10 +59,10 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [resolving, setResolving] = useState<QuestionRowView | null>(null);
-  const [answering, setAnswering] = useState<QuestionRowView | null>(null);
+  const [open, setOpen] = useState<OpenWindow | null>(null);
   // Kept by row while the page is open, so closing the window by accident loses no writing. Null: being drafted.
   const [answers, setAnswers] = useState<Record<string, AnswerDraft | null>>({});
+  const [fixes, setFixes] = useState<Record<string, KeptFix>>({});
   const [openDoc, setOpenDoc] = useState<{ id: string; title: string } | null>(null);
   // Dealt with here: the row goes at once, before the page is read again. New data starts afresh.
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -80,10 +90,13 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
       setError(result.error.message);
       return;
     }
-    setResolving(null);
-    setAnswering(null);
+    settled(row, say(result.data));
+  }
+
+  function settled(row: ToFixRowView, done: string) {
+    setOpen(null);
     setHandled((current) => new Set([...current, row.id]));
-    setNotice(say(result.data));
+    setNotice(done);
     router.refresh();
   }
 
@@ -110,11 +123,18 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setAnswers((current) => ({ ...current, [row.id]: answerDraftFrom(result.ok ? result.data : null, row.title) }));
   }
 
-  function writeAnswer(row: QuestionRowView) {
+  function openWindow(window: "answer" | "fix" | "resolve", row: QuestionRowView) {
     setError(null);
     setNotice(null);
-    setAnswering(row);
-    if (!(row.id in answers)) void draftAnswer(row);
+    if (window === "fix") {
+      if (row.document) {
+        const { id: documentId, title } = row.document;
+        setOpen({ window, row, target: { documentId, question: row.title, conflictId: null }, title });
+      }
+      return;
+    }
+    setOpen({ window, row });
+    if (window === "answer" && !(row.id in answers)) void draftAnswer(row);
   }
 
   function rowActions(row: ToFixRowView) {
@@ -130,15 +150,31 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
         </Button>
       );
     }
+    if (row.kind === "conflict") {
+      return (
+        <Button
+          aria-label={`Compare: ${row.title}`}
+          disabled={busy !== null}
+          onClick={() => {
+            setError(null);
+            setNotice(null);
+            setOpen({ window: "compare", row });
+          }}
+          size={32}
+        >
+          Compare
+        </Button>
+      );
+    }
     return (
       <>
         <Button
-          aria-label={`Write the answer: ${row.title}`}
+          aria-label={`${STEP[row.step]}: ${row.title}`}
           disabled={busy !== null}
-          onClick={() => writeAnswer(row)}
+          onClick={() => openWindow(row.step, row)}
           size={32}
         >
-          Write the answer
+          {STEP[row.step]}
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild disabled={busy !== null}>
@@ -147,18 +183,16 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {row.document ? (
+              <DropdownMenuItem onSelect={() => openWindow(row.step === "fix" ? "answer" : "fix", row)}>
+                {STEP[row.step === "fix" ? "answer" : "fix"]}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem asChild>
               <Link href={uploadHref(row.title)}>Add document</Link>
             </DropdownMenuItem>
             {row.requestIds.length > 0 ? (
-              <DropdownMenuItem
-                onSelect={() => {
-                  setError(null);
-                  setResolving(row);
-                }}
-              >
-                Resolve request
-              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openWindow("resolve", row)}>Resolve request</DropdownMenuItem>
             ) : (
               <DropdownMenuItem onSelect={() => void close(row, "dismissed", "Dismissed. It comes back if someone asks again.")}>
                 Dismiss
@@ -171,13 +205,17 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
   }
 
   const openDocument = (id: string, title: string) => setOpenDoc({ id, title });
+  const closeWindow = () => {
+    setError(null);
+    setOpen(null);
+  };
   return (
     <>
       {openDoc ? (
         <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
       ) : null}
       <div className="flex flex-col gap-4">
-        {error && !resolving && !answering ? <InlineAlert>{error}</InlineAlert> : null}
+        {error && !open ? <InlineAlert>{error}</InlineAlert> : null}
         {notice ? (
           <p className="m-0 text-sm leading-5 text-foreground-3 outline-none" ref={noticeRef} role="status" tabIndex={-1}>
             {notice}
@@ -192,7 +230,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           />
         ) : (
           <EmptyState
-            description="Questions with no answer, answers people marked wrong and documents past their Review by date show up here."
+            description="Questions with no answer, answers people marked wrong, documents past their Review by date and documents that disagree show up here."
             icon={<CheckIcon className="size-5" />}
             title="Nothing to fix"
           />
@@ -207,43 +245,66 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           </section>
         ) : null}
       </div>
-      {answering ? (
+      {open?.window === "answer" ? (
         <AnswerDialog
           busy={busy !== null}
-          draft={answers[answering.id] ?? null}
+          draft={answers[open.row.id] ?? null}
           error={error}
-          onChange={(draft) => setAnswers((current) => ({ ...current, [answering.id]: draft }))}
-          onClose={() => {
-            setError(null);
-            setAnswering(null);
-          }}
-          onRetry={() => void draftAnswer(answering)}
+          onChange={(draft) => setAnswers((current) => ({ ...current, [open.row.id]: draft }))}
+          onClose={closeWindow}
+          onRetry={() => void draftAnswer(open.row)}
           onSave={(answer) =>
             void act(
-              answering,
-              () => actions.addAnswer({ ...answer, question: answering.title }),
-              () => `${answer.title} is in the draft. People can read it once you promote it.`,
+              open.row,
+              () => actions.addAnswer({ ...answer, question: open.row.title }),
+              () => inDraft(answer.title),
             )
           }
-          question={answering.title}
+          question={open.row.title}
         />
       ) : null}
-      {resolving ? (
+      {open?.window === "compare" ? (
+        <ConflictDialog
+          busy={busy !== null}
+          conflict={open.row.conflict}
+          error={error}
+          onClose={closeWindow}
+          onFix={({ id, title }) => {
+            setError(null);
+            setOpen({ window: "fix", row: open.row, target: { documentId: id, question: null, conflictId: open.row.id }, title });
+          }}
+          onNotAConflict={() =>
+            void act(open.row, () => actions.notAConflict(open.row.id), () => "Put aside. It comes back if either passage changes.")
+          }
+        />
+      ) : null}
+      {open?.window === "fix" ? (
+        <FixWindow
+          actions={actions}
+          kept={fixes[`${open.row.id}/${open.target.documentId}`]}
+          onClose={closeWindow}
+          onDone={(done) => settled(open.row, done)}
+          onKeep={(fix) => setFixes((current) => ({ ...current, [`${open.row.id}/${open.target.documentId}`]: fix }))}
+          problem={open.row.title}
+          target={open.target}
+          title={open.title}
+        />
+      ) : null}
+      {open?.window === "resolve" ? (
         <ResolveRequestDialog
           busy={busy !== null}
           draftOpen={view.draftOpen}
           error={error}
-          item={resolving}
-          onClose={() => {
-            setError(null);
-            setResolving(null);
-          }}
-          onResolve={(outcome) => void close(resolving, outcome, resolvedNotice(outcome, resolving.requestIds.length))}
+          item={open.row}
+          onClose={closeWindow}
+          onResolve={(outcome) => void close(open.row, outcome, resolvedNotice(outcome, open.row.requestIds.length))}
         />
       ) : null}
     </>
   );
 }
+
+const STEP = { answer: "Write the answer", fix: "Suggest a fix" } as const;
 
 function resolvedNotice(outcome: RequestOutcome, people: number): string {
   return `${REQUEST_STATUS_LABEL[outcome]}. ${people === 1 ? "The person who sent a request sees" : `The ${people} people who sent a request see`} it in Library.`;

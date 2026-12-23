@@ -35,57 +35,65 @@ type ScreenConfig = Pick<
   "neighbours" | "similarityFloor" | "maxPairs" | "pairsPerCall" | "screenMaxTokens" | "concurrency"
 >;
 
-/** Stage 1: pairs of clauses in two different documents that may contradict each other. Cheap, and wrong often. */
-export async function findCandidatePairs(input: {
-  passages: ConflictPassage[];
-  neighbours: NeighbourLookup;
-  model: ConflictModel;
-  config: ScreenConfig;
-  signal?: AbortSignal;
-}): Promise<CandidateScan> {
-  const { config, signal } = input;
-  const near = await mapConcurrent(input.passages, config.concurrency, async (passage) => {
-    signal?.throwIfAborted();
-    return { passage, hits: await input.neighbours(passage, config.neighbours, signal) };
-  });
-  const byPair = new Map<string, PassagePair & { rank: number }>();
-  for (const { passage, hits } of near) {
-    const elsewhere = hits.filter(
-      (hit) => hit.passage.documentId !== passage.documentId && hit.score >= config.similarityFloor,
-    );
+/** What ranking needs of a passage: which one it is and whose. */
+type PassageRef = { chunkId: string; documentId: string };
+export type NearHits = PassageRef & { hits: Array<PassageRef & { score: number }> };
+/** Two passages by chunk id, in id order. */
+export type RankedPair = { a: string; b: string; score: number };
+
+/**
+ * The passage pairs to screen, at most `maxPairs`, and how many it left out. Every passage's closest neighbour comes
+ * before anyone's second: ordering by score alone would let topics that many documents cover push out a clash on a
+ * rare one.
+ */
+export function rankPairs(
+  near: NearHits[],
+  config: Pick<ConflictDetectorConfig, "similarityFloor" | "maxPairs">,
+): { pairs: RankedPair[]; overLimit: number } {
+  const byPair = new Map<string, RankedPair & { rank: number }>();
+  for (const { chunkId, documentId, hits } of near) {
+    const elsewhere = hits.filter((hit) => hit.documentId !== documentId && hit.score >= config.similarityFloor);
     for (const [rank, hit] of elsewhere.entries()) {
-      const [a, b] = passage.chunkId < hit.passage.chunkId ? [passage, hit.passage] : [hit.passage, passage];
-      const key = JSON.stringify([a.chunkId, b.chunkId]);
+      const [a, b] = chunkId < hit.chunkId ? [chunkId, hit.chunkId] : [hit.chunkId, chunkId];
+      const key = JSON.stringify([a, b]);
       byPair.set(key, { a, b, score: hit.score, rank: Math.min(rank, byPair.get(key)?.rank ?? rank) });
     }
   }
-  // Every passage's closest neighbour comes before anyone's second. Ordering by score alone would let topics that
-  // many documents cover push out a clash on a rare one.
   const ranked = [...byPair.values()].sort(
     (left, right) =>
       left.rank - right.rank ||
       right.score - left.score ||
-      left.a.chunkId.localeCompare(right.a.chunkId) ||
-      left.b.chunkId.localeCompare(right.b.chunkId),
+      left.a.localeCompare(right.a) ||
+      left.b.localeCompare(right.b),
   );
-  const screened = ranked.slice(0, config.maxPairs);
+  const pairs = ranked.slice(0, config.maxPairs).map(({ a, b, score }) => ({ a, b, score }));
+  return { pairs, overLimit: ranked.length - pairs.length };
+}
 
+/** Asks the model which of these pairs may clash, several to a call. Overlapping chunks can name one clash twice. */
+export async function screenPairs(input: {
+  pairs: PassagePair[];
+  model: ConflictModel;
+  config: Pick<ConflictDetectorConfig, "pairsPerCall" | "screenMaxTokens" | "concurrency">;
+  signal?: AbortSignal;
+}): Promise<Pick<CandidateScan, "candidates" | "unchecked" | "misquoted">> {
+  const { pairs, config, signal } = input;
   const batches: PassagePair[][] = [];
-  for (let index = 0; index < screened.length; index += config.pairsPerCall) {
-    batches.push(screened.slice(index, index + config.pairsPerCall));
+  for (let index = 0; index < pairs.length; index += config.pairsPerCall) {
+    batches.push(pairs.slice(index, index + config.pairsPerCall));
   }
-  const replies = await mapConcurrent(batches, config.concurrency, async (pairs) => {
+  const replies = await mapConcurrent(batches, config.concurrency, async (batch) => {
     signal?.throwIfAborted();
-    const reply = await input.model(screenRequest(pairs, config.screenMaxTokens), signal);
-    return { pairs, clashes: readClashes(reply, pairs) };
+    const reply = await input.model(screenRequest(batch, config.screenMaxTokens), signal);
+    return { batch, clashes: readClashes(reply, batch) };
   });
 
-  const found: CandidatePair[] = [];
+  const candidates: CandidatePair[] = [];
   const unchecked: PassagePair[] = [];
   let misquoted = 0;
-  for (const { pairs, clashes } of replies) {
+  for (const { batch, clashes } of replies) {
     if (clashes === null) {
-      unchecked.push(...pairs);
+      unchecked.push(...batch);
       continue;
     }
     for (const { pair, quoteA, quoteB } of clashes) {
@@ -95,16 +103,39 @@ export async function findCandidatePairs(input: {
         misquoted += 1;
         continue;
       }
-      found.push({ a: { passage: pair.a, quote: a }, b: { passage: pair.b, quote: b }, score: pair.score });
+      candidates.push({ a: { passage: pair.a, quote: a }, b: { passage: pair.b, quote: b }, score: pair.score });
     }
   }
-  return {
-    candidates: dedupePairs(found),
-    unchecked,
-    screened,
-    overLimit: ranked.length - screened.length,
-    misquoted,
-  };
+  return { candidates, unchecked, misquoted };
+}
+
+/** Stage 1: pairs of clauses in two different documents that may contradict each other. Cheap, and wrong often. */
+export async function findCandidatePairs(input: {
+  passages: ConflictPassage[];
+  neighbours: NeighbourLookup;
+  model: ConflictModel;
+  config: ScreenConfig;
+  signal?: AbortSignal;
+}): Promise<CandidateScan> {
+  const { config, model, signal } = input;
+  const byId = new Map<string, ConflictPassage>();
+  const near = await mapConcurrent(input.passages, config.concurrency, async (passage): Promise<NearHits> => {
+    signal?.throwIfAborted();
+    const hits = await input.neighbours(passage, config.neighbours, signal);
+    for (const known of [passage, ...hits.map((hit) => hit.passage)]) {
+      byId.set(known.chunkId, known);
+    }
+    const { chunkId, documentId } = passage;
+    return {
+      chunkId,
+      documentId,
+      hits: hits.map((hit) => ({ chunkId: hit.passage.chunkId, documentId: hit.passage.documentId, score: hit.score })),
+    };
+  });
+  const ranked = rankPairs(near, config);
+  const screened = ranked.pairs.map(({ a, b, score }): PassagePair => ({ a: byId.get(a)!, b: byId.get(b)!, score }));
+  const { candidates, unchecked, misquoted } = await screenPairs({ pairs: screened, model, config, signal });
+  return { candidates: dedupePairs(candidates), unchecked, screened, overLimit: ranked.overLimit, misquoted };
 }
 
 /** The clashes a screening reply names, or null when any part of it isn't in the shape we asked for. */

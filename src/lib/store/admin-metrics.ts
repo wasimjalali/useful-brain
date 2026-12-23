@@ -110,14 +110,15 @@ export function citedBy(message: string): string {
  * One row per asked question: when a saved user message has several attempts
  * (a failed answer and its retry), only the newest completed one counts, else
  * the newest failed one. The same rule the conversation view uses, so Overview
- * and Activity agree with each other and with what the asker sees.
+ * and Activity agree with each other and with what the asker sees. The + makes
+ * SQLite look up the question's own attempts, not every answer in the table.
  */
 export function latestAttempt(alias: string): string {
   return `NOT EXISTS (
     SELECT 1 FROM messages n
     WHERE n.parent_user_message_id = ${alias}.parent_user_message_id
-      AND n.role = 'assistant' AND n.id <> ${alias}.id
-      AND n.status IN ('completed', 'failed')
+      AND +n.role = 'assistant' AND n.id <> ${alias}.id
+      AND +n.status IN ('completed', 'failed')
       AND (
         (n.status = 'completed' AND ${alias}.status = 'failed')
         OR (n.status = ${alias}.status
@@ -223,11 +224,13 @@ const FEEDBACK_PICKED = "(? IS NULL OR feedback = ? OR reason = ?)";
 
 const CURSOR_PATTERN = /^(\d{1,16})~([A-Za-z0-9][A-Za-z0-9._-]{0,127})$/;
 
-function encodeActivityCursor(row: { created_at: number; id: string }): string {
+export type ActivityCursor = { createdAt: number; id: string };
+
+export function encodeActivityCursor(row: { created_at: number; id: string }): string {
   return `${row.created_at}~${row.id}`;
 }
 
-export function parseActivityCursor(value: string): { createdAt: number; id: string } | null {
+export function parseActivityCursor(value: string): ActivityCursor | null {
   const match = CURSOR_PATTERN.exec(value);
   return match ? { createdAt: Number(match[1]), id: match[2] } : null;
 }
@@ -239,7 +242,7 @@ export async function loadActivity(
     outcome: ActivityOutcome | null;
     feedback?: ActivityFeedback | null;
     range?: AdminRange;
-    cursor: { createdAt: number; id: string } | null;
+    cursor: ActivityCursor | null;
     limit: number;
     owner?: string | null;
   },

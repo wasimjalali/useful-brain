@@ -49,10 +49,10 @@ function sameClause(left: ConflictSide, right: ConflictSide): boolean {
   return leftStart < rightEnd && rightStart < leftEnd;
 }
 
-type Sides = { a: ConflictSide; b: ConflictSide };
+export type Sides = { a: ConflictSide; b: ConflictSide };
 
 /** Whether two pairs are about the same clash: the same two documents, with overlapping quotes on both sides. */
-function samePair(left: Sides, right: Sides): boolean {
+export function samePair(left: Sides, right: Sides): boolean {
   return (
     (sameClause(left.a, right.a) && sameClause(left.b, right.b)) ||
     (sameClause(left.a, right.b) && sameClause(left.b, right.a))

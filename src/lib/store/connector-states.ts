@@ -1,3 +1,4 @@
+import { adminAuditStatement, AuditSql } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 
 export type ConnectorStatus = "active" | "revoked";
@@ -32,33 +33,53 @@ export async function connectorStatus(db: OperationsDatabase, connectorId: strin
 }
 
 /**
- * Sets an existing connector's state. Returns null for an unknown connector:
- * rows are seeded by migration, never created here.
+ * Sets an existing connector's state, with its audit row in the same batch. Setting
+ * the state it already has changes nothing and writes no row. Returns null for an
+ * unknown connector: rows are seeded by migration, never created here.
  */
 export async function setConnectorState(
   db: OperationsDatabase,
-  input: { connectorId: string; status: ConnectorStatus; principalId: string; now: number },
+  input: { connectorId: string; status: ConnectorStatus; principalId: string; requestId: string; now: number },
 ): Promise<ConnectorState | null> {
   const revoked = input.status === "revoked";
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: input.principalId,
+      action: revoked ? "connector.revoke" : "connector.restore",
+      targetType: "connector",
+      targetId: input.connectorId,
+      before: new AuditSql(`SELECT json_object('status', status) FROM connector_states WHERE connector_id = ?`, [
+        input.connectorId,
+      ]),
+      after: { status: input.status },
+      requestId: input.requestId,
+    },
+    {
+      sql: `EXISTS (SELECT 1 FROM connector_states WHERE connector_id = ? AND status <> ?)`,
+      params: [input.connectorId, input.status],
+    },
+    input.now,
+  );
+  await db.batch([
+    audit.statement,
+    db
+      .prepare(
+        `UPDATE connector_states SET status = ?, revoked_at = ?, revoked_by = ?, updated_at = ?
+         WHERE connector_id = ? AND ${audit.ifAudited.sql}`,
+      )
+      .bind(
+        input.status,
+        revoked ? input.now : null,
+        revoked ? input.principalId : null,
+        input.now,
+        input.connectorId,
+        ...audit.ifAudited.params,
+      ),
+  ]);
   const row = await db
-    .prepare(
-      `UPDATE connector_states SET
-         status = ?,
-         revoked_at = CASE WHEN ? = 'revoked' THEN COALESCE(revoked_at, ?) ELSE NULL END,
-         revoked_by = CASE WHEN ? = 'revoked' THEN COALESCE(revoked_by, ?) ELSE NULL END,
-         updated_at = ?
-       WHERE connector_id = ?
-       RETURNING connector_id, status, revoked_at, updated_at`,
-    )
-    .bind(
-      input.status,
-      input.status,
-      revoked ? input.now : null,
-      input.status,
-      revoked ? input.principalId : null,
-      input.now,
-      input.connectorId,
-    )
+    .prepare(`SELECT connector_id, status, revoked_at, updated_at FROM connector_states WHERE connector_id = ?`)
+    .bind(input.connectorId)
     .first<{ connector_id: string; status: ConnectorStatus; revoked_at: number | null; updated_at: number }>();
   if (!row) {
     return null;

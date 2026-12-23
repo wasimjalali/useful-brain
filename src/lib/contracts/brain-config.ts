@@ -15,7 +15,9 @@ export type BrainConfigConnector =
       /** `revoked` while its live connector state isn't active: every approval and resume through it is refused. */
       status: "connected" | "revoked" | "not_connected";
     }
-  | { id: "github"; kind: "github"; status: "connected" | "needs_token" | "not_connected"; connectable: boolean };
+  | { id: "github"; kind: "github"; status: "connected" | "needs_token" | "not_connected"; connectable: boolean }
+  /** `connected` while at least one Drive folder is connected or paused. */
+  | { id: "google-drive"; kind: "google-drive"; status: "connected" | "not_connected"; connectable: boolean };
 
 /** Brain `GET /config` (admin only): the live model stack, retrieval profile, generation and connectors. */
 export type BrainConfig = {

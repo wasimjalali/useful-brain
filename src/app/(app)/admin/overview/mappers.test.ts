@@ -110,9 +110,9 @@ describe("mapKpis", () => {
 
 describe("mapToFixSummary", () => {
   it.each([
-    [{ questions: 6, documents: 3 }, "9 problems", "6 questions · 3 documents"],
-    [{ questions: 1, documents: 0 }, "1 problem", "1 question"],
-    [{ questions: 0, documents: 0 }, "Nothing to fix", ""],
+    [{ questions: 6, documents: 3, conflicts: 2 }, "11 problems", "6 questions · 3 documents · 2 disagreements"],
+    [{ questions: 1, documents: 0, conflicts: 0 }, "1 problem", "1 question"],
+    [{ questions: 0, documents: 0, conflicts: 0 }, "Nothing to fix", ""],
   ])("%o", (summary, headline, detail) => {
     expect(mapToFixSummary(summary)).toEqual({ headline, detail });
   });

@@ -45,6 +45,7 @@ function emptyTitle(filter: SourceFilter, query: string): string {
 export function SourcesView({
   active,
   draft,
+  draftCheck,
   rows,
   counts,
   filter,
@@ -69,6 +70,8 @@ export function SourcesView({
 }: {
   active: ActiveGenerationView;
   draft: DraftGenerationView | null;
+  /** What comparing a ready draft's new documents with the rest found. */
+  draftCheck?: ReactNode;
   /** Rows already filtered by status and query. */
   rows: SourceRowView[];
   counts: SourceCounts;
@@ -115,6 +118,7 @@ export function SourcesView({
           active={active}
           busy={busy}
           draft={draft}
+          draftCheck={draftCheck}
           pastGenerations={pastGenerations}
           onRollback={onRollback}
           onDiscard={onDiscard}

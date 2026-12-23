@@ -15,3 +15,14 @@ Activity: read a question's trace
   Covered:  src/components/admin/activity/activity.test.tsx, src/components/admin/activity/activity-view.test.tsx,
             src/components/admin/activity/trace-timeline.test.tsx, src/app/(app)/admin/activity/mappers.test.ts, src/app/(app)/admin/activity/page.test.tsx,
             workers/brain/test/admin-activity.test.ts, src/components/admin/admin-table-columns.test.tsx, e2e/admin.spec.ts, e2e/visual.spec.ts
+
+Activity: read the admin changes
+  Path:     /admin/activity?view=changes, with &kind=documents (or people, or settings) and &person=<id>, together or alone; an unknown value falls back to everything
+  Selector: radio group "Activity view" (Questions, Admin changes), radio group "Filter by kind" (All, Documents, People, Settings), combobox "Filter by person", table "Admin changes", button "Load more"
+  Expected: the switch at the top of Activity opens the other view, and the one being left dims until it's ready. Each change is one plain sentence and its time ("Wasim changed Priya's role to admin", "20 Dec, 14:02"), newest first, grouped by day, both in the viewer's time zone (UTC, and labelled so, until the browser takes over). It's read-only: `GET /admin/changes`, admin only, 50 at a time from both databases' `admin_audit` tables. A row carries no stored before or after value.
+            A document is named only if this admin can read it now, judged on its live version, or on the newest one that still has it. Private, unreadable or gone, it's "a document". A draft or an upload always gives its counts, then at most three names and how many more. A document request is counted, never quoted.
+            Documents covers uploads, deletions, reader and date changes, drafts, promotions, roll backs, document requests and what was dismissed in To fix; People covers roles, access, removals and invites; Settings covers workspace names, Support desk, GitHub and Drive folders. A change the app has no words for still shows under All. A Drive sync that publishes by itself is said as the sync's doing and names the admin who turned that on.
+            The person filter offers only people in the log, and matches whoever made a change or whom it was about, an invite they joined from included. Kind and person live in the URL.
+            A pick shows at once and the rows dim until the new ones arrive. If it fails, the rows and the last filter stay, with the error and Retry above them. Nothing logged yet says "No admin changes yet" (the demo, where nothing can be changed); filters that match nothing offer Show all changes.
+  Covered:  src/lib/admin-change-sentence.test.ts, workers/brain/test/admin-changes.test.ts, workers/brain/test/admin-whoami.test.ts,
+            src/components/admin/activity/changes-view.test.tsx, src/app/(app)/admin/activity/page.test.tsx, e2e/visual.spec.ts
