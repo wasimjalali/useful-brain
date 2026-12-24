@@ -12,4 +12,7 @@ UNION ALL
 SELECT json_array('document', documents.id, documents.path, document_versions.content_digest)
   FROM document_versions JOIN documents ON documents.id = document_versions.document_id
   WHERE document_versions.generation_id = (SELECT active_generation_id FROM corpus_state)
+UNION ALL
+SELECT json_array('body', document_id, length(body), reconstructed)
+  FROM document_bodies WHERE generation_id = (SELECT active_generation_id FROM corpus_state)
 ORDER BY line
