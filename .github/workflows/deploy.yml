@@ -4,9 +4,9 @@
 #   manual run from main      -> demo     (the same demo deploy by hand, to retry it)
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
-# 'true'. The gate is the first job and names no environment. It only lists `targets` when deploys are on, and
-# `deploy`, the one job that names an environment, runs once per target and takes its environment name from the list. While the gate is off, `deploy` is
-# skipped and never gets an environment name, so GitHub can't create an unprotected Environment or reach a
+# 'true'. The gate is the first job and names no environment. It only sets `target` and `demo` when deploys are on;
+# `deploy` takes its environment name from `target`, and `deploy-demo` runs only when `demo` is set. While the gate is off, both are
+# skipped and never get an environment name, so GitHub can't create an unprotected Environment or reach a
 # secret. Push runs on main still call CI, which replaces ci.yml's old push trigger.
 #
 # Hygiene as in ci.yml: no Actions cache, actions pinned to commit SHAs, no persisted git credentials. Cloudflare
@@ -19,9 +19,9 @@ on:
     branches: [main, 'fleet/**']
   workflow_dispatch:
 
-# One run at a time per branch, in push order, so an older commit never lands on top of a newer one. A running one is
+# One run at a time per branch, normally in push order, so an older commit doesn't land on top of a newer one. A running one is
 # never cancelled (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
-# `deploy` also joins its target's own queue, shared with ops.yml.
+# The deploy jobs also join their target's own queue, shared with ops.yml.
 concurrency:
   group: deploy-run-${{ github.ref }}
   cancel-in-progress: false
@@ -35,7 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      targets: ${{ steps.gate.outputs.targets }}
+      target: ${{ steps.gate.outputs.target }}
+      demo: ${{ steps.gate.outputs.demo }}
       ci: ${{ steps.gate.outputs.ci }}
     steps:
       - id: gate
@@ -46,21 +47,20 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           case "$EVENT:$REF" in
-            workflow_dispatch:refs/heads/main) targets='["demo"]' ;;
+            workflow_dispatch:refs/heads/main) target='' demo=true ;;
             workflow_dispatch:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
-            push:refs/heads/main) targets='["staging","demo"]' ;;
-            push:refs/heads/fleet/*) targets='["preview"]' ;;
+            push:refs/heads/main) target=staging demo=true ;;
+            push:refs/heads/fleet/*) target=preview demo=false ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
           # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
-          if [ "$ENABLED" = "true" ] && [ "$targets" = '["preview"]' ] && [ "$PREVIEW_ENABLED" != "true" ]; then
+          if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
             echo "::notice::Preview deploys are off: the repository variable PREVIEW_DEPLOY_ENABLED isn't 'true' (create the preview resources first, docs/runbooks/preview.md)."
           elif [ "$ENABLED" = "true" ]; then
-            echo "targets=$targets" >> "$GITHUB_OUTPUT"
-            echo "ci=true" >> "$GITHUB_OUTPUT"
-            echo "Deploying to $targets."
+            { echo "target=$target"; echo "demo=$demo"; echo "ci=true"; } >> "$GITHUB_OUTPUT"
+            echo "Deploying: target '$target', demo $demo."
           else
-            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so the deploy to $targets is skipped."
+            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so nothing is deployed."
             # main keeps its CI run on every push, deploy or not.
             if [ "$EVENT:$REF" = push:refs/heads/main ]; then echo "ci=true" >> "$GITHUB_OUTPUT"; fi
           fi
@@ -73,32 +73,26 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  # Staging or the preview.
   deploy:
     needs: [gate, run-ci]
     # Implicit success(): a failed or skipped CI run skips the deploy.
-    if: needs.gate.outputs.targets != ''
-    # In list order, one at a time: a failed staging deploy cancels the demo's, so the public demo keeps its last
-    # good version.
-    strategy:
-      matrix:
-        target: ${{ fromJSON(needs.gate.outputs.targets) }}
-      max-parallel: 1
-      fail-fast: true
+    if: needs.gate.outputs.target != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ matrix.target }}
+    environment: ${{ needs.gate.outputs.target }}
     concurrency:
-      group: deploy-${{ matrix.target }}
+      group: deploy-${{ needs.gate.outputs.target }}
       cancel-in-progress: false
       queue: max
-    permissions:
+    permissions: &deploy-permissions
       contents: read
       deployments: read # the forward-only check reads this Environment's last successful deploy
     env:
-      TARGET: ${{ matrix.target }}
+      TARGET: ${{ needs.gate.outputs.target }}
       APP_URL: ${{ vars.APP_URL }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    steps:
+    steps: &deploy-steps
       - name: Environment is set up
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
@@ -242,3 +236,24 @@ jobs:
             "${APP_URL%/}/api/health"
           echo
           echo "$TARGET is healthy at $APP_URL."
+
+  # The public demo, with the same steps. On a push it needs staging's deploy of this commit to have passed, so a
+  # deploy that breaks staging never reaches the public site. By hand there is no staging deploy to wait for.
+  deploy-demo:
+    needs: [gate, run-ci, deploy]
+    if: >-
+      !cancelled() && needs.gate.outputs.demo == 'true' && needs.run-ci.result == 'success' &&
+      (needs.deploy.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.deploy.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: demo
+    concurrency:
+      group: deploy-demo
+      cancel-in-progress: false
+      queue: max
+    permissions: *deploy-permissions
+    env:
+      TARGET: demo
+      APP_URL: ${{ vars.APP_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps: *deploy-steps
