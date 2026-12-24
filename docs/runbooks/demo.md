@@ -3,7 +3,7 @@
 The public demo is the real Useful Brain app on synthetic Brightwell data, with no model. Its images, scans and sheets are seeded as the text an upload would index (images and scans from their ground truth, since the demo has no vision model).
 
 - **No AI.** The demo Brain binds no Workers AI and no Vectorize. `DEMO_MODE=true` refuses to start if `AI` is ever bound (`src/lib/demo/demo-mode.ts`), and the config test checks the bindings.
-- **Scripted answers.** Six starter questions (`src/lib/demo/demo-script.ts`) run the real keyword search, then answer with sentences copied verbatim from the right Brightwell document, cited with the labels search returned. Any other question gets the app's own not-enough-evidence answer. The scripted runtime is `src/lib/demo/demo-runtime.ts`.
+- **Scripted answers.** Six starter questions (`src/lib/demo/demo-script.ts`) run the real keyword search, then answer with sentences copied verbatim from the right Brightwell document, cited with the labels search returned. Any other question gets the app's own not-enough-evidence answer. The scripted runtime is `src/lib/demo/demo-runtime.ts`. It adds no delay of its own.
 - **No sign-in.** A page visit without a session gets a new demo admin (`src/lib/demo/demo-sign-in.ts` in the web proxy, Brain `POST /auth/demo`). Each visitor has their own chats. Visitors are left out of People.
 - **Read-only.** Brain refuses every write except a visitor's own chat writes (`demoRequestAllowed`): uploads, invites, corpus changes, evaluations and approvals return `403` with "Changes are turned off in this demo."
 - **Hourly cleanup.** A cron (`17 * * * *`) removes visitors older than a day with everything they made, in bounded batches (`src/lib/demo/demo-cleanup.ts`).
@@ -17,6 +17,8 @@ The public demo is the real Useful Brain app on synthetic Brightwell data, with 
 | Brain Worker | `useful-brain-brain-demo` (Service Binding only) |
 | Corpus D1 | `useful-brain-corpus-demo` |
 | Operations D1 | `useful-brain-operations-demo` |
+
+Both databases are in Europe (Western and Eastern), so the Brain Worker is placed beside them (`placement.region`): a far-away visitor crosses the ocean once a request, not once a query. The region is explicit because Smart Placement needs steady traffic the demo doesn't have. Web runs near the visitor.
 
 There is no R2 bucket, queue, workflow, Vectorize index or Ingestion Worker for the demo.
 

@@ -463,6 +463,8 @@ describe("protected Worker configuration", () => {
     for (const binding of ["ai", "vectorize", "r2_buckets", "queues", "workflows"]) {
       expect(brain[binding]).toBeUndefined();
     }
+    // Brain runs beside the demo's databases, which are in Europe.
+    expect(brain.placement).toEqual({ region: "aws:eu-central-1" });
     const databases = brain.d1_databases as Array<{ database_id: string; database_name: string }>;
     expect(databases.map((db) => db.database_name).sort()).toEqual([
       "useful-brain-corpus-demo",
