@@ -412,6 +412,19 @@ describe("protected Worker configuration", () => {
     expect(step).toMatch(/::error::/);
   });
 
+  it("deploys the demo with its data on every push to main, after staging", () => {
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    expect(deploy).toContain("push:refs/heads/main) target=staging demo=true ;;");
+    // On a push the demo waits for staging's deploy to pass, so one that breaks staging never reaches the public site.
+    const demo = deploy.slice(deploy.indexOf("\n  deploy-demo:"));
+    expect(demo).toMatch(/needs: \[gate, run-ci, deploy\]/);
+    expect(demo).toMatch(/\(needs\.deploy\.result == 'success' \|\| \(github\.event_name == 'workflow_dispatch' && needs\.deploy\.result == 'skipped'\)\)/);
+    expect(demo).toMatch(/steps: \*deploy-steps/);
+    const data = deploy.indexOf("- name: Demo data\n        if: env.TARGET == 'demo'\n        uses: ./.github/actions/demo-data");
+    expect(data).toBeGreaterThan(deploy.indexOf("- name: Apply D1 migrations"));
+    expect(data).toBeLessThan(deploy.indexOf("- name: Deploy Brain"));
+  });
+
   it("applies local D1 migrations before the Cloudflare preview", () => {
     const pkg = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as {
       scripts: Record<string, string>;

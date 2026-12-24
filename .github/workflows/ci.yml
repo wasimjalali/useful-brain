@@ -25,8 +25,8 @@ on:
 
 concurrency:
   # A new push cancels the PR's old run (grouped by PR number, so fork PRs with the same branch name don't collide).
-  # Runs on main always finish, so each merge keeps a record; each gets its own group, so a staging and a demo deploy
-  # calling CI at once never cancel each other's pending run.
+  # Runs on main always finish, so each merge keeps a record; each gets its own group, so two runs
+  # there never cancel each other.
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 

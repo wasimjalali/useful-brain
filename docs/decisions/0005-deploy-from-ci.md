@@ -14,7 +14,7 @@ Every deploy runs from GitHub Actions. Nobody runs `wrangler deploy` from a lapt
 
 - **Preview:** one shared `preview` Wrangler environment for web, Brain and Ingestion, on its own D1 databases, R2 bucket, queues, workflows and Vectorize index, with session identity. A push to a `fleet/**` branch deploys it, then the write-flow E2E specs run against it. Fleets take turns through a concurrency group.
 - **Staging:** a push to `main` deploys it.
-- **Demo:** a manual job, gated by a GitHub Environment with a required reviewer.
+- **Demo:** a manual job, gated by a GitHub Environment with a required reviewer. (Changed by [0020](0020-demo-follows-main.md): it deploys on every merge, with no reviewer.)
 - **Credentials:** a Cloudflare API token scoped to this account's Workers, D1, R2, Queues and Vectorize, stored as a GitHub Environment secret with branch rules, never as a repository secret and never on a laptop.
 
 The plan, with the workflow, rollback and the live steps, is [plans/2026-12-10-e2e-and-ship.md](../plans/2026-12-10-e2e-and-ship.md).
