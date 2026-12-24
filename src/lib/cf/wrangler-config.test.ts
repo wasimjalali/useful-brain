@@ -412,6 +412,16 @@ describe("protected Worker configuration", () => {
     expect(step).toMatch(/::error::/);
   });
 
+  it("deploys the demo with its data on every push to main, after staging", () => {
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    expect(deploy).toContain(`push:refs/heads/main) targets='["staging","demo"]' ;;`);
+    // One at a time and stopped by a failure, so a deploy that breaks staging never reaches the public demo.
+    expect(deploy).toMatch(/max-parallel: 1\n\s+fail-fast: true/);
+    const data = deploy.indexOf("- name: Demo data\n        if: env.TARGET == 'demo'\n        uses: ./.github/actions/demo-data");
+    expect(data).toBeGreaterThan(deploy.indexOf("- name: Apply D1 migrations"));
+    expect(data).toBeLessThan(deploy.indexOf("- name: Deploy Brain"));
+  });
+
   it("applies local D1 migrations before the Cloudflare preview", () => {
     const pkg = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as {
       scripts: Record<string, string>;

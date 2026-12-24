@@ -1,11 +1,11 @@
 # Deploys Useful Brain from CI (decision 0005, plan docs/plans/2026-12-10-e2e-and-ship.md §2; mechanics in docs/ci.md).
 #   push to fleet/**          -> preview  (GitHub Environment `preview`)
-#   push to main              -> staging  (GitHub Environment `staging`)
-#   manual run from main      -> demo     (GitHub Environment `demo`, required reviewer)
+#   push to main              -> staging, then the public demo (GitHub Environments `staging` and `demo`)
+#   manual run from main      -> demo     (the same demo deploy by hand, to retry it)
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
-# 'true'. The gate is the first job and names no environment. It only sets `target` when deploys are on, and `deploy`, the one job that names an environment,
-# runs only when `target` is set and takes its environment name from it. While the gate is off, `deploy` is
+# 'true'. The gate is the first job and names no environment. It only lists `targets` when deploys are on, and
+# `deploy`, the one job that names an environment, runs once per target and takes its environment name from the list. While the gate is off, `deploy` is
 # skipped and never gets an environment name, so GitHub can't create an unprotected Environment or reach a
 # secret. Push runs on main still call CI, which replaces ci.yml's old push trigger.
 #
@@ -19,10 +19,11 @@ on:
     branches: [main, 'fleet/**']
   workflow_dispatch:
 
-# One queue per target, shared with ops.yml: deploys never overlap, a running one is never cancelled
-# (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
+# One run at a time per branch, in push order, so an older commit never lands on top of a newer one. A running one is
+# never cancelled (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
+# `deploy` also joins its target's own queue, shared with ops.yml.
 concurrency:
-  group: deploy-${{ github.event_name == 'workflow_dispatch' && 'demo' || (github.ref == 'refs/heads/main' && 'staging' || 'preview') }}
+  group: deploy-run-${{ github.ref }}
   cancel-in-progress: false
   queue: max
 
@@ -34,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      target: ${{ steps.gate.outputs.target }}
+      targets: ${{ steps.gate.outputs.targets }}
       ci: ${{ steps.gate.outputs.ci }}
     steps:
       - id: gate
@@ -45,21 +46,21 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           case "$EVENT:$REF" in
-            workflow_dispatch:refs/heads/main) target=demo ;;
+            workflow_dispatch:refs/heads/main) targets='["demo"]' ;;
             workflow_dispatch:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
-            push:refs/heads/main) target=staging ;;
-            push:refs/heads/fleet/*) target=preview ;;
+            push:refs/heads/main) targets='["staging","demo"]' ;;
+            push:refs/heads/fleet/*) targets='["preview"]' ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
           # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
-          if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
+          if [ "$ENABLED" = "true" ] && [ "$targets" = '["preview"]' ] && [ "$PREVIEW_ENABLED" != "true" ]; then
             echo "::notice::Preview deploys are off: the repository variable PREVIEW_DEPLOY_ENABLED isn't 'true' (create the preview resources first, docs/runbooks/preview.md)."
           elif [ "$ENABLED" = "true" ]; then
-            echo "target=$target" >> "$GITHUB_OUTPUT"
+            echo "targets=$targets" >> "$GITHUB_OUTPUT"
             echo "ci=true" >> "$GITHUB_OUTPUT"
-            echo "Deploying to $target."
+            echo "Deploying to $targets."
           else
-            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so the $target deploy is skipped."
+            echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so the deploy to $targets is skipped."
             # main keeps its CI run on every push, deploy or not.
             if [ "$EVENT:$REF" = push:refs/heads/main ]; then echo "ci=true" >> "$GITHUB_OUTPUT"; fi
           fi
@@ -75,15 +76,26 @@ jobs:
   deploy:
     needs: [gate, run-ci]
     # Implicit success(): a failed or skipped CI run skips the deploy.
-    if: needs.gate.outputs.target != ''
+    if: needs.gate.outputs.targets != ''
+    # In list order, one at a time: a failed staging deploy cancels the demo's, so the public demo keeps its last
+    # good version.
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.gate.outputs.targets) }}
+      max-parallel: 1
+      fail-fast: true
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ needs.gate.outputs.target }}
+    environment: ${{ matrix.target }}
+    concurrency:
+      group: deploy-${{ matrix.target }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       deployments: read # the forward-only check reads this Environment's last successful deploy
     env:
-      TARGET: ${{ needs.gate.outputs.target }}
+      TARGET: ${{ matrix.target }}
       APP_URL: ${{ vars.APP_URL }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -146,6 +158,15 @@ jobs:
         run: |
           npx wrangler d1 migrations apply "useful-brain-corpus-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
           npx wrangler d1 migrations apply "useful-brain-operations-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
+      # Before the Workers: if the data fails to load, the demo keeps its old data and its old version.
+      - name: Demo data
+        if: env.TARGET == 'demo'
+        uses: ./.github/actions/demo-data
+        with:
+          target: demo
+          replace: if-changed
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # Additive: secrets left out of a file stay on the Worker (wrangler deploy --secrets-file).
       - name: Worker secrets from the Environment
         env:

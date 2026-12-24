@@ -119,7 +119,7 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 
 ## Public demo
 
-[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Brightwell corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it and rebuilds its data; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
+[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Brightwell corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it on every merge to `main` and keeps its data in step; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
 
 ## Repo map
 

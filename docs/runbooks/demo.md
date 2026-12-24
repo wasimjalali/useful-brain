@@ -22,7 +22,7 @@ There is no R2 bucket, queue, workflow, Vectorize index or Ingestion Worker for 
 
 ## Build the data
 
-CI rebuilds the demo data, never a laptop. From the Actions tab, run **Ops** on `main` with job `demo-data` and target `demo`; Wasim approves it in the `demo` Environment. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`. It works on a fresh database and on one that already holds a corpus. The job (`.github/workflows/ops.yml`):
+CI loads the demo data, never a laptop. Every demo deploy builds the corpus from its commit and replaces the demo's only when they differ (`scripts/demo-corpus-fingerprint.sql`: text, titles, dates, readers, places), because a rebuild gives every passage a new id. To force a rebuild, run **Ops** from the Actions tab on `main` with job `demo-data` and target `demo`. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`. It works on a fresh database and on one that already holds a corpus. The job (`.github/workflows/ops.yml`, steps 2 to 5 in `.github/actions/demo-data`, shared with the deploy):
 
 1. Checks both databases exist and neither records a migration the commit lacks (`scripts/deploy-preflight.mjs demo`), then applies the migrations to both.
 2. Seeds the corpus locally with the app's own code and no model (`npm run build:demo-corpus -- <dir> <dir>/demo-corpus.sql --replace`). The SQL deletes every corpus row, children first, then inserts the new rows; the remote's FTS triggers rebuild both search indexes as rows land.
@@ -34,7 +34,7 @@ Chats visitors already have may cite chunks the rebuild replaced; the hourly cle
 
 ## Deploy
 
-CI deploys the demo, never a laptop (decision 0005). From the Actions tab, run **Deploy** on `main`; Wasim approves it in the `demo` Environment. The job checks both databases exist, applies their migrations, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
+CI deploys the demo, never a laptop (decision 0005), on every merge to `main`, right after staging passes (decision 0020). To retry one, re-run its failed job, or run **Deploy** on `main` from the Actions tab. The job checks both databases exist, applies their migrations, loads the data if it changed, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
 
 ## Smoke
 
