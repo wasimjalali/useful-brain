@@ -13,11 +13,18 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await loadShellData()).workspace.productName };
 }
 
+/** How long the first bytes wait for the shell's data before the skeleton goes out instead. */
+const SHELL_WAIT_MS = 300;
+
 /**
- * The shell paints first: its skeleton goes out with the first bytes while
- * the identity and chat list load, then the real shell streams in over it.
+ * The first bytes wait briefly for the shell's data, which usually takes well
+ * under 100 ms. React holds streamed content back for 300 ms once a fallback
+ * has painted, so a skeleton shown for a moment would delay the real shell.
+ * When the data is slower than that, the skeleton goes out and the shell
+ * streams in over it.
  */
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  await Promise.race([loadShellData(), new Promise((resolve) => setTimeout(resolve, SHELL_WAIT_MS))]);
   return (
     <Suspense fallback={<ShellSkeleton />}>
       <LoadedShell>{children}</LoadedShell>

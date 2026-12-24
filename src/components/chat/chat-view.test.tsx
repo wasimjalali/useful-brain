@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({
@@ -29,6 +29,7 @@ import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { rememberViewedPerson } from "@/lib/chat/viewed-person";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
+import { resetAnswering } from "./answering-store";
 import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
 import { ChatSession, type ChatActions } from "./chat-view";
 import { warmLateParts } from "./late-parts";
@@ -215,6 +216,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Leaving a chat mid-answer keeps polling its turn in the background: unmount here, then stop that poll, or it
+  // lands in a later test's fetch.
+  cleanup();
+  resetAnswering();
   replaceState.mockRestore();
   clearViewport();
   vi.useRealTimers();

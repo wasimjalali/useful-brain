@@ -14,10 +14,6 @@ import { matchDemoQuestion } from "./demo-script";
 
 export const DEMO_MODEL_ID = "useful-brain-demo-script";
 
-/** Paced like a fast hosted model, so the answer streams in instead of snapping in. */
-const TOKENS_PER_SECOND = 60;
-const SEARCH_DELAY_MS = 500;
-
 type EvidenceHit = { label: string; content: string };
 
 function textOf(message: Message): string {
@@ -91,20 +87,11 @@ function demoModel(): Model<"openai-completions"> {
   };
 }
 
-function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-}
-
 /**
  * The demo's stand-in for the chat model. It never calls a model: the first
  * step searches, the second answers from the scripted quotes found in the
- * search results. Off-script questions search too, then decline.
+ * search results. Off-script questions search too, then decline. Nothing is
+ * paced: the answer comes as fast as the real search and storage allow.
  */
 export function createDemoRuntime(): AgentRuntime {
   const model = demoModel();
@@ -113,7 +100,6 @@ export function createDemoRuntime(): AgentRuntime {
       api: model.api,
       provider: model.provider,
       models: [{ id: model.id, name: model.name }],
-      tokensPerSecond: TOKENS_PER_SECOND,
     });
     core.setResponses([
       async (ctx) => {
@@ -123,7 +109,6 @@ export function createDemoRuntime(): AgentRuntime {
           (message) => message.role === "toolResult" && message.toolName === SEARCH_KNOWLEDGE_TOOL,
         );
         if (!searched) {
-          await wait(SEARCH_DELAY_MS, options?.signal);
           return fauxAssistantMessage(
             [fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: scripted?.searchQuery ?? question })],
             { stopReason: "toolUse" },
