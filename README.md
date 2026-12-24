@@ -1,10 +1,18 @@
 # Useful Brain
 
-Useful Brain is a knowledge agent that answers questions about a company corpus and proves every answer. It retrieves only the evidence the asking person is allowed to read, cites a verbatim source for every factual sentence and refuses when the evidence isn't there. Actions wait for your approval. It's a web app on Cloudflare (Workers, D1, Vectorize, Workers AI) with a Next.js workspace.
+**A production-grade knowledge agent that answers questions from a company's documents and proves every answer.** It retrieves only what the person asking is allowed to read, cites a verbatim source for every factual sentence and refuses when the evidence isn't there.
 
-It's a portfolio project on synthetic data: no billing and no tenants. Local development signs you in as the loopback operator on `127.0.0.1`. Staging uses email and password sessions.
+Open source under MIT, built to deploy to your own Cloudflare account.
 
-![Useful Brain chat with a cited answer and the evidence panel open.](docs/images/readme/chat-evidence-light.png)
+**[Try the public demo](https://brain.usefulbuild.com)** · [Deploy it](#deploy-it) · [Architecture](docs/architecture.md) · [Evals](evals/README.md)
+
+![A cited answer beside the Evidence panel, which highlights the exact sentences it used.](docs/images/readme/chat-evidence.jpg)
+
+- **Access control before retrieval.** Departments, roles and groups decide who can read each document. Denied text never reaches the model.
+- **Measured, not assumed.** 118 of 120 (98.3%) on the locked benchmark, with zero access leaks. [See how](#the-eval-story-72-to-983-without-touching-the-scorer).
+- **Hybrid search.** Keyword and vector search, fused and reranked, with a calibrated relevance floor.
+- **Safe updates.** New documents build a draft that must pass its checks before anyone sees it, and a failed draft never touches the live version.
+- **Shipped through CI.** Type checks, unit tests, browser tests, accessibility checks and a dependency audit run on every pull request. Deploys run migrations and a health check, with a documented rollback.
 
 ## What you can do
 
@@ -20,20 +28,31 @@ It's a portfolio project on synthetic data: no billing and no tenants. Local dev
 **Admins**
 
 - **Overview.** Questions, answer quality and system health.
-- **Sources.** Upload documents, build a draft, review its checks, then promote it.
+- **Sources.** Upload documents or sync them from GitHub and Google Drive, review the draft's checks, then promote it.
+- **To fix.** Questions with no answer, answers people voted down, overdue documents and documents that disagree, each with its next step.
 - **People.** Invite people, manage groups and use View as to see the app the way a member does.
-- **Evals.** The latest run, by category.
+- **Evals.** Run the test questions on the live model and see what passed and what failed.
 - **Activity.** Every question with its redacted trace.
 
 The admin role grants no read rights. Admins see questions and traces, never evidence text.
 
-![A cited answer in dark mode, with its two sources and the starter questions.](docs/images/readme/chat-answer-dark.png)
+### Answers from tables, in dark mode
 
-![The Library: every document you can read, filtered by department, with who can read each one.](docs/images/readme/library-light.png)
+![A pay schedule table answered from a policy, with the matching cells highlighted in the evidence.](docs/images/readme/chat-table-dark.jpg)
 
-![Settings in dark mode, open on Appearance.](docs/images/readme/settings-dark.png)
+### Access by department and role
 
-These screenshots are the CI suite's own Linux baselines (`e2e/visual.spec.ts-snapshots/`), taken at 1440px on the model-free demo stack. Dates and ids show as dots because the suite masks them.
+![People: each person's role, department and how many of the 91 documents they can read.](docs/images/readme/people.jpg)
+
+### Documents and who can read them
+
+![Sources: the live version of the knowledge base, with each document's department, readers and chunks.](docs/images/readme/sources.jpg)
+
+### Health and answer quality
+
+![Overview: system health, questions, cited answers, answer time and what needs fixing.](docs/images/readme/overview.jpg)
+
+The screenshots show the real app on the synthetic Brightwell company. Test chats are hidden from the sidebar.
 
 ## What it enforces
 
@@ -57,6 +76,8 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 | Current chat model (2026-10-25) | **118/120 (98.3%)** | DeepSeek V4.1 Flash on the fixed build, zero leaks |
 
 Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule has changed.
+
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. The [2026-12-22 run](evals/system-evals/2026-12-22-policy-in-force.md) scored 116/120 with zero leaks.
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 
@@ -115,7 +136,23 @@ npm run lint
 npm test
 ```
 
+Local development signs you in as the loopback operator on `127.0.0.1`. Deployed environments use email and password sessions.
+
 CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit and the Playwright suite: every screen in light and dark with an axe check, plus the member and admin flows on the model-free demo stack. Every deploy runs from CI too, never from a laptop ([docs/ci.md](docs/ci.md)).
+
+## Deploy it
+
+Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
+
+1. **Create the resources.** Two D1 databases, an R2 bucket, the queues and a Vectorize index. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for one environment.
+2. **Point the config at them.** Set your names, ids and domain in `wrangler.jsonc` and `workers/*/wrangler.jsonc`.
+3. **Add the secrets.** Put your Cloudflare token and the app's secrets in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one.
+4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health.
+5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
+
+To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
+
+**Where it stands:** the full app is live on a staging deployment with real models and synthetic data. It hasn't held real company data yet. Each deployment serves one company, and there's no billing.
 
 ## Public demo
 
