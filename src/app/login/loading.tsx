@@ -1,6 +1,9 @@
 import { Skeleton } from "@/ui/skeleton";
 
-/** Any page's first paint while it loads: a quiet column in the page's place, never a blank screen. */
+/**
+ * The sign-in and invite pages' first paint while they load: a quiet column in the page's place, never a blank screen.
+ * Not at the app's root, where it would also wrap the workspace and delay its first paint.
+ */
 export default function Loading() {
   return (
     <div aria-busy="true" className="flex min-h-dvh items-center justify-center bg-background p-6" role="status">

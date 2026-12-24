@@ -53,9 +53,10 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("switching pages", () => {
-  it("has no loading.tsx under the workspace: its fallback paints on every switch and delays the page by 300 ms", () => {
+  it("has no loading.tsx over or under the workspace: its fallback paints first and delays the page by 300 ms", () => {
     const files = readdirSync(path.join(process.cwd(), "src/app/(app)"), { recursive: true }).map(String);
     expect(files.filter((file) => path.basename(file) === "loading.tsx")).toEqual([]);
+    expect(readdirSync(path.join(process.cwd(), "src/app"))).not.toContain("loading.tsx");
   });
 
   it("keeps the page being left whole until the next one is ready, and never paints a loading state", async () => {
