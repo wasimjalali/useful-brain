@@ -16,5 +16,5 @@ Demo: landing page
 
 Demo: search engines
   Path:     the demo host's /robots.txt and /sitemap.xml
-  Expected: crawlers may fetch every demo page but the API; the sitemap lists only `/open`, and every other demo response carries `X-Robots-Tag: noindex`, so only the landing page shows in search. Crawlers never get a demo session. The private app keeps the static `public/robots.txt` that blocks every crawler.
+  Expected: crawlers may fetch every demo page but the API; the sitemap lists only `/open`, and every other demo response carries `X-Robots-Tag: noindex`, so only the landing page shows in search. Crawlers never get a demo session. The private app's robots.txt blocks every crawler. The Worker serves robots.txt on every host; there's no static `public/robots.txt`, because static assets answer before the Worker.
   Covered:  src/lib/demo/demo-crawl.test.ts

@@ -3,14 +3,18 @@ import { isDemoMode } from "./demo-mode";
 /**
  * Demo only: what search engines may crawl and index on the public demo host.
  *
- * The static `public/robots.txt` blocks every crawler, which is right for the
- * private app. On the demo it also hid `/open`, the public landing page, and
+ * Every app blocks every crawler, which is right for the private app. On the
+ * demo a block-everything robots.txt also hid `/open`, the public landing page, and
  * left Google indexing the bare host from outside links without ever reading
  * it ("Indexed, though blocked by robots.txt"). So the demo lets crawlers in,
  * indexes only `/open`, and marks every other page `noindex`, which Google
  * can only see once it may fetch the page. Crawlers never get a demo session
  * (`demo-sign-in.ts` signs in real navigations only), so they see sign-in
  * pages and errors, never demo data.
+ *
+ * robots.txt is served by the Worker, never as a file in `public/`: Workers
+ * static assets answer before the Worker runs, so a static file would win on
+ * every host, the demo included.
  */
 
 /** The one page the demo wants in search results. */
@@ -19,6 +23,9 @@ export const DEMO_INDEXED_PATH = "/open";
 function isIndexedPath(pathname: string): boolean {
   return pathname === DEMO_INDEXED_PATH || pathname === `${DEMO_INDEXED_PATH}/`;
 }
+
+/** The private app's robots.txt: no crawler may fetch anything. */
+export const PRIVATE_ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
 
 export function demoRobotsTxt(origin: string): string {
   return [
@@ -42,22 +49,23 @@ export function demoSitemapXml(origin: string): string {
 }
 
 /**
- * The demo's answer for `/robots.txt` and `/sitemap.xml`, or null when the
- * request is for anything else or the app isn't the demo (the private app
- * keeps the static block-everything `public/robots.txt` and has no sitemap).
+ * The answer for `/robots.txt` on every app (the demo's lets crawlers in, the
+ * private app's blocks them all) and for the demo's `/sitemap.xml`, or null
+ * when the request is for anything else. The private app has no sitemap.
  */
-export function demoCrawlResponse(request: Request, env: { DEMO_MODE?: string }): Response | null {
-  if (!isDemoMode(env) || (request.method !== "GET" && request.method !== "HEAD")) {
+export function crawlResponse(request: Request, env: { DEMO_MODE?: string }): Response | null {
+  if (request.method !== "GET" && request.method !== "HEAD") {
     return null;
   }
   const url = new URL(request.url);
+  const demo = isDemoMode(env);
   const headers = { "cache-control": "public, max-age=3600" };
   if (url.pathname === "/robots.txt") {
-    return new Response(demoRobotsTxt(url.origin), {
+    return new Response(demo ? demoRobotsTxt(url.origin) : PRIVATE_ROBOTS_TXT, {
       headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
     });
   }
-  if (url.pathname === "/sitemap.xml") {
+  if (demo && url.pathname === "/sitemap.xml") {
     return new Response(demoSitemapXml(url.origin), {
       headers: { ...headers, "content-type": "application/xml; charset=utf-8" },
     });

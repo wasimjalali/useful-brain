@@ -2,7 +2,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
-import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
+import { crawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
 
 /**
@@ -16,9 +16,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return new NextResponse("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
   }
   const demoEnv = env as Parameters<typeof demoSignInRedirect>[1];
-  const demoCrawl = demoCrawlResponse(request, demoEnv);
-  if (demoCrawl) {
-    return new NextResponse(demoCrawl.body, { status: demoCrawl.status, headers: demoCrawl.headers });
+  const crawl = crawlResponse(request, demoEnv);
+  if (crawl) {
+    return new NextResponse(crawl.body, { status: crawl.status, headers: crawl.headers });
   }
   const robotsTag = demoRobotsTag(request.nextUrl.pathname, demoEnv);
   const demoSignIn = await demoSignInRedirect(request, demoEnv);
