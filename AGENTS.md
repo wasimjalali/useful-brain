@@ -9,7 +9,7 @@ Useful Brain is a single-operator knowledge and action agent for Wasim's portfol
 CI holds this file to a byte budget; mechanics go in `docs/`. Load the matching guide before acting:
 
 - `REVIEW.md`: lanes, reviewers, severity, the review cap and merging (always read from `main`).
-- `VERIFY.md`: test rules, the test map, re-runs, live QA and visual proof.
+- `VERIFY.md`: tests, re-runs, release and live QA.
 - `DESIGN.md`: design bar, tokens, `ui-base` ownership, dark mode and UI copy.
 - `FEATURE_MAP.md` and `docs/features/` (one file per area): screens, flows, expected behaviour and covering tests. Read the area's file before changing it; update it in the same PR for any user-facing change.
 - Roadmap: `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Open fixes: `backlog` issues (older: `docs/backlog.md`).
@@ -34,15 +34,15 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 
 ## 5. How work lands here
 
-Work end to end without routine check-ins. Build it yourself or start workers, with the model and effort you judge right (reviewers: `REVIEW.md` §2).
+Work end to end without routine check-ins, yourself or with workers whose model and effort you pick (reviewers: `REVIEW.md` §2).
 
 1. Branch and commits: a feature branch, never `main`. Conventional commits. Every non-merge commit ends with a trailer-only last paragraph containing `Verified: <what you ran>` (`.githooks/commit-msg` locally, `pr-gates` in CI).
 2. Build and prove: surgical edits, fail loud, **simple, not simpler** (never strip trust-boundary validation, auth checks, strict types, error propagation or handling for states real data can produce). **Ambition goes into depth, not size:** bigger ideas go in an "Ideas not done" note, not the diff. Test first for custom behaviour. Never silence errors or weaken a check to make a change pass. A finding you don't fix becomes a `backlog` issue (open security weakness: tell Wasim, never public).
 3. Clean before review, and again before merge: remove what only served the work (handoff and scratch notes, temporary screenshots, logs, debug code, TODOs this branch added). Temporary material lives in gitignored `verify/<branch>/`. Run `git diff --name-status <base>...HEAD` and drop the rest.
-4. Plans and decisions: plan in GitHub issues (one tracking issue per fleet), not in plan files. The PR that lands a theme closes its `theme` issue (`Closes #<n>`). A decision that shapes the repo gets a record in `docs/decisions/` under the next unused id. Don't change the master plan silently: a changed contract gets a decision record.
-5. Review by lane: follow `REVIEW.md` on `main`. Only Lane 4 and a fleet's PR into `main` need Wasim's OK; batch those, and send blockers at once.
-6. Stuck rule: if a check or bug still fails after 2 fix attempts, try a different model, then one Fable round (`REVIEW.md` §4). If it still fails, stop and send Wasim a short plain report (what failed, what you tried, why it's stuck, user impact).
-7. Merge: `REVIEW.md` §6. The agent that merged removes its worktrees.
+4. Plans and decisions: plan in GitHub issues (one tracking issue per loop), not in plan files. The PR that lands a theme closes its `theme` issue (`Closes #<n>`). A decision that shapes the repo gets a record in `docs/decisions/` under the next unused id. Don't change the master plan silently: a changed contract gets a decision record.
+5. Review by lane: follow `REVIEW.md` on `main`. Lane 4 needs Wasim's OK; batch those, and send blockers at once.
+6. Stuck rule: if a check or bug still fails after 2 fix attempts, try a different model, then one Fable round (`REVIEW.md` §4). If it still fails, leave the PR a draft and send Wasim a short report (what failed, what you tried, why, user impact).
+7. Merge (`REVIEW.md` §6): separate PRs into `main` that each work alone, no fleet branches. A build loop's PRs wait for Wasim's pick (`ship-loop`). Whoever merges removes the worktrees.
 
 ## 6. Repo invariants (do not break)
 

@@ -1,6 +1,8 @@
 # Preview environment runbook
 
-The shared `preview` environment that fleet branches deploy to from CI (decision 0005). Synthetic data only. Creating or deleting these resources is a Lane 4 step: run it only with Wasim's OK, from the repo root, signed in to the Useful Brain account. `CI=true` keeps Wrangler from prompting or editing the config.
+**Off, and not used:** preview deploys never got turned on (decision 0005, 2026-12-12 amendment), and new work has no fleet branches to deploy from (decision 0021). This stays only while the workflows still have the preview path. Live QA runs on staging (`VERIFY.md` §5).
+
+The shared `preview` environment that fleet branches would deploy to from CI (decision 0005). Synthetic data only. Creating or deleting these resources is a Lane 4 step: run it only with Wasim's OK, from the repo root, signed in to the Useful Brain account. `CI=true` keeps Wrangler from prompting or editing the config.
 
 The config binds the preview D1 databases by name, with no `database_id`, so nothing below is copied back into the repo. The deploy workflow applies the migrations and registers the two Workflows (`useful-brain-approval-preview`, `useful-brain-ingestion-preview`) when it deploys.
 

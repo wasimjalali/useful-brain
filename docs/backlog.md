@@ -1,6 +1,6 @@
 # Backlog
 
-**Closed to new items.** Open work lives in GitHub issues labelled `backlog`. These older items move there once the running fleet has landed, and then this file goes.
+**Closed to new items.** Open work lives in GitHub issues labelled `backlog`. These older items move there (#295), and then this file goes.
 
 - Remove the line in the PR that fixes it. Done items don't stay here.
 - No hosts, account IDs, emails or secrets.
@@ -34,7 +34,7 @@
 - Checked paragraphs shown before a turn failed or was stopped are gone after a reload: only the failed turn is stored (decision 0015). Storing them needs a turn state between answered and failed. Found building #260.
 - An answer's tables never show early: a later table under the same header joins the first one, and rows without a header get theirs when the answer is drawn, from evidence the live view doesn't have (`src/lib/agent/early-paragraphs.ts`). From #260.
 - DeepSeek runs at its default reasoning effort (`high`), and the time it thinks comes before the first word. A lower effort may save more than any streaming; it changes answers, so it needs its own battery (`src/lib/models/workers-ai-chat.ts`). From #260.
-- Speed is measured in operation counts (one feed per turn, no poll while the stream is healthy, suggestions not awaited before the thread), not wall-clock times: no local server runs. Time first paint and chat switching on the preview in live QA. Same source.
+- Speed is measured in operation counts (one feed per turn, no poll while the stream is healthy, suggestions not awaited before the thread), not wall-clock times: no local server runs. Time first paint and chat switching on staging in live QA. Same source.
 - An admin eval run answers its 10 questions with the starting admin's read rights, so an admin with narrower grants scores lower on the same corpus (`src/lib/brain/eval-run.ts`). A fixed eval principal would make runs comparable across admins. Found building eval runs (#155).
 - Eval run steps ride the approval-resume queue and its dead-letter queue, so an eval step that exhausts its retries lands in the approvals DLQ (`workers/brain/src/index.ts`). A dedicated eval queue would keep them apart; it's a new binding, so Lane 4. Same source.
 - Removing an admin leaves the invites they sent open; the links still work until they expire (`src/lib/store/people.ts` `removePerson`). Decide whether removal revokes them. Found building People admin (#153).

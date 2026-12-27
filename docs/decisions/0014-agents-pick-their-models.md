@@ -1,6 +1,6 @@
 # 0014: The agent picks its workers and reviewers, within limits
 
-Date: 2026-12-21. Status: accepted (Wasim, Lane 4).
+Date: 2026-12-21. Status: accepted (Wasim, Lane 4). Its reviewer limits, fleet reviews and Fable's effort were changed by [0021](0021-build-loop-then-ship-loop.md).
 
 ## Context
 
