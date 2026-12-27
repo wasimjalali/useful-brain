@@ -6,32 +6,26 @@ Always read this file from `main`, never from the PR branch. When the PR is read
 
 ## 2. Lanes and reviewers
 
-A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim (fleets: below): a strong review stands in for him.
+A mixed diff takes the highest lane it touches. Lanes 1 to 3 need no approval from Wasim, only his pick when a build loop made the PR (below).
 
 | Lane | When it applies | To merge |
 |---|---|---|
 | 1. Low | Non-policy docs, copy, tests outside Lane 3 paths, tiny scoped fixes | CI green + author self-check |
-| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review (below) with no open Critical/High + live QA planned (user-facing: it runs on staging after the merge) + the area's `docs/features/` file updated |
+| 2. Normal | Features, UI, refactors, non-sensitive API or state changes | CI green + 1 fresh-context review (below) with no open Critical/High + screenshots and a `Check on production` line (user-facing, `VERIFY.md` §5) + the area's `docs/features/` file updated |
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes on the PR's content |
 
-**Reviewers.** The agent that owns the PR picks each reviewer's model and effort, and names them in the PR. Defaults are in `~/.agents/docs/models/current.md`; the limits:
+**Reviewers** (all medium effort, named in the PR):
 
-- A reviewer starts in a fresh context and wrote none of the PR.
-- Reviewers are Opus, Sonnet or Neon. If one is down, another (not Carbon or Fable) takes 2nd seat.
-- Lane 2: a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
-- Lane 3 and 4: two different models, not the builder's, from two providers if possible. If several built it, each part needs a reviewer whose model didn't write it.
-- Effort: medium for most, high for a tough one. If you can't meet these, stop and tell Wasim.
+- Lane 1: none. Lane 2: one Opus. Lane 3 and 4: one Opus and one Sonnet, at the same time.
+- A reviewer starts in a fresh context and wrote none of the PR. It may be the same model as the builder.
+- If a reviewer isn't available, the PR waits and Wasim is told. Don't merge on fewer reviews.
 
-**Fleet reviews.** A fleet is a `fleet/<topic>` branch and the PRs that merge into it. Other PRs into `main` keep per-PR reviews.
-
-- PRs into a fleet merge on green `ci` and `pr-gates`, with no reviewer. A PR with a Lane 4 item still needs Wasim's recorded yes. The builder still updates the area's `docs/features/` file; live QA moves to the fleet.
-- The fleet's PR into `main` gets two reviews at once when it's open and green, picked as for Lane 3: one hunts bugs in the full diff (§5), the other checks the outcome (every issue solved for the user, nothing half-done). Rounds follow §4; fixes land on the fleet branch.
-- The fleet's PR into `main` needs Wasim's yes on its content.
+**A build loop's PRs wait for Wasim's pick** (decision 0021). `build-loop` opens separate PRs into `main` and merges none. `ship-loop` shows them to him, he picks in chat, and only then are they merged (§6). A pick isn't a Lane 4 yes unless the message that asked named the PR's Lane 4 items.
 
 ## 3. Lane 3 and Lane 4
 
-**Lane 3 paths** (reviewers, no human): `workers/brain/src/` (identity, ACL, retrieval, tool policy, approvals), `workers/ingestion/`, `src/lib/acl/`, `src/lib/retrieve/`, `src/lib/agent/`, `src/lib/answer/` (prompts and the grounding contract), `src/lib/store/`, `src/lib/ingest/`, `src/lib/connectors/`, `migrations/`, `src/lib/eval/` and `evals/` results, and new or changed property tests. A prompt or retrieval change carries committed eval results.
+**Lane 3 paths** (reviewers, no human): `workers/brain/src/` (identity, ACL, retrieval, tool policy, approvals), `workers/ingestion/`, `src/lib/acl/`, `src/lib/retrieve/`, `src/lib/agent/`, `src/lib/answer/` (prompts and the grounding contract), `src/lib/store/`, `src/lib/ingest/`, `src/lib/connectors/`, `migrations/` and `src/lib/eval/`. A prompt or retrieval change carries committed eval results.
 
 **Lane 4 (Wasim's OK)**, a PR that touches any of:
 
@@ -50,11 +44,15 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 - Low / Nit: style, naming, polish. At most 2 per review; never blocks.
 - A problem in code the PR didn't change becomes a `backlog` issue, unless the PR makes it reachable.
 
-**At most 3 rounds:**
+**At most 2 rounds, then one Fable round:**
 
 1. Full review by the lane's reviewers.
 2. After the fix, each reviewer who raised a Critical/High checks only the new commits and confirms their own findings are closed. A new finding counts only if it's Critical/High and the fix caused it. A builder who disputes a finding sends that reviewer evidence, never dismisses it alone.
-3. A Critical/High still open gets **one Fable round** (xhigh) with the finding, the diff and both sides' notes. Real: Fable investigates and fixes it, then a fresh Opus reviews that fix. Not real: Fable dismisses it with a reason. Still open: send Wasim the stuck report.
+3. A Critical/High still open gets **one Fable round** (high effort) with the finding, the diff and both sides' notes. Real: Fable investigates and fixes it, then a fresh Opus reviews that fix. Not real: Fable dismisses it with a reason. Fable does no other reviews.
+
+Still open: the PR goes back to draft with a "Not solved" section (what's wrong, what was tried, the choices), and Wasim decides. Running out of rounds is never an approval.
+
+**Release review.** When a ship loop landed more than one PR, one fresh reviewer, on the model Wasim names, reads those PRs together for one thing: where one breaks or contradicts another. A merge deploys by itself here, so this runs after the last merge and before live QA. Fix a Critical/High in its own PR first; the rest become issues.
 
 ## 5. What to check (in order)
 
@@ -70,4 +68,4 @@ A mixed diff takes the highest lane it touches. Lanes 1 to 3 never wait on Wasim
 
 Every finding cites `file:line`, severity and the exact failure mode. Close with a 2-to-4-line "Checked & OK" note naming the riskiest areas inspected and cleared (never a bare "looks good"). For Lane 3 and 4, also state the one fact the change is safe because of and how far it was proven (said, pointed at the line, walked, ran, or reproduced in the app).
 
-Merge the exact reviewed head once the lane is satisfied: `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Into a fleet use `--merge`: a squash hides the `Verified:` lines `pr-gates` needs. Before any later push, run `gh pr merge <n> --disable-auto`; re-arm on green CI, after a reviewer (if the lane has any) checks the new commits. Never `--admin`. If a merge breaks staging or the demo, revert it through a PR.
+Merge the exact reviewed head once the lane is satisfied and, for a build loop's PR, Wasim picked it: `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Before any later push, run `gh pr merge <n> --disable-auto`; re-arm on green CI, after a reviewer (if the lane has any) checks the new commits. Never `--admin`. If a merge breaks staging or the demo, revert it through a PR (`docs/runbooks/rollback.md`).

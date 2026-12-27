@@ -1,6 +1,6 @@
 # How CI runs
 
-CI holds only the must-haves. Two workflows run on pull requests into `main` and `fleet/**`; on a push to `main`, `deploy.yml` calls `ci.yml`, so CI runs once per merge whether deploys are on or not. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the PR's older run (runs are grouped by PR number); runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on pull requests into `main` (and still `fleet/**`, which no new work uses, decision 0021); on a push to `main`, `deploy.yml` calls `ci.yml`, so CI runs once per merge whether deploys are on or not. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the PR's older run (runs are grouped by PR number); runs on `main` always finish.
 
 ## `ci.yml`
 
@@ -49,7 +49,7 @@ Worker secrets come only from Environment secrets, through `wrangler deploy --se
 
 **Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the preview has no public URL: it runs real models, so before turning it on give it its own token, a hostname and the sign-in guard like staging's: a Turnstile widget for that host and `AUTH_IP_LIMIT`); then set `DEPLOY_ENABLED` to `true` (and `PREVIEW_DEPLOY_ENABLED` to `true` once the preview resources exist) and re-run the latest fleet push's Deploy run. Staging's `APP_URL` is `https://brain-app.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
 
-**Today (decision 0005, 2026-12-12 amendment):** `DEPLOY_ENABLED` is on, preview deploys stay off and no `preview` Environment exists, so fleet branches never read a Cloudflare token. `staging` (from `main`) holds the deploy token plus `VECTORIZE_API_TOKEN`, `TURNSTILE_SECRET_KEY` and `E2E_GITHUB_TOKEN` (read-only on a synthetic repo) for the staging write-flow and connector specs (#150, #151). `demo` deploys from `main` with admin bypass off and no reviewer since decision 0020. A ruleset refuses force pushes to `fleet/**`.
+**Today (decision 0005, 2026-12-12 amendment):** `DEPLOY_ENABLED` is on, preview deploys stay off and no `preview` Environment exists, so fleet branches never read a Cloudflare token. No new fleet branches are made (decision 0021), so the preview path in `deploy.yml` and `ops.yml` is unused until it's removed. `staging` (from `main`) holds the deploy token plus `VECTORIZE_API_TOKEN`, `TURNSTILE_SECRET_KEY` and `E2E_GITHUB_TOKEN` (read-only on a synthetic repo) for the staging write-flow and connector specs (#150, #151). `demo` deploys from `main` with admin bypass off and no reviewer since decision 0020. A ruleset refuses force pushes to `fleet/**`.
 
 ## `ops.yml`
 

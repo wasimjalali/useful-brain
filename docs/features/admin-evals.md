@@ -14,4 +14,4 @@ Evals: run the check and read its runs
             workers/brain/test/admin-evals.test.ts, workers/brain/test/admin-eval-runs.test.ts, workers/brain/test/demo-mode.test.ts,
             src/app/eval-actions.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
-Gaps: a real run on the preview hasn't been driven yet (it spends model usage; live QA on the fleet). The 10 questions run as the admin who started them, with that admin's read rights. The demo has no runs, so the visual suite sees the page with runs on `/design-check` ("Admin evals").
+Gaps: a real run hasn't been driven in live QA yet (it spends model usage). The 10 questions run as the admin who started them, with that admin's read rights. The demo has no runs, so the visual suite sees the page with runs on `/design-check` ("Admin evals").
