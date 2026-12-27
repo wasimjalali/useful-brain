@@ -45,8 +45,8 @@ Test rules:
 
 - **Production** here is staging, `https://brain-app.usefulbuild.com`: the full app on real models and synthetic data. Real company data is Phase 7B, not open.
 - **Release:** the merge is the release. Each push to `main` runs `deploy.yml`: CI, staging, then the public demo (`https://brain.usefulbuild.com`). After several merges, wait for the last run. No PR previews.
-- **Running commit:** `gh run list --workflow deploy.yml --branch main --event push`, then `gh run view <id> --json headSha,jobs`: the newest whose `deploy` job passed (demo: `deploy-demo`), unless an Ops rollback came later. Note it before a ship loop's first merge; the release review starts there.
-- **Live QA:** once per release, on staging (`live-qa` skill), tester built none of it: each landed PR's `Check on production` steps ("not visible" if none), one cited answer and one refusal. Demo-only changes are checked on the demo.
-- **QA may write** on staging what its signed-in user can, with synthetic data only: chats, approvals, uploads, invites, settings. Name it `QA` and put it back. Paid evals need Wasim's OK. On the demo, only its own chats.
+- **Running commit:** `gh run list --workflow deploy.yml --branch main`, then `gh run view <id> --json headSha,jobs`: the newest whose `deploy` job passed (demo: `deploy-demo`), unless a later one failed mid-deploy or Ops rolled back (its log has the `tag`). Note it before a ship loop's first merge; the release review starts there.
+- **Live QA:** once per ship loop (or user-facing PR merged alone), on staging (`live-qa`), by a non-builder: each PR's `Check on production` steps ("not visible" if none), one cited answer, one refusal. Demo-only: the demo.
+- **QA may write** on staging as its user, synthetic data only, named `QA`, then put back (tickets can't be). Never disconnect a connector or replace its token. Evals need Wasim's OK. Demo: only its own chats.
 - **Proof:** `Live QA: PASS - <what you did>` (or `FAIL` and its issue) on each PR, with the reel's path in gitignored `verify/<branch>/qa/`.
 - **Visual proof** (UI): the `e2e` job's screenshots; `/open` must also read on a phone.

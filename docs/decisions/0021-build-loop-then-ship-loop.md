@@ -13,7 +13,7 @@ A fleet merged its PRs into one `fleet/<topic>` branch and offered Wasim one big
 - **Reviewers by lane, all at medium effort:** none for Lane 1, one Opus for Lane 2, one Opus and one Sonnet for Lane 3 and 4. A fresh context is enough, so the reviewer may be the same model as the builder.
 - **Two rounds, then one Fable round at high effort,** then an Opus check of its fix. What's still open goes back to draft and to Wasim.
 - **New property tests and eval results are no longer Lane 3 by themselves.** The code they test still is.
-- **Production, for the ship loop, is staging.** It's the full app on real models, and no real company data exists before Phase 7B. Live QA runs there once per release.
+- **Production, for the ship loop, is staging.** It's the full app on real models, and no real company data exists before Phase 7B. Live QA runs there once per ship loop, or once for a user-facing PR merged alone.
 
 ## What follows
 
