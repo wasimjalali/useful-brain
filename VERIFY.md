@@ -47,6 +47,6 @@ Test rules:
 - **Release:** the merge is the release. Each push to `main` runs `deploy.yml`: CI, staging, then the public demo (`https://brain.usefulbuild.com`). After several merges, wait for the last run. No PR previews.
 - **Running commit:** `gh run list --workflow deploy.yml --branch main`, then `gh run view <id> --json headSha,jobs`: the newest whose `deploy` job passed (demo: `deploy-demo`), unless a later one failed mid-deploy or Ops rolled back (its log has the `tag`). Note it before a ship loop's first merge; the release review starts there.
 - **Live QA:** once per ship loop (or user-facing PR merged alone), on staging (`live-qa`), by a non-builder: each PR's `Check on production` steps ("not visible" if none), one cited answer, one refusal. Demo-only: the demo.
-- **QA may write** on staging as its user, synthetic data only, named `QA`, then put back (tickets can't be). Never disconnect a connector or replace its token. Evals need Wasim's OK. Demo: only its own chats.
+- **QA may write** on staging as its user, synthetic data only, named `QA`, then undone (tickets can't be). Never disconnect a connector or replace its token. Evals need Wasim's OK. Demo: only its own chats.
 - **Proof:** `Live QA: PASS - <what you did>` (or `FAIL` and its issue) on each PR, with the reel's path in gitignored `verify/<branch>/qa/`.
 - **Visual proof** (UI): the `e2e` job's screenshots; `/open` must also read on a phone.
