@@ -47,7 +47,7 @@ import type { CorpusSql, VectorizeIndex } from "../../../../src/lib/retrieve/clo
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { normalizeRequestQuestion } from "../../../../src/lib/store/document-requests";
-import { checkViewOf, draftTarget, finishConflictScan, startConflictScan, type ScanTarget } from "../../../../src/lib/store/conflicts";
+import { checkViewOf, draftTarget, finishConflictScan, pairIdOf, startConflictScan, type ScanTarget } from "../../../../src/lib/store/conflicts";
 import { getOpenDraft } from "../../../../src/lib/store/drafts";
 import { loadRecentChanges, markQuestionFixed } from "../../../../src/lib/store/recent-changes";
 import { dismissConflict, loadAskers, loadConflictItems, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
@@ -315,7 +315,8 @@ const HANDLERS = {
     const { conflict } = await findConflict(work, parseBoundedId(body.id, "conflict id"));
     const { operations, admin, log } = work;
     await dismissConflict(operations, {
-      id: conflict.id,
+      // The two passages, so every clash between them goes, one a later check finds included.
+      id: pairIdOf(conflict.id),
       by: { adminPrincipalId: admin.userId, requestId: log.requestId },
       now: log.started,
     });
