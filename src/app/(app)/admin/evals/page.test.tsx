@@ -123,6 +123,36 @@ it("says there are no runs yet without logging an error for the missing run", as
   expect(console.error).toHaveBeenCalledOnce();
 });
 
+it("reads a run again when it moved on after the list read or before it, so the report matches the list", async () => {
+  // The opened run was read while it still had a question to go; the list, read just after, has it finished.
+  brain.latest = { ...newest, status: "running", finishedAt: null };
+  await open();
+  expect(runReads()).toEqual(["latest", "eval-new"]);
+
+  calls = [];
+  brain = { runs: [run("eval-now", 5, "running")], latest: { ...run("eval-now", 4, "running"), done: 8 } };
+  await open();
+  expect(runReads()).toEqual(["latest", "eval-now"]);
+});
+
+it("opens the newest finished run when the address names none after all", async () => {
+  await open({ run: "" });
+  expect(runReads()).toEqual(["latest"]);
+  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+});
+
+it("falls back to the newest finished run when Brain refuses the address's id", async () => {
+  brainJson.mockImplementation(async (path: string) => {
+    calls.push(path);
+    // "." drops out of the path, so Brain answers a plain-text 404, which brain-client.ts reads as INTERNAL_ERROR.
+    if (path === `${RUN}.`) throw new AppError("INTERNAL_ERROR", "The request could not be completed.", false);
+    return answer(path);
+  });
+  await open({ run: "." });
+  expect(runReads()).toEqual([".", "eval-new"]);
+  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+});
+
 it("keeps the list and offers a retry when the run can't load, without asking twice", async () => {
   brain.latest = new AppError("INTERNAL_ERROR", "Down.", true);
   await open();

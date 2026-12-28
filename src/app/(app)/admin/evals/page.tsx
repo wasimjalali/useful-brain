@@ -47,9 +47,10 @@ async function readRunIfAny(id: string): Promise<EvalRunDetailResponse | null> {
 export default async function EvalsPage({ searchParams }: { searchParams: Promise<{ run?: string }> }) {
   const { run } = await searchParams;
   // The open run is asked for beside the list, not after it: each read in a row makes a first visit slower.
+  const asked = run || LATEST_EVAL_RUN;
   const [runs, opened, campaign] = await Promise.all([
     settle(async () => (await brainJson<EvalRunsResponse>("/admin/evals/runs")).runs),
-    settle(() => readRunIfAny(run ?? LATEST_EVAL_RUN)),
+    settle(() => readRunIfAny(asked)),
     settle(async () => mapEvals(await brainJson<EvalsAdminView>("/evaluations?view=campaign"))),
   ]);
   const list = runs.ok ? runs.data : [];
@@ -58,12 +59,16 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
   // The page opens on the newest finished run, so a run in progress doesn't hide the last full result.
   const latest = rows.find((row) => row.status === "completed") ?? newest;
   const selected = rows.find((row) => row.id === run) ?? latest;
-  // Read again only when the list settles on another run: the address named one that's gone, or one just finished.
+  // Read again when the list settles on another run (the address named one that isn't there) or on newer progress: a
+  // report older than the list would still say running after the page stopped polling.
+  const read = opened.ok ? opened.data : null;
+  const current =
+    read && read.run.id === selected?.id && read.run.status === selected.status && read.run.done === selected.done;
+  // A failed read of the run to show isn't tried twice; a failed read of any other says nothing about this one.
+  const failed = !opened.ok && (asked === LATEST_EVAL_RUN || asked === selected?.id);
   const detail =
-    selected && opened.ok
-      ? await settle(async () =>
-          mapRunDetail(opened.data?.run.id === selected.id ? opened.data : await readRun(selected.id), list),
-        )
+    selected && !failed
+      ? await settle(async () => mapRunDetail(current ? read : await readRun(selected.id), list))
       : null;
   const running = rows.some((row) => row.status === "running");
 
