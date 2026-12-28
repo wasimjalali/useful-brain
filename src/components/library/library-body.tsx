@@ -198,7 +198,13 @@ export function LibraryBody({
                       aria-current={open ? "true" : undefined}
                       className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
                       onClick={() => onOpen(row.id)}
-                      ref={open ? openRowButtonRef : undefined}
+                      ref={
+                        open
+                          ? (node) => {
+                              if (node && openRowButtonRef) openRowButtonRef.current = node;
+                            }
+                          : undefined
+                      }
                       type="button"
                     >
                       <TextTip text={row.title}>

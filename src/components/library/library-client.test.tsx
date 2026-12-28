@@ -263,6 +263,58 @@ describe("LibraryClient", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Leave Policy" })).toHaveFocus());
   });
 
+  it("keeps focus in the search field when Escape closes the reader", async () => {
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    const search = screen.getByLabelText("Search titles and sections");
+    search.focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull());
+    expect(search).toHaveFocus();
+  });
+
+  it("closing a reader opened from a link as a sheet returns focus to the open row", async () => {
+    setViewport(1000);
+    nav.search = "doc=d1";
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    const close = within(reader).getByRole("button", { name: "Close document" });
+    close.focus();
+    fireEvent.click(close);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Employee Handbook" })).toHaveFocus());
+  });
+
+  it("closing an expanded reader opened from a link returns focus to the open row while the page was inert", async () => {
+    nav.search = "doc=d1";
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    fireEvent.click(within(reader).getByRole("button", { name: "Expand" }));
+    expect(document.querySelector("[inert]")).not.toBeNull();
+
+    // jsdom ignores inert; browsers refuse focus inside it until the expanded panel is gone.
+    const originalFocus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (this: HTMLElement) {
+      if (!this.closest("[inert]")) originalFocus.call(this);
+    };
+    try {
+      const close = within(reader).getByRole("button", { name: "Close document" });
+      close.focus();
+      fireEvent.click(close);
+      expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Employee Handbook" })).toHaveFocus());
+    } finally {
+      HTMLElement.prototype.focus = originalFocus;
+    }
+  });
+
   it("beside a docked reader the table keeps its title column and lets Who can read go first", () => {
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const table = screen.getByRole("table", { name: "Documents" });

@@ -40,12 +40,14 @@ export function DocumentPanel({
   title,
   onClose,
   onCopyLink,
+  opener,
 }: {
   documentId: string;
   /** Shown while the document loads. */
   title: string;
   onClose: () => void;
   onCopyLink?: () => void;
+  opener?: () => HTMLElement | null;
 }) {
   const shell = useShell();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -68,7 +70,7 @@ export function DocumentPanel({
   // Expanded only while the panel is docked: a sheet on a narrow window has no room for the details column.
   const isExpanded = expanded && shell.panelDocked;
   return (
-    <ShellPanel expanded={isExpanded} label="Document" onClose={onClose} open>
+    <ShellPanel expanded={isExpanded} label="Document" onClose={onClose} open opener={opener}>
       <DocumentReader
         activeN={null}
         adminDetails={

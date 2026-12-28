@@ -104,10 +104,7 @@ export function LibraryClient({
   }, [openId, view]);
 
   function closeReader() {
-    // A reader opened from a ?doc= link had no focused row to remember, so the shell has no opener to return focus to.
-    const opener = openRowButtonRef.current;
     setOpenId(null);
-    if (opener?.isConnected) opener.focus();
   }
 
   async function copyLink() {
@@ -186,6 +183,7 @@ export function LibraryClient({
           key={openId}
           onClose={closeReader}
           onCopyLink={() => void copyLink()}
+          opener={() => openRowButtonRef.current}
           title={documents.find((document) => document.id === openId)?.title ?? ""}
         />
       ) : null}
