@@ -138,13 +138,13 @@ and bw117. Inkling refuses more readily, which cost it bw042 twice and bw016 onc
 filter, which runs before the model.
 
 **Speed: no advantage is shown.** The agreed baseline ran 15:18 to 16:40 UTC, five to six hours before Inkling. Another eval ran
-DeepSeek at `high`, without its own change, on the same 120 questions between 19:48 and 21:12 UTC
+DeepSeek at `high`, without its own change, on the same 120 questions between 19:48 and 20:52 UTC
 ([write-up](../system-evals/2026-12-28-partial-answers.md), `base-locked-1` and `-2`):
 
 | | p50 | p95 | Pass |
 | --- | --- | --- | --- |
 | DeepSeek, 15:18 to 16:40 | 5.10, 4.41 s | 11.67, 9.25 s | 113, 113 |
-| DeepSeek, 19:48 to 21:12 | 3.96, 4.02 s | 8.60, 8.37 s | 115, 113 |
+| DeepSeek, 19:48 to 20:52 | 3.96, 4.02 s | 8.60, 8.37 s | 115, 113 |
 | Inkling, 21:57 to 23:04 | 4.40, 4.70, 4.09 s | 8.72, 8.93, 8.44 s | 115, 116, 113 |
 
 DeepSeek's own speed moved by about a second within the day, more than any gap between the models. The later runs weren't part of
