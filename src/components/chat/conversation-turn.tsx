@@ -1,7 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
-
 import {
   AnswerActions,
   AnswerText,
@@ -10,6 +8,7 @@ import {
   RestrictedNote,
   SourcesRow,
 } from "./answer";
+import { ApprovalCard } from "./answer/late-approval-card";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
 import type { LiveParagraph } from "./live-turn";
@@ -17,10 +16,6 @@ import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
 import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
-
-// Few answers propose a ticket, so the card isn't in the first load: it comes with a page that shows one, or once the
-// chat is idle (late-parts.tsx). The server still draws it.
-const ApprovalCard = dynamic(() => import("./answer/approval-card").then((mod) => mod.ApprovalCard));
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
