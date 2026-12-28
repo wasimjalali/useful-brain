@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Runs the gate of evals/system-evals/2026-12-28-partial-answers.md, from any directory.
-# Usage: run.sh prepare | traps | tuning 1 | tuning 2 | locked 1 | locked 2 | clean
+# Usage: run.sh prepare | tuning 1 | tuning 2 | locked 1 | locked 2 | clean
 #
 # Two Brains take turns on port 8789, each from its own checkout inside this one (so both use this node_modules):
 #   base    PR #403 at BASE_SHA: the 1214 model id, effort high, and failed model calls reported
-#   branch  the same commit merged into this branch, locally only (merge-1214.patch resolves its two conflicts)
+#   branch2 the same commit merged into this branch, locally only (merge-1214.patch resolves its two conflicts)
+# The runs named "branch" are the first round, from before the repeat rule was removed. They ran at 580393e2, where this
+# script also has their steps. base-two-1 is from that round too and is used again.
 # Both have trace.patch committed, so the harness, which always runs from the branch checkout, reports a clean tree.
 # They share one local D1 state, so the corpus is seeded once.
 #
@@ -13,7 +15,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
-WORK="$ROOT/verify/partial-answers"; STATE="$WORK/state"; OUT="$WORK/out"; LIVE="$WORK/brain-branch/eval-output/brightwell"
+WORK="$ROOT/verify/partial-answers"; STATE="$WORK/state"; OUT="$WORK/out"; LIVE="$WORK/brain-branch2/eval-output/brightwell"
 WRANGLER="${WRANGLER:-$ROOT/node_modules/.bin/wrangler}"; JITI="${JITI:-$ROOT/node_modules/.bin/jiti}"
 BASE_SHA=eec19c97
 cd "$ROOT"
@@ -27,13 +29,13 @@ prepare() {
   mkdir -p "$OUT" "$STATE"
   if [ -f "$WORK/feature" ]; then
     git diff --quiet "$(cat "$WORK/feature")" HEAD -- src workers content && return
-    echo "src, workers or content changed since the Brains were made: move $OUT away and run 'run.sh clean' first" >&2; exit 1
+    echo "src, workers or content changed since the Brains were made: run 'run.sh clean', and name the new runs differently from the ones in $OUT" >&2; exit 1
   fi
   git worktree add -q --detach "$WORK/brain-base" "$BASE_SHA"
   commit_trace "$WORK/brain-base"
-  git worktree add -q --detach "$WORK/brain-branch" HEAD
+  git worktree add -q --detach "$WORK/brain-branch2" HEAD
   (
-    cd "$WORK/brain-branch"
+    cd "$WORK/brain-branch2"
     git merge -q --no-ff --no-commit "$BASE_SHA" > /dev/null 2>&1 || true
     [ "$(git diff --name-only --diff-filter=U | xargs)" = "evals/README.md src/lib/brain/execute-turn.ts" ] ||
       { echo "the merge has other conflicts than merge-1214.patch resolves" >&2; exit 1; }
@@ -41,9 +43,9 @@ prepare() {
     git apply --index "$HERE/merge-1214.patch"
     git commit -q -m "merge: PR #403 for a local eval" -m "Verified: nothing, a local throwaway merge"
   )
-  commit_trace "$WORK/brain-branch"
+  commit_trace "$WORK/brain-branch2"
   git rev-parse HEAD > "$WORK/feature"
-  echo "base=$BASE_SHA branch=$(git rev-parse --short HEAD)+$BASE_SHA" | tee -a "$OUT/runs.txt"
+  echo "base=$BASE_SHA branch2=$(git rev-parse --short HEAD)+$BASE_SHA" | tee -a "$OUT/runs.txt"
 }
 
 migrate() {
@@ -63,12 +65,11 @@ stop_brain() {
   echo "port 8789 is still in use" >&2; exit 1
 }
 
-# run <base|branch> <partial|two|tuning|locked> <n>
+# run <base|branch2> <two|tuning|locked> <n>
 run() {
   local side=$1 set=$2 label="$1-$2-$3" flags=() pace=10 status=0 pid started
   # Workers AI allows 20 requests a minute. A turn makes about 3, but up to 7 on questions with several parts.
   case "$set" in
-    partial) pace=20; flags=(--questions content/brightwell/tuning-partial-questions.json) ;;
     two) pace=20; flags=(--questions content/brightwell/tuning-two-document-questions.json) ;;
     tuning) flags=(--questions content/brightwell/tuning-questions.json) ;;
   esac
@@ -90,7 +91,7 @@ run() {
     sleep 2
   done
   started=$(date -u +%FT%TZ)
-  (cd "$WORK/brain-branch" && "$JITI" src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --effort high \
+  (cd "$WORK/brain-branch2" && "$JITI" src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --effort high \
     --pace "$pace" ${flags[@]+"${flags[@]}"}) > "$OUT/$label.stdout.json" 2> "$OUT/$label.stderr.txt" || status=$?
   trap - EXIT
   stop_brain "$pid"
@@ -109,12 +110,11 @@ run() {
 
 case "$*" in
   prepare) prepare ;;
-  traps) prepare; migrate; for n in 1 2; do run branch partial $n; run base partial $n; done; run branch partial 3 ;;
-  "tuning 1") prepare; migrate; run branch two 1; run base two 1 ;;
-  "tuning 2") prepare; migrate; run branch two 2; run branch tuning 1 ;;
-  "locked 1" | "locked 2") prepare; migrate; run base locked "$2"; run branch locked "$2" ;;
+  "tuning 1") prepare; migrate; run branch2 two 1 ;;
+  "tuning 2") prepare; migrate; run branch2 two 2; run branch2 tuning 1 ;;
+  "locked 1" | "locked 2") prepare; migrate; run base locked "$2"; run branch2 locked "$2" ;;
   clean)
-    for side in base branch; do git worktree remove --force "$WORK/brain-$side" 2>/dev/null || true; done
+    for side in base branch2; do git worktree remove --force "$WORK/brain-$side" 2>/dev/null || true; done
     rm -rf "$STATE" "$WORK/feature" ;;
-  *) echo "usage: run.sh prepare | traps | tuning 1 | tuning 2 | locked 1 | locked 2 | clean" >&2; exit 2 ;;
+  *) echo "usage: run.sh prepare | tuning 1 | tuning 2 | locked 1 | locked 2 | clean" >&2; exit 2 ;;
 esac

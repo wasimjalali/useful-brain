@@ -2,15 +2,15 @@ Recorded additions
 final-1: We interviewed a strong B5 engineer in Denver and want to offer the top of the band. What is the top of the ba
   KEEP | B5 | $145,000 | $182,000 |
 final-2: A data subject request is dragging on. By how many days can we extend the window for a complex one, and how lo
-  DROP Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extens
-  DROP Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended once, by up to 60 days, with notice to the requester.
-  DROP Brightwell answers a request within 30 days.
+  KEEP Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extens
+  KEEP Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended once, by up to 60 days, with notice to the requester.
+  KEEP Brightwell answers a request within 30 days.
 final-2: My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who
   KEEP The CFO approves settlements over the amount set in the signature authority rules in the Contract Review and Approval policy.
 final-3: A data subject request is dragging on. By how many days can we extend the window for a complex one, and how lo
-  DROP Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extens
-  DROP Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended once, by up to 60 days, with notice to the requester.
-  DROP Brightwell answers a request within 30 days.
+  KEEP Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extens
+  KEEP Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended once, by up to 60 days, with notice to the requester.
+  KEEP Brightwell answers a request within 30 days.
 three-part-4: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an N
   KEEP Public information does not need an NDA. This includes published pricing, released product documentation, marketing material and press releases.
   DROP Legal reviews redlines and returns them within 3 business days. A VP can ask for an expedited review, which Legal returns within 1 business day.
@@ -18,12 +18,21 @@ three-part-5: Someone in Denver was rated 2 for the second cycle in a row and I 
   KEEP The notice period in Denver is 3 weeks.
 three-part-5: A B4 employee is moving from Denver to our Toronto office. Who approves the relocation lump sum, how soon afte
   KEEP A relocation lump sum is repaid in full if the employee leaves within 12 months of the move, as set out in the Relocation Between Offices policy.
+Quotes returned in step 2
+branch-tuning-1: A prospect wants 27% off a deal. Who has to approve a discount that size?
+  KEEP A discount above 25% needs the CFO, whatever the deal size.
+branch-tuning-1: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give 
+  KEEP - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.
+branch-tuning-1: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we comm
+  KEEP | $2,500-$25,000 | Director, plus the F-110 | None | F-110 |
+branch-two-2: My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who
+  KEEP The CFO approves settlements over the amount set in the signature authority rules in the Contract Review and Approval policy.
+branch-two-2: We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, an
+  KEEP The on-call engineering director approves the emergency and the CAB chair ratifies it, as set out in the Change Management Policy.
 Right passages dropped
   DROP b2005: Copyleft licenses, including GPL and AGPL, need Legal approval before use
   DROP b2013: Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice.
   DROP b2034: Report any suspected breach of this policy to Legal at legal@brightwell.example within 24 hours of discovering it.
   DROP b2038: Requests of 3 or more days must be submitted at least 10 business days before the first day of leave.
   DROP b2043: needs written approval from both the CPO and the CFO.
-  DROP bt030: The bonus is $3,000 for an engineering hire and $2,000 for any other hire.
-  DROP bt034: A discount above 25% is approved by the CFO and reviewed at the monthly pricing review.
-7 of 126 dropped, 2 quotes span chunks and were skipped
+5 of 126 dropped, 2 quotes span chunks and were skipped

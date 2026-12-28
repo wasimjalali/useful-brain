@@ -7,7 +7,7 @@ import {
 import { IN_FORCE_RULE } from "../answer/in-force";
 import type { AnswerCoveragePass, GroundedAnswerRepair } from "../agent/run";
 import { ExtractionTruncatedError } from "../agent/extraction-truncated";
-import { documentTitleTokens, figureTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
+import { documentTitleTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
 import { MODELS_WITH_MANDATORY_REASONING, MODELS_WITHOUT_THINKING_TOGGLE } from "./eval-override";
 import {
   parseWorkersAiChatMessage,
@@ -346,51 +346,26 @@ function quotesJsonCandidates(raw: string): string[] {
 }
 
 /**
- * Whether a coverage quote may join the draft. The quote is exact and cited either way; this asks whether it answers
- * something still open, and reads words and figures only:
- *
- * - Its passage must be about the question: an identifier from it (B5, ERR-7702) or two of its words, in the passage,
- *   its section or its document's name. The passage and not the quote, because a right answer can be as short as "Legal
- *   aims to respond within 5 business days." One shared word is how "Legal reviews redlines within 3 business days"
- *   came to answer how quickly Legal answers on a press release.
- * - It must not repeat the draft: the same words, or only figures that one draft paragraph already states, with no
- *   word of the question that the draft lacks. A twin in the very same words loses nothing: the stored paragraph cites
- *   every passage that holds its sentence (`addSupportedCitations`).
+ * Whether a passage is about the question: it holds an identifier from it (B5, ERR-7702) or two of its words, in the
+ * text, its section or its document's name. The passage and not the coverage quote, because a right answer can be as
+ * short as "Legal aims to respond within 5 business days." One shared word is how "Legal reviews redlines within 3
+ * business days" came to answer how quickly Legal answers on a press release.
  */
-export function answersOpenPart(
+export function passageAboutQuestion(
   question: string,
-  draft: string,
-  quote: string,
   passage: Pick<CitedRetrievalResult, "section" | "source" | "text">,
 ): boolean {
-  const asked = askedTerms(question);
   const about = askedTerms(`${passage.text} ${passage.section} ${documentTitleTokens(passage.source).join(" ")}`);
-  const shared = [...asked].filter((term) => about.has(term));
-  if (shared.length < 2 && !shared.some((term) => /\d/u.test(term))) {
-    return false;
-  }
-  const paragraphs = draft.split(/\n\s*\n/u);
-  const text = normalizeSupportText(quote);
-  if (paragraphs.some((paragraph) => normalizeSupportText(paragraph).includes(text))) {
-    return false;
-  }
-  const figures = figureTokens(quote);
-  const restated =
-    figures.length > 0 &&
-    paragraphs.some((paragraph) => {
-      const stated = figureTokens(paragraph);
-      return figures.every((figure) => stated.includes(figure));
-    });
-  const answered = askedTerms(draft);
-  const said = askedTerms(quote);
-  return !restated || [...asked].some((term) => said.has(term) && !answered.has(term));
+  const shared = [...askedTerms(question)].filter((term) => about.has(term));
+  return shared.length >= 2 || shared.some((term) => /\d/u.test(term));
 }
 
 /**
  * Second-pass coverage for multi-part questions: returns extra verbatim
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
- * must copy an evidence Text field exactly and carry that field's label, and
- * only those that answer an open part are kept (`answersOpenPart`).
+ * must copy an evidence Text field exactly and carry that field's label;
+ * a quote the draft already states under the same label is dropped, and so is
+ * one from a passage about something else (`passageAboutQuestion`).
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -420,6 +395,14 @@ export function createWorkersAiCoveragePass(
     if (!raw) {
       return null;
     }
+    // A quote is a duplicate only when a draft paragraph already carries both
+    // its text and its label. The same sentence under a new label (an owner
+    // policy stating exactly what the cited process document states) adds
+    // that citation and is kept.
+    const draftParagraphs = draft.split(/\n\s*\n/).map((paragraph) => ({
+      text: normalizeSupportText(paragraph),
+      labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
+    }));
     const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
     const seen = new Set<string>();
     const additions = parseExactQuoteItems(raw, evidence)
@@ -432,7 +415,15 @@ export function createWorkersAiCoveragePass(
         seen.add(key);
         return true;
       })
-      .filter((item) => answersOpenPart(question, draft, item.quote, byLabel.get(item.citation)!))
+      .filter(
+        (item) =>
+          !draftParagraphs.some(
+            (paragraph) =>
+              paragraph.labels.has(item.citation) &&
+              paragraph.text.includes(normalizeSupportText(item.quote)),
+          ),
+      )
+      .filter((item) => passageAboutQuestion(question, byLabel.get(item.citation)!))
       .map((item) => `${item.quote} ${item.citation}`);
     return additions.length > 0 ? additions.join("\n\n") : null;
   };

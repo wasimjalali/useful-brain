@@ -1,20 +1,20 @@
 /**
- * Applies `answersOpenPart` to every addition recorded on 2026-12-23, then to every tuning question's own evidence as if
- * it were the addition and the question's other quotes the draft: a drop there is a right answer lost, unless the same
- * fact is in the other quotes. Free, no model. From the repo root:
- *   npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts
+ * Applies `passageAboutQuestion` to every addition recorded on 2026-12-23, to every quote the coverage pass returned in
+ * step 2 of this eval, then to every tuning question's own evidence: a drop there is a right answer lost. Free, no
+ * model. From the repo root:
+ *   npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts [folder with the runs]
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { BRIGHTWELL_TUNING_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE, loadBrightwellQuestions } from "../../../src/lib/eval/brightwell-questions";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { chunkDocument } from "../../../src/lib/ingest/chunker";
-import { answersOpenPart } from "../../../src/lib/models/workers-ai-citation-repair";
+import { passageAboutQuestion } from "../../../src/lib/models/workers-ai-citation-repair";
 
 const TRACES = "evals/results/2026-12-23-two-documents";
 const traceFiles = readdirSync(TRACES).map((run) => `${TRACES}/${run}/trace.txt`).filter((file) => existsSync(file)).sort();
 
-type Trace = { question: string; beforeCover: string; additions?: string | null; evidence: [string, string, string][] };
+type Trace = { question: string; additions?: string | null; evidence: [string, string, string][] };
 
 const documents = new Map(brightwellSeedDocuments().map((d) => [d.documentId, d]));
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -37,7 +37,25 @@ for (const file of traceFiles) {
     for (const addition of trace.additions.split("\n\n")) {
       const [, quote, label] = /^([\s\S]*) (\[\d+\])$/.exec(addition)!;
       const documentId = trace.evidence.find(([l]) => l === label)![1];
-      show(answersOpenPart(trace.question, trace.beforeCover, quote, passageOf(documentId, quote)!), quote);
+      show(passageAboutQuestion(trace.question, passageOf(documentId, quote)!), quote);
+    }
+  }
+}
+
+console.log("Quotes returned in step 2");
+const RUNS = process.argv[2] ?? "evals/results/2026-12-28-partial-answers/runs";
+for (const run of readdirSync(RUNS).filter((name) => /-(two|tuning|locked)-\d$/.test(name)).sort()) {
+  const lines = readFileSync(`${RUNS}/${run}/trace.txt`, "utf8").split("\n");
+  const read = <T>(tag: string) => lines.filter((line) => line.startsWith(`${tag} {`)).map((line) => JSON.parse(line.slice(tag.length + 1)) as T);
+  const traces = read<Trace>("TRACE");
+  for (const { question, raw } of read<{ question: string; raw: string }>("COVERRAW")) {
+    const { quotes } = JSON.parse(raw) as { quotes: { quote: string; citation: string }[] };
+    for (const { quote, citation } of quotes) {
+      console.log(`${run}: ${question.slice(0, 110)}`);
+      const documentId = traces.findLast((trace) => trace.question === question)!.evidence.find(([l]) => l === citation)![1];
+      const passage = passageOf(documentId, quote);
+      if (passage) show(passageAboutQuestion(question, passage), quote);
+      else console.log(`  NOT EXACT ${flat(quote).slice(0, 170)}`);
     }
   }
 }
@@ -55,8 +73,7 @@ for (const question of [BRIGHTWELL_TWO_DOCUMENT_FILE, BRIGHTWELL_TUNING_FILE].fl
       continue;
     }
     parts += 1;
-    const draft = question.evidence.filter((other) => other !== item).map((other) => `${other.quote} [1]`).join("\n\n");
-    if (answersOpenPart(question.query, draft, item.quote, passage)) continue;
+    if (passageAboutQuestion(question.query, passage)) continue;
     dropped += 1;
     show(false, `${question.questionId}: ${item.quote}`);
   }

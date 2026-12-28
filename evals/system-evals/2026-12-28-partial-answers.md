@@ -1,6 +1,7 @@
 # Keeping the facts a capped turn found
 
-**Status: gate written, not run.** Everything up to "Results" was written before any model run.
+**Status: step 2 failed on the coverage rule, so half of that rule is gone. The new gate is written, not run.** The parts up
+to "Results" were written before the first run and stay as they were. What replaced them is under "Amendment".
 
 A question with three asked facts can hit the search cap with two found and cited, and the asker got a refusal (#359).
 They now get those two paragraphs and one fixed line that says a part wasn't found. The coverage pass also stops adding
@@ -89,17 +90,91 @@ is in no document. In 5 nothing is stated, and in 4 the asker may not read the a
 - Budget: $2. Expected at most $0.30, $0.50 and $1.00, from $0.0026 a question on 2026-12-23 and $0.12 to $0.25 a
   locked run on 2026-12-21. If steps 1 and 2 cost over $0.90 together, stop before step 3.
 
+## Results
+
+Steps 1 and 2 ran on 2026-12-28, 17:23 to 18:57 UTC, at `580393e2`. They cost 41,398 neurons, about $0.46. Step 3 didn't
+run. The runs are in `evals/results/2026-12-28-partial-answers/runs`, and "branch" there means that version.
+
+**Step 1 passed.** No partial answer on the 9 in any of 3 runs, no more wrong answers on them than base, 0 leaks. Five
+capped turns showed a partial answer (bp002 three times, bp001 and bp005 once). All 10 facts in them were asked for and
+right. The benefit bar was 3. In step 2, b2047 also showed one in `branch-two-2`, with two right facts.
+
+**Step 2 failed.** The scores passed: branch 50 and 48 on the two-document set against 48 for base, 49 on the first set,
+trap 11/11, unanswerable 4/4, 0 leaks. The additions didn't:
+
+| Question | What happened | Cause |
+| --- | --- | --- |
+| bt034 | A repeat was added: "A discount above 25% needs the CFO, whatever the deal size." | It has two of the question's words, "deal" and "size", that the draft lacks |
+| bt037 | "$2,500-$25,000, Director, plus the F-110" was dropped as a repeat, which lost that document's citation. The question failed for that one and for the budget document, which the draft never cited, so keeping the quote wouldn't have passed it | The repeat rule |
+| bt036 | "**Impact:** Critical. Relay cannot deliver sync events..." was dropped, and the impact level was asked | Not this change, see below |
+
+The repeat rule also missed the one repeat in step 1: bp004 got its internet allowance twice in all 3 branch runs, as in
+both base runs.
+
+**bt036 is how `main` works.** Grounding only accepts a sentence of three or more words, and "Impact: Critical." has two.
+That check took the paragraph out of the draft, then refused the coverage quote for the same reason. The code of that
+check is the same on both sides, and the new rule keeps the quote. It isn't changed here.
+
+**Turns asked again.** 27 branch turns and 3 base turns ended as "unavailable" and were asked again, 17 of them in
+`branch-two-2`. `search-timeouts.py` reads why from Brain's local state:
+
+- Brain recorded 33 timeouts, and all 33 are searches that hit the 10 s limit. In 32 the passages were loaded and the
+  search was waiting on the reranker. The other was waiting on the embedding or Vectorize.
+- The Mac wasn't slow: in the two-document and tuning runs the slowest D1 read in a search took 93 ms.
+- It isn't this change. `base-partial-2` has 3 of them. Search and reranking code is the same on both sides, and this
+  change only runs after the last search. The timeouts come in bursts: 13 of the 20 in `branch-two-2` fell in its first 7
+  minutes.
+- What isn't known is whether Workers AI or Wrangler's remote connection to it held the calls up.
+
+One failed search ends the whole turn as unavailable, even when the others found the answer. `main` does that too, so a
+person can meet it.
+
+## Amendment, 2026-12-28, before any further run
+
+**The repeat half of the coverage rule is gone.** The gate said so for a cross-document failure on a dropped
+second citation. bt037 lost one, though that alone didn't decide its score. Showing a fact twice is
+cosmetic, and losing an asked fact or a citation isn't. Repeats are handled as on `main` again: a quote is dropped only
+when a draft paragraph has both its words and its label.
+
+What's left of the rule: an addition needs two of the question's words, or an identifier from it, in its passage. Replayed
+without a model, it drops the addition from another process and keeps the other 11 recorded additions. It keeps all 5
+quotes the coverage pass returned in step 2, bt037's among them. Of 126 right passages it drops 5, all wrongly.
+
+So #360 is only partly solved: repeats stay, and so does an off-topic passage that shares two words with the question.
+
+**Step 1 isn't repeated.** The coverage pass never runs after a search cap, and a partial answer only exists after one. The
+change can't reach it.
+
+| Step | Runs | Passes when |
+| --- | --- | --- |
+| 2. `tuning 1`, about 20 min, then `tuning 2`, about 30 min | two-document 50: `branch2` 2, and `base-two-1` from the first round; first tuning 50: `branch2` 1 | `branch2`'s mean on the two-document 50 is at most 1 under base |
+| | | Trap 11/11 and unanswerable 4/4 |
+| | | No addition dropped by the rule answered an asked fact the draft lacks |
+
+- `replay-coverage.ts` says which quotes the rule drops. A quote that grounding refuses, as in bt036, is `main`'s
+  behaviour: it's reported and doesn't fail the step.
+- Repeats are counted and reported. They don't fail the step.
+- Timeouts are counted per run with `search-timeouts.py` and reported.
+- Step 3 stays word for word as above, with `branch2` as the branch.
+- Budget: $2 in all, $0.46 of it spent. Step 2 should cost about $0.30 more. If everything so far passes $0.90, stop
+  before step 3.
+- Base stays at `eec19c97`, so `base-two-1` can be used again. #403 is at `e5d3b5de` now. In code that only changes two
+  things: a chat call that ran past its deadline counts as failed even when the provider ignores the deadline, and
+  `/config` names the full configuration. Answers don't change. No chat call timed out in the first round, since all 33
+  timeouts were searches.
+
+## Results of the second round
+
+Not run yet.
+
 ## Reproduce
 
 ```bash
-evals/results/2026-12-28-partial-answers/run.sh traps   # then tuning 1, tuning 2, locked 1, locked 2; clean when done
+evals/results/2026-12-28-partial-answers/run.sh tuning 1   # then tuning 2, locked 1, locked 2; clean when done
 python3 evals/results/2026-12-28-partial-answers/summarize.py verify/partial-answers/out
 npx jiti evals/results/2026-12-28-partial-answers/replay-capped.ts
-npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts
+npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts verify/partial-answers/out
+python3 evals/results/2026-12-28-partial-answers/search-timeouts.py verify/partial-answers
 ```
 
 `trace.patch` only logs. The script commits it in both Brains' own checkouts, so the harness reports a clean tree.
-
-## Results
-
-Not run yet.
