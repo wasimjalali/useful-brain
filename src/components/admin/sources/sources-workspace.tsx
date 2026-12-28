@@ -56,11 +56,6 @@ function load(actions: SourcesActions): Promise<ActionResult<SourcesResponse>> {
   });
 }
 
-/** `read` is a failed read of the page: it offers Retry, and any later successful read clears it. */
-type Problem = { message: string; read: boolean };
-
-const withoutReadProblem = (problem: Problem | null) => (problem?.read ? null : problem);
-
 type Confirm =
   /** The draft as the admin saw it when the question opened. */
   | { kind: "promote" | "discard"; draft: { id: string; revision: number } }
@@ -96,12 +91,15 @@ export function SourcesWorkspace({
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Problem | null>(null);
+  // Two states, so neither hides the other: why the admin's step failed, and why the page couldn't be read again.
+  // A successful read clears only the second.
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   if (initial !== seenInitial) {
     setSeenInitial(initial);
     setData(initial);
-    setError(withoutReadProblem);
+    setReadError(null);
     // A poll that failed stopped the polling.
     setRetryToken((token) => token + 1);
   }
@@ -133,7 +131,7 @@ export function SourcesWorkspace({
   const apply = useCallback(
     (next: SourcesResponse) => {
       setData(next);
-      setError(withoutReadProblem);
+      setReadError(null);
       if (refreshOwed.current) {
         refreshOwed.current = false;
         router.refresh();
@@ -157,7 +155,7 @@ export function SourcesWorkspace({
         }
         polls += 1;
         if (!result.ok) {
-          setError({ message: result.error.message, read: true });
+          setReadError(result.error.message);
           return;
         }
         apply(result.data);
@@ -181,7 +179,7 @@ export function SourcesWorkspace({
   async function reload(): Promise<void> {
     const result = await load(actionsRef.current);
     if (!result.ok) {
-      setError({ message: result.error.message, read: true });
+      setReadError(result.error.message);
       return;
     }
     apply(result.data);
@@ -190,10 +188,12 @@ export function SourcesWorkspace({
   }
 
   /**
-   * After a change: reads the page again, then refreshes Overview, the Library and Activity, whose kept pages show it
+   * After a change: marks the other kept pages to be read again, in case the admin leaves before a read works, reads
+   * this page again, then refreshes Overview, the Library and Activity, whose kept pages show it
    * too. Only once a read works: a refresh that can't fetch becomes a full page load, which offline replaces the page.
    */
   async function reloadChanged() {
+    markPagesChanged();
     refreshOwed.current = true;
     await reload();
   }
@@ -204,11 +204,11 @@ export function SourcesWorkspace({
     }
     busyRef.current = true;
     setBusy(true);
-    setError(null);
+    setStepError(null);
     try {
       const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
-        setError({ message: result.error.message, read: false });
+        setStepError(result.error.message);
         return false;
       }
       await reloadChanged();
@@ -275,29 +275,30 @@ export function SourcesWorkspace({
         }
         filter={filter}
         notice={
-          error ? (
-            <InlineAlert
-              action={
-                error.read
-                  ? {
-                      label: "Retry",
-                      onClick: () => {
-                        setError(null);
-                        // A polling page reads again on its next turn; any other has nothing that would.
-                        if (polling) setRetryToken((token) => token + 1);
-                        else void reload();
-                      },
-                    }
-                  : undefined
-              }
-            >
-              {error.message}
-            </InlineAlert>
+          stepError || readError ? (
+            <div className="flex flex-col gap-2">
+              {stepError ? <InlineAlert>{stepError}</InlineAlert> : null}
+              {readError ? (
+                <InlineAlert
+                  action={{
+                    label: "Retry",
+                    onClick: () => {
+                      setReadError(null);
+                      // A polling page reads again on its next turn; any other has nothing that would.
+                      if (polling) setRetryToken((token) => token + 1);
+                      else void reload();
+                    },
+                  }}
+                >
+                  {readError}
+                </InlineAlert>
+              ) : null}
+            </div>
           ) : undefined
         }
         draftHistory={model.draftHistory}
         onChangeReaders={(row) => {
-          setError(null);
+          setStepError(null);
           setReadersOf(row);
         }}
         onDiscard={() => askAboutDraft("discard")}
@@ -331,7 +332,7 @@ export function SourcesWorkspace({
       {readersOf?.changeableReaders ? (
         <ReadersDialog
           busy={busy}
-          error={error && !error.read ? error.message : null}
+          error={stepError}
           initial={readersOf.changeableReaders}
           initialDates={readersOf.dates}
           onClose={() => setReadersOf(null)}

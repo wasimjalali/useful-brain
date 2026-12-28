@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { takeRefresh } from "@/components/shell/page-freshness";
 import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
 import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
 import type { ActionResult } from "@/lib/rag/app-errors";
@@ -320,6 +321,37 @@ describe("SourcesWorkspace when the call never reaches the server", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await tick(SOURCES_POLL_MS);
     expect(a.loadSources).toHaveBeenCalledTimes(2);
+  });
+
+  const notSaved = "Couldn't save the change. Try again.";
+  it.each([
+    ["Promote draft", "Promote", "offline", offline, offline, notSaved, unread],
+    ["Discard", "Discard", "offline", offline, offline, notSaved, unread],
+    ["Promote draft", "Promote", "refused", async () => fail("Not promoted."), async () => fail("No answer."), "Not promoted.", "No answer."],
+    ["Discard", "Discard", "refused", async () => fail("Not discarded."), async () => fail("No answer."), "Not discarded.", "No answer."],
+  ])("says both that %s failed and that the reload did (%s, %s)", async (open, confirm, _how, step, read, stepSays, readSays) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>().mockImplementationOnce(read).mockResolvedValue(ok(passed()));
+    mount(passed(), actions({ loadSources, promoteDraft: vi.fn(step), discardDraft: vi.fn(step) }));
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: confirm }));
+    await tick(0);
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    expect(screen.getByText(stepSays)).toBeInTheDocument();
+    expect(screen.getByText(readSays)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(0);
+    expect(screen.queryByText(readSays)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(stepSays);
+  });
+
+  it("marks the other pages as changed even if the reload after a change never works", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    takeRefresh("/admin/sources");
+    const view = mount(sources(), actions({ loadSources: vi.fn<SourcesActions["loadSources"]>().mockImplementation(offline) }));
+    await reindex();
+    view.unmount();
+    expect(takeRefresh("/admin")).toBe(true);
   });
 
   it("leaves a refused step's message when a later read succeeds", async () => {

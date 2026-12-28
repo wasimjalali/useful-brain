@@ -66,7 +66,7 @@ Sources: a poll or reload that can't reach the server
   Path:     /admin/sources
   Selector: the alert's button "Retry"
   Expected: when reading Sources again is refused, or never reaches the server (offline, a deploy: "Couldn't load the latest sources."), an inline alert says why with Retry. The page stays; after a change, Overview, the Library and Activity are refreshed only once a read works.
-            Retry reads again, and a building or checking draft goes on updating. Any later successful read clears the alert; a refused step's message stays. An open upload window keeps asking for its files' stages through a lost connection.
+            Retry reads again, and a building or checking draft goes on updating. A failed step's message and a failed read's show side by side. Any later successful read clears only the read's. Leaving Sources before a read works still leaves the other pages to be read again. An open upload window keeps asking for its files' stages through a lost connection.
             In the reader beside a table (Sources, the Library, To fix), code that can't be fetched closes only the panel, with a toast.
   Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/chat/evidence/document-panel-load.test.tsx
 
