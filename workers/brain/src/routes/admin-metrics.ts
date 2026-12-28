@@ -6,18 +6,19 @@ import {
   WorkerValidationError,
 } from "../../../../src/lib/cf/worker-errors";
 import { askableQuestions, startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { FULL_CHECK } from "../../../../src/lib/eval/full-check";
 import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
 import {
-  EVAL_RUNS_PER_DAY,
   caseDocumentIds,
-  diffRuns,
+  caseOutcomes,
   listEvalRuns,
   loadEvalRunDetail,
-  toCaseOutcome,
 } from "../../../../src/lib/store/eval-runs";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
   ACTIVITY_OUTCOMES,
+  EVAL_RUNS_PER_DAY,
+  NOTHING_TO_ASK,
   HEALTH_DETAIL_CODES,
   type ActivityOutcome,
   type HealthDetailCode,
@@ -238,7 +239,7 @@ const EVAL_RUN_REFUSED = {
   nothing_to_ask: {
     status: 409,
     code: "CONFLICT",
-    message: "You can't read any of the documents the test questions need, so there's nothing to ask.",
+    message: NOTHING_TO_ASK,
   },
 } as const;
 
@@ -324,8 +325,7 @@ export async function handleAdminMetricsRoute(input: {
     if (!detail) {
       throw new WorkerNotFoundError();
     }
-    // Questions and titles are shown only for documents this admin can read: the run may have answered as another admin
-    // with other grants. No corpus: hide them all.
+    // Built with this admin's own read rights: the run may have answered as another admin. No corpus: nothing is readable.
     const { titles } = corpus
       ? await readableTitles(
           corpus,
@@ -335,9 +335,12 @@ export async function handleAdminMetricsRoute(input: {
       : { titles: new Map<string, string>() };
     const body: EvalRunDetailResponse = {
       run: detail.run,
-      cases: detail.cases.map((item) => toCaseOutcome(item, titles)),
       previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
-      ...diffRuns(detail.previous?.cases ?? [], detail.cases),
+      ...caseOutcomes(detail.cases, detail.previous?.cases ?? [], titles),
+      fullCheckPassed:
+        detail.run.status === "completed"
+          ? detail.cases.filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
+          : null,
     };
     done("admin-eval-run");
     return json(body, requestId);

@@ -56,7 +56,7 @@ describe("RunEvalsButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
     expect(dialog).toHaveTextContent(
-      "Asks 99 of the 120 test questions on the live model, with your access. It takes about 40 minutes, uses the model and carries on if you leave the page. Left out: 15 that check people are refused what they can't read, which have to be asked as those people, and 6 about documents you can't read.",
+      "Asks 99 of the 120 test questions on the live model, with your access. It takes about 40 minutes and costs about $0.20. You can leave the page. There are 3 runs a day for all admins. Left out: 15 that check people are refused what they can't read, which have to be asked as those people, and 6 about documents that aren't in the library or that you can't read.",
     );
     expect(runEvals).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Run evals" }));
@@ -69,7 +69,7 @@ describe("RunEvalsButton", () => {
     render(<RunEvalsButton questions={0} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
-    expect(dialog).toHaveTextContent("You can't read any of the documents the test questions need, so there's nothing to ask.");
+    expect(dialog).toHaveTextContent("The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.");
     expect(within(dialog).queryByRole("button", { name: "Run evals" })).toBeNull();
   });
 
@@ -194,7 +194,7 @@ describe("RunStatus", () => {
 
   it("says when the newest run stopped early, and offers no link to answers it doesn't have or the page already shows", () => {
     const { rerender } = render(<RunStatus open={false} run={{ ...row, status: "interrupted", done: 0 }} />);
-    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. Run evals again for a full result.");
+    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. It stops if the library, the app or Jordan Ellis's access changes. Run evals again for a full result.");
     expect(screen.queryByRole("link")).toBeNull();
     rerender(<RunStatus open run={row} />);
     expect(screen.queryByRole("link")).toBeNull();
@@ -231,6 +231,7 @@ describe("RunReport", () => {
     newlyPassing: [],
     passed: [item("eval-05")],
     pendingNote: null,
+    hidden: null,
     ...over,
   });
   const history = [
@@ -283,5 +284,11 @@ describe("RunReport", () => {
     expect(screen.getByText("No earlier run asked the same questions.")).toBeInTheDocument();
     expect(screen.getByText("8 more to run")).toBeInTheDocument();
     expect(screen.queryByText("Full check scored")).toBeNull();
+  });
+
+  it("claims nothing about earlier runs until it's complete, and ends with its hidden questions", () => {
+    render(<RunReport detail={detail({ status: "running", change: null, hidden: "6 questions hidden, 5 passed" })} history={[]} latest={false} />);
+    expect(screen.queryByText("No earlier run asked the same questions.")).toBeNull();
+    expect(screen.getByText("6 questions hidden, 5 passed")).toBeInTheDocument();
   });
 });

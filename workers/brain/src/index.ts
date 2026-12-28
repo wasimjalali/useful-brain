@@ -1268,6 +1268,7 @@ const brainWorker = {
             operations: env.OPERATIONS_DB as OperationsDatabase,
             corpus: env.CORPUS_DB as SqlExecutor,
             runId: evalStep.runId,
+            index: evalStep.index,
             queue: env.APPROVAL_RESUME_QUEUE,
             turn: {
               corpus: env.CORPUS_DB as CorpusSql | undefined,

@@ -288,7 +288,7 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Evals");
     await page.getByRole("button", { name: "Run evals" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Run evals" });
-    await expect(confirm).toContainText(/Asks \d+ of the \d+ test questions on the live model, with your access\. It takes about \d+ minutes, uses the model/);
+    await expect(confirm).toContainText(/Asks \d+ of the \d+ test questions on the live model, with your access\. It takes about \d+ minutes and costs about \$\d+\.\d\d\./);
     await confirm.getByRole("button", { name: "Run evals" }).click();
     await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();

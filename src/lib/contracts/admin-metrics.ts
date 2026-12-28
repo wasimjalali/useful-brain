@@ -220,19 +220,25 @@ export type EvalRunListItem = {
 
 export type EvalRunsResponse = {
   runs: EvalRunListItem[];
-  /** How many questions a run started by the viewing admin would ask now; 0 when they can read none of the documents. */
+  /** How many questions a run started by the viewing admin would ask now; 0 when there's nothing to ask (NOTHING_TO_ASK). */
   askable: number;
 };
 
-/** One question's result as one admin may see it: nothing in it names a document they can't read. */
+/** Runs one UTC day allows, from every admin together. */
+export const EVAL_RUNS_PER_DAY = 3;
+
+/** Why a run can't start for someone when the library holds none of the questions' documents, or none they can read. */
+export const NOTHING_TO_ASK =
+  "The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.";
+
+/** One question's result as one admin may see it. A question about a document they can't read is only in EvalHiddenCases. */
 export type EvalCaseOutcome = {
   id: string;
-  /** Null when it's about a document the viewing admin can't read. */
-  question: string | null;
+  question: string;
   category: BrightwellCategory;
   status: "pass" | "fail";
   answerType: EvalAnswerType;
-  /** Titles of the documents the answer must cite; empty when no document covers the question, or when it's hidden. */
+  /** Titles of the documents the answer must cite; empty when no document covers the question. */
   expected: string[];
   /** Titles of the documents it cited that the viewing admin can read. */
   cited: string[];
@@ -241,6 +247,9 @@ export type EvalCaseOutcome = {
   latencyMs: number | null;
 };
 
+/** The questions about documents the viewing admin can't read, as counts only. */
+export type EvalHiddenCases = { total: number; passed: number; newlyFailing: number; newlyPassing: number };
+
 export type EvalAnswerType = "grounded" | "insufficient_evidence" | "error";
 
 export type EvalRunDetailResponse = {
@@ -248,9 +257,12 @@ export type EvalRunDetailResponse = {
   cases: EvalCaseOutcome[];
   /** The completed run before this one that asked the same questions, if any. */
   previous: { id: string; startedAt: number } | null;
-  /** Case ids that passed in the previous run and fail now, and the reverse. */
+  /** Ids among `cases` that passed in the previous run and fail now, and the reverse. */
   newlyFailing: string[];
   newlyPassing: string[];
+  hidden: EvalHiddenCases;
+  /** How many of this run's questions, hidden ones included, the full check passed; null until the run is complete. */
+  fullCheckPassed: number | null;
 };
 
 export type EvalRunStartResponse = { run: EvalRunListItem };

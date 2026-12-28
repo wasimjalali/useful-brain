@@ -61,9 +61,9 @@ export function RunReport({
                 {detail.differences ? <p className="m-0 text-foreground-3">{detail.differences}</p> : null}
               </div>
             </div>
-          ) : (
+          ) : detail.status === "completed" ? (
             <p className="mt-1.5 mb-0 text-sm leading-5 text-foreground-3">No earlier run asked the same questions.</p>
-          )}
+          ) : null}
           <p className="mt-3 mb-0 max-w-prose text-sm leading-5 text-foreground-3">{detail.scope}</p>
         </div>
         {history.length > 0 ? (

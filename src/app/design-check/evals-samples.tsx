@@ -52,7 +52,7 @@ const RUNS: EvalRunListItem[] = [
 
 const passed = (id: string, over: Partial<EvalCaseOutcome>): EvalCaseOutcome => ({
   id,
-  question: null,
+  question: "",
   category: "single_doc",
   status: "pass",
   answerType: "grounded",
@@ -89,7 +89,6 @@ const CASES: EvalCaseOutcome[] = [
     answerType: "insufficient_evidence",
     latencyMs: 2900,
   }),
-  failed("bw093", { category: "scan", latencyMs: 3700 }),
   passed("bw071", {
     question: "What's the annual-billing list price for Hub Professional per user per month, and what's the minimum number of seats?",
     category: "table",
@@ -111,6 +110,8 @@ const DETAIL = mapRunDetail(
     previous: { id: RUNS[1].id, startedAt: RUNS[1].startedAt },
     newlyFailing: ["bw081", "bw060"],
     newlyPassing: ["bw071"],
+    hidden: { total: 6, passed: 5, newlyFailing: 0, newlyPassing: 0 },
+    fullCheckPassed: 96,
   },
   RUNS,
 );
@@ -121,7 +122,7 @@ export function EvalsSamples() {
     <div className="flex flex-col gap-5">
       <RunStatus open={false} run={rows[0]} />
       <RunStatus open={false} run={rows[1]} />
-      <RunReport detail={{ ...DETAIL, fullCheck: "96 of 99", pendingNote: null }} history={mapRunHistory(RUNS, LATEST.id)} latest />
+      <RunReport detail={DETAIL} history={mapRunHistory(RUNS, LATEST.id)} latest />
       <Panel label="Runs">
         <h2 className={PANEL_TITLE}>Runs</h2>
         <EvalRuns runs={mapRunRows(RUNS)} selectedId={LATEST.id} />

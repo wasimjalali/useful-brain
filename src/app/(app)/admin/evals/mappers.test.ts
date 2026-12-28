@@ -2,17 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import type { EvalCaseOutcome, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 
-import { leftOutText, mapRunDetail, mapRunHistory, mapRunRows, runMinutes } from "./mappers";
+import { leftOutText, mapRunDetail, mapRunHistory, mapRunRows, runCost, runMinutes } from "./mappers";
 
 describe("what a run asks", () => {
-  it("names the permission questions as left out, and the ones about documents the reader can't open", () => {
+  it("names the permission questions as left out, and the ones whose documents the run couldn't use", () => {
     const permission = "Left out: 15 that check people are refused what they can't read, which have to be asked as those people";
     expect(leftOutText(105, "you")).toBe(`${permission}.`);
-    expect(leftOutText(99, "Jordan Ellis")).toBe(`${permission}, and 6 about documents Jordan Ellis can't read.`);
+    expect(leftOutText(99, "Jordan Ellis")).toBe(`${permission}, and 6 about documents that aren't in the library or that Jordan Ellis can't read.`);
   });
 
   it("estimates its length to the nearest five minutes", () => {
     expect([99, 41, 12].map(runMinutes)).toEqual([40, 15, 5]);
+  });
+
+  it("scales the cost to the number of questions", () => {
+    expect([99, 57, 12].map(runCost)).toEqual(["$0.20", "$0.12", "$0.02"]);
   });
 });
 
@@ -113,6 +117,8 @@ describe("mapRunDetail", () => {
     previous: { id: "eval-0", startedAt: 500 },
     newlyFailing: ["eval-03"],
     newlyPassing: ["eval-04"],
+    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    fullCheckPassed: 9,
     ...over,
   });
   const before = run({ id: "eval-0", startedAt: 500 });
@@ -136,14 +142,19 @@ describe("mapRunDetail", () => {
 
   it("says how much of the set was asked, with whose access and what was left out", () => {
     const { scope } = mapRunDetail(detail({ run: run({ total: 99 }) }), []);
-    expect(scope).toMatch(/^99 of the 120 test questions, asked with Jordan Ellis's access\. Left out: 15 .+ and 6 about documents Jordan Ellis can't read\.$/);
+    expect(scope).toMatch(/^99 of the 120 test questions, asked with Jordan Ellis's access\. Left out: 15 .+ and 6 about documents that aren't in the library or that Jordan Ellis can't read\.$/);
   });
 
   it("sets the full check's score on the same questions beside a complete run, never its score on all 120", () => {
-    // The full check of 22 December failed bw010 and passed bw001 and bw002.
-    const cases = [outcome("bw001"), outcome("bw002"), failed("bw010")];
-    expect(mapRunDetail(detail({ cases }), []).fullCheck).toBe("2 of 3");
-    expect(mapRunDetail(detail({ cases, run: run({ status: "running" }) }), []).fullCheck).toBeNull();
+    expect(mapRunDetail(detail(), []).fullCheck).toBe("9 of 10");
+    expect(mapRunDetail(detail({ fullCheckPassed: null, run: run({ status: "running" }) }), []).fullCheck).toBeNull();
+  });
+
+  it("compares only a completed run, whatever Brain sent beside it", () => {
+    for (const status of ["running", "interrupted"] as const) {
+      const view = mapRunDetail(detail({ run: run({ status, done: 0, passed: 0 }), newlyFailing: [], newlyPassing: [] }), [before]);
+      expect([view.change, view.differences]).toEqual([null, null]);
+    }
   });
 
   it("has no comparison before a second run", () => {
@@ -205,21 +216,26 @@ describe("mapRunDetail", () => {
     expect(mapRunDetail(detail({ cases: [failed("eval-02", over)] }), []).failed[0].reason).toBe(reason);
   });
 
-  it("says a question or a citation is hidden, and claims nothing about what it hides", () => {
-    const hidden = { question: null, expected: [], cited: [], citedHidden: true, answerType: "grounded" as const };
-    const view = mapRunDetail(detail({ cases: [outcome("eval-01", hidden), failed("eval-02", hidden)], newlyPassing: [] }), []);
-    const cited = "Some of the documents it cited are hidden because you can't read them.";
+  it("says when a citation is hidden", () => {
+    const view = mapRunDetail(detail({ cases: [outcome("eval-01", { cited: [], citedHidden: true })] }), []);
     expect(view.passed[0]).toMatchObject({
-      question: "A question about a document you can't read",
       meta: "One document · Answered",
-      reason: cited,
+      reason: "Some documents it cited are hidden: they aren't in the library or you can't read them.",
     });
-    expect(view.failed[0].reason).toBe(`Didn't cite what it needed. ${cited}`);
+  });
+
+  it("puts hidden questions in one line, and counts what flipped among them", () => {
+    const hidden = { total: 6, passed: 5, newlyFailing: 1, newlyPassing: 0 };
+    const view = mapRunDetail(detail({ hidden, newlyFailing: [], newlyPassing: [] }), []);
+    expect(view.hidden).toBe("6 questions about documents that aren't in the library or that you can't read, 5 passed");
+    expect(view.change).toMatchObject({ text: "1 newly failing since the run of", tone: "danger" });
+    expect(mapRunDetail(detail(), []).hidden).toBeNull();
+    expect(mapRunDetail(detail({ hidden: { ...hidden, total: 1, passed: 0 } }), []).hidden).toMatch(/^1 question about .+, 0 passed$/);
   });
 
   it("says what's left of a running run and what an interrupted run never answered", () => {
-    expect(mapRunDetail(detail({ run: run({ status: "running" }) }), []).pendingNote).toBe("6 more to run");
-    expect(mapRunDetail(detail({ run: run({ status: "interrupted" }) }), []).pendingNote).toBe("Stopped before 6 questions");
-    expect(mapRunDetail(detail({ run: run({ total: 4 }) }), []).pendingNote).toBeNull();
+    expect(mapRunDetail(detail({ run: run({ status: "running", done: 4 }) }), []).pendingNote).toBe("6 more to run");
+    expect(mapRunDetail(detail({ run: run({ status: "interrupted", done: 4 }) }), []).pendingNote).toBe("Stopped before 6 questions");
+    expect(mapRunDetail(detail({ run: run() }), []).pendingNote).toBeNull();
   });
 });

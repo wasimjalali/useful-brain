@@ -1,4 +1,4 @@
-import type { EvalCaseOutcome, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
+import type { EvalCaseOutcome, EvalHiddenCases, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 import { EVAL_CATEGORY_LABEL, FULL_CHECK, PERMISSION_QUESTIONS } from "@/lib/eval/full-check";
 import { isoDayLabel } from "@/lib/format";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
@@ -11,12 +11,23 @@ export function runMinutes(questions: number): number {
   return Math.max(5, Math.round((questions * SECONDS_PER_QUESTION) / 60 / 5) * 5);
 }
 
+/** About $0.20 for 99 questions. Runs of all 120 measured $0.19 and $0.25 (evals/results/2026-12-19-host-first-search). */
+const DOLLARS_PER_QUESTION = 0.2 / 99;
+
+/** What a run of this many questions costs in model use, as "$0.20". */
+export function runCost(questions: number): string {
+  return `$${(questions * DOLLARS_PER_QUESTION).toFixed(2)}`;
+}
+
+/** Documents a question can't be asked or shown about. The two reasons aren't told apart, so neither is claimed. */
+const unavailableTo = (reader: string) => `documents that aren't in the library or that ${reader} can't read`;
+
 /** Which of the full check's questions a run of this size doesn't ask, and why. `reader` is whose access it uses. */
 export function leftOutText(questions: number, reader: string): string {
   const unread = FULL_CHECK.questions - PERMISSION_QUESTIONS - questions;
   const permission = `${PERMISSION_QUESTIONS} that check people are refused what they can't read, which have to be asked as those people`;
   return unread > 0
-    ? `Left out: ${permission}, and ${unread} about documents ${reader} can't read.`
+    ? `Left out: ${permission}, and ${unread} about ${unavailableTo(reader)}.`
     : `Left out: ${permission}.`;
 }
 
@@ -161,6 +172,8 @@ export type EvalRunDetailView = {
   newlyPassing: EvalCaseView[];
   /** Everything else that passed. */
   passed: EvalCaseView[];
+  /** The questions this admin can't be shown, in one line; null when there are none. */
+  hidden: string | null;
   /** What's left of a running run, or what an interrupted run never answered; null when complete. */
   pendingNote: string | null;
 };
@@ -186,15 +199,15 @@ function headline(run: EvalRunListItem): string {
 }
 
 function mapChange(response: EvalRunDetailResponse): EvalRunDetailView["change"] {
-  const { previous, newlyFailing, newlyPassing } = response;
-  if (!previous) return null;
-  const flips = [
-    ...(newlyFailing.length ? [`${newlyFailing.length} newly failing`] : []),
-    ...(newlyPassing.length ? [`${newlyPassing.length} newly passing`] : []),
-  ];
+  const { run, previous, hidden } = response;
+  // A partial run has answers missing, so it can't be called the same or better.
+  if (!previous || run.status !== "completed") return null;
+  const failing = response.newlyFailing.length + hidden.newlyFailing;
+  const passing = response.newlyPassing.length + hidden.newlyPassing;
+  const flips = [...(failing ? [`${failing} newly failing`] : []), ...(passing ? [`${passing} newly passing`] : [])];
   return {
     text: flips.length ? `${listed(flips)} since the run of` : "Same results as the run of",
-    tone: newlyFailing.length ? "danger" : newlyPassing.length ? "success" : "muted",
+    tone: failing ? "danger" : passing ? "success" : "muted",
     previousAt: previous.startedAt,
   };
 }
@@ -219,8 +232,12 @@ function figure(value: string, before: string | null): EvalFigureView {
   return { value, note: before === value ? "Same as before" : `Was ${before}` };
 }
 
-const HIDDEN_QUESTION = "A question about a document you can't read";
-const HIDDEN_CITED = "Some of the documents it cited are hidden because you can't read them.";
+const HIDDEN_CITED = "Some documents it cited are hidden: they aren't in the library or you can't read them.";
+
+function hiddenLine({ total, passed }: EvalHiddenCases): string | null {
+  if (total === 0) return null;
+  return `${total} ${total === 1 ? "question" : "questions"} about ${unavailableTo("you")}, ${passed} passed`;
+}
 
 /** Why a question failed, from what Brain stored about it. */
 function failureReason(c: EvalCaseOutcome): string {
@@ -229,9 +246,6 @@ function failureReason(c: EvalCaseOutcome): string {
     return c.answerType === "grounded"
       ? "Answered when it should have said there isn't enough evidence."
       : "Said there isn't enough evidence, but still cited a document.";
-  }
-  if (c.question === null) {
-    return c.answerType === "grounded" ? "Didn't cite what it needed." : "Found no evidence to answer from.";
   }
   if (c.answerType === "insufficient_evidence") {
     return `Found no evidence to answer from. It should have cited ${listed(c.expected)}.`;
@@ -249,7 +263,7 @@ function mapCase(c: EvalCaseOutcome, flipped: boolean): EvalCaseView {
   const reasons = [...(passed ? [] : [failureReason(c)]), ...(c.citedHidden ? [HIDDEN_CITED] : [])];
   return {
     id: c.id,
-    question: c.question ?? HIDDEN_QUESTION,
+    question: c.question,
     meta: parts.join(" · "),
     reason: reasons.join(" ") || null,
     flipped,
@@ -261,12 +275,6 @@ function pendingNote(status: EvalRunListItem["status"], left: number): string | 
   if (left <= 0) return null;
   if (status === "running") return `${left} more to run`;
   return `Stopped before ${left} ${left === 1 ? "question" : "questions"}`;
-}
-
-/** The full check's score on the questions of a complete run, so the two are compared like for like. */
-function fullCheckOn(cases: EvalCaseOutcome[]): string {
-  const failed = cases.filter((c) => FULL_CHECK.failedIds.includes(c.id)).length;
-  return `${cases.length - failed} of ${cases.length}`;
 }
 
 /** One run with its cases. `runs` is the runs list, where the run before it is looked up for its figures. */
@@ -287,10 +295,10 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     headline: headline(run),
     scope: `${run.total} of the ${FULL_CHECK.questions} test questions, asked with ${run.startedBy}'s access. ${leftOutText(run.total, run.startedBy)}`,
     change: mapChange(response),
-    differences: mapDifferences(run, before),
+    differences: mapDifferences(run, compared),
     expectedCited: figure(cited(run), compared ? cited(compared) : null),
     latency: figure(seconds(run.medianLatencyMs), compared ? seconds(compared.medianLatencyMs) : null),
-    fullCheck: run.status === "completed" ? fullCheckOn(response.cases) : null,
+    fullCheck: response.fullCheckPassed === null ? null : `${response.fullCheckPassed} of ${run.total}`,
     model: run.answerModel ? modelDisplayName(run.answerModel) : "-",
     modelId: run.answerModel,
     generation: run.corpusGenerationId ? shortGenerationId(run.corpusGenerationId) : "-",
@@ -299,6 +307,7 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     failed: [...cases("fail", true), ...cases("fail", false)],
     newlyPassing: cases("pass", true),
     passed: cases("pass", false),
-    pendingNote: pendingNote(run.status, run.total - response.cases.length),
+    hidden: hiddenLine(response.hidden),
+    pendingNote: pendingNote(run.status, run.total - run.done),
   };
 }

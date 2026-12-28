@@ -5,7 +5,7 @@ import { RunReport } from "@/components/admin/evals/run-report";
 import { RunStatus } from "@/components/admin/evals/run-status";
 import { ClipboardCheckIcon } from "@/components/icons";
 import { brainJson } from "@/lib/cf/brain-client";
-import type { EvalRunDetailResponse, EvalRunsResponse } from "@/lib/contracts/admin-metrics";
+import { NOTHING_TO_ASK, type EvalRunDetailResponse, type EvalRunsResponse } from "@/lib/contracts/admin-metrics";
 import { FULL_CHECK } from "@/lib/eval/full-check";
 import { PageHeader } from "@/ui/page-header";
 import { Panel, PANEL_TITLE } from "@/ui/panel";
@@ -71,7 +71,7 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
                 <span className="text-sm leading-5 text-foreground-3">
                   {askable > 0
                     ? `Run evals asks ${askable} of these questions on the live model with your access. It takes about ${runMinutes(askable)} minutes.`
-                    : "Run evals asks these questions on the live model with your access, but you can't read the documents they need."}
+                    : NOTHING_TO_ASK}
                 </span>
               </span>
             </Panel>

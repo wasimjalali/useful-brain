@@ -53,7 +53,7 @@ function CaseGroup({ title, cases, passed }: { title: string; cases: EvalCaseVie
 
 /** A run's questions: what failed and why, what newly passes, then the rest folded away until asked for. */
 export function RunCases({ detail }: { detail: EvalRunDetailView }) {
-  const { failed, newlyPassing, passed, pendingNote } = detail;
+  const { failed, newlyPassing, passed, hidden, pendingNote } = detail;
   return (
     <div className="flex flex-col gap-6">
       <CaseGroup cases={failed} passed={false} title="Failed" />
@@ -78,6 +78,7 @@ export function RunCases({ detail }: { detail: EvalRunDetailView }) {
           </CollapsibleContent>
         </Collapsible>
       ) : null}
+      {hidden ? <p className="m-0 text-sm leading-5 text-foreground-3">{hidden}</p> : null}
       {pendingNote ? <p className="m-0 text-sm leading-5 text-foreground-3">{pendingNote}</p> : null}
     </div>
   );
