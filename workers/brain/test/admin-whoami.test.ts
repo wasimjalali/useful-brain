@@ -144,7 +144,7 @@ describe("GET /config", () => {
     const response = await call("/config", cookies["member-jordan"]);
     const body = (await response.json()) as BrainConfig;
     expect(body.models).toEqual({
-      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
       embedding: "@cf/baai/bge-m3",
       reranker: "@cf/baai/bge-reranker-base",
     });

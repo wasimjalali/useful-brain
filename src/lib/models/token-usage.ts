@@ -60,6 +60,8 @@ export function usageFromChatResponse(response: unknown): TokenUsage {
 /** Sums the usage of a turn's chat calls. One meter per turn. */
 export class TokenMeter {
   private calls = 0;
+  /** Calls that threw. A failed repair or coverage call doesn't fail its turn, so this is the only sign of it. */
+  failedCalls = 0;
   private readonly sums: Record<(typeof FIELDS)[number], number | null> = {
     inputTokens: 0,
     outputTokens: 0,
@@ -86,11 +88,17 @@ type ChatRunner<Options> = {
   run(model: string, input: Record<string, unknown>, options?: Options): Promise<unknown>;
 };
 
-/** A chat runner that records each response's usage on the meter, then returns it unchanged. */
+/** A chat runner that records each response's usage, or its failure, on the meter, then returns or throws it unchanged. */
 export function meteredChatRunner<Options>(runner: ChatRunner<Options>, meter: TokenMeter): ChatRunner<Options> {
   return {
     run: async (model, input, options) => {
-      const response = await runner.run(model, input, options);
+      let response: unknown;
+      try {
+        response = await runner.run(model, input, options);
+      } catch (error) {
+        meter.failedCalls += 1;
+        throw error;
+      }
       meter.record(usageFromChatResponse(response));
       return response;
     },

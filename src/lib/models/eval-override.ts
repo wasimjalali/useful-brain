@@ -3,7 +3,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { IdentityMode } from "../auth/identity-mode";
 import { GLM_5_3_FLASH_ID } from "./glm-5-3-flash";
 import { workersAiChatModel } from "./workers-ai-chat-model";
-import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "./selection";
+import { CHAT_MODEL_ID, EVAL_REASONING_EFFORTS, VERTEX_CHAT_MODEL_ID, type ReasoningEffort } from "./selection";
 
 export class EvalModelOverrideForbidden extends Error {
   constructor() {
@@ -80,6 +80,30 @@ export function parseEvalModelOverride(
     );
   }
   return raw;
+}
+
+/**
+ * Parse an optional caller-supplied reasoning effort for an eval turn, guarded like `parseEvalModelOverride`. It
+ * applies to the production model only: another model may ignore or reject it, and the turn would still record it.
+ */
+export function parseEvalReasoningEffort(
+  identityMode: IdentityMode,
+  raw: unknown,
+  answerModelId: string,
+): ReasoningEffort | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  if (identityMode !== "loopback") {
+    throw new EvalModelOverrideForbidden();
+  }
+  const effort = EVAL_REASONING_EFFORTS.find((candidate) => candidate === raw);
+  if (!effort || answerModelId !== CHAT_MODEL_ID) {
+    throw new EvalModelOverrideInvalid(
+      `evalReasoningEffort must be one of ${EVAL_REASONING_EFFORTS.join(", ")}, on the production model`,
+    );
+  }
+  return effort;
 }
 
 /**

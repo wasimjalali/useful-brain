@@ -100,6 +100,10 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789      
 npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --expect-model google/gemini-3.8-flash   # the Brain's own backend, no override
 ```
 
+`--effort high|low|none` runs the production model at that reasoning effort, on a loopback Brain only. Each effort writes its own files, the recorded pipeline version ends in `effort-<value>`, and a turn whose Brain doesn't confirm the effort stops the run.
+
+`--pace <seconds>` is the least time between two turn starts. Workers AI allows 20 requests a minute per account and model, and a turn makes about 3, so use `--pace 10`. A turn that stays unavailable, or that had a model call fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
+
 `--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part.
 
 For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).

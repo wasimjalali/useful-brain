@@ -100,7 +100,7 @@ flowchart LR
 
 Hybrid retrieval fuses D1 FTS5 keyword search with Vectorize dense search, both ACL-filtered in the store. It rescores keywords over the allowed set only, reranks with a cross-encoder and applies an eval-calibrated relevance floor. D1 is authoritative. Vectorize is a rebuildable projection, reconciled against D1 before any generation is promoted. Uploads land in R2, and Queues and Workflows run ingestion and approval resume. More in [docs/architecture.md](docs/architecture.md).
 
-Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings and `@cf/baai/bge-reranker-base` for reranking.
+Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings and `@cf/baai/bge-reranker-base` for reranking.
 
 ## Stack
 

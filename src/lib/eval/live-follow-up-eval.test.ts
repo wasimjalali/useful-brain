@@ -139,6 +139,14 @@ describe("running saved conversations", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("asks every turn at the given effort, and stops when Brain doesn't confirm it", async () => {
+    const asked = brain();
+    await expect(
+      runConversations([conversation], { brainUrl: "http://brain.test", expectedModel: CHAT_MODEL_ID, effort: "low" }),
+    ).rejects.toThrow(/expected reasoning effort low/);
+    expect(asked.map((body) => body.evalReasoningEffort)).toEqual(["low"]);
+  });
+
   it("asks every follow-up in the first turn's saved conversation, as no assumed person", async () => {
     const asked = brain();
     const { rows } = await run();

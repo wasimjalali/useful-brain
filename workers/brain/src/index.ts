@@ -43,6 +43,7 @@ import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
   parseEvalModelOverride,
+  parseEvalReasoningEffort,
 } from "../../../src/lib/models/eval-override";
 import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
 import {
@@ -795,6 +796,7 @@ const brainWorker = {
           assumePrincipalId?: unknown;
           scopeDocumentId?: unknown;
           evalModel?: unknown;
+          evalReasoningEffort?: unknown;
           retryOfMessageId?: unknown;
         };
         try {
@@ -839,7 +841,12 @@ const brainWorker = {
           // from the directory; a client grant list next to the id is refused
           // in loopback mode and ignored in session mode.
           requireAdmin(principal);
-          if (retry || body.evalModel !== undefined || body.persistConversation === true) {
+          if (
+            retry ||
+            body.evalModel !== undefined ||
+            body.evalReasoningEffort !== undefined ||
+            body.persistConversation === true
+          ) {
             throw new WorkerValidationError();
           }
           if (identityMode === "loopback" && body.assumePrincipal !== undefined) {
@@ -875,8 +882,14 @@ const brainWorker = {
           throw error;
         }
         let evalModelOverride;
+        let evalReasoningEffort;
         try {
           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
+          evalReasoningEffort = parseEvalReasoningEffort(
+            identityMode,
+            body.evalReasoningEffort,
+            evalModelOverride ?? chatModelFor(chatBackend.backend).id,
+          );
         } catch (error) {
           if (error instanceof EvalModelOverrideForbidden) {
             throw new WorkerForbiddenError();
@@ -896,6 +909,7 @@ const brainWorker = {
           ...turnDeps(env, principal),
           assumedPrincipal,
           evalModelOverride,
+          evalReasoningEffort,
           scopeDocumentId,
           question,
           conversationId,
