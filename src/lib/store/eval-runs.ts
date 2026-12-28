@@ -156,7 +156,8 @@ function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: stri
     expectedSources: covered.length,
     expectedCited: covered.filter((item) => citedExpected(askedQuestion(item.id), item.citedDocumentIds)).length,
     medianLatencyMs: median(cases.map((item) => item.latencyMs)),
-    answerModel: row.answer_model,
+    // The row names the model from the start; until a question got an answer, none has answered.
+    answerModel: cases.some((item) => item.answerType !== "error") ? row.answer_model : null,
     corpusGenerationId: row.corpus_generation_id,
     promptVersion: row.prompt_version,
     retrievalConfigVersion: row.retrieval_config_version,
@@ -205,6 +206,8 @@ export async function createEvalRun(
     total: number;
     now: number;
     corpusGenerationId: string | null;
+    /** Null when there's no model to name yet: the first answer sets it. */
+    answerModel: string | null;
     promptVersion: string;
     retrievalConfigVersion: string;
   },
@@ -215,9 +218,9 @@ export async function createEvalRun(
     .prepare(
       `INSERT INTO eval_runs (
          id, owner_principal_id, status, total, passed, started_at, finished_at, results_json,
-         corpus_generation_id, prompt_version, retrieval_config_version, heartbeat_at
+         corpus_generation_id, answer_model, prompt_version, retrieval_config_version, heartbeat_at
        )
-       SELECT ?, ?, 'running', ?, 0, ?, NULL, '[]', ?, ?, ?, ?
+       SELECT ?, ?, 'running', ?, 0, ?, NULL, '[]', ?, ?, ?, ?, ?
        WHERE NOT EXISTS (SELECT 1 FROM eval_runs WHERE status = 'running')
          AND (SELECT COUNT(*) FROM eval_runs
               WHERE started_at >= ? AND NOT (status = 'interrupted' AND results_json = '[]')) < ?`,
@@ -228,6 +231,7 @@ export async function createEvalRun(
       input.total,
       input.now,
       input.corpusGenerationId,
+      input.answerModel,
       input.promptVersion,
       input.retrievalConfigVersion,
       input.now,
@@ -250,7 +254,7 @@ export type EvalRunState = {
   corpusGenerationId: string | null;
   promptVersion: string | null;
   retrievalConfigVersion: string | null;
-  /** Null until a question got an answer. */
+  /** The model the run started with, or its first answer's when none was known at the start. */
   answerModel: string | null;
   cases: StoredEvalCase[];
 };

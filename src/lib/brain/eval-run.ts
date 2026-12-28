@@ -78,8 +78,11 @@ function buildVersions() {
   return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT) };
 }
 
+/** What decides the model a turn answers on. */
+type AnswerModelDeps = Pick<EvalTurnDeps, "runtime" | "ai" | "chatBackend">;
+
 /** The model a turn would answer on, without calling it; null when there's none to call. */
-function answerModelId(turn: EvalTurnDeps): string | null {
+function answerModelId(turn: AnswerModelDeps): string | null {
   if (turn.runtime) {
     return turn.runtime.model.id;
   }
@@ -96,6 +99,7 @@ export async function startEvalRun(input: {
   corpus: SqlExecutor;
   principal: DirectoryRecord;
   queue: EvalRunQueue;
+  turn: AnswerModelDeps;
   now: number;
 }): Promise<EvalRunCreated | { status: "nothing_to_ask" }> {
   const { generationId, questions } = await askableQuestions(input.corpus, input.principal);
@@ -107,6 +111,7 @@ export async function startEvalRun(input: {
     total: questions.length,
     now: input.now,
     corpusGenerationId: generationId,
+    answerModel: answerModelId(input.turn),
     ...buildVersions(),
   });
   if (created.status !== "started") {

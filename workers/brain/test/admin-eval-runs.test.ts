@@ -18,6 +18,7 @@ import {
   type EvalRunStartResponse,
 } from "../../../src/lib/contracts/admin-metrics";
 import { DEMO_MODEL_ID, createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
+import { CHAT_MODEL_ID } from "../../../src/lib/models/selection";
 import { askedQuestion } from "../../../src/lib/eval/asked-questions";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { activeGenerationId, promoteGeneration } from "../../../src/lib/store/corpus-d1";
@@ -64,11 +65,11 @@ const sessionEnv = {
   APPROVAL_RESUME_QUEUE: queue,
 } as unknown as typeof env;
 
-async function call(path: string, cookie?: string, method = "GET"): Promise<Response> {
+async function call(path: string, cookie?: string, method = "GET", over: Record<string, unknown> = {}): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, { method, headers: cookie ? { cookie } : {} }),
-    sessionEnv,
+    { ...sessionEnv, ...over },
     ctx,
   );
   await waitOnExecutionContext(ctx);
@@ -459,6 +460,22 @@ describe("eval run steps", () => {
     await step("eval-same", 1);
     expect(await loadEvalRunState(env.OPERATIONS_DB, "eval-same")).toMatchObject({ status: "running" });
     expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the model it started with, so a run whose answers all errored stops when the model changes", async () => {
+    const started = await call("/admin/evals/runs", cookies["member-jordan"], "POST", { AI: {} });
+    const { run } = (await started.json()) as EvalRunStartResponse;
+    expect((await loadEvalRunState(env.OPERATIONS_DB, run.id))?.answerModel).toBe(CHAT_MODEL_ID);
+    const failingOn = (id: string) => ({ ...offlineRuntime, model: { ...offlineRuntime.model, id } });
+
+    await step(run.id, 0, failingOn(CHAT_MODEL_ID));
+    await step(run.id, 1, failingOn(CHAT_MODEL_ID));
+    expect(await loadEvalRunState(env.OPERATIONS_DB, run.id)).toMatchObject({ status: "running", cases: [{}, {}] });
+    // No question got an answer, so the page names no model.
+    expect((await open(run.id)).run.answerModel).toBeNull();
+
+    await step(run.id, 2, failingOn("another-model"));
+    expect(await loadEvalRunState(env.OPERATIONS_DB, run.id)).toMatchObject({ status: "interrupted", cases: [{}, {}] });
   });
 
   it("stops a run whose starter was removed, without calling the model", async () => {

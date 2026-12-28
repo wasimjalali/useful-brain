@@ -194,7 +194,7 @@ describe("RunStatus", () => {
 
   it("says when the newest run stopped early, and offers no link to answers it doesn't have or the page already shows", () => {
     const { rerender } = render(<RunStatus open={false} run={{ ...row, status: "interrupted", done: 0 }} />);
-    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. It stops if the library, the app or Jordan Ellis's access changes. Run evals again for a full result.");
+    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. It stops if the library, the app or Jordan Ellis's access changes, or if it gets stuck. Run evals again for a full result.");
     expect(screen.queryByRole("link")).toBeNull();
     rerender(<RunStatus open run={row} />);
     expect(screen.queryByRole("link")).toBeNull();

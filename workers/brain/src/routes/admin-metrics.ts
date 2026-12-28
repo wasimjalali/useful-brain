@@ -48,14 +48,18 @@ import { loadLatestServiceHealth } from "../../../../src/lib/store/service-healt
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
+import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
+import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
-type MetricsEnv = {
+type MetricsEnv = ChatBackendEnv & {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
   /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
   CHAT_BACKEND?: string;
+  /** Names the model an eval run starts with; its steps do the calls. */
+  AI?: unknown;
   /** Carries eval run steps beside approval resumes (src/lib/brain/eval-run.ts). */
   APPROVAL_RESUME_QUEUE?: EvalRunQueue;
 };
@@ -289,7 +293,14 @@ export async function handleAdminMetricsRoute(input: {
     if (!env.APPROVAL_RESUME_QUEUE || !corpus) {
       throw new Error("eval runs need the Brain queue and corpus bindings");
     }
-    const outcome = await startEvalRun({ operations, corpus, principal, queue: env.APPROVAL_RESUME_QUEUE, now });
+    const outcome = await startEvalRun({
+      operations,
+      corpus,
+      principal,
+      queue: env.APPROVAL_RESUME_QUEUE,
+      turn: { ai: env.AI as WorkersAiRunner | undefined, chatBackend: resolveChatBackend(env) },
+      now,
+    });
     if (outcome.status !== "started") {
       const { status, ...body } = EVAL_RUN_REFUSED[outcome.status];
       return json(body, requestId, status);
