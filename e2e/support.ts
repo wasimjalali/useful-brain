@@ -11,7 +11,7 @@ export type Theme = (typeof THEMES)[number];
 export const VISITOR = "playwright/.auth/visitor.json";
 
 /** Pages that always render light (src/lib/theme-key.ts LIGHT_ONLY_PATHS): shot once, in light. */
-export const LIGHT_ONLY = new Set(["/open", "/design-check"]);
+export const LIGHT_ONLY = new Set(["/design-check"]);
 
 /** Makes the app's shuffles deal the same questions on every run, for shots. Call it before the first visit. */
 export async function fixShuffle(page: Page): Promise<void> {

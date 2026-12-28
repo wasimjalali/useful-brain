@@ -74,13 +74,14 @@ describe("theme storage", () => {
   });
 
   it("applyTheme keeps light-only pages light", () => {
-    window.history.replaceState(null, "", "/open");
-    applyTheme("dark");
-    expect(isDark()).toBe(false);
     window.history.replaceState(null, "", "/design-check");
     applyTheme("dark");
     expect(isDark()).toBe(false);
-    window.history.replaceState(null, "", "/opener");
+    window.history.replaceState(null, "", "/design-checker");
+    applyTheme("dark");
+    expect(isDark()).toBe(true);
+    applyTheme("light");
+    window.history.replaceState(null, "", "/open");
     applyTheme("dark");
     expect(isDark()).toBe(true);
   });
@@ -121,7 +122,7 @@ describe("pre-paint script", () => {
     new Function(THEME_INIT_SCRIPT)();
     expect(isDark()).toBe(true);
     document.documentElement.classList.remove("dark");
-    window.history.replaceState(null, "", "/open/anything");
+    window.history.replaceState(null, "", "/design-check/anything");
     new Function(THEME_INIT_SCRIPT)();
     expect(isDark()).toBe(false);
   });

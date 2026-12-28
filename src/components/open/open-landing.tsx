@@ -1,11 +1,6 @@
-import Image from "next/image";
+import type { ReactNode } from "react";
 
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
-import {
-  campaignRun,
-  formatPassRate,
-  NORTHWIND_CAMPAIGN,
-} from "@/lib/eval/campaign-snapshot";
 import {
   OPEN_BOOK_HREF,
   OPEN_BOOK_LABEL,
@@ -14,153 +9,214 @@ import {
   OPEN_GITHUB_LABEL,
 } from "@/lib/open-site";
 
-const latest = campaignRun(NORTHWIND_CAMPAIGN.latestKey);
+import { BRIGHTWELL_SCORE } from "./brightwell-score";
+import { OpenShot } from "./open-shot";
 
-function UsefulBuildMark({ className }: { className?: string }) {
+/** For a plain link, never a router one: on the demo host only a full page load signs a visitor in (demo-sign-in.ts). */
+const DEMO_HREF = "/chat";
+
+const COLUMN = "mx-auto w-full max-w-6xl px-6";
+const HEADING = "text-3xl leading-tight font-medium tracking-title text-balance";
+const LEAD = "text-xl leading-7 text-pretty text-foreground-3";
+/** A crop from inside a window gets the window's edge back. */
+const FRAME = "overflow-hidden rounded-stage shadow-window";
+const LINK = "underline decoration-border-strong underline-offset-4 transition-colors duration-150 hover:decoration-foreground";
+
+function TryDemo() {
   return (
-    <svg aria-hidden="true" className={className} viewBox="0 0 32 32">
-      <path d="M4 4H11V21H28V28H4Z" fill="currentColor" />
-      <path d="M14 4H28V18H21V11H14Z" fill="currentColor" />
-    </svg>
+    <a className="btn btn-primary min-h-12 px-5 text-lg" href={DEMO_HREF}>
+      Try the demo
+    </a>
   );
 }
 
-function HeroGrid() {
+function BookAudit() {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <svg className="h-full w-full" preserveAspectRatio="none" viewBox="0 0 1440 620">
-        <defs>
-          <pattern id="open-sheet-grid" height="96" patternUnits="userSpaceOnUse" width="96">
-            <path d="M96 0H0V96" fill="none" stroke="var(--border-strong)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          </pattern>
-        </defs>
-        <rect fill="url(#open-sheet-grid)" height="620" opacity="0.56" width="1440" />
-        <path d="M0 540H1440" fill="none" opacity="0.18" stroke="var(--foreground-3)" vectorEffect="non-scaling-stroke" />
-        <path d="M192 0V620M1248 0V620" fill="none" opacity="0.18" stroke="var(--foreground-3)" vectorEffect="non-scaling-stroke" />
-        <path d="M1224 72V120M1272 72V120M1224 72H1272M1224 120H1272" fill="none" opacity="0.24" stroke="var(--foreground-3)" vectorEffect="non-scaling-stroke" />
-      </svg>
-    </div>
+    <a className="btn btn-secondary min-h-12 px-5 text-lg" href={OPEN_BOOK_HREF}>
+      {OPEN_BOOK_LABEL}
+    </a>
   );
 }
 
-const SHOTS = [
-  {
-    src: "/open/chat.png",
-    alt: "Useful Brain chat with a cited answer and the evidence inspector open.",
-    title: "Chat",
-    body: "Every factual answer cites the retrieved chunk. Missing evidence is a refusal, not a guess.",
-  },
-  {
-    src: "/open/sources.png",
-    alt: "Useful Brain Sources inventory with the operator corpus and document list.",
-    title: "Sources",
-    body: "The operator corpus stays visible. Promotion is an explicit step, so a failed draft cannot change retrieval.",
-  },
-  {
-    src: "/open/evals.png",
-    alt: "Useful Brain Evals dashboard for the locked Northwind campaign.",
-    title: "Evals",
-    body: `Locked Northwind run: ${latest.passed}/${latest.scored}, ${formatPassRate(latest.passRate)}. ${NORTHWIND_CAMPAIGN.documents} documents, ${NORTHWIND_CAMPAIGN.questions} questions.`,
-  },
-] as const;
+/** A claim on the left and the product doing it on the right; stacked below 1024px. */
+function Proof({ title, children, shot }: { title: string; children: ReactNode; shot: ReactNode }) {
+  return (
+    <section className={`${COLUMN} grid items-center gap-x-16 gap-y-8 pt-24 lg:grid-cols-5 lg:pt-36`}>
+      <div className="flex flex-col gap-4 lg:col-span-2">
+        <h2 className={HEADING}>{title}</h2>
+        {children}
+      </div>
+      <div className={`lg:col-span-3 bg-card pb-3 ${FRAME}`}>{shot}</div>
+    </section>
+  );
+}
 
 export function OpenLanding() {
   return (
-    <div className="min-h-full bg-background text-foreground">
-      <header className="sticky top-0 z-10 border-b border-transparent bg-background/90">
-        <div className="mx-auto flex h-[72px] max-w-[1248px] items-center gap-6 px-6">
-          <div className="mr-auto flex items-center gap-3.5">
-            <a aria-label="Useful Brain" href="/open">
-              <UsefulBrainLogo />
-            </a>
-            {/* Named by its text, "by Useful Build", on every width: the spaces keep the words apart for assistive tech
-                (a flex row drops them from the layout), and on a phone the full name stays readable behind "UB". */}
-            <a
-              className="flex min-h-10 items-center gap-1.5 border-l border-border-strong pl-3.5 text-[13px] text-foreground-3 transition-colors duration-150 hover:text-foreground"
-              href={OPEN_BUILD_HREF}
-            >
-              <span>by</span>{" "}
-              <UsefulBuildMark className="size-[17px]" />{" "}
-              <strong className="sr-only text-[13.5px] font-medium text-foreground sm:not-sr-only">Useful Build</strong>
-              <span aria-hidden="true" className="font-medium text-foreground sm:hidden">
-                UB
-              </span>
-            </a>
-          </div>
-          <a className="btn btn-primary min-h-10 px-3 text-base leading-5" href={OPEN_BOOK_HREF}>
-            {OPEN_BOOK_LABEL}
+    <div className="min-h-full bg-background text-foreground [--app-ring-gap:var(--background)]">
+      <header className={`${COLUMN} flex h-18 items-center justify-between gap-3 whitespace-nowrap`}>
+        <div className="flex items-center gap-3.5">
+          <a className="flex min-h-10 items-center" href="/open">
+            <UsefulBrainLogo />
+          </a>
+          <a
+            className="hidden min-h-10 items-center border-l border-border-strong pl-3.5 text-sm text-foreground-3 transition-colors duration-150 hover:text-foreground sm:flex"
+            href={OPEN_BUILD_HREF}
+          >
+            by Useful Build
           </a>
         </div>
+        <a className="btn btn-secondary min-h-10 px-2.5 text-base sm:px-3.5" href={OPEN_BOOK_HREF}>
+          {OPEN_BOOK_LABEL}
+        </a>
       </header>
 
       <main>
-        <section className="relative overflow-hidden py-16 text-center sm:py-24">
-          <HeroGrid />
-          <div className="relative mx-auto max-w-[1248px] px-6">
-          <h1 className="mx-auto max-w-[16em] text-[2.5rem] font-medium leading-[1.02] tracking-[-0.042em] text-foreground sm:text-[4rem]">
-            Answers only from evidence you can inspect.
+        <section className={`${COLUMN} pt-14 sm:pt-20`}>
+          <h1 className="max-w-3xl text-hero leading-none font-medium tracking-title text-balance">
+            Answers from your own documents, with the proof attached.
           </h1>
-          <p className="mx-auto mt-6 max-w-[52ch] text-[18px] leading-[1.55] text-foreground-3">
-            Useful Brain is a company knowledge agent. It retrieves documents
-            the operator may read, cites every factual answer, and refuses when
-            the corpus does not support the claim.
+          <p className={`mt-6 max-w-2xl ${LEAD}`}>
+            Your team asks in plain words. Useful Brain answers from the documents each person is allowed to read, shows
+            the passage behind it and says so when there isn&apos;t one.
           </p>
-          <p className="mx-auto mt-3 max-w-[52ch] text-[18px] leading-[1.55] text-foreground-3">
-            <a className="text-foreground underline underline-offset-4" href={OPEN_BUILD_HREF}>Useful Build</a>{" "}
-            builds, customizes, and maintains this for companies.
-          </p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <a
-              className="btn btn-primary inline-flex min-h-[52px] px-6 text-lg leading-6"
-              href={OPEN_BOOK_HREF}
-            >
-              {OPEN_BOOK_LABEL}
-            </a>
-            <a
-              className="btn btn-secondary inline-flex min-h-[52px] px-6 text-lg leading-6"
-              href={OPEN_GITHUB_HREF}
-            >
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <TryDemo />
+            <BookAudit />
+            <a className={`py-3 text-lg sm:px-2 ${LINK}`} href={OPEN_GITHUB_HREF}>
               {OPEN_GITHUB_LABEL}
             </a>
           </div>
+          <p className="mt-4 text-base text-foreground-3">
+            No sign-in. Ask six sample questions about Brightwell, a made-up company.
+          </p>
+        </section>
+
+        <section className={`${COLUMN} pt-14 sm:pt-16`}>
+          {/* The wide capture holds the app's own two panels; the phone one is cut from inside a panel. */}
+          <div className="max-sm:overflow-hidden max-sm:rounded-stage max-sm:shadow-window">
+            <OpenShot
+              alt="A question about parental leave, answered in two sentences. The Parental Leave Policy is open at the passage, with the words the answer came from highlighted."
+              phone={{ name: "answer-phone", width: 402, height: 507 }}
+              wide={{ name: "answer", width: 985, height: 652 }}
+            />
+          </div>
+          <div className="grid gap-x-16 gap-y-4 pt-10 lg:grid-cols-2">
+            <h2 className={HEADING}>Every answer points to its passage.</h2>
+            <p className={LEAD}>
+              Click a number to open the document at the exact lines the answer came from. People only get answers from
+              documents they&apos;re allowed to read.
+            </p>
           </div>
         </section>
 
-        {SHOTS.map((shot) => (
-          <section className="mx-auto max-w-[1248px] px-6 pt-16 last:pb-24" key={shot.title}>
-            <div className="mb-5 max-w-xl">
-              <h2 className="text-[28px] font-medium tracking-[-0.03em] text-foreground">
-                {shot.title}
-              </h2>
-              <p className="mt-2 text-[16.5px] leading-[1.55] text-foreground-3">
-                {shot.body}
+        <Proof
+          shot={
+            <OpenShot
+              alt="A question about tuition for a master's degree. The reply: I couldn't find this in the documents you can read, so I won't guess. The missing document has been requested from an admin."
+              phone={{ name: "refusal-phone", width: 438, height: 302 }}
+              wide={{ name: "refusal", width: 700, height: 220 }}
+            />
+          }
+          title="When it doesn't know, it says so."
+        >
+          <p className={LEAD}>
+            No guess and no made-up source. One click asks an admin for the missing document, and the person who asked
+            can see what happened to it.
+          </p>
+        </Proof>
+
+        <Proof
+          shot={
+            <OpenShot
+              alt="The To fix list. A question about adoption leave with no answer, asked by 6 people. An answer about Dublin that 4 people marked outdated. A security checklist past its review date."
+              phone={{ name: "to-fix-phone", width: 366, height: 242 }}
+              wide={{ name: "to-fix", width: 660, height: 222 }}
+            />
+          }
+          title="It shows you what to fix."
+        >
+          <p className={LEAD}>
+            Questions with no answer, answers people marked wrong and documents past their review date land in one list,
+            the ones that affect the most people first.
+          </p>
+        </Proof>
+
+        <section className={`${COLUMN} grid gap-x-16 gap-y-16 pt-24 lg:grid-cols-2 lg:gap-y-4 lg:pt-36`}>
+          <div className="grid gap-4 lg:row-span-3 lg:grid-rows-subgrid">
+            <h2 className="text-2xl font-medium tracking-title">It finds documents that disagree.</h2>
+            <p className={LEAD}>
+              You see both passages together, with the words that clash marked, and decide which one is right.
+            </p>
+            <div className={`mt-2 bg-dialog pb-5 ${FRAME}`}>
+              <OpenShot
+                alt="Two passages that disagree. The IT Equipment Handbook says laptops are replaced after 3 years. Budget Policy 2027 says after 4 years."
+                phone={{ name: "disagree-phone", width: 316, height: 352 }}
+                wide={{ name: "disagree", width: 510, height: 302 }}
+              />
+            </div>
+          </div>
+          <div className="grid gap-4 lg:row-span-3 lg:grid-rows-subgrid">
+            <h2 className="text-2xl font-medium tracking-title">It keeps up with your files.</h2>
+            <p className={LEAD}>
+              Connected Google Drive folders are checked every hour. Changes are tested first, then wait for your yes, or
+              go live by themselves if you prefer.
+            </p>
+            <div className={`mt-2 bg-dialog pb-5 ${FRAME}`}>
+              <OpenShot
+                alt="Two connected Google Drive folders. HR policies is up to date. Engineering runbooks has a draft ready to promote."
+                phone={{ name: "sources-phone", width: 316, height: 326 }}
+                wide={{ name: "sources", width: 510, height: 256 }}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className={`${COLUMN} pt-24 lg:pt-36`}>
+          <div className="grid items-start gap-x-16 gap-y-6 border-t border-border-strong pt-12 lg:grid-cols-2">
+            <h2 className="text-hero leading-none font-medium tracking-title">
+              {BRIGHTWELL_SCORE.passed} of {BRIGHTWELL_SCORE.questions}
+              <span className="block pt-3 text-3xl text-foreground-3">test questions right</span>
+            </h2>
+            <div className="flex flex-col gap-4">
+              <p className={LEAD}>
+                We put the same {BRIGHTWELL_SCORE.questions} questions about Brightwell to the full product, with its AI
+                model. Some have no answer in the documents, and there the only right answer is to say so.
+              </p>
+              <p className="text-base text-foreground-3">
+                Measured on {BRIGHTWELL_SCORE.measuredOn}.{" "}
+                <a className={`text-foreground ${LINK}`} href={`${OPEN_GITHUB_HREF}/blob/main/${BRIGHTWELL_SCORE.source}`}>
+                  Read the full result
+                </a>
               </p>
             </div>
-            <figure className="overflow-visible rounded-none border border-border-strong bg-card">
-              <Image
-                alt={shot.alt}
-                className="block h-auto w-full"
-                height={900}
-                src={shot.src}
-                width={1440}
-              />
-            </figure>
-          </section>
-        ))}
+          </div>
+        </section>
+
+        <section className={`${COLUMN} grid items-start gap-x-16 gap-y-6 py-24 lg:grid-cols-2 lg:py-36`}>
+          <h2 className={HEADING}>Ask it something.</h2>
+          <div className="flex flex-col gap-8">
+            <p className={LEAD}>
+              Or have it on your own documents: Useful Build builds, customizes and maintains it for companies.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <TryDemo />
+              <BookAudit />
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="mt-20 border-t border-border">
-        <div className="mx-auto flex max-w-[1248px] flex-wrap items-center justify-between gap-3 px-6 py-8 text-base leading-5 text-foreground-3">
+      <footer className="border-t border-border-strong">
+        <div className={`${COLUMN} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-8 text-base text-foreground-3`}>
           <p>
             A{" "}
-            <a className="text-foreground underline-offset-2 hover:underline" href={OPEN_BUILD_HREF}>
+            <a className={`text-foreground ${LINK}`} href={OPEN_BUILD_HREF}>
               Useful Build
             </a>{" "}
-            product.
+            product
           </p>
-          <a className="btn btn-primary min-h-10 px-3" href={OPEN_BOOK_HREF}>
-            {OPEN_BOOK_LABEL}
-          </a>
+          <p>Every screen here shows Brightwell, a made-up company.</p>
         </div>
       </footer>
     </div>

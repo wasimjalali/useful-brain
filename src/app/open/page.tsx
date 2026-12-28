@@ -5,7 +5,7 @@ import { OpenLanding } from "@/components/open/open-landing";
 export const metadata: Metadata = {
   title: "Useful Brain",
   description:
-    "A company knowledge agent that cites retrieved evidence and refuses unsupported claims.",
+    "Answers from your company's own documents, with the passage behind each one, and a plain no when there isn't one.",
 };
 
 export default function OpenPage() {

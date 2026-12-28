@@ -85,7 +85,6 @@
   --app-shadow-picked: 0 0 0 1px var(--app-edge), 0 1px 2px rgb(23 23 23 / 0.07);
   --app-shadow-raise: 0 1px 0 rgb(23 23 23 / 0.04), 0 22px 44px -22px rgb(23 23 23 / 0.22);
   --app-shadow-rail: inset 0 1px 0 rgb(255 255 255 / 0.78), inset 0 -1px 0 rgb(23 23 23 / 0.03);
-  --app-open-canvas: #f8f8f8;     /* /open's ground; the page is light-only */
 
   /* radius and motion: the same in both themes */
   --app-radius-card: 14px;        /* cards, evidence cards, fields */
@@ -153,7 +152,6 @@
   --app-shadow-picked: 0 0 0 1px var(--app-edge), 0 1px 2px rgb(0 0 0 / 0.4);
   --app-shadow-raise: 0 1px 0 rgb(0 0 0 / 0.3), 0 22px 44px -22px rgb(0 0 0 / 0.6);
   --app-shadow-rail: none;
-  --app-open-canvas: #f8f8f8;     /* /open never turns dark (LIGHT_ONLY_PATHS) */
 }
 
 /* The app tokens' classes. Register each name in src/lib/merge-config.ts too, so cn() keeps it. */
@@ -183,6 +181,7 @@
 
 /* App font sizes. A block of their own after ui-base.css, whose --text-*: initial would clear them. */
 @theme inline {
+  --text-hero: clamp(36px, 6vw, 60px);  /* /open's headline */
 }
 
 /* ------------------------------------------------------------------ *
@@ -244,19 +243,6 @@
     background-color: var(--accent);
     color: var(--primary);
   }
-}
-
-/* /open keeps its current look: old canvas, no tabular figures, legacy outline ring. */
-.open-scope {
-  --background: var(--app-open-canvas);
-  --sidebar: var(--app-open-canvas);
-  font-variant-numeric: normal;
-}
-.open-scope :focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: --theme(--radius-xs);
-  box-shadow: none;
 }
 
 /* ------------------------------------------------------------------ *
@@ -571,12 +557,6 @@
   outline-offset: 2px;
   box-shadow: none;
 }
-}
-
-/* /open is light-only: keep its ground and form controls light under OS dark. */
-body:has(.open-scope) {
-  background: var(--app-open-canvas);
-  color-scheme: light;
 }
 
 /* An answer citation's quote card (src/components/chat/answer/cited-number.tsx): the passage, scrolled to the

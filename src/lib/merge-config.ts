@@ -9,7 +9,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
     theme: {
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a color.
       color: ['success', 'success-tint', 'hover'],
-      text: ['metric'],
+      text: ['metric', 'hero'],
       radius: ['card', 'stage'],
       shadow: ['stage', 'picked', 'edge', 'edge-focus', 'picked-focus', 'field-focus', 'field-raised', 'invalid', 'invalid-focus'],
     },
