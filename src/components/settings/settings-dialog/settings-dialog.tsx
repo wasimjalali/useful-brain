@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   ChevronRightIcon,
@@ -15,11 +15,7 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
-import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
-import { ConnectorLogo } from "@/components/connector-logo";
-import { StateTag } from "@/components/settings/connector-parts";
-import { DriveConnector } from "@/components/settings/drive-connector";
-import { GithubConnector } from "@/components/settings/github-connector";
+import { ConnectorsSection, type PanelId } from "@/components/settings/connectors-section";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
@@ -40,7 +36,6 @@ import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
-import type { StatusTone } from "@/ui/status";
 import { Tip } from "@/ui/tip";
 import type {
   SettingsAccount,
@@ -60,27 +55,6 @@ const THEME_OPTIONS = [
   { value: "light", label: "Light", icon: <SunIcon className="size-4" /> },
   { value: "dark", label: "Dark", icon: <MoonIcon className="size-4" /> },
 ];
-
-const CONNECTOR_STATUS: Record<
-  SettingsConnector["status"],
-  { label: string; tone: StatusTone }
-> = {
-  active: { label: "Active", tone: "success" },
-  connected: { label: "Connected", tone: "success" },
-  needs_token: { label: "Needs a new token", tone: "warning" },
-  not_connected: { label: "Not connected", tone: "faint" },
-  revoked: { label: "Revoked", tone: "danger" },
-};
-
-// What revoking really does: approvals and resumes through a revoked connector are refused in the same transaction
-// as the ticket write (`CONNECTOR_ACTIVE`). The agent still proposes tickets; approving one turns it down.
-const REVOKE_BODY =
-  "Useful Brain stops creating tickets. Approving a ticket, new or already waiting, turns it down instead. Tickets already created stay. Restoring it later doesn't bring back tickets turned down meanwhile.";
-const REVOKED_NOTE = "Support desk is revoked. Approving a ticket turns it down until you restore it.";
-
-/** The connectors with a panel of their own. */
-const PANELS = ["github", "google-drive"] as const;
-type PanelId = (typeof PANELS)[number];
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
@@ -244,121 +218,6 @@ function AdminPending({ section, error, onRetry }: { section: SettingsSection; e
   );
 }
 
-/**
- * The connectors, one row each with its status. Only a connector Brain wires gets a button: GitHub and Google Drive
- * (outside the demo) open their panels, and Support desk, once connected, can be revoked (after a confirm) and restored.
- */
-function ConnectorList({
-  connectors,
-  panelStatus,
-  returnTo,
-  onOpen,
-  onSetSupportDesk,
-}: {
-  connectors: SettingsConnector[];
-  /** What each panel last saw, so the list doesn't show a stale status after a change. */
-  panelStatus: Record<PanelId, SettingsConnector["status"] | null>;
-  /** The connector whose panel just closed: its button takes focus back. */
-  returnTo: PanelId | null;
-  onOpen: (id: PanelId) => void;
-  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
-  const deskButton = useRef<HTMLButtonElement>(null);
-  const refocusDesk = useRef(false);
-
-  const returnButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    returnButton.current?.focus();
-  }, []);
-
-  // The button is disabled while a change runs, which drops keyboard focus; it gets it back once the change ends.
-  useEffect(() => {
-    if (!busy && refocusDesk.current) {
-      refocusDesk.current = false;
-      deskButton.current?.focus();
-    }
-  }, [busy]);
-
-  async function setDesk(status: "active" | "revoked") {
-    if (!onSetSupportDesk || busy) return;
-    refocusDesk.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      setError(await onSetSupportDesk(status));
-    } catch (rejected) {
-      console.error("support_desk_change_rejected", rejected);
-      setError("Couldn't change Support desk. Try again.");
-    } finally {
-      setBusy(false);
-      // Closed either way: a failure's message shows under the list, which the confirm would cover.
-      setConfirming(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <SettingsGroup footer={deskRevoked ? REVOKED_NOTE : undefined}>
-        {connectors.map((listed) => {
-          const panel = PANELS.find((id) => id === listed.id);
-          const connector = { ...listed, status: (panel && panelStatus[panel]) ?? listed.status };
-          const status = CONNECTOR_STATUS[connector.status];
-          const opens = panel && connector.connectable ? panel : null;
-          const desk =
-            connector.id === "support-desk" && onSetSupportDesk && (connector.status === "connected" || connector.status === "revoked")
-              ? connector.status
-              : null;
-          return (
-            <SettingsRow
-              description={connector.description}
-              key={connector.id}
-              media={<ConnectorLogo id={connector.id} />}
-              title={connector.name}
-              wrap
-            >
-              {connector.status === "not_connected" && opens ? null : (
-                <StateTag tone={status.tone}>{status.label}</StateTag>
-              )}
-              {opens ? (
-                <Button onClick={() => onOpen(opens)} ref={opens === returnTo ? returnButton : undefined} size={32}>
-                  {connector.status === "not_connected" ? "Connect" : "Manage"}
-                </Button>
-              ) : null}
-              {/* One button that changes its label, so after a change focus returns to it rather than the page. */}
-              {desk ? (
-                <Button
-                  disabled={busy}
-                  onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
-                  ref={deskButton}
-                  size={32}
-                  variant="secondary"
-                >
-                  {desk === "connected" ? "Revoke" : busy ? "Restoring" : "Restore"}
-                </Button>
-              ) : null}
-            </SettingsRow>
-          );
-        })}
-      </SettingsGroup>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {confirming ? (
-        <ConfirmDialog
-          body={REVOKE_BODY}
-          busy={busy}
-          confirmLabel="Revoke Support desk"
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => void setDesk("revoked")}
-          title="Revoke Support desk?"
-        />
-      ) : null}
-    </div>
-  );
-}
-
 function SettingsBody({
   section,
   account,
@@ -374,9 +233,6 @@ function SettingsBody({
 }: SettingsProps & { section: SettingsSection }) {
   const { choice, resolved, setChoice } = useTheme();
   const [panel, setPanel] = useState<PanelId | null>(null);
-  const [closedPanel, setClosedPanel] = useState<PanelId | null>(null);
-  const [driveStatus, setDriveStatus] = useState<SettingsConnector["status"] | null>(null);
-  const [githubStatus, setGithubStatus] = useState<SettingsConnector["status"] | null>(null);
   const admin = (section === "model" || section === "connectors") && isAdmin;
 
   if (section === "general") {
@@ -495,28 +351,8 @@ function SettingsBody({
     );
   }
 
-  if (section === "connectors" && admin && panel) {
-    const back = () => {
-      setClosedPanel(panel);
-      setPanel(null);
-    };
-    return panel === "github" ? (
-      <GithubConnector onBack={back} onStatus={setGithubStatus} />
-    ) : (
-      <DriveConnector onBack={back} onStatus={setDriveStatus} />
-    );
-  }
-
   if (section === "connectors" && admin) {
-    return (
-      <ConnectorList
-        connectors={connectors ?? []}
-        onOpen={setPanel}
-        onSetSupportDesk={onSetSupportDesk}
-        panelStatus={{ github: githubStatus, "google-drive": driveStatus }}
-        returnTo={closedPanel}
-      />
-    );
+    return <ConnectorsSection connectors={connectors ?? []} onPanel={setPanel} onSetSupportDesk={onSetSupportDesk} panel={panel} />;
   }
 
   return null;
@@ -545,7 +381,7 @@ export function SettingsPanel(props: SettingsProps) {
       <SidebarMenuItem key={item.id}>
         <SidebarMenuButton
           aria-current={on ? "page" : undefined}
-          className="ub-ring h-[34px] gap-2.5 px-2.5 text-[13px] text-foreground hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
+          className="ub-ring h-[34px] gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
           isActive={on}
           onClick={() => setSection(item.id)}
           type="button"

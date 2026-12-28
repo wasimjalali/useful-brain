@@ -49,43 +49,13 @@ export type EvalsSummaryView = {
     expectedCited: number;
     expectedSources: number;
     finishedAt: number;
-    /** Questions passed against the completed run of the same size before it; null with none to compare with. */
+    /** Questions passed against the completed run before it that asked the same ones; null with none to compare with. */
     change: number | null;
   } | null;
   running: boolean;
 };
 
-export type EvalRunView = {
-  id: string;
-  name: string;
-  passed: number;
-  total: number;
-};
-
 export type EvalCategoryView = { id: string; name: string; passed: number; total: number };
-
-export type RetrievalMetricView = {
-  id: string;
-  label: string;
-  value: string;
-  tone?: "success";
-  /** What the number measures, in plain words. */
-  note: string;
-};
-
-export type EvalFailureView = {
-  id: string;
-  category: string;
-  question: string;
-  askedAs: string;
-  /** Why it failed, in plain words. */
-  reason: string;
-  /** Empty when the right answer was that there isn't enough evidence. */
-  expected: { document: string; section: string }[];
-  note: string;
-  /** The turn never got an answer (the Brain stayed unavailable); not a wrong answer. */
-  unavailable?: boolean;
-};
 
 /** The wire union itself, so a new outcome reaches every filter and label switch. */
 export type { ActivityOutcome };

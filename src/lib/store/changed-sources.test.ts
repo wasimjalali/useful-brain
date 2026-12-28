@@ -1,0 +1,57 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { paragraphClaims } from "../answer/contract";
+import { loadBrightwellCorpus } from "../eval/brightwell-corpus";
+import { chunkDocument } from "../ingest/chunker";
+import { loadChangedSources, type StoredAnswer } from "./changed-sources";
+import type { SqlExecutor } from "./corpus-d1";
+
+/** The texts the query returns for one document: the live one, and the cited one while it's still stored. */
+const corpusOf = (id: string, live: string, cited: string | null) =>
+  ({
+    prepare: () => ({
+      bind: () => ({
+        all: async () => ({
+          results: [
+            { document_id: id, generation_id: "g-live", is_live: 1, body: live },
+            ...(cited === null ? [] : [{ document_id: id, generation_id: "g-cited", is_live: 0, body: cited }]),
+          ],
+        }),
+      }),
+    }),
+  }) as unknown as SqlExecutor;
+
+describe("what every Brightwell document says, quoted sentence by sentence", () => {
+  it.each([
+    ["with the cited version's text", true],
+    ["from the passages alone", false],
+  ])("still stands after an edit elsewhere in the document, %s", async (_, kept) => {
+    let sentences = 0;
+    const alarms: string[] = [];
+    for (const { documentId, text } of loadBrightwellCorpus()) {
+      const answers = chunkDocument({ documentId, content: text }).map(
+        (chunk): StoredAnswer => ({
+          id: chunk.chunkId,
+          paragraphs: [{ text: chunk.content, citations: ["[1]"] }],
+          evidence: [
+            {
+              chunk_id: chunk.chunkId,
+              section: chunk.sectionHeading,
+              text: chunk.content,
+              citation_label: "[1]",
+              document_id: documentId,
+              generation_id: "g-cited",
+            },
+          ],
+        }),
+      );
+      sentences += answers.flatMap(({ paragraphs }) => paragraphClaims(paragraphs[0].text)).filter(({ kind }) => kind === "sentence").length;
+      const edited = `# New first section\n\nAdded text.\n\n${text}\n\n## New last section\n\nMore added text.`;
+      const reader = { userId: "u", roles: [], departments: [] };
+      alarms.push(...(await loadChangedSources(corpusOf(documentId, edited, kept ? text : null), reader, answers)).keys());
+    }
+    expect(alarms).toEqual([]);
+    expect(sentences).toBeGreaterThan(5000);
+  });
+});

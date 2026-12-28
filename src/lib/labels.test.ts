@@ -24,6 +24,8 @@ describe("labels", () => {
 
 describe("modelDisplayName", () => {
   it("names known models and passes unknown ids through", () => {
+    expect(modelDisplayName("@cf/deepseek-ai/deepseek-v4.1-flash-1214")).toBe("DeepSeek V4.1 Flash");
+    // Stored answers and eval runs from before the 1214 pin.
     expect(modelDisplayName("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBe("DeepSeek V4.1 Flash");
     expect(modelDisplayName("google/gemini-3.8-flash")).toBe("Gemini 3.8 Flash");
     expect(modelDisplayName("@cf/zai-org/glm-5.3-flash")).toBe("GLM 5.3 Flash");

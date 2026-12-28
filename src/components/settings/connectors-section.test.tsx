@@ -1,0 +1,165 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
+import type { SettingsConnector } from "@/lib/contracts/settings-view";
+
+const actions = vi.hoisted(() => ({
+  loadGithubConnectorAction: vi.fn(),
+  syncGithubAction: vi.fn(),
+  loadDriveConnectorAction: vi.fn(),
+  loadNestedDriveFoldersAction: vi.fn(),
+  loadSharedDriveFoldersAction: vi.fn(),
+  syncDriveAction: vi.fn(),
+  changeDriveFolderAction: vi.fn(),
+}));
+vi.mock("@/app/settings-actions", () => actions);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/chat" }));
+
+import { ConnectorsSection, type PanelId } from "./connectors-section";
+
+const HOUR = 3_600_000;
+const CONNECTORS: SettingsConnector[] = [
+  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
+  { id: "google-drive", name: "Google Drive", description: "Keep documents from shared folders up to date", status: "connected", connectable: true },
+];
+const github = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatus => ({
+  status: "connected",
+  hasToken: true,
+  repository: "brightwell-synthetic/handbook",
+  branch: "main",
+  pathPrefix: "",
+  readers: { kind: "everyone" },
+  revision: 1,
+  lastSync: { status: "no_changes", errorCode: null, finishedAt: Date.now() - 2 * HOUR },
+  lastChange: null,
+  draftOpen: false,
+  unsynced: false,
+  ...over,
+});
+const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
+  id,
+  name: `Folder ${id}`,
+  url: `https://drive.google.com/drive/folders/${id}`,
+  state: "connected",
+  readers: { kind: "everyone" },
+  autoPublish: { on: false, by: null, stopped: false, held: false },
+  revision: 1,
+  documents: 3,
+  waiting: false,
+  unsynced: false,
+  nextCheckAt: null,
+  lastSync: { status: "no_changes", startedAt: Date.now() - HOUR, finishedAt: Date.now() - HOUR, error: null },
+  lastChange: null,
+  issues: [],
+  ...over,
+});
+
+function setup(connector: GithubConnectorStatus | null, folders: DriveFolderStatus[], connectors = CONNECTORS) {
+  actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector } });
+  actions.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: "drive-sync@brightwell-synthetic.iam.gserviceaccount.com", folders } });
+  function Host() {
+    const [panel, setPanel] = useState<PanelId | null>(null);
+    return <ConnectorsSection connectors={connectors} onPanel={setPanel} panel={panel} />;
+  }
+  return render(<Host />);
+}
+const row = (name: string) => screen.getByText(name, { exact: false, selector: "[data-slot=item-title] *, [data-slot=item-title]" }).closest<HTMLElement>("[role=listitem]")!;
+
+beforeEach(() => {
+  for (const action of Object.values(actions)) action.mockReset();
+  actions.loadNestedDriveFoldersAction.mockResolvedValue({ ok: true, data: { inside: {} } });
+  actions.loadSharedDriveFoldersAction.mockResolvedValue({ ok: true, data: { folders: [], more: false } });
+});
+
+describe("the everyday job, from the list", () => {
+  it("says where each connection stands and syncs GitHub in one click, with focus kept in its row", async () => {
+    actions.syncGithubAction.mockResolvedValue({
+      ok: true,
+      data: { outcome: "updated", connector: github({ lastSync: { status: "queued", errorCode: null, finishedAt: null } }) },
+    });
+    setup(github(), [folder("hr")]);
+    expect(await screen.findByText("Up to date, 2 hours ago")).toBeInTheDocument();
+    expect(screen.getByText("Up to date, 1 hour ago")).toBeInTheDocument();
+    const sync = screen.getByRole("button", { name: "Sync now, GitHub" });
+    sync.focus();
+    await act(async () => fireEvent.click(sync));
+    expect(await screen.findByRole("button", { name: "Syncing, GitHub" })).toBeDisabled();
+    expect(actions.syncGithubAction).toHaveBeenCalledExactlyOnceWith({ idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+
+  it("syncs every Drive folder that can sync, each under its own key", async () => {
+    actions.syncDriveAction.mockImplementation(async (id: string) => ({
+      ok: true,
+      data: { outcome: "updated", folder: folder(id, { lastSync: { status: "queued", startedAt: 1, finishedAt: null, error: null } }) },
+    }));
+    setup(null, [folder("hr"), folder("eng"), folder("old", { state: "paused" })]);
+    expect(await screen.findByText("3 folders")).toBeInTheDocument();
+    expect(row("Google Drive")).toHaveTextContent("Up to date, 1 hour ago · 1 paused");
+    fireEvent.click(screen.getByRole("button", { name: "Sync now, Google Drive" }));
+    await waitFor(() => expect(actions.syncDriveAction).toHaveBeenCalledTimes(2));
+    const [[first, one], [second, two]] = actions.syncDriveAction.mock.calls as [string, { idempotencyKey: string }][];
+    expect([first, second]).toEqual(["hr", "eng"]);
+    expect(one.idempotencyKey).not.toBe(two.idempotencyKey);
+  });
+
+  it("goes to Sources for a ready draft, and to the token field for a refused token", async () => {
+    setup(github({ status: "needs_token" }), [
+      folder("hr"),
+      folder("eng", { lastChange: { at: 1, changes: [], outcome: "ready", outdated: false, autoPublished: false } }),
+    ]);
+    expect(await screen.findByText("A draft is ready to promote")).toBeInTheDocument();
+    expect(row("Google Drive")).toHaveTextContent("Folder eng");
+    expect(screen.getByRole("link", { name: "Open Sources, Google Drive" })).toHaveAttribute("href", "/admin/sources");
+    fireEvent.click(screen.getByRole("button", { name: "Replace token, GitHub" }));
+    expect(screen.getByLabelText("Fine-grained token")).toHaveFocus();
+  });
+
+  it("shows a refusal under the list and leaves the button to try again", async () => {
+    actions.syncGithubAction.mockResolvedValue({
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Promote or discard the current draft first.", retryable: false },
+    });
+    setup(github(), []);
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now, GitHub" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Promote or discard the current draft first.");
+    expect(screen.getByRole("button", { name: "Sync now, GitHub" })).toBeEnabled();
+  });
+});
+
+it("offers Connect with nothing connected, and gives it focus back when its panel closes", async () => {
+  setup(null, []);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeEnabled());
+  expect(within(row("Google Drive")).queryByRole("button", { name: /Sync now/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Connect Google Drive" }));
+  expect(screen.getByRole("heading", { name: "Google Drive" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Back to Connectors" }));
+  expect(screen.getByRole("button", { name: "Connect Google Drive" })).toHaveFocus();
+});
+
+it("opens the only folder on its own settings", async () => {
+  setup(null, [folder("hr")]);
+  await screen.findByText("Up to date, 1 hour ago");
+  fireEvent.click(screen.getByRole("button", { name: "Manage Google Drive" }));
+  expect(screen.getByRole("heading", { name: "Folder hr" })).toHaveFocus();
+});
+
+it("says so with Retry when a connector's state can't be read, and still opens its panel", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  actions.loadGithubConnectorAction.mockRejectedValueOnce(new Error("offline"));
+  setup(github(), []);
+  const alert = await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: "Manage GitHub" })).toBeEnabled();
+  fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Up to date, 2 hours ago")).toBeInTheDocument();
+});
+
+it("reads nothing where Brain wires no connector, as in the demo", async () => {
+  setup(null, [], CONNECTORS.map((connector) => ({ ...connector, connectable: undefined, status: "not_connected" })));
+  expect(screen.getAllByText("Not connected")).toHaveLength(2);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(actions.loadGithubConnectorAction).not.toHaveBeenCalled();
+  expect(actions.loadDriveConnectorAction).not.toHaveBeenCalled();
+});

@@ -3,28 +3,59 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
-import { advanceEvalRun, parseEvalRunMessage, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
-import type {
-  EvalRunDetailResponse,
-  EvalRunsResponse,
-  EvalRunStartResponse,
+import {
+  EVAL_STEP_DELAY_SECONDS,
+  advanceEvalRun,
+  parseEvalRunMessage,
+  type EvalRunMessage,
+  type EvalRunQueue,
+} from "../../../src/lib/brain/eval-run";
+import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
+import {
+  EVAL_RUNS_PER_DAY,
+  type EvalRunDetailResponse,
+  type EvalRunsResponse,
+  type EvalRunStartResponse,
 } from "../../../src/lib/contracts/admin-metrics";
-import { createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
-import { MANUAL_EVAL_SET } from "../../../src/lib/eval/manual-eval-set";
-import { EVAL_RUN_STALE_MS, appendEvalCase, loadEvalRunState } from "../../../src/lib/store/eval-runs";
+import { DEMO_MODEL_ID, createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
+import { answerConfigVersion } from "../../../src/lib/models/answer-model";
+import { CHAT_MODEL_ID } from "../../../src/lib/models/selection";
+import { askedQuestion } from "../../../src/lib/eval/asked-questions";
+import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
+import { activeGenerationId, promoteGeneration } from "../../../src/lib/store/corpus-d1";
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
+import {
+  EVAL_RUN_STALE_MS,
+  appendEvalCase,
+  loadEvalRunState,
+  type StoredEvalCase,
+} from "../../../src/lib/store/eval-runs";
 import { removePerson } from "../../../src/lib/store/people";
 import { personaCookies } from "./admin-helpers";
-import { seedCorpus, seedSessionUser } from "./seed";
+import { seedSessionUser } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 let cookies: Awaited<ReturnType<typeof personaCookies>>;
+let engineering: string;
+let generationId: string;
 let sent: EvalRunMessage[] = [];
+let delays: (number | undefined)[] = [];
 
 const queue = {
-  send: async (message: EvalRunMessage) => {
+  send: async (message: EvalRunMessage, options?: { delaySeconds: number }) => {
     sent.push(message);
+    delays.push(options?.delaySeconds);
   },
 };
+
+const RELEASE_NOTES = "bw_engineering_hub_release_notes_2026"; // everyone: bw001 and bw002
+const MAINTENANCE = "bw_operations_scheduled_maintenance_policy"; // Operations and Engineering: bw050
+const ARCHITECTURE = "bw_engineering_platform_architecture_overview"; // Engineering only: bw003
+
+/** The 11 questions no document covers, which every run asks. */
+const UNCOVERED = ["bw109", "bw110", "bw111", "bw112", "bw113", "bw114", "bw115", "bw116", "bw118", "bw119", "bw120"];
+/** What Jordan, an admin in Operations, can be asked over the three documents, in the set's order. */
+const JORDANS = ["bw001", "bw002", "bw050", ...UNCOVERED];
 
 const sessionEnv = {
   ...env,
@@ -34,11 +65,11 @@ const sessionEnv = {
   APPROVAL_RESUME_QUEUE: queue,
 } as unknown as typeof env;
 
-async function call(path: string, cookie?: string, method = "GET"): Promise<Response> {
+async function call(path: string, cookie?: string, method = "GET", over: Record<string, unknown> = {}): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, { method, headers: cookie ? { cookie } : {} }),
-    sessionEnv,
+    { ...sessionEnv, ...over },
     ctx,
   );
   await waitOnExecutionContext(ctx);
@@ -48,61 +79,88 @@ async function call(path: string, cookie?: string, method = "GET"): Promise<Resp
 /** A model that never answers: every case fails without a model call, which is all the step logic needs. */
 const offlineRuntime = { ...createDemoRuntime(), stream: () => { throw new Error("model offline in this test"); } };
 
-const step = (runId: string) =>
+const step = (runId: string, index: number | null = 0, runtime: unknown = offlineRuntime, on: EvalRunQueue = queue) =>
   advanceEvalRun({
     operations: env.OPERATIONS_DB,
+    corpus: env.CORPUS_DB,
     runId,
-    queue,
+    index,
+    queue: on,
     turn: {
       corpus: env.CORPUS_DB,
-      runtime: offlineRuntime,
+      runtime: runtime as typeof offlineRuntime,
       lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
     },
   });
+
+/** A stored result: it cites what its question needs when it passes, and nothing when it fails. */
+function result(id: string, status: "pass" | "fail" = "pass", over: Partial<StoredEvalCase> = {}): StoredEvalCase {
+  const { category, expectedDocumentIds } = askedQuestion(id);
+  const refuses = category === "unanswerable";
+  return {
+    id,
+    category,
+    status,
+    answerType: refuses === (status === "pass") ? "insufficient_evidence" : "grounded",
+    citedDocumentIds: status === "pass" ? expectedDocumentIds : [],
+    latencyMs: 1000,
+    ...over,
+  };
+}
 
 async function seedRun(input: {
   id: string;
   status: "running" | "completed" | "interrupted";
   startedAt: number;
   heartbeatAt?: number;
-  results?: { id: string; status: "pass" | "fail" }[];
+  owner?: string;
+  total?: number;
+  results?: { status: string }[];
 }): Promise<void> {
-  const results = (input.results ?? []).map((item) => ({
-    id: item.id,
-    question: `Question ${item.id}`,
-    category: "Grounding",
-    expectation: "Cite it.",
-    status: item.status,
-    answerType: item.status === "pass" ? "grounded" : "insufficient_evidence",
-    citedSources: item.status === "pass" ? ["refund-policy.md"] : [],
-    expectedSource: "refund-policy.md",
-    latencyMs: 1000,
-    detail: "d",
-  }));
+  const results = input.results ?? [];
   await env.OPERATIONS_DB.prepare(
-    `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, heartbeat_at)
-     VALUES (?, 'member-jordan', ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, corpus_generation_id, heartbeat_at, prompt_version, retrieval_config_version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       input.id,
+      input.owner ?? "member-jordan",
       input.status,
-      results.length || MANUAL_EVAL_SET.length,
+      input.total ?? (results.length || JORDANS.length),
       results.filter((item) => item.status === "pass").length,
       input.startedAt,
       input.status === "running" ? null : input.startedAt + 1000,
       JSON.stringify(results),
+      generationId,
       input.heartbeatAt ?? input.startedAt,
+      PROMPT_VERSION,
+      answerConfigVersion({}),
     )
     .run();
 }
 
+const open = async (id: string, cookie = cookies["member-jordan"]) =>
+  (await (await call(`/admin/evals/runs/${id}`, cookie)).json()) as EvalRunDetailResponse;
+
 beforeAll(async () => {
   cookies = await personaCookies();
-  await seedCorpus();
+  engineering = await seedSessionUser({
+    id: "admin-engineering",
+    email: "lee.park@brightwell.example",
+    name: "Lee Park",
+    roles: ["admin"],
+    departments: ["engineering"],
+  });
+  const documents = brightwellSeedDocuments().filter((document) =>
+    [RELEASE_NOTES, MAINTENANCE, ARCHITECTURE].includes(document.documentId),
+  );
+  await promoteGeneration(env.CORPUS_DB, (await seedCorpusDocuments({ db: env.CORPUS_DB, documents })).generationId);
+  generationId = (await activeGenerationId(env.CORPUS_DB))!;
 });
 
 beforeEach(async () => {
   sent = [];
+  delays = [];
   await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs`).run();
 });
 
@@ -111,6 +169,7 @@ describe("eval run routes", () => {
     ["GET", "/admin/evals/runs"],
     ["POST", "/admin/evals/runs"],
     ["GET", "/admin/evals/runs/eval-1"],
+    ["GET", "/admin/evals/runs/latest"],
   ])("refuses a member on %s %s, and starts nothing", async (method, path) => {
     expect((await call(path, cookies["member-maya"], method)).status).toBe(403);
     expect(sent).toEqual([]);
@@ -120,16 +179,53 @@ describe("eval run routes", () => {
     const started = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
     expect(started.status).toBe(202);
     const { run } = (await started.json()) as EvalRunStartResponse;
-    expect(run).toMatchObject({ status: "running", total: MANUAL_EVAL_SET.length, done: 0, startedBy: "Jordan Ellis" });
+    expect(run).toMatchObject({ status: "running", total: JORDANS.length, done: 0, startedBy: "Jordan Ellis" });
     expect(run.corpusGenerationId).toMatch(/\S/);
     expect(run.promptVersion).toMatch(/\S/);
-    expect(run.retrievalConfigVersion).toContain("real-stack");
-    expect(sent).toEqual([{ kind: "eval_run", runId: run.id }]);
+    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high$/);
+    expect(sent).toEqual([{ kind: "eval_run", runId: run.id, index: 0 }]);
 
     const second = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
     expect(second.status).toBe(409);
     expect(await second.json()).toMatchObject({ code: "CONFLICT" });
     expect(sent).toHaveLength(1);
+  });
+
+  it("asks each admin only about documents they can read, and tells them how many questions that is", async () => {
+    const askable = async (cookie: string) =>
+      ((await (await call("/admin/evals/runs", cookie)).json()) as EvalRunsResponse).askable;
+    expect(await askable(cookies["member-jordan"])).toBe(JORDANS.length);
+    // Lee also reads the architecture overview, which one more question needs.
+    expect(await askable(engineering)).toBe(JORDANS.length + 1);
+  });
+
+  it("refuses an admin who can read none of the documents, instead of scoring refusals only", async () => {
+    await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = NULL`).run();
+    try {
+      const refused = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ message: expect.stringContaining("aren't in the library or that you can't read") });
+      expect(sent).toEqual([]);
+    } finally {
+      await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = ?`).bind(generationId).run();
+    }
+  });
+
+  it("starts a few runs a day at most, whoever asks, and doesn't count one that never got an answer", async () => {
+    const midnight = Date.now() - (Date.now() % 86_400_000);
+    await seedRun({ id: "eval-yesterday", status: "completed", startedAt: midnight - 1, results: [result("bw001")] });
+    await seedRun({ id: "eval-unasked", status: "interrupted", startedAt: midnight });
+    for (let index = 0; index < EVAL_RUNS_PER_DAY; index += 1) {
+      const started = await call("/admin/evals/runs", index % 2 ? engineering : cookies["member-jordan"], "POST");
+      expect(started.status).toBe(202);
+      const { run } = (await started.json()) as EvalRunStartResponse;
+      await env.OPERATIONS_DB.prepare(`UPDATE eval_runs SET status = 'completed' WHERE id = ?`).bind(run.id).run();
+    }
+    sent = [];
+    const refused = await call("/admin/evals/runs", engineering, "POST");
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: "RATE_LIMITED", message: expect.stringContaining("3 times a day") });
+    expect(sent).toEqual([]);
   });
 
   it("interrupts a run whose worker went quiet, so a new run can start", async () => {
@@ -140,106 +236,122 @@ describe("eval run routes", () => {
     expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-stuck"))?.status).toBe("interrupted");
   });
 
-  it("lists every admin's runs, newest first", async () => {
-    await seedRun({ id: "eval-a", status: "completed", startedAt: 1000, results: [{ id: "eval-01", status: "pass" }] });
-    await seedRun({ id: "eval-b", status: "completed", startedAt: 2000, results: [{ id: "eval-01", status: "fail" }] });
-    const response = await call("/admin/evals/runs", cookies["member-jordan"]);
+  it("lists every admin's runs, newest first, with what each answered", async () => {
+    await seedRun({ id: "eval-a", status: "completed", startedAt: 1000, total: 12, results: [result("bw001"), result("bw109")] });
+    await seedRun({ id: "eval-b", status: "completed", startedAt: 2000, total: 12, results: [result("bw001", "fail"), result("bw109")] });
+    const response = await call("/admin/evals/runs", engineering);
     expect(response.status).toBe(200);
     const body = (await response.json()) as EvalRunsResponse;
     expect(body.runs.map((run) => run.id)).toEqual(["eval-b", "eval-a"]);
-    expect(body.runs[1]).toMatchObject({ passed: 1, done: 1, expectedSources: 1, expectedCited: 1, medianLatencyMs: 1000 });
-    expect(body.runs[0]).toMatchObject({ passed: 0, expectedCited: 0 });
+    // Only the question a document covers has a document to cite.
+    expect(body.runs[1]).toMatchObject({ passed: 2, done: 2, expectedSources: 1, expectedCited: 1, medianLatencyMs: 1000 });
+    expect(body.runs[0]).toMatchObject({ passed: 1, expectedSources: 1, expectedCited: 0, previousId: "eval-a" });
   });
 
-  it("details a run with its cases and what flipped since the previous completed run", async () => {
-    await seedRun({
-      id: "eval-prev",
-      status: "completed",
-      startedAt: 1000,
-      results: [
-        { id: "eval-01", status: "pass" },
-        { id: "eval-02", status: "fail" },
-        { id: "eval-03", status: "pass" },
-      ],
-    });
-    await seedRun({ id: "eval-broken", status: "interrupted", startedAt: 1500, results: [] });
-    await seedRun({
-      id: "eval-now",
-      status: "completed",
-      startedAt: 2000,
-      results: [
-        { id: "eval-01", status: "fail" },
-        { id: "eval-02", status: "pass" },
-        { id: "eval-03", status: "pass" },
-        { id: "eval-04", status: "fail" },
-      ],
-    });
-    const response = await call("/admin/evals/runs/eval-now", cookies["member-jordan"]);
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as EvalRunDetailResponse;
-    expect(body.previous).toEqual({ id: "eval-prev", startedAt: 1000 });
-    expect(body.newlyFailing).toEqual(["eval-01"]);
-    expect(body.newlyPassing).toEqual(["eval-02"]);
-    expect(body.cases.map((item) => item.id)).toEqual(["eval-01", "eval-02", "eval-03", "eval-04"]);
+  it("never lists, opens or compares a run of the old set of 10, and keeps its row", async () => {
+    const old = Array.from({ length: 10 }, (_, index) => ({
+      id: `eval-${String(index + 1).padStart(2, "0")}`,
+      question: "What is the refund window?",
+      category: "Grounding",
+      expectation: "Cite it.",
+      status: "pass",
+      answerType: "grounded",
+      citedSources: ["refund-policy.md"],
+      detail: "d",
+    }));
+    await seedRun({ id: "eval-old", status: "completed", startedAt: 1000, results: old });
+    await seedRun({ id: "eval-old-stopped", status: "interrupted", startedAt: 1500, total: 10 });
+    expect((await call("/admin/evals/runs/latest", cookies["member-jordan"])).status).toBe(404);
+    await seedRun({ id: "eval-new", status: "completed", startedAt: 2000, results: JORDANS.map((id) => result(id)) });
+    await seedRun({ id: "eval-old-newest", status: "completed", startedAt: 2500, results: old });
+    expect((await open("latest")).run.id).toBe("eval-new");
+    const { runs } = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
+    expect(runs.map((run) => [run.id, run.previousId])).toEqual([["eval-new", null]]);
+    expect((await open("eval-new")).previous).toBeNull();
+    expect((await call("/admin/evals/runs/eval-old", cookies["member-jordan"])).status).toBe(404);
+    expect(await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM eval_runs`).first()).toEqual({ n: 4 });
+  });
 
-    const first = (await (await call("/admin/evals/runs/eval-prev", cookies["member-jordan"])).json()) as EvalRunDetailResponse;
+  it("opens the newest completed run as latest, else the newest, and says so when there is none", async () => {
+    const latest = () => call("/admin/evals/runs/latest", cookies["member-jordan"]);
+    expect((await latest()).status).toBe(404);
+
+    await seedRun({ id: "eval-stopped", status: "interrupted", startedAt: 1000 });
+    await seedRun({ id: "eval-running", status: "running", startedAt: 2000 });
+    expect(((await (await latest()).json()) as EvalRunDetailResponse).run.id).toBe("eval-running");
+
+    await seedRun({ id: "eval-first", status: "completed", startedAt: 500, results: JORDANS.map((id) => result(id)) });
+    // As many questions, one of them another: newer than eval-first, but not what the latest run is compared with.
+    const others = JORDANS.map((id) => result(id === "bw050" ? "bw003" : id));
+    await seedRun({ id: "eval-other", status: "completed", startedAt: 550, results: others });
+    const second = JORDANS.map((id) => result(id, id === "bw001" ? "fail" : "pass"));
+    await seedRun({ id: "eval-second", status: "completed", startedAt: 600, results: second });
+    const body = (await (await latest()).json()) as EvalRunDetailResponse;
+    expect(body.run.id).toBe("eval-second");
+    expect(body.previous).toEqual({ id: "eval-first", startedAt: 500 });
+    expect(body.newlyFailing).toEqual(["bw001"]);
+    expect(body).toEqual(await open("eval-second"));
+  });
+
+  it("details a run with what flipped since the last completed run that asked the same questions", async () => {
+    const all = (failing: string[], ids = JORDANS) => ids.map((id) => result(id, failing.includes(id) ? "fail" : "pass"));
+    const others = JORDANS.map((id) => (id === "bw050" ? "bw003" : id)).sort();
+    await seedRun({ id: "eval-prev", status: "completed", startedAt: 1000, results: all(["bw002"]) });
+    await seedRun({ id: "eval-broken", status: "interrupted", startedAt: 1500, total: JORDANS.length, results: all([]).slice(0, 2) });
+    // As many questions, one of them another: nothing to compare with.
+    await seedRun({ id: "eval-other", status: "completed", startedAt: 1800, results: all([], others) });
+    await seedRun({ id: "eval-now", status: "completed", startedAt: 2000, results: all(["bw001"]) });
+    const body = await open("eval-now");
+    expect(body.previous).toEqual({ id: "eval-prev", startedAt: 1000 });
+    expect(body.run.previousId).toBe("eval-prev");
+    expect(body.newlyFailing).toEqual(["bw001"]);
+    expect(body.newlyPassing).toEqual(["bw002"]);
+    expect(body.cases.map((item) => item.id)).toEqual(JORDANS);
+
+    const first = await open("eval-prev");
     expect(first.previous).toBeNull();
     expect(first.newlyFailing).toEqual([]);
+    expect((await open("eval-other")).previous).toBeNull();
+    // Only a finished run is compared, however far another one got.
+    await seedRun({ id: "eval-unanswered", status: "running", startedAt: 3000, total: JORDANS.length });
+    await seedRun({ id: "eval-partial", status: "interrupted", startedAt: 3001, total: JORDANS.length, results: all(["bw001"]).slice(0, 2) });
+    for (const id of ["eval-unanswered", "eval-partial"]) {
+      expect(await open(id)).toMatchObject({ previous: null, newlyFailing: [], newlyPassing: [], fullCheckPassed: null });
+    }
+    await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs WHERE started_at >= 3000`).run();
+    const { runs } = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
+    expect(runs.map((run) => run.previousId)).toEqual(["eval-prev", null, null, null]);
   });
 
-  it("shows each admin only the cited source names they can read", async () => {
-    const engineeringAdmin = await seedSessionUser({
-      id: "admin-engineering",
-      email: "lee.park@brightwell.example",
-      name: "Lee Park",
-      roles: ["admin"],
-      departments: ["engineering"],
-    });
-    // Real runs store the bare file name an answer cites (fileName in search-knowledge.ts).
-    const runbook = "incident-runbook.md";
-    const handbook = "employee-handbook.md";
-    const leakyDetail = `Expected a citation from refund-policy.md, but cited sources were: ${runbook}, ${handbook}.`;
-    const cases = [
-      {
-        id: "eval-01",
-        question: "q1",
-        category: "Grounding",
-        expectation: "e",
-        status: "fail",
-        answerType: "grounded",
-        citedSources: [runbook, handbook],
-        expectedSource: "refund-policy.md",
-        latencyMs: 1000,
-        detail: leakyDetail,
-      },
-      {
-        id: "eval-02",
-        question: "q2",
-        category: "Grounding",
-        expectation: "e",
-        status: "pass",
-        answerType: "grounded",
-        citedSources: [handbook],
-        expectedSource: handbook,
-        latencyMs: 1000,
-        detail: `Grounded answer cited ${handbook} as expected.`,
-      },
+  it("puts the questions an admin can't read into one count, and names nothing else about them", async () => {
+    const ids = ["bw001", "bw003", "bw109"];
+    await seedRun({ id: "eval-before", owner: "admin-engineering", status: "completed", startedAt: 500, total: 15, results: ids.map((id) => result(id)) });
+    const results = [
+      result("bw001", "fail", { answerType: "grounded", citedDocumentIds: [RELEASE_NOTES, ARCHITECTURE] }),
+      result("bw003", "fail", { latencyMs: 7777 }),
+      result("bw109", "fail", { citedDocumentIds: [ARCHITECTURE] }),
     ];
-    await env.OPERATIONS_DB.prepare(
-      `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, heartbeat_at)
-       VALUES ('eval-acl', 'admin-engineering', 'completed', 2, 1, 1000, 2000, ?, 1000)`,
-    )
-      .bind(JSON.stringify(cases))
-      .run();
+    await seedRun({ id: "eval-acl", owner: "admin-engineering", status: "completed", startedAt: 1000, total: 15, results });
 
-    const asOperations = (await (await call("/admin/evals/runs/eval-acl", cookies["member-jordan"])).json()) as EvalRunDetailResponse;
-    expect(asOperations.cases[0].citedSources).toEqual([handbook]);
-    expect(asOperations.cases[0].detail).toBe("Some cited sources are hidden because you can't read them.");
-    expect(JSON.stringify(asOperations)).not.toContain(runbook);
-    expect(asOperations.cases[1]).toMatchObject({ citedSources: [handbook], detail: cases[1].detail });
+    const mine = await open("eval-acl", engineering);
+    expect(mine.cases.map((item) => item.id)).toEqual(ids);
+    expect(mine.hidden).toEqual({ total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 });
+    expect(mine.newlyFailing).toEqual(ids);
+    const [notes, overview] = [mine.cases[0].cited[0], mine.cases[1].expected[0]];
+    expect(mine.cases[0]).toMatchObject({ question: askedQuestion("bw001").query, cited: [notes, overview], citedHidden: false });
 
-    const asEngineering = (await (await call("/admin/evals/runs/eval-acl", engineeringAdmin)).json()) as EvalRunDetailResponse;
-    expect(asEngineering.cases[0]).toMatchObject({ citedSources: [runbook, handbook], detail: leakyDetail });
+    const theirs = await open("eval-acl");
+    expect(theirs.cases.map((item) => item.id)).toEqual(["bw001", "bw109"]);
+    expect(theirs.hidden).toEqual({ total: 1, passed: 0, newlyFailing: 1, newlyPassing: 0 });
+    expect(theirs.newlyFailing).toEqual(["bw001", "bw109"]);
+    expect(theirs.cases[0]).toMatchObject({ cited: [notes], citedHidden: true });
+    expect(theirs.cases[1]).toMatchObject({ question: askedQuestion("bw109").query, cited: [], citedHidden: true });
+    // The run's own score and the full check's on the same questions stay whole.
+    expect([theirs.run.done, theirs.run.passed, theirs.fullCheckPassed]).toEqual([3, 0, 3]);
+    const text = JSON.stringify(theirs);
+    for (const hidden of [overview, ARCHITECTURE, "bw003", askedQuestion("bw003").query, "7777"]) {
+      expect(text).not.toContain(hidden);
+    }
   });
 
   it("answers 404 for an unknown or malformed run id", async () => {
@@ -249,48 +361,74 @@ describe("eval run routes", () => {
 });
 
 describe("eval run steps", () => {
-  it("answers one case per step, queues the next and completes after the last", async () => {
+  it("answers one question per step as its starter, waits before the next and completes after the last", async () => {
     await seedRun({ id: "eval-steps", status: "running", startedAt: Date.now() });
-    for (let index = 0; index < MANUAL_EVAL_SET.length; index += 1) {
-      await step("eval-steps");
+    for (let index = 0; index < JORDANS.length; index += 1) {
+      await step("eval-steps", index);
       const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-steps");
       expect(state?.cases).toHaveLength(index + 1);
     }
     const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-steps");
     expect(state?.status).toBe("completed");
-    expect(state?.cases.map((item) => item.id)).toEqual(MANUAL_EVAL_SET.map((item) => item.id));
+    expect(state?.cases.map((item) => item.id)).toEqual(JORDANS);
     expect(state?.cases.every((item) => item.status === "fail" && typeof item.latencyMs === "number")).toBe(true);
-    expect(state?.cases[0].expectedSource).toBe("support-sla-policy.md");
+    // A row holds ids and outcomes only: no question, answer or error text that a later reader would have to be kept from.
+    expect(Object.keys(state!.cases[0]).sort()).toEqual(["answerType", "category", "citedDocumentIds", "id", "latencyMs", "status"]);
     // One message per step after the first: the last case queues nothing.
-    expect(sent).toHaveLength(MANUAL_EVAL_SET.length - 1);
+    expect(sent.map((message) => message.index)).toEqual(JORDANS.map((_, index) => index).slice(1));
+    expect(delays).toEqual(Array.from({ length: JORDANS.length - 1 }, () => EVAL_STEP_DELAY_SECONDS));
 
     // A late repeat of a step changes nothing.
-    await step("eval-steps");
-    expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-steps"))?.cases).toHaveLength(MANUAL_EVAL_SET.length);
-    expect(sent).toHaveLength(MANUAL_EVAL_SET.length - 1);
+    await step("eval-steps", JORDANS.length - 1);
+    expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-steps"))?.cases).toHaveLength(JORDANS.length);
+    expect(sent).toHaveLength(JORDANS.length - 1);
+  });
+
+  it("asks a question once however often its step is delivered, and still waits before the next", async () => {
+    await seedRun({ id: "eval-twice", status: "running", startedAt: Date.now() });
+    const answered = async () => (await loadEvalRunState(env.OPERATIONS_DB, "eval-twice"))!.cases.map((item) => item.id);
+    await step("eval-twice", 0);
+    await step("eval-twice", 0);
+    expect(await answered()).toEqual(["bw001"]);
+    await step("eval-twice", 1);
+    await step("eval-twice", 1);
+    expect(await answered()).toEqual(["bw001", "bw002"]);
+    expect(sent.map((message) => message.index)).toEqual([1, 1, 2, 2]);
+    expect(new Set(delays)).toEqual(new Set([EVAL_STEP_DELAY_SECONDS]));
+
+    // A step further back than the last answer has nothing left to do.
+    sent = [];
+    await step("eval-twice", 0);
+    expect(await answered()).toEqual(["bw001", "bw002"]);
+    expect(sent).toEqual([]);
+  });
+
+  it("carries on after a failed send, without asking the answered question again", async () => {
+    await seedRun({ id: "eval-unsent", status: "running", startedAt: Date.now() });
+    const down: EvalRunQueue = { send: async () => { throw new Error("queue down"); } };
+    await expect(step("eval-unsent", 0, offlineRuntime, down)).rejects.toThrow("queue down");
+    await step("eval-unsent", 0);
+    expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-unsent"))?.cases).toHaveLength(1);
+    expect(sent).toEqual([{ kind: "eval_run", runId: "eval-unsent", index: 1 }]);
+  });
+
+  it("stops a run whose step came from the code before steps had an index", async () => {
+    await seedRun({ id: "eval-deployed", status: "running", startedAt: Date.now(), total: 10 });
+    await step("eval-deployed", null);
+    expect(await loadEvalRunState(env.OPERATIONS_DB, "eval-deployed")).toMatchObject({ status: "interrupted", cases: [] });
+    expect(sent).toEqual([]);
   });
 
   it("stores a repeated delivery of the same step once", async () => {
     await seedRun({ id: "eval-dup", status: "running", startedAt: Date.now() });
     const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-dup");
-    const result = { ...state!, cases: [] };
-    const caseResult = {
-      id: "eval-01",
-      question: "q",
-      category: "Grounding" as const,
-      expectation: "e",
-      status: "pass" as const,
-      answerType: "grounded",
-      citedSources: [],
-      detail: "d",
-    };
     const append = () =>
       appendEvalCase(env.OPERATIONS_DB, {
         runId: "eval-dup",
         index: 0,
-        stored: result.cases,
-        result: caseResult,
-        total: result.total,
+        stored: [],
+        result: result("bw001"),
+        total: state!.total,
         answerModel: "m",
         now: Date.now(),
       });
@@ -304,13 +442,66 @@ describe("eval run steps", () => {
       `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, results_json, heartbeat_at)
        VALUES ('eval-member', 'member-maya', 'running', ?, 0, ?, '[]', ?)`,
     )
-      .bind(MANUAL_EVAL_SET.length, Date.now(), Date.now())
+      .bind(JORDANS.length, Date.now(), Date.now())
       .run();
     await step("eval-member");
     const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-member");
     expect(state?.status).toBe("interrupted");
     expect(state?.cases).toEqual([]);
     expect(sent).toEqual([]);
+  });
+
+  it("stops a run when what its starter can read changed, without asking anything more", async () => {
+    await seedRun({ id: "eval-widened", owner: "admin-engineering", status: "running", startedAt: Date.now(), total: JORDANS.length });
+    await step("eval-widened");
+    expect(await loadEvalRunState(env.OPERATIONS_DB, "eval-widened")).toMatchObject({ status: "interrupted", cases: [] });
+    expect(sent).toEqual([]);
+  });
+
+  it("stops a run when another generation went live, so no run mixes two", async () => {
+    await seedRun({ id: "eval-moved", status: "running", startedAt: Date.now() });
+    await env.OPERATIONS_DB.prepare(`UPDATE eval_runs SET corpus_generation_id = 'g-before' WHERE id = 'eval-moved'`).run();
+    await step("eval-moved");
+    expect(await loadEvalRunState(env.OPERATIONS_DB, "eval-moved")).toMatchObject({ status: "interrupted", cases: [] });
+  });
+
+  it.each([
+    ["prompt", "prompt_version", "grounded-answer.before"],
+    ["retrieval settings", "retrieval_config_version", "real-stack-before"],
+    ["model's reasoning effort", "retrieval_config_version", answerConfigVersion({}).replace("effort-high", "effort-low")],
+    ["answer model", "answer_model", "another-model"],
+  ])("stops a run when the %s changed, so no run mixes two versions of the app", async (_name, column, value) => {
+    await seedRun({ id: "eval-redeployed", status: "running", startedAt: Date.now(), total: JORDANS.length, results: [result("bw001")] });
+    await env.OPERATIONS_DB.prepare(`UPDATE eval_runs SET ${column} = ? WHERE id = 'eval-redeployed'`).bind(value).run();
+    await step("eval-redeployed", 1);
+    const state = await loadEvalRunState(env.OPERATIONS_DB, "eval-redeployed");
+    expect(state?.status).toBe("interrupted");
+    expect(state?.cases).toHaveLength(1);
+    expect(sent).toEqual([]);
+  });
+
+  it("goes on when the answer model is the one it started with", async () => {
+    await seedRun({ id: "eval-same", status: "running", startedAt: Date.now(), total: JORDANS.length, results: [result("bw001")] });
+    await env.OPERATIONS_DB.prepare(`UPDATE eval_runs SET answer_model = ? WHERE id = 'eval-same'`).bind(DEMO_MODEL_ID).run();
+    await step("eval-same", 1);
+    expect(await loadEvalRunState(env.OPERATIONS_DB, "eval-same")).toMatchObject({ status: "running" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the model it started with, so a run whose answers all errored stops when the model changes", async () => {
+    const started = await call("/admin/evals/runs", cookies["member-jordan"], "POST", { AI: {} });
+    const { run } = (await started.json()) as EvalRunStartResponse;
+    expect((await loadEvalRunState(env.OPERATIONS_DB, run.id))?.answerModel).toBe(CHAT_MODEL_ID);
+    const failingOn = (id: string) => ({ ...offlineRuntime, model: { ...offlineRuntime.model, id } });
+
+    await step(run.id, 0, failingOn(CHAT_MODEL_ID));
+    await step(run.id, 1, failingOn(CHAT_MODEL_ID));
+    expect(await loadEvalRunState(env.OPERATIONS_DB, run.id)).toMatchObject({ status: "running", cases: [{}, {}] });
+    // No question got an answer, so the page names no model.
+    expect((await open(run.id)).run.answerModel).toBeNull();
+
+    await step(run.id, 2, failingOn("another-model"));
+    expect(await loadEvalRunState(env.OPERATIONS_DB, run.id)).toMatchObject({ status: "interrupted", cases: [{}, {}] });
   });
 
   it("stops a run whose starter was removed, without calling the model", async () => {
@@ -337,16 +528,7 @@ describe("eval run steps", () => {
       },
     };
     sent = [];
-    await advanceEvalRun({
-      operations: env.OPERATIONS_DB,
-      runId: run.id,
-      queue,
-      turn: {
-        corpus: env.CORPUS_DB,
-        runtime: countingRuntime,
-        lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
-      },
-    });
+    await step(run.id, 0, countingRuntime);
     const state = await loadEvalRunState(env.OPERATIONS_DB, run.id);
     expect(state?.status).toBe("interrupted");
     expect(state?.cases).toEqual([]);
@@ -355,7 +537,7 @@ describe("eval run steps", () => {
   });
 
   it("does nothing for a finished or unknown run", async () => {
-    await seedRun({ id: "eval-done", status: "completed", startedAt: 1, results: [{ id: "eval-01", status: "pass" }] });
+    await seedRun({ id: "eval-done", status: "completed", startedAt: 1, total: 14, results: [result("bw001")] });
     await step("eval-done");
     await step("eval-unknown");
     expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-done"))?.cases).toHaveLength(1);
@@ -373,16 +555,20 @@ describe("eval run steps", () => {
 
 describe("eval run messages on the Brain queue", () => {
   it("tells an eval step from an approval resume, and refuses a malformed step", () => {
-    expect(parseEvalRunMessage({ kind: "eval_run", runId: "eval-1" })).toEqual({ kind: "eval_run", runId: "eval-1" });
+    expect(parseEvalRunMessage({ kind: "eval_run", runId: "eval-1", index: 3 })).toEqual({ kind: "eval_run", runId: "eval-1", index: 3 });
+    // Queued by the code before steps had an index.
+    expect(parseEvalRunMessage({ kind: "eval_run", runId: "eval-1" })).toEqual({ kind: "eval_run", runId: "eval-1", index: null });
     expect(parseEvalRunMessage({ runId: "run-1", idempotencyKey: "k" })).toBeNull();
     expect(() => parseEvalRunMessage({ kind: "eval_run", runId: "eval-1", extra: true })).toThrow();
+    expect(() => parseEvalRunMessage({ kind: "eval_run", runId: "eval-1", index: -1 })).toThrow();
+    expect(() => parseEvalRunMessage({ kind: "eval_run", runId: "eval-1", index: "1" })).toThrow();
     expect(() => parseEvalRunMessage({ kind: "eval_run", runId: "bad id with spaces" })).toThrow();
   });
 
   it("acks a step for a finished run and retries a malformed one", async () => {
     await seedRun({ id: "eval-acked", status: "completed", startedAt: 1, results: [] });
     const batch = createMessageBatch("useful-brain-approval-resume-test", [
-      { id: "m-ok", timestamp: new Date(), attempts: 1, body: { kind: "eval_run", runId: "eval-acked" } },
+      { id: "m-ok", timestamp: new Date(), attempts: 1, body: { kind: "eval_run", runId: "eval-acked", index: 0 } },
       { id: "m-bad", timestamp: new Date(), attempts: 1, body: { kind: "eval_run", runId: 7 } },
     ]);
     const ctx = createExecutionContext();

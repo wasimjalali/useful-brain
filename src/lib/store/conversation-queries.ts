@@ -14,6 +14,7 @@ import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
+import { loadChangedSources } from "./changed-sources";
 import { normalizeRequestQuestion } from "./document-requests";
 import { evidenceDatesKey, loadEvidenceDates } from "./library-queries";
 import {
@@ -177,6 +178,18 @@ async function loadDocumentTitles(
   return titles;
 }
 
+function storedParagraphs(assistant: AssistantRow): GroundedAnswerResponse["structuredAnswer"]["paragraphs"] {
+  if (!assistant.structured_paragraphs_json) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(assistant.structured_paragraphs_json);
+    return Array.isArray(parsed) ? (parsed as GroundedAnswerResponse["structuredAnswer"]["paragraphs"]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function loadConversationForUi(
   db: OperationsDatabase,
   conversationId: string,
@@ -184,7 +197,7 @@ export async function loadConversationForUi(
   corpus?: SqlExecutor,
   /**
    * Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `reader` is whose read
-   * rights the cited documents' dates are read with; without one there are no dates. `now` is for tests.
+   * rights the cited documents' dates and changes are read with; without one there are neither. `now` is for tests.
    */
   options: { diagnostics?: boolean; reader?: Principal; now?: number } = {},
 ): Promise<ConversationView> {
@@ -307,8 +320,8 @@ export async function loadConversationForUi(
     stepsByMessage.set(row.message_id, view);
   }
   const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
-  // Third wave: cited documents' titles and dates, and the owner-only view of each proposed action.
-  const [documentTitles, documentDates, approvals] = await Promise.all([
+  // Third wave: cited documents' titles, dates and changes, and the owner-only view of each proposed action.
+  const [documentTitles, documentDates, changedSources, approvals] = await Promise.all([
     loadDocumentTitles(corpus, evidenceRows),
     corpus && options.reader
       ? loadEvidenceDates(
@@ -317,6 +330,19 @@ export async function loadConversationForUi(
           evidenceRows.flatMap(({ generation_id: generationId, document_id: documentId }) =>
             generationId && documentId ? [{ generationId, documentId }] : [],
           ),
+        )
+      : null,
+    corpus && options.reader
+      ? loadChangedSources(
+          corpus,
+          options.reader,
+          completed
+            .filter((assistant) => assistant.answer_type === "grounded")
+            .map((assistant) => ({
+              id: assistant.id,
+              paragraphs: storedParagraphs(assistant),
+              evidence: evidenceByMessage.get(assistant.id) ?? [],
+            })),
         )
       : null,
     Promise.all(
@@ -401,17 +427,6 @@ export async function loadConversationForUi(
     const evidence = {
       results: evidenceByMessage.get(assistant.id) ?? [],
     };
-    let paragraphs: GroundedAnswerResponse["structuredAnswer"]["paragraphs"] = [];
-    if (assistant.structured_paragraphs_json) {
-      try {
-        const parsed: unknown = JSON.parse(assistant.structured_paragraphs_json);
-        if (Array.isArray(parsed)) {
-          paragraphs = parsed as GroundedAnswerResponse["structuredAnswer"]["paragraphs"];
-        }
-      } catch {
-        paragraphs = [];
-      }
-    }
     const answerType =
       assistant.answer_type === "grounded" ? "grounded" : "insufficient_evidence";
     const storedAnswerType = ANSWER_TYPES.includes(assistant.answer_type ?? "")
@@ -430,7 +445,7 @@ export async function loadConversationForUi(
         question,
         answer: assistant.content,
         answerModel: assistant.answer_model ?? "unknown",
-        structuredAnswer: { answerType, paragraphs },
+        structuredAnswer: { answerType, paragraphs: storedParagraphs(assistant) },
         retrieval: {
           embeddingModel: assistant.embedding_model ?? "unknown",
           embeddingDimensions: assistant.embedding_dimensions ?? 0,
@@ -467,6 +482,10 @@ export async function loadConversationForUi(
     const approval = approvalByMessage.get(assistant.id);
     if (approval) {
       completedTurn.approval = approval;
+    }
+    const changedDocumentIds = changedSources?.get(assistant.id);
+    if (changedDocumentIds) {
+      completedTurn.changedDocumentIds = changedDocumentIds;
     }
     const steps = stepsByMessage.get(assistant.id);
     if (steps) {

@@ -1,5 +1,5 @@
-export const TEAM = "https://karkoai.cloudflareaccess.com";
-export const AUD = "32eafc7626e974616deaf0dc3ce63d7bcbed58a2731e84d06bc3cdf1b53c4228";
+export const TEAM = "https://example.cloudflareaccess.com";
+export const AUD = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 function b64url(data: ArrayBuffer | Uint8Array | string): string {
   const bytes =
@@ -42,7 +42,7 @@ export async function signToken(
   const now = Math.floor(Date.now() / 1000);
   const payload: Record<string, unknown> = {
     aud: [AUD],
-    email: "alice@karkoai.com",
+    email: "alice@example.com",
     exp: now + 600,
     iat: now,
     nbf: now,

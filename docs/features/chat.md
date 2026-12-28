@@ -26,6 +26,16 @@ Chat: ask a question and get a cited answer
             workers/brain/test/early-paragraphs.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
+Chat: a source changed since the answer
+  Path:     a stored answer, opened after a document it cites got new text
+  Selector: "<document> has changed since this answer." under the sources row, button "Ask again"
+  Expected: when the live version of a cited document no longer holds a sentence or table row the answer took from it, one quiet line under the sources names the document; more than one is still one line ("Parental Leave Policy and 2 other sources have changed since this answer."). Ask again asks the same question again as a new turn in this chat (what Retry does on an answer) and is disabled while an answer runs.
+            A quoted sentence, list item or table cell has to stand whole: a condition added to it ("5 days only with approval"), fewer people it holds for ("Only senior employees...") or a figure that grew ("1,000" to "1,000,000") is a change. A part quoted from a longer sentence only has to be there still. Table answers are compared cell by cell.
+            It stays silent on purpose when the document was only re-indexed or renamed, when only text the answer didn't use changed (also a new sentence right after the quoted one), when a rollback made the cited text live again, and when the same words still stand anywhere else in the document. Punctuation and signs in a sentence (a currency sign, "%" or a minus) aren't compared, as in the check that let the answer through, so a change of one alone isn't noticed. In text with one line per item and no blank line between (a PDF, a scan, a CSV), a condition added at a line's end isn't noticed either. A GitHub file that was moved or renamed by path gets a new document id, so to old answers its document is gone, even if it was edited too.
+            It's judged with the reader's own read rights now. A document they can't read any more and one that was deleted both show nothing, as neither can be told from the other. A just finished answer never shows the line, and View as never does.
+  Covered:  workers/brain/test/answer-source-changed.test.ts, src/lib/store/changed-sources.test.ts, workers/brain/test/page-round-trips.test.ts,
+            src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, e2e/visual.spec.ts
+
 Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
   Selector: role "status" in the thread, list "Sources found"
@@ -83,10 +93,17 @@ Chat: honest refusal
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
+Chat: an answer with a missing part
+  Path:     ask for three facts in one question when one of them is in no document you can read
+  Selector: the answer's last paragraph
+  Expected: when the turn runs out of searches with at least two different cited paragraphs found, each quoting a passage, those show with their citations, exactly as checked, and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Different paragraphs usually mean different facts, but the check compares words, not meaning: two documents saying one fact in other words count as two. A sentence under two citations, a piece of another paragraph or a section heading doesn't count. One found paragraph, a question for one or two facts, or a failed search give the refusal or the unavailable line as before.
+  Covered:  src/lib/agent/partial-answer.test.ts, workers/brain/test/partial-answer.test.ts, src/lib/answer/contract.test.ts,
+            src/components/chat/answer-view.test.ts
+
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert"
-  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation, and the question keeps its place in it, also after a reload; every Retry is disabled while an answer runs; a stop is recorded as cancelled, never as an answer. Stopping a new chat's first question moves the address to that chat at once. A stopped question keeps Retry after leaving the chat or a reload, and in another tab that was following it. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored.
+  Expected: a backend failure says the knowledge base is unavailable and keeps the question; Retry stays in the same conversation, and the question keeps its place in it, also after a reload; every Retry is disabled while an answer runs; an answer's Retry turns its glyph once when pressed; a stop is recorded as cancelled, never as an answer. Stopping a new chat's first question moves the address to that chat at once. A stopped question keeps Retry after leaving the chat or a reload, and in another tab that was following it. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored.
   Covered:  workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-cancellation.test.ts,
             workers/brain/test/turn-availability.test.ts, workers/brain/test/early-paragraphs.test.ts,
             src/components/chat/use-chat-turn.test.tsx
@@ -99,8 +116,11 @@ Chat: copy an answer
 
 Chat: feedback
   Selector: buttons "Good answer" and "Bad answer"
-  Expected: one vote per person per answer, which they can switch or clear. A thumbs down saves at once; then four optional chips (Wrong, Outdated, Incomplete, Missing source) end the actions row, one of which can be picked, changed or cleared. A thumbs up or clearing the vote clears the reason, and a stored reason shows again after a reload. Quick clicks end with the last choice saved; a failed save shows what's stored. View as has no feedback.
-  Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/chat-feedback.test.ts
+  Expected: one vote per person per answer, which they can switch or clear. A thumbs down saves at once; then four optional chips (Wrong, Outdated, Incomplete, Missing source) end the actions row, one of which can be picked, changed or cleared. A thumbs up or clearing the vote clears the reason, and a stored reason shows again after a reload. Picking a reason shows "Thanks" just under that chip while it stands, and nothing moves for it, also where the chips take two lines or the steps are open. A screen reader hears that a reason can be given once per down vote.
+            The thumb gives as soon as it's pressed, then lifts and tilts (up) or dips (down) and fills with ink, which stays while it's the vote; the reasons follow it out, all within 350 ms and while every button still works. Switching empties one thumb as the other fills, and clearing only fades the ink; either one during the motion lets the thumb settle from where it is. The motion plays once: coming back to the page or turning Reduce motion off never replays it. A stored vote, or one that comes back when a save fails, shows filled and never moves. With reduced motion the ink and the chips show at once and nothing moves.
+            Quick clicks end with the last choice saved; a failed save shows what's stored. View as has no feedback.
+  Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-feedback.test.ts,
+            e2e/workspace-member-flows.spec.ts
 
 Chat: approve an action
   Path:     an answer that proposes a ticket

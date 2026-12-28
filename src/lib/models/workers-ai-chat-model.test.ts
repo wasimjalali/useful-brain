@@ -9,7 +9,7 @@ describe("workersAiChatModel", () => {
   it("builds the production chat model from the GLM descriptor with only id and name swapped", () => {
     const model = workersAiChatModel(CHAT_MODEL_ID);
     expect(model).toEqual({ ...glm53FlashModel(), id: CHAT_MODEL_ID, name: CHAT_MODEL_ID });
-    expect(model.id).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    expect(model.id).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
   });
 
   it("returns the GLM descriptor unchanged for GLM", () => {

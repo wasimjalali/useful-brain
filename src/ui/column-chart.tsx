@@ -108,7 +108,7 @@ function Column({ column, fill, track }: { column: ChartColumn; fill: boolean; t
       )}
     >
       <span
-        className={cn(FILL, !track && "rounded-t-xs", current ? "bg-foreground" : "bg-faint group-hover/column:bg-foreground-3")}
+        className={cn(FILL, !track && "rounded-t-xs", current ? "bg-foreground" : "bg-faint group-hover/column:bg-foreground-3 group-active/column:bg-foreground")}
         data-current={current || undefined}
         data-slot="column-fill"
         style={{ height: `${height}%` }}

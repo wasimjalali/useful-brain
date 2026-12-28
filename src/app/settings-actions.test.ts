@@ -30,6 +30,8 @@ const STATUS = {
   readers: { kind: "departments", names: ["engineering"] },
   revision: 1,
   lastSync: null,
+  lastChange: null,
+  draftOpen: false,
 };
 
 let logged: string[];
@@ -71,6 +73,7 @@ describe("GitHub connector actions", () => {
     const results = [
       await actions.connectGithubAction(FORM),
       await actions.replaceGithubTokenAction({ token: CANARY, revision: 1 }),
+      await actions.listGithubRepositoriesAction({ token: CANARY }),
     ];
     for (const result of results) {
       expect(result.ok).toBe(false);
@@ -80,6 +83,20 @@ describe("GitHub connector actions", () => {
     }
     const visible = JSON.stringify(results) + logged.join("\n");
     expect(visible).not.toContain("github_pat_");
+  });
+
+  it("asks for a token's repositories with the token in the body only", async () => {
+    const answer = { repositories: [{ repository: "brightwell-synthetic/handbook", defaultBranch: "main", private: true }], more: false };
+    brainFetch.mockResolvedValue(Response.json(answer));
+    const { listGithubRepositoriesAction } = await import("./settings-actions");
+    expect(await listGithubRepositoriesAction({ token: CANARY, extra: "dropped" } as never)).toEqual({ ok: true, data: answer });
+    const [request] = brainFetch.mock.calls[0];
+    expect([request.method, request.url.includes(CANARY), new URL(request.url).pathname]).toEqual([
+      "POST",
+      false,
+      "/admin/connectors/github/repositories",
+    ]);
+    expect(await request.json()).toEqual({ token: CANARY });
   });
 
   it("returns Brain's own copy for the edit lock", async () => {
@@ -189,6 +206,7 @@ describe("Google Drive actions", () => {
 
   it.each([
     ["connectDriveAction", [{ link: " https://drive.google.com/drive/folders/hr ", readers: { ...readers, extra: 1 }, extra: 1 }], "", { link: "https://drive.google.com/drive/folders/hr", readers }],
+    ["checkDriveLinkAction", [{ link: " https://drive.google.com/drive/folders/hr ", extra: 1 }], "/check", { link: "https://drive.google.com/drive/folders/hr" }],
     ["setDriveReadersAction", ["f-1", { readers, revision: 2, extra: 1 }], "/f-1/readers", { readers, revision: 2 }],
     ["setDriveAutoPublishAction", ["f-1", { on: true, revision: 2, extra: 1 }], "/f-1/auto-publish", { on: true, revision: 2 }],
     ["syncDriveAction", ["f-1", { idempotencyKey: "key-1", extra: 1 }], "/f-1/sync", { idempotencyKey: "key-1" }],
@@ -204,6 +222,7 @@ describe("Google Drive actions", () => {
 
   it.each([
     ["connectDriveAction", [undefined], "Paste the link of a Google Drive folder."],
+    ["checkDriveLinkAction", [{ link: "x".repeat(2001) }], "Paste the link of a Google Drive folder."],
     ["connectDriveAction", [{ link: "x", readers: { kind: "private", names: ["a"] } }], "Pick who can read these files."],
     ["connectDriveAction", [{ link: "x", readers: { kind: "roles", names: [] } }], "Pick who can read these files."],
     ["setDriveReadersAction", ["../github", { readers, revision: 1 }], "Reload this folder and try again."],

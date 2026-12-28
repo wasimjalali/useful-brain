@@ -3,6 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 
+import { conversationIdFromPath } from "@/components/shell/nav";
+import { PageSkeleton } from "@/components/shell/page-skeleton";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
@@ -103,6 +105,24 @@ const APPROVAL_POLL_TRIES = 15;
  * usePathname without remounting, so the answer never flashes.
  */
 export function ChatSession(props: ChatViewProps) {
+  const { newChatNonce, newChatChosen } = useShell();
+  const addressed = conversationIdFromPath(usePathname());
+  // The chat the blank page on screen started, whose address it then took.
+  const [started, setStarted] = useState<{ id: string; nonce: number } | null>(null);
+  const onStarted = useCallback((id: string) => setStarted({ id, nonce: newChatNonce }), [newChatNonce]);
+  // Back to another chat drops that one's view, so Forward opens it again. While New chat is on its way the address is
+  // still the last chat's, and a question asked by then has already named its own.
+  if (started && addressed && addressed !== started.id && !newChatChosen) setStarted(null);
+  // That address's history entry keeps the blank page, so the browser's Back brings the blank page for a saved chat.
+  // It's opened here as any revisited chat is.
+  const own = started !== null && started.id === addressed && started.nonce === newChatNonce;
+  const returnedTo = props.conversationId || newChatChosen || own ? null : addressed;
+  return (
+    <OpenChat key={returnedTo} {...props} conversationId={returnedTo ?? props.conversationId} onStarted={onStarted} />
+  );
+}
+
+function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: string) => void }) {
   const { newChatNonce, newChatChosen, newChat, navigated, deletedChats, showToast } = useShell();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -138,6 +158,8 @@ export function ChatSession(props: ChatViewProps) {
   const deleted = savedId !== null && deletedChats.has(savedId);
   const conversation = leftForNew || deleted ? null : saved.painted;
   const loadError = leftForNew ? null : deleted ? CHAT_UNAVAILABLE_MESSAGE : saved.error;
+  // Back to a chat this tab no longer remembers: its page came with no copy, so nothing can paint until it's read.
+  if (savedId !== null && !leftForNew && !conversation && !loadError) return <PageSkeleton path={pathname} />;
   const key = `${conversation ? conversation.id : `new:${newChatNonce}`}:${viewAsId ?? ""}`;
   return (
     <ChatView
@@ -146,6 +168,7 @@ export function ChatSession(props: ChatViewProps) {
       initialConversation={conversation}
       loadError={loadError}
       stored={conversation ? saved.stored : null}
+      onStarted={onStarted}
       onExitViewAs={() => {
         setDismissedViewAs(viewAsParam);
         window.history.replaceState(null, "", window.location.pathname);
@@ -246,6 +269,7 @@ function ChatView({
   viewAsId,
   seedFromUrl,
   stored,
+  onStarted,
   onExitViewAs,
 }: ChatViewProps & {
   scopeDocumentId: string | null;
@@ -253,6 +277,8 @@ function ChatView({
   seedFromUrl: boolean;
   /** What Brain has stored for a chat painted from memory, once it was read again. */
   stored: ConversationView | null;
+  /** The blank page's chat got its id, and its address is about to follow. */
+  onStarted: (id: string) => void;
   onExitViewAs: () => void;
 }) {
   const shell = useShell();
@@ -339,6 +365,7 @@ function ChatView({
     // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
     const path = `/chat/${id}`;
     if (window.location.pathname !== path) {
+      onStarted(id);
       const params = new URLSearchParams(window.location.search);
       params.delete("scope");
       const query = params.toString();
@@ -865,6 +892,7 @@ function ChatView({
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
                 turn={turn}
+                viewingAs={viewAsId !== null}
               />
             </CitationScope>
           </MessageScrollerItem>

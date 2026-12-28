@@ -1,4 +1,5 @@
 import type { MatchRange, SearchSnippet } from "../contracts/library";
+import { stemOf } from "./porter";
 
 /** Most words a search uses: bounds the SQL (D1 allows 100 bound parameters) and the local scoring. */
 export const MAX_SEARCH_TERMS = 8;
@@ -29,16 +30,19 @@ export function ftsAnyPrefixQuery(terms: string[]): string | null {
   return terms.map((term) => `"${term.replaceAll('"', '""')}"*`).join(" OR ");
 }
 
-export type MatchMode = "prefix" | "substring";
+/**
+ * `prefix`: at the start of a word. `substring`: anywhere (what LIKE matches). `stem`: what FTS5's porter index matches,
+ * so a word start, or a whole word whose stem starts with the term's ("runs" and "running").
+ */
+export type MatchMode = "prefix" | "substring" | "stem";
 
 /** Terms are word characters only, so they need no regex escaping. */
 function termPattern(term: string, mode: MatchMode): RegExp {
-  return mode === "prefix" ? new RegExp(`(?<![\\p{L}\\p{N}_])${term}`, "giu") : new RegExp(term, "giu");
+  return mode === "substring" ? new RegExp(term, "giu") : new RegExp(`(?<![\\p{L}\\p{N}_])${term}`, "giu");
 }
 
 /**
- * Where the terms occur in `text`, sorted and merged. `prefix` matches at the start of a word (what FTS5 matches),
- * `substring` anywhere (what LIKE matches). Offsets index the original string, never a lowercased copy.
+ * Where the terms occur in `text`, sorted and merged. Offsets index the original string, never a lowercased copy.
  */
 export function findMatches(text: string, terms: string[], mode: MatchMode): MatchRange[] {
   const ranges: MatchRange[] = [];
@@ -46,6 +50,16 @@ export function findMatches(text: string, terms: string[], mode: MatchMode): Mat
     if (!term) continue;
     for (const match of text.matchAll(termPattern(term, mode))) {
       ranges.push([match.index, match.index + match[0].length]);
+    }
+  }
+  if (mode === "stem") {
+    const stems = terms.filter(Boolean).map(stemOf);
+    const starts = new Set(ranges.map(([start]) => start));
+    for (const match of text.matchAll(WORD)) {
+      // A word the term starts keeps its shorter mark.
+      if (starts.has(match.index)) continue;
+      const stem = stemOf(match[0]);
+      if (stems.some((each) => stem.startsWith(each))) ranges.push([match.index, match.index + match[0].length]);
     }
   }
   ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -62,12 +76,12 @@ export function findMatches(text: string, terms: string[], mode: MatchMode): Mat
 }
 
 /** The terms that occur in `text` at least once. */
-export function matchedTerms(text: string, terms: string[], mode: MatchMode): Set<string> {
+export function matchedTerms(text: string, terms: string[], mode: "prefix" | "substring"): Set<string> {
   return new Set(terms.filter((term) => termPattern(term, mode).test(text)));
 }
 
 /** How often each term occurs in `text`. */
-export function termCounts(text: string, terms: string[], mode: MatchMode): number[] {
+export function termCounts(text: string, terms: string[], mode: "prefix" | "substring"): number[] {
   return terms.map((term) => [...text.matchAll(termPattern(term, mode))].length);
 }
 

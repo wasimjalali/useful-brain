@@ -33,8 +33,9 @@ export function ChatMenu({
   onRename: () => void;
   open: boolean;
 }) {
-  // Set when a click elsewhere closed the menu: that click chose where focus goes.
-  const leftFor = useRef(false);
+  // Set when focus already has its place: a click elsewhere chose it, or Rename gave it to the field. Radix gives focus
+  // back in a timer after the menu is gone, which can be after a quick rename is done: it would take it from the row.
+  const focusPlaced = useRef(false);
   // Radix does this only for a key press it heard itself, and the one that opened the menu can come before this code.
   const focusFirst = useCallback(
     (item: HTMLDivElement | null) => {
@@ -53,16 +54,22 @@ export function ChatMenu({
         aria-labelledby={undefined}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (!leftFor.current) button.current?.focus();
-          leftFor.current = false;
+          if (!focusPlaced.current) button.current?.focus();
+          focusPlaced.current = false;
         }}
         onInteractOutside={(event) => {
           // The button closes its own menu: closing here too would make its click open it again.
           if (button.current?.contains(event.target as Node)) event.preventDefault();
-          else leftFor.current = true;
+          else focusPlaced.current = true;
         }}
       >
-        <DropdownMenuItem onSelect={onRename} ref={focusFirst}>
+        <DropdownMenuItem
+          onSelect={() => {
+            focusPlaced.current = true;
+            onRename();
+          }}
+          ref={focusFirst}
+        >
           Rename
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDelete} variant="destructive">

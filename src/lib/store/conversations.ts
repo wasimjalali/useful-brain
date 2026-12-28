@@ -95,6 +95,8 @@ export type ConversationAnswerType =
 export type CompleteTurnInput = {
   /** Host-set when the run ended with a recorded pending approval. */
   actionNote?: boolean;
+  /** Host-set when the run found only part of what was asked. */
+  missingPart?: boolean;
   ownerPrincipalId: string;
   requestId: string;
   rawModelJson: string;
@@ -504,7 +506,7 @@ function exactBoundedId(value: string, label: string): string | undefined {
 }
 
 /** Rows of one statement's result in a D1 batch. Fails loud on a shape D1 never returns. */
-function batchRows<T>(results: unknown, index: number): T[] {
+export function batchRows<T>(results: unknown, index: number): T[] {
   const rows = Array.isArray(results) ? (results[index] as { results?: unknown } | undefined)?.results : undefined;
   if (!Array.isArray(rows)) {
     throw new ConversationStoreError("batch result is missing its rows");
@@ -817,6 +819,7 @@ export async function completeTurn(
 
   const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
     actionNote: input.actionNote,
+    missingPart: input.missingPart,
   });
   const content = structuredAnswerToText(structured);
   const completionDigest = await sha256Hex(

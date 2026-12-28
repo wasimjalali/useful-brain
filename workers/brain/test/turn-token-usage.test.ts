@@ -91,12 +91,31 @@ describe("token usage per answer", () => {
     const calls = ai.chatCalls();
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(await storedUsage(answer.assistantMessageId!)).toEqual({
-      answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
       input_tokens: 100 * calls,
       output_tokens: 10 * calls,
       cached_tokens: 30 * calls,
       reasoning_tokens: 4 * calls,
     });
+  });
+
+  it.each([
+    ["an unsaved", false],
+    ["a saved", true],
+  ])("reports a repair call that failed behind %s answer, which would otherwise look like a weak answer", async (_name, persistConversation) => {
+    const ai = workersAi(undefined);
+    const run = vi.fn(async (model: string, input: Record<string, unknown>) => {
+      // The third chat call is the citation repair of the uncited draft.
+      if ("messages" in input && ai.chatCalls() === 2) {
+        throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      }
+      return ai.run(model, input);
+    });
+    const answer = await turn(`failed-repair-${persistConversation}`, { ai: { run }, persistConversation });
+    expect(answer.failedModelCalls).toBe(1);
+    expect(
+      await turn(`no-failed-call-${persistConversation}`, { ai: workersAi(undefined), persistConversation }),
+    ).not.toHaveProperty("failedModelCalls");
   });
 
   it("stores NULL, never 0, for figures the provider didn't report", async () => {

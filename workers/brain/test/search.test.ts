@@ -208,7 +208,8 @@ describe("chat search", () => {
   });
 });
 
-async function insertCatalogDoc(
+/** The inserts of one document, so a test that needs many sends them in one batch. */
+function catalogDoc(
   id: string,
   title: string,
   access: { scope: string; roles?: string[] },
@@ -233,8 +234,12 @@ async function insertCatalogDoc(
       ).bind(id, generationId, `# ${title}\n\n## Section\n\nBody text.`),
     );
   }
-  await env.CORPUS_DB.batch(statements);
+  return statements;
 }
+
+const insertCatalogDoc = (...doc: Parameters<typeof catalogDoc>) => env.CORPUS_DB.batch(catalogDoc(...doc));
+const insertCatalogDocs = (count: number, doc: (index: number) => Parameters<typeof catalogDoc>) =>
+  env.CORPUS_DB.batch(Array.from({ length: count }, (_, index) => catalogDoc(...doc(index))).flat());
 
 describe("document ranking does not depend on documents the caller cannot read", () => {
   it("keeps a member's result order when hidden documents change the term statistics", async () => {
@@ -243,26 +248,27 @@ describe("document ranking does not depend on documents the caller cannot read",
     const order = async () => (await search("member-maya", "qalpha qbeta")).documents.map((d) => d.id);
     const baseline = await order();
     expect(baseline).toEqual(["doc-rank-1", "doc-rank-2"]);
-    for (let i = 0; i < 8; i += 1) {
-      await insertCatalogDoc(`doc-hidden-a-${i}`, "qalpha qalpha qalpha", { scope: "role", roles: ["nobody"] }, false);
-    }
+    const nobody = { scope: "role", roles: ["nobody"] };
+    await insertCatalogDocs(8, (i) => [`doc-hidden-a-${i}`, "qalpha qalpha qalpha", nobody, false]);
     expect(await order()).toEqual(baseline);
-    for (let i = 0; i < 16; i += 1) {
-      await insertCatalogDoc(`doc-hidden-b-${i}`, "qbeta qbeta qbeta", { scope: "role", roles: ["nobody"] }, false);
-    }
+    await insertCatalogDocs(16, (i) => [`doc-hidden-b-${i}`, "qbeta qbeta qbeta", nobody, false]);
     expect(await order()).toEqual(baseline);
   });
 
   it("ranks before the candidate cap, so a late-alphabet exact title is not dropped", async () => {
-    for (let i = 0; i < 520; i += 1) {
-      await insertCatalogDoc(`doc-cap-${i}`, `aaa zcap ${i}`, { scope: "public" }, true);
-    }
+    await insertCatalogDocs(520, (i) => [`doc-cap-${i}`, `aaa zcap ${i}`, { scope: "public" }, true]);
     await env.CORPUS_DB.prepare(
       `UPDATE document_catalog SET headings_json = '["exact"]' WHERE document_id LIKE 'doc-cap-%'`,
     ).run();
     await insertCatalogDoc("doc-cap-target", "zzz zcap exact", { scope: "public" }, true);
     const ids = (await search("member-maya", "zcap exact")).documents.map((d) => d.id);
     expect(ids[0]).toBe("doc-cap-target");
+    // Every later search in this file would check these documents' ACL too.
+    await env.CORPUS_DB.batch(
+      ["chunks", "document_bodies", "document_catalog"].map((table) =>
+        env.CORPUS_DB.prepare(`DELETE FROM ${table} WHERE document_id LIKE 'doc-cap-%'`),
+      ),
+    );
   });
 
   it("lists a catalog row with no body in neither search nor the document route", async () => {
@@ -320,9 +326,8 @@ describe("document ranking by body text", () => {
     const order = async () => (await search("member-maya", "qmu qnu")).documents.map((d) => d.id);
     const baseline = await order();
     expect(baseline).toHaveLength(2);
-    for (let i = 0; i < 12; i += 1) {
-      await insertCatalogDoc(`doc-bm-hidden-${i}`, "Hidden", { scope: "role", roles: ["nobody"] }, true, "qmu qmu qmu qmu");
-    }
+    const nobody = { scope: "role", roles: ["nobody"] };
+    await insertCatalogDocs(12, (i) => [`doc-bm-hidden-${i}`, "Hidden", nobody, true, "qmu qmu qmu qmu"]);
     expect(await order()).toEqual(baseline);
     const text = JSON.stringify(await search("member-maya", "qmu qnu"));
     expect(text).not.toContain("doc-bm-hidden");

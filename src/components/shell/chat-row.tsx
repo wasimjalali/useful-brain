@@ -89,7 +89,7 @@ export function ChatRow({
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         aria-label={`More for ${conversation.title}`}
-        className="ub-chat-more"
+        className="ub-chat-more ub-press-glyph"
         data-state={menuOpen ? "open" : "closed"}
         onClick={(event) => {
           // A click with no count is Enter or Space.

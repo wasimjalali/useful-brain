@@ -1,0 +1,17 @@
+final-1: refused then, partial now: A company wants to announce a joint press release with us and see our 
+   An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [4]
+final-2: refused then, partial now: A company wants to announce a joint press release with us and see our 
+   An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [5]
+final-3: refused then, partial now: A company wants to announce a joint press release with us and see our 
+   An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [4]
+three-part-4: refused then, partial now: Someone in Denver was rated 2 for the second cycle in a row and I doub
+   A Performance Improvement Plan lasts 60 days. [2] / The manager runs a checkpoint at day 30 and reviews progress again at the end of the plan. [2]
+three-part-4: answered then, answered now: Water is leaking into the Dublin office and we can't work there. How d
+   Urgent problems, such as water leaks, a loss of heating in winter or a broken lock, must be reported by phone to the local facilities lead at once. [13] / D2: the Head of Facilities runs the office response. [4] / If the closure runs longer than 10 business days, the crisis team moves the critical o
+three-part-5: refused then, partial now: A company wants to announce a joint press release with us and see our 
+   An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [5]
+three-part-6: refused then, partial now: Someone in Denver was rated 2 for the second cycle in a row and I doub
+   A Performance Improvement Plan lasts 60 days. [2] / The manager runs a checkpoint at day 30 and reviews progress again at the end of the plan. [2]
+three-part-6: refused then, partial now: A company wants to announce a joint press release with us and see our 
+   An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [5]
+{ 'refused then, partial now': 7, 'answered then, answered now': 1 }

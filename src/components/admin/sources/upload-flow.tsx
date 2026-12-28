@@ -153,7 +153,9 @@ export function UploadFlow({
       const open = entriesRef.current.filter((entry) => entry.batchId && entry.fileId && !isTerminal(entry));
       const batchIds = [...new Set(open.map((entry) => entry.batchId as string))];
       for (const batchId of batchIds) {
-        const result = await actionsRef.current.uploadStatus(batchId);
+        const result = await actionsRef.current
+          .uploadStatus(batchId)
+          .catch((error: unknown) => rejectedAction("upload_status", error));
         if (!mounted.current) {
           return;
         }
