@@ -1,6 +1,9 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
 import type { CitedRetrievalResult } from "../answer/contract";
+import { loadBrightwellCorpus } from "../eval/brightwell-corpus";
+import { chunkDocument } from "../ingest/chunker";
 import { badAnswer, checkedFix, disagreement, suggestFix, unchangedFix, type DatedEvidence, type FixPassage } from "./suggest-fix";
 
 const MEALS: FixPassage = {
@@ -118,6 +121,77 @@ describe("checkedFix", () => {
 
   it("ignores evidence numbers that don't exist and repeats", () => {
     expect(check({ passage: 1, old: "limit is $60", new: "limit is $75", sources: [1, 1, 9, "2", -1] }).sources).toEqual([RATES.item]);
+  });
+});
+
+describe("checkedFix on the Brightwell corpus", () => {
+  const chunks = loadBrightwellCorpus().flatMap((document) => chunkDocument({ documentId: document.documentId, content: document.text }));
+  const chunk = (documentId: string, section: string): DatedEvidence => {
+    const found = chunks.find((one) => one.documentId === documentId && one.sectionHeading === section)!;
+    return evidence(1, found.content, null, section);
+  };
+  const leave = "bw_hr_leave_and_time_off_policy";
+  const checkOne = (passage: FixPassage, words: string, source: DatedEvidence) =>
+    checkedFix(JSON.stringify({ passage: 1, old: passage.text, new: words, sources: [1] }), [passage], [source]);
+
+  it("rejects a chunk whose shared words are spread over its sentences", () => {
+    const passage = { section: "Carryover", text: "You can carry over up to 6 unused annual leave days into the next calendar year." };
+    const logs = chunk("bw_support_relay_sync_troubleshooting_runbook", "Reading the Sync Logs");
+    const fix = checkOne(passage, passage.text.replace("6", "[Fill in: days]"), logs);
+    expect(fix).toMatchObject({ after: passage.text, sources: [] });
+  });
+
+  it.each([
+    ["a sentence", "Carryover", "Up to 5 unused annual leave days carry over."],
+    ["a table row under its header", "Annual Leave Entitlements", "Denver staff get 15 days of annual leave."],
+  ])("accepts a chunk that says it in %s", (_label, section, text) => {
+    const passage = { section: "Leave", text };
+    const fix = checkOne(passage, text.replace(/\d+/, "[Fill in: days]"), chunk(leave, section));
+    expect(fix.after).toContain("[Fill in: days]");
+    expect(fix.sources).toHaveLength(1);
+  });
+});
+
+describe("checkedFix with evidence it sets aside", () => {
+  it.each([
+    ["the passage's", "Parking", "Facilities", "Parking permits are now $55."],
+    ["the evidence's", "Parking", "Parking", "Permits are now $55."],
+  ])("counts %s section heading towards the two shared words", (_label, section, from, text) => {
+    const passage: [FixPassage] = [{ section, text: "A permit costs $40." }];
+    const reply = { passage: 1, old: "costs $40", new: "costs $55", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), passage, [evidence(1, text, null, from)]).after).toBe("A permit costs $55.");
+  });
+
+  it.each([
+    ["the placeholder heading of text with none", "Body", "Late fees are due.", "Fees are $9."],
+    ["words any dated rule has", "Rules", "Fees are due the first day of next year.", "Forms are due the first day of next year, costing $9."],
+  ])("shares nothing through %s", (_label, section, mine, theirs) => {
+    const passage: [FixPassage] = [{ section, text: mine }];
+    const reply = { passage: 1, old: mine, new: "Fees are [Fill in: amount].", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), passage, [evidence(1, theirs, null, section)]).sources).toEqual([]);
+  });
+
+  it("keeps the document's words when every named passage is set aside, blank or not", () => {
+    const passage: [FixPassage] = [{ section: "Parking", text: "Ask Maria Lopez for a parking permit." }];
+    const reply = { passage: 1, old: "Maria Lopez", new: "James Reed", sources: [1] };
+    const other = evidence(1, "James Reed runs facilities from January.", null, "Facilities");
+    expect(checkedFix(JSON.stringify(reply), passage, [other])).toMatchObject({ before: passage[0].text, after: passage[0].text, sources: [] });
+  });
+
+  it("keeps a known figure when only a passage set aside states the new one", () => {
+    const hotels = evidence(1, "The hotel limit is $200 in every office.", null, "Hotels");
+    const food = evidence(2, "Food is now $75.", null, "Allowances");
+    const reply = { passage: 1, old: "limit is $60", new: "limit is $75", sources: [1, 2] };
+    const fix = checkedFix(JSON.stringify(reply), PASSAGES, [hotels, food]);
+    expect(fix).toMatchObject({ after: fix.before, sources: [] });
+    expect(fix.before).toContain("$60");
+  });
+
+  it("lets a template's own blank stay while the words around it change", () => {
+    const passage: [FixPassage] = [{ section: "Welcome", text: "Dear [Fill in name], you start at 9 on the first day." }];
+    const reply = { passage: 1, old: passage[0].text, new: "Dear [Fill in name], you start at 8 on the first day.", sources: [1] };
+    const hours = evidence(1, "Dear staff, welcome: come in at 8.", null, "Welcome");
+    expect(checkedFix(JSON.stringify(reply), passage, [hours]).after).toBe(reply.new);
   });
 });
 

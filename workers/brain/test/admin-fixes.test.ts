@@ -492,6 +492,13 @@ describe("adding a fix", () => {
     expect(await files()).toEqual([]);
   });
 
+  it("lets the blanks the old words already had stay, and no new one", async () => {
+    const template = { before: "Dear [Fill in name], you start at 9." };
+    // Past the blank check, to the refusal of words the document doesn't have.
+    expect((await post("/admin/to-fix/fix", fixBody({ ...template, after: "Dear [Fill in name], you start at 8." }))).status).toBe(409);
+    expect((await post("/admin/to-fix/fix", fixBody({ ...template, after: "Dear [Fill in name], see [Fill in name]." }))).status).toBe(400);
+  });
+
   it("never saves over a version that went live since the suggestion, even when the wording itself still stands", async () => {
     const file = { name: "vendors-2027.pdf", size: 10 };
     const saves = [
