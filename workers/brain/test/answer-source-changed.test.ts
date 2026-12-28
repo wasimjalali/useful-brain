@@ -49,7 +49,11 @@ type Paragraph = { text: string; citations: string[] };
 const QUOTED: Paragraph = { text: SENTENCE, citations: ["[1]"] };
 
 /** A stored answer that read the leave policy [1] and the travel policy [2] as they were at first. */
-async function answered(paragraphs: Paragraph[], conversationId?: string): Promise<string> {
+async function answered(
+  paragraphs: Paragraph[],
+  conversationId?: string,
+  leavePassage = `${SENTENCE} Apply through the people portal.\n\n${TABLE}`,
+): Promise<string> {
   asked += 1;
   const requestId = `source-changed-${asked}`;
   const pending = await createPendingTurn(env.OPERATIONS_DB, {
@@ -75,7 +79,7 @@ async function answered(paragraphs: Paragraph[], conversationId?: string): Promi
     requestId,
     rawModelJson: JSON.stringify({ answerType: "grounded", paragraphs }),
     evidence: addCitationLabels([
-      passage(1, LEAVE, "Paid leave", `${SENTENCE} Apply through the people portal.\n\n${TABLE}`),
+      passage(1, LEAVE, "Paid leave", leavePassage),
       passage(2, TRAVEL, "Booking", "Book trains two weeks ahead."),
     ]),
     answerModel: "test-model",
@@ -128,6 +132,36 @@ describe("a stored answer whose cited text is no longer live", () => {
   it("names the document once the sentence changed, even when the old words begin the new ones", async () => {
     const chat = await answered([QUOTED]);
     await goLive(leave(leaveBody("New parents get at most 100.")), travel());
+    expect(await changed(chat)).toEqual([[LEAVE]]);
+  });
+
+  const CONDITION = "You may carry over 5 days only with written approval from HR.";
+  it.each([
+    // The whole text of the section, as cited and as it is now, and the words the answer took.
+    ["a condition was added", "You may carry over 5 days.", CONDITION, "You may carry over 5 days."],
+    ["it holds for fewer people", "Employees can work remotely.", "Only senior employees can work remotely.", "Employees can work remotely."],
+    ["a figure got more digits", "The travel budget cap is $1,000.", "The travel budget cap is $1,000,000.", "The travel budget cap is $1,000."],
+    ["a figure got a decimal", "Staff get at most 10.", "Staff get at most 10.5.", "Staff get at most 10."],
+    ["a digit became thousands", "The limit is 1.", "The limit is 1,500.", "The limit is 1."],
+    ["a list item got a condition", "- You may carry over 5 days\n- Ask HR", `- ${CONDITION}\n- Ask HR`, "You may carry over 5 days"],
+    ["the last line, before a heading, got a condition", "You may carry over 5 days\n## Next\nMore.", `${CONDITION}\n## Next\nMore.`, "You may carry over 5 days"],
+    ["a table cell got a condition", "| Plan | Rule |\n|---|---|\n| Full | You may carry over 5 days |", `| Plan | Rule |\n|---|---|\n| Full | ${CONDITION} |`, "You may carry over 5 days"],
+  ])("names the document when %s, and not when only other text changed", async (_, then, now, quote) => {
+    const section = (text: string, other = "") => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}${other}`);
+    original = await goLive(section(then), travel());
+    const chat = await answered([{ text: quote, citations: ["[1]"] }], undefined, then.split("\n## ")[0]);
+    await goLive(section(then, "\n\n## Contact\n\nWrite to HR."), travel());
+    expect(await changed(chat)).toEqual([undefined]);
+    await goLive(section(now), travel());
+    expect(await changed(chat)).toEqual([[LEAVE]]);
+  });
+
+  it("keeps a part of a sentence as the part it was, and reads the snapshot when the cited version is gone", async () => {
+    const chat = await answered([{ text: "Apply through the people", citations: ["[1]"] }, QUOTED]);
+    await goLive(leave(leaveBody(SENTENCE, TABLE, "Apply through the people team.")), travel());
+    await env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(original).run();
+    expect(await changed(chat)).toEqual([undefined]);
+    await goLive(leave(leaveBody("New parents get at most 10 with approval.")), travel());
     expect(await changed(chat)).toEqual([[LEAVE]]);
   });
 

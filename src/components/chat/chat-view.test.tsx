@@ -22,6 +22,7 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import type { ApprovalView as ApprovalRecord } from "@/lib/contracts/approvals";
+import type { RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
@@ -154,6 +155,7 @@ type RenderOptions = {
   identity?: typeof member;
   suggestions?: Array<{ question: string; department: string }>;
   scopeDocumentId?: string | null;
+  running?: RunningTurnView;
 };
 
 function renderChat(options: RenderOptions = {}) {
@@ -179,7 +181,7 @@ function renderChat(options: RenderOptions = {}) {
         cancelAction={options.cancelAction}
         initialConversation={
           options.initialTurns
-            ? { id: "conversation-1", title: "Saved chat", turns: options.initialTurns }
+            ? { id: "conversation-1", title: "Saved chat", turns: options.initialTurns, running: options.running }
             : null
         }
         suggestions={options.suggestions}
@@ -1210,13 +1212,27 @@ describe("a source that changed since a stored answer", () => {
     expect(screen.getAllByRole("button", { name: "Ask again" })).toHaveLength(1);
   });
 
-  it("is never said of an answer that just finished", async () => {
+  it("isn't said of an answer that finishes while the person watches, after a reload", async () => {
+    // Its stored copy is what shows, so it does carry the change.
+    let say: ((message: { data: string }) => void) | undefined;
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        addEventListener(type: string, listener: (message: { data: string }) => void) {
+          if (type === "turn") say = listener;
+        }
+        close() {}
+      },
+    );
     const loadConversation = vi.fn(async () =>
       actionSuccess({ id: "conversation-1", title: "Saved chat", createdAt: 1, updatedAt: 1, turns: [old] } as never),
     );
-    renderChat({ actions: makeActions({ loadConversation }) });
-    askQuestion("How much leave do I get?");
-    // Its time comes from the stored copy, so that copy was read.
+    renderChat({
+      actions: makeActions({ loadConversation }),
+      initialTurns: [],
+      running: { requestId: "r-1", question: old.question, startedAt: Date.now() },
+    });
+    act(() => say?.({ data: JSON.stringify({ kind: "done", seq: 1, at: 1 }) }));
     expect(await screen.findByText("Answered in 2.1 s")).toBeInTheDocument();
     expect(screen.queryByText(line, { exact: false })).toBeNull();
   });
