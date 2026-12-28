@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { DocumentResponse, LibraryDocument } from "@/lib/contracts/library";
@@ -24,6 +24,7 @@ vi.mock("@/app/chat-actions", () => ({
   loadDocumentAction: (input: { documentId: string }) => loadDocumentAction(input),
 }));
 
+import { fetchDocumentReader, fetchReaderIndex } from "@/components/chat/late-parts";
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
@@ -97,6 +98,9 @@ const documents: LibraryDocument[] = [
 
 const documentRows = () =>
   within(screen.getByRole("table", { name: "Documents" })).getAllByRole("row").slice(1);
+
+// The panel's reader is a late part. Fetched first, it draws with the panel, as on a page that has warmed it.
+beforeAll(() => Promise.all([fetchDocumentReader(), fetchReaderIndex()]));
 
 describe("LibraryClient", () => {
   it("lists the returned documents with counts on the chips", () => {

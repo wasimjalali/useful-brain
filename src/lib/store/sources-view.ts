@@ -415,27 +415,41 @@ async function loadDraftHistory(db: SqlExecutor): Promise<DraftHistoryEntry[]> {
   }));
 }
 
+/** GitHub's and Drive's syncs as one list. Each side is cut to the limit before they're merged. */
 async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
   const rows = await db
     .prepare(
-      `SELECT id, owner, repo, status, error_code, created_at, finished_at FROM connector_syncs
-       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+      `SELECT * FROM (
+         SELECT id, 'github' AS provider, owner || '/' || repo AS name, status, error_code, NULL AS error_item,
+                created_at, finished_at
+         FROM connector_syncs ORDER BY created_at DESC, rowid DESC LIMIT ?
+       )
+       UNION ALL
+       SELECT * FROM (
+         SELECT s.id, 'drive' AS provider, f.name, s.status, s.error_code, s.error_item, s.created_at, s.finished_at
+         FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id
+         ORDER BY s.created_at DESC, s.rowid DESC LIMIT ?
+       )
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
     )
-    .bind(HISTORY_LIMIT)
+    .bind(HISTORY_LIMIT, HISTORY_LIMIT, HISTORY_LIMIT)
     .all<{
       id: string;
-      owner: string;
-      repo: string;
+      provider: SyncHistoryEntry["provider"];
+      name: string;
       status: SyncHistoryEntry["status"];
       error_code: string | null;
+      error_item: string | null;
       created_at: number;
       finished_at: number | null;
     }>();
   return rows.results.map((row) => ({
     id: row.id,
-    repository: `${row.owner}/${row.repo}`,
+    provider: row.provider,
+    name: row.name,
     status: row.status,
     errorCode: row.error_code,
+    errorItem: row.error_item,
     createdAt: row.created_at,
     finishedAt: row.finished_at,
   }));

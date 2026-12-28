@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 
 import { loadDocumentAction } from "@/app/chat-actions";
 import { retrievalModeLabel } from "@/components/chat/answer-view";
+// Late: the reader brings the Markdown renderer, which a page with no open document doesn't need.
+import { DocumentReader, ReaderIndex } from "@/components/chat/late-parts";
 import { readerFromDocument } from "@/components/chat/reader-view";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
-
-import { DocumentReader } from "./document-reader";
-import { ReaderIndex } from "./reader-index";
 
 type Loaded =
   | { status: "loading" }
