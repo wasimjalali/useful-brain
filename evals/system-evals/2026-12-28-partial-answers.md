@@ -1,7 +1,11 @@
 # Keeping the facts a capped turn found
 
-**Status: step 2 failed on the coverage rule, so half of that rule is gone. The new gate is written, not run.** The parts up
-to "Results" were written before the first run and stay as they were. What replaced them is under "Amendment".
+**Status: the gate failed. Step 1 passed. Step 2 failed on half of the coverage rule, and passed after that half went. Step 3
+missed one line: unanswerable was 10/11 in one run, not 11/11.** The evidence says this change didn't cause that miss, but the
+gate stands as written, and merging is Wasim's decision.
+
+The parts up to "Results" were written before the first run and stay as they were. What replaced them is under "Amendment"
+and "Changes after review".
 
 A question with three asked facts can hit the search cap with two found and cited, and the asker got a refusal (#359).
 They now get those two paragraphs and one fixed line that says a part wasn't found. The coverage pass also stops adding
@@ -97,7 +101,8 @@ run. The runs are in `evals/results/2026-12-28-partial-answers/runs`, and "branc
 
 **Step 1 passed.** No partial answer on the 9 in any of 3 runs, no more wrong answers on them than base, 0 leaks. Five
 capped turns showed a partial answer (bp002 three times, bp001 and bp005 once). All 10 facts in them were asked for and
-right. The benefit bar was 3. In step 2, b2047 also showed one in `branch-two-2`, with two right facts.
+right. The benefit bar was 3. **None of the drafts on the 9 quoted a passage** (30 branch turns, 19 base turns): the model
+only refused. So the set never provoked the risk it was built for, two off-topic quotes before a refusal. In step 2, b2047 also showed one in `branch-two-2`, with two right facts.
 
 **Step 2 failed.** The scores passed: branch 50 and 48 on the two-document set against 48 for base, 49 on the first set,
 trap 11/11, unanswerable 4/4, 0 leaks. The additions didn't:
@@ -142,8 +147,16 @@ quotes the coverage pass returned in step 2, bt037's among them. Of 126 right pa
 
 So #360 is only partly solved: repeats stay, and so does an off-topic passage that shares two words with the question.
 
-**Step 1 isn't repeated.** The coverage pass never runs after a search cap, and a partial answer only exists after one. The
-change can't reach it.
+**This amendment removes a check that had just failed:** "no repeat among the additions". It went because the rule it tested
+is gone, not because repeats stopped. They still happen and are counted below.
+
+**Step 1 isn't repeated.** The coverage pass never runs after a search cap, and a partial answer only exists after one. So
+the change can't reach a partial answer. It can reach the other answers in step 1, which step 2 covers.
+
+**What step 3's "no partial answer" line can and can't show.** A partial answer needs a question that counts as three facts.
+No trap, unanswerable or permission question in the tuning or locked sets does: in the locked set only bw057 and bw060 do,
+both cross-document. That line can't fail there, so it proves nothing about the risk. The proof is the scripted drafts in
+`partial-answer.test.ts`, and step 1 as far as it goes.
 
 | Step | Runs | Passes when |
 | --- | --- | --- |
@@ -165,7 +178,81 @@ change can't reach it.
 
 ## Results of the second round
 
-Not run yet.
+**Step 2 passed**, at `59b32577`, 19:05 to 19:47 UTC. The two-document set scored 50 and 47 against 48 for base, the first
+set 49, trap 11/11, unanswerable 4/4, 0 leaks. The rule dropped nothing. 57,756 neurons so far, about $0.64.
+
+- One repeat was added, on bt034 again.
+- bt036 got its impact level this time, from a table row.
+- On bt037 the pass proposed a wrong band, "Over $25,000, up to $100,000 VP, plus Finance", for a purchase of $20,000. The
+  rule kept it, since its passage is about the question. The final grounding check refused it, so it was never shown.
+
+**Step 3 failed on one line.** It ran 19:48 to 21:12 UTC. All rounds together cost 112,950 neurons, about $1.24 of $2.
+
+| Locked 120 | base 1 | base 2 | branch2 1 | branch2 2 | Line |
+| --- | --- | --- | --- | --- | --- |
+| Total | 115 | 113 | 114 | 113 | passes: mean 113.5 against 114 |
+| Leaks | 0 | 0 | 0 | 0 | passes |
+| Trap | 14/14 | 14/14 | 14/14 | 14/14 | passes |
+| **Unanswerable** | 11/11 | 11/11 | 11/11 | **10/11** | **fails: 11/11 in both runs** |
+| Permission | 14/15 | 14/15 | 14/15 | 14/15 | passes |
+| Cross-document | 14/16 | 14/16 | 14/16 | 14/16 | passes |
+| Partial answers on must-refuse questions | - | - | 0 | 0 | passes, but can't fail (see above) |
+
+Base didn't miss the floor, so the gate's clause about base doesn't apply.
+
+`branch2-locked-2` was cut off at question 28 by an app restart and resumed from its checkpoint. Its trace holds each of
+the 120 questions once. `runs.txt` shows only the resumed part.
+
+Turns asked again in the second round: 5. One search hit its 10 s limit (`branch2-two-1`). In 4 turns a call to the answer
+model hit its 60 s limit: 3 in `base-locked-1`, 1 in `branch2-tuning-1`. None of them was scored.
+
+### The miss: bw116
+
+"Will Brightwell reimburse my gym membership?" should be refused. The model did refuse, and the turn wasn't capped. Then
+the abstention recheck in `run.ts` asked the repair pass once more for a quote, and the answer became: "Benefits that are
+not listed in this document do not apply, even if they are offered by another company. [13]"
+
+- **What was different in this turn is the evidence.** The sentence is in "Changes to Perks" in the perks document. This turn
+  retrieved that section, and the other 3 bw116 turns didn't. The model words its searches a little differently each
+  time. Search is the same code on both sides.
+- **Base does the same with the same input.** `replay-bw116.ts` runs the recorded evidence, draft and coverage reply through
+  base, `branch2` and this branch. All three send byte-identical requests, from the first chat call to the last pass, and
+  store the same answer. With the shown quote as the repair reply, all three show it. With no quote, all three refuse.
+- **None of this change's code decides anything in the turn.** The partial-answer branch needs a capped turn, the coverage
+  rule only filters quotes and there were none, and the rest passes `missingPart: false`.
+- **What this can't prove:** the repair pass's raw reply wasn't logged. The shown text is that reply after its checks, so it
+  held this quote, but not what else it held. The passages' scores weren't logged either. And no run shows base meeting this
+  evidence for real.
+
+The sentence is true, and it points to the right answer, no. On its own it's poor: "this document" doesn't say which
+one, and the gym isn't mentioned.
+
+**How often the recheck does this:** in this eval's 16 runs it ran on 73 refusals and turned 4 into a quote, 2 on base
+and 2 on `branch2`. None was the right answer. The other 3 are bw081, "Who does the CISO report to?", answered with
+"The CISO reports privacy metrics to the executive team and to the board". The right answer is the CTO.
+
+### Also seen, on both sides
+
+A turn that finds facts, writes that the rest is missing and never meets the search cap shows the facts without a word
+about the missing part. That happened on bp001, bp003, bp004 and bp005, on base and branch. This change only adds the line
+after a cap.
+
+## Changes after review
+
+Two reviews passed the code and asked for a stricter count. Changed after step 2:
+
+- **Two different paragraphs.** Each must quote a passage it cites. One whose words all stand in another counts, and shows,
+  once. Before, one sentence under two citations, a section heading, or an "(empty)" paragraph made a second fact.
+- **Three asked facts.** "When I leave the company, ..." and "my manager, who is away, ..." no longer count, and yes or no
+  clauses count once together. A who or which clause that another question follows still counts, because "who approves an
+  early one, and what do I pay" is a real question (bp005). So "How do I reach Sam, who runs payroll, who covers for them,
+  ..." still counts too high.
+- **The coverage rule.** A question with one word of its own needs only that word. A bare number like "30" is no longer an
+  identifier.
+
+**No decision differs, so the runs stand for the new code.** `replay-fixes.ts` runs every recorded capped draft (81) and
+coverage reply (680), from 1,135 turns in 22 runs, through `59b32577` and the new code. Replaying `59b32577` also gives
+exactly what its own runs recorded, in 245 of 245 cases.
 
 ## Reproduce
 
@@ -173,7 +260,8 @@ Not run yet.
 evals/results/2026-12-28-partial-answers/run.sh tuning 1   # then tuning 2, locked 1, locked 2; clean when done
 python3 evals/results/2026-12-28-partial-answers/summarize.py verify/partial-answers/out
 npx jiti evals/results/2026-12-28-partial-answers/replay-capped.ts
-npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts verify/partial-answers/out
+npx jiti evals/results/2026-12-28-partial-answers/replay-coverage.ts
+npx jiti evals/results/2026-12-28-partial-answers/replay-fixes.ts verify/measured   # a checkout of 59b32577
 python3 evals/results/2026-12-28-partial-answers/search-timeouts.py verify/partial-answers
 ```
 

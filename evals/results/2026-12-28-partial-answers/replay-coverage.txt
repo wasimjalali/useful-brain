@@ -19,6 +19,34 @@ three-part-5: Someone in Denver was rated 2 for the second cycle in a row and I 
 three-part-5: A B4 employee is moving from Denver to our Toronto office. Who approves the relocation lump sum, how soon afte
   KEEP A relocation lump sum is repaid in full if the employee leaves within 12 months of the move, as set out in the Relocation Between Offices policy.
 Quotes returned in step 2
+base-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above 
+  KEEP 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendo
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  NOT EXACT Over $100,000 | CFO | F-110, 3 quotes
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP over $100,000: 3 quotes.
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP | Over $100,000 | CFO, plus the F-110 | 3 | F-110 |
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP - over $100,000: CFO, plus three quotes
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP | CFO | Approves purchases over $100,000, signs every F-140, and signs every F-150 |
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP From $25,000 the F-110 needs written quotes from different vendors: two quotes from $25,000 to $100,000, and three quotes above $100,000.
+base-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP The contract is a vendor agreement under which the vendor gets access to Brightwell data, including customer data or employee data.
+base-locked-1: We're quoting a customer a deal worth $2.5 million over its committed term, with a 30% discount off list. Who 
+  KEEP A discount above 25% needs the CFO, whatever the deal size.
+base-locked-1: We're quoting a customer a deal worth $2.5 million over its committed term, with a 30% discount off list. Who 
+  KEEP | Above $2 million | CEO |
+base-locked-1: Once a refund is approved, how many business days until the customer has the money back, and who has to sign o
+  KEEP | VP Customer Support | Up to $10,000 |
+base-locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above 
+  KEEP 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendo
+base-locked-2: One of my team is relocating from Denver to Dublin. What lump sum in euros do they get, and how many annual le
+  KEEP From the move date, the destination office's annual leave entitlement applies, so the employee's total entitlement for the year is set by the destination office's figure.
+base-locked-2: One of my team is relocating from Denver to Dublin. What lump sum in euros do they get, and how many annual le
+  KEEP | Dublin, Ireland (EUR) | 24 |
 branch-tuning-1: A prospect wants 27% off a deal. Who has to approve a discount that size?
   KEEP A discount above 25% needs the CFO, whatever the deal size.
 branch-tuning-1: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give 
@@ -28,6 +56,46 @@ branch-tuning-1: Marketing wants a $20,000 software subscription that isn't in t
 branch-two-2: My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who
   KEEP The CFO approves settlements over the amount set in the signature authority rules in the Contract Review and Approval policy.
 branch-two-2: We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, an
+  KEEP The on-call engineering director approves the emergency and the CAB chair ratifies it, as set out in the Change Management Policy.
+branch2-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above 
+  KEEP 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendo
+branch2-locked-1: A customer on an annual plan started 40 days ago and wants their money back because we missed the first-respon
+  KEEP Credits are capped at 25% of the monthly fee in any one month.
+branch2-locked-1: A customer on an annual plan started 40 days ago and wants their money back because we missed the first-respon
+  KEEP Customers must request a credit within 30 days of the missed target.
+branch2-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  NOT EXACT Over $100,000 | CFO | F-110, 3 quotes
+branch2-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP over $100,000: 3 quotes.
+branch2-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP | Over $100,000 | CFO, plus the F-110 | 3 | F-110 |
+branch2-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP over $100,000: CFO, plus three quotes
+branch2-locked-1: We're about to sign a three-year vendor deal worth $150,000 in total, and the vendor will be handling our cust
+  KEEP From $25,000 the F-110 needs written quotes from different vendors: two quotes from $25,000 to $100,000, and three quotes above $100,000.
+branch2-locked-1: One of my team is relocating from Denver to Dublin. What lump sum in euros do they get, and how many annual le
+  KEEP | Dublin, Ireland (EUR) | 24 |
+branch2-locked-1: What's the annual-billing list price for Hub Professional per user per month, and what's the minimum number of
+  KEEP SKU: HUB-PRO; Product: Hub Professional; Unit: per user per month; List price USD (annual billing): 54; EUR: 50.22; CAD: 73.44; Minimum: 25 users
+branch2-locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above 
+  KEEP 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendo
+branch2-locked-2: A customer on an annual plan started 40 days ago and wants their money back because we missed the first-respon
+  KEEP SLA credits are 5% of your monthly fee for each missed P0 or P1 response target, capped at 25% of the monthly fee in any one month.
+branch2-locked-2: We're quoting a customer a deal worth $2.5 million over its committed term, with a 30% discount off list. Who 
+  KEEP A discount above 25% needs the CFO, whatever the deal size.
+branch2-locked-2: We're quoting a customer a deal worth $2.5 million over its committed term, with a 30% discount off list. Who 
+  KEEP | Above $2 million | CEO |
+branch2-locked-2: Why was the Dublin acoustic panel installer approved without the usual competing quotes?
+  KEEP - **Sole source:** only one vendor can meet the need. Explain why no other vendor can do the work and why quotes cannot be obtained.
+branch2-tuning-1: A prospect wants 27% off a deal. Who has to approve a discount that size?
+  KEEP A discount above 25% needs the CFO, whatever the deal size.
+branch2-tuning-1: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give 
+  KEEP | E4417 | Message broker TLS handshake failed | Critical |
+branch2-tuning-1: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we comm
+  KEEP Over $25,000, up to $100,000 VP, plus Finance F-110, 2 quotes
+branch2-two-1: A consultant wants to send us a customer for Lantern Plus. What share of the first year's revenue does a refer
+  KEEP Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350; EUR: 1255.5; CAD: 1836; Minimum: none
+branch2-two-2: We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, an
   KEEP The on-call engineering director approves the emergency and the CAB chair ratifies it, as set out in the Change Management Policy.
 Right passages dropped
   DROP b2005: Copyleft licenses, including GPL and AGPL, need Legal approval before use

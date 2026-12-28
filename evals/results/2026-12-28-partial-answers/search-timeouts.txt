@@ -7,3 +7,10 @@ branch-two-1: 55 turns, 5 timeouts {'reranker': 5}, 4 in searches sent together,
 base-two-1: 50 turns, 0 timeouts {}, 0 in searches sent together, slowest D1 read in a search 16 ms, at -
 branch-two-2: 67 turns, 20 timeouts {'reranker': 19, 'embedding or Vectorize': 1}, 17 in searches sent together, slowest D1 read in a search 20 ms, at 18:27 18:27 18:27 18:28 18:28 18:29 18:30 18:30 18:31 18:32 18:32 18:33 18:33 18:37 18:37 18:40 18:41 18:46 18:46 18:48
 branch-tuning-1: 51 turns, 1 timeouts {'reranker': 1}, 1 in searches sent together, slowest D1 read in a search 15 ms, at 18:51
+branch2-two-1: 51 turns, 1 timeouts {'embedding or Vectorize': 1}, 1 in searches sent together, slowest D1 read in a search 23 ms, at 19:05
+branch2-two-2: 50 turns, 0 timeouts {}, 0 in searches sent together, slowest D1 read in a search 19 ms, at -
+branch2-tuning-1: 50 turns, 1 timeouts {'not in a search': 1}, 0 in searches sent together, slowest D1 read in a search 16 ms, at -
+base-locked-1: 121 turns, 3 timeouts {'not in a search': 3}, 0 in searches sent together, slowest D1 read in a search 38 ms, at -
+branch2-locked-1: 120 turns, 0 timeouts {}, 0 in searches sent together, slowest D1 read in a search 30 ms, at -
+base-locked-2: 120 turns, 0 timeouts {}, 0 in searches sent together, slowest D1 read in a search 17 ms, at -
+branch2-locked-2: 93 turns, 0 timeouts {}, 0 in searches sent together, slowest D1 read in a search 25 ms, at -

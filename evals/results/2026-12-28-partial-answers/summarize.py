@@ -68,7 +68,7 @@ for folder in sorted(glob.glob(f"{OUT}/*-*-[0-9]")):
         if quotes:
             print(f"  {i} coverage returned {len(quotes)}: {q['query'][:200]}")
             print("     draft: " + (t.get("beforeCover") or "").replace("\n", " / ")[:500])
-            kept = re.sub(r"\s+", " ", t.get("additions") or "")
+            kept, shown = (re.sub(r"\s+", " ", t.get(key) or "") for key in ("additions", "final"))
             for quote in quotes:
                 text = re.sub(r"\s+", " ", json.loads(f'"{quote}"'))
-                print(f"     {'ADDED  ' if text in kept else 'DROPPED'} {text[:260]}")
+                print(f"     {'DROPPED' if text not in kept else 'ADDED  ' if text in shown else 'REFUSED by the final check'} {text[:260]}")
