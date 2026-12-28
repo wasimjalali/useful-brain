@@ -135,7 +135,7 @@ describe("EvalsSummary", () => {
     const { rerender } = render(<EvalsSummary summary={{ latest, running: false }} />);
     const section = screen.getByRole("region", { name: "Evals" });
     expect(section).toHaveTextContent("Questions passed9 of 101 fewer than last time");
-    expect(section).toHaveTextContent("Expected source cited6 of 7");
+    expect(section).toHaveTextContent("Right documents cited6 of 7");
     expect(section).toHaveTextContent(/Latest run \d/);
     expect(screen.getByRole("link", { name: "Open evals" })).toHaveAttribute("href", "/admin/evals");
     rerender(<EvalsSummary summary={{ latest: { ...latest, change: null }, running: true }} />);

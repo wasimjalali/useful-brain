@@ -20,7 +20,7 @@ export function EvalsSummary({ summary }: { summary: EvalsSummaryView }) {
         <div className="flex flex-col gap-3 pt-3.5">
           <StatList>
             <Stat label="Questions passed" note={changeText(latest.change)} value={`${latest.passed} of ${latest.total}`} />
-            <Stat label="Expected source cited" value={`${latest.expectedCited} of ${latest.expectedSources}`} />
+            <Stat label="Right documents cited" value={`${latest.expectedCited} of ${latest.expectedSources}`} />
           </StatList>
           <p className="m-0 text-xs leading-4 text-muted-foreground">
             {"Latest run "}

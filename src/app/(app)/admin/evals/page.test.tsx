@@ -21,8 +21,8 @@ function run(id: string, passed: number, status: EvalRunListItem["status"] = "co
     startedAt: 1000,
     finishedAt: status === "running" ? null : 2000,
     startedBy: "Jordan Ellis",
-    total: 9,
-    done: 9,
+    total: 12,
+    done: 12,
     passed,
     expectedSources: 0,
     expectedCited: 0,
@@ -31,6 +31,7 @@ function run(id: string, passed: number, status: EvalRunListItem["status"] = "co
     corpusGenerationId: null,
     promptVersion: null,
     retrievalConfigVersion: null,
+    previousId: null,
   };
 }
 
@@ -43,12 +44,20 @@ let brain: { runs: EvalRunListItem[]; latest: EvalRunListItem | null | Error };
 let calls: string[];
 
 function detail(of: EvalRunListItem): EvalRunDetailResponse {
-  return { run: of, cases: [], previous: null, newlyFailing: [], newlyPassing: [] };
+  return {
+    run: of,
+    cases: [],
+    previous: null,
+    newlyFailing: [],
+    newlyPassing: [],
+    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    fullCheckPassed: of.status === "completed" ? of.total : null,
+  };
 }
 
 async function answer(path: string): Promise<unknown> {
-  if (path === "/admin/evals/runs") return { runs: brain.runs };
-  if (!path.startsWith(RUN)) throw new Error("no benchmark in this test");
+  if (path === "/admin/evals/runs") return { runs: brain.runs, askable: 99 };
+  if (!path.startsWith(RUN)) throw new Error(`unexpected read: ${path}`);
   const id = path.slice(RUN.length);
   if (id === "latest" && brain.latest instanceof Error) throw brain.latest;
   const found = id === "latest" ? (brain.latest as EvalRunListItem | null) : brain.runs.find((item) => item.id === id);
@@ -93,34 +102,33 @@ it("asks for the open run together with the list, not after it", async () => {
   render(await page);
   expect(beforeAnyAnswer).toContain(`${RUN}latest`);
   expect(runReads()).toEqual(["latest"]);
-  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("7 of 12 passed")).toBeInTheDocument();
 });
 
 it("opens the run the address names in one read", async () => {
   await open({ run: "eval-old" });
   expect(runReads()).toEqual(["eval-old"]);
-  expect(screen.getByText("4 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("4 of 12 passed")).toBeInTheDocument();
 });
 
 it("falls back to the newest finished run when the address names one that isn't there", async () => {
   await open({ run: "eval-gone" });
   expect(runReads()).toEqual(["eval-gone", "eval-new"]);
-  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("7 of 12 passed")).toBeInTheDocument();
 });
 
 it("reads the listed run when another finished in between, so the report matches the list", async () => {
   brain.latest = run("eval-just-finished", 9);
   await open();
   expect(runReads()).toEqual(["latest", "eval-new"]);
-  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("7 of 12 passed")).toBeInTheDocument();
 });
 
 it("says there are no runs yet without logging an error for the missing run", async () => {
   brain = { runs: [], latest: null };
   await open();
   expect(screen.getByText("No eval runs yet")).toBeInTheDocument();
-  // The one error is the benchmark, which this test doesn't serve.
-  expect(console.error).toHaveBeenCalledOnce();
+  expect(console.error).not.toHaveBeenCalled();
 });
 
 it("reads a run again when it moved on after the list read or before it, so the report matches the list", async () => {
@@ -130,7 +138,7 @@ it("reads a run again when it moved on after the list read or before it, so the 
   expect(runReads()).toEqual(["latest", "eval-new"]);
 
   calls = [];
-  brain = { runs: [run("eval-now", 5, "running")], latest: { ...run("eval-now", 4, "running"), done: 8 } };
+  brain = { runs: [run("eval-now", 5, "running")], latest: { ...run("eval-now", 4, "running"), done: 11 } };
   await open();
   expect(runReads()).toEqual(["latest", "eval-now"]);
 });
@@ -138,7 +146,7 @@ it("reads a run again when it moved on after the list read or before it, so the 
 it("opens the newest finished run when the address names none after all", async () => {
   await open({ run: "" });
   expect(runReads()).toEqual(["latest"]);
-  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("7 of 12 passed")).toBeInTheDocument();
 });
 
 it("falls back to the newest finished run when Brain refuses the address's id", async () => {
@@ -150,7 +158,7 @@ it("falls back to the newest finished run when Brain refuses the address's id", 
   });
   await open({ run: "." });
   expect(runReads()).toEqual([".", "eval-new"]);
-  expect(screen.getByText("7 of 9 passed")).toBeInTheDocument();
+  expect(screen.getByText("7 of 12 passed")).toBeInTheDocument();
 });
 
 it("keeps the list and offers a retry when the run can't load, without asking twice", async () => {

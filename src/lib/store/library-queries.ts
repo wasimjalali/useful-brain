@@ -79,33 +79,29 @@ export async function listLibrary(
 }
 
 /**
- * Of the given cited sources, the ones the principal can read in this generation. Answers
- * cite a document's file name (the last segment of its path), so a name matches every
- * document in the generation whose path is it or ends in "/<name>", and it's kept only when
- * all of those are readable. A name that matches nothing is left out: unknown fails closed.
+ * The active generation and, of the given documents, the ones the principal can read in it with their titles. One query,
+ * so both describe the same generation. A document that isn't there or can't be read is simply absent.
  */
-export async function readableSourcePaths(
+export async function readableTitles(
   db: SqlExecutor,
-  generationId: string,
   principal: Principal,
-  names: string[],
-): Promise<Set<string>> {
-  const unique = [...new Set(names)];
-  if (unique.length === 0) {
-    return new Set();
-  }
-  const readable = readableDocumentPredicate(generationId, principal);
-  const rows = await db
+  documentIds: readonly string[],
+): Promise<{ generationId: string | null; titles: Map<string, string> }> {
+  const readable = readableCatalogRow(principal);
+  const { results } = await db
     .prepare(
-      `SELECT n.value AS name, COUNT(*) AS matched, SUM(CASE WHEN ${readable.sql} THEN 1 ELSE 0 END) AS readable
-       FROM json_each(?) n
-       JOIN documents d ON d.path = n.value OR substr(d.path, -length(n.value) - 1) = '/' || n.value
-       JOIN document_catalog c ON c.document_id = d.id AND c.generation_id = ?
-       GROUP BY n.value`,
+      `SELECT s.active_generation_id AS generation_id, c.document_id AS document_id, c.title AS title
+       FROM corpus_state s
+       LEFT JOIN document_catalog c ON c.generation_id = s.active_generation_id
+         AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}
+       WHERE s.singleton = 1`,
     )
-    .bind(...readable.params, JSON.stringify(unique), generationId)
-    .all<{ name: string; matched: number; readable: number }>();
-  return new Set(rows.results.filter((row) => row.matched > 0 && row.readable === row.matched).map((row) => row.name));
+    .bind(JSON.stringify(documentIds), ...readable.params)
+    .all<{ generation_id: string | null; document_id: string | null; title: string | null }>();
+  return {
+    generationId: results[0]?.generation_id ?? null,
+    titles: new Map(results.flatMap((row) => (row.document_id ? [[row.document_id, row.title ?? row.document_id]] : []))),
+  };
 }
 
 /** Throws the uniform NOT_FOUND unless the principal can read the document in this generation. */

@@ -325,7 +325,7 @@ describe("demo admin pages without a model", () => {
     "/knowledge",
     "/library",
     "/config",
-    "/evaluations?view=campaign",
+    "/admin/evals/runs",
     "/whoami",
   ])("serves %s", async (path) => {
     const response = await call(path, visitor.cookie);

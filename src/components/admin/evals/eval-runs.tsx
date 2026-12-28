@@ -27,11 +27,12 @@ const COLUMNS = "136px 180px 72px 96px 72px minmax(0,1fr) 104px";
 const NARROW_COLUMNS = "minmax(0,1fr) 180px 72px 96px 72px";
 const COMPACT_COLUMNS = { under64rem: NARROW_COLUMNS, under42rem: NARROW_COLUMNS };
 const NUMBER = "text-right font-mono text-xs leading-4";
-const POLL_MS = 5000;
+/** A run answers a question about every 24 seconds, so asking more often shows nothing new. */
+const POLL_MS = 15_000;
 /** Rows shown before Show all: enough to see the last change without pushing the rest of the page away. */
 const SHOWN = 6;
 
-/** While a run is running, reloads the page's data every few seconds so its progress shows. */
+/** While a run is running, reloads the page's data now and then so its progress shows. */
 function useRefreshWhile(running: boolean) {
   const router = useRouter();
   useEffect(() => {
