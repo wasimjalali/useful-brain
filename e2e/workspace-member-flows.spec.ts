@@ -438,8 +438,8 @@ test("Library filters by department and by title, and says when nothing matches"
   await page.goto("/library");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   const table = page.getByRole("table", { name: "Documents" });
-  // Every document row is one button, its title; the header row has none.
-  const rows = table.getByRole("row").filter({ has: page.getByRole("button") });
+  // Every document row is one button, its title; the header row's buttons are its sort headers.
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
   const filters = page.getByRole("radiogroup", { name: "Filter by department" });
 
   // Every document the visitor may read, and none it may not.

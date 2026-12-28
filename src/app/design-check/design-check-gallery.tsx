@@ -608,38 +608,28 @@ export function DesignCheckGallery() {
         <LibraryBody
           chips={LIBRARY_CHIPS}
           department="All"
-          loading={false}
           onDepartmentChange={noop}
           onOpen={noop}
-          openId={null}
           onQueryChange={noop}
           onRequest={noop}
+          onSortChange={noop}
+          openId={null}
           query=""
           rows={LIBRARY_ROWS}
-        />
-        <LibraryBody
-          chips={LIBRARY_CHIPS}
-          department="All"
-          loading
-          onDepartmentChange={noop}
-          onOpen={noop}
-          openId={null}
-          onQueryChange={noop}
-          onRequest={noop}
-          query=""
-          rows={[]}
+          sort={{ key: "title", direction: "asc" }}
         />
         <LibraryBody
           chips={LIBRARY_CHIPS}
           department="HR"
-          loading={false}
           onDepartmentChange={noop}
           onOpen={noop}
-          openId={null}
           onQueryChange={noop}
           onRequest={noop}
+          onSortChange={noop}
+          openId={null}
           query="sabbatical"
           rows={[]}
+          sort={{ key: "title", direction: "asc" }}
         />
         <YourRequests onAskAgain={noop} requests={OWN_REQUESTS} />
         <YourRequests onAskAgain={noop} requests={[]} />
