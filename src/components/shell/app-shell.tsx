@@ -419,7 +419,7 @@ export function AppShell({
     const opener = panelOpener.current;
     panelOpener.current = null;
     const active = document.activeElement;
-    if (opener?.isConnected && (active === null || active === document.body)) opener.focus();
+    if (opener?.isConnected && (active === null || active === document.body)) opener.focus({ preventScroll: true });
   }, [panelOpen]);
 
   const context = useMemo<ShellContextValue>(

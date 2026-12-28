@@ -1377,6 +1377,15 @@ describe("review fixes", () => {
     renderChat({ initialTurns: [turnOf("msg-1", "How much leave?")] });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText("Answer copied")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      [
+        "You get sixteen weeks of paid leave [1]. Eligible after six months [2].",
+        "",
+        "Sources",
+        "[1] Parental Leave Policy, Paid Leave Duration",
+        "[2] Employee Handbook, Eligibility",
+      ].join("\n"),
+    );
     writeText.mockRejectedValueOnce(new Error("denied"));
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText("The answer could not be copied.")).toBeInTheDocument();
