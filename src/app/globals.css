@@ -477,13 +477,12 @@
 }
 
 /* A vote landing on an answer (answer-actions.tsx): the thumb swings at its wrist, up or down, and settles. Only
-   `transform` moves, so it plays over the press's own `scale`. Cut short by a clear, a switch or a failed save, the
-   transition takes over from where the swing had got to, so the thumb settles instead of jumping. */
-.ub-press-glyph > [data-thumb] {
+   `transform` moves, so it plays over the press's own `scale`. The wrist stays put when the swing is cut short,
+   so settleThumb can play the rest from there. */
+[data-thumb] {
   transform-origin: 20% 85%;
-  transition: transform var(--app-dur-color) var(--ease-out), scale var(--app-dur-tone) var(--ease-out);
 }
-.ub-press-glyph > [data-thumb="down"] {
+[data-thumb="down"] {
   transform-origin: 80% 15%;
 }
 [data-landed] {

@@ -379,6 +379,30 @@ describe("a vote's feedback", () => {
     expect(screen.getByText("You can say what was wrong")).toBeInTheDocument();
   });
 
+  it.each([
+    ["cleared", "Good answer"],
+    ["switched", "Bad answer"],
+    ["put back by a failed save", "The save fails"],
+  ])("settles the thumb from where it is when a vote is %s mid-swing", (_, next) => {
+    const animate = vi.fn();
+    Object.assign(Element.prototype, { animate });
+    try {
+      render(<Voting fails />);
+      const glyph = button("Good answer").querySelector("svg")!;
+      press("Good answer");
+      expect(animate).not.toHaveBeenCalled();
+      // jsdom plays no animations: this stands in for the swing's place at that moment.
+      glyph.style.transform = "matrix(1, 0, 0, 1, 0, -3)";
+      press(next);
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.contexts[0]).toBe(glyph);
+      expect(animate.mock.calls[0][0]).toEqual([{ transform: "matrix(1, 0, 0, 1, 0, -3)" }, { transform: "none" }]);
+      expect(moving()).toEqual(next === "Bad answer" ? ["Bad answer"] : []);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
+
   it("starts no motion with reduced motion, so turning it off later replays nothing", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     try {
@@ -407,6 +431,12 @@ describe("a vote's feedback", () => {
     expect(screen.getByText("You can say what was wrong")).toHaveAttribute("aria-live", "polite");
     press("Outdated");
     expect(screen.getByText("Thanks", { selector: "[aria-live]" })).toBeInTheDocument();
+    // Under the picked chip only, also after a change of mind.
+    const thanked = () => [...document.querySelectorAll("[data-thanks=true]")].map((note) => note.previousSibling?.textContent);
+    expect(thanked()).toEqual(["Outdated"]);
+    press("Incomplete");
+    expect(thanked()).toEqual(["Incomplete"]);
+    press("Outdated");
     press("Outdated");
     expect(screen.queryByText("Thanks", { selector: "[aria-live]" })).toBeNull();
     press("Wrong");

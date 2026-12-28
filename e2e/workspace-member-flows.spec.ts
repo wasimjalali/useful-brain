@@ -253,7 +253,7 @@ test("clearing a vote mid-swing lets the thumb settle from where it is", async (
     await frame();
     const settle = glyph
       .getAnimations()
-      .find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform");
+      .find((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition));
     return settle?.effect instanceof KeyframeEffect ? String(settle.effect.getKeyframes()[0].transform) : "a jump";
   });
   expect(settlesFrom).toMatch(/^(matrix|translate)/);
