@@ -14,7 +14,9 @@ import { runKnowledgeAgent } from "../agent/run";
 import { FakeEmbeddingProvider } from "../retrieve/fake-embed";
 import { MemoryChunkStore } from "../retrieve/memory-store";
 import { KnowledgePipeline } from "../retrieve/pipeline";
+import { structuredAnswerFromGroundedProse } from "../answer/prose-to-structured";
 import {
+  answersOpenPart,
   createWorkersAiCitationRepair,
   createWorkersAiCoveragePass,
 } from "./workers-ai-citation-repair";
@@ -460,10 +462,9 @@ describe("Workers AI citation repair", () => {
     );
   });
 
-  // Dedup by text alone drops an exact-sentence twin: the owner policy states
-  // the same sentence as the cited process document, so its quote matches the
-  // draft text but adds a citation the draft lacks.
-  it("keeps the same sentence under a new citation label and drops a true duplicate", async () => {
+  // The owner policy states the same sentence as the cited process document. Its citation joins the paragraph when the
+  // answer is stored, so the sentence isn't shown twice to carry it.
+  it("drops a quote in the draft's own words under any label, and the stored paragraph still cites both", async () => {
     const twinEvidence: CitedRetrievalResult[] = [
       evidence[0],
       {
@@ -490,13 +491,32 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
+    const draft = "P1 tickets have a first-response target of 1 hour.[1]";
     await expect(
-      createWorkersAiCoveragePass({ run })({
-        question: "What is the P1 response target?",
-        draft: "P1 tickets have a first-response target of 1 hour.[1]",
-        evidence: twinEvidence,
-      }),
-    ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [2]");
+      createWorkersAiCoveragePass({ run })({ question: "What is the P1 response target?", draft, evidence: twinEvidence }),
+    ).resolves.toBeNull();
+    expect(structuredAnswerFromGroundedProse(draft, twinEvidence).paragraphs).toEqual([
+      { text: "P1 tickets have a first-response target of 1 hour.", citations: ["[1]", "[2]"] },
+    ]);
+  });
+
+  // Drafts and additions as recorded in evals/results/2026-12-23-two-documents, plus the right answer to the first.
+  const PRESS_RELEASE =
+    "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?";
+  const NDA_DRAFT =
+    "An NDA must be signed before any confidential information is shared with an outside party.[1]\n\nNDAs have a fixed three-year term.[5]";
+  const DSAR =
+    "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?";
+  const DSAR_DRAFT =
+    "Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large. [3]\n\nDeletion logs are kept for 3 years. [9]";
+  it.each([
+    [false, "another process that shares one word", PRESS_RELEASE, NDA_DRAFT, "Legal reviews redlines and returns them within 3 business days.", "Turnaround for Redlines", ""],
+    [true, "the asked process, in as few words", PRESS_RELEASE, NDA_DRAFT, "Legal aims to respond within 5 business days.", "Partner Use of the Marks", "A partner sends any joint press release to Legal before it goes out."],
+    [false, "figures the draft states", DSAR, DSAR_DRAFT, "A complex request can be extended once, by up to 60 days.", "Individual Rights", ""],
+    [true, "a stated figure that answers another part", "How long do we have to answer a data request, and how long are backups kept?", "We answer a data request within 30 days. [1]", "Backups are kept for 30 days.", "Backups", "This covers customer data."],
+    [true, "a table row found by its identifier", "What is the top of the B5 band, and how soon do we decide?", "Candidates hear within 5 business days. [2]", "| B5 | $145,000 | $182,000 |", "Denver Salary Bands", ""],
+  ])("keeps %s for %s", (kept, _label, question, draft, quote, section, rest) => {
+    expect(answersOpenPart(question, draft, quote, { section, source: "policy.md", text: `${rest} ${quote}` })).toBe(kept);
   });
 
   it("returns a repeated new quote once", async () => {
