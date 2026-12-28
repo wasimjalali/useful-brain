@@ -97,11 +97,12 @@ export function OpenLanding() {
           <div className="max-sm:overflow-hidden max-sm:rounded-stage max-sm:shadow-window">
             <OpenShot
               alt="A question about parental leave, answered in two sentences. The Parental Leave Policy is open at the passage, with the words the answer came from highlighted."
-              phone={{ name: "answer-phone", width: 402, height: 507 }}
-              wide={{ name: "answer", width: 985, height: 652 }}
+              bleed={20}
+              phone={{ name: "answer-phone", width: 402, height: 565 }}
+              wide={{ name: "answer", width: 1022, height: 681 }}
             />
           </div>
-          <div className="grid gap-x-16 gap-y-4 pt-10 lg:grid-cols-2">
+          <div className="grid gap-x-16 gap-y-4 pt-10 sm:pt-0 lg:grid-cols-2">
             <h2 className={HEADING}>Every answer points to its passage.</h2>
             <p className={LEAD}>
               Click a number to open the document at the exact lines the answer came from. People only get answers from
@@ -148,7 +149,7 @@ export function OpenLanding() {
             <p className={LEAD}>
               You see both passages together, with the words that clash marked, and decide which one is right.
             </p>
-            <div className={`mt-2 bg-dialog pb-5 ${FRAME}`}>
+            <div className={`mt-2 self-start bg-dialog pb-5 ${FRAME}`}>
               <OpenShot
                 alt="Two passages that disagree. The IT Equipment Handbook says laptops are replaced after 3 years. Budget Policy 2027 says after 4 years."
                 phone={{ name: "disagree-phone", width: 316, height: 352 }}
@@ -162,11 +163,11 @@ export function OpenLanding() {
               Connected Google Drive folders are checked every hour. Changes are tested first, then wait for your yes, or
               go live by themselves if you prefer.
             </p>
-            <div className={`mt-2 bg-dialog pb-5 ${FRAME}`}>
+            <div className={`mt-2 self-start bg-dialog ${FRAME}`}>
               <OpenShot
-                alt="Two connected Google Drive folders. HR policies is up to date. Engineering runbooks has a draft ready to promote."
-                phone={{ name: "sources-phone", width: 316, height: 326 }}
-                wide={{ name: "sources", width: 510, height: 256 }}
+                alt="The connectors and where each one stands. GitHub is up to date. Google Drive's Engineering runbooks folder has a draft ready to promote."
+                phone={{ name: "sources-phone", width: 440, height: 379 }}
+                wide={{ name: "sources", width: 552, height: 291 }}
               />
             </div>
           </div>
