@@ -31,7 +31,7 @@ import {
   type ToFixConflict,
 } from "../../../../src/lib/contracts/to-fix";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
-import { blanksIn } from "../../../../src/lib/fix/blanks";
+import { newBlanks } from "../../../../src/lib/fix/blanks";
 import { draftAnswer, emptyDraft, withoutLabels } from "../../../../src/lib/fix/draft-answer";
 import { newFileName } from "../../../../src/lib/fix/file-name";
 import { findPassages, loadFoundDocuments, type FoundDocument } from "../../../../src/lib/fix/find-passages";
@@ -104,8 +104,9 @@ function parseKey(value: unknown): string {
 
 const parseVersion = (value: unknown): string => parseBoundedId(value, "document version");
 
-function refuseBlanks(...texts: string[]): void {
-  if (texts.some((text) => blanksIn(text).length > 0)) {
+/** `before` is the wording being replaced: a blank a document already has, like a template's, may stay. */
+function refuseBlanks(texts: string[], before = ""): void {
+  if (texts.some((text) => newBlanks(text, before).length > 0)) {
     throw new WorkerValidationError("Fill in or remove every blank first.");
   }
 }
@@ -128,7 +129,7 @@ function parseAnswerBody(body: Body): AddAnswerBody {
   if (!heading || !content) {
     throw new WorkerValidationError("Add a title and the answer.");
   }
-  refuseBlanks(heading, content);
+  refuseBlanks([heading, content]);
   return {
     question: parseQuestion(body.question),
     title: heading,
@@ -162,7 +163,7 @@ function parseFixBody(body: Body): AddFixBody {
   ) {
     throw new WorkerValidationError();
   }
-  refuseBlanks(after);
+  refuseBlanks([after], before);
   if (after.trim() === before.trim()) {
     throw new WorkerValidationError("Change the wording first.");
   }
@@ -567,7 +568,7 @@ async function settleConflict(work: Work, id: string, target: TargetDocument): P
         problem: disagreement(conflict.difference),
         title: target.title,
         passages,
-        evidence: [{ item: evidence, title: other.document.title, effectiveDate: other.effectiveDate }],
+        evidence: [{ item: evidence, title: other.document.title, effectiveDate: other.effectiveDate, disagrees: true }],
         signal: work.signal,
       })
     : unchangedFix(passages);

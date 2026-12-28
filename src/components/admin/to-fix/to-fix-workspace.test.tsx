@@ -275,6 +275,16 @@ describe("Write the answer", () => {
     expect(screen.queryByText("Is there parking?")).toBeNull();
   });
 
+  it("adds nothing while the title has a blank", async () => {
+    render(<ToFixWorkspace actions={actions()} view={view()} />);
+    write();
+    fireEvent.change(await answerBox(), { target: { value: "There are 12 spaces." } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Parking in [Fill in the city]" } });
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Parking in Dublin" } });
+    expect(save()).toBeEnabled();
+  });
+
   it("starts with the source's readers, says how many who asked it reaches, and warns when others could read it", async () => {
     render(<ToFixWorkspace actions={actions()} view={view()} />);
     write();
@@ -348,6 +358,19 @@ describe("Suggest a fix", () => {
     expect(screen.queryByText(meals.title)).toBeNull();
   });
 
+  it("asks nothing about a blank the document already had", async () => {
+    const template = "Dear [Fill in name], you start at 9.";
+    show({ suggestFix: suggesting({ before: template, after: template }) });
+    open();
+    const box = await newWording();
+    expect(screen.queryByRole("list", { name: "Blanks" })).toBeNull();
+    fireEvent.change(box, { target: { value: "Dear [Fill in name], you start at 8." } });
+    expect(screen.getByRole("button", { name: "Add to draft" })).toBeEnabled();
+    fireEvent.change(box, { target: { value: "Dear [Fill in name], see [Fill in name]." } });
+    expect(screen.getByRole("button", { name: "Add to draft" })).toBeDisabled();
+    expect(within(screen.getByRole("list", { name: "Blanks" })).getAllByRole("button")).toHaveLength(1);
+  });
+
   it("warns when the document's readers can't all read what the wording rests on", async () => {
     show({ suggestFix: suggesting({ tooWide: ["2027 Rates"] }) });
     open();
@@ -401,7 +424,7 @@ describe("Suggest a fix", () => {
     open();
     await newWording();
     expect(screen.getByText("Change it at its source and sync, then choose Mark as fixed so people hear back.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing else you can read says what's right. Check it before you change it.")).toBeInTheDocument();
+    expect(screen.getByText("No passage was found to back a change. Check it before you change it.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy wording" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add to draft|Upload/ })).toBeNull();
   });
