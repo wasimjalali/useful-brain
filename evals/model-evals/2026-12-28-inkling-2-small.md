@@ -116,6 +116,9 @@ Every question Inkling missed, DeepSeek also missed at least once.
 | At least 111 of 120 | yes, 115 |
 | p50 below 4.4 s | **no**, 4.403 s |
 
+**Run 1 missed the gate, and Wasim overrode it.** On 2026-12-28, after seeing run 1's results, Wasim asked for runs 2 and 3
+anyway. This was recorded before either started. The rule for recommending a switch stays as written above.
+
 ## What one run can prove
 
 - **Accuracy:** Inkling is probably about as good as DeepSeek here. Two runs of one build have differed by up to 4, so 115
