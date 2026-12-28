@@ -11,7 +11,6 @@ import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
 import {
   AnswerActions,
   AnswerText,
-  ApprovalCard,
   EmptyState,
   ErrorAlert,
   NoEvidence,
@@ -21,6 +20,7 @@ import {
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
+import { ApprovalCard } from "@/components/chat/answer/approval-card";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";

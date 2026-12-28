@@ -80,6 +80,8 @@ export async function warmLateParts(): Promise<void> {
       fetchAnswerEvidence(),
       fetchDocumentReader(),
       fetchReaderIndex(),
+      // Drawn by conversation-turn.tsx, only for an answer that proposes a ticket.
+      import("./answer/approval-card"),
     ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
