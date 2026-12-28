@@ -1695,6 +1695,28 @@ describe("re-running a draft's checks", () => {
     expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(1);
   });
 
+  it("counts every re-run of the same draft toward the day's checks", async () => {
+    const id = await laggedDraft();
+    // The draft's first run was today.
+    await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = ? WHERE generation_id = ?").bind(Date.now(), id).run();
+    // Earlier tests' re-runs are on record for today too.
+    await env.CORPUS_DB.prepare("DELETE FROM admin_audit WHERE action = 'draft.recheck'").run();
+    const statuses: number[] = [];
+    for (let run = 0; run < DRAFT_CHECKS_PER_DAY; run += 1) {
+      statuses.push((await recheck(id)).status);
+      // The re-run ends the way the first one did: the index still lagging.
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("UPDATE draft_actions SET status = 'done', finished_at = 3 WHERE generation_id = ?").bind(id),
+        env.CORPUS_DB.prepare("UPDATE draft_checks SET status = 'failed', error_code = 'RECONCILIATION_FAILED' WHERE generation_id = ?").bind(id),
+      ]);
+    }
+    // The first run and nine re-runs are the day's ten.
+    expect(statuses).toEqual([...Array<number>(DRAFT_CHECKS_PER_DAY - 1).fill(200), 409]);
+    expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(
+      DRAFT_CHECKS_PER_DAY - 1,
+    );
+  });
+
   it("refuses checks that failed for another reason, and when today's checks are used up", async () => {
     const leak = await laggedDraft("ACL_LEAK");
     const before = await totalAudits();
@@ -1898,10 +1920,49 @@ describe("Sources history", () => {
         checksErrorCode: "RECONCILIATION_FAILED",
       });
       expect(view.history.syncs).toContainEqual(
-        expect.objectContaining({ id: "cs-history", repository: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED" }),
+        expect.objectContaining({ id: "cs-history", provider: "github", name: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED" }),
       );
     } finally {
       await env.CORPUS_DB.prepare("DELETE FROM connector_syncs WHERE id = 'cs-history'").run();
+    }
+  });
+
+  it("lists Google Drive syncs with GitHub's, newest first, each naming its folder", async () => {
+    const { connectorId } = await githubConnector();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(
+        `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
+           requested_by, deadline_at, created_at, updated_at, finished_at)
+         VALUES ('cs-older', ?, 'k-older', 'no_changes', 'brightwell', 'handbook', 'main', '', 'public', 'member-jordan', 9, 5, 6, 6)`,
+      ).bind(connectorId),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('source-df-history', 'http', 'Policies', '{}', 1)`,
+      ),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, created_by, updated_by, created_at, updated_at)
+         VALUES ('df-history', 'source-df-history', 'folder-history', 'Policies', 'public', 'connected', 9, 'member-jordan', 'member-jordan', 1, 1)`,
+      ),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO drive_syncs (id, drive_folder_id, idempotency_key, trigger_kind, status, access_scope, error_code, error_item,
+           requested_by, deadline_at, created_at, updated_at, finished_at)
+         VALUES ('ds-newer', 'df-history', 'k-drive', 'manual', 'failed', 'public', 'SUBFOLDER_CLOSED', 'Archive', 'member-jordan', 9, 7, 8, 8)`,
+      ),
+    ]);
+    try {
+      const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      expect(view.history.syncs.filter((sync) => sync.id === "cs-older" || sync.id === "ds-newer")).toEqual([
+        { id: "ds-newer", provider: "drive", name: "Policies", status: "failed", errorCode: "SUBFOLDER_CLOSED", errorItem: "Archive", createdAt: 7, finishedAt: 8 },
+        { id: "cs-older", provider: "github", name: "brightwell/handbook", status: "no_changes", errorCode: null, errorItem: null, createdAt: 5, finishedAt: 6 },
+      ]);
+    } finally {
+      await env.CORPUS_DB.batch(
+        [
+          "DELETE FROM drive_syncs WHERE id = 'ds-newer'",
+          "DELETE FROM drive_folders WHERE id = 'df-history'",
+          "DELETE FROM sources WHERE id = 'source-df-history'",
+          "DELETE FROM connector_syncs WHERE id = 'cs-older'",
+        ].map((sql) => env.CORPUS_DB.prepare(sql)),
+      );
     }
   });
 });

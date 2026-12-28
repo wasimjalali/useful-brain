@@ -183,7 +183,7 @@ export async function latestConflictScan(
   return row ? scanOf(row, now) : null;
 }
 
-/** Ends a running scan, once, and clears findings no generation's passages hold any more. */
+/** Ends a running scan, once, and clears findings and checks no generation's passages hold any more. */
 export async function finishConflictScan(
   db: SqlExecutor,
   id: string,
@@ -196,13 +196,16 @@ export async function finishConflictScan(
     )
     .bind(end.status, end.unchecked, end.overLimit, now, id)
     .run();
-  await db
-    .prepare(
-      `DELETE FROM conflicts WHERE
-         NOT EXISTS (SELECT 1 FROM chunks k WHERE k.document_id = a_document_id AND k.content_digest = a_digest)
-         OR NOT EXISTS (SELECT 1 FROM chunks k WHERE k.document_id = b_document_id AND k.content_digest = b_digest)`,
-    )
-    .run();
+  // Checks go first: one that says it found a clash must never outlive that clash.
+  for (const table of ["conflict_pair_checks", "conflicts"]) {
+    await db
+      .prepare(
+        `DELETE FROM ${table} WHERE
+           NOT EXISTS (SELECT 1 FROM chunks k WHERE k.document_id = a_document_id AND k.content_digest = a_digest)
+           OR NOT EXISTS (SELECT 1 FROM chunks k WHERE k.document_id = b_document_id AND k.content_digest = b_digest)`,
+      )
+      .run();
+  }
 }
 
 /** Documents whose passages a scan may read: readable whole by the person, and never a private one. */
@@ -248,7 +251,15 @@ export async function scanAclGroups(db: SqlExecutor, scan: ConflictScan): Promis
   return results.map((row) => row.acl_group);
 }
 
-export type StoredPassage = { passage: ConflictPassage; digest: string; vectorId: string };
+export type StoredPassage = {
+  passage: ConflictPassage;
+  digest: string;
+  vectorId: string;
+  /** What the detector is shown of the passage's document besides its title: a digest of the text, and its date. */
+  documentState: string;
+  /** How many earlier passages of its document have the same heading and words. */
+  repeat: number;
+};
 
 /** Passages by chunk id or by vector id. One the scan's admin can't read is left out, whoever named it. */
 export async function loadScanPassages(
@@ -260,8 +271,13 @@ export async function loadScanPassages(
   const readable = readableDocuments(scan.generationId, scan.principal);
   const { results } = await db
     .prepare(
-      `SELECT k.chunk_id, k.vector_id, k.document_id, k.heading, k.content, k.start_offset, k.content_digest, t.title
+      `SELECT k.chunk_id, k.vector_id, k.document_id, k.heading, k.content, k.start_offset, k.content_digest, t.title,
+         json_array(v.content_digest, t.effective_date) AS document_state,
+         -- + keeps SQLite to the document's few passages, not the generation's many.
+         (SELECT COUNT(*) FROM chunks e WHERE e.document_id = k.document_id AND +e.generation_id = k.generation_id
+            AND e.chunk_index < k.chunk_index AND e.heading = k.heading AND e.content_digest = k.content_digest) AS repeat_of
        FROM chunks k JOIN document_catalog t ON t.document_id = k.document_id AND t.generation_id = k.generation_id
+       JOIN document_versions v ON v.document_id = k.document_id AND v.generation_id = k.generation_id
        WHERE k.generation_id = ? AND k.${by} IN (SELECT value FROM json_each(?)) AND k.document_id IN (${readable.sql})`,
     )
     .bind(scan.generationId, JSON.stringify(ids), ...readable.params)
@@ -274,6 +290,8 @@ export async function loadScanPassages(
       start_offset: number;
       content_digest: string;
       title: string;
+      document_state: string;
+      repeat_of: number;
     }>();
   return new Map(
     results.map((row) => [
@@ -281,6 +299,8 @@ export async function loadScanPassages(
       {
         digest: row.content_digest,
         vectorId: row.vector_id,
+        documentState: row.document_state,
+        repeat: row.repeat_of,
         passage: {
           chunkId: row.chunk_id,
           documentId: row.document_id,
@@ -317,31 +337,84 @@ export async function loadScanDocuments(
   );
 }
 
-type PairSide = { documentId: string; digest: string };
+/** "cf-" and 32 hex digits. */
+const PAIR_ID_LENGTH = 35;
 
-const sideOf = ({ passage, digest }: StoredPassage): PairSide => ({ documentId: passage.documentId, digest });
+/** The pair of passages a finding is about. One stored before findings had their own ids has just the pair's. */
+export const pairIdOf = (findingId: string): string => findingId.slice(0, PAIR_ID_LENGTH);
+
+type Pair = { a: StoredPassage; b: StoredPassage };
+
+const inOrder = (sides: unknown[]) => sides.map((side) => JSON.stringify(side)).sort().join("\n");
 
 /** One id per pair of passages, whichever side comes first. */
-async function conflictId(left: StoredPassage, right: StoredPassage): Promise<string> {
-  const sides = [sideOf(left), sideOf(right)].map(({ documentId, digest }) => JSON.stringify([documentId, digest])).sort();
-  return `cf-${(await sha256Hex(sides.join("\n"))).slice(0, 32)}`;
+async function pairId({ a, b }: Pair): Promise<string> {
+  const sides = [a, b].map(({ passage, digest }) => [passage.documentId, digest]);
+  return `cf-${(await sha256Hex(inOrder(sides))).slice(0, PAIR_ID_LENGTH - 3)}`;
 }
 
-/** The pairs this detector hasn't flagged yet. A flagged one stands as long as both passages do. */
-export async function unflaggedPairs<Pair extends { a: StoredPassage; b: StoredPassage }>(
-  db: SqlExecutor,
-  pairs: Pair[],
-): Promise<Pair[]> {
-  const ids = await Promise.all(pairs.map(({ a, b }) => conflictId(a, b)));
+/** The passages with their headings, and which one of its likes each is: a document can say the same thing twice. */
+const passagesDigest = ({ a, b }: Pair): Promise<string> =>
+  sha256Hex(inOrder([a, b].map(({ passage, digest, repeat }) => [passage.documentId, digest, passage.sectionHeading, repeat])));
+
+/** Both documents as the detector reads them: a clash can come or go with the text around a passage. */
+const documentsDigest = ({ a, b }: Pair): Promise<string> =>
+  sha256Hex(inOrder([a, b].map(({ passage, documentState }) => [passage.documentId, passage.documentTitle, documentState])));
+
+/**
+ * The pairs this detector still has to answer for. A full answer with a clash in it holds for as long as both passages
+ * do, so a second reading can't reword it; one without, for as long as both documents do.
+ */
+export async function uncheckedPairs<Item extends Pair>(db: SqlExecutor, pairs: Item[]): Promise<Item[]> {
+  const keys = await Promise.all(pairs.map(async (pair) => [await passagesDigest(pair), await documentsDigest(pair)]));
   const { results } = await db
-    .prepare(`SELECT id FROM conflicts WHERE id IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(ids))
-    .all<{ id: string }>();
-  const flagged = new Set(results.map((row) => row.id));
-  return pairs.filter((_, index) => !flagged.has(ids[index]));
+    .prepare(
+      `SELECT c.passages_digest FROM json_each(?) q
+       JOIN conflict_pair_checks c ON c.passages_digest = json_extract(q.value, '$[0]')
+       WHERE c.detector = ? AND (c.found = 1 OR c.documents_digest = json_extract(q.value, '$[1]'))`,
+    )
+    .bind(JSON.stringify(keys), CONFLICT_DETECTOR.version)
+    .all<{ passages_digest: string }>();
+  const checked = new Set(results.map((row) => row.passages_digest));
+  return pairs.filter((_, index) => !checked.has(keys[index][0]));
 }
 
-/** Stores a clash between two passages, once. */
+/** Remembers that this detector answered for these pairs in full, and whether it found a clash. Store that first. */
+export async function markPairsChecked(
+  db: SqlExecutor,
+  pairs: Array<Pair & { found: boolean }>,
+  now = Date.now(),
+): Promise<void> {
+  if (pairs.length === 0) {
+    return;
+  }
+  const statements = await Promise.all(
+    pairs.map(async (pair) =>
+      db
+        .prepare(
+          `INSERT INTO conflict_pair_checks
+             (passages_digest, detector, a_document_id, a_digest, b_document_id, b_digest, documents_digest, found, checked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (passages_digest, detector) DO UPDATE SET
+             documents_digest = excluded.documents_digest, found = excluded.found, checked_at = excluded.checked_at`,
+        )
+        .bind(
+          await passagesDigest(pair),
+          CONFLICT_DETECTOR.version,
+          ...[pair.a, pair.b].flatMap(({ passage, digest }) => [passage.documentId, digest]),
+          await documentsDigest(pair),
+          pair.found ? 1 : 0,
+          now,
+        ),
+    ),
+  );
+  await db.batch(statements);
+}
+
+/**
+ * Stores a clash between two passages, once: one whose quotes overlap a stored one's on both sides is that same clash
+ * in other words. The first wording stands, and its place in both passages is the rest of the id.
+ */
 export async function saveConflict(
   db: SqlExecutor,
   found: { a: { stored: StoredPassage; quote: string }; b: { stored: StoredPassage; quote: string }; difference: string },
@@ -352,14 +425,28 @@ export async function saveConflict(
     if (start < 0) {
       throw new Error(`the quote isn't in chunk ${stored.passage.chunkId}`);
     }
-    return [stored.passage.documentId, stored.digest, start, start + quote.length];
+    return [stored.passage.documentId, stored.digest, start, start + quote.length] as const;
   };
+  const [a, b] = [side(found.a), side(found.b)];
+  const place = (await sha256Hex(inOrder([a, b]))).slice(0, 16);
+  const overlaps = (column: "a" | "b", [document, digest, start, end]: readonly [string, string, string, string]) =>
+    `${column}_document_id = ${document} AND ${column}_digest = ${digest} AND ${column}_start < ${end} AND ${start} < ${column}_end`;
+  const [left, right] = [["?3", "?4", "?5", "?6"], ["?7", "?8", "?9", "?10"]] as const;
   await db
     .prepare(
       `INSERT INTO conflicts (id, detector, a_document_id, a_digest, a_start, a_end, b_document_id, b_digest, b_start, b_end, difference, found_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
+       WHERE NOT EXISTS (SELECT 1 FROM conflicts
+         WHERE (${overlaps("a", left)} AND ${overlaps("b", right)}) OR (${overlaps("a", right)} AND ${overlaps("b", left)}))`,
     )
-    .bind(await conflictId(found.a.stored, found.b.stored), CONFLICT_DETECTOR.version, ...side(found.a), ...side(found.b), found.difference, now)
+    .bind(
+      `${await pairId({ a: found.a.stored, b: found.b.stored })}-${place}`,
+      CONFLICT_DETECTOR.version,
+      ...a,
+      ...b,
+      found.difference,
+      now,
+    )
     .run();
 }
 
@@ -422,12 +509,14 @@ export async function loadConflicts(
 }
 
 /**
- * The clashes an admin should see: each once, though overlapping passages can hold it twice, and none that was put
- * aside, in either of its copies.
+ * The clashes an admin should see: each once, though overlapping passages can hold it twice, and none of a pair that
+ * was put aside, nor a copy of one in another pair.
  */
 export function openConflicts(found: FoundConflict[], dismissed: ReadonlySet<string>): FoundConflict[] {
   const shown: FoundConflict[] = [];
-  const settled = found.filter(({ id }) => dismissed.has(id));
+  // A Worker from before findings had their own ids puts aside the finding: it means the pair.
+  const aside = new Set([...dismissed].map(pairIdOf));
+  const settled = found.filter(({ id }) => aside.has(pairIdOf(id)));
   for (const conflict of found) {
     if (![...settled, ...shown].some((earlier) => earlier.id === conflict.id || samePair(earlier, conflict))) {
       shown.push(conflict);

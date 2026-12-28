@@ -154,6 +154,14 @@ export function AppShell({
   if (freshFromPath !== null && freshFromPath !== pathname) {
     setFreshFromPath(null);
   }
+  // The browser's Back before /chat arrives returns to that same path, so the path never changes here either.
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname !== "/chat") setFreshFromPath(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // A switch is a transition: the page being left stays up, whole, until the next one is ready, so no loading fallback
   // ever paints (React would hold the finished page back until 300 ms after it). The rail follows the click at once,
@@ -421,7 +429,7 @@ export function AppShell({
     const opener = panelOpener.current ?? fallbackOpener.current?.();
     panelOpener.current = null;
     const active = document.activeElement;
-    if (opener?.isConnected && (active === null || active === document.body)) opener.focus();
+    if (opener?.isConnected && (active === null || active === document.body)) opener.focus({ preventScroll: true });
   }, [panelOpen]);
 
   const context = useMemo<ShellContextValue>(

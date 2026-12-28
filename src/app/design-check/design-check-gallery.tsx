@@ -11,16 +11,17 @@ import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
 import {
   AnswerActions,
   AnswerText,
-  ApprovalCard,
   EmptyState,
   ErrorAlert,
   NoEvidence,
   RestrictedNote,
+  SourceChanged,
   SourcesRow,
   StatusLine,
   UserBubble,
   ViewAsBanner,
 } from "@/components/chat/answer";
+import { ApprovalCard } from "@/components/chat/answer/approval-card";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
@@ -33,7 +34,7 @@ import { UploadDialog } from "@/components/admin/sources/upload-dialog";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
 import type { PaletteTab } from "@/components/search/palette-view";
-import { SearchDialog } from "@/components/search/search-dialog";
+import { SearchDialog, SearchTypoLine } from "@/components/search/search-dialog";
 import { SETTINGS_WINDOW, SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import type { LibraryChipView, LibraryRowView, SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -179,7 +180,7 @@ const ADMIN_ACCOUNT: SettingsAccount = {
 };
 
 const MODEL_CONFIG: SettingsModelConfig = {
-  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
   embeddingModel: "@cf/baai/bge-m3",
   rerankerModel: "@cf/baai/bge-reranker-base",
   retrieval: "Hybrid, keyword and vector",
@@ -189,17 +190,17 @@ const MODEL_CONFIG: SettingsModelConfig = {
   configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
 };
 
-// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action, GitHub and Google Drive.
+// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action, GitHub and Google Drive. None is
+// `connectable`, as in the demo: a connectable one reads its own state from Brain (connector-samples.tsx shows those).
 const CONNECTORS: SettingsConnector[] = [
   { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
-  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
+  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected" },
   {
     id: "google-drive",
     name: "Google Drive",
     description: "Keep documents from shared folders up to date",
     status: "not_connected",
-    connectable: true,
   },
 ];
 
@@ -320,7 +321,11 @@ function Sample({ name, children }: { name: string; children: ReactNode }) {
 
 /** An answer that uses Markdown: bold, a list, a table with numbers, inline code and a quote, chips in place. */
 const MARKDOWN_ANSWER = [
-  { text: "Relay Premium is billed **per seat, per year** [1]:", citations: [1] },
+  // Long enough to wrap: the words stop near 75 characters and the small table lines up with them.
+  {
+    text: "Relay Premium is billed **per seat, per year** [1], and the price on the order form is the one that counts for the whole term, whatever the exchange rate does after the customer signs. Both plans, before tax:",
+    citations: [1],
+  },
   {
     text: [
       "| Plan | Seats | USD | CAD |",
@@ -335,6 +340,23 @@ const MARKDOWN_ANSWER = [
     citations: [2],
   },
   { text: "> Prices are fixed for the 2027 calendar year.", citations: [1] },
+];
+
+/** A wide table takes the whole column, past the words above it. */
+const WIDE_TABLE_ANSWER = [
+  {
+    text: "The two plans differ in more than price: billing, support hours and where the data lives all depend on which one the customer signs for [2].",
+    citations: [2],
+  },
+  {
+    text: [
+      "| Plan | Billing | Minimum term | Support hours | First response | Renewal notice | Data region |",
+      "|---|---|---|---|---|---|---|",
+      "| Relay Basic | Yearly, in advance | 12 months | Weekdays, 9 to 5 | Next business day | 30 days | Canada or Ireland |",
+      "| Relay Premium | Yearly or quarterly | 12 months | Every day, all hours | 2 hours | 60 days | Canada, Ireland or US |",
+    ].join("\n"),
+    citations: [2],
+  },
 ];
 
 function AnswerAndEvidence() {
@@ -358,6 +380,8 @@ function AnswerAndEvidence() {
               { n: 2, document: "Parental Leave Policy", section: "Eligibility" },
             ]}
           />
+          <SourceChanged disabled={false} documents={["Parental Leave Policy"]} onAskAgain={noop} />
+          <SourceChanged disabled documents={["Parental Leave Policy", "Employee Handbook", "Travel Policy"]} onAskAgain={noop} />
           <AnswerActions
             feedback={answerFeedback}
             latencyMs={1840}
@@ -494,10 +518,20 @@ export function DesignCheckGallery() {
 
       <Group title="Markdown in an answer">
         <CitationLinkProvider>
-          <div className="max-w-[720px]">
+          <div className="flex max-w-[720px] flex-col gap-8">
             <AnswerText paragraphs={MARKDOWN_ANSWER} />
+            <AnswerText paragraphs={WIDE_TABLE_ANSWER} />
           </div>
         </CitationLinkProvider>
+      </Group>
+
+      <Group title="Search, a typo">
+        <Sample name="corrected">
+          <SearchTypoLine typo={{ kind: "corrected", query: "expense", onChoose: noop }} />
+        </Sample>
+        <Sample name="suggested">
+          <SearchTypoLine typo={{ kind: "suggested", query: "parental leave", onChoose: noop }} />
+        </Sample>
       </Group>
 
       <Group title="Status line">

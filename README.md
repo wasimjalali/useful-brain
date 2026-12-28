@@ -77,7 +77,7 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 
 Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule has changed.
 
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. The [2026-12-22 run](evals/system-evals/2026-12-22-policy-in-force.md) scored 116/120 with zero leaks.
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. On the model it runs now, it scored 113/120 in each of [two runs on 2026-12-28](evals/system-evals/2026-12-28-answer-model-1214.md), with zero leaks.
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 
@@ -100,7 +100,7 @@ flowchart LR
 
 Hybrid retrieval fuses D1 FTS5 keyword search with Vectorize dense search, both ACL-filtered in the store. It rescores keywords over the allowed set only, reranks with a cross-encoder and applies an eval-calibrated relevance floor. D1 is authoritative. Vectorize is a rebuildable projection, reconciled against D1 before any generation is promoted. Uploads land in R2, and Queues and Workflows run ingestion and approval resume. More in [docs/architecture.md](docs/architecture.md).
 
-Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings and `@cf/baai/bge-reranker-base` for reranking.
+Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings and `@cf/baai/bge-reranker-base` for reranking.
 
 ## Stack
 
@@ -145,9 +145,9 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
 
 1. **Create the resources.** Two D1 databases, an R2 bucket, the queues and a Vectorize index. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for one environment.
-2. **Point the config at them.** Set your names, ids and domain in `wrangler.jsonc` and `workers/*/wrangler.jsonc`.
+2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your domain (the route and `TURNSTILE_HOSTNAMES`), your Turnstile site key and your connector public key. Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
 3. **Add the secrets.** Put your Cloudflare token and the app's secrets in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one.
-4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health.
+4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health. The public demo below deploys only from this repository, so your copy skips it.
 5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
 
 To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).

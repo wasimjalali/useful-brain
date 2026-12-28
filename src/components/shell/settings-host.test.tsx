@@ -14,11 +14,13 @@ vi.mock("@/app/actions", () => ({ signOutAction: () => signOutAction() }));
 vi.mock("@/app/settings-actions", () => ({
   loadAdminSettingsAction: () => loadAdminSettingsAction(),
   setSupportDeskAction: (status: string) => setSupportDeskAction(status),
+  loadGithubConnectorAction: vi.fn(),
+  loadDriveConnectorAction: vi.fn(),
 }));
 
 const adminData = {
   config: {
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     embeddingModel: "@cf/baai/bge-m3",
     rerankerModel: "@cf/baai/bge-reranker-base",
     retrieval: "Hybrid, keyword and vector",

@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EvalCaseView, EvalRunDetailView, EvalRunRowView, EvalsPageView } from "@/app/(app)/admin/evals/mappers";
-import type { EvalFailureView } from "@/lib/contracts/admin-insights-view";
+import type { EvalCaseView, EvalRunDetailView, EvalRunRowView } from "@/app/(app)/admin/evals/mappers";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
@@ -11,51 +10,10 @@ vi.mock("@/app/eval-actions", () => ({ runEvalsAction: () => runEvals() }));
 
 import { CategoryBars } from "./category-bars";
 import { EvalRuns } from "./eval-runs";
-import { HistoricalBenchmark } from "./evals-view";
-import { ModelChip } from "./model-chip";
+import { FullCheck } from "./full-check";
 import { RunEvalsButton } from "./run-evals-button";
-import { FailuresList } from "./failures-list";
 import { RunReport } from "./run-report";
 import { RunStatus } from "./run-status";
-import { RunsChart } from "./runs-chart";
-
-const failure = (id: string): EvalFailureView => ({
-  id,
-  category: "Factual",
-  question: "What is ERR-7702?",
-  askedAs: "support_agent",
-  reason: "Didn't cite Refund Policy, which the answer also needed.",
-  expected: [{ document: "Core Error Code Reference", section: "Billing errors" }],
-  note: "Exact token.",
-});
-
-describe("RunsChart", () => {
-  const runs = [
-    { id: "1", name: "Baseline", passed: 77, total: 107 },
-    { id: "2", name: "Pass 1", passed: 95, total: 120 },
-    { id: "3", name: "Latest", passed: 118, total: 120 },
-  ];
-  it("draws one column per run, scored and named, inks only the latest and describes the trend", () => {
-    render(<RunsChart runs={runs} />);
-    const chart = screen.getByRole("list", { name: "Pass rate by run, from 77 of 107 at Baseline to 118 of 120 at Latest" });
-    const columns = within(chart).getAllByRole("listitem");
-    expect(columns).toHaveLength(3);
-    expect(columns[0]).toHaveTextContent("77/107");
-    expect(columns[0]).toHaveTextContent("77 of 107 passed (72%), Baseline");
-    expect(columns.map((c) => c.querySelector("[data-current]") !== null)).toEqual([false, false, true]);
-  });
-
-  it("draws each height as a true share of 100%, so a small gain never looks like a leap", () => {
-    const { container } = render(<RunsChart runs={[...runs, { id: "4", name: "Empty", passed: 0, total: 0 }]} />);
-    const heights = [...container.querySelectorAll<HTMLElement>("[data-slot=column-fill]")].map((c) => Math.round(parseFloat(c.style.height)));
-    expect(heights).toEqual([72, 79, 98, 0]);
-  });
-
-  it("draws nothing without runs", () => {
-    const { container } = render(<RunsChart runs={[]} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-});
 
 describe("CategoryBars", () => {
   it("shows passed/total and a zero-total category as empty", () => {
@@ -70,84 +28,19 @@ describe("CategoryBars", () => {
   });
 });
 
-describe("FailuresList", () => {
-  it("expands and collapses with aria-expanded and rotates the chevron", () => {
-    render(<FailuresList failures={[failure("q093")]} />);
-    const btn = screen.getByRole("button", { name: /q093/ });
-    expect(btn).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("Asked as")).toBeNull();
-    fireEvent.click(btn);
-    expect(btn).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Support agent")).toBeInTheDocument();
-    expect(screen.queryByText("support_agent")).toBeNull();
-    expect(screen.getByText("Factual", { selector: "span.rounded-sm" })).toBeInTheDocument();
-    expect(screen.getByText("Looks for")).toBeInTheDocument();
-    expect(screen.getByText("Exact token.")).toBeInTheDocument();
-    expect(screen.getByTestId("failure-chevron")).toHaveClass("group-data-[state=open]/failure:rotate-90");
-    expect(btn.closest("li")).toHaveAttribute("data-state", "open");
-    fireEvent.click(btn);
-    expect(screen.queryByText("Asked as")).toBeNull();
-  });
-  it("reads the role as a singular label", () => {
-    render(<FailuresList failures={[{ ...failure("q001"), askedAs: "manager" }]} initiallyOpenId="q001" />);
-    expect(screen.getByText("Manager")).toBeInTheDocument();
-    expect(screen.queryByText("Managers")).toBeNull();
-  });
-  it("says why each one failed without opening it, and what a refusal question expected", () => {
-    render(<FailuresList failures={[{ ...failure("q071"), expected: [] }]} />);
-    expect(screen.getByRole("button", { name: /q071/ })).toHaveTextContent("Didn't cite Refund Policy, which the answer also needed.");
-    fireEvent.click(screen.getByRole("button", { name: /q071/ }));
-    expect(screen.getByText("To say there isn't enough evidence")).toBeInTheDocument();
-  });
-  it("can start open and keeps rows independent", () => {
-    render(<FailuresList failures={[failure("q093"), failure("q120")]} initiallyOpenId="q093" />);
-    expect(screen.getAllByText("Asked as")).toHaveLength(1);
-  });
-});
+describe("FullCheck", () => {
+  it("is the page's answer until there's a run, and says what its score measures", () => {
+    const { rerender } = render(<FullCheck lead />);
+    const panel = screen.getByRole("region", { name: "Full check" });
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("113 of 120 test questions right");
+    expect(panel).toHaveTextContent("28 Dec 2026 · DeepSeek V4.1 Flash");
+    expect(panel).toHaveTextContent(/Right means the answer cited the documents it needed.+asked as 15 people with different access/);
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(8);
 
-describe("FailuresList unavailable tag", () => {
-  it("tags only the row whose turn was unavailable", () => {
-    render(<FailuresList failures={[{ ...failure("q071"), unavailable: true }, failure("q093")]} />);
-    expect(screen.getAllByText("Unavailable")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /q071/ })).toHaveTextContent("Unavailable");
-    expect(screen.getByRole("button", { name: /q093/ })).not.toHaveTextContent("Unavailable");
-  });
-});
-
-describe("ModelChip", () => {
-  it("shows the model's name and its id on hover", async () => {
-    render(<ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />);
-    expect(screen.getByText("DeepSeek V4.1 Flash")).toBeInTheDocument();
-    expect(screen.queryByText("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBeNull();
-    fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
-  });
-});
-
-describe("HistoricalBenchmark", () => {
-  const view: EvalsPageView = {
-    subtitle: "Northwind, frozen 25 Oct 2026. 120 questions in five categories, measured from the repo.",
-    model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-    runs: [{ id: "1", name: "Latest", passed: 118, total: 120 }],
-    categories: [{ id: "a", name: "Factual", passed: 69, total: 70 }],
-    metrics: [{ id: "acl", label: "ACL leaks", value: "0", tone: "success", note: "Restricted documents shown" }],
-    failures: [failure("q093"), failure("q071")],
-    failureCount: 2,
-    total: 120,
-  };
-  it("labels the frozen campaign as history, opens no failure by itself and prints no repo command", () => {
-    render(<HistoricalBenchmark view={view} />);
-    const benchmark = screen.getByRole("region", { name: "Historical benchmark" });
-    expect(within(benchmark).getByRole("heading", { name: "Historical benchmark" })).toBeInTheDocument();
-    expect(within(benchmark).getByText("Northwind, frozen 25 Oct 2026. 120 questions in five categories, measured from the repo.")).toBeInTheDocument();
-    expect(within(benchmark).getByText("0")).toHaveClass("text-success", "font-mono");
-    expect(within(benchmark).getByText("Restricted documents shown")).toBeInTheDocument();
-    const remaining = screen.getByRole("region", { name: "Remaining failures" });
-    expect(within(remaining).getByRole("heading", { name: "Remaining failures" })).toBeInTheDocument();
-    expect(within(remaining).getByText("2 of 120")).toBeInTheDocument();
-    expect(within(remaining).getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.queryByText("Asked as")).toBeNull();
-    expect(screen.queryByText(/npm run/)).toBeNull();
+    // Under a run it's the reference, so the run's own score keeps the headline.
+    rerender(<FullCheck />);
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Full check");
+    expect(panel).toHaveTextContent("113 of 120 test questions right");
   });
 });
 
@@ -159,11 +52,11 @@ describe("RunEvalsButton", () => {
 
   it("asks first, says what a run spends, then starts it and reloads", async () => {
     runEvals.mockResolvedValue({ ok: true, data: { run: { id: "eval-1" } } });
-    render(<RunEvalsButton questions={10} running={false} />);
+    render(<RunEvalsButton questions={99} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
     expect(dialog).toHaveTextContent(
-      "Runs 10 questions on the live answer model and the active generation. It spends model usage and takes a few minutes.",
+      "Asks 99 of the 120 test questions on the live model, with your access. It takes about 40 minutes and costs about $0.20. You can leave the page. There are 3 runs a day for all admins. Left out: 15 that check people are refused what they can't read, which have to be asked as those people, and 6 about documents that aren't in the library or that you can't read.",
     );
     expect(runEvals).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Run evals" }));
@@ -172,20 +65,28 @@ describe("RunEvalsButton", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("explains why there's nothing to run, with no way to start it, for an admin who can read none of the documents", () => {
+    render(<RunEvalsButton questions={0} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Run evals" });
+    expect(dialog).toHaveTextContent("The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.");
+    expect(within(dialog).queryByRole("button", { name: "Run evals" })).toBeNull();
+  });
+
   it("cancels without starting anything", () => {
-    render(<RunEvalsButton questions={10} running={false} />);
+    render(<RunEvalsButton questions={99} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(runEvals).not.toHaveBeenCalled();
   });
 
   it("is disabled while a run is running", () => {
-    render(<RunEvalsButton questions={10} running />);
+    render(<RunEvalsButton questions={99} running />);
     expect(screen.getByRole("button", { name: "Run in progress" })).toBeDisabled();
   });
 
   it("is disabled, but doesn't claim a run is in progress, when the runs list couldn't load", () => {
-    render(<RunEvalsButton questions={10} running={false} unavailable />);
+    render(<RunEvalsButton questions={99} running={false} unavailable />);
     expect(screen.getByRole("button", { name: "Run evals" })).toBeDisabled();
     expect(screen.queryByText("Run in progress")).toBeNull();
   });
@@ -193,7 +94,7 @@ describe("RunEvalsButton", () => {
   it("leaves busy and shows an error when the action call itself rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     runEvals.mockRejectedValue(new Error("network down"));
-    render(<RunEvalsButton questions={10} running={false} />);
+    render(<RunEvalsButton questions={99} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Run evals" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
@@ -207,7 +108,7 @@ describe("RunEvalsButton", () => {
       ok: false,
       error: { code: "INTERNAL_ERROR", message: "An eval run is already running. Wait for it to finish.", retryable: false },
     });
-    render(<RunEvalsButton questions={10} running={false} />);
+    render(<RunEvalsButton questions={99} running={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Run evals" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Run evals" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An eval run is already running.");
@@ -265,14 +166,14 @@ describe("EvalRuns", () => {
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 
-  it("reloads every few seconds only while a run is running", () => {
+  it("reloads now and then only while a run is running", () => {
     vi.useFakeTimers();
     const { rerender } = render(<EvalRuns runs={[row({ status: "running", statusLabel: "Running, 3 of 10" })]} selectedId={null} />);
     expect(screen.getByText("Running, 3 of 10")).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(5000));
+    act(() => vi.advanceTimersByTime(15_000));
     expect(refresh).toHaveBeenCalledTimes(1);
     rerender(<EvalRuns runs={[row({})]} selectedId={null} />);
-    act(() => vi.advanceTimersByTime(20000));
+    act(() => vi.advanceTimersByTime(60_000));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
@@ -293,7 +194,7 @@ describe("RunStatus", () => {
 
   it("says when the newest run stopped early, and offers no link to answers it doesn't have or the page already shows", () => {
     const { rerender } = render(<RunStatus open={false} run={{ ...row, status: "interrupted", done: 0 }} />);
-    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. Run evals again for a full result.");
+    expect(screen.getByRole("region", { name: "Interrupted run" })).toHaveTextContent("stopped after 0 of 10 questions. It stops if the library, the app or Jordan Ellis's access changes, or if it gets stuck. Run evals again for a full result.");
     expect(screen.queryByRole("link")).toBeNull();
     rerender(<RunStatus open run={row} />);
     expect(screen.queryByRole("link")).toBeNull();
@@ -307,7 +208,7 @@ describe("RunStatus", () => {
 
 describe("RunReport", () => {
   const item = (id: string, over: Partial<EvalCaseView> = {}): EvalCaseView => ({
-    id, question: `Question ${id}`, meta: "Grounding · Answered", reason: null, error: null, flipped: false, latency: "1.0 s", ...over,
+    id, question: `Question ${id}`, meta: "One document · Answered", reason: null, flipped: false, latency: "1.0 s", ...over,
   });
   const detail = (over: Partial<EvalRunDetailView> = {}): EvalRunDetailView => ({
     id: "eval-2",
@@ -315,12 +216,14 @@ describe("RunReport", () => {
     startedAt: Date.UTC(2026, 11, 12, 9, 30),
     startedBy: "Jordan Ellis",
     headline: "8 of 10 passed",
+    scope: "10 of the 120 test questions, asked with Jordan Ellis's access.",
+    fullCheck: "9 of 10",
     change: { text: "1 newly failing since the run of", tone: "danger", previousAt: Date.UTC(2026, 11, 11, 9, 30) },
     differences: "The model changed between them.",
     expectedCited: { value: "6 of 7", note: "Was 7 of 7" },
     latency: { value: "2.4 s", note: null },
     model: "DeepSeek V4.1 Flash",
-    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     generation: "g-c305cf57",
     generationId: "g-c305cf57-1",
     versions: null,
@@ -328,6 +231,7 @@ describe("RunReport", () => {
     newlyPassing: [],
     passed: [item("eval-05")],
     pendingNote: null,
+    hidden: null,
     ...over,
   });
   const history = [
@@ -342,6 +246,8 @@ describe("RunReport", () => {
     expect(report).toHaveTextContent(/1 newly failing since the run of 11 Dec/);
     expect(report).toHaveTextContent("The model changed between them.");
     expect(report).toHaveTextContent("Was 7 of 7");
+    expect(report).toHaveTextContent("10 of the 120 test questions, asked with Jordan Ellis's access.");
+    expect(report).toHaveTextContent("Full check scored9 of 10Same questions, 28 Dec 2026");
     expect(within(report).queryByRole("link", { name: "Show the latest run" })).toBeNull();
   });
 
@@ -374,8 +280,15 @@ describe("RunReport", () => {
   });
 
   it("says when there's nothing to compare with, and what's left to run", () => {
-    render(<RunReport detail={detail({ change: null, differences: null, pendingNote: "8 more to run" })} history={[]} latest={false} />);
-    expect(screen.getByText("No earlier completed run to compare with.")).toBeInTheDocument();
+    render(<RunReport detail={detail({ change: null, differences: null, fullCheck: null, pendingNote: "8 more to run" })} history={[]} latest={false} />);
+    expect(screen.getByText("No earlier run asked the same questions.")).toBeInTheDocument();
     expect(screen.getByText("8 more to run")).toBeInTheDocument();
+    expect(screen.queryByText("Full check scored")).toBeNull();
+  });
+
+  it("claims nothing about earlier runs until it's complete, and ends with its hidden questions", () => {
+    render(<RunReport detail={detail({ status: "running", change: null, hidden: "6 questions hidden, 5 passed" })} history={[]} latest={false} />);
+    expect(screen.queryByText("No earlier run asked the same questions.")).toBeNull();
+    expect(screen.getByText("6 questions hidden, 5 passed")).toBeInTheDocument();
   });
 });

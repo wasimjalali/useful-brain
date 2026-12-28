@@ -16,8 +16,10 @@ export type DriveDraftOutcome =
   | "ready"
   /** Live, by an admin's click or by itself (`autoPublished`). */
   | "published"
-  /** Its checks failed or paused, so it can't go live as it is. */
+  /** Its checks failed or paused, so it can't go live as it is. Still open in Sources. */
   | "blocked"
+  /** It failed and closed by itself: nothing is left to act on in Sources. */
+  | "failed"
   | "discarded";
 
 export type DriveChange = { kind: "added" | "changed" | "removed"; name: string };
@@ -40,6 +42,8 @@ export type DriveFolderStatus = {
   documents: number;
   /** Due for a check, but another draft is open in Sources. It starts once that's promoted or discarded. */
   waiting: boolean;
+  /** Live files still have other readers than the ones above. */
+  unsynced: boolean;
   nextCheckAt: number | null;
   lastSync: {
     status: DriveSyncStatus;
@@ -53,6 +57,8 @@ export type DriveFolderStatus = {
     at: number;
     changes: DriveChange[];
     outcome: DriveDraftOutcome;
+    /** It was made with other readers than the ones above. */
+    outdated: boolean;
     autoPublished: boolean;
   } | null;
   /** Files in the folder that aren't synced, and why in plain words. */
@@ -61,6 +67,19 @@ export type DriveFolderStatus = {
 
 /** `GET /admin/connectors/drive`. `shareAddress` is null until the operator adds the key. */
 export type DriveConnectorResponse = { shareAddress: string | null; folders: DriveFolderStatus[] };
+
+/** A folder an admin can connect. `sharedBy` is who shared it, when Drive says. */
+export type DriveFolderOption = { name: string; url: string; sharedBy: string | null };
+/**
+ * `GET /admin/connectors/drive/shared`: the folders shared with the address that aren't connected, last shared first.
+ * `more` is true when the list isn't complete.
+ */
+export type DriveSharedResponse = { folders: DriveFolderOption[]; more: boolean };
+/** `POST /admin/connectors/drive/check`: the folder behind a pasted link. Nothing is stored. */
+export type DriveCheckInput = { link: string };
+export type DriveCheckResponse = { folder: DriveFolderOption };
+/** `GET /admin/connectors/drive/nested`: each disconnected folder (by id) that sits inside a connected one, by name. */
+export type DriveNestedResponse = { inside: Record<string, string> };
 
 /** Every write. `stale` means someone changed the folder first and nothing was written. */
 export type DriveFolderMutation = { outcome: "updated" | "stale"; folder: DriveFolderStatus };
@@ -102,7 +121,7 @@ export const DRIVE_COPY = {
 /** Why a whole sync failed. `{item}` is the folder it's about. */
 const SYNC_ERRORS: Record<string, string> = {
   KEY_UNAVAILABLE: "Google Drive isn't set up. The operator needs to check its key.",
-  FOLDER_NOT_SHARED: "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.",
+  FOLDER_NOT_SHARED: "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.",
   FOLDER_TRASHED: "This folder is in the trash in Google Drive. Nothing was removed.",
   SUBFOLDER_CLOSED: 'Useful Brain can\'t open the folder "{item}" inside this one. Share it too, or move it out. Nothing was removed.',
   LISTING_INCOMPLETE: "Google Drive didn't list every file. Nothing was removed, and the next check tries again.",

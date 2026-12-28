@@ -1,6 +1,6 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
-import { MONTHS } from "@/lib/format";
+import { MONTHS, timeAgo } from "@/lib/format";
 import { shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
@@ -187,16 +187,6 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
 /** Codes whose copy ends with how long ago the row's evidence happened. */
 const AGED = new Set<HealthDetailCode>(["active", "sync_ok", "draft_failed", "sync_failed"]);
 
-export function timeAgo(at: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
-}
-
 export function mapHealth(health: HealthResponse): SystemRowView[] {
   return health.services.map((r) => {
     const synced = r.detail === "synced";
@@ -216,8 +206,7 @@ export function mapHealth(health: HealthResponse): SystemRowView[] {
 
 /** The Evals card: the newest completed run, and whether one is running now. */
 export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
-  const at = runs.findIndex((run) => run.status === "completed");
-  const latest = at === -1 ? undefined : runs[at];
+  const latest = runs.find((run) => run.status === "completed");
   return {
     running: runs.some((run) => run.status === "running"),
     latest: latest
@@ -227,7 +216,7 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
           expectedCited: latest.expectedCited,
           expectedSources: latest.expectedSources,
           finishedAt: latest.finishedAt ?? latest.startedAt,
-          change: passedDiff(latest, runs.slice(at + 1)),
+          change: passedDiff(latest, runs),
         }
       : null,
   };

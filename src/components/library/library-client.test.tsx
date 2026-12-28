@@ -35,6 +35,7 @@ vi.mock("@/components/chat/late-parts", async () => {
   };
 });
 
+import { fetchDocumentReader, fetchReaderIndex } from "@/components/chat/late-parts";
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
@@ -122,6 +123,9 @@ const sortableDocuments: LibraryDocument[] = [
 const documentRows = () =>
   within(screen.getByRole("table", { name: "Documents" })).getAllByRole("row").slice(1);
 const rowTitles = () => documentRows().map((row) => within(row).getByRole("button").textContent);
+
+// The panel's reader is a late part. Fetched first, it draws with the panel, as on a page that has warmed it.
+beforeAll(() => Promise.all([fetchDocumentReader(), fetchReaderIndex()]));
 
 describe("LibraryClient", () => {
   it("lists the returned documents with counts on the chips", () => {

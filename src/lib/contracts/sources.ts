@@ -158,10 +158,13 @@ export type DraftHistoryEntry = {
 
 export type SyncHistoryEntry = {
   id: string;
-  /** owner/repo */
-  repository: string;
+  provider: "github" | "drive";
+  /** GitHub's owner/repo, or the Drive folder's name. */
+  name: string;
   status: "queued" | "running" | "succeeded" | "no_changes" | "failed";
   errorCode: string | null;
+  /** The Drive item a Drive error is about. */
+  errorItem: string | null;
   createdAt: number;
   finishedAt: number | null;
 };

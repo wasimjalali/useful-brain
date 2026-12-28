@@ -3,7 +3,13 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { AccessJwtUnavailable, AccessJwtVerifier } from "../../../src/lib/auth/access-jwt";
 import { authenticateWorkerRequest } from "../../../src/lib/auth/worker-identity";
 import { DriveClient, DriveClientError, parseServiceAccountKey } from "../../../src/lib/connectors/drive-client";
-import type { DriveAccessPort, DriveFolderCheck } from "../../../src/lib/connectors/drive-access";
+import type {
+  DriveAccessPort,
+  DriveFolderCheck,
+  OuterFoldersAnswer,
+  SharedFoldersAnswer,
+} from "../../../src/lib/connectors/drive-access";
+import { outerFolders } from "../../../src/lib/connectors/drive-nesting";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
@@ -19,8 +25,9 @@ export { IngestionWorkflow };
 
 /**
  * What Brain may ask of the Drive key, over a private binding: the address to
- * share a folder with, and whether one folder is shared with it. The key and
- * its tokens never leave this Worker, and no public route reaches this.
+ * share a folder with, the folders shared with it, whether one folder is and
+ * which folder it sits inside. The key and its tokens never leave this Worker,
+ * and no public route reaches this.
  */
 export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPort {
   async shareAddress(): Promise<string | null> {
@@ -47,6 +54,26 @@ export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPor
         throw error;
       }
       return { ok: false, code: error.code === "NOT_FOUND" ? "NOT_SHARED" : error.code };
+    }
+  }
+
+  async sharedFolders(): Promise<SharedFoldersAnswer> {
+    return this.ask(async (client) => ({ ok: true, ...(await client.listSharedFolders()) }));
+  }
+
+  async outerFolders(inner: string[], outer: string[]): Promise<OuterFoldersAnswer> {
+    return this.ask(async (client) => ({ ok: true, outer: await outerFolders(client, inner, outer) }));
+  }
+
+  /** Runs one read with the key. A Drive failure is its fixed code; anything else is a bug and throws. */
+  private async ask<T>(read: (client: DriveClient) => Promise<T>): Promise<T | { ok: false; code: DriveClientError["code"] }> {
+    try {
+      return await read(new DriveClient(parseServiceAccountKey(this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY)));
+    } catch (error) {
+      if (!(error instanceof DriveClientError)) {
+        throw error;
+      }
+      return { ok: false, code: error.code };
     }
   }
 }

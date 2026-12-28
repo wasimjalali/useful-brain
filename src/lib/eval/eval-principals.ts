@@ -31,3 +31,14 @@ export const EVAL_PRINCIPALS: EvalPrincipal[] = [
   { key: "ops_coord", userId: "ops_coord", roles: ["standard"], departments: ["operations"] },
   { key: "ops_manager", userId: "ops_manager", roles: ["manager"], departments: ["operations"] },
 ];
+
+/** The one person content/policy-dates asks as. Not one of the fifteen, so the chat's demo list leaves it out. */
+const POLICY_DATES_PRINCIPAL: EvalPrincipal = {
+  key: "staff",
+  userId: "staff",
+  roles: ["standard"],
+  departments: ["support"],
+};
+
+/** Everyone a loopback turn may be asked as (`parseAssumedPrincipal`). A question set with a new person adds it here. */
+export const LOOPBACK_ASSUMABLE_PRINCIPALS: readonly EvalPrincipal[] = [...EVAL_PRINCIPALS, POLICY_DATES_PRINCIPAL];

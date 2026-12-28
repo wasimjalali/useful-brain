@@ -1,0 +1,12 @@
+t-high effort=high set=tuning pace=10 started=2026-12-28T14:25:01Z ended=2026-12-28T14:36:14Z exit=0 load=44.52 31.87 24.65
+t-low effort=low set=tuning pace=10 started=2026-12-28T14:36:14Z ended=2026-12-28T14:44:38Z exit=0 load=31.54 31.20 27.62
+t-none effort=none set=tuning pace=10 started=2026-12-28T14:44:38Z ended=2026-12-28T14:52:53Z exit=0 load=59.23 39.41 31.89
+d-high effort=high set=two-doc pace=10 started=2026-12-28T14:52:53Z ended=2026-12-28T15:01:19Z exit=0 load=28.08 34.17 32.82
+d-low effort=low set=two-doc pace=10 started=2026-12-28T15:01:19Z ended=2026-12-28T15:09:40Z exit=0 load=24.46 37.39 36.13
+d-none effort=none set=two-doc pace=10 started=2026-12-28T15:09:40Z ended=2026-12-28T15:17:56Z exit=0 load=5.83 16.29 25.91
+high-1 effort=high set=locked pace=10 started=2026-12-28T15:18:48Z ended=2026-12-28T15:39:12Z exit=0 load=7.94 6.02 12.29
+low-1 effort=low set=locked pace=10 started=2026-12-28T15:39:12Z ended=2026-12-28T15:59:49Z exit=0 load=2.07 3.66 6.23
+none-1 effort=none set=locked pace=10 started=2026-12-28T15:59:49Z ended=2026-12-28T16:19:59Z exit=0 load=2.90 3.92 4.56
+high-2 effort=high set=locked pace=10 started=2026-12-28T16:20:25Z ended=2026-12-28T16:40:29Z exit=0 load=2.24 2.87 3.29
+low-2 effort=low set=locked pace=10 started=2026-12-28T16:40:29Z ended=2026-12-28T17:02:34Z exit=0 load=2.28 2.65 2.54
+none-2 effort=none set=locked pace=10 started=2026-12-28T17:02:34Z ended=2026-12-28T17:22:42Z exit=0 load=45.82 30.37 17.47

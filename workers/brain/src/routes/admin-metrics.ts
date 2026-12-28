@@ -1,4 +1,3 @@
-import questionsFile from "../../../../content/northwind/questions.json";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
@@ -6,22 +5,22 @@ import {
   WorkerNotFoundError,
   WorkerValidationError,
 } from "../../../../src/lib/cf/worker-errors";
-import { startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { askableQuestions, startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { FULL_CHECK } from "../../../../src/lib/eval/full-check";
 import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
 import {
-  diffRuns,
+  caseDocumentIds,
+  caseOutcomes,
   listEvalRuns,
   loadEvalRunDetail,
-  redactCaseSources,
-  toCaseOutcome,
 } from "../../../../src/lib/store/eval-runs";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
   ACTIVITY_OUTCOMES,
+  EVAL_RUNS_PER_DAY,
+  NOTHING_TO_ASK,
   HEALTH_DETAIL_CODES,
   type ActivityOutcome,
-  type EvalFailure,
-  type EvalsAdminView,
   type HealthDetailCode,
   type HealthResponse,
   type HealthRow,
@@ -33,8 +32,6 @@ import {
   type AdminRange,
   parseAdminRange,
 } from "../../../../src/lib/contracts/admin-metrics";
-import { NORTHWIND_CAMPAIGN } from "../../../../src/lib/eval/campaign-snapshot";
-import { CAMPAIGN_DOCUMENT_TITLES } from "../../../../src/lib/eval/campaign-titles";
 import {
   ACTIVITY_PAGE_DEFAULT,
   ACTIVITY_PAGE_MAX,
@@ -45,20 +42,24 @@ import {
   parseActivityCursor,
 } from "../../../../src/lib/store/admin-metrics";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
-import { readableSourcePaths } from "../../../../src/lib/store/library-queries";
+import { readableTitles } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
+import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
+import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
-type MetricsEnv = {
+type MetricsEnv = ChatBackendEnv & {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
   /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
   CHAT_BACKEND?: string;
+  /** Names the model an eval run starts with; its steps do the calls. */
+  AI?: unknown;
   /** Carries eval run steps beside approval resumes (src/lib/brain/eval-run.ts). */
   APPROVAL_RESUME_QUEUE?: EvalRunQueue;
 };
@@ -232,103 +233,19 @@ async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse>
   return { services: [...corpusRows, ...models], checkedAt: now };
 }
 
-type QuestionRecord = {
-  id: string;
-  query: string;
-  principal: string;
-  expected_document_ids: string[];
-  expected_sections: string[];
-  note?: string;
-};
-
-const PRIVATE_DOCUMENT_TITLE = "Private document";
-
-/** Titles from the active catalog; a private-owner document is never named; a document the catalog lacks is simply absent. */
-async function catalogTitles(
-  corpus: SqlExecutor | undefined,
-  documentIds: string[],
-): Promise<Map<string, string>> {
-  const titles = new Map<string, string>();
-  if (!corpus || documentIds.length === 0) {
-    return titles;
-  }
-  const generationId = await activeGenerationId(corpus);
-  if (!generationId) {
-    return titles;
-  }
-  const rows = await corpus
-    .prepare(
-      `SELECT document_id, title, access_scope FROM document_catalog
-       WHERE generation_id = ? AND document_id IN (${documentIds.map(() => "?").join(",")})`,
-    )
-    .bind(generationId, ...documentIds)
-    .all<{ document_id: string; title: string; access_scope: string }>();
-  for (const row of rows.results) {
-    titles.set(row.document_id, row.access_scope === "private" ? PRIVATE_DOCUMENT_TITLE : row.title);
-  }
-  return titles;
-}
-
-async function evalsView(corpus: SqlExecutor | undefined): Promise<EvalsAdminView> {
-  const latest = NORTHWIND_CAMPAIGN.runs.find((run) => run.key === NORTHWIND_CAMPAIGN.latestKey);
-  if (!latest) {
-    throw new Error("campaign snapshot has no latest run");
-  }
-  const byId = new Map((questionsFile.questions as QuestionRecord[]).map((item) => [item.id, item]));
-  const expectedIds = [
-    ...new Set(
-      latest.failures.flatMap((failure) => byId.get(failure.id)?.expected_document_ids ?? []),
-    ),
-  ];
-  const catalog = await catalogTitles(corpus, expectedIds);
-  const titleOf = (documentId: string) =>
-    catalog.get(documentId) ?? CAMPAIGN_DOCUMENT_TITLES[documentId] ?? documentId;
-  const failures: EvalFailure[] = latest.failures.map((failure) => {
-    const question = byId.get(failure.id);
-    if (!question) {
-      throw new Error(`campaign failure ${failure.id} is missing from questions.json`);
-    }
-    return {
-      id: failure.id,
-      category: failure.category,
-      detail: failure.detail,
-      question: question.query,
-      askedAs: question.principal,
-      expected: question.expected_document_ids.map((documentId, index) => ({
-        documentId,
-        title: titleOf(documentId),
-        section: question.expected_sections[index] ?? null,
-      })),
-      note: question.note ?? "",
-    };
-  });
-  return {
-    title: NORTHWIND_CAMPAIGN.title,
-    model: NORTHWIND_CAMPAIGN.model,
-    questions: NORTHWIND_CAMPAIGN.questions,
-    documents: NORTHWIND_CAMPAIGN.documents,
-    latestKey: NORTHWIND_CAMPAIGN.latestKey,
-    runs: NORTHWIND_CAMPAIGN.runs.map((run) => ({
-      key: run.key,
-      label: run.label,
-      date: run.date,
-      passed: run.passed,
-      scored: run.scored,
-      passRate: run.passRate,
-      note: run.note,
-    })),
-    categories: latest.categories,
-    retrieval: NORTHWIND_CAMPAIGN.retrieval,
-    failures,
-  };
-}
-
-/** Admin-only campaign read-out behind GET /evaluations?view=campaign. The caller has checked admin. */
-export async function campaignView(env: MetricsEnv): Promise<EvalsAdminView> {
-  return evalsView(env.CORPUS_DB as SqlExecutor | undefined);
-}
-
-const EVAL_RUN_BUSY = "An eval run is already running. Wait for it to finish.";
+const EVAL_RUN_REFUSED = {
+  busy: { status: 409, code: "CONFLICT", message: "An eval run is already running. Wait for it to finish." },
+  daily_limit: {
+    status: 429,
+    code: "RATE_LIMITED",
+    message: `Evals can run ${EVAL_RUNS_PER_DAY} times a day, and today's runs are used up. Try again tomorrow.`,
+  },
+  nothing_to_ask: {
+    status: 409,
+    code: "CONFLICT",
+    message: NOTHING_TO_ASK,
+  },
+} as const;
 
 /**
  * Admin metrics and eval runs. The /admin/ gate in index.ts has already
@@ -359,6 +276,7 @@ export async function handleAdminMetricsRoute(input: {
   }
   const url = new URL(request.url);
   const operations = env.OPERATIONS_DB as OperationsDatabase;
+  const corpus = env.CORPUS_DB as SqlExecutor | undefined;
   const now = Date.now();
   // Demo visitors are all admins: each sees only their own questions and traces.
   const owner = isDemoMode(env) ? principal.id : null;
@@ -372,20 +290,22 @@ export async function handleAdminMetricsRoute(input: {
     });
 
   if (startRun) {
-    if (!env.APPROVAL_RESUME_QUEUE) {
-      throw new Error("eval runs need the Brain queue binding");
+    if (!env.APPROVAL_RESUME_QUEUE || !corpus) {
+      throw new Error("eval runs need the Brain queue and corpus bindings");
     }
-    const runId = await startEvalRun({
+    const outcome = await startEvalRun({
       operations,
-      corpus: env.CORPUS_DB as SqlExecutor | undefined,
+      corpus,
       principal,
       queue: env.APPROVAL_RESUME_QUEUE,
+      turn: { ai: env.AI as WorkersAiRunner | undefined, chatBackend: resolveChatBackend(env) },
       now,
     });
-    if (!runId) {
-      return json({ code: "CONFLICT", message: EVAL_RUN_BUSY }, requestId, 409);
+    if (outcome.status !== "started") {
+      const { status, ...body } = EVAL_RUN_REFUSED[outcome.status];
+      return json(body, requestId, status);
     }
-    const detail = await loadEvalRunDetail(operations, runId);
+    const detail = await loadEvalRunDetail(operations, outcome.runId);
     if (!detail) {
       throw new Error("a started eval run is missing");
     }
@@ -394,9 +314,12 @@ export async function handleAdminMetricsRoute(input: {
   }
 
   if (path === "/admin/evals/runs") {
-    const runs = await listEvalRuns(operations);
+    const [runs, asked] = await Promise.all([
+      listEvalRuns(operations),
+      corpus ? askableQuestions(corpus, principal) : { questions: [] },
+    ]);
     done("admin-eval-runs");
-    return json({ runs }, requestId);
+    return json({ runs, askable: asked.questions.length }, requestId);
   }
 
   if (runMatch) {
@@ -413,24 +336,22 @@ export async function handleAdminMetricsRoute(input: {
     if (!detail) {
       throw new WorkerNotFoundError();
     }
-    // Cited source names are shown only for documents this admin can read: the run may
-    // have answered as another admin with other grants. No corpus or generation: hide all.
-    const corpus = env.CORPUS_DB as SqlExecutor | undefined;
-    const generationId = corpus ? await activeGenerationId(corpus) : null;
-    const readable =
-      corpus && generationId
-        ? await readableSourcePaths(
-            corpus,
-            generationId,
-            { userId: principal.id, roles: principal.roles, departments: principal.departments },
-            detail.cases.flatMap((item) => item.citedSources),
-          )
-        : new Set<string>();
+    // Built with this admin's own read rights: the run may have answered as another admin. No corpus: nothing is readable.
+    const { titles } = corpus
+      ? await readableTitles(
+          corpus,
+          { userId: principal.id, roles: principal.roles, departments: principal.departments },
+          caseDocumentIds(detail.cases),
+        )
+      : { titles: new Map<string, string>() };
     const body: EvalRunDetailResponse = {
       run: detail.run,
-      cases: detail.cases.map((item) => redactCaseSources(toCaseOutcome(item), readable)),
       previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
-      ...diffRuns(detail.previous?.cases ?? [], detail.cases),
+      ...caseOutcomes(detail.cases, detail.previous?.cases ?? [], titles),
+      fullCheckPassed:
+        detail.run.status === "completed"
+          ? detail.cases.filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
+          : null,
     };
     done("admin-eval-run");
     return json(body, requestId);
@@ -438,12 +359,12 @@ export async function handleAdminMetricsRoute(input: {
 
   if (path === "/admin/overview") {
     const range = requireRange(url);
-    const body = {
-      ...(await loadOverview(operations, now, owner, range)),
-      tokenUsage: await loadTokenUsage(operations, now, owner),
-    };
+    const [overview, tokenUsage] = await Promise.all([
+      loadOverview(operations, now, owner, range),
+      loadTokenUsage(operations, now, owner),
+    ]);
     done("admin-overview");
-    return json(body, requestId);
+    return json({ ...overview, tokenUsage }, requestId);
   }
 
   if (path === "/admin/health") {

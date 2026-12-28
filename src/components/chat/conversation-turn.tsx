@@ -3,12 +3,14 @@
 import {
   AnswerActions,
   AnswerText,
-  ApprovalCard,
   ErrorAlert,
   NoEvidence,
   RestrictedNote,
+  SourceChanged,
   SourcesRow,
 } from "./answer";
+import { ApprovalCard } from "./answer/late-approval-card";
+import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
 import type { LiveParagraph } from "./live-turn";
@@ -27,6 +29,8 @@ export type AssistantTurnProps = {
   actionError: string | null;
   /** False for turns Brain never stored (view as): no feedback or request. */
   stored: boolean;
+  /** View as: what changed since a stored answer was judged with the admin's own rights, so it isn't said. */
+  viewingAs?: boolean;
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
@@ -83,6 +87,7 @@ function AssistantBody({
   approvalBusy,
   actionError,
   stored,
+  viewingAs = false,
   reveal = false,
   onRetry,
   retryDisabled,
@@ -138,6 +143,9 @@ function AssistantBody({
   }
 
   const sources = sourceRefs(answer);
+  // An answer the person just watched arrive is never called old.
+  const changed =
+    reveal || viewingAs ? [] : groupSources(sources).filter(({ key }) => turn.changedDocumentIds?.includes(key));
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
@@ -156,6 +164,9 @@ function AssistantBody({
           <div className={reveal ? "settle-sources" : undefined}>
             <SourcesRow evidence={evidence} sources={sources} />
           </div>
+        ) : null}
+        {changed.length > 0 ? (
+          <SourceChanged disabled={retryDisabled} documents={changed.map(({ document }) => document)} onAskAgain={onRetry} />
         ) : null}
         <div className={reveal ? "settle-actions" : undefined}>
           <AnswerActions

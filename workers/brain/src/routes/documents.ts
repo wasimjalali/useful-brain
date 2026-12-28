@@ -17,7 +17,9 @@ import {
   searchChats,
   searchDocuments,
 } from "../../../../src/lib/store/library-queries";
+import { correctQuery } from "../../../../src/lib/store/search-typos";
 import { searchTerms } from "../../../../src/lib/search/match";
+import { suspectWords, type SuspectWord } from "../../../../src/lib/search/typos";
 
 type LibraryEnv = {
   CORPUS_DB?: unknown;
@@ -99,13 +101,31 @@ export async function handleLibraryRoute(input: {
     if (query.length < MIN_QUERY || query.length > MAX_QUERY) {
       throw new WorkerValidationError();
     }
-    const terms = searchTerms(query);
-    const [chats, documents] = await Promise.all([
-      searchChats(operations, principal.id, terms),
-      corpus && generationId ? searchDocuments(corpus, generationId, reader, terms) : [],
-    ]);
+    const find = async (text: string, suspects: SuspectWord[]) => {
+      const terms = searchTerms(text);
+      const [chats, found] = await Promise.all([
+        searchChats(operations, principal.id, terms),
+        corpus && generationId
+          ? searchDocuments(corpus, generationId, reader, terms, suspects)
+          : { documents: [], unmatched: [] },
+      ]);
+      return { chats, ...found };
+    };
+    // `exact=1` asks for the words as typed.
+    const exact = await find(query, url.searchParams.get("exact") === "1" ? [] : suspectWords(query));
+    let response: SearchResponse = { chats: exact.chats, documents: exact.documents };
+    if (corpus && generationId && exact.unmatched.length > 0) {
+      const correctedQuery = await correctQuery(corpus, generationId, reader, query, exact.unmatched);
+      // Whatever the typed words found stays: a real word the documents lack can look like a typo of one they hold.
+      if (correctedQuery && (exact.documents.length > 0 || exact.chats.length > 0)) {
+        response.suggestedQuery = correctedQuery;
+      } else if (correctedQuery) {
+        const { chats, documents } = await find(correctedQuery, []);
+        response = { chats, documents, correctedQuery };
+      }
+    }
     done("search");
-    return json({ chats, documents } satisfies SearchResponse, requestId);
+    return json(response, requestId);
   }
 
   let documentId: string;

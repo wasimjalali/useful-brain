@@ -12,6 +12,7 @@ import type {
   LibraryDocument,
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
+import type { SuspectWord } from "../search/typos";
 import type { SqlExecutor } from "./corpus-d1";
 import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
@@ -79,33 +80,29 @@ export async function listLibrary(
 }
 
 /**
- * Of the given cited sources, the ones the principal can read in this generation. Answers
- * cite a document's file name (the last segment of its path), so a name matches every
- * document in the generation whose path is it or ends in "/<name>", and it's kept only when
- * all of those are readable. A name that matches nothing is left out: unknown fails closed.
+ * The active generation and, of the given documents, the ones the principal can read in it with their titles. One query,
+ * so both describe the same generation. A document that isn't there or can't be read is simply absent.
  */
-export async function readableSourcePaths(
+export async function readableTitles(
   db: SqlExecutor,
-  generationId: string,
   principal: Principal,
-  names: string[],
-): Promise<Set<string>> {
-  const unique = [...new Set(names)];
-  if (unique.length === 0) {
-    return new Set();
-  }
-  const readable = readableDocumentPredicate(generationId, principal);
-  const rows = await db
+  documentIds: readonly string[],
+): Promise<{ generationId: string | null; titles: Map<string, string> }> {
+  const readable = readableCatalogRow(principal);
+  const { results } = await db
     .prepare(
-      `SELECT n.value AS name, COUNT(*) AS matched, SUM(CASE WHEN ${readable.sql} THEN 1 ELSE 0 END) AS readable
-       FROM json_each(?) n
-       JOIN documents d ON d.path = n.value OR substr(d.path, -length(n.value) - 1) = '/' || n.value
-       JOIN document_catalog c ON c.document_id = d.id AND c.generation_id = ?
-       GROUP BY n.value`,
+      `SELECT s.active_generation_id AS generation_id, c.document_id AS document_id, c.title AS title
+       FROM corpus_state s
+       LEFT JOIN document_catalog c ON c.generation_id = s.active_generation_id
+         AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}
+       WHERE s.singleton = 1`,
     )
-    .bind(...readable.params, JSON.stringify(unique), generationId)
-    .all<{ name: string; matched: number; readable: number }>();
-  return new Set(rows.results.filter((row) => row.matched > 0 && row.readable === row.matched).map((row) => row.name));
+    .bind(JSON.stringify(documentIds), ...readable.params)
+    .all<{ generation_id: string | null; document_id: string | null; title: string | null }>();
+  return {
+    generationId: results[0]?.generation_id ?? null,
+    titles: new Map(results.flatMap((row) => (row.document_id ? [[row.document_id, row.title ?? row.document_id]] : []))),
+  };
 }
 
 /** Throws the uniform NOT_FOUND unless the principal can read the document in this generation. */
@@ -507,21 +504,37 @@ function sectionOf(heading: string, title: string): string | null {
   return trimmed === "" || trimmed === "Body" || trimmed.toLowerCase() === title.trim().toLowerCase() ? null : trimmed;
 }
 
+/** The suspects none of the matched documents holds, the way the index matches them. */
+function unmatchedWords(candidates: SearchCandidate[], suspects: SuspectWord[]): SuspectWord[] {
+  let left = suspects;
+  // Word starts first: they explain nearly every match, and stemming every passage costs more.
+  for (const mode of ["prefix", "stem"] as const) {
+    for (const { title, headings, passages } of candidates) {
+      if (left.length === 0) return left;
+      const texts = [title, ...headings, ...passages.map((passage) => passage.content)];
+      left = left.filter(({ word }) => !texts.some((text) => findMatches(text, [word], mode).length > 0));
+    }
+  }
+  return left;
+}
+
 /**
  * Documents by their body text (chunks_fts), title and headings (document_catalog_fts), any word matching as a word
  * prefix. One row per document with its best passage, cut to a snippet and whole. The ACL predicate is in every SQL statement:
  * a chunk or catalog row of a document the caller can't read never leaves the database, so neither does its text.
- * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls.
+ * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls. `unmatched` are the
+ * `suspects` (words that may be typos) no matched document holds, for `correctQuery`.
  */
 export async function searchDocuments(
   db: SqlExecutor,
   generationId: string,
   principal: Principal,
   terms: string[],
-): Promise<DocumentSearchHit[]> {
+  suspects: SuspectWord[],
+): Promise<{ documents: DocumentSearchHit[]; unmatched: SuspectWord[] }> {
   const match = ftsAnyPrefixQuery(terms);
   if (!match) {
-    return [];
+    return { documents: [], unmatched: [] };
   }
   const readable = readableDocumentPredicate(generationId, principal);
   const coverage = (column: string) => terms.map(() => `(instr(lower(${column}), ?) > 0)`).join(" + ");
@@ -599,7 +612,7 @@ export async function searchDocuments(
     }
   }
 
-  return top.map(({ candidate, passage }) => {
+  const documents = top.map(({ candidate, passage }) => {
     const shown =
       passage ??
       (() => {
@@ -610,12 +623,13 @@ export async function searchDocuments(
       id: candidate.documentId,
       title: candidate.title,
       department: candidate.department,
-      titleMatches: findMatches(candidate.title, terms, "prefix"),
+      titleMatches: findMatches(candidate.title, terms, "stem"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
-      snippet: shown ? snippetAround(shown.content, terms, "prefix") : null,
-      passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "prefix") } : null,
+      snippet: shown ? snippetAround(shown.content, terms, "stem") : null,
+      passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "stem") } : null,
     };
   });
+  return { documents, unmatched: unmatchedWords([...candidates.values()], suspects) };
 }
 
 function escapeLike(value: string): string {

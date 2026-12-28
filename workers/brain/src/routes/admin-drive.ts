@@ -5,13 +5,16 @@ import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import type { DriveAccessPort, DriveFolderCheck } from "../../../../src/lib/connectors/drive-access";
-import { parseFolderLink } from "../../../../src/lib/connectors/drive-client";
+import { driveFolderUrl, parseFolderLink } from "../../../../src/lib/connectors/drive-client";
 import {
   DRIVE_COPY,
+  type DriveCheckResponse,
   type DriveConnectorResponse,
   type DriveFolderAction,
   type DriveFolderMutation,
   type DriveFolderStatus,
+  type DriveNestedResponse,
+  type DriveSharedResponse,
 } from "../../../../src/lib/contracts/drive-connector";
 import type { UploadReaders } from "../../../../src/lib/contracts/sources";
 import { readersToAcl, type UploadAcl } from "../../../../src/lib/ingest/upload-validation";
@@ -118,6 +121,73 @@ function operationsOf(env: DriveEnv): Operations {
     throw new Error("OPERATIONS_DB is not bound");
   }
   return env.OPERATIONS_DB as Operations;
+}
+
+/** The folder a pasted link opens, checked with the key that will sync it. */
+async function checkLink(env: DriveEnv, value: unknown): Promise<{ folderId: string; name: string }> {
+  const link = parseFolderLink(value);
+  if (link === null || link === "file") {
+    throw invalid(link === "file" ? "notAFolder" : "link");
+  }
+  const check = await driveAccess(env).checkFolder(link.folderId);
+  if (!check.ok) {
+    throw checkError(check.code);
+  }
+  return { folderId: link.folderId, name: check.name };
+}
+
+function driveAccess(env: DriveEnv): DriveAccessPort {
+  if (!env.DRIVE_ACCESS) {
+    throw checkError("KEY_UNAVAILABLE");
+  }
+  return env.DRIVE_ACCESS;
+}
+
+/** The folders shared with the account that an admin can still connect. A disconnected one can be connected again. */
+async function sharedFolders(corpus: SqlExecutor, env: DriveEnv): Promise<DriveSharedResponse> {
+  const [answer, folders] = await Promise.all([driveAccess(env).sharedFolders(), listDriveFolders(corpus)]);
+  if (!answer.ok) {
+    throw checkError(answer.code === "NOT_FOUND" ? "UNAVAILABLE" : answer.code);
+  }
+  const connected = new Set(folders.flatMap((folder) => (folder.state === "disconnected" ? [] : folder.folderId)));
+  return {
+    folders: answer.folders
+      .filter((folder) => !connected.has(folder.id))
+      .map(({ id, name, sharedBy }) => ({ name, url: driveFolderUrl(id), sharedBy })),
+    more: answer.more,
+  };
+}
+
+/** Disconnected folders checked per read. Each takes a few requests to Google. */
+const MAX_NESTED_CHECKS = 20;
+
+/**
+ * Which disconnected folders sit inside a connected one. A sync leaves such a folder out (`otherFolderIds`), so its
+ * files don't come back through the outer one.
+ */
+async function nestedFolders(corpus: SqlExecutor, env: DriveEnv): Promise<DriveNestedResponse> {
+  const folders = await listDriveFolders(corpus);
+  const outer = folders.filter((folder) => folder.state !== "disconnected");
+  const inner = folders.filter((folder) => folder.state === "disconnected").slice(-MAX_NESTED_CHECKS);
+  if (outer.length === 0 || inner.length === 0) {
+    return { inside: {} };
+  }
+  const answer = await driveAccess(env).outerFolders(
+    inner.map((folder) => folder.folderId),
+    outer.map((folder) => folder.folderId),
+  );
+  if (!answer.ok) {
+    throw checkError(answer.code === "NOT_FOUND" ? "UNAVAILABLE" : answer.code);
+  }
+  const names = new Map(outer.map((folder) => [folder.folderId, folder.name]));
+  return {
+    inside: Object.fromEntries(
+      inner.flatMap((folder) => {
+        const name = names.get(answer.outer[folder.folderId] ?? "");
+        return name === undefined ? [] : [[folder.id, name]];
+      }),
+    ),
+  };
 }
 
 /**
@@ -250,11 +320,13 @@ export async function handleAdminDriveRoute(input: {
     const [shareAddress, folders] = await Promise.all([env.DRIVE_ACCESS?.shareAddress() ?? null, listDriveFolders(corpus)]);
     return respond({ shareAddress, folders: await statuses(corpus, env, folders) } satisfies DriveConnectorResponse);
   }
+  const read = request.method === "GET" ? { [`${BASE}/shared`]: "drive-shared", [`${BASE}/nested`]: "drive-nested" }[path] : undefined;
+  const checking = request.method === "POST" && path === `${BASE}/check`;
   const target = /^\/([^/]+)\/(sync|readers|auto-publish|pause|resume|disconnect)$/.exec(path.slice(BASE.length));
-  if (request.method !== "POST" || (path !== BASE && !target)) {
+  if (!read && !checking && (request.method !== "POST" || (path !== BASE && !target))) {
     return null;
   }
-  const operation = target ? `drive-${target[2]}` : "drive-connect";
+  const operation = read ?? (checking ? "drive-check" : target ? `drive-${target[2]}` : "drive-connect");
   const log = (errorCode?: string) =>
     writeOperationalLog({
       requestId,
@@ -276,21 +348,24 @@ export async function handleAdminDriveRoute(input: {
     return respond({ outcome, folder: status! } satisfies DriveFolderMutation);
   };
   try {
+    if (read) {
+      const answered = read === "drive-shared" ? await sharedFolders(corpus, env) : await nestedFolders(corpus, env);
+      log();
+      return respond(answered);
+    }
+    if (checking) {
+      const { folderId, name } = await checkLink(env, (await readBody(request)).link);
+      if ((await listDriveFolders(corpus)).some((folder) => folder.folderId === folderId && folder.state !== "disconnected")) {
+        throw new DriveRouteError(409, "CONFLICT", DRIVE_COPY.alreadyConnected);
+      }
+      log();
+      return respond({ folder: { name, url: driveFolderUrl(folderId), sharedBy: null } } satisfies DriveCheckResponse);
+    }
     if (!target) {
       const body = await readBody(request);
-      const link = parseFolderLink(body.link);
-      if (link === null || link === "file") {
-        throw invalid(link === "file" ? "notAFolder" : "link");
-      }
       const acl = parseReaders(body.readers);
-      if (!env.DRIVE_ACCESS) {
-        throw checkError("KEY_UNAVAILABLE");
-      }
-      const check = await env.DRIVE_ACCESS.checkFolder(link.folderId);
-      if (!check.ok) {
-        throw checkError(check.code);
-      }
-      const connected = await connectDriveFolder(corpus, { folderId: link.folderId, name: check.name, acl, by });
+      const { folderId, name } = await checkLink(env, body.link);
+      const connected = await connectDriveFolder(corpus, { folderId, name, acl, by });
       if (connected.outcome !== "connected") {
         const copy = {
           already_connected: DRIVE_COPY.alreadyConnected,
