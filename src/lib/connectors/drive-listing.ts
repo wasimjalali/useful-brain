@@ -50,10 +50,15 @@ export type DriveFile = {
   name: string;
   /**
    * A hash of what the file is now: its bytes' checksum, or a Google Doc's last
-   * edit, and its name, so a rename or a move counts as a change. The stored
-   * original and the document both carry it.
+   * edit and file id, and its type and name, so a rename or a move counts as a
+   * change. The stored original and the document both carry it.
    */
   version: string;
+  /**
+   * A Google file's version from before the file id was part of it (#400), which
+   * documents synced then still carry. `null` for a file with a checksum.
+   */
+  versionWithoutId: string | null;
   size: number;
   /** The format to export a Google file to; `null` downloads the file's own bytes. */
   exportAs: string | null;
@@ -83,8 +88,11 @@ async function toFile(entry: DriveEntry, folderPath: string): Promise<DriveFile 
   const exported = EXPORTS[entry.mimeType];
   const added = exported?.extension ?? (fileExtension(entry.name) ? null : EXTENSION_OF_MIME[entry.mimeType]);
   const name = (added ? `${path.slice(0, MAX_NAME_CHARS)}.${added}` : path.slice(-MAX_NAME_CHARS)).trim();
-  const content = entry.sha256 ?? entry.md5 ?? entry.modifiedTime;
-  const version = await sha256Hex(JSON.stringify([content, entry.mimeType, name]));
+  const checksum = entry.sha256 ?? entry.md5;
+  const hashed = [checksum ?? entry.modifiedTime, entry.mimeType, name];
+  // With no checksum only the file id tells two files of one name and time apart.
+  const version = await sha256Hex(JSON.stringify(checksum === null ? [...hashed, entry.id] : hashed));
+  const versionWithoutId = checksum === null ? await sha256Hex(JSON.stringify(hashed)) : null;
   const issue = (code: DriveIssueCode): DriveIssue => ({ fileId: entry.id, name, version, code });
   if (entry.mimeType === SHORTCUT_MIME) {
     return issue("SHORTCUT");
@@ -103,6 +111,7 @@ async function toFile(entry: DriveEntry, folderPath: string): Promise<DriveFile 
     fileId: entry.id,
     name,
     version,
+    versionWithoutId,
     size: exported ? 0 : (entry.size ?? 0),
     exportAs: exported?.mimeType ?? null,
     sha256: entry.sha256,
@@ -223,7 +232,9 @@ export function dropsOldVersion({ code, previous }: LeftOut): boolean {
 
 /**
  * Compares a listing with the folder's live documents. A file is unchanged only
- * when its version and its readers both match. `known` holds the files that
+ * when its version and its readers both match. A version from before file ids
+ * counts too, so shipping them re-reads nothing, unless two listed files had it:
+ * one of those may hold the other's text. `known` holds the files that
  * failed before: one with the same version would fail the same way, so it's
  * left out without being fetched again. An admin's own sync passes none.
  */
@@ -249,13 +260,22 @@ export function planDriveSync(input: {
     }
   };
   listing.issues.forEach(leaveOut);
+  const withoutId = new Set<string>();
+  const shared = new Set<string>();
+  for (const { versionWithoutId } of listing.files) {
+    if (versionWithoutId !== null) {
+      (withoutId.has(versionWithoutId) ? shared : withoutId).add(versionWithoutId);
+    }
+  }
+  const isVersionOf = (file: DriveFile, stored: string) =>
+    stored === file.version || (stored === file.versionWithoutId && !shared.has(stored));
   for (const file of listing.files) {
     const previous = previousOf(file.fileId);
-    if (previous?.aclMatches && documents.get(file.fileId)!.version === file.version) {
+    if (previous?.aclMatches && isVersionOf(file, documents.get(file.fileId)!.version)) {
       continue;
     }
     const failed = known.get(file.fileId);
-    if (failed?.version === file.version && isPermanentIssue(failed.code)) {
+    if (failed && isVersionOf(file, failed.version) && isPermanentIssue(failed.code)) {
       leaveOut({ ...failed, name: file.name });
     } else {
       plan.fetch.push({ file, previous });

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { sha256Hex } from "../ingest/digests";
 import { readersToAcl } from "../ingest/upload-validation";
 import { DriveClientError, FOLDER_MIME, SHORTCUT_MIME, type DriveEntry } from "./drive-client";
 import { listDriveFolder, planDriveSync, type DriveDocument, type DriveListing } from "./drive-listing";
@@ -136,6 +137,14 @@ describe("listDriveFolder", () => {
     expect(new Set([before, ...changed]).size).toBe(6);
   });
 
+  it("gives an uploaded file the version it has always had, and each Google file one of its own", async () => {
+    // A change here would make every connected folder download every file again.
+    expect((await one({})).version).toBe(await sha256Hex(JSON.stringify(["md5-a", "text/markdown", "a.md"])));
+    expect((await one({ sha256: "sha-a" })).version).toBe(await sha256Hex(JSON.stringify(["sha-a", "text/markdown", "a.md"])));
+    const twins = await listed({ [ROOT]: ["a", "b"].map((id) => entry(id, { name: "Leave", mimeType: DOC, md5: null })) });
+    expect(new Set(twins.files.map((file) => file.version)).size).toBe(2);
+  });
+
   it("sees an edit of a Google Doc, which has no checksum, by its last edit", async () => {
     const doc = (modifiedTime: string) => one({ mimeType: DOC, md5: null, modifiedTime });
     expect((await doc("2026-12-01T09:00:00.000Z")).version).not.toBe((await doc("2026-12-01T09:00:01.000Z")).version);
@@ -167,6 +176,25 @@ describe("planDriveSync", () => {
     expect(fetched(result)).toEqual(["edited", "new"]);
     expect(removed(result)).toEqual(["gd-gone"]);
     expect(result.fetch[0]!.previous).toEqual({ documentId: "gd-edited", aclMatches: true });
+  });
+
+  // What a Google file's version was before its file id joined it: documents synced then still carry it.
+  const withoutId = (name: string) => sha256Hex(JSON.stringify(["2026-12-01T09:00:00.000Z", DOC, `${name}.docx`]));
+  const doc = (id: string, name = id) => entry(id, { name, mimeType: DOC, md5: null });
+
+  it("keeps a Google file synced under its old version, unless another file had that version too", async () => {
+    const entries = [doc("alone"), doc("first", "Twin"), doc("second", "Twin")];
+    const documents = [
+      { fileId: "alone", version: await withoutId("alone") },
+      { fileId: "first", version: await withoutId("Twin") },
+      { fileId: "second", version: await withoutId("Twin") },
+    ];
+    expect(fetched(await plan(entries, documents))).toEqual(["first", "second"]);
+  });
+
+  it("doesn't fetch a Google file that failed under its old version", async () => {
+    const known = [{ fileId: "a", name: "a.docx", version: await withoutId("a"), code: "CORRUPT_FILE" as const }];
+    expect(fetched(await plan([doc("a")], [], known))).toEqual([]);
   });
 
   it("fetches every file again when the readers changed", async () => {
