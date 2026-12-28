@@ -10,9 +10,10 @@ import { departmentLabel } from "@/lib/labels";
 import { findMatches, searchTerms } from "@/lib/search/match";
 import { useTheme } from "@/lib/theme";
 
+import { documentHref } from "./document-href";
 import { matchesEvery, palettePages, RECENT_CHATS, type PaletteTab } from "./palette-view";
 import { fetchSearch } from "./search-client";
-import { SearchDialog, type PaletteActionRow, type SearchChatRow } from "./search-dialog";
+import { SearchDialog, type PaletteActionRow, type SearchChatRow, type TypoNotice } from "./search-dialog";
 
 const DEBOUNCE_MS = 200;
 const MIN_QUERY = 2;
@@ -90,14 +91,7 @@ export function chatHits(
   return [...server, ...local];
 }
 
-type Settled = { query: string; error: string | null };
-
-/** Where a document opens from search: the reader beside the chat, at the matched section when there is one. */
-export function documentHref(id: string, section: string | null): string {
-  const params = new URLSearchParams({ doc: id });
-  if (section) params.set("section", section);
-  return `/chat?${params.toString()}`;
-}
+type Settled = { query: string; exact: boolean; error: string | null };
 
 export function SearchHost({
   documentsFor,
@@ -115,59 +109,13 @@ export function SearchHost({
   const [results, setResults] = useState<SearchResponse | null>(null);
   // The last query the server answered or failed on.
   const [settled, setSettled] = useState<Settled | null>(null);
+  // The query the person asked to search exactly as typed; typing another one corrects typos again.
+  const [exactQuery, setExactQuery] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
   const q = query.trim();
   const remote = q.length >= MIN_QUERY;
-  const loading = remote && settled?.query !== q;
-  const error = remote && settled?.query === q ? settled.error : null;
-
-  useEffect(() => {
-    if (!remote) {
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      fetchSearch(q, controller.signal).then(
-        (data) => {
-          if (controller.signal.aborted) return;
-          setResults(data);
-          setSettled({ query: q, error: null });
-        },
-        (failure: unknown) => {
-          // A dropped request is the next keystroke's doing, not a failure.
-          if (controller.signal.aborted) return;
-          setSettled({ query: q, error: failure instanceof Error ? failure.message : String(failure) });
-        },
-      );
-    }, DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [q, remote]);
-
-  const server = remote ? results : null;
   const terms = searchTerms(q);
-
-  const updatedAt = useMemo(
-    () => new Map(conversations.map((conversation) => [conversation.id, conversation.updatedAt])),
-    [conversations],
-  );
-  const hits = chatHits(conversations, server?.chats ?? [], q);
-  const chats = groupChatsByTitle(q === "" && tab === "all" ? hits.slice(0, RECENT_CHATS) : hits, updatedAt, now).slice(
-    0,
-    q === "" ? undefined : RESULT_LIMIT,
-  );
-  const documents: SearchDocumentRowView[] = (server?.documents ?? []).map((hit) => ({
-    id: hit.id,
-    title: hit.title,
-    titleMatches: hit.titleMatches,
-    department: hit.department ? departmentLabel(hit.department) : "General",
-    section: hit.section,
-    snippet: hit.snippet,
-    passage: hit.passage,
-  }));
   const pages = palettePages(identity?.isAdmin ?? false).filter((page) =>
     matchesEvery([page.label, ...page.keywords], terms),
   );
@@ -198,6 +146,66 @@ export function SearchHost({
       },
     ] satisfies Array<PaletteActionRow & { keywords: string[] }>
   ).filter((action) => matchesEvery([action.label, ...action.keywords], terms));
+  // A page or an action the words name is an exact match, so they aren't a typo.
+  const exact = exactQuery === q || pages.length > 0 || actions.length > 0;
+  const answered = settled?.query === q && settled.exact === exact;
+  const loading = remote && !answered;
+  const error = remote && answered ? settled.error : null;
+
+  useEffect(() => {
+    if (!remote) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchSearch(q, exact, controller.signal).then(
+        (data) => {
+          if (controller.signal.aborted) return;
+          setResults(data);
+          setSettled({ query: q, exact, error: null });
+        },
+        (failure: unknown) => {
+          // A dropped request is the next keystroke's doing, not a failure.
+          if (controller.signal.aborted) return;
+          setSettled({ query: q, exact, error: failure instanceof Error ? failure.message : String(failure) });
+        },
+      );
+    }, DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q, exact, remote]);
+
+  const server = remote ? results : null;
+
+  const updatedAt = useMemo(
+    () => new Map(conversations.map((conversation) => [conversation.id, conversation.updatedAt])),
+    [conversations],
+  );
+  const hits = chatHits(conversations, server?.chats ?? [], q);
+  const chats = groupChatsByTitle(q === "" && tab === "all" ? hits.slice(0, RECENT_CHATS) : hits, updatedAt, now).slice(
+    0,
+    q === "" ? undefined : RESULT_LIMIT,
+  );
+  const documents: SearchDocumentRowView[] = (server?.documents ?? []).map((hit) => ({
+    id: hit.id,
+    title: hit.title,
+    titleMatches: hit.titleMatches,
+    department: hit.department ? departmentLabel(hit.department) : "General",
+    section: hit.section,
+    snippet: hit.snippet,
+    passage: hit.passage,
+  }));
+
+  let typo: TypoNotice | undefined;
+  if (server?.correctedQuery) {
+    typo = { kind: "corrected", query: server.correctedQuery, onChoose: () => setExactQuery(q) };
+  } else if (server?.suggestedQuery && answered) {
+    // Only for the words now in the field: taking an older offer would drop what was typed since.
+    const suggested = server.suggestedQuery.slice(0, SEARCH_QUERY_MAX);
+    typo = { kind: "suggested", query: suggested, onChoose: () => setQuery(suggested) };
+  }
 
   function go(href: string) {
     onClose();
@@ -221,6 +229,7 @@ export function SearchHost({
     <SearchDialog
       actions={actions}
       chats={chats}
+      typo={typo}
       documents={documents}
       error={error}
       loading={loading}

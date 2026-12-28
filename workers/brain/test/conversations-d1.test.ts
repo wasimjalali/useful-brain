@@ -25,7 +25,7 @@ describe("operations conversation snapshots", () => {
       operations: env.OPERATIONS_DB,
       principal: {
         id: "principal-alice",
-        subject: "alice@karkoai.com",
+        subject: "alice@example.com",
         kind: "user",
         roles: ["operator"],
         departments: ["engineering"],

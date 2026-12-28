@@ -5,10 +5,10 @@ import { PrincipalResolutionError, resolvePrincipal } from "./principal";
 describe("principal directory resolution", () => {
   it("loads roles and departments from the principal id, not a user foreign key", () => {
     const principal = resolvePrincipal(
-      { subject: "alice@karkoai.com", kind: "user" },
+      { subject: "alice@example.com", kind: "user" },
       {
         id: "principal-alice",
-        subject: "alice@karkoai.com",
+        subject: "alice@example.com",
         kind: "user",
         roles: ["operator"],
         departments: ["support"],
@@ -21,17 +21,17 @@ describe("principal directory resolution", () => {
 
   it("fails closed when the verified subject is missing", () => {
     expect(() =>
-      resolvePrincipal({ subject: "alice@karkoai.com", kind: "user" }, null),
+      resolvePrincipal({ subject: "alice@example.com", kind: "user" }, null),
     ).toThrow(PrincipalResolutionError);
   });
 
   it("keeps employee and service-token namespaces disjoint", () => {
     expect(() =>
       resolvePrincipal(
-        { subject: "alice@karkoai.com", kind: "user" },
+        { subject: "alice@example.com", kind: "user" },
         {
           id: "principal-collision",
-          subject: "alice@karkoai.com",
+          subject: "alice@example.com",
           kind: "service_token",
           roles: ["admin"],
           departments: [],
@@ -58,7 +58,7 @@ describe("principal directory resolution", () => {
         { subject: "ci-bot.access", kind: "service_token" },
         {
           id: "principal-alice",
-          subject: "alice@karkoai.com",
+          subject: "alice@example.com",
           kind: "user",
           roles: ["operator"],
           departments: ["support"],

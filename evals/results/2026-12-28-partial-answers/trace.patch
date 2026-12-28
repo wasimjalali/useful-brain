@@ -1,0 +1,55 @@
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index db5fc00..7775e29 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -987,6 +987,12 @@ export async function runKnowledgeAgent(input: {
+   ) {
+     early.releaseFinished(answerParagraphs(grounded, evidence) ?? [], covers);
+   }
++  const trace: Record<string, unknown> = {
++    question: input.question, rawFinal, beforeCover: grounded, multi: isMultiPartQuestion(input.question),
++    hinted: answerProse(grounded) ? hintedUncitedDocuments(input.question, grounded, evidence).map((g) => g[0].documentId) : null,
++    canCover, covers, refusalFinal, refusalReason, searches: toolCallsFromMessages(agent.state.messages).map((c) => c.normalizedArguments),
++    evidence: evidence.map((e) => [e.citationLabel, e.documentId, e.section]),
++  };
+   if (covers && typeof grounded === "string") {
+     try {
+       budgets.assertWithinWallTime();
+@@ -1001,20 +1007,25 @@ export async function runKnowledgeAgent(input: {
+         ),
+       });
+       const extra = additions?.trim();
++      trace.additions = extra ?? null;
+       // enforce() passes text through unvalidated once the run counts as
+       // interrupted, so a wall timeout during the coverage call must drop
+       // the additions rather than accept them unchecked.
+       if (extra && !wall.aborted && !input.abort?.signal.aborted) {
+         const candidate = `${grounded}\n\n${extra}`;
++        trace.candidateKept = enforce(candidate) === candidate;
+         if (enforce(candidate) === candidate) {
+           grounded = candidate;
+         }
+       }
+     } catch (error) {
++      trace.coverError = String(error);
+       noteExtractionFailure(error);
+       // Keep the validated draft.
+     }
+   }
++  trace.final = grounded;
++  console.log(`TRACE ${JSON.stringify(trace)}`);
+ 
+   // The repair, recovery and coverage passes above run on their own
+   // deadlines, which can fire before the wall signal; their catches keep the
+diff --git a/src/lib/models/workers-ai-citation-repair.ts b/src/lib/models/workers-ai-citation-repair.ts
+index c03c2bb..ce3c5b8 100644
+--- a/src/lib/models/workers-ai-citation-repair.ts
++++ b/src/lib/models/workers-ai-citation-repair.ts
+@@ -408,6 +408,7 @@ export function createWorkersAiCoveragePass(
+       .map((part) => part.text)
+       .join("")
+       .trim();
++    console.log(`COVERRAW ${JSON.stringify({ question, raw })}`);
+     if (!raw) {
+       return null;
+     }

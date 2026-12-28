@@ -3,6 +3,7 @@
 import { TraceCollapsibleContent, TraceDescription, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { TurnStepName } from "@/lib/contracts/admin-metrics";
 import type { ChatStepsView } from "@/lib/contracts/chat";
+import { cn } from "@/lib/utils";
 
 import { formatSeconds, plural } from "./format";
 
@@ -29,12 +30,12 @@ export function stepsSummary(view: ChatStepsView): string | null {
  * A finished answer's work, opened from its actions row: one row per stored step with how long it took. Only step
  * names and times; no queries, ids or scores reach the page.
  */
-export function StepsList({ steps }: { steps: ChatStepsView }) {
+export function StepsList({ steps, belowReasons = false }: { steps: ChatStepsView; /** In a narrow column, leaves room for the reasons' thank-you above. */ belowReasons?: boolean }) {
   const rows = steps.steps.filter(
     (row): row is { step: Exclude<TurnStepName, "result">; durationMs: number | null } => row.step !== "result",
   );
   return (
-    <TraceCollapsibleContent className="flex flex-col gap-1">
+    <TraceCollapsibleContent className={cn("flex flex-col gap-1", belowReasons && "@max-2xl:mt-5")}>
       {rows.map((row, index) => (
         <TraceLine className="text-xs leading-4" key={index}>
           <TraceTitle>{STEP_WORDS[row.step]}</TraceTitle>

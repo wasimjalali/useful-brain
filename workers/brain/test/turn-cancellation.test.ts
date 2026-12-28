@@ -12,7 +12,7 @@ import { seedPrincipals } from "./seed";
 
 const principal = {
   id: "principal-alice",
-  subject: "alice@karkoai.com",
+  subject: "alice@example.com",
   kind: "user" as const,
   roles: ["operator"],
   departments: ["engineering"],

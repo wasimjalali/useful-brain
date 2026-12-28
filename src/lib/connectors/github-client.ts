@@ -1,8 +1,8 @@
 /**
- * The read-only GitHub client (plan §2). It sends only `GET` to four path
+ * The read-only GitHub client (plan §2). It sends only `GET` to five path
  * shapes on the public API host, never follows a redirect and checks the
  * parsed URL it's about to send, not the template, so a value URL parsing
- * collapses can't reach a fifth shape. Every failure is a `GithubClientError`
+ * collapses can't reach a sixth shape. Every failure is a `GithubClientError`
  * with a fixed code, message and the status: never a body or a header.
  */
 
@@ -23,6 +23,11 @@ const MAX_JSON_BYTES = 1024 * 1024;
 export const MAX_TREE_BYTES = 8 * 1024 * 1024;
 /** One blob, read through a bounded stream: a longer body is `FILE_TOO_LARGE`. */
 export const MAX_BLOB_BYTES = 1024 * 1024;
+/** One page of 100 repositories is about 600 KB: GitHub sends each one's owner and links in full. */
+const MAX_REPOSITORIES_BYTES = 4 * 1024 * 1024;
+const REPOSITORIES_PER_PAGE = 100;
+/** Settings lists at most this many pages. A repository past them is typed or pasted instead. */
+export const MAX_REPOSITORY_PAGES = 3;
 const JSON_ACCEPT = "application/vnd.github+json";
 const RAW_ACCEPT = "application/vnd.github.raw+json";
 
@@ -92,6 +97,7 @@ export function isGitSha(value: unknown): value is string {
 }
 
 export type GithubRequest =
+  | { resource: "repositories"; page: number }
   | { resource: "repository"; owner: string; repo: string }
   | { resource: "branch"; owner: string; repo: string; branch: string }
   | { resource: "tree"; owner: string; repo: string; sha: string }
@@ -99,14 +105,16 @@ export type GithubRequest =
 
 const SEGMENT = "[A-Za-z0-9._%-]+";
 const SHA_SEGMENT = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+const repositoriesSearch = (page: number) => `?sort=pushed&per_page=${REPOSITORIES_PER_PAGE}&page=${page}`;
 const ALLOWED_SHAPES: ReadonlyArray<{ path: RegExp; search: string }> = [
+  ...Array.from({ length: MAX_REPOSITORY_PAGES }, (_, index) => ({ path: /^\/user\/repos$/, search: repositoriesSearch(index + 1) })),
   { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}$`), search: "" },
   { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/branches/${SEGMENT}$`), search: "" },
   { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/git/trees/${SHA_SEGMENT}$`), search: "?recursive=1" },
   { path: new RegExp(`^/repos/${SEGMENT}/${SEGMENT}/git/blobs/${SHA_SEGMENT}$`), search: "" },
 ];
 
-/** The allowlist, on a parsed URL: the API origin, one of the four shapes and nothing else. */
+/** The allowlist, on a parsed URL: the API origin, one of the five shapes and nothing else. */
 export function isAllowedGithubUrl(method: string, url: URL): boolean {
   return (
     method === "GET" &&
@@ -123,18 +131,24 @@ export function isAllowedGithubUrl(method: string, url: URL): boolean {
  * unless parsing left the path exactly as built and it passes the allowlist.
  */
 export function githubRequestUrl(request: GithubRequest): URL {
-  const base = `/repos/${encodeURIComponent(request.owner)}/${encodeURIComponent(request.repo)}`;
-  parseRepository(`${request.owner}/${request.repo}`);
-  let path = base;
+  let path: string;
   let search = "";
-  if (request.resource === "branch") {
-    path = `${base}/branches/${encodeURIComponent(parseBranch(request.branch, false))}`;
-  } else if (request.resource === "tree" || request.resource === "blob") {
-    if (!isGitSha(request.sha)) {
-      throw new GithubClientError("RESPONSE_INVALID", null);
+  if (request.resource === "repositories") {
+    path = "/user/repos";
+    search = repositoriesSearch(request.page);
+  } else {
+    const base = `/repos/${encodeURIComponent(request.owner)}/${encodeURIComponent(request.repo)}`;
+    parseRepository(`${request.owner}/${request.repo}`);
+    path = base;
+    if (request.resource === "branch") {
+      path = `${base}/branches/${encodeURIComponent(parseBranch(request.branch, false))}`;
+    } else if (request.resource === "tree" || request.resource === "blob") {
+      if (!isGitSha(request.sha)) {
+        throw new GithubClientError("RESPONSE_INVALID", null);
+      }
+      path = `${base}/git/${request.resource}s/${request.sha}`;
+      search = request.resource === "tree" ? "?recursive=1" : "";
     }
-    path = `${base}/git/${request.resource}s/${request.sha}`;
-    search = request.resource === "tree" ? "?recursive=1" : "";
   }
   const url = new URL(`${GITHUB_API_ORIGIN}${path}${search}`);
   if (url.pathname !== path || !isAllowedGithubUrl("GET", url)) {
@@ -229,6 +243,25 @@ async function headOfBody(response: Response): Promise<string> {
   return new TextDecoder().decode(head.subarray(0, length));
 }
 
+export type GithubRepository = { fullName: string; defaultBranch: string; private: boolean };
+
+/** One listed repository, or null when its name or default branch is one the connector can't sync. */
+function toRepository(value: unknown): GithubRepository | null {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (typeof item.full_name !== "string" || typeof item.default_branch !== "string" || typeof item.private !== "boolean") {
+    throw new GithubClientError("RESPONSE_INVALID", 200);
+  }
+  try {
+    const { owner, repo } = parseRepository(item.full_name);
+    return { fullName: `${owner}/${repo}`, defaultBranch: parseBranch(item.default_branch, false), private: item.private };
+  } catch (error) {
+    if (error instanceof GithubInputError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export type GithubFetch = (request: Request) => Promise<Response>;
 
 export class GithubClient {
@@ -240,6 +273,26 @@ export class GithubClient {
     private readonly fetchImpl: GithubFetch = (request) => fetch(request),
     private readonly now: () => number = Date.now,
   ) {}
+
+  /**
+   * The repositories the token's owner has access to and the token can read, last pushed first
+   * (`GET /user/repos`, which takes a fine-grained token with Metadata read). A fine-grained token always reads public
+   * repositories, so the list can hold a public one it wasn't given. `more` is true when the page limit cut it short.
+   */
+  async listRepositories(): Promise<{ repositories: GithubRepository[]; more: boolean }> {
+    const repositories: GithubRepository[] = [];
+    for (let page = 1; page <= MAX_REPOSITORY_PAGES; page += 1) {
+      const body = await this.getJson({ resource: "repositories", page }, MAX_REPOSITORIES_BYTES);
+      if (!Array.isArray(body)) {
+        throw new GithubClientError("RESPONSE_INVALID", 200);
+      }
+      repositories.push(...body.flatMap((item) => toRepository(item) ?? []));
+      if (body.length < REPOSITORIES_PER_PAGE) {
+        return { repositories, more: false };
+      }
+    }
+    return { repositories, more: true };
+  }
 
   /** The repository exists and the token can see it. */
   async getRepository(owner: string, repo: string): Promise<{ defaultBranch: string }> {

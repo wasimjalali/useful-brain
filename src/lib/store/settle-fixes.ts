@@ -2,11 +2,11 @@ import { canAccessChunk, type AccessControlled } from "../acl/access";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 import type { SqlExecutor } from "./corpus-d1";
 import { stillLive } from "./live-text";
-import { loadGrants, loadQuestionGroups, peopleOf, type Group } from "./to-fix";
+import { loadGrants, loadQuestionGroups, peopleOf, UNSETTLED_TURN, type Group } from "./to-fix";
 
 /** Fixes settled in one pass. The next pass takes the rest. */
 const FIXES_MAX = 200;
-/** A second pass takes the fixes a new refusal held back. More could pass D1's queries per call: the upkeep goes on. */
+/** A second pass takes the fixes a new turn held back. More could pass D1's queries per call: the upkeep goes on. */
 const PASSES_MAX = 2;
 
 /** Fixes made on To fix, and questions marked as fixed by a document that changed elsewhere. */
@@ -15,9 +15,6 @@ const TABLES = ["question_fixes", "question_marks"] as const;
 /** `fileId` is the upload that carries the fix. Ids are unique across both tables. */
 type WaitingFix = { source: (typeof TABLES)[number]; id: string; fileId: string; question: string; createdBy: string };
 type LiveFix = WaitingFix & { document: AccessControlled; liveAt: number };
-
-/** A turn that ended with no answer. Its created_at is when it was asked: the refusal lands later, when it ends. */
-const REFUSED = `m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'insufficient_evidence'`;
 
 /**
  * Ends the wait of every fix whose draft was promoted or discarded, or whose file failed. When the fix is live, each
@@ -64,12 +61,14 @@ async function settlePass(db: OperationsDatabase, corpus: SqlExecutor, now: numb
   if (live.length === 0) {
     return true;
   }
-  // Read before the questions, so they hold every refusal in it. One that lands later isn't in it.
-  const { results: refused } = await db
-    .prepare(`SELECT m.id FROM messages m WHERE ${REFUSED} AND m.created_at >= ?`)
+  // Read before the questions, so they hold every turn in it. A refusal, a down vote or a partial answer that lands
+  // later isn't in it.
+  // A turn's created_at is when it was asked: a refusal lands when it ends, and a vote any time after that.
+  const { results: unsettled } = await db
+    .prepare(`SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE ${UNSETTLED_TURN} AND m.created_at >= ?`)
     .bind(Math.min(...live.map(({ liveAt }) => liveAt)))
     .all<{ id: string }>();
-  const known = JSON.stringify(refused.map(({ id }) => id));
+  const known = JSON.stringify(unsettled.map(({ id }) => id));
   const groups = await loadQuestionGroups(db, now);
   let settled = true;
   for (const fix of live) {
@@ -134,24 +133,24 @@ async function sortFixes(corpus: SqlExecutor, waiting: WaitingFix[]): Promise<{ 
 
 /**
  * Gives the outcome to the people who can read the fix, and settles it, in one batch. Writes nothing and returns false
- * when one of them was refused since `known` was read, or when the fix no longer waits.
+ * when one of them had an unsettled turn since `known` was read, or when the fix no longer waits.
  */
 async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | undefined, known: string, now: number): Promise<boolean> {
   const grants = group ? await loadGrants(db, peopleOf(group)) : [];
-  // Who asked again after the fix went live and still got a bad answer has seen what it does. They aren't told it's
-  // answered, and an open request of theirs stays open.
+  // Who asked again after the fix went live and still didn't get a whole answer has seen what it does. They aren't told
+  // it's answered, and an open request of theirs stays open.
   const readers = grants
     .filter((person) => canAccessChunk(person, fix.document).allowed)
     .map(({ userId }) => userId)
-    .filter((person) => (group?.turns.get(person)?.lastAskedAt ?? 0) < fix.liveAt);
+    .filter((person) => Math.max(group?.turns.get(person)?.lastAskedAt ?? 0, group?.partAt.get(person) ?? 0) < fix.liveAt);
   const asked = readers.flatMap((person) => {
     const turn = group?.turns.get(person);
     return turn ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];
   });
-  // One of them may have been refused since the questions were read, and only the questions know which words are the
-  // same question. So whatever the words, nothing is written then, and the next pass reads again.
-  const noneRefusedSince = `NOT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
-             WHERE ${REFUSED} AND m.created_at >= ? AND c.owner_principal_id IN (SELECT value FROM json_each(?))
+  // One of them may have had another unsettled turn since the questions were read, and only the questions know which
+  // words are the same question. So whatever the words, nothing is written then, and the next pass reads again.
+  const noneUnsettledSince = `NOT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+             WHERE ${UNSETTLED_TURN} AND m.created_at >= ? AND c.owner_principal_id IN (SELECT value FROM json_each(?))
                AND m.id NOT IN (SELECT value FROM json_each(?)))`;
   const since = [fix.liveAt, JSON.stringify(readers), known];
   const stillWaiting = `EXISTS (SELECT 1 FROM ${fix.source} WHERE id = ? AND status = 'waiting')`;
@@ -160,7 +159,7 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
       .prepare(
         `UPDATE document_requests SET status = 'answered', resolved_at = ?, resolved_by = ?, seen_at = NULL
          WHERE status = 'open' AND question_normalized = ? AND created_at < ?
-           AND principal_id IN (SELECT value FROM json_each(?)) AND ${noneRefusedSince} AND ${stillWaiting}`,
+           AND principal_id IN (SELECT value FROM json_each(?)) AND ${noneUnsettledSince} AND ${stillWaiting}`,
       )
       .bind(now, fix.createdBy, fix.question, fix.liveAt, JSON.stringify(readers), ...since, fix.id),
     // Who never sent a request gets one that's already answered, in their own words. An open one, or an outcome set
@@ -171,7 +170,7 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
            (id, principal_id, message_id, question, question_normalized, created_at, status, resolved_at, resolved_by)
          SELECT value ->> 'id', value ->> 'person', value ->> 'messageId', value ->> 'wording', ?, value ->> 'askedAt',
                 'answered', ?, ?
-         FROM json_each(?) WHERE ${noneRefusedSince} AND ${stillWaiting}
+         FROM json_each(?) WHERE ${noneUnsettledSince} AND ${stillWaiting}
          ON CONFLICT (principal_id, question_normalized) DO UPDATE SET
            id = excluded.id, message_id = excluded.message_id, question = excluded.question,
            created_at = excluded.created_at, status = excluded.status, resolved_at = excluded.resolved_at,
@@ -182,7 +181,7 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
     db
       .prepare(
         `UPDATE ${fix.source} SET status = 'live', settled_at = ?
-         WHERE id = ? AND status = 'waiting' AND ${noneRefusedSince}`,
+         WHERE id = ? AND status = 'waiting' AND ${noneUnsettledSince}`,
       )
       .bind(now, fix.id, ...since),
   ])) as { meta?: { changes?: number } }[];

@@ -93,6 +93,11 @@ export type ChatTurnExtras = {
   requestOutcome?: { outcome: RequestOutcome; refusedAgain: boolean };
   /** The proposed action of this message, owner-only. */
   approval?: ApprovalView;
+  /**
+   * Cited documents whose live version no longer says what this answer took from them. Only ones the reader can read
+   * now: a document that's gone or restricted is never listed. Absent when there are none.
+   */
+  changedDocumentIds?: string[];
   /** What the run did, from its stored trace: names and durations only. Absent when no trace was stored. */
   steps?: ChatStepsView;
 };

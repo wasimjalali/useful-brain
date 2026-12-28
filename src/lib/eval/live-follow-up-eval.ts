@@ -9,14 +9,14 @@
  *     --questions content/brightwell/tuning-follow-up-questions.json                            # the 4 tuning ones
  *
  * A turn passes on citing a gold document and stating every expected fact; an unanswerable one passes only by
- * abstaining. `--model` and `--expect-model` work as in live-brightwell-eval.ts.
+ * abstaining. `--model`, `--expect-model`, `--effort` and `--pace` work as in live-brightwell-eval.ts.
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
 
 import type { FailedTurnRef } from "../rag/app-errors";
 import type { Conversation } from "../rag/chat-history";
-import { CHAT_MODEL_ID } from "../models/selection";
+import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 import {
   FOLLOW_UP_LOCKED_FILE,
   TURN_KINDS,
@@ -37,6 +37,7 @@ import {
   type BrightwellAnswerScore,
 } from "./live-brightwell-eval";
 import {
+  assertNoFailedModelCalls,
   brainJson,
   confirmedPipelineVersion,
   ensureSeeded,
@@ -45,6 +46,7 @@ import {
   liveTurn,
   questionSetDigest,
   toEvalAnswer,
+  waitForPace,
 } from "./live-northwind-eval";
 
 export type FollowUpRow = BrightwellAnswerScore & {
@@ -71,46 +73,68 @@ async function assertSavedHistory(brainUrl: string, turnId: string, savedId: str
 }
 
 /** Asks one saved turn. A failed attempt is stored in Brain, so the next attempt retries that turn, as the app does. */
-function askSavedTurn(brainUrl: string, turn: ConversationTurn, savedId: string | undefined, model: string | undefined) {
+async function askSavedTurn(
+  brainUrl: string,
+  turn: ConversationTurn,
+  savedId: string | undefined,
+  override: { model?: string; effort?: ReasoningEffort },
+) {
   const requestId = `eval-${turn.questionId}-${Date.now()}`;
   let retries = 0;
-  return liveTurn(brainUrl, turn.questionId, (failedTurn: FailedTurnRef | undefined) => ({
+  let startedAt = Date.now();
+  const attempt = (failedTurn: FailedTurnRef | undefined) => ({
     method: "POST",
     body: JSON.stringify({
       ...(failedTurn
         ? { retryOfMessageId: failedTurn.assistantMessageId, requestId: `${requestId}-r${(retries += 1)}` }
         : { question: turn.query, requestId, persistConversation: true, ...(savedId ? { conversationId: savedId } : {}) }),
-      ...(model ? { evalModel: model } : {}),
+      ...(override.model ? { evalModel: override.model } : {}),
+      ...(override.effort ? { evalReasoningEffort: override.effort } : {}),
     }),
-  }));
+  });
+  const response = await liveTurn(brainUrl, turn.questionId, (failedTurn) => {
+    startedAt = Date.now();
+    return attempt(failedTurn);
+  });
+  // The attempt that answered: a retry's backoff is not the Brain's latency.
+  return { response, startedAt, latencyMs: Date.now() - startedAt };
 }
 
 /** Asks every conversation in order. `onRow` sees the rows so far after each turn, so a stopped run keeps its answers. */
 export async function runConversations(
   conversations: BrightwellConversation[],
-  options: { brainUrl: string; model?: string; expectedModel: string; onRow?: (rows: FollowUpRow[]) => void },
+  options: {
+    brainUrl: string;
+    model?: string;
+    expectedModel: string;
+    effort?: ReasoningEffort;
+    paceMs?: number;
+    onRow?: (rows: FollowUpRow[]) => void;
+  },
 ): Promise<{ rows: FollowUpRow[]; pipelineVersion: string | undefined }> {
-  const { brainUrl, model, expectedModel } = options;
+  const { brainUrl, model, expectedModel, effort } = options;
   const rows: FollowUpRow[] = [];
   let pipelineVersion: string | undefined;
+  let lastStartedAt: number | undefined;
   for (const conversation of conversations) {
     let savedId: string | undefined;
     const earlier: SavedTurn[] = [];
     for (const turn of conversation.turns) {
+      await waitForPace(lastStartedAt, options.paceMs ?? 0);
       process.stderr.write(`live ${turn.questionId}\n`);
       if (savedId) {
         await assertSavedHistory(brainUrl, turn.questionId, savedId, earlier);
       }
-      const startedAt = Date.now();
-      const response = await askSavedTurn(brainUrl, turn, savedId, model);
-      const latencyMs = Date.now() - startedAt;
+      const { response, startedAt, latencyMs } = await askSavedTurn(brainUrl, turn, savedId, { model, effort });
+      lastStartedAt = startedAt;
       if (response.assumedPrincipal) {
         throw new Error(`${turn.questionId}: Brain answered as an assumed person, who has no history`);
       }
       if (!response.conversationId || !response.assistantMessageId || (savedId && response.conversationId !== savedId)) {
         throw new Error(`${turn.questionId}: Brain didn't save the turn in its conversation`);
       }
-      pipelineVersion = confirmedPipelineVersion(turn.questionId, response, expectedModel, pipelineVersion);
+      pipelineVersion = confirmedPipelineVersion(turn.questionId, response, expectedModel, pipelineVersion, effort);
+      assertNoFailedModelCalls(turn.questionId, response);
       savedId = response.conversationId;
       earlier.push({ question: turn.query, assistantMessageId: response.assistantMessageId });
       rows.push({
@@ -148,18 +172,18 @@ export function summarizeFollowUps(rows: FollowUpRow[], conversations: Brightwel
 }
 
 export function parseFollowUpArgs(argv: string[]) {
-  const { brainUrl, model, expectModel, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(argv, FOLLOW_UP_LOCKED_FILE);
+  const { brainUrl, model, expectModel, effort, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(argv, FOLLOW_UP_LOCKED_FILE);
   if (resume || scoreUnavailable) {
     throw new Error("a follow-up run always starts over and stops on an unavailable turn: drop --resume and --score-unavailable");
   }
-  return { brainUrl, model, expectModel, questionsFile };
+  return { brainUrl, model, expectModel, effort, paceMs, questionsFile };
 }
 
 async function main() {
   const args = parseFollowUpArgs(process.argv.slice(2));
   const conversations = loadBrightwellConversations(args.questionsFile ?? FOLLOW_UP_LOCKED_FILE);
   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
-  const paths = brightwellOutputPaths(model, args.questionsFile, "follow-up-locked");
+  const paths = brightwellOutputPaths(model, args.questionsFile, "follow-up-locked", args.effort);
   const seed = brightwellSeedDocuments();
   const seedIds = seed.map((document) => document.documentId);
   await assertBrightwellCorpus(args.brainUrl, seedIds);
@@ -168,6 +192,8 @@ async function main() {
     brainUrl: args.brainUrl,
     model: args.model,
     expectedModel: model,
+    effort: args.effort,
+    paceMs: args.paceMs,
     onRow: (soFar) => writeJson(paths.checkpoint, { model, generationId, results: soFar }),
   });
   await assertBrightwellCorpus(args.brainUrl, seedIds);

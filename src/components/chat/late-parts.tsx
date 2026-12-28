@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 
+import { fetchApprovalCard } from "./answer/late-approval-card";
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
@@ -80,6 +81,9 @@ export async function warmLateParts(): Promise<void> {
       fetchAnswerEvidence(),
       fetchDocumentReader(),
       fetchReaderIndex(),
+      // Used by Copy (chat-view.tsx).
+      import("./answer-copy"),
+      fetchApprovalCard(),
     ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);

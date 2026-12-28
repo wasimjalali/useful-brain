@@ -10,6 +10,7 @@ import {
   githubRequestUrl,
   isAllowedGithubUrl,
   MAX_BLOB_BYTES,
+  MAX_REPOSITORY_PAGES,
   MAX_TREE_BYTES,
   parseBranch,
   parsePathPrefix,
@@ -97,6 +98,7 @@ describe("input validation", () => {
 describe("the allowlist", () => {
   const SHA64 = "a".repeat(64);
   it.each<[GithubRequest, string]>([
+    [{ resource: "repositories", page: 1 }, "/user/repos?sort=pushed&per_page=100&page=1"],
     [{ resource: "repository", owner: "brightwell", repo: "handbook" }, "/repos/brightwell/handbook"],
     [{ resource: "branch", owner: "brightwell", repo: "handbook", branch: "release/1" }, "/repos/brightwell/handbook/branches/release%2F1"],
     [{ resource: "tree", owner: "brightwell", repo: "handbook", sha: COMMIT }, `/repos/brightwell/handbook/git/trees/${COMMIT}?recursive=1`],
@@ -106,6 +108,7 @@ describe("the allowlist", () => {
   });
 
   it("refuses values that would collapse or change the path", () => {
+    expect(() => githubRequestUrl({ resource: "repositories", page: MAX_REPOSITORY_PAGES + 1 })).toThrow(GithubClientError);
     expect(() => githubRequestUrl({ resource: "repository", owner: "brightwell", repo: ".." })).toThrow(GithubInputError);
     expect(() => githubRequestUrl({ resource: "branch", owner: "brightwell", repo: "handbook", branch: "../../x" })).toThrow(
       GithubInputError,
@@ -127,6 +130,9 @@ describe("the allowlist", () => {
     ["GET", "https://api.github.com/repos/brightwell/handbook?per_page=1"],
     ["GET", `https://api.github.com/repos/brightwell/handbook/git/trees/${COMMIT}`],
     ["GET", "https://api.github.com/user"],
+    ["GET", "https://api.github.com/user/repos"],
+    ["GET", "https://api.github.com/user/repos?sort=pushed&per_page=100&page=1&visibility=private"],
+    ["POST", "https://api.github.com/user/repos?sort=pushed&per_page=100&page=1"],
   ])("refuses %s %s", (method, href) => {
     expect(isAllowedGithubUrl(method, new URL(href))).toBe(false);
   });
@@ -146,6 +152,41 @@ describe("GithubClient", () => {
     expect(sent[0].headers.get("authorization")).toBe(`Bearer ${CANARY}`);
   });
 
+  const listed = (name: string, more: Record<string, unknown> = {}) => ({
+    full_name: `brightwell-synthetic/${name}`,
+    default_branch: "main",
+    private: true,
+    owner: { login: "brightwell-synthetic" },
+    ...more,
+  });
+
+  it("lists the repositories the token can read, leaving out one the connector couldn't sync", async () => {
+    const { client, sent } = recorder([
+      jsonResponse([listed("handbook"), listed("docs", { private: false, default_branch: "trunk" }), listed("odd", { default_branch: "a#b" })]),
+    ]);
+    expect(await client.listRepositories()).toEqual({
+      repositories: [
+        { fullName: "brightwell-synthetic/handbook", defaultBranch: "main", private: true },
+        { fullName: "brightwell-synthetic/docs", defaultBranch: "trunk", private: false },
+      ],
+      more: false,
+    });
+    expect(sent.map((request) => [request.method, request.url, request.redirect])).toEqual([
+      ["GET", "https://api.github.com/user/repos?sort=pushed&per_page=100&page=1", "manual"],
+    ]);
+    expect(sent[0].url).not.toContain(CANARY);
+  });
+
+  it("stops at the page limit and says there are more, and refuses an answer that isn't a list", async () => {
+    const page = () => jsonResponse(Array.from({ length: 100 }, (_, index) => listed(`repo-${index}`)));
+    const { client, sent } = recorder([page(), page(), page(), page()]);
+    const { repositories, more } = await client.listRepositories();
+    expect([repositories.length, more, sent.length]).toEqual([300, true, MAX_REPOSITORY_PAGES]);
+    for (const body of [{ message: "odd" }, [listed("handbook", { private: "yes" })]]) {
+      expect((await failure(recorder([jsonResponse(body)]).client.listRepositories())).code).toBe("RESPONSE_INVALID");
+    }
+  });
+
   it("refuses a redirect, such as a renamed repository, without following it", async () => {
     const moved = new Response(null, { status: 301, headers: { location: "https://api.github.com/repositories/9" } });
     const { client, sent } = recorder([moved]);
@@ -157,6 +198,7 @@ describe("GithubClient", () => {
     [401, {}, "", "repository", "TOKEN_REJECTED"],
     [404, {}, "", "repository", "TOKEN_REJECTED"],
     [403, {}, `{"message":"Resource not accessible by personal access token ${CANARY}"}`, "repository", "TOKEN_REJECTED"],
+    [401, {}, `{"message":"Bad credentials ${CANARY}"}`, "repositories", "TOKEN_REJECTED"],
     [404, {}, "", "branch", "BRANCH_NOT_FOUND"],
     [403, { "retry-after": "30" }, "", "repository", "RATE_LIMITED"],
     [403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000" }, "", "branch", "RATE_LIMITED"],
@@ -167,7 +209,7 @@ describe("GithubClient", () => {
     const answer = new Response(body, { status, headers });
     const { client } = recorder([answer]);
     const call =
-      resource === "branch" ? client.getBranch("brightwell-synthetic", "handbook", "main") : client.getRepository("brightwell-synthetic", "handbook");
+      resource === "repositories" ? client.listRepositories() : resource === "branch" ? client.getBranch("brightwell-synthetic", "handbook", "main") : client.getRepository("brightwell-synthetic", "handbook");
     const error = await failure(call);
     expect([error.code, error.status]).toEqual([code, status]);
     const visible = JSON.stringify({ ...error, message: error.message, stack: error.stack });

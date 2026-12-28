@@ -1,0 +1,19 @@
+{
+  runs: 22,
+  turns: 1135,
+  capped: 81,
+  partialThen: 21,
+  partialNow: 21,
+  replies: 680,
+  repliesWithQuotes: 38,
+  different: 0,
+  checkedAsRecorded: 245,
+  notAsRecorded: 0
+}
+Questions on another side of three asked facts
+   follow-up-questions.json: 0 questions, 0 crossed
+   questions.json: 120 questions, 0 crossed
+   tuning-follow-up-questions.json: 0 questions, 0 crossed
+   tuning-partial-questions.json: 14 questions, 0 crossed
+   tuning-questions.json: 50 questions, 0 crossed
+   tuning-two-document-questions.json: 50 questions, 0 crossed

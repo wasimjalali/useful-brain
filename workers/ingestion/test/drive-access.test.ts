@@ -36,6 +36,39 @@ describe("what Brain can ask of the Drive key", () => {
     expect(drive.calls).toEqual([`get ${ROOT}`]);
   });
 
+  it("lists the folders shared with it, never what's inside them or a file", async () => {
+    drive.folder("1PayrollFolder", "Payroll", null, { sharedBy: "Jordan Ellis" });
+    drive.folder("1InsidePayroll", "Slips", "1PayrollFolder");
+    drive.folder("1TrashedFolder", "Old", null, { trashed: true });
+    drive.put({ id: "1LeavePolicyDocument", name: "Leave", mimeType: DOC_MIME, parent: null });
+    expect(await access().sharedFolders()).toEqual({
+      ok: true,
+      folders: [
+        { id: ROOT, name: "Brightwell handbook", sharedBy: null },
+        { id: "1PayrollFolder", name: "Payroll", sharedBy: "Jordan Ellis" },
+      ],
+      more: false,
+    });
+    drive.before = (url) => (url.hostname === "www.googleapis.com" ? driveError(429, "rateLimitExceeded") : null);
+    expect(await access().sharedFolders()).toEqual({ ok: false, code: "RATE_LIMITED" });
+    expect(await access("").sharedFolders()).toEqual({ ok: false, code: "KEY_UNAVAILABLE" });
+  });
+
+  it("finds the outer folder at any depth, and asks about each parent once", async () => {
+    drive.folder("1PeopleFolder", "People");
+    drive.folder("1PayrollFolder", "Payroll", "1PeopleFolder");
+    drive.folder("1BonusFolder", "Bonus", "1PeopleFolder");
+    drive.folder("1ApartFolder", "Apart", null);
+    const inner = ["1PayrollFolder", "1BonusFolder", "1ApartFolder", "1NobodySharedThis"];
+    expect(await access().outerFolders(inner, [ROOT])).toEqual({
+      ok: true,
+      outer: { "1PayrollFolder": ROOT, "1BonusFolder": ROOT },
+    });
+    expect(drive.count("get 1PeopleFolder")).toBe(1);
+    drive.before = (url) => (url.hostname === "www.googleapis.com" ? driveError(500, "backendError") : null);
+    expect(await access().outerFolders(inner, [ROOT])).toEqual({ ok: false, code: "UNAVAILABLE" });
+  });
+
   it("answers a fixed code for anything else", async () => {
     drive.put({ id: "1LeavePolicyDocument", name: "Leave", mimeType: DOC_MIME, parent: ROOT });
     drive.folder("1TrashedFolder", "Old", null, { trashed: true });

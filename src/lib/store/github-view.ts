@@ -1,0 +1,105 @@
+import type { DriveChange } from "../contracts/drive-connector";
+import type { GithubConnectorStatus } from "../contracts/github-connector";
+import { aclToReaders } from "../ingest/upload-validation";
+import { syncBatchId } from "./connector-syncs";
+import { latestConnectorSync, type ConnectorView } from "./connectors";
+import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
+import { draftOutcome, hasReaders, liveReadersDiffer, type AclRow, type DraftRow } from "./drive-view";
+
+/** What a sync read, as it was asked to. */
+type PlaceRow = { owner: string; repo: string; branch: string; path_prefix: string };
+
+type ChangeRow = DraftRow &
+  PlaceRow &
+  AclRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number };
+
+/**
+ * What a sync put into its draft. The ledger records no file list for GitHub, so it's read back: the files its batch
+ * brought in, and the source's documents the finished draft no longer has. A draft that didn't finish lists only the
+ * first. A sync holds at most 500 files.
+ */
+async function syncChanges(db: SqlExecutor, row: ChangeRow): Promise<DriveChange[]> {
+  const whole = row.state === "ready" || row.state === "active" || row.state === "archived";
+  const { results } = await db
+    .prepare(
+      `SELECT f.file_name AS name,
+              CASE WHEN EXISTS (SELECT 1 FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = f.document_id)
+                THEN 'changed' ELSE 'added' END AS kind
+       FROM upload_files f WHERE f.batch_id = ? AND f.stage <> 'failed'
+       UNION ALL
+       SELECT b.file_name, 'removed' FROM document_catalog b JOIN documents d ON d.id = b.document_id
+       WHERE ? = 1 AND b.generation_id = ? AND d.source_id = ?
+         AND NOT EXISTS (SELECT 1 FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = b.document_id)
+       ORDER BY name`,
+    )
+    .bind(
+      row.base_generation_id ?? "",
+      syncBatchId(row.id),
+      whole ? 1 : 0,
+      row.base_generation_id ?? "",
+      row.source_id,
+      row.generation_id,
+    )
+    .all<DriveChange>();
+  return results.map(({ kind, name }) => ({ kind, name }));
+}
+
+function readsPlace(row: PlaceRow, view: ConnectorView): boolean {
+  return row.owner === view.owner && row.repo === view.repo && row.branch === view.branch && row.path_prefix === view.pathPrefix;
+}
+
+/** Whether the newest sync read another repository, branch or folder than the connector names now. */
+async function readElsewhere(db: SqlExecutor, view: ConnectorView): Promise<boolean> {
+  const newest = await db
+    .prepare(
+      `SELECT owner, repo, branch, path_prefix FROM connector_syncs WHERE connector_id = ?
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(view.id)
+    .first<PlaceRow>();
+  return newest !== null && !readsPlace(newest, view);
+}
+
+/** The connector as Settings shows it. */
+export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView): Promise<GithubConnectorStatus> {
+  const [lastSync, change, draftOpen, elsewhere, otherReaders] = await Promise.all([
+    latestConnectorSync(db, view.id),
+    db
+      .prepare(
+        `SELECT s.id, s.finished_at, s.generation_id, s.owner, s.repo, s.branch, s.path_prefix,
+                s.access_scope, s.allowed_roles, s.allowed_departments, x.source_id, d.base_generation_id, d.closed_at,
+                g.state, g.error_code AS generation_error, c.status AS check_status
+         FROM connector_syncs s JOIN connectors x ON x.id = s.connector_id
+         JOIN corpus_generations g ON g.id = s.generation_id
+         LEFT JOIN drafts d ON d.generation_id = s.generation_id
+         LEFT JOIN draft_checks c ON c.generation_id = s.generation_id
+         WHERE s.connector_id = ? AND s.status = 'succeeded'
+         ORDER BY s.created_at DESC, s.id DESC LIMIT 1`,
+      )
+      .bind(view.id)
+      .first<ChangeRow>(),
+    draftIsOpen(db),
+    readElsewhere(db, view),
+    liveReadersDiffer(db, view.sourceId, view.acl),
+  ]);
+  return {
+    status: view.status,
+    hasToken: view.hasToken,
+    repository: `${view.owner}/${view.repo}`,
+    branch: view.branch,
+    pathPrefix: view.pathPrefix,
+    readers: aclToReaders(view.acl),
+    revision: view.revision,
+    lastSync,
+    lastChange: change
+      ? {
+          at: change.finished_at,
+          changes: await syncChanges(db, change),
+          outcome: draftOutcome(change),
+          outdated: !readsPlace(change, view) || !hasReaders(change, view.acl),
+        }
+      : null,
+    draftOpen,
+    unsynced: elsewhere || otherReaders,
+  };
+}

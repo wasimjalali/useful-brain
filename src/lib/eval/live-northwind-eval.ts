@@ -22,7 +22,7 @@ import {
 } from "./score-northwind-answer";
 import type { FailedTurnRef } from "../rag/app-errors";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
-import { CHAT_MODEL_ID } from "../models/selection";
+import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 
 export const EVAL_OUTPUT_DIR = path.join(process.cwd(), "eval-output");
 const LOCKED_QUESTIONS_FILE = path.join(process.cwd(), "content/northwind/questions.json");
@@ -77,7 +77,7 @@ export function harnessProvenance(
 
 // Bumped when scoring semantics change so a resume never mixes rows scored
 // under different identity or metric rules.
-const HARNESS_VERSION = 4;
+const HARNESS_VERSION = 5;
 
 type LiveCheckpoint = {
   harnessVersion?: number;
@@ -399,15 +399,16 @@ export async function ensureSeeded(
 
 /**
  * The answer-pipeline build a turn ran on. Fails closed: a turn answered by
- * another model, by a Brain that reports no pipeline version, or by another
- * build than the run's earlier turns (one run or across a resume) is never
- * scored.
+ * another model or at another effort than the one asked for, by a Brain that
+ * reports no pipeline version, or by another build than the run's earlier
+ * turns (one run or across a resume) is never scored.
  */
 export function confirmedPipelineVersion(
   questionId: string,
   response: GroundedAnswerResponse,
   expectedModel: string,
   pipelineVersion: string | undefined,
+  expectedEffort?: ReasoningEffort,
 ): string {
   if (response.answerModel !== expectedModel) {
     throw new Error(`${questionId}: Brain answered with ${response.answerModel}, expected ${expectedModel}`);
@@ -415,11 +416,35 @@ export function confirmedPipelineVersion(
   if (!response.promptVersion || !response.retrievalConfigVersion) {
     throw new Error(`${questionId}: Brain did not report its pipeline version`);
   }
+  if (expectedEffort && !response.retrievalConfigVersion.endsWith(`|effort-${expectedEffort}`)) {
+    throw new Error(
+      `${questionId}: expected reasoning effort ${expectedEffort}, Brain reported ${response.retrievalConfigVersion}`,
+    );
+  }
   const responseVersion = `${response.promptVersion}|${response.retrievalConfigVersion}`;
   if (pipelineVersion !== undefined && pipelineVersion !== responseVersion) {
     throw new Error(`${questionId}: Brain pipeline changed mid-run (${responseVersion} vs ${pipelineVersion})`);
   }
   return responseVersion;
+}
+
+/**
+ * Stops on an answer given after one of its model calls failed. Brain keeps the draft or the refusal when a repair or
+ * coverage call fails, so a rate limit there would be scored as a weak answer.
+ */
+export function assertNoFailedModelCalls(questionId: string, response: GroundedAnswerResponse): void {
+  if (response.failedModelCalls) {
+    throw new Error(
+      `${questionId}: ${response.failedModelCalls} model call(s) failed inside the turn, so it wasn't scored. Workers AI may be rate limiting: wait a minute, then run it again (with --resume where the eval has it)`,
+    );
+  }
+}
+
+/** Waits until `paceMs` after the last turn started, which holds a run under the model's requests-per-minute limit. */
+export async function waitForPace(lastStartedAt: number | undefined, paceMs: number): Promise<void> {
+  if (lastStartedAt === undefined) return;
+  const left = lastStartedAt + paceMs - Date.now();
+  if (left > 0) await sleep(left);
 }
 
 /** What another corpus's harness swaps into the live layer; Northwind's are the defaults. */
@@ -433,6 +458,10 @@ export type LiveLayerConfig = {
    * own backend runs (Gemini when its CHAT_BACKEND is vertex-gateway).
    */
   expectedModel?: string;
+  /** Asks the Brain to run the production model at this effort, and scores only turns that did. */
+  reasoningEffort?: ReasoningEffort;
+  /** The least time between two turn starts. */
+  paceMs?: number;
 };
 
 export async function runLiveLayer(
@@ -482,16 +511,19 @@ export async function runLiveLayer(
     }
   }
   const done = new Set(results.map((result) => result.questionId));
+  let lastStartedAt: number | undefined;
   for (const [index, question] of questions.entries()) {
     if (done.has(question.questionId)) {
       continue;
     }
+    await waitForPace(lastStartedAt, config.paceMs ?? 0);
     process.stderr.write(`live ${index + 1}/${questions.length} ${question.questionId}\n`);
     const requestId = `eval-live-${question.questionId}-${Date.now()}`;
-    const startedAt = Date.now();
+    // The start of the attempt that answers: a retry's backoff is not the Brain's latency.
+    let startedAt = Date.now();
     let response: GroundedAnswerResponse;
     try {
-      response = await liveTurn(brainUrl, question.questionId, {
+      const request = {
         method: "POST",
         body: JSON.stringify({
           question: question.query,
@@ -503,7 +535,12 @@ export async function runLiveLayer(
             departments: question.principal.departments,
           },
           ...(model ? { evalModel: model } : {}),
+          ...(config.reasoningEffort ? { evalReasoningEffort: config.reasoningEffort } : {}),
         }),
+      };
+      response = await liveTurn(brainUrl, question.questionId, () => {
+        startedAt = lastStartedAt = Date.now();
+        return request;
       });
     } catch (error) {
       if (!scoreUnavailable || !(error instanceof BrainTurnUnavailable)) {
@@ -534,7 +571,8 @@ export async function runLiveLayer(
         })`,
       );
     }
-    pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion);
+    pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion, config.reasoningEffort);
+    assertNoFailedModelCalls(question.questionId, response);
     const scored = score(question, toEvalAnswer(response));
     results.push(scored);
     writeJson(paths.checkpoint, {

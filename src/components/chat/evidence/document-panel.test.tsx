@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentResponse } from "@/lib/contracts/library";
 
@@ -17,6 +17,7 @@ vi.mock("@/app/chat-actions", () => ({
   loadDocumentAction: (input: { documentId: string }) => loadDocumentAction(input),
 }));
 
+import { fetchDocumentReader, fetchReaderIndex } from "@/components/chat/late-parts";
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
@@ -95,6 +96,9 @@ afterEach(() => {
   nav.push.mockClear();
   loadDocumentAction.mockReset();
 });
+
+// The panel's reader is a late part. Fetched first, it draws with the panel, as on a page that has warmed it.
+beforeAll(() => Promise.all([fetchDocumentReader(), fetchReaderIndex()]));
 
 describe("DocumentPanel", () => {
   it("shows the title while it loads, then the document read with the viewer's rights", async () => {

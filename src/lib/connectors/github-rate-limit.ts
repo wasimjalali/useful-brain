@@ -1,5 +1,5 @@
 /** Which call a response answers. A 404 means different things per call. */
-export type GithubResource = "repository" | "branch" | "tree" | "blob";
+export type GithubResource = "repositories" | "repository" | "branch" | "tree" | "blob";
 
 export type HeaderReader = { get(name: string): string | null };
 

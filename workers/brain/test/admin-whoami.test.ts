@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 describe("admin gate", () => {
-  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive"]) {
+  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive", "/admin/connectors/drive/shared", "/admin/connectors/drive/nested"]) {
     it(`${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path)).status).toBe(401);
       expect((await call(path, cookies["member-maya"])).status).toBe(403);
@@ -75,7 +75,9 @@ describe("admin gate", () => {
     "/admin/connectors/github/token",
     "/admin/connectors/github/disconnect",
     "/admin/connectors/github/sync",
+    "/admin/connectors/github/repositories",
     "/admin/connectors/drive",
+    "/admin/connectors/drive/check",
     ...["sync", "readers", "auto-publish", "pause", "resume", "disconnect"].map((action) => `/admin/connectors/drive/df-1/${action}`),
   ]) {
     it(`POST ${path}: no cookie is 401, a member is 403`, async () => {
@@ -144,12 +146,13 @@ describe("GET /config", () => {
     const response = await call("/config", cookies["member-jordan"]);
     const body = (await response.json()) as BrainConfig;
     expect(body.models).toEqual({
-      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
       embedding: "@cf/baai/bge-m3",
       reranker: "@cf/baai/bge-reranker-base",
     });
     expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.05 });
-    expect(body.retrieval.configVersion).toContain("real-stack");
+    // The same version an answer records, reasoning effort included.
+    expect(body.retrieval.configVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(body.activeGenerationId).toBe(generationId);
     // One entry per Settings row: no synthetic policy tools, no unimplemented send_email, no per-source rows.
     expect(body.connectors).toEqual([

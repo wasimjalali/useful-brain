@@ -96,4 +96,8 @@ export const SEARCH_QUERY_MAX = 200;
 export type SearchResponse = {
   chats: ChatSearchHit[];
   documents: DocumentSearchHit[];
+  /** Set when the words as typed found nothing: the corrected words these results are for. */
+  correctedQuery?: string;
+  /** Set when they found something and one looks like a typo: what to offer. The results are for the words as typed. */
+  suggestedQuery?: string;
 };

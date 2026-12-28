@@ -19,6 +19,7 @@ import { needsInForceRule } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
+import { foundBeforeMissingPart } from "./partial-answer";
 import { hintedUncitedDocuments } from "./pointer-completion";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import { mutatingIdempotencyKey } from "./approvals";
@@ -74,6 +75,8 @@ export type KnowledgeRunResult = {
   earlyParagraphs: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
+  /** The answer holds what the model found before the search cap, and part of the question wasn't found. */
+  missingPart: boolean;
 };
 
 export type AgentRuntime = {
@@ -720,7 +723,9 @@ export async function runKnowledgeAgent(input: {
   // After a soft search cap block the run had fewer searches than the model
   // wanted, so no host pass may create or rewrite an answer: a related
   // document must not answer a question it does not state. The final is the
-  // model's own draft only when it validates as grounded as it stands;
+  // model's own draft only when it validates as grounded as it stands, or
+  // the paragraphs of it that do when the draft itself says the rest of a
+  // question with several asked facts wasn't found (partial-answer.ts);
   // anything else, a refusal in any wording included, is the not-enough-
   // evidence refusal. Citation completion, quote salvage, citation repair,
   // identifier recovery, the abstention recheck and the coverage pass all
@@ -728,6 +733,15 @@ export async function runKnowledgeAgent(input: {
   const refusalFinal = budgetBlockedCallIds.size > 0;
   const isRefusal = (value: string | null | undefined) =>
     typeof value === "string" && value.trim() === BRAIN_NOT_ENOUGH_EVIDENCE;
+
+  let missingPart = false;
+  if (grounded === BRAIN_INVALID_CITATION && refusalFinal) {
+    const found = foundBeforeMissingPart(input.question, rawFinal, evidence, (paragraph) => enforce(paragraph) === paragraph);
+    if (found) {
+      grounded = found;
+      missingPart = true;
+    }
+  }
 
   // Host-side citation completion runs first: an under-cited draft whose
   // sentences are verbatim ledger evidence is repaired deterministically
@@ -1054,6 +1068,7 @@ export async function runKnowledgeAgent(input: {
     extractionTruncatedCount,
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed ? undefined : refusalReason,
+    missingPart: missingPart && !budgetErrorMessage && !searchFailed,
   };
 }
 

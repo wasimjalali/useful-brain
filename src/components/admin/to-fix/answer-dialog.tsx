@@ -124,7 +124,7 @@ export function AnswerForm({
     ? [...new Set(restricted.filter((document) => reachesPast(readers, document.readers)).map(({ title: name }) => name))]
     : [];
   const canSave =
-    !busy && readers !== null && title.trim() !== "" && body.trim() !== "" && blanksIn(body).length === 0;
+    !busy && readers !== null && title.trim() !== "" && body.trim() !== "" && blanksIn(`${title}\n\n${body}`).length === 0;
 
   return (
     <form

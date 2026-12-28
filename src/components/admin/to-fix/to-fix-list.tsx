@@ -22,8 +22,8 @@ export function ToFixList({
   return (
     <ul aria-label={label} className="m-0 list-none p-0">
       {rows.map((row) => (
-        <li className="flex items-center gap-4 border-b border-border py-3.5" key={row.id}>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <li className="flex items-center gap-4 border-b border-border py-3.5 max-md:flex-wrap max-md:gap-y-2" key={row.id}>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:basis-full">
             {row.kind === "overdue" ? (
               <button
                 className="ub-ring max-w-full self-start truncate rounded-sm text-left text-base leading-5 text-foreground hover:underline"
