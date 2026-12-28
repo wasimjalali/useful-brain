@@ -74,8 +74,15 @@ describe("LibraryBody", () => {
     const table = screen.getByRole("table", { name: "Documents" });
     const documentHead = within(table).getByRole("columnheader", { name: "Document" });
     const effectiveHead = within(table).getByRole("columnheader", { name: "Effective" });
-    expect(within(documentHead).getByRole("button", { name: "Document" })).toHaveAttribute("type", "button");
-    expect(within(effectiveHead).getByRole("button", { name: "Effective" })).toHaveAttribute("type", "button");
+    const documentButton = within(documentHead).getByRole("button", { name: "Document" });
+    const effectiveButton = within(effectiveHead).getByRole("button", { name: "Effective" });
+    expect(documentButton).toHaveAttribute("type", "button");
+    expect(effectiveButton).toHaveAttribute("type", "button");
+    expect(documentButton.className).toContain("hover:bg-fill");
+    expect(documentButton.className).toContain("active:bg-fill-hover");
+    expect(documentButton.lastElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(effectiveButton.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(effectiveButton.lastChild?.textContent).toBe("Effective");
     expect(documentHead).toHaveAttribute("aria-sort", "ascending");
     expect(effectiveHead).toHaveAttribute("aria-sort", "none");
     expect(documentHead.querySelector("svg")).not.toBeNull();

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { markOutcomesSeenAction, requestDocumentByQuestionAction } from "@/app/library-actions";
 import { NEW_CHAT, writeDraft } from "@/components/chat/drafts";
+import { DocumentPanel } from "@/components/chat/evidence/document-panel";
 import { warmLateParts } from "@/components/chat/late-parts";
 import { useShell } from "@/components/shell/shell-context";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
@@ -14,7 +15,6 @@ import { Segmented } from "@/ui/segmented";
 import { StatusDot } from "@/ui/status";
 
 import { LibraryBody } from "./library-body";
-import { LibraryReaderPanel } from "./library-reader-panel";
 import { DEFAULT_LIBRARY_SORT, sortLibraryDocuments, type LibrarySort } from "./library-sort";
 import { YourRequests } from "./your-requests";
 
@@ -181,7 +181,7 @@ export function LibraryClient({
       {/* Keyed by the document: a new row starts a new load, and the panel registers again, so closing it returns
           focus to the row that opened it (the shell remembers the opener when a panel registers). */}
       {openId ? (
-        <LibraryReaderPanel
+        <DocumentPanel
           documentId={openId}
           key={openId}
           onClose={closeReader}

@@ -3,7 +3,8 @@
 import type { RefObject } from "react";
 
 import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
-import { Button } from "@/ui/button";
+import { cn } from "@/lib/utils";
+import { Button, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
 import { SearchField } from "@/ui/field";
@@ -33,36 +34,42 @@ function SortHead({
   sort,
   onSortChange,
   className,
+  arrowBefore = false,
 }: {
   label: string;
   column: LibrarySort["key"];
   sort: LibrarySort;
   onSortChange: (sort: LibrarySort) => void;
   className?: string;
+  arrowBefore?: boolean;
 }) {
   const active = sort.key === column;
+  // The slot keeps the label in place whether or not this column is sorted.
+  const arrow = (
+    <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
+      {active ? (
+        <ArrowUpIcon
+          className={`size-3 transition-transform duration-(--app-dur-tone) ${sort.direction === "desc" ? "rotate-180" : ""}`}
+          height={12}
+          strokeWidth={2}
+          width={12}
+        />
+      ) : null}
+    </span>
+  );
   return (
     <TableHead
       aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
       className={className}
     >
       <button
-        className="ub-ring inline-flex h-8 items-center gap-1 rounded-sm text-muted-foreground transition-colors duration-(--app-dur-tone) hover:text-foreground"
+        className={cn(iconButtonClass, "inline-flex h-8 items-center gap-1 rounded-sm text-muted-foreground")}
         onClick={() => onSortChange(nextLibrarySort(sort, column))}
         type="button"
       >
+        {arrowBefore ? arrow : null}
         {label}
-        {/* The slot keeps the label in place whether or not this column is sorted. */}
-        <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
-          {active ? (
-            <ArrowUpIcon
-              className={`size-3 transition-transform duration-(--app-dur-tone) ${sort.direction === "desc" ? "rotate-180" : ""}`}
-              height={12}
-              strokeWidth={2}
-              width={12}
-            />
-          ) : null}
-        </span>
+        {arrowBefore ? null : arrow}
       </button>
     </TableHead>
   );
@@ -169,7 +176,14 @@ export function LibraryBody({
           <TableHeaderRow>
             <SortHead column="title" label="Document" onSortChange={onSortChange} sort={sort} />
             <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>
-            <SortHead className="text-right" column="effective" label="Effective" onSortChange={onSortChange} sort={sort} />
+            <SortHead
+              arrowBefore
+              className="text-right"
+              column="effective"
+              label="Effective"
+              onSortChange={onSortChange}
+              sort={sort}
+            />
           </TableHeaderRow>
           <TableBody>
             {rows.map((row) => {
