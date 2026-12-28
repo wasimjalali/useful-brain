@@ -1,8 +1,8 @@
 {
-  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, grouped by modelId and errorCode, queried 2026-12-28 22:20 UTC. The run-1 window gave the same numbers 46 seconds apart. Every call listed has errorCode 0. Times are UTC. Left out: 3 DeepSeek calls (170.17 neurons) in the run-1 window, from other traffic on the account.",
+  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, grouped by modelId and errorCode, queried 2026-12-28 23:07 UTC, once two reads of each window agreed. Every call listed has errorCode 0. Times are UTC. Left out: 3 DeepSeek calls (170.17 neurons) in the run-1 window, from other traffic on the account.",
   "pricePer1000Neurons": 0.011,
-  "totalNeurons": 40623.96,
-  "totalUsd": 0.45,
+  "totalNeurons": 102548.95,
+  "totalUsd": 1.13,
   "windows": {
     "probes (21:30:00 to 21:51:55)": {
       "@cf/thinkingmachines/inkling-2-small": {
@@ -34,22 +34,62 @@
     },
     "run-1 (21:57:00 to 22:17:30)": {
       "@cf/thinkingmachines/inkling-2-small": {
-        "calls": 431,
-        "inputTokens": 1341891,
-        "outputTokens": 96219,
-        "neurons": 36388.87
+        "calls": 436,
+        "inputTokens": 1354073,
+        "outputTokens": 96559,
+        "neurons": 36603.07
       },
       "@cf/baai/bge-m3": {
-        "calls": 244,
-        "inputTokens": 3160,
+        "calls": 247,
+        "inputTokens": 3194,
         "outputTokens": 0,
-        "neurons": 3.4
+        "neurons": 3.43
       },
       "@cf/baai/bge-reranker-base": {
-        "calls": 243,
-        "inputTokens": 1604780,
+        "calls": 247,
+        "inputTokens": 1629620,
         "outputTokens": 0,
-        "neurons": 453.56
+        "neurons": 460.58
+      }
+    },
+    "run-2 (22:23:30 to 22:44:00)": {
+      "@cf/thinkingmachines/inkling-2-small": {
+        "calls": 422,
+        "inputTokens": 1261166,
+        "outputTokens": 96981,
+        "neurons": 31305.56
+      },
+      "@cf/baai/bge-m3": {
+        "calls": 245,
+        "inputTokens": 3265,
+        "outputTokens": 0,
+        "neurons": 3.51
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 244,
+        "inputTokens": 1602220,
+        "outputTokens": 0,
+        "neurons": 452.83
+      }
+    },
+    "run-3 (22:44:00 to 23:05:00)": {
+      "@cf/thinkingmachines/inkling-2-small": {
+        "calls": 424,
+        "inputTokens": 1346529,
+        "outputTokens": 96060,
+        "neurons": 29491.16
+      },
+      "@cf/baai/bge-m3": {
+        "calls": 240,
+        "inputTokens": 3175,
+        "outputTokens": 0,
+        "neurons": 3.41
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 240,
+        "inputTokens": 1582540,
+        "outputTokens": 0,
+        "neurons": 447.27
       }
     }
   }

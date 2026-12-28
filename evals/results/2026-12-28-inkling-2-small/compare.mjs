@@ -44,6 +44,12 @@ const missed = runs[0].results.filter(({ questionId }) => runs.some((run) => row
 const baseline = runs.filter((run) => run.label.startsWith("DeepSeek"));
 const faster = (run) =>
   baseline.map((other) => questions.filter(({ id }) => run.latencies[id] < other.latencies[id]).length).join(" and ");
+const pooled = ["DeepSeek", "Inkling"].map((model) => {
+  const own = runs.filter((run) => run.label.startsWith(model));
+  const all = own.flatMap((run) => Object.values(run.latencies));
+  const pass = own.reduce((sum, run) => sum + run.live.passed, 0) / own.length;
+  return [`${model}, ${own.length} runs`, pass.toFixed(1), pct(all, 0.5), pct(all, 0.95)];
+});
 
 writeFileSync(
   path.join(here, "comparison.md"),
@@ -69,6 +75,10 @@ ${runs
   .filter((run) => !baseline.includes(run))
   .map((run) => `${run.label} was faster than DeepSeek 1 and 2 on ${faster(run)} of the 120 questions.`)
   .join("\n")}
+
+## Each model's runs together
+
+${table(["", "Average pass", "p50 ms", "p95 ms"], pooled)}
 
 ## By category
 

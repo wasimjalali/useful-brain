@@ -6,7 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2026-12-28 | Model | [Inkling 2 Small as the answer model](model-evals/2026-12-28-inkling-2-small.md) | One locked run: 115/120, 0 leaks, against DeepSeek's 113 twice. p50 4.403 s missed the gate (below 4.4 s) by 3 ms, so it stopped there and DeepSeek stays; three times the output tokens; $0.45 |
+| 2026-12-28 | Model | [Inkling 2 Small as the answer model](model-evals/2026-12-28-inkling-2-small.md) | 115, 116 and 113 of 120, 0 leaks, against DeepSeek's 113 twice, but not clearly faster (p50 4.40, 4.70 and 4.09 s against 5.10 and 4.41 s) and about 1.8 times the cost a run, so DeepSeek stays; $1.13 |
 | 2026-12-28 | System | [DeepSeek V4.1 Flash 1214 and its reasoning effort](system-evals/2026-12-28-answer-model-1214.md) | 1214, live from today, scored 113/120 twice, 0 leaks (1017: 113 to 117). `low` and `none` averaged 111.5 and missed the gate by half an answer, so `high` stays, though `none` was 1.1 s faster at p50 and 45% at p95; $1.54 |
 | 2026-12-24 | System | [Where a draft's minutes go](system-evals/2026-12-24-draft-check-time.md) | A Drive sync took up to 11.5 minutes: 30 s polling, test questions in a row and Vectorize's own lag (#379). Vectorize also refused writes in 4 of 10 library copies, 3 of them down to the last try, so the copy is now one upsert instead of 50. That doesn't shorten the index lag itself (140 s against 141 s) |
 | 2026-12-23 | System | [Conflict detector](results/2026-12-23-conflict-detector.md) | Two-stage contradiction detector (#345), `conflicts-v3`: 96.8% precision (30/31) and 100% recall on a held-out set, above the approved 80% floor, so it ships (decision 0019); 23 of 24 with no false flag on tuning; on Brightwell 4 of 8 clashes clearly real, 3 debatable, 1 wrong; $0.22 per 90-document scan |
@@ -74,7 +74,7 @@ results/2026-12-28-answer-model-1214/
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
 results/2026-12-28-inkling-2-small/
-  run-1/                       the locked Brightwell battery on Inkling 2 Small
+  run-1/ run-2/ run-3/         the locked Brightwell battery on Inkling 2 Small
   smoke/, smoke-questions.json ten tuning questions, run first
   run-battery.sh, compare.mjs  the driver and the comparison with DeepSeek's two runs; comparison.md is its output
 results/2026-12-19-page-load/

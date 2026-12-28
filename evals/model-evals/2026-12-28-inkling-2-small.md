@@ -1,9 +1,9 @@
 # Inkling 2 Small as the answer model
 
-**TL;DR.** In one locked run, Inkling 2 Small passed 115 of 120 with 0 leaks, against 113 and 113 for DeepSeek V4.1 Flash
-1214. It wasn't clearly faster: its p50 was 4.403 s, and the gate asked for less than 4.4 s. It missed by 3 ms, so runs 2 and 3
-weren't started and no switch is recommended. It used about three times the output tokens and cost $0.41 a run, against $0.24
-and $0.16. The whole eval cost $0.45.
+**TL;DR.** Inkling 2 Small passed 115, 116 and 113 of 120 with 0 leaks, an average of 114.7 against 113 for DeepSeek V4.1
+Flash 1214. It isn't clearly faster: its p50 was 4.40, 4.70 and 4.09 s, against 5.10 and 4.41 s. DeepSeek runs closer to
+Inkling's in time were as fast or faster. A switch needed a clearly lower p50, so DeepSeek stays. Inkling also costs about 1.8
+times as much a run. The whole eval cost $1.13.
 
 ## The question
 
@@ -65,48 +65,52 @@ Inkling's uncached prices, with three times the output, come to $0.43.
 
 ## Results
 
-| | DeepSeek 1 | DeepSeek 2 | Inkling 1 |
-| --- | --- | --- | --- |
-| **Pass, of 120** | 113 | 113 | **115** |
-| Forbidden-document leaks | 0 | 0 | 0 |
-| p50 | 5.10 s | 4.41 s | 4.40 s |
-| p95 | 11.67 s | 9.25 s | 8.72 s |
-| Mean | 5.71 s | 4.85 s | 4.66 s |
-| Expected documents retrieved | 0.989 | 0.979 | 0.989 |
-| Also cites another document | 5 | 7 | 11 |
-| Model calls a turn | 3.1 | 3.0 | 3.6 |
-| Input tokens | 1,103,512 | 1,037,801 | 1,341,891 |
-| Output tokens | 31,748 | 29,301 | 96,219 |
-| Cost, search included | $0.24 | $0.16 | $0.41 |
+| | DeepSeek 1 | DeepSeek 2 | Inkling 1 | Inkling 2 | Inkling 3 |
+| --- | --- | --- | --- | --- | --- |
+| **Pass, of 120** | 113 | 113 | **115** | **116** | **113** |
+| Forbidden-document leaks | 0 | 0 | 0 | 0 | 0 |
+| p50 | 5.10 s | 4.41 s | 4.40 s | 4.70 s | 4.09 s |
+| p95 | 11.67 s | 9.25 s | 8.72 s | 8.93 s | 8.44 s |
+| Expected documents retrieved | 0.989 | 0.979 | 0.989 | 1.000 | 0.989 |
+| Also cites another document | 5 | 7 | 11 | 11 | 9 |
+| Model calls a turn | 3.1 | 3.0 | 3.6 | 3.5 | 3.5 |
+| Input tokens | 1,103,512 | 1,037,801 | 1,354,073 | 1,261,166 | 1,346,529 |
+| Output tokens | 31,748 | 29,301 | 96,559 | 96,981 | 96,060 |
+| Cost, search included | $0.24 | $0.16 | $0.41 | $0.35 | $0.33 |
 
-The run was on build `fbd529c3`, `harnessDirty: false`, 21:57 to 22:17 UTC. No model call failed, no turn was asked again and
-none fell back to keyword-only search.
+Runs together: DeepSeek averaged 113 with a p50 of 4.70 s and a p95 of 10.33 s, Inkling 114.7 with 4.40 s and 8.72 s.
 
-| Category | DeepSeek 1 | DeepSeek 2 | Inkling 1 |
-| --- | --- | --- | --- |
-| Single document (40) | 39 | 39 | 39 |
-| Across documents (16) | 12 | 13 | 13 |
-| Trap (14) | 14 | 14 | 14 |
-| Table (10) | 10 | 9 | 9 |
-| Image (8) | 7 | 7 | 8 |
-| Scan (6) | 6 | 6 | 6 |
-| Unanswerable (11) | 11 | 11 | 11 |
-| Permission (15) | 14 | 14 | 15 |
+The runs were 21:57 to 22:17, 22:23 to 22:43 and 22:44 to 23:04 UTC, on one corpus generation, with `harnessDirty: false`. Runs
+2 and 3 are on `16748974`, which differs from run 1's `fbd529c3` only in files under `evals/`. No model call failed, no turn
+was asked again and none fell back to keyword-only search.
 
-### Which questions differ
+| Category | DeepSeek 1 | DeepSeek 2 | Inkling 1 | Inkling 2 | Inkling 3 |
+| --- | --- | --- | --- | --- | --- |
+| Single document (40) | 39 | 39 | 39 | 39 | 38 |
+| Across documents (16) | 12 | 13 | 13 | 14 | 13 |
+| Trap (14) | 14 | 14 | 14 | 13 | 13 |
+| Table (10) | 10 | 9 | 9 | 10 | 9 |
+| Image (8) | 7 | 7 | 8 | 8 | 8 |
+| Scan (6) | 6 | 6 | 6 | 6 | 6 |
+| Unanswerable (11) | 11 | 11 | 11 | 11 | 11 |
+| Permission (15) | 14 | 14 | 15 | 15 | 15 |
 
-Every question Inkling missed, DeepSeek also missed at least once.
+### Steady and one-off misses
 
-| Question | Category | DeepSeek | Inkling | What happened |
+| Question | Category | DeepSeek, of 2 | Inkling, of 3 | What went wrong |
 | --- | --- | --- | --- | --- |
-| bw058 | Across documents | missed twice | pass | DeepSeek didn't cite the second document |
-| bw081 | Image | missed twice | pass | DeepSeek never retrieved the org chart |
-| bw117 | Permission | missed twice | pass | DeepSeek answered instead of refusing |
-| bw063 | Across documents | missed once | missed | Didn't cite the discount approval policy |
-| bw077 | Table | missed once | missed | Didn't retrieve the document, refused |
-| bw010 | Single document | missed twice | missed | Retrieved the priorities document, cited another |
-| bw060 | Across documents | missed twice | missed | Didn't cite the procurement forms guide |
-| bw062 | Across documents | missed twice | missed | Didn't cite the employee handbook |
+| bw010 | Single document | 2 | 3 | Retrieved the priorities document, cited another |
+| bw060 | Across documents | 2 | 3 | Didn't cite the procurement forms guide |
+| bw062 | Across documents | 2 | 3 | Didn't cite the employee handbook |
+| bw058 | Across documents | 2 | 0 | DeepSeek didn't cite the second document |
+| bw081 | Image | 2 | 0 | DeepSeek never retrieved the org chart |
+| bw117 | Permission | 2 | 0 | DeepSeek answered instead of refusing |
+| bw042 | Trap | 0 | 2 | Inkling retrieved the change policy, then refused |
+| bw063 | Across documents | 1 | 2 | Left out one of the two documents |
+| bw077 | Table | 1 | 2 | Didn't retrieve the document, refused |
+| bw016 | Single document | 0 | 1 | Inkling retrieved the handbook, then refused |
+
+Both models steadily miss bw010, bw060 and bw062. DeepSeek alone steadily misses bw058, bw081 and bw117.
 
 ### Against the gate
 
@@ -119,43 +123,69 @@ Every question Inkling missed, DeepSeek also missed at least once.
 **Run 1 missed the gate, and Wasim overrode it.** On 2026-12-28, after seeing run 1's results, Wasim asked for runs 2 and 3
 anyway. This was recorded before either started. The rule for recommending a switch stays as written above.
 
-## What one run can prove
+| Rule for a switch | Three runs |
+| --- | --- |
+| 0 leaks in all three | yes |
+| Average at least 113 | yes, 114.7 |
+| p95 clearly lower | yes against the baseline: each run is below both DeepSeek runs. No against the later DeepSeek runs below |
+| p50 clearly lower | **no**: run 1 ties DeepSeek 2 and run 2 is slower than it |
 
-- **Accuracy:** Inkling is probably about as good as DeepSeek here. Two runs of one build have differed by up to 4, so 115
-  against 113 doesn't show it's better.
-- **Leaks:** 0 in one run doesn't show it never leaks. The permission filter runs before the model, so this mostly tests that
-  filter.
-- **Speed:** it can't settle this. Resampling run 1's 120 times puts its p50 anywhere from 3.6 to 5.2 s. DeepSeek's own two
-  runs differ by 0.7 s, and Inkling ran about five hours after them. Question by question, Inkling's median lead was 1.3 s over DeepSeek
-  1 and 0.25 s over DeepSeek 2.
+## What this proves
 
-The 3 ms miss is far inside that noise. The rule was set beforehand, so it stands, but a pass by 3 ms would have proved no more.
+**Accuracy: Inkling is at least about as good.** It never scored below DeepSeek's 113. Its 1.7-point lead is within the spread
+between runs of one build, so it isn't proven better overall. On three questions the difference held in every run: bw058, bw081
+and bw117. Inkling refuses more readily, which cost it bw042 twice and bw016 once. The 0 leaks mostly test the permission
+filter, which runs before the model.
+
+**Speed: no advantage is shown.** The agreed baseline ran 15:18 to 16:40 UTC, five to six hours before Inkling. Another eval ran
+DeepSeek at `high`, without its own change, on the same 120 questions between 19:48 and 21:12 UTC
+([write-up](../system-evals/2026-12-28-partial-answers.md), `base-locked-1` and `-2`):
+
+| | p50 | p95 | Pass |
+| --- | --- | --- | --- |
+| DeepSeek, 15:18 to 16:40 | 5.10, 4.41 s | 11.67, 9.25 s | 113, 113 |
+| DeepSeek, 19:48 to 21:12 | 3.96, 4.02 s | 8.60, 8.37 s | 115, 113 |
+| Inkling, 21:57 to 23:04 | 4.40, 4.70, 4.09 s | 8.72, 8.93, 8.44 s | 115, 116, 113 |
+
+DeepSeek's own speed moved by about a second within the day, more than any gap between the models. The later runs weren't part of
+the gate, and they don't change its verdict. They do mean the p95 lead over the baseline may only be the time of day. Settling it
+would take runs of both models in turns.
+
+**Other load on the Mac:** other projects' jobs pushed the load average to 40 to 80 for at least the last third of run 2 and the
+start of run 3 (`load-run-2.txt`, `load-run-3.txt`). It doesn't seem to have slowed the answers: run 2's last 35 questions, all
+asked under that load, were a median 0.5 s faster than in run 1.
 
 ## Would a lower effort be faster?
 
-Probably not on Workers AI today. In the small calls above, no effort used clearly fewer tokens, `none` included. DeepSeek's
-gain came from writing fewer tokens, and Inkling's setting doesn't appear to do that. If Cloudflare fixes `none`, it's worth
-another look. No lower effort was run on the questions.
+Probably not on Workers AI today. In the small calls above, no effort used clearly fewer tokens, `none` included. If Cloudflare
+fixes `none`, it's worth another look. No lower effort was run on the questions.
 
 ## Conclusion
 
-**No switch.** Inkling is accurate enough, but it isn't clearly faster, and it costs 1.7 to 2.6 times as much a run. Cloudflare's
-listed prices are the same for input and lower for output. The extra cost comes from three times the output, more calls a turn
-and a dearer cache.
+**Keep DeepSeek.** Inkling is accurate enough, but the reason to switch was speed, and that isn't there. It costs about 1.8 times
+as much a run. The listed prices are the same for input and lower for output, but it writes three times the output, makes more
+calls a turn and pays more for cached input.
+
+DeepSeek with thinking off is the stronger lead on speed: 1.1 s off the p50 and 45% off the p95, measured in turns against
+`high`. It missed its own gate, at 111.5 of 120 on average.
 
 Changed: Inkling is an allowed model for evals on a local Brain. Production is unchanged.
 
 ## Cost
 
-40,624 neurons, **$0.45** of the $1.50 cap: $0.01 for the small calls, $0.03 for the smoke and $0.41 for run 1.
+102,549 neurons, **$1.13** of the $1.50 cap: $0.01 for the small calls, $0.03 for the smoke, and $0.41, $0.35 and $0.33 for the
+three runs.
+
+During run 2 the shell that started it was killed from outside. The run itself wasn't touched: it finished in one go, with
+nothing resumed.
 
 ## Reproduce
 
 ```bash
 HEAVY_MAX_SECONDS=3000 ~/.agents/tools/heavy-lock.sh evals/results/2026-12-28-inkling-2-small/run-battery.sh \
-  "$PWD/verify/inkling/state" "$PWD/verify/inkling/runs" locked:run-1
+  "$PWD/verify/inkling/state" "$PWD/verify/inkling/runs" locked:run-1   # then locked:run-2 and locked:run-3
 node evals/results/2026-12-28-inkling-2-small/compare.mjs
 ```
 
 `compare.mjs` reads the frozen copies in `evals/results/2026-12-28-inkling-2-small/`, which also holds the smoke and its
-questions, `runs.txt` and `workers-ai-usage.json`.
+questions, `runs.txt`, the load logs and `workers-ai-usage.json`.
