@@ -15,6 +15,7 @@ import {
   ErrorAlert,
   NoEvidence,
   RestrictedNote,
+  SourceChanged,
   SourcesRow,
   StatusLine,
   UserBubble,
@@ -358,6 +359,8 @@ function AnswerAndEvidence() {
               { n: 2, document: "Parental Leave Policy", section: "Eligibility" },
             ]}
           />
+          <SourceChanged disabled={false} documents={["Parental Leave Policy"]} onAskAgain={noop} />
+          <SourceChanged disabled documents={["Parental Leave Policy", "Employee Handbook", "Travel Policy"]} onAskAgain={noop} />
           <AnswerActions
             feedback={answerFeedback}
             latencyMs={1840}

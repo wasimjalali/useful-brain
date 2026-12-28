@@ -120,7 +120,7 @@ Shell: design check
   Path:     /design-check (internal)
   Expected: a gallery of the UI primitives in every state, for visual checks, including StatusLabel, a Segmented
             with a disabled option, an alert without an action, a still Settings panel at the dialog's fixed height
-            and an Activity trace. Segmented and FilterChips radio groups pick on arrow keys; a Segmented never wraps or shrinks; every src/ui table part
+            an Activity trace and the line under an answer whose sources changed. Segmented and FilterChips radio groups pick on arrow keys; a Segmented never wraps or shrinks; every src/ui table part
             states its table role (table, rowgroup, row, columnheader, cell) for Safari. The
             src/ui primitives are thin wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge,
             Alert, Dialog, ScrollArea, Empty). EmptyState (src/ui/empty-state.tsx) is the one empty-state look.

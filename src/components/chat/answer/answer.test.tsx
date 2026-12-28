@@ -14,6 +14,7 @@ import { ErrorAlert } from "./error-alert";
 import { NoEvidence } from "./no-evidence";
 import { MAX_STEPS } from "../reveal";
 import { RestrictedNote } from "./restricted-note";
+import { SourceChanged } from "./source-changed";
 import { SourcesRow } from "./sources-row";
 import { stepsSummary } from "./steps-line";
 import { StatusLine } from "./status-line";
@@ -205,6 +206,17 @@ describe("chat states copy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Exit" }));
     expect(onExit).toHaveBeenCalled();
     expect(screen.getByText("Only you see this: Salary Bands exists, but only HR can read it.")).toBeInTheDocument();
+  });
+});
+
+describe("SourceChanged", () => {
+  it.each([
+    [["Travel Policy"], "Travel Policy has changed since this answer. Ask again"],
+    [["Travel Policy", "Handbook"], "Travel Policy and 1 other source have changed since this answer. Ask again"],
+    [["Travel Policy", "Handbook", "Leave"], "Travel Policy and 2 other sources have changed since this answer. Ask again"],
+  ])("is one line for %j", (documents, copy) => {
+    const { container } = render(<SourceChanged disabled={false} documents={documents} onAskAgain={() => {}} />);
+    expect(container.textContent).toBe(copy);
   });
 });
 
