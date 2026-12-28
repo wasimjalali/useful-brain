@@ -413,8 +413,9 @@ describe("Suggest a fix", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't suggest a fix.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     fireEvent.change(await newWording(), { target: { value: "The limit is $75." } });
-    fireEvent.click(screen.getByRole("button", { name: "Add to draft" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The open draft already changes this document.");
+    // Settled inside act, effects included: until they run, the window still refuses to close as if it were saving.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add to draft" })));
+    expect(screen.getByRole("alert")).toHaveTextContent("The open draft already changes this document.");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     open();
     expect(await newWording()).toHaveValue("The limit is $75.");

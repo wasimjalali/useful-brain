@@ -106,14 +106,24 @@ export function citedBy(message: string): string {
   )`;
 }
 
+/** True for an answer that says part of the question wasn't found. */
+export function missesPart(message: string): string {
+  return `EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(${message}.structured_paragraphs_json)
+                                  AND json_type(${message}.structured_paragraphs_json) = 'array'
+                                 THEN ${message}.structured_paragraphs_json ELSE '[]' END) part
+    WHERE part.value ->> 'kind' = 'missing_part')`;
+}
+
 /**
  * One row per asked question: when a saved user message has several attempts
  * (a failed answer and its retry), only the newest completed one counts, else
  * the newest failed one. The same rule the conversation view uses, so Overview
  * and Activity agree with each other and with what the asker sees. The + makes
  * SQLite look up the question's own attempts, not every answer in the table.
+ * `newer` narrows which newer attempts (`n`) count.
  */
-export function latestAttempt(alias: string): string {
+export function latestAttempt(alias: string, newer = ""): string {
   return `NOT EXISTS (
     SELECT 1 FROM messages n
     WHERE n.parent_user_message_id = ${alias}.parent_user_message_id
@@ -124,7 +134,7 @@ export function latestAttempt(alias: string): string {
         OR (n.status = ${alias}.status
             AND (n.created_at > ${alias}.created_at
                  OR (n.created_at = ${alias}.created_at AND n.id > ${alias}.id)))
-      )
+      ) ${newer}
   )`;
 }
 

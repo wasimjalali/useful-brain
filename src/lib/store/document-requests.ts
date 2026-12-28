@@ -78,14 +78,22 @@ export async function recordDocumentRequest(
   return row.status;
 }
 
-/** A column of the other question asked last before a request's own in its chat. NULL without one, or without a chat. */
-function questionBefore(column: "content" | "conversation_id"): string {
-  return `(SELECT earlier.${column} FROM messages answer
+/** How far back to look for another question. Only the same one asked this many times in a row hides what came before. */
+const EARLIER_MAX = 20;
+
+/** What was asked before a request's own question in its chat, the newest first. Empty without a chat. */
+const EARLIER = `(SELECT json_group_array(json_object('content', content, 'chat', chat) ORDER BY created_at DESC, id DESC) FROM (
+     SELECT earlier.content, earlier.conversation_id AS chat, earlier.created_at, earlier.id FROM messages answer
      JOIN messages asked ON asked.id = answer.parent_user_message_id
      JOIN messages earlier ON earlier.conversation_id = asked.conversation_id AND earlier.role = 'user'
-       AND earlier.created_at < asked.created_at AND lower(trim(earlier.content)) <> lower(trim(asked.content))
+       AND earlier.created_at < asked.created_at
      WHERE answer.id = document_requests.message_id
-     ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1)`;
+     ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT ${EARLIER_MAX}))`;
+
+/** The last of them that isn't the request's own question in another spelling. */
+function questionBefore(row: { earlier: string; normalized: string }): { content: string; chat: string } | undefined {
+  const earlier = JSON.parse(row.earlier) as { content: string; chat: string }[];
+  return earlier.find(({ content }) => normalizeRequestQuestion(content) !== row.normalized);
 }
 
 /** The caller's own requests, the latest news (an outcome, or a new request) first. */
@@ -93,7 +101,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
   const { results } = await db
     .prepare(
       `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at,
-              ${questionBefore("conversation_id")} AS follow_up_in
+              question_normalized AS normalized, ${EARLIER} AS earlier
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
     )
@@ -105,7 +113,8 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
       created_at: number;
       resolved_at: number | null;
       seen_at: number | null;
-      follow_up_in: string | null;
+      normalized: string;
+      earlier: string;
     }>();
   return results.map((row) => ({
     id: row.id,
@@ -114,7 +123,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
     createdAt: row.created_at,
     resolvedAt: row.resolved_at,
     unseen: row.status !== "open" && row.seen_at === null,
-    followUpIn: row.follow_up_in,
+    followUpIn: questionBefore(row)?.chat ?? null,
   }));
 }
 
@@ -161,14 +170,17 @@ export async function listOpenRequestRows(db: OperationsDatabase, owner: string 
   const { results } = await db
     .prepare(
       `SELECT id, principal_id AS principalId, COALESCE(question, question_normalized) AS wording, created_at AS createdAt,
-              ${questionBefore("content")} AS askedAfter
+              question_normalized AS normalized, ${EARLIER} AS earlier
        FROM document_requests
        WHERE status = 'open' AND (? IS NULL OR principal_id = ?)
        ORDER BY created_at, id LIMIT ?`,
     )
     .bind(owner, owner, OPEN_REQUESTS_MAX)
-    .all<OpenRequestRow>();
-  return results;
+    .all<Omit<OpenRequestRow, "askedAfter"> & { normalized: string; earlier: string }>();
+  return results.map(({ normalized, earlier, ...request }) => ({
+    ...request,
+    askedAfter: questionBefore({ normalized, earlier })?.content ?? null,
+  }));
 }
 
 /** Whether a draft is waiting to go live: documents added to it can't answer anyone yet. */
