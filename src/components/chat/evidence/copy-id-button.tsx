@@ -36,7 +36,7 @@ export function CopyIdButton({ value, label }: { value: string; label: string })
   return (
     <Button
       aria-label={label}
-      className="relative h-auto gap-1 rounded-xs p-0.5 font-normal text-muted-foreground duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
+      className="ub-press-glyph relative h-auto gap-1 rounded-xs p-0.5 font-normal text-muted-foreground duration-[120ms] before:absolute before:-inset-2 before:content-[''] hover:bg-hover hover:text-foreground"
       onClick={copy}
       variant="ghost"
     >

@@ -545,7 +545,7 @@ export function SettingsPanel(props: SettingsProps) {
       <SidebarMenuItem key={item.id}>
         <SidebarMenuButton
           aria-current={on ? "page" : undefined}
-          className="ub-ring h-[34px] gap-2.5 px-2.5 text-[13px] text-foreground hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
+          className="ub-ring h-[34px] gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
           isActive={on}
           onClick={() => setSection(item.id)}
           type="button"
