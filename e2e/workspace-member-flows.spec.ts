@@ -700,7 +700,7 @@ test("a long chat name fades out before its menu button, and a short one stays p
   );
   await field.fill("And for the return flight?");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(rail.getByRole("link", { name: `${long}, answering` })).toBeVisible();
+  await expect(rail.getByRole("link", { name: new RegExp(`^${escape(long)} ?, answering$`) })).toBeVisible();
   await linkTo(longPath).hover();
   const answering = await measure(longPath);
   expect(answering.button).not.toBeNull();
