@@ -25,9 +25,9 @@ import {
   citedPassages,
   displayNumbers,
   documentIdForCitation,
-  paragraphViews,
   retrievalModeLabel,
   retrievalModeOf,
+  sourceRefs,
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
 import { NEW_CHAT } from "./drafts";
@@ -254,13 +254,6 @@ function useSuggestions(source: SuggestionView[] | Promise<SuggestionView[]>): S
     };
   }, [source]);
   return Array.isArray(source) ? source : resolved;
-}
-
-function plainText(turn: ChatTurnState): string {
-  if (!turn.answer) return "";
-  return paragraphViews(turn.answer)
-    .map((paragraph) => paragraph.text.replace(/\s*\[\d+\]/g, ""))
-    .join("\n\n");
 }
 
 function ChatView({
@@ -627,10 +620,17 @@ function ChatView({
     });
   }, []);
 
+  /** Each turn's element: Copy reads the answer as it's drawn. */
+  const turnItems = useRef(new Map<string, HTMLElement>());
+
   /** Whether the answer reached the clipboard: Copy shows its check only then. */
   async function copy(turn: ChatTurnState): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(plainText(turn));
+      const shown = turnItems.current.get(turn.id);
+      if (!shown || !turn.answer) throw new Error("No answer on screen to copy.");
+      // Not in the first load; warmLateParts brings it once the chat is idle.
+      const { answerCopy } = await import("./answer-copy");
+      await navigator.clipboard.writeText(answerCopy(shown, sourceRefs(turn.answer)));
       setActionError(turn.id, null);
       return true;
     } catch {
@@ -846,6 +846,11 @@ function ChatView({
           <MessageScrollerItem
             className="flex flex-col gap-4"
             key={turn.id}
+            ref={(item: HTMLDivElement) => {
+              const items = turnItems.current;
+              items.set(turn.id, item);
+              return () => void items.delete(turn.id);
+            }}
             onClickCapture={
               hasEvidence(turn)
                 ? (event) => {

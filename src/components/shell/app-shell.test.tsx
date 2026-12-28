@@ -235,6 +235,21 @@ describe("evidence slot", () => {
     expect(onClosePanel).toHaveBeenCalledOnce();
   });
 
+  it("gives focus back to what opened the panel without scrolling the page to it", () => {
+    setViewport(1440);
+    const opener = document.body.appendChild(document.createElement("button"));
+    const { rerender } = render(shellElement({ children: <PanelPage open={false} /> }));
+    opener.focus();
+    rerender(shellElement({ children: <PanelPage /> }));
+    // A click on a blank area of the chat drops the focus.
+    opener.blur();
+    const focus = vi.spyOn(opener, "focus");
+    rerender(shellElement({ children: <PanelPage open={false} /> }));
+    expect(opener).toHaveFocus();
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    opener.remove();
+  });
+
   it("closes the side panel only after the search above it, one Escape each", async () => {
     setViewport(1440);
     renderShell({ children: <PanelPage /> });
