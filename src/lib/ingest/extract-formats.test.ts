@@ -330,30 +330,28 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  type PhotoPage = { side?: number; text?: string; copies?: number; mask?: boolean; content?: string };
+  type PhotoPage = { side?: number; text?: string; copies?: number; sizes?: [number, number][]; mask?: boolean; content?: string };
   /**
-   * Pages that each may paint deflated images of `side` pixels (one, or `copies` different ones; grey, or an all-ink
+   * Pages that each may paint deflated images (one of `side` pixels, `copies` different ones, or one per width and height in `sizes`; grey, or an all-ink
    * 1-bit ImageMask) and a line of text; small next to their pixel count.
    */
   function photoPdf(pages: PhotoPage[]): Uint8Array {
     const parts: Buffer[] = [];
     const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
     const kids: string[] = [];
-    for (const { side, text, copies = side ? 1 : 0, mask, content: raw = "" } of pages) {
+    for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, content: raw = "" } of pages) {
       const id = objects.length + 1;
       kids.push(`${id} 0 R`);
-      const names = Array.from({ length: copies }, (_, index) => `/Im${index}`);
+      const names = sizes.map((_, index) => `/Im${index}`);
       const paint = names.map((name) => `q 612 0 0 792 0 0 cm ${name} Do Q`).join(" ");
       const content = [raw, paint, text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
       const images = `/XObject<<${names.map((name, index) => `${name} ${id + 2 + index} 0 R`).join("")}>>`;
       objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${id + 1} 0 R/Resources<</Font<</F1 3 0 R>>${images}>>>>`);
       objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
-      if (side) {
-        const pixels = deflateSync(mask ? Buffer.alloc(Math.ceil(side / 8) * side) : Buffer.alloc(side * side, 0x80));
+      for (const [width, height] of sizes) {
+        const pixels = deflateSync(Buffer.alloc((mask ? Math.ceil(width / 8) : width) * height, mask ? 0 : 0x80));
         const kind = mask ? "/ImageMask true/BitsPerComponent 1" : "/ColorSpace/DeviceGray/BitsPerComponent 8";
-        for (let copy = 0; copy < copies; copy += 1) {
-          objects.push([`<</Type/XObject/Subtype/Image/Width ${side}/Height ${side}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
-        }
+        objects.push([`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
       }
     }
     objects[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${pages.length}>>`;
@@ -408,6 +406,26 @@ describe("images and scanned pages go through the vision model", () => {
     const pages = [{ side: PAST_CAP, text: TYPED }, { content: "q 0.1 0 0 0.1 0 0 cm q Q Q" }, { side: PAST_CAP, text: "Team" }, { side: 3_400, copies: 3, text: "Office" }];
     expect((await extractUploadText("report.pdf", photoPdf(pages), ai)).text).toBe(`${TYPED}\n\n\n\nTeam\n\nOffice`);
     expect(calls).toEqual([]);
+  });
+
+  it("reads a page that is a standard 12 megapixel phone photo (4032 x 3024) in a typed report", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = photoPdf([{ text: TYPED }, { sizes: [[4_032, 3_024]] }]);
+    expect((await extractUploadText("report.pdf", pdf, ai)).text).toBe(`${TYPED}\n\nTRANSCRIBED`);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("leaves a captioned page's images unread when they pass the page budget, even with an oversize one among them", async () => {
+    const { ai, calls } = fakeVision();
+    const sizes: [number, number][] = [[PAST_CAP, PAST_CAP], [3_400, 3_400], [3_400, 3_400], [3_400, 3_400]];
+    expect((await extractUploadText("deck.pdf", photoPdf([{ text: "Office", sizes }]), ai)).text).toBe("Office");
+    expect(calls).toEqual([]);
+  });
+
+  it("reads a real image that has the size oversize images are marked with", async () => {
+    const { ai } = fakeVision();
+    const pdf = photoPdf([{ side: PAST_CAP, text: TYPED }, { sizes: [[101, 997]] }]);
+    expect((await extractUploadText("report.pdf", pdf, ai)).text).toBe(`${TYPED}\n\nTRANSCRIBED`);
   });
 
   it("budgets pixels per page, not per file", async () => {
