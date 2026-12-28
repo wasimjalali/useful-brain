@@ -230,7 +230,7 @@ describe("one folder", () => {
   });
 
   it("shows the address again when a sync failed, since the reason can ask to share it", async () => {
-    const error = "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.";
+    const error = "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.";
     await openFolder({ ...HR, lastSync: { status: "failed", startedAt: AT, finishedAt: AT, error } });
     expect(screen.getAllByText(error)).toHaveLength(1);
     expect(screen.getByText(ADDRESS)).toBeInTheDocument();

@@ -117,7 +117,7 @@ export const DRIVE_COPY = {
 /** Why a whole sync failed. `{item}` is the folder it's about. */
 const SYNC_ERRORS: Record<string, string> = {
   KEY_UNAVAILABLE: "Google Drive isn't set up. The operator needs to check its key.",
-  FOLDER_NOT_SHARED: "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.",
+  FOLDER_NOT_SHARED: "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.",
   FOLDER_TRASHED: "This folder is in the trash in Google Drive. Nothing was removed.",
   SUBFOLDER_CLOSED: 'Useful Brain can\'t open the folder "{item}" inside this one. Share it too, or move it out. Nothing was removed.',
   LISTING_INCOMPLETE: "Google Drive didn't list every file. Nothing was removed, and the next check tries again.",

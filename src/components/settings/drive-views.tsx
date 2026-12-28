@@ -270,7 +270,7 @@ export function FolderView({
   const connected = folder.state !== "disconnected";
   return (
     <>
-      {/* A failure can ask to share the folder "with the address above". */}
+      {/* A failure can ask to share the folder with the address again, so it's here to copy. */}
       {failed && shareAddress && connected ? <ShareAddress address={shareAddress} /> : null}
       <SettingsGroup>
         <EditableRow

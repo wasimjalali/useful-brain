@@ -318,7 +318,7 @@ export function EditableRow({
   }
   return (
     <div
-      className="status-rise flex flex-col gap-3 bg-fill-picked px-4 py-3 [&+&]:border-t [&+&]:border-border not-first:border-t not-first:border-border"
+      className="status-rise flex flex-col gap-3 px-4 py-3 not-first:border-t not-first:border-border"
       ref={form}
       role="listitem"
     >
@@ -343,7 +343,7 @@ export function Folded<T>({ items, children }: { items: T[]; children: (shown: T
     <>
       {children(open ? items : items.slice(0, FOLD))}
       {items.length > FOLD ? (
-        <div>
+        <div className="-ml-3">
           <Button aria-expanded={open} onClick={() => setOpen(!open)} size={32} variant="ghost">
             {open ? "Show fewer" : `Show all ${items.length} files`}
           </Button>

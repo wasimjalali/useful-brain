@@ -149,6 +149,7 @@ describe("connecting", () => {
     await pasteToken();
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByText("GitHub refused this token. Create a new one and paste it here.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Fine-grained token")).toHaveAccessibleDescription(/GitHub refused this token/);
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(actions.listGithubRepositoriesAction).toHaveBeenCalledTimes(2);
   });

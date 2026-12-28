@@ -94,11 +94,22 @@ function tokenError(token: string): string | undefined {
   return token !== "" && !"github_pat_".startsWith(token.slice(0, 11)) ? GITHUB_COPY.token : undefined;
 }
 
-function TokenField({ value, onChange, hint }: { value: string; onChange: (value: string) => void; hint: string }) {
+function TokenField({
+  value,
+  onChange,
+  hint,
+  refusal,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  hint: string;
+  /** What GitHub said about the token. */
+  refusal?: string;
+}) {
   return (
     <Field
       autoComplete="off"
-      error={tokenError(value)}
+      error={tokenError(value) ?? refusal}
       hint={hint}
       label="Fine-grained token"
       onChange={(event) => onChange(event.target.value.trim())}
@@ -216,6 +227,8 @@ export function GithubConnectSteps({
   onRetry: () => void;
 }) {
   const { picked, branch, pathPrefix, more } = draft;
+  // A refused token is the first step's problem, so it's said on the token's field, not over the repositories.
+  const refusal = listing.status === "failed" && listing.message === GITHUB_COPY.tokenRefused ? listing.message : undefined;
   return (
     <Steps>
       <Step
@@ -224,8 +237,9 @@ export function GithubConnectSteps({
         title="Paste a read-only token"
       >
         <TokenField
-          hint="Read-only access to contents is already set there. Pick the repository to sync and nothing else."
+          hint="The link asks for read-only contents. On GitHub, give it only the repository to sync."
           onChange={(token) => onDraft({ ...draft, token })}
+          refusal={refusal}
           value={draft.token}
         />
       </Step>
@@ -233,7 +247,7 @@ export function GithubConnectSteps({
         <SourcePicker
           emptyNote="This token can't read any repository yet. Paste a repository's link, or change the token on GitHub."
           label="Repository"
-          listing={listing}
+          listing={refusal ? { status: "idle" } : listing}
           onPick={(option) => {
             if (option.value === picked?.value) return;
             const known = repositories.find((item) => item.repository === option.value);
@@ -250,9 +264,11 @@ export function GithubConnectSteps({
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <p className="min-w-0 text-xs leading-4 wrap-anywhere text-muted-foreground">{syncScope(branch, pathPrefix)}</p>
-              <Button aria-expanded={more} onClick={() => onDraft({ ...draft, more: !more })} size={32} variant="ghost">
-                {more ? "Fewer options" : "More options"}
-              </Button>
+              <div className="-mr-3 shrink-0">
+                <Button aria-expanded={more} onClick={() => onDraft({ ...draft, more: !more })} size={32} variant="ghost">
+                  {more ? "Fewer options" : "More options"}
+                </Button>
+              </div>
             </div>
             {more ? (
               <BranchAndFolder

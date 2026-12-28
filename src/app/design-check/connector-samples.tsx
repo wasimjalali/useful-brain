@@ -74,7 +74,7 @@ const FAILED: DriveFolderStatus = {
     status: "failed",
     startedAt: AT,
     finishedAt: AT,
-    error: "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.",
+    error: "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.",
   },
   lastChange: null,
   issues: [],
