@@ -96,4 +96,6 @@ export const SEARCH_QUERY_MAX = 200;
 export type SearchResponse = {
   chats: ChatSearchHit[];
   documents: DocumentSearchHit[];
+  /** The words the results are for, when a typed word matched nothing the person can read. Unset: the words as typed. */
+  correctedQuery?: string;
 };

@@ -28,6 +28,12 @@ describe("GET /api/search", () => {
     expect(await response.json()).toEqual({ chats: [], documents: [] });
   });
 
+  it("passes on a search for the exact words", async () => {
+    brainFetch.mockResolvedValue(new Response("{}"));
+    await GET(new Request("http://web.test/api/search?q=expence&exact=1"));
+    expect(brainFetch).toHaveBeenCalledWith("/search?q=expence&exact=1");
+  });
+
   it("refuses a missing, too-short or too-long query without calling Brain", async () => {
     for (const q of [null, "", " a ", "x".repeat(201)]) {
       const response = await get(q);

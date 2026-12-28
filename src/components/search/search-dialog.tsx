@@ -76,6 +76,23 @@ function KindIcon({ icon: Glyph }: { icon: Icon }) {
 }
 
 /**
+ * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
+ * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
+ * active row. A part of its own inside Command, so it runs once the window's content is in the page.
+ */
+function ActiveRowName({ active, rows, tab }: { active: string; rows: string; tab: PaletteTab }) {
+  const here = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const root = here.current?.closest("[cmdk-root]");
+    const input = root?.querySelector("[cmdk-input]");
+    const row = [...(root?.querySelectorAll("[cmdk-item]") ?? [])].find((each) => each.getAttribute("data-value") === active);
+    if (row) input?.setAttribute("aria-activedescendant", row.id);
+    else input?.removeAttribute("aria-activedescendant");
+  }, [active, rows, tab]);
+  return <span hidden ref={here} />;
+}
+
+/**
  * Cmd+K: the base Command parts (cmdk) in the app's window, with its filter off: the host filters and the server
  * ranks. cmdk owns the arrows, Home, End and Enter. Tab and Shift+Tab move between the tabs and keep focus in the
  * field; Cmd+Enter asks about the active document; Cmd+K closes.
@@ -89,6 +106,7 @@ export function SearchDialog({
   documents,
   loading,
   error = null,
+  correction,
   onQueryChange,
   onTabChange,
   onRunAction,
@@ -108,6 +126,8 @@ export function SearchDialog({
   loading: boolean;
   /** Set when the search itself failed. */
   error?: string | null;
+  /** The words the results are for when a typed one was a typo, and the way back to the words as typed. */
+  correction?: { query: string; onSearchExact: () => void };
   onQueryChange: (value: string) => void;
   onTabChange: (tab: PaletteTab) => void;
   onRunAction: (id: string) => void;
@@ -139,6 +159,9 @@ export function SearchDialog({
   // back: the first row took over.
   if (active !== selected) setSelected(active);
 
+  // Pages are matched here, on the words as typed.
+  const corrected = tab === "pages" ? undefined : correction;
+
   function showTab(next: PaletteTab) {
     if (next === tab) return;
     setSelected("");
@@ -157,6 +180,11 @@ export function SearchDialog({
       event.preventDefault();
       event.stopPropagation();
       showTab(stepTab(tab, event.shiftKey ? -1 : 1));
+      return;
+    }
+    if (corrected && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      corrected.onSearchExact();
       return;
     }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -255,7 +283,7 @@ export function SearchDialog({
     }
   }
 
-  const empty = emptyText(tab, query);
+  const empty = emptyText(tab, corrected?.query ?? query);
   const typed = query.trim() !== "";
   const preview = previewOf(active, { documents, chats, pages, actions });
 
@@ -316,6 +344,31 @@ export function SearchDialog({
               {error}
             </p>
           ) : null}
+          {corrected ? (
+            <div className="flex items-center gap-3 px-5 pt-3 text-xs leading-4 text-muted-foreground">
+              <p className="min-w-0 truncate" role="status">
+                Showing results for <span className="font-medium text-foreground">{corrected.query}</span>
+              </p>
+              {/* Tab moves the tabs, so the key works from the field; a click leaves focus there. */}
+              <button
+                aria-keyshortcuts="Shift+Enter"
+                className="flex shrink-0 items-center gap-1.5 rounded-sm underline underline-offset-2 hover:text-foreground active:text-foreground"
+                onClick={corrected.onSearchExact}
+                // As in the preview: Enter on the focused button is its own, not the active row's.
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.stopPropagation();
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                tabIndex={-1}
+                type="button"
+              >
+                Search exact words
+                <span aria-hidden="true" className="inline-flex">
+                  <KeyCombo keys={["⇧", "↵"]} />
+                </span>
+              </button>
+            </div>
+          ) : null}
           {!shown ? (
             <CommandEmpty className="px-5 py-8 text-[13px]">
               {error ? (
@@ -363,6 +416,8 @@ export function SearchDialog({
             <span className="ml-auto tabular-nums">{`${results} ${results === 1 ? "result" : "results"}`}</span>
           ) : null}
         </div>
+        {/* Last, so cmdk has written the rows' values by the time it looks for one. */}
+        <ActiveRowName active={active} rows={values.join("\n")} tab={tab} />
       </Command>
     </Dialog>
   );

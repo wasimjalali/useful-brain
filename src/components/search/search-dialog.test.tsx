@@ -66,8 +66,9 @@ describe("SearchDialog", () => {
     const input = screen.getByRole("combobox");
     expect(screen.getByRole("listbox")).toBeTruthy();
     expect(screen.getAllByRole("option").length).toBe(3);
-    // cmdk picks the first row; the input names the active row once the arrows move it.
+    // The input names the active row, the preselected first one included, so a screen reader hears it.
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
     expect(screen.getByText("3 results")).toBeTruthy();
@@ -207,6 +208,7 @@ describe("SearchDialog", () => {
     p.rerender({ query: "loaner replacement cycle" });
     p.rerender({ query: "loaner replacement cycle", chats: [], documents: [laptop] });
     expect(screen.getByRole("option", { name: /Laptop and Device Standards/ })).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
     expect(within(screen.getByRole("region", { name: "Preview" })).getByRole("heading", { name: "Device Classes" })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(p.onOpenDocument).toHaveBeenCalledWith("d3", "Device Classes");
@@ -308,6 +310,35 @@ describe("SearchDialog", () => {
       expect(screen.queryAllByRole("option")).toHaveLength(0);
       cleanup();
     }
+  });
+
+  it("names no active row once the list is empty, and the first one of a new tab", () => {
+    const p = setup();
+    const input = screen.getByRole("combobox");
+    p.rerender({ tab: "documents" });
+    expect(input).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
+    p.rerender({ chats: [], documents: [] });
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("says which words the results are for after a typo, and searches the exact ones by click or Shift+Enter", () => {
+    const correction = { query: "parental leave", onSearchExact: vi.fn() };
+    const p = setup({ query: "parentel leave", correction });
+    const input = screen.getByRole("combobox");
+    input.focus();
+    expect(screen.getByText("Showing results for", { exact: false })).toHaveTextContent("Showing results for parental leave");
+    fireEvent.click(screen.getByRole("button", { name: "Search exact words" }));
+    expect(correction.onSearchExact).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(false);
+    expect(correction.onSearchExact).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Search exact words" }), { key: "Enter" });
+    expect(p.onOpenChat).not.toHaveBeenCalled();
+    // An empty tab names the words that were searched. Pages match the words as typed, so the line isn't about them.
+    p.rerender({ tab: "chats", chats: [], correction });
+    expect(screen.getByText("No chats match “parental leave”")).toBeInTheDocument();
+    p.rerender({ tab: "pages", correction });
+    expect(screen.queryByText("Showing results for", { exact: false })).toBeNull();
+    expect(screen.getByText("No pages match “parentel leave”")).toBeInTheDocument();
   });
 
   it("says Searching only while nothing is on screen yet", () => {

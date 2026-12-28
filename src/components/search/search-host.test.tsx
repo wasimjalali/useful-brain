@@ -244,6 +244,30 @@ describe("SearchHost searching", () => {
     expect(screen.getByText("No results for “qab”")).toBeTruthy();
   });
 
+  it("searches the exact words when asked, until the query changes", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      answer(url.includes("exact=1") ? { chats: [], documents: [] } : { ...result, correctedQuery: "parental leave" }),
+    );
+    render(<SearchHost onClose={vi.fn()} />);
+    type("parentel leave");
+    await settle();
+    expect(screen.getByText("Showing results for", { exact: false })).toHaveTextContent("parental leave");
+    fireEvent.click(screen.getByRole("button", { name: "Search exact words" }));
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parentel%20leave&exact=1");
+    expect(screen.getByText("No results for “parentel leave”")).toBeInTheDocument();
+    type("parentel leave pay");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parentel%20leave%20pay");
+  });
+
+  it("asks for the exact words when they name a page or an action, so a correction never outranks it", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("settings");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=settings&exact=1");
+  });
+
   it("Enter opens a chat, then a document in the reader; Cmd+Enter asks about a document", async () => {
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);

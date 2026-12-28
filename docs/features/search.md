@@ -22,7 +22,8 @@ Search: open, browse and filter
             the name under "Document", with "Open document"); a chat's matching message with "Open chat"; what a page or an action is for with its button. Enter
             and a document row's click open the reader at the matched section (/chat?doc=<id>&section=<heading>).
             A row is always active while the list shows any: when new results drop the active row, the first row takes
-            over, with its preview, and Enter opens it.
+            over, with its preview, and Enter opens it. The field names the active row to a screen reader at once, the
+            preselected first row included.
   Covered:  src/components/search/search-dialog.test.tsx, src/components/search/search-host.test.tsx,
             src/components/search/palette-view.test.ts, src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts
 
@@ -42,8 +43,27 @@ Search: find chats and documents
             ("Searching" only when nothing has loaded yet), and a newer keystroke cancels the older request. A
             failure shows as an alert. Only readable documents of the active generation are searched, with the ACL
             in SQL, so a denied document, its snippet, its passage and its count never reach the page; no model runs per keystroke.
-            The field stops at 200 characters, the most the search accepts.
+            The field stops at 200 characters, the most the search accepts. A word the index matched by its stem alone
+            ("runs" finding "running") is marked whole.
   Covered:  workers/brain/test/search.test.ts, workers/brain/test/library.test.ts, src/lib/search/match.test.ts,
             src/app/api/search/route.test.ts, src/components/search/search-host.test.tsx,
             src/components/search/search-dialog.test.tsx,
             e2e/workspace-member-flows.spec.ts
+
+Search: a typo still finds its documents
+  Path:     Cmd+K, type "parentel leave" or "expence"
+  Selector: dialog "Search", text "Showing results for", button "Search exact words"
+  Expected: a word that matches nothing the person can read (no document, and no chat holding all the words) is
+            searched as the closest word their documents use, and one line says so: "Showing results for parental
+            leave". Search exact words, or Shift+Enter, searches the words as typed until the query changes. The line
+            shows on every tab but Pages, which matches the words as typed.
+            Words that match are never changed, and a search that names a page or an action isn't corrected.
+            Never corrected: words under 5 letters, numbers, codes (P1, BW-PL-2027), contractions, everyday words, and
+            a last word that may still become a longer one ("expenc"). A correction keeps the first letter and is one
+            edit away, two from 8 letters.
+            Suggestions come only from the text, titles and headings of documents the person can read in the active
+            generation, with the ACL in SQL, so a word in a document they can't read is never suggested and changes
+            nothing in the answer. An exact match costs no extra query; no model runs.
+  Covered:  workers/brain/test/search-typos.test.ts, src/lib/search/typos.test.ts,
+            src/components/search/search-host.test.tsx, src/components/search/search-dialog.test.tsx,
+            src/app/api/search/route.test.ts
