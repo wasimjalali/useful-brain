@@ -254,6 +254,32 @@ describe("revisiting a chat", () => {
       expect(requests).toContain("/api/turns/r2");
     });
 
+    it("Back and Forward each show their own chat when several were started here", async () => {
+      let stopped = 0;
+      renderApp({
+        start: "/chat",
+        askAction: never,
+        cancelAction: async () => {
+          stopped += 1;
+          return actionSuccess({ conversationId: `c${stopped}`, runId: `m${stopped}` });
+        },
+      });
+      for (const n of [1, 2, 3]) {
+        if (n > 1) await open(/New chat/);
+        fireEvent.change(screen.getByLabelText("Question"), { target: { value: `asked ${n}` } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
+        brain[`c${n}`] = view(`c${n}`, [turn(`m${n}`, `asked ${n}`)]);
+      }
+      for (const [way, n] of [["back", 2], ["back", 1], ["forward", 2], ["forward", 3]] as const) {
+        await travel(way);
+        expect(window.location.pathname).toBe(`/chat/c${n}`);
+        const page = within(document.querySelector(".ub-page") as HTMLElement);
+        expect(page.getAllByText(`asked ${n}`).length).toBeGreaterThan(0);
+        for (const other of [1, 2, 3].filter((chat) => chat !== n)) expect(page.queryByText(`asked ${other}`)).toBeNull();
+      }
+    });
+
     it("shows a loading chat, never a blank one, when this tab no longer remembers it, then the chat or why not", async () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       await startChat("asked here");

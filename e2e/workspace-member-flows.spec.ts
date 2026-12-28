@@ -601,24 +601,36 @@ test("Back while a new chat is still loading brings back the chat that was left"
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("Back from a new chat brings back a chat started in this tab, and so does Back from another page", async ({ page }) => {
-  const question = "Who cleans the windows in the Lisbon office?";
-  // Asked on /chat, with no reload: its history entry still holds the blank chat's page.
-  await askOffScript(page, question);
-  const chatPath = new URL(page.url()).pathname;
+test("Back and Forward each show their own chat when both were started in this tab, and so does Back from another page", async ({ page }) => {
+  const first = "Who cleans the windows in the Lisbon office?";
+  const second = "Who sorts the post in the Lisbon office?";
   const rail = page.getByRole("complementary", { name: "Workspace" });
-  const chat = page.getByRole("log").getByText(question);
+  const showsOnly = async (question: string, path: string) => {
+    await expect(page).toHaveURL(new RegExp(`${escape(path)}$`));
+    await expect(page.getByRole("log").getByText(question)).toBeVisible();
+    await expect(page.getByRole("log").getByText(question === first ? second : first)).toHaveCount(0);
+    await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  };
+  // Both asked on /chat, with no reload between: their history entries still hold the blank chat's page.
+  await askOffScript(page, first);
+  const firstPath = new URL(page.url()).pathname;
   await rail.getByRole("link", { name: "New chat" }).click();
   await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/chat$/);
+  await page.getByRole("textbox", { name: "Question" }).fill(second);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible(TURN_DONE);
+  const secondPath = new URL(page.url()).pathname;
+
   await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`${escape(chatPath)}$`));
-  await expect(chat).toBeVisible();
+  await showsOnly(first, firstPath);
+  await page.goForward();
+  await showsOnly(second, secondPath);
   await rail.getByRole("link", { name: "Library" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Library", exact: true })).toBeVisible();
   await page.goBack();
-  await expect(chat).toBeVisible();
-  await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  await showsOnly(second, secondPath);
 });
 
 test("a long chat name fades out before its menu button, and a short one stays put", async ({ page }, info) => {

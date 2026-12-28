@@ -4,12 +4,12 @@ import { vi } from "vitest";
 
 /**
  * A stand-in for Next's app router, for tests that switch pages: `vi.mock("next/navigation", () => import(".../test-router"))`
- * and render <TestApp>. Like Next, it switches in a transition, keeps a visited page's elements until a refresh, gives
- * each visit a new instance, and follows history.pushState and replaceState without changing the page. Back brings the
- * entry's own page, instance included, and drops a switch still on its way.
+ * and render <TestApp>. Like Next, it switches in a transition, keeps a visited page's elements until a refresh, keeps
+ * one instance of a page while only its query or address changes, and follows history.pushState and replaceState without changing the page. Back brings the
+ * entry's own page and drops a switch still on its way.
  */
 type Page = ReactNode | Promise<ReactNode>;
-type Location = { url: string; page: string; visit: number };
+type Location = { url: string; page: string };
 
 const Router = createContext<{ url: string; push: (href: string) => void; refresh: () => void } | null>(null);
 
@@ -54,13 +54,13 @@ export function TestApp({
   pages: (href: string) => Page;
   shell: (children: ReactNode) => ReactNode;
 }) {
-  const [location, setLocation] = useState<Location>({ url: start, page: start, visit: 0 });
+  const [location, setLocation] = useState<Location>({ url: start, page: start });
   const [kept, setKept] = useState<{ pages: Map<string, Page> }>(() => ({ pages: new Map() }));
 
   // What each history entry shows: like Next, the page on screen when it was made, then the pushed page once it commits.
-  const shown = useRef({ page: start, visit: 0 });
+  const shown = useRef({ page: start });
   useEffect(() => {
-    shown.current = { page: location.page, visit: location.visit };
+    shown.current = { page: location.page };
     // The prototype's: the page's own replaceState below also moves the address.
     if (`${window.location.pathname}${window.location.search}` === location.url) {
       History.prototype.replaceState.call(window.history, shown.current, "");
@@ -96,7 +96,7 @@ export function TestApp({
     startTransition(() => {
       // The address New chat already moved to gets no second entry.
       if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState(null, "", href);
-      setLocation((current) => ({ url: href, page: href, visit: current.visit + 1 }));
+      setLocation({ url: href, page: href });
     });
   }, []);
   useEffect(() => {
@@ -111,7 +111,7 @@ export function TestApp({
   if (!kept.pages.has(location.page)) kept.pages.set(location.page, pages(location.page));
   return (
     <Router.Provider value={router}>
-      {shell(<Slot key={location.visit} page={kept.pages.get(location.page)} />)}
+      {shell(<Slot key={location.page.split("?")[0]} page={kept.pages.get(location.page)} />)}
     </Router.Provider>
   );
 }
