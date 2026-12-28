@@ -8,9 +8,13 @@ import {
   latestConflictScan,
   LIBRARY_SCANS_PER_DAY,
   loadConflicts,
+  loadScanPassages,
   openConflicts,
+  pairIdOf,
+  saveConflict,
   startConflictScan,
   type ConflictScan,
+  type StoredPassage,
 } from "../../../src/lib/store/conflicts";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 import { runConflictJob, type ConflictHost } from "../src/conflict-job";
@@ -37,17 +41,20 @@ const OPS = { userId: "u-ops", roles: ["admin"], departments: ["operations"] };
 const HR = { userId: "u-hr", roles: ["admin"], departments: ["hr"] };
 const NOW = Date.UTC(2026, 11, 23, 12);
 
-const YEARS = /replaced after (\d) years/;
+/** A laptop's age, and who approves a new one. */
+const TOPICS = [/replaced after (\d) years/, /[Aa]pproved by [a-z]+/];
 
-/** Says two passages clash when both give a laptop's age and the ages differ, as the real model should. */
+/** Says two passages clash on each topic both cover in different words, as the real model should. */
 function readingModel() {
   const prompts: string[] = [];
   const model: ConflictModel = async ({ user }) => {
     prompts.push(user);
     if (user.startsWith("<pair")) {
       const clashes = user.split(/<pair number="/).slice(1).flatMap((block) => {
-        const [a, b] = block.split('side="b"').map((side) => YEARS.exec(side)?.[0]);
-        return a && b && a !== b ? [{ pair: Number.parseInt(block, 10), quote_a: a, quote_b: b }] : [];
+        return TOPICS.flatMap((topic) => {
+          const [a, b] = block.split('side="b"').map((side) => topic.exec(side)?.[0]);
+          return a && b && a !== b ? [{ pair: Number.parseInt(block, 10), quote_a: a, quote_b: b }] : [];
+        });
       });
       return { text: JSON.stringify({ clashes }), truncated: false };
     }
@@ -113,7 +120,7 @@ const pairs = async (generationId: string) =>
   (await loadConflicts(db(), generationId)).map(({ a, b }) => [a.passage.documentId, b.passage.documentId].sort().join(" + ")).sort();
 
 beforeEach(async () => {
-  await env.CORPUS_DB.batch(["DELETE FROM conflict_scans", "DELETE FROM conflicts"].map((sql) => env.CORPUS_DB.prepare(sql)));
+  await env.CORPUS_DB.batch(["DELETE FROM conflict_scans", "DELETE FROM conflicts", "DELETE FROM conflict_pair_checks"].map((sql) => env.CORPUS_DB.prepare(sql)));
 });
 
 describe("a check for documents that disagree", () => {
@@ -224,6 +231,118 @@ describe("a check for documents that disagree", () => {
     const scan = await start(generationId, OPS, NOW + 1);
     await runConflictJob(host, steps().step, scan);
     expect(await getConflictScan(db(), scan.id, NOW + 1)).toMatchObject({ status: "done", partial: true });
+  });
+});
+
+describe("two separate clashes between the same two passages", () => {
+  const HANDBOOK = document("cf-laptops", "Every laptop is replaced after 3 years. A new one is approved by finance.");
+  const BUDGET = document("cf-budget", "Every laptop is replaced after 4 years. A new one is approved by facilities.");
+  const differences = (found: Array<{ difference: string }>) => found.map(({ difference }) => difference.slice(0, 17)).sort();
+  const BOTH = ["Laptops: approved", "Laptops: replaced"];
+
+  it("are two findings, each with its own words, and the pair isn't asked about again", async () => {
+    const { generationId, host, prompts } = await library([HANDBOOK, BUDGET]);
+    await runConflictJob(host, steps().step, await start(generationId));
+    const found = await loadConflicts(db(), generationId);
+    expect(found.map(({ a, b }) => [a.quote, b.quote].sort()).sort()).toEqual([
+      ["approved by facilities", "approved by finance"],
+      ["replaced after 3 years", "replaced after 4 years"],
+    ]);
+    expect(openConflicts(found, new Set())).toHaveLength(2);
+
+    prompts.length = 0;
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(prompts).toEqual([]);
+    expect(await loadConflicts(db(), generationId)).toHaveLength(2);
+  });
+
+  it("are both put aside with their pair, whichever one the admin was looking at", async () => {
+    const { generationId, host } = await library([HANDBOOK, BUDGET]);
+    await runConflictJob(host, steps().step, await start(generationId));
+    const found = await loadConflicts(db(), generationId);
+    for (const { id } of found) {
+      expect(openConflicts(found, new Set([pairIdOf(id)]))).toEqual([]);
+      // As a Worker from before this change stores it, while both run.
+      expect(openConflicts(found, new Set([id]))).toEqual([]);
+    }
+  });
+
+  it("are both there for a pair flagged before, without a copy of the first, and stay aside if it was put aside then", async () => {
+    const { generationId, host } = await library([HANDBOOK, BUDGET]);
+    await runConflictJob(host, steps().step, await start(generationId));
+    const [{ id }] = await loadConflicts(db(), generationId);
+    // What the old Worker left: the first clash only, under the bare id of its pair, and no word of a check.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("DELETE FROM conflicts WHERE id <> ?").bind(id),
+      env.CORPUS_DB.prepare("UPDATE conflicts SET id = ?").bind(pairIdOf(id)),
+      env.CORPUS_DB.prepare("DELETE FROM conflict_pair_checks"),
+    ]);
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    const found = await loadConflicts(db(), generationId);
+    expect(differences(found)).toEqual(BOTH);
+    expect(openConflicts(found, new Set([pairIdOf(id)]))).toEqual([]);
+  });
+
+  it("asks about the pair again when one verdict couldn't be read, and then finds the other clash", async () => {
+    const { generationId, host } = await library([HANDBOOK, BUDGET]);
+    const model: ConflictModel = async (request) =>
+      />>> approved/.test(request.user) ? { text: "Sorry.", truncated: false } : host.model(request);
+    await runConflictJob({ ...host, model }, steps().step, await start(generationId));
+    expect(await loadConflicts(db(), generationId)).toHaveLength(1);
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(differences(await loadConflicts(db(), generationId))).toEqual(BOTH);
+  });
+
+  it("asks again when the screen named a clash in words its passage doesn't have", async () => {
+    const { generationId, host, prompts } = await library([HANDBOOK, BUDGET]);
+    const model: ConflictModel = async (request) => {
+      const reply = await host.model(request);
+      return { ...reply, text: request.user.startsWith("<pair") ? reply.text.replaceAll("approved by", "signed off by") : reply.text };
+    };
+    await runConflictJob({ ...host, model }, steps().step, await start(generationId));
+    expect(await loadConflicts(db(), generationId)).toHaveLength(1);
+    prompts.length = 0;
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(differences(await loadConflicts(db(), generationId))).toEqual(BOTH);
+  });
+
+  it("aren't made of one clash quoted in other words, or from the other side", async () => {
+    const { generationId } = await library([HANDBOOK, BUDGET]);
+    const chunks = await env.CORPUS_DB.prepare("SELECT chunk_id FROM chunks WHERE generation_id = ?").bind(generationId).all<{ chunk_id: string }>();
+    const stored = [
+      ...(await loadScanPassages(db(), { generationId, principal: OPS }, "chunk_id", chunks.results.map((row) => row.chunk_id))).values(),
+    ];
+    const [handbook, budget] = ["cf-laptops", "cf-budget"].map((id) => stored.find(({ passage }) => passage.documentId === id)!);
+    const save = (a: [StoredPassage, string], b: [StoredPassage, string]) =>
+      saveConflict(db(), { a: { stored: a[0], quote: a[1] }, b: { stored: b[0], quote: b[1] }, difference: "Laptops" });
+    await save([handbook, "after 3 years"], [budget, "after 4 years"]);
+    const first = await loadConflicts(db(), generationId);
+    await save([handbook, "Every laptop is replaced after 3 years."], [budget, "4 years"]);
+    await save([budget, "replaced after 4 years"], [handbook, "3 years"]);
+    expect(await loadConflicts(db(), generationId)).toEqual(first);
+    // One side in common isn't the same clash.
+    await save([handbook, "after 3 years"], [budget, "approved by facilities"]);
+    expect(await loadConflicts(db(), generationId)).toHaveLength(2);
+  });
+});
+
+describe("a pair with no clash", () => {
+  it("isn't asked about again until either document changes, even outside the passage", async () => {
+    const scoped = (scope: string) =>
+      document("cf-lunch", `Lunch is served at noon.\n\n## Scope\n\n${scope} ${"This line only fills the section. ".repeat(80)}`);
+    const { generationId, host, prompts } = await library([THREE, scoped("London only.")]);
+    await runConflictJob(host, steps().step, await start(generationId));
+    expect(prompts).not.toEqual([]);
+    prompts.length = 0;
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(prompts).toEqual([]);
+
+    const same = await library([THREE, scoped("London only.")]);
+    await runConflictJob(same.host, steps().step, await start(same.generationId, OPS, NOW + 2));
+    expect(same.prompts).toEqual([]);
+    const changed = await library([THREE, scoped("Every office.")]);
+    await runConflictJob(changed.host, steps().step, await start(changed.generationId, OPS, NOW + 3));
+    expect(changed.prompts.join("\n")).toContain("Lunch is served at noon.");
   });
 });
 

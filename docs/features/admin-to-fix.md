@@ -50,7 +50,7 @@ To fix: mark a question as fixed by a document that changed elsewhere
 To fix: check for documents that disagree
   Path:     /admin/to-fix, page header
   Selector: button "Check documents" ("Checking documents" while it runs), alert dialog "Check for disagreements", status line beside the button
-  Expected: asks first, says it spends model usage and takes a few minutes. The check runs in the background, so the page can be left; To fix refreshes itself while one runs. It compares every passage this admin can read with its nearest ones in other documents, and never a private document (decision 0019). The line then says "Checked today", that some passages couldn't be compared, or that the last check didn't finish. One library check runs at a time, five a UTC day for the workspace; a refusal shows beside the button. The demo has no button.
+  Expected: asks first, says it spends model usage and takes a few minutes. The check runs in the background, so the page can be left; To fix refreshes itself while one runs. It compares every passage this admin can read with its nearest ones in other documents, and never a private document (decision 0019). Two passages it already compared are compared again only when one of their documents changes, or when a reply about them couldn't be read. The line then says "Checked today", that some passages couldn't be compared, or that the last check didn't finish. One library check runs at a time, five a UTC day for the workspace; a refusal shows beside the button. The demo has no button.
   Covered:  src/components/admin/to-fix/check-documents-button.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
             workers/ingestion/test/conflict-scan.test.ts, workers/brain/test/admin-conflicts.test.ts, src/lib/conflicts/conflicts.test.ts
 
@@ -59,7 +59,8 @@ To fix: settle two documents that disagree
   Selector: button "Compare: <what differs>", dialog "These documents disagree" (a region per document, buttons "Fix this one: <title>", "Not a conflict" and "Cancel")
   Expected: both passages show side by side with the words that clash marked, each with its section and Effective date. A row shows only when the admin can read both documents; nothing hints at any other.
             Fix this one opens Suggest a fix for that document, with the other passage as the evidence. The row moves to "Waiting in the draft" and is gone once the passage changed. A document the open draft already changes says "In the open draft" and has no button.
-            Not a conflict puts the pair aside for every admin until either passage changes, with one audit row. The same clash seen in two overlapping passages is one row.
+            Two separate clashes between the same two passages are two rows, each with its own marked words and Compare window. The same clash seen in two overlapping passages, or worded differently by a later check, is one row.
+            Not a conflict puts the two passages aside for every admin until either changes, with every clash between them and one audit row.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
 
 To fix: people hear when their fix is live
