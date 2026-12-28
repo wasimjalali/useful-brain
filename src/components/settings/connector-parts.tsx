@@ -317,8 +317,9 @@ export function EditableRow({
     );
   }
   return (
+    // The rows' own divider class: it draws a line only between two that both carry it, so the row after needs it here.
     <div
-      className="status-rise flex flex-col gap-3 px-4 py-3 not-first:border-t not-first:border-border"
+      className="status-rise flex flex-col gap-3 px-4 py-3 [&+&]:border-t [&+&]:border-border"
       ref={form}
       role="listitem"
     >
