@@ -2,14 +2,11 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-import { scrollToStart } from "./use-scroll-when-active";
-
 /**
  * Makes a citation's scroll win over one already running (Home, then a citation at once). The browser may run a
  * keyboard scroll on its own thread and let it finish over the citation's, which leaves the passage low. So when a place
- * is picked mid-scroll, the reader goes there again as those scrolls end: at most twice, once for the one that was
- * running and once for the citation's own. Going where it already is moves nothing, and anything the person does with
- * the pointer, wheel or keyboard ends it.
+ * is picked mid-scroll, the reader goes there again each time a scroll ends, until one ends with the place already where
+ * it should be. Anything the person does with the pointer, wheel or keyboard ends it too.
  *
  * `target` selects the place in the pane (null: nowhere to go); `pick` changes with each pick.
  */
@@ -37,12 +34,11 @@ export function useCitationWins(pane: RefObject<HTMLElement | null>, target: str
     if (!scroller || !target || !scrolling.current) return;
     const stop = new AbortController();
     const { signal } = stop;
-    let left = 2;
     const land = () => {
-      const place = scroller.querySelector(target);
-      if (place) scrollToStart(place);
-      left -= 1;
-      if (left === 0) stop.abort();
+      const before = scroller.scrollTop;
+      // At once, not smoothly: whether the view moved says whether the place was already right.
+      scroller.querySelector(target)?.scrollIntoView({ block: "start", behavior: "instant" });
+      if (scroller.scrollTop === before) stop.abort();
     };
     scroller.addEventListener("scrollend", land, { signal });
     for (const act of ["wheel", "pointerdown", "keydown"]) {

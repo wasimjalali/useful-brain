@@ -7,7 +7,9 @@ function wordsOf(node: Node): string {
   if (node.matches(".ub-cite")) return ` [${node.textContent}]`;
   if (node.matches("br")) return "\n";
   if (node.matches("input")) return (node as HTMLInputElement).checked ? "[x] " : "[ ] ";
-  return [...node.childNodes].map(wordsOf).join("");
+  const words = [...node.childNodes].map(wordsOf).join("");
+  // Without its line, a struck old price would read as a live one.
+  return node.matches("del") ? `~~${words}~~` : words;
 }
 
 const tidy = (words: string) => words.replace(/ {2,}/g, " ").replace(/ ?\n ?/g, "\n").trim();
@@ -72,7 +74,7 @@ function sourceLines(sources: SourceRefView[]): string[] {
 /**
  * What Copy puts on the clipboard: the answer as plain text, then its sources under the same numbers. The words are read
  * from the answer as it's drawn in `shown`, not from the stored Markdown, so a paste holds only what the person saw: no
- * Markdown signs, link addresses or citations that didn't pass the check.
+ * Markdown signs (but the ~~ around struck words), link addresses or citations that didn't pass the check.
  */
 export function answerCopy(shown: Element, sources: SourceRefView[]): string {
   const paragraphs = [...shown.querySelectorAll("[data-look=answer]")].map((root) => blocksOf(root, "\n\n"));

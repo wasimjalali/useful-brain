@@ -320,7 +320,11 @@ function Sample({ name, children }: { name: string; children: ReactNode }) {
 
 /** An answer that uses Markdown: bold, a list, a table with numbers, inline code and a quote, chips in place. */
 const MARKDOWN_ANSWER = [
-  { text: "Relay Premium is billed **per seat, per year** [1]:", citations: [1] },
+  // Long enough to wrap: the words stop near 75 characters and the small table lines up with them.
+  {
+    text: "Relay Premium is billed **per seat, per year** [1], and the price on the order form is the one that counts for the whole term, whatever the exchange rate does after the customer signs. Both plans, before tax:",
+    citations: [1],
+  },
   {
     text: [
       "| Plan | Seats | USD | CAD |",
@@ -335,6 +339,23 @@ const MARKDOWN_ANSWER = [
     citations: [2],
   },
   { text: "> Prices are fixed for the 2027 calendar year.", citations: [1] },
+];
+
+/** A wide table takes the whole column, past the words above it. */
+const WIDE_TABLE_ANSWER = [
+  {
+    text: "The two plans differ in more than price: billing, support hours and where the data lives all depend on which one the customer signs for [2].",
+    citations: [2],
+  },
+  {
+    text: [
+      "| Plan | Billing | Minimum term | Support hours | First response | Renewal notice | Data region |",
+      "|---|---|---|---|---|---|---|",
+      "| Relay Basic | Yearly, in advance | 12 months | Weekdays, 9 to 5 | Next business day | 30 days | Canada or Ireland |",
+      "| Relay Premium | Yearly or quarterly | 12 months | Every day, all hours | 2 hours | 60 days | Canada, Ireland or US |",
+    ].join("\n"),
+    citations: [2],
+  },
 ];
 
 function AnswerAndEvidence() {
@@ -494,8 +515,9 @@ export function DesignCheckGallery() {
 
       <Group title="Markdown in an answer">
         <CitationLinkProvider>
-          <div className="max-w-[720px]">
+          <div className="flex max-w-[720px] flex-col gap-8">
             <AnswerText paragraphs={MARKDOWN_ANSWER} />
+            <AnswerText paragraphs={WIDE_TABLE_ANSWER} />
           </div>
         </CitationLinkProvider>
       </Group>

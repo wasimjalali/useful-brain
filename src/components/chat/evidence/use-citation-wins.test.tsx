@@ -39,6 +39,7 @@ function homeEnds() {
 
 beforeEach(() => {
   top = 0;
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => top);
   Element.prototype.scrollIntoView = function (this: Element) {
     top = Object.entries(TOP).find(([place]) => this.matches(place))?.[1] ?? 0;
   };
@@ -63,13 +64,14 @@ describe("a citation picked while the reader is scrolling", () => {
     expect(top).toBe(900);
   });
 
-  it("ends there when its own scroll says it ended first", () => {
+  it("lets go once a scroll ends with the passage in place, so a screen reader's later one stands", () => {
     const { rerender } = render(reader(0));
     homeStarts();
     rerender(reader(1));
     fireEvent(scroller(), new Event("scrollend"));
-    homeEnds();
-    expect(top).toBe(900);
+    top = 300;
+    fireEvent(scroller(), new Event("scrollend"));
+    expect(top).toBe(300);
   });
 
   it("does the same for a citation that opens at its section", () => {

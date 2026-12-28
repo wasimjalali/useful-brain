@@ -57,6 +57,10 @@ describe("answerCopy", () => {
     expect(text).toBe("See the policy.");
   });
 
+  it("keeps struck-through words marked, so an old price never reads as a live one", () => {
+    expect(copyOf([{ text: "Now ~~CAD 1,200~~ **CAD 1,632**.", citations: [] }])).toBe("Now ~~CAD 1,200~~ CAD 1,632.");
+  });
+
   it("copies tables, lists and code so they read as they show", () => {
     const text = copyOf([
       {

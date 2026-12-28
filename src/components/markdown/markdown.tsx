@@ -52,7 +52,8 @@ const textOf = (node: { type: string; value?: string; children?: unknown[] } | u
   !node ? "" : node.type === "text" ? (node.value ?? "") : (node.children ?? []).map((c) => textOf(c as never)).join("");
 
 const ROOT: Record<MarkdownLook, string> = {
-  // Words stop near 75 characters; a table or a code block takes the whole column.
+  // Words stop near 75 characters. A table or a code block is at least as wide as the words, and grows with its own
+  // content up to the whole column.
   answer: "gap-3 text-[15px] leading-6 [&>:not([data-md-table],[data-slot=code-block])]:max-w-[512px]",
   passage: "gap-2 text-[13px] leading-[21px] [text-wrap:pretty]",
   reader: "gap-3.5 text-[15px] leading-[25px] [text-wrap:pretty]",
