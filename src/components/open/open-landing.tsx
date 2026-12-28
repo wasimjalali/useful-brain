@@ -94,15 +94,16 @@ export function OpenLanding() {
 
         <section className={`${COLUMN} pt-14 sm:pt-16`}>
           {/* The wide capture holds the app's own two panels; the phone one is cut from inside a panel. */}
-          <div className="max-sm:overflow-hidden max-sm:rounded-stage max-sm:shadow-window">
+          <div className="max-md:max-w-md max-md:overflow-hidden max-md:rounded-stage max-md:shadow-window">
             <OpenShot
-              alt="A question about parental leave, answered in two sentences. The Parental Leave Policy is open at the passage, with the words the answer came from highlighted."
+              alt="A question about parental leave, answered with a numbered citation. The cited passage from the Parental Leave Policy shows with the matching words highlighted."
               bleed={20}
+              phoneBelow={768}
               phone={{ name: "answer-phone", width: 402, height: 565 }}
               wide={{ name: "answer", width: 1022, height: 681 }}
             />
           </div>
-          <div className="grid gap-x-16 gap-y-4 pt-10 sm:pt-0 lg:grid-cols-2">
+          <div className="grid gap-x-16 gap-y-4 pt-10 md:pt-0 lg:grid-cols-2">
             <h2 className={HEADING}>Every answer points to its passage.</h2>
             <p className={LEAD}>
               Click a number to open the document at the exact lines the answer came from. People only get answers from
@@ -130,7 +131,7 @@ export function OpenLanding() {
         <Proof
           shot={
             <OpenShot
-              alt="The To fix list. A question about adoption leave with no answer, asked by 6 people. An answer about Dublin that 4 people marked outdated. A security checklist past its review date."
+              alt="The To fix list. A question about the 401(k) match with no answer, asked by 6 people. An answer about Dublin that 4 people marked outdated. A security checklist past its review date."
               phone={{ name: "to-fix-phone", width: 366, height: 242 }}
               wide={{ name: "to-fix", width: 660, height: 222 }}
             />
@@ -160,8 +161,8 @@ export function OpenLanding() {
           <div className="grid gap-4 lg:row-span-3 lg:grid-rows-subgrid">
             <h2 className="text-2xl font-medium tracking-title">It keeps up with your files.</h2>
             <p className={LEAD}>
-              Connected Google Drive folders are checked every hour. Changes are tested first, then wait for your yes, or
-              go live by themselves if you prefer.
+              Connected Google Drive folders are checked every hour. Changes are tested, then go live with your yes, or by
+              themselves if you prefer. While changes wait for your yes, the hourly checks pause.
             </p>
             <div className={`mt-2 self-start bg-dialog ${FRAME}`}>
               <OpenShot
@@ -217,7 +218,7 @@ export function OpenLanding() {
             </a>{" "}
             product
           </p>
-          <p>Every screen here shows Brightwell, a made-up company.</p>
+          <p>Every company, person and document shown here is made up.</p>
         </div>
       </footer>
     </div>
