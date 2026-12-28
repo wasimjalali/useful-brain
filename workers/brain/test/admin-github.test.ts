@@ -544,6 +544,7 @@ describe("what the last sync changed", () => {
       expect(await changed()).toEqual({
         at: 7,
         outcome: "checking",
+        outdated: false,
         changes: [
           { kind: "changed", name: "edited.md" },
           { kind: "added", name: "new.md" },
@@ -558,6 +559,22 @@ describe("what the last sync changed", () => {
           { kind: "removed", name: "old.md" },
         ],
       });
+
+      // The draft keeps the settings it was made with, whatever is saved after it.
+      const made = { repository: CONNECT.repository, branch: "main", pathPrefix: "docs", readers: CONNECT.readers };
+      const save = async (target: object) => {
+        const { revision } = (await call(BASE)).body.connector;
+        return (await call(`${BASE}/edit`, { ...made, ...target, revision })).body.connector.lastChange;
+      };
+      for (const other of [
+        { readers: { kind: "departments", names: ["finance"] } },
+        { repository: "brightwell-synthetic/runbooks" },
+        { branch: "release" },
+        { pathPrefix: "guides" },
+      ]) {
+        expect(await save(other)).toMatchObject({ outcome: "ready", outdated: true });
+        expect(await save({})).toMatchObject({ outcome: "ready", outdated: false });
+      }
     } finally {
       await env.CORPUS_DB.batch([
         env.CORPUS_DB.prepare("DELETE FROM connector_syncs"),

@@ -1,5 +1,5 @@
 import { syncFailureMessage } from "@/components/admin/sources/sources-mappers";
-import { CHECKING_NOTE, FIRST_SYNC_NOTE, UNSYNCED, type ConnectorSummary } from "@/components/settings/connector-summary";
+import { CHECKING_NOTE, FIRST_SYNC_NOTE, OLD_DRAFT, UNSYNCED, type ConnectorSummary } from "@/components/settings/connector-summary";
 import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
 
 type LastSync = GithubConnectorStatus["lastSync"];
@@ -58,6 +58,9 @@ function ownSummary(connector: GithubConnectorStatus): ConnectorSummary {
     return lastChange === null
       ? say(running ? "First sync running" : "First sync queued", { tone: "muted", detail: FIRST_SYNC_NOTE, next: "syncing" })
       : say(running ? "Syncing" : "Sync queued", { tone: "muted", next: "syncing" });
+  }
+  if (lastChange?.outdated && (draft === "checking" || draft === "ready")) {
+    return say(OLD_DRAFT.label, { tone: "warning", detail: OLD_DRAFT.detail, next: "sources" });
   }
   if (draft === "checking") {
     return say("Checking the draft", { tone: "muted", detail: CHECKING_NOTE, next: null });

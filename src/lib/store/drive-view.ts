@@ -29,7 +29,7 @@ type SyncRow = {
   finished_at: number | null;
 };
 
-type ChangeRow = DraftRow & {
+type ChangeRow = DraftRow & AclRow & {
   finished_at: number;
   changes_json: string;
   auto_published: number;
@@ -59,6 +59,17 @@ export function draftOutcome(row: DraftRow): DriveDraftOutcome {
   }
 }
 
+/** The readers a sync or a live document was given. */
+export type AclRow = { access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string };
+
+export function hasReaders(row: AclRow, acl: UploadAcl): boolean {
+  return sameAcl(acl, {
+    accessScope: row.access_scope,
+    allowedRoles: JSON.parse(row.allowed_roles) as string[],
+    allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+  });
+}
+
 /**
  * Whether live documents of this source have other readers than `acl`. A published sync leaves none: it gives every
  * document the readers it was asked with, and removes one it can't.
@@ -71,15 +82,8 @@ export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: 
        WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) AND d.source_id = ?`,
     )
     .bind(sourceId)
-    .all<{ access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string }>();
-  return results.some(
-    (row) =>
-      !sameAcl(acl, {
-        accessScope: row.access_scope,
-        allowedRoles: JSON.parse(row.allowed_roles) as string[],
-        allowedDepartments: JSON.parse(row.allowed_departments) as string[],
-      }),
-  );
+    .all<AclRow>();
+  return results.some((row) => !hasReaders(row, acl));
 }
 
 /** One folder as Settings shows it. `names` resolves the admin who turned publishing on. */
@@ -106,7 +110,8 @@ export async function driveFolderStatus(
       .first<SyncRow>(),
     db
       .prepare(
-        `SELECT s.finished_at, s.changes_json, g.state, g.error_code AS generation_error, c.status AS check_status, d.closed_at,
+        `SELECT s.finished_at, s.changes_json, s.access_scope, s.allowed_roles, s.allowed_departments,
+                g.state, g.error_code AS generation_error, c.status AS check_status, d.closed_at,
                 EXISTS (
                   SELECT 1 FROM admin_audit a WHERE a.action = 'generation.auto_promote' AND a.target_id = s.generation_id
                 ) AS auto_published
@@ -155,6 +160,7 @@ export async function driveFolderStatus(
           at: change.finished_at,
           changes: (JSON.parse(change.changes_json) as DriveChange[]).map(({ kind, name }) => ({ kind, name })),
           outcome: draftOutcome(change),
+          outdated: !hasReaders(change, folder.acl),
           autoPublished: change.auto_published === 1,
         }
       : null,

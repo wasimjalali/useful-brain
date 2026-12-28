@@ -11,8 +11,11 @@ export type GithubConnectorStatus = {
   readers: UploadReaders;
   revision: number;
   lastSync: { status: string; errorCode: string | null; finishedAt: number | null } | null;
-  /** The newest sync that opened a draft, what it held and what became of it; it can be older than `lastSync`. */
-  lastChange: { at: number; changes: DriveChange[]; outcome: DriveDraftOutcome } | null;
+  /**
+   * The newest sync that opened a draft, what it held and what became of it; it can be older than `lastSync`.
+   * `outdated` is true when it was made with another repository, branch, folder or readers than the ones above.
+   */
+  lastChange: { at: number; changes: DriveChange[]; outcome: DriveDraftOutcome; outdated: boolean } | null;
   /** Some draft is open in Sources, so a sync can't start. */
   draftOpen: boolean;
   /** The settings above aren't what's live: the newest sync read another place, or live files still have other readers. */

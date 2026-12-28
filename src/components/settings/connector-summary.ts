@@ -23,5 +23,7 @@ export function statusLine({ label, at }: Pick<ConnectorSummary, "label" | "at">
 
 /** Saved settings that no live file follows yet. */
 export const UNSYNCED = "Changes not synced yet";
+/** A draft made before the saved settings: promoting it would publish the ones it was made with. */
+export const OLD_DRAFT = { label: "The draft has the old settings", detail: "Discard it, then sync again." };
 export const FIRST_SYNC_NOTE = "This can take a few minutes.";
 export const CHECKING_NOTE = "You can promote it in Sources when every check passes, usually within 5 minutes.";

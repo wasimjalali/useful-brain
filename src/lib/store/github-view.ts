@@ -4,9 +4,14 @@ import { aclToReaders } from "../ingest/upload-validation";
 import { syncBatchId } from "./connector-syncs";
 import { latestConnectorSync, type ConnectorView } from "./connectors";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { draftOutcome, liveReadersDiffer, type DraftRow } from "./drive-view";
+import { draftOutcome, hasReaders, liveReadersDiffer, type AclRow, type DraftRow } from "./drive-view";
 
-type ChangeRow = DraftRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number };
+/** What a sync read, as it was asked to. */
+type PlaceRow = { owner: string; repo: string; branch: string; path_prefix: string };
+
+type ChangeRow = DraftRow &
+  PlaceRow &
+  AclRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number };
 
 /**
  * What a sync put into its draft. The ledger records no file list for GitHub, so it's read back: the files its batch
@@ -39,6 +44,10 @@ async function syncChanges(db: SqlExecutor, row: ChangeRow): Promise<DriveChange
   return results.map(({ kind, name }) => ({ kind, name }));
 }
 
+function readsPlace(row: PlaceRow, view: ConnectorView): boolean {
+  return row.owner === view.owner && row.repo === view.repo && row.branch === view.branch && row.path_prefix === view.pathPrefix;
+}
+
 /** Whether the newest sync read another repository, branch or folder than the connector names now. */
 async function readElsewhere(db: SqlExecutor, view: ConnectorView): Promise<boolean> {
   const newest = await db
@@ -47,14 +56,8 @@ async function readElsewhere(db: SqlExecutor, view: ConnectorView): Promise<bool
        ORDER BY created_at DESC, id DESC LIMIT 1`,
     )
     .bind(view.id)
-    .first<{ owner: string; repo: string; branch: string; path_prefix: string }>();
-  return (
-    newest !== null &&
-    (newest.owner !== view.owner ||
-      newest.repo !== view.repo ||
-      newest.branch !== view.branch ||
-      newest.path_prefix !== view.pathPrefix)
-  );
+    .first<PlaceRow>();
+  return newest !== null && !readsPlace(newest, view);
 }
 
 /** The connector as Settings shows it. */
@@ -63,7 +66,8 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
     latestConnectorSync(db, view.id),
     db
       .prepare(
-        `SELECT s.id, s.finished_at, s.generation_id, x.source_id, d.base_generation_id, d.closed_at,
+        `SELECT s.id, s.finished_at, s.generation_id, s.owner, s.repo, s.branch, s.path_prefix,
+                s.access_scope, s.allowed_roles, s.allowed_departments, x.source_id, d.base_generation_id, d.closed_at,
                 g.state, g.error_code AS generation_error, c.status AS check_status
          FROM connector_syncs s JOIN connectors x ON x.id = s.connector_id
          JOIN corpus_generations g ON g.id = s.generation_id
@@ -87,7 +91,14 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
     readers: aclToReaders(view.acl),
     revision: view.revision,
     lastSync,
-    lastChange: change ? { at: change.finished_at, changes: await syncChanges(db, change), outcome: draftOutcome(change) } : null,
+    lastChange: change
+      ? {
+          at: change.finished_at,
+          changes: await syncChanges(db, change),
+          outcome: draftOutcome(change),
+          outdated: !readsPlace(change, view) || !hasReaders(change, view.acl),
+        }
+      : null,
     draftOpen,
     unsynced: elsewhere || otherReaders,
   };

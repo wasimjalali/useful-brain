@@ -36,7 +36,7 @@ const HR: DriveFolderStatus = {
   unsynced: false,
   nextCheckAt: null,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
-  lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", autoPublished: true },
+  lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", outdated: false, autoPublished: true },
   issues: [],
 };
 const RUNNING: DriveFolderStatus = { ...HR, lastSync: { status: "running", startedAt: AT, finishedAt: null, error: null } };

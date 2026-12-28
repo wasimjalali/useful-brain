@@ -1,6 +1,7 @@
 import {
   CHECKING_NOTE,
   FIRST_SYNC_NOTE,
+  OLD_DRAFT,
   statusLine,
   UNSYNCED,
   type ConnectorSummary,
@@ -55,6 +56,9 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
       ? say(running ? "First sync running" : "First sync queued", { tone: "muted", detail: FIRST_SYNC_NOTE, next: "syncing" })
       : say(running ? "Syncing" : "Sync queued", { tone: "muted", next: "syncing" });
   }
+  if (lastChange?.outdated && (draft === "checking" || draft === "ready")) {
+    return say(OLD_DRAFT.label, { tone: "warning", detail: OLD_DRAFT.detail, next: "sources" });
+  }
   if (draft === "checking") {
     const detail = byItself ? "It's published when every check passes, usually within 5 minutes." : CHECKING_NOTE;
     return say("Checking the draft", { tone: "muted", detail, next: null });
@@ -70,8 +74,10 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
     return say("The draft can't go live", { tone: "danger", detail: "Its checks failed or are paused. Sources says why.", next: "sources" });
   }
   if (state === "paused") {
-    const readers = unsynced ? " Files already live keep the old readers." : "";
-    return say("Paused", { detail: `Nothing syncs until you resume it.${readers}`, next: "resume" });
+    const detail = "Nothing syncs until you resume it.";
+    return unsynced
+      ? say("Paused, changes not synced yet", { tone: "warning", detail: `${detail} Files already live keep the old readers.`, next: "resume" })
+      : say("Paused", { detail, next: "resume" });
   }
   if (waiting) {
     return say("Waiting for another draft", {
@@ -150,6 +156,7 @@ export function driveOverview(folders: DriveFolderStatus[]): DriveOverview | nul
   const subject = about === "one" ? folder.name : countOf(connected.length, "folder");
   const paused = connected.filter((item) => item.folder.state === "paused").length;
   const extra = about === "all" && folder.state !== "paused" && paused > 0 ? `${paused} paused` : null;
+  if (about === "one" && summary.next === "resume") return { subject, summary, extra, ids: [folder.id] };
   // One click syncs every folder that can sync. Resuming them is picked one by one.
   const ids = connected.filter((item) => item.summary.next === "sync").map((item) => item.folder.id);
   return { subject, summary: summary.next === "resume" ? { ...summary, next: null } : summary, extra, ids };

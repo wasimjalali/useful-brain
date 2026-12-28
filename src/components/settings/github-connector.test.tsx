@@ -256,7 +256,7 @@ describe("the connected repository", () => {
       loaded({
         ...CONNECTED,
         lastSync: { status: "succeeded", errorCode: null, finishedAt: Date.now() },
-        lastChange: { at: Date.now(), outcome: "ready", changes: [{ kind: "added", name: "docs/deploys.md" }] },
+        lastChange: { at: Date.now(), outcome: "ready", outdated: false, changes: [{ kind: "added", name: "docs/deploys.md" }] },
         draftOpen: true,
       }),
     );

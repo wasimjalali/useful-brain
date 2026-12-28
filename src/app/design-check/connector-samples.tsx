@@ -36,6 +36,7 @@ const PUBLISHED: DriveFolderStatus = {
   lastChange: {
     at: AT,
     outcome: "published",
+    outdated: false,
     autoPublished: true,
     changes: [
       { kind: "changed", name: "Leave policy" },
@@ -61,7 +62,7 @@ const READY: DriveFolderStatus = {
   name: "Engineering runbooks",
   readers: { kind: "departments", names: ["engineering"] },
   autoPublish: { on: true, by: "Priya Shah", stopped: true, held: false },
-  lastChange: { at: AT, outcome: "ready", autoPublished: false, changes: [] },
+  lastChange: { at: AT, outcome: "ready", outdated: false, autoPublished: false, changes: [] },
   issues: [],
 };
 
@@ -111,6 +112,7 @@ const REPOSITORY: GithubConnectorStatus = {
   lastChange: {
     at: AT - 86_400_000,
     outcome: "published",
+    outdated: false,
     changes: [
       { kind: "added", name: "docs/engineering/on-call.md" },
       { kind: "changed", name: "docs/engineering/deploys.md" },
@@ -293,6 +295,12 @@ export function ConnectorSamples() {
         <List
           folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused" }]}
           github={{ ...REPOSITORY, unsynced: true }}
+        />
+      </Panel>
+      <Panel name="Connectors, a draft with the old settings, and a paused folder with new readers">
+        <List
+          folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused", unsynced: true }]}
+          github={{ ...REPOSITORY, draftOpen: true, lastChange: { ...REPOSITORY.lastChange!, outcome: "ready", outdated: true } }}
         />
       </Panel>
       <Panel name="GitHub, connect: before the token">

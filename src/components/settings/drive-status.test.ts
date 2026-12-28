@@ -17,6 +17,7 @@ const change = (outcome: "checking" | "ready" | "published" | "blocked" | "faile
   at: AT,
   changes: [],
   outcome,
+  outdated: false,
   autoPublished: false,
 });
 const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
@@ -58,6 +59,9 @@ describe("folderSummary", () => {
     // Pausing ends a running sync as failed: that's not a failure to act on.
     ["Paused", { state: "paused", lastSync: sync("failed", "Stopped because the folder was paused.") }, "resume"],
     ["Paused", { state: "paused", lastSync: sync("running") }, "resume"],
+    ["The draft has the old settings", { lastChange: { ...change("ready"), outdated: true } }, "sources"],
+    ["The draft has the old settings", { lastChange: { ...change("checking"), outdated: true } }, "sources"],
+    ["Paused, changes not synced yet", { state: "paused", unsynced: true }, "resume"],
     // New readers aren't live until the next sync is published.
     ["Changes not synced yet", { unsynced: true }, "sync"],
     ["Waiting for another draft", { unsynced: true, waiting: true }, "sources"],
@@ -134,6 +138,17 @@ describe("driveOverview", () => {
     expect(driveOverview([fresh, old])).toMatchObject({ extra: null });
     // Nothing but paused folders: the line itself says so.
     expect(driveOverview([paused, { ...paused, id: "too" }])).toMatchObject({ summary: { label: "Paused" }, extra: null });
+  });
+
+  it("names a paused folder whose live files keep the old readers, with Resume right there", () => {
+    const paused = folder({ id: "paused", name: "Payroll", state: "paused", unsynced: true });
+    expect(driveOverview([fresh, paused])).toMatchObject({
+      subject: "Payroll",
+      summary: { tone: "warning", detail: "Nothing syncs until you resume it. Files already live keep the old readers.", next: "resume" },
+      extra: null,
+      ids: ["paused"],
+    });
+    expect(folderLine(paused, AT)).toBe("Paused, changes not synced yet");
   });
 
   it("names the folder that needs an admin most", () => {

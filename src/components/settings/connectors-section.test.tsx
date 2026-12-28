@@ -108,7 +108,7 @@ describe("the everyday job, from the list", () => {
   it("goes to Sources for a ready draft, and to the token field for a refused token", async () => {
     setup(github({ status: "needs_token" }), [
       folder("hr"),
-      folder("eng", { lastChange: { at: 1, changes: [], outcome: "ready", autoPublished: false } }),
+      folder("eng", { lastChange: { at: 1, changes: [], outcome: "ready", outdated: false, autoPublished: false } }),
     ]);
     expect(await screen.findByText("A draft is ready to promote")).toBeInTheDocument();
     expect(row("Google Drive")).toHaveTextContent("Folder eng");

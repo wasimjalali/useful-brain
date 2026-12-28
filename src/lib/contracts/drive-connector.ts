@@ -57,6 +57,8 @@ export type DriveFolderStatus = {
     at: number;
     changes: DriveChange[];
     outcome: DriveDraftOutcome;
+    /** It was made with other readers than the ones above. */
+    outdated: boolean;
     autoPublished: boolean;
   } | null;
   /** Files in the folder that aren't synced, and why in plain words. */

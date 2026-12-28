@@ -320,6 +320,25 @@ describe("the last draft", () => {
   });
 });
 
+describe("a draft made before its folder's readers changed", () => {
+  it("is outdated until the readers are the ones it was made with", async () => {
+    const { id } = await connect();
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    await env.CORPUS_DB.prepare("UPDATE drive_syncs SET status = 'succeeded', generation_id = ?, finished_at = 5").bind(draft.generationId).run();
+    const save = async (readers: object) => {
+      const { revision } = await status();
+      return (await call(`${BASE}/${id}/readers`, { readers, revision })).body.folder.lastChange;
+    };
+    try {
+      expect((await status()).lastChange).toMatchObject({ outcome: "checking", outdated: false });
+      expect(await save({ kind: "departments", names: ["finance"] })).toMatchObject({ outdated: true });
+      expect(await save(CONNECT.readers)).toMatchObject({ outdated: false });
+    } finally {
+      await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+    }
+  });
+});
+
 describe("edits", () => {
   it("changes readers at the revision the admin saw, never during a sync, and has the folder checked at once", async () => {
     const { id } = await connect();

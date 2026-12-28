@@ -7,7 +7,7 @@ import { githubSummary, isGithubMoving } from "./github-status";
 
 const AT = Date.UTC(2026, 11, 9);
 const sync = (status: string, errorCode: string | null = null) => ({ status, errorCode, finishedAt: AT });
-const change = (outcome: NonNullable<GithubConnectorStatus["lastChange"]>["outcome"]) => ({ at: AT, changes: [], outcome });
+const change = (outcome: NonNullable<GithubConnectorStatus["lastChange"]>["outcome"]) => ({ at: AT, changes: [], outcome, outdated: false });
 const connector = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatus => ({
   status: "connected",
   hasToken: true,
@@ -44,6 +44,10 @@ describe("githubSummary", () => {
     ["Changes not synced yet", { unsynced: true }, "sync"],
     ["Changes not synced yet", { unsynced: true, lastSync: sync("no_changes") }, "sync"],
     ["Changes not synced yet", { unsynced: true, draftOpen: true }, "sources"],
+    ["The draft has the old settings", { lastChange: { ...change("ready"), outdated: true }, draftOpen: true }, "sources"],
+    ["The draft has the old settings", { lastChange: { ...change("checking"), outdated: true }, draftOpen: true }, "sources"],
+    // Once it's closed, what it was made with doesn't matter.
+    ["The draft was discarded", { lastChange: { ...change("discarded"), outdated: true } }, "sync"],
     ["A draft is ready to promote", { unsynced: true, lastChange: change("ready"), draftOpen: true }, "sources"],
     ["Sync failed", { unsynced: true, lastSync: sync("failed", "GITHUB_UNAVAILABLE") }, "sync"],
   ])("says %s", (label, over, next) => {
