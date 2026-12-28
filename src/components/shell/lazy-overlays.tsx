@@ -21,7 +21,8 @@ import type { SettingsHost as LoadedSettingsHost } from "./settings-host";
 import { isShortcut } from "./shortcuts";
 
 // Search and Settings mount only while open, so their code stays out of the first load and, with ssr: false, out of
-// the server bundle. The prefetch calls fetch the same chunk early (on hover or focus of a control that opens one).
+// the server bundle. The prefetch calls fetch the same chunk early (on hover or focus of a control that opens one);
+// `typeof window` is a constant in each build, so the server's bundle drops the import() inside them as well.
 // Once a chunk has arrived, by prefetch or a first open, the overlay renders its component directly: React.lazy would
 // suspend on its first render even with the module cached and hold the loading window up for its 300 ms minimum.
 
@@ -140,10 +141,20 @@ function prefetchFailed(what: string) {
   return (error: unknown) => console.warn(`Useful Brain: prefetching ${what} failed; opening it will load it again.`, error);
 }
 
-export function prefetchSearch(): Promise<unknown> {
-  return import("@/components/search/search-host").then((mod) => searchLoaded(mod.SearchHost), prefetchFailed("search"));
+function browserOnly(): never {
+  throw new Error("Search and Settings are prefetched in the browser only.");
 }
 
-export function prefetchSettings(): Promise<unknown> {
-  return import("./settings-host").then((mod) => settingsLoaded(mod.SettingsHost), prefetchFailed("settings"));
+export async function prefetchSearch(): Promise<unknown> {
+  return (typeof window === "undefined" ? browserOnly() : import("@/components/search/search-host")).then(
+    (mod) => searchLoaded(mod.SearchHost),
+    prefetchFailed("search"),
+  );
+}
+
+export async function prefetchSettings(): Promise<unknown> {
+  return (typeof window === "undefined" ? browserOnly() : import("./settings-host")).then(
+    (mod) => settingsLoaded(mod.SettingsHost),
+    prefetchFailed("settings"),
+  );
 }
