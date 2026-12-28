@@ -146,6 +146,8 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["a list item got a condition", "- You may carry over 5 days\n- Ask HR", `- ${CONDITION}\n- Ask HR`, "You may carry over 5 days"],
     ["the last line, before a heading, got a condition", "You may carry over 5 days\n## Next\nMore.", `${CONDITION}\n## Next\nMore.`, "You may carry over 5 days"],
     ["a table cell got a condition", "| Plan | Rule |\n|---|---|\n| Full | You may carry over 5 days |", `| Plan | Rule |\n|---|---|\n| Full | ${CONDITION} |`, "You may carry over 5 days"],
+    ["a figure that ends the passage changed", "Carry-over limit in days: 5", "Carry-over limit in days: 8", "Carry-over limit in days: 5"],
+    ["a figure that opens the passage changed", "5 days may be carried over.", "8 days may be carried over.", "5 days may be carried over."],
   ])("names the document when %s, and not when only other text changed", async (_, then, now, quote) => {
     const section = (text: string, other = "") => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}${other}`);
     original = await goLive(section(then), travel());

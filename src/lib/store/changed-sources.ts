@@ -172,13 +172,14 @@ export async function loadChangedSources(
           if (claim.kind === "table") {
             return inTables(claim) && !now.holdsTable(claim);
           }
-          const quoted = readings.flatMap((reading) => placesOf(claim.text, reading));
-          if (quoted.length === 0) {
+          if (!readings.some(({ words }) => words.includes(` ${claim.text} `))) {
             return false;
           }
           // One answer reads one generation.
           const version = versions.get(`${taken[0].generation_id}|${documentId}`);
-          const then = version ? version.places(claim.text) : quoted;
+          const then = version
+            ? version.places(claim.text)
+            : readings.flatMap((reading) => placesOf(claim.text, reading));
           return then.length > 0 && !stillStands(then, now.places(claim.text));
         });
       }),
