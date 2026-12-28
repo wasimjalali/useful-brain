@@ -106,10 +106,12 @@ test.describe("on the shared demo visitor", () => {
   test("in a narrow window a header's actions and a To fix row's step go under the text, and beside it from 1024px", async ({
     page,
   }, testInfo) => {
-    const below = async (lower: Locator, upper: Locator) => {
-      const [low, up] = [(await lower.boundingBox())!, (await upper.boundingBox())!];
-      return low.y >= up.y + up.height;
-    };
+    // Both read at once: the design page scrolls by itself while it loads.
+    const below = async (lower: Locator, upper: Locator) =>
+      lower.evaluate(
+        (low, up) => low.getBoundingClientRect().top >= up!.getBoundingClientRect().bottom,
+        await upper.elementHandle(),
+      );
     for (const width of [640, 1024]) {
       await page.setViewportSize({ width, height: 800 });
       // The demo's own To fix offers no steps, so the row is the sample one. Its header is the one Overview has.
