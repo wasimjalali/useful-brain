@@ -147,7 +147,7 @@ Useful Brain runs on your own Cloudflare account, and GitHub Actions does every 
 1. **Create the resources.** Two D1 databases, an R2 bucket, the queues and a Vectorize index. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for one environment.
 2. **Point the config at them.** Set your names, ids and domain in `wrangler.jsonc` and `workers/*/wrangler.jsonc`.
 3. **Add the secrets.** Put your Cloudflare token and the app's secrets in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one.
-4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health.
+4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health. The public demo below deploys only from this repository, so your copy skips it.
 5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
 
 To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
