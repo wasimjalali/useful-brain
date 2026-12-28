@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { InlineAlert } from "@/ui/inline-alert";
 import type { PastGenerationView, SourceFilter, SourceRowView } from "@/lib/contracts/admin-manage-view";
@@ -46,10 +46,20 @@ export type SourcesActions = UploadActions & DraftCheckActions & {
   rollback: (generationId: string) => Promise<ActionResult<RollbackResponse>>;
 };
 
+const LOAD_REJECTED_MESSAGE = "Couldn't load the latest sources.";
+
 /** Reads Sources. A call that never reaches the server (offline, a deploy) fails like a refused one. */
 function load(actions: SourcesActions): Promise<ActionResult<SourcesResponse>> {
-  return actions.loadSources().catch((error: unknown) => rejectedAction("sources_load", error));
+  return actions.loadSources().catch((error: unknown) => {
+    console.error("sources_load_rejected", error);
+    return { ok: false, error: { code: "INTERNAL_ERROR", message: LOAD_REJECTED_MESSAGE, retryable: true } };
+  });
 }
+
+/** `read` is a failed read of the page: it offers Retry, and any later successful read clears it. */
+type Problem = { message: string; read: boolean };
+
+const withoutReadProblem = (problem: Problem | null) => (problem?.read ? null : problem);
 
 type Confirm =
   /** The draft as the admin saw it when the question opened. */
@@ -78,10 +88,6 @@ export function SourcesWorkspace({
   const [data, setData] = useState(initial);
   // A refresh of the page (it was painted from the browser's cache, or something changed here) brings newer data.
   const [seenInitial, setSeenInitial] = useState(initial);
-  if (initial !== seenInitial) {
-    setSeenInitial(initial);
-    setData(initial);
-  }
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
@@ -90,10 +96,19 @@ export function SourcesWorkspace({
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setData(initial);
+    setError(withoutReadProblem);
+    // A poll that failed stopped the polling.
+    setRetryToken((token) => token + 1);
+  }
   const actionsRef = useRef(actions);
   const busyRef = useRef(false);
+  // A change whose reload failed still has the other kept pages to refresh.
+  const refreshOwed = useRef(false);
 
   // The reader's code, fetched once the page is idle so a first open doesn't wait. Safari has no requestIdleCallback.
   useEffect(() => {
@@ -114,6 +129,19 @@ export function SourcesWorkspace({
   const draftState = data.draft?.state;
   const polling = draftState === "building" || draftState === "checking";
 
+  // Shows a successful read. Stable, so the polling effect can use it.
+  const apply = useCallback(
+    (next: SourcesResponse) => {
+      setData(next);
+      setError(withoutReadProblem);
+      if (refreshOwed.current) {
+        refreshOwed.current = false;
+        router.refresh();
+      }
+    },
+    [router],
+  );
+
   useEffect(() => {
     if (!polling) {
       return;
@@ -129,10 +157,10 @@ export function SourcesWorkspace({
         }
         polls += 1;
         if (!result.ok) {
-          setError({ message: result.error.message, retry: true });
+          setError({ message: result.error.message, read: true });
           return;
         }
-        setData(result.data);
+        apply(result.data);
         // Overview shows the draft too.
         markPagesChanged();
         const state = result.data.draft?.state;
@@ -148,16 +176,26 @@ export function SourcesWorkspace({
         clearTimeout(timer);
       }
     };
-  }, [polling, retryToken]);
+  }, [apply, polling, retryToken]);
 
-  async function reload(): Promise<boolean> {
+  async function reload(): Promise<void> {
     const result = await load(actionsRef.current);
     if (!result.ok) {
-      setError({ message: result.error.message, retry: true });
-      return false;
+      setError({ message: result.error.message, read: true });
+      return;
     }
-    setData(result.data);
-    return true;
+    apply(result.data);
+    // A poll that failed stopped the polling.
+    setRetryToken((token) => token + 1);
+  }
+
+  /**
+   * After a change: reads the page again, then refreshes Overview, the Library and Activity, whose kept pages show it
+   * too. Only once a read works: a refresh that can't fetch becomes a full page load, which offline replaces the page.
+   */
+  async function reloadChanged() {
+    refreshOwed.current = true;
+    await reload();
   }
 
   async function run(work: () => Promise<ActionResult<unknown>>): Promise<boolean> {
@@ -170,12 +208,10 @@ export function SourcesWorkspace({
     try {
       const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
-        setError({ message: result.error.message, retry: false });
+        setError({ message: result.error.message, read: false });
         return false;
       }
-      await reload();
-      // Overview, the Library and Activity show this change too: their kept pages go.
-      router.refresh();
+      await reloadChanged();
       return true;
     } finally {
       busyRef.current = false;
@@ -219,10 +255,7 @@ export function SourcesWorkspace({
 
   async function uploadClosed(started: boolean) {
     setUploadOpen(false);
-    if (started) {
-      await reload();
-      router.refresh();
-    }
+    if (started) await reloadChanged();
   }
 
   return (
@@ -245,7 +278,7 @@ export function SourcesWorkspace({
           error ? (
             <InlineAlert
               action={
-                error.retry
+                error.read
                   ? {
                       label: "Retry",
                       onClick: () => {
@@ -298,7 +331,7 @@ export function SourcesWorkspace({
       {readersOf?.changeableReaders ? (
         <ReadersDialog
           busy={busy}
-          error={error?.message ?? null}
+          error={error && !error.read ? error.message : null}
           initial={readersOf.changeableReaders}
           initialDates={readersOf.dates}
           onClose={() => setReadersOf(null)}

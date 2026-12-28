@@ -57,7 +57,7 @@ Sources: re-index, roll back and history
   Path:     /admin/sources, Re-index; Past generations, Roll back; Past drafts; Past syncs
   Selector: button "Re-index", button "Past generations" (opens the region of that name with its "Roll back" buttons), regions "Past drafts" and "Past syncs"
   Expected: Re-index asks first; with a draft open it explains that the draft must be promoted or discarded instead of starting. It reads each document's stored text, not the file again, except that a picture's text (by file name) gets bare "a | b" rows written as tables. Past generations, folded in the generation card, lists the generations that were live before, newest first, with no ids: when each was live, its documents and chunks and who promoted it. Roll back asks first, naming how many documents deleted since then come back and how many get their old readers back, moves readers back to that generation (its documents' dates with it) and keeps the current one to roll back to. A re-index keeps every document's dates. It is refused while a draft is open, for a generation that was never live, and when that generation's vectors are gone (re-index instead).
-            Past drafts shows each closed draft with Promoted, Discarded or Failed and its check code; Past syncs lists GitHub's and Google Drive's syncs together, newest first (20 at most), each naming its repository or folder, with the status and error words Settings uses. Upload, promote, discard, re-index, delete, reader changes, re-run checks and roll back each write one audit row in the corpus database, in the same batch as the change; Activity's Admin changes shows them.
+            Past drafts shows each closed draft with Promoted, Discarded or Failed and its check code; Past syncs lists GitHub's and Google Drive's syncs together, newest first (20 at most), each naming its repository or folder, with the status and error words Settings uses (a Drive folder that is no longer shared points to Settings, Connectors for the address). Upload, promote, discard, re-index, delete, reader changes, re-run checks and roll back each write one audit row in the corpus database, in the same batch as the change; Activity's Admin changes shows them.
   Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/admin/sources/sources-mappers.test.ts,
             src/components/admin/sources/confirm-dialog.test.tsx, workers/brain/test/admin-sources.test.ts,
             workers/brain/test/demo-mode.test.ts, src/lib/store/generations.test.ts
@@ -65,8 +65,10 @@ Sources: re-index, roll back and history
 Sources: a poll or reload that can't reach the server
   Path:     /admin/sources
   Selector: the alert's button "Retry"
-  Expected: when reading Sources again is refused, or never reaches the server (offline, a deploy), an inline alert says why with Retry. Retry reads again, and a building or checking draft goes on updating.
-  Covered:  src/components/admin/sources/sources-workspace.test.tsx
+  Expected: when reading Sources again is refused, or never reaches the server (offline, a deploy: "Couldn't load the latest sources."), an inline alert says why with Retry. The page stays; after a change, Overview, the Library and Activity are refreshed only once a read works.
+            Retry reads again, and a building or checking draft goes on updating. Any later successful read clears the alert; a refused step's message stays. An open upload window keeps asking for its files' stages through a lost connection.
+            In the reader beside a table (Sources, the Library, To fix), code that can't be fetched closes only the panel, with a toast.
+  Covered:  src/components/admin/sources/sources-workspace.test.tsx, src/components/chat/evidence/document-panel-load.test.tsx
 
 Sources: a ready draft is compared with the rest
   Path:     /admin/sources, with an upload draft whose checks passed

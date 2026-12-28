@@ -10,4 +10,5 @@ vi.mock("@/components/markdown/markdown", () => {
 it("leaves the Markdown renderer out of what Sources loads up front", async () => {
   await import("./sources-page-client");
   expect(loaded.markdown).toBe(false);
-});
+  // The import compiles the page's whole tree, which takes more than the default 5s on a busy machine.
+}, 30_000);
