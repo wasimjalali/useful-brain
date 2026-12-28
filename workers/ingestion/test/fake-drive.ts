@@ -18,6 +18,8 @@ export type DriveItem = {
   canDownload?: boolean;
   canListChildren?: boolean;
   size?: number;
+  /** Who shared it, for a folder shared with the account: one with no parent. */
+  sharedBy?: string;
 };
 
 const hex = async (algorithm: string, bytes: Uint8Array) =>
@@ -67,6 +69,8 @@ export class FakeDrive {
       name: item.name,
       mimeType: item.mimeType,
       trashed: item.trashed === true,
+      ...(item.parent ? { parents: [item.parent] } : {}),
+      ...(item.sharedBy ? { sharingUser: { displayName: item.sharedBy } } : {}),
       modifiedTime: item.modifiedTime ?? "2026-12-01T09:00:00.000Z",
       ...(blob ? { md5Checksum: await hex("MD5", item.content!), size: String(item.size ?? item.content!.byteLength) } : {}),
       capabilities: {
@@ -90,6 +94,11 @@ export class FakeDrive {
       return driveError(401, "authError");
     }
     if (url.pathname === "/drive/v3/files") {
+      if (url.searchParams.get("q") === `sharedWithMe = true and mimeType = '${FOLDER_MIME}' and trashed = false`) {
+        this.calls.push("shared");
+        const shared = [...this.items.values()].filter((item) => item.mimeType === FOLDER_MIME && !item.parent && !item.trashed);
+        return Response.json({ files: await Promise.all(shared.map((item) => this.describe(item))), incompleteSearch: false });
+      }
       const parent = /^'([^']+)' in parents and trashed = false$/.exec(url.searchParams.get("q") ?? "")?.[1];
       this.calls.push(`list ${parent}`);
       const folder = this.items.get(parent ?? "");

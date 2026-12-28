@@ -14,6 +14,8 @@ vi.mock("@/app/actions", () => ({ signOutAction: () => signOutAction() }));
 vi.mock("@/app/settings-actions", () => ({
   loadAdminSettingsAction: () => loadAdminSettingsAction(),
   setSupportDeskAction: (status: string) => setSupportDeskAction(status),
+  loadGithubConnectorAction: vi.fn(),
+  loadDriveConnectorAction: vi.fn(),
 }));
 
 const adminData = {

@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
+
 import { CheckIcon } from "@/components/icons";
-import { readersFor, UPLOAD_DEPARTMENTS, UPLOAD_ROLES, type UploadScope } from "@/lib/contracts/admin-manage-view";
+import { FormEnd } from "@/components/settings/connector-parts";
+import { groupsFor, readersFor, UPLOAD_DEPARTMENTS, UPLOAD_ROLES, type UploadScope } from "@/lib/contracts/admin-manage-view";
 import type { UploadReaders } from "@/lib/contracts/sources";
 import { FilterChip } from "@/ui/chip";
 import { Segmented } from "@/ui/segmented";
@@ -21,6 +24,11 @@ export type ReadersChoice = { scope: UploadScope | null; groups: string[] };
 /** The readers to send, or null while the choice is incomplete. */
 export function chosenReaders({ scope, groups }: ReadersChoice): UploadReaders | null {
   return scope === null ? null : readersFor(scope, groups);
+}
+
+/** The readers in one line: "Everyone", or their names. */
+export function readersLabel(readers: UploadReaders): string {
+  return readers.kind === "everyone" ? "Everyone" : groupsFor(readers).groups.join(", ");
 }
 
 /** Who can read a connector's files: everyone, or some departments or roles. */
@@ -67,5 +75,37 @@ export function ReadersPicker({
       ) : null}
       <p className="text-xs leading-4 text-muted-foreground">{note}</p>
     </div>
+  );
+}
+
+/** Readers edited in the row that shows them. */
+export function ReadersForm({
+  readers: current,
+  note,
+  busy,
+  problem,
+  onCancel,
+  onSave,
+}: {
+  readers: UploadReaders;
+  note: string;
+  busy: boolean;
+  problem: string | null;
+  onCancel: () => void;
+  onSave: (readers: UploadReaders) => void;
+}) {
+  const [choice, setChoice] = useState<ReadersChoice>(groupsFor(current));
+  const readers = chosenReaders(choice);
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (readers && !busy) onSave(readers);
+      }}
+    >
+      <ReadersPicker hideTitle note={note} onChange={setChoice} value={choice} />
+      <FormEnd disabled={busy || !readers} onCancel={onCancel} problem={problem} submitLabel="Save readers" />
+    </form>
   );
 }
