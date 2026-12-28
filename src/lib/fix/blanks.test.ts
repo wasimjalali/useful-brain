@@ -34,6 +34,10 @@ describe("blanksIn", () => {
     ["[Fill in the rate][USD]", ["[Fill in the rate]"]],
     ["[Fill in the schedule][Fill in the date]", ["[Fill in the schedule]", "[Fill in the date]"]],
     ["[Fill in]: the date", ["[Fill in]"]],
+    ...["(dd/mm/yyyy)", "(n/a)", "(USD/EUR)", "(12.50)", "(9.30am)", "(TBD: ask HR)", "(e.g. Monday)"].map(
+      (note): [string, string[]] => [`[Fill in the date]${note}`, ["[Fill in the date]"]],
+    ),
+    ["[Fill in owner]: Name: x", ["[Fill in owner]"]],
   ])("finds the blank in %s", (text, found) => {
     expect(blanksIn(text).map((one) => one.text)).toEqual(found);
   });
@@ -48,6 +52,10 @@ describe("blanksIn", () => {
     "[Fill in the form](https://example.com/form)",
     "[Fill in the form](forms/leave.pdf)",
     "[Fill in the form](#leave)",
+    "[Fill in the form](mailto:hr@example.com)",
+    "[Fill in the form](./leave)",
+    "[Fill in the form](../forms/)",
+    "[Fill in the form](leave.docx \"Leave\")",
     "[Fill in the form][hr-forms]\n\n[hr-forms]: https://example.com/form",
     "[Fill in the form]: https://example.com/form",
     "See [Fill in the form].\n\n[Fill in the form]: /forms/leave",

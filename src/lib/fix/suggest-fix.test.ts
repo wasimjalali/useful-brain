@@ -173,7 +173,7 @@ describe("checkedFix with evidence it sets aside", () => {
 
   it("keeps the document's words when every named passage is set aside, blank or not", () => {
     const passage: [FixPassage] = [{ section: "Parking", text: "Ask Maria Lopez for a parking permit." }];
-    const reply = { passage: 1, old: "Maria Lopez", new: "James Reed", sources: [1] };
+    const reply = { passage: 1, old: passage[0].text, new: "Ask James Reed for a parking permit.", sources: [1] };
     const other = evidence(1, "James Reed runs facilities from January.", null, "Facilities");
     expect(checkedFix(JSON.stringify(reply), passage, [other])).toMatchObject({ before: passage[0].text, after: passage[0].text, sources: [] });
   });
@@ -185,6 +185,29 @@ describe("checkedFix with evidence it sets aside", () => {
     const fix = checkedFix(JSON.stringify(reply), PASSAGES, [hotels, food]);
     expect(fix).toMatchObject({ after: fix.before, sources: [] });
     expect(fix.before).toContain("$60");
+  });
+
+  it("keeps a backed figure when another figure rests only on a passage set aside", () => {
+    const passage: [FixPassage] = [{ section: "Meals", text: "The daily meal limit is $60." }];
+    const meals = evidence(1, "The daily meal limit is $75.");
+    const parking = evidence(2, "Parking permits renew on 14 March.", null, "Parking");
+    const reply = { passage: 1, old: passage[0].text, new: "The daily meal limit is $75 from 14 March.", sources: [1, 2] };
+    expect(checkedFix(JSON.stringify(reply), passage, [meals, parking])).toMatchObject({
+      after: "The daily meal limit is $75 from [Fill in: figure] March.",
+      sources: [meals.item],
+    });
+  });
+
+  it("counts a short plural as its singular", () => {
+    const passage: [FixPassage] = [{ section: "Body", text: "The gym fee is $40." }];
+    const reply = { passage: 1, old: "is $40", new: "is $55", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), passage, [evidence(1, "Gym fees are now $55.", null, "Rates")]).after).toBe("The gym fee is $55.");
+  });
+
+  it("keeps a figure that a new blank like one elsewhere in the sentence would take", () => {
+    const passage: [FixPassage] = [{ section: "Welcome", text: "Dear [Fill in: figure], the fee is $60." }];
+    const reply = { passage: 1, old: "the fee is $60", new: "the fee is [Fill in: figure]", sources: [] };
+    expect(checkedFix(JSON.stringify(reply), passage, []).after).toBe(passage[0].text);
   });
 
   it("lets a template's own blank stay while the words around it change", () => {

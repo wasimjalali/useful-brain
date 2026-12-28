@@ -132,12 +132,15 @@ export function checkedFix(
   const sources = replaces ? named.filter((source) => paired.has(source) || isAbout(source, topic)) : named;
   const backing = [passage.text, ...sources.map((source) => source.text)];
   const words = blankUnbackedFigures(wording, backing);
-  // The wording may rest on a passage set aside, which the window won't show: all of them, or the only one with a figure.
+  // The wording may rest on a passage set aside, which the window won't show: all of them, or the only one with a figure
+  // while nothing else in it corrects one.
   const rejected = named.filter((source) => !sources.includes(source)).map((source) => source.text);
+  const corrects = [...figuresIn(withoutBlanks(words))].some((figure) => !figuresIn(passage.text).has(figure));
   const hidden =
-    rejected.length > 0 && (sources.length === 0 || blankUnbackedFigures(wording, [...backing, ...rejected]) !== words);
+    rejected.length > 0 &&
+    (sources.length === 0 || (!corrects && blankUnbackedFigures(wording, [...backing, ...rejected]) !== words));
   // And with nothing that says what's right, a blank would only take away what the document knows.
-  const unbacked = sources.length === 0 && newBlanks(words, before).length > 0;
+  const unbacked = sources.length === 0 && newBlanks(words, old).length > 0;
   if (!withoutBlanks(words).trim()) {
     return unchangedFix(passages);
   }

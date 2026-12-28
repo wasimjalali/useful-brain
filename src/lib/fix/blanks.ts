@@ -10,11 +10,14 @@ const BLANK = new RegExp(
   "giu",
 );
 const COLON = /^\s*[:–—-]/;
-/** What a link points at, unlike a note in brackets such as "(TBD)" or "(s)". */
-const TARGET = /^\((?:[a-z][a-z0-9+.-]*:|[#/.<]|[^\s()]*(?:\/|\.[a-z0-9]{2,5}(?![a-z0-9])))/i;
-
+/**
+ * What a link points at, unlike a note such as "(TBD)", "(n/a)" or "(9.30am)": a web or mail address, an anchor, a path
+ * from "/", "./" or "../", or a file with an extension.
+ */
+const ADDRESS = String.raw`(?:https?:|mailto:|#|\.{0,2}\/|[^\s()]*\.[a-z][a-z0-9]{0,4}(?=[\s)#?]|$))`;
+const TARGET = new RegExp(String.raw`^\(${ADDRESS}`, "i");
 /** What follows a reference definition's "[name]". */
-const DEFINITION = String.raw`:[ \t]*(?:<|#|\/|\.|[a-z][a-z0-9+.-]*:)`;
+const DEFINITION = String.raw`:[ \t]*<?${ADDRESS}`;
 
 /** `what` is what's missing, as written, or "" when it doesn't say. */
 export type Blank = { start: number; end: number; text: string; what: string };
