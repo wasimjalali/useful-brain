@@ -144,6 +144,21 @@ describe("back to the chat just left, before the new chat's page arrives", () =>
     expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("shows it again on the browser's Back", async () => {
+    mount();
+    await open(/New chat/);
+    expect(screen.getByText("blank chat")).toBeVisible();
+    expect(window.location.pathname).toBe("/chat");
+    const back = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    await act(async () => {
+      window.history.back();
+      await back;
+    });
+    expect(window.location.pathname).toBe("/chat/c1");
+    expect(screen.getByText("saved chat")).toBeVisible();
+    expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
+  });
+
   it("shows it again when its delete is undone", async () => {
     mount();
     pickInChatMenu("Parental leave", "Delete");

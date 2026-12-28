@@ -1,10 +1,11 @@
-import { createContext, startTransition, use, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, startTransition, use, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { vi } from "vitest";
 
 /**
  * A stand-in for Next's app router, for tests that switch pages: `vi.mock("next/navigation", () => import(".../test-router"))`
  * and render <TestApp>. Like Next, it switches in a transition, keeps a visited page's elements until a refresh, gives
- * each visit a new instance, and follows history.pushState and replaceState without changing the page.
+ * each visit a new instance, and follows history.pushState and replaceState without changing the page. Back brings the
+ * entry's own page, instance included, and drops a switch still on its way.
  */
 type Page = ReactNode | Promise<ReactNode>;
 type Location = { url: string; page: string; visit: number };
@@ -47,21 +48,32 @@ export function TestApp({
   const [location, setLocation] = useState<Location>({ url: start, page: start, visit: 0 });
   const [kept, setKept] = useState<{ pages: Map<string, Page> }>(() => ({ pages: new Map() }));
 
+  // What each history entry shows. Like Next, an entry keeps the page on screen when it was made.
+  const shown = useRef({ page: start, visit: 0 });
   useEffect(() => {
-    window.history.replaceState(null, "", start);
+    shown.current = { page: location.page, visit: location.visit };
+  }, [location]);
+  useEffect(() => {
+    window.history.replaceState(shown.current, "", start);
     const follow = (url?: string | URL | null) => {
       if (url) startTransition(() => setLocation((current) => ({ ...current, url: String(url) })));
     };
+    const back = (event: PopStateEvent) => {
+      const url = `${window.location.pathname}${window.location.search}`;
+      startTransition(() => setLocation({ url, ...(event.state as Omit<Location, "url">) }));
+    };
     const { pushState, replaceState } = window.history;
-    window.history.pushState = function (data, unused, url) {
-      pushState.call(this, data, unused, url);
+    window.history.pushState = function (_data, unused, url) {
+      pushState.call(this, shown.current, unused, url);
       follow(url);
     };
-    window.history.replaceState = function (data, unused, url) {
-      replaceState.call(this, data, unused, url);
+    window.history.replaceState = function (_data, unused, url) {
+      replaceState.call(this, shown.current, unused, url);
       follow(url);
     };
+    window.addEventListener("popstate", back);
     return () => {
+      window.removeEventListener("popstate", back);
       window.history.pushState = pushState;
       window.history.replaceState = replaceState;
     };
@@ -69,7 +81,8 @@ export function TestApp({
 
   const push = useCallback((href: string) => {
     startTransition(() => {
-      window.history.pushState(null, "", href);
+      // The address New chat already moved to gets no second entry.
+      if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState(null, "", href);
       setLocation((current) => ({ url: href, page: href, visit: current.visit + 1 }));
     });
   }, []);
