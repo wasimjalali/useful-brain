@@ -17,7 +17,7 @@ function figureOf(token: string): string {
 /** Digits, or a number written as a word. "One" and "zero" are left out: "one of the managers" states no figure. */
 const FIGURE = new RegExp(`\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\b(?:${NUMBER_WORDS.slice(2).join("|")})\\b`, "gi");
 
-function figuresIn(text: string): Set<string> {
+export function figuresIn(text: string): Set<string> {
   const figures = new Set([...text.matchAll(FIGURE)].map((match) => figureOf(match[0])));
   // A source's "one" and "zero" still back a draft's 1 and 0.
   for (const match of text.matchAll(/\b(?:zero|one)\b/gi)) {

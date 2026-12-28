@@ -22,6 +22,7 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import type { ApprovalView as ApprovalRecord } from "@/lib/contracts/approvals";
+import type { RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
@@ -154,6 +155,7 @@ type RenderOptions = {
   identity?: typeof member;
   suggestions?: Array<{ question: string; department: string }>;
   scopeDocumentId?: string | null;
+  running?: RunningTurnView;
 };
 
 function renderChat(options: RenderOptions = {}) {
@@ -179,7 +181,7 @@ function renderChat(options: RenderOptions = {}) {
         cancelAction={options.cancelAction}
         initialConversation={
           options.initialTurns
-            ? { id: "conversation-1", title: "Saved chat", turns: options.initialTurns }
+            ? { id: "conversation-1", title: "Saved chat", turns: options.initialTurns, running: options.running }
             : null
         }
         suggestions={options.suggestions}
@@ -1189,6 +1191,57 @@ describe("approval", () => {
     renderChat({ initialTurns: [approvalTurn({ ...pending, expiresAt: Date.now() - 1000 })] });
     expect(screen.getByText("This approval expired. Ask again to get a fresh one.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve and run" })).toBeNull();
+  });
+});
+
+describe("a source that changed since a stored answer", () => {
+  const line = "Parental Leave Policy has changed since this answer.";
+  const old = stored("msg-1", "How much leave do I get?", grounded, { changedDocumentIds: ["bw_hr_parental_leave_policy"] });
+
+  it("is said under the answer, and Ask again asks the same question in this chat", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(answerFor("You get twenty weeks", { assistantMessageId: "msg-2" })));
+    renderChat({ askAction, initialTurns: [old] });
+    expect(screen.getByText(line, { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeDisabled();
+    expect(askAction).toHaveBeenCalledWith(
+      expect.objectContaining({ question: "How much leave do I get?", conversationId: "conversation-1" }),
+    );
+    await screen.findByText(/You get twenty weeks/);
+    // The old answer stays, with its line; the new one has none.
+    expect(screen.getAllByRole("button", { name: "Ask again" })).toHaveLength(1);
+  });
+
+  it("isn't said of an answer that finishes while the person watches, after a reload", async () => {
+    // Its stored copy is what shows, so it does carry the change.
+    let say: ((message: { data: string }) => void) | undefined;
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        addEventListener(type: string, listener: (message: { data: string }) => void) {
+          if (type === "turn") say = listener;
+        }
+        close() {}
+      },
+    );
+    const loadConversation = vi.fn(async () =>
+      actionSuccess({ id: "conversation-1", title: "Saved chat", createdAt: 1, updatedAt: 1, turns: [old] } as never),
+    );
+    renderChat({
+      actions: makeActions({ loadConversation }),
+      initialTurns: [],
+      running: { requestId: "r-1", question: old.question, startedAt: Date.now() },
+    });
+    act(() => say?.({ data: JSON.stringify({ kind: "done", seq: 1, at: 1 }) }));
+    expect(await screen.findByText("Answered in 2.1 s")).toBeInTheDocument();
+    expect(screen.queryByText(line, { exact: false })).toBeNull();
+  });
+
+  it("isn't said in View as, where it was judged with the admin's own rights", () => {
+    nav.search = "viewAs=p1";
+    renderChat({ identity: admin, initialTurns: [old] });
+    expect(screen.getByText(/You get sixteen weeks/)).toBeInTheDocument();
+    expect(screen.queryByText(line, { exact: false })).toBeNull();
   });
 });
 

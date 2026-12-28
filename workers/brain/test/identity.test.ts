@@ -62,7 +62,7 @@ describe("Web-to-Brain identity", () => {
     expect(await response.json()).toEqual({
       id: "principal-alice",
       kind: "user",
-      subject: "alice@karkoai.com",
+      subject: "alice@example.com",
       name: null,
       email: null,
       roles: ["operator"],
@@ -79,7 +79,7 @@ describe("Web-to-Brain identity", () => {
     await db
       .prepare(
         `INSERT INTO auth_users (id, email, name, password_hash, created_at, updated_at, disabled_at)
-         VALUES ('principal-alice', 'alice@karkoai.com', 'Alice', 'not-a-real-hash', 1, 1, 2)`,
+         VALUES ('principal-alice', 'alice@example.com', 'Alice', 'not-a-real-hash', 1, 1, 2)`,
       )
       .run();
     try {

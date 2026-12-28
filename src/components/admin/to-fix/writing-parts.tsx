@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { XIcon } from "@/components/icons";
-import { documentHref } from "@/components/search/search-host";
+import { documentHref } from "@/components/search/document-href";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ANSWER_BODY_MAX, type FixSource } from "@/lib/contracts/to-fix";
-import { blanksIn } from "@/lib/fix/blanks";
+import { newBlanks } from "@/lib/fix/blanks";
 import { readersLabel } from "@/lib/library/mappers";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -86,6 +86,7 @@ export function WritingBox({
   disabled,
   focusOnOpen,
   maxLength = ANSWER_BODY_MAX,
+  had = "",
 }: {
   label: string;
   value: string;
@@ -94,10 +95,12 @@ export function WritingBox({
   /** Starts on the first blank, the first thing to do. */
   focusOnOpen: boolean;
   maxLength?: number;
+  /** The words being replaced, whose own blanks ask for nothing. */
+  had?: string;
 }) {
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
-  const blanks = blanksIn(value);
+  const blanks = newBlanks(value, had);
 
   function select({ start, end }: { start: number; end: number }) {
     ref.current?.focus();
@@ -134,7 +137,7 @@ export function WritingBox({
             {blanks.map((blank) => (
               <li key={blank.start}>
                 <Button disabled={disabled} onClick={() => select(blank)} size={32}>
-                  {blank.text.slice("[Fill in: ".length, -1)}
+                  {blank.what || "Fill in"}
                 </Button>
               </li>
             ))}

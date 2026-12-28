@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { takeRefresh } from "@/components/shell/page-freshness";
 import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
 import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
 import type { ActionResult } from "@/lib/rag/app-errors";
@@ -246,6 +247,124 @@ describe("SourcesWorkspace polling", () => {
     await tick(SOURCES_POLL_MS);
     expect(loadSources).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("SourcesWorkspace when the call never reaches the server", () => {
+  const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  const unread = "Couldn't load the latest sources.";
+
+  it("shows a retry when a poll is rejected, and polls on after it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>()
+      .mockImplementationOnce(offline)
+      .mockResolvedValue(ok(building(50)));
+    mount(building(), actions({ loadSources }));
+    await tick(SOURCES_POLL_MS * 3);
+    expect(loadSources).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(unread);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(3);
+  });
+
+  async function reindex() {
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
+    await tick(0);
+  }
+
+  // A refresh that can't fetch turns into a full page load, which offline is the browser's error page.
+  it("keeps the page when the reload after a change is rejected, and refreshes once Retry reads", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>()
+      .mockImplementationOnce(offline)
+      .mockResolvedValue(ok(building(0)));
+    mount(sources(), actions({ loadSources }));
+    await reindex();
+    expect(screen.getByRole("alert")).toHaveTextContent(unread);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("save");
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(0);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Building a draft" })).toBeInTheDocument();
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the page when the reload after closing an upload is rejected", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = actions({ loadSources: vi.fn<SourcesActions["loadSources"]>().mockImplementation(offline) });
+    mount(sources(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Upload documents" }));
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "a.md")] } });
+    await tick(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(unread);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("clears the alert and resumes progress when a page refresh brings newer data", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = actions({ loadSources: vi.fn<SourcesActions["loadSources"]>().mockImplementationOnce(offline).mockResolvedValue(ok(building(50))) });
+    const view = mount(building(), a);
+    await tick(SOURCES_POLL_MS);
+    expect(screen.getByRole("alert")).toHaveTextContent(unread);
+    view.rerender(<SourcesWorkspace actions={a} initial={building(20)} peopleTotal={12} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await tick(SOURCES_POLL_MS);
+    expect(a.loadSources).toHaveBeenCalledTimes(2);
+  });
+
+  const notSaved = "Couldn't save the change. Try again.";
+  it.each([
+    ["Promote draft", "Promote", "offline", offline, offline, notSaved, unread],
+    ["Discard", "Discard", "offline", offline, offline, notSaved, unread],
+    ["Promote draft", "Promote", "refused", async () => fail("Not promoted."), async () => fail("No answer."), "Not promoted.", "No answer."],
+    ["Discard", "Discard", "refused", async () => fail("Not discarded."), async () => fail("No answer."), "Not discarded.", "No answer."],
+  ])("says both that %s failed and that the reload did (%s, %s)", async (open, confirm, _how, step, read, stepSays, readSays) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>().mockImplementationOnce(read).mockResolvedValue(ok(passed()));
+    mount(passed(), actions({ loadSources, promoteDraft: vi.fn(step), discardDraft: vi.fn(step) }));
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: confirm }));
+    await tick(0);
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    expect(screen.getByText(stepSays)).toBeInTheDocument();
+    expect(screen.getByText(readSays)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(0);
+    expect(screen.queryByText(readSays)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(stepSays);
+  });
+
+  it("marks the other pages as changed even if the reload after a change never works", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    takeRefresh("/admin/sources");
+    const view = mount(sources(), actions({ loadSources: vi.fn<SourcesActions["loadSources"]>().mockImplementation(offline) }));
+    await reindex();
+    view.unmount();
+    expect(takeRefresh("/admin")).toBe(true);
+  });
+
+  it("leaves a refused step's message when a later read succeeds", async () => {
+    const a = actions({
+      loadSources: vi.fn(async () => ok(passed())),
+      promoteDraft: vi.fn(async () => fail("The draft changed. Check it and promote again.")),
+    });
+    mount(passed(), a);
+    fireEvent.click(screen.getByRole("button", { name: "Promote draft" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Promote" }));
+    await tick(0);
+    expect(a.loadSources).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert")).toHaveTextContent("The draft changed.");
   });
 });
 
@@ -624,6 +743,20 @@ describe("SourcesWorkspace upload", () => {
     expect(within(screen.getByRole("list", { name: "Files" })).getByText(/HR/)).toBeInTheDocument();
   });
 
+  it("keeps polling a file's status after a call that never reached the server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const uploadStatus = vi.fn<SourcesActions["uploadStatus"]>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(ok<UploadStatus>({ batchId: "b1", files: [{ id: "f0", name: "a.md", stage: "ready" }] }));
+    mount(sources(), actions({ uploadStatus }));
+    fireEvent.click(screen.getByRole("button", { name: "Upload documents" }));
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "a.md")] } });
+    await tick(0);
+    await tick(3000);
+    expect(uploadStatus).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByRole("dialog")).getByText("Ready")).toBeInTheDocument();
+  });
+
   it("keeps the readers locked and the file working when status polls fail", async () => {
     const uploadStatus = vi.fn(async () => fail("Couldn't read the upload status."));
     mount(sources(), actions({ uploadStatus }), { initialUploadOpen: true });
@@ -912,7 +1045,9 @@ describe("SourcesWorkspace admin changes", () => {
             { id: "g-b", kind: "reindex", createdAt: NOW, closedAt: NOW, outcome: "promoted", errorCode: null, checksErrorCode: null },
           ],
           syncs: [
-            { id: "s-1", repository: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", createdAt: NOW, finishedAt: NOW },
+            { id: "s-1", provider: "github", name: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", errorItem: null, createdAt: NOW, finishedAt: NOW },
+            { id: "s-2", provider: "drive", name: "Policies", status: "failed", errorCode: "FOLDER_TRASHED", errorItem: null, createdAt: NOW, finishedAt: NOW },
+            { id: "s-3", provider: "drive", name: "Contracts", status: "failed", errorCode: "FOLDER_NOT_SHARED", errorItem: null, createdAt: NOW, finishedAt: NOW },
           ],
         },
       }),
@@ -927,5 +1062,10 @@ describe("SourcesWorkspace admin changes", () => {
     expect(syncs).toHaveTextContent("brightwell/handbook");
     expect(syncs).toHaveTextContent("GitHub rejected the token.");
     expect(within(syncs).getByText("TOKEN_REJECTED")).toBeInTheDocument();
+    expect(syncs).toHaveTextContent("Policies");
+    expect(syncs).toHaveTextContent("This folder is in the trash in Google Drive. Nothing was removed.");
+    // Settings has the address this one asks to share with; Past syncs doesn't.
+    expect(syncs).toHaveTextContent("Settings, Connectors shows the address to share it with again.");
+    expect(syncs).not.toHaveTextContent("the address above");
   });
 });

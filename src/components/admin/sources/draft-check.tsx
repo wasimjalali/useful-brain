@@ -90,7 +90,7 @@ export function DraftCheck({
       return;
     }
     setOpen(null);
-    setResult((current) => current && { ...current, conflicts: current.conflicts.filter(({ id }) => id !== conflict.id) });
+    setResult((current) => current && { ...current, conflicts: current.conflicts.filter((other) => passagesOf(other) !== passagesOf(conflict)) });
   }
 
   return (
@@ -139,6 +139,9 @@ export function DraftCheck({
     </>
   );
 }
+
+/** Not a conflict puts aside two passages, with every disagreement between them. */
+const passagesOf = ({ a, b }: ToFixConflict) => [a, b].map(({ document, text }) => JSON.stringify([document.id, text])).sort().join();
 
 /** Either side of a disagreement can be the wrong one, and each has its own wording. */
 const keyOf = ({ conflict, document }: { conflict: ToFixConflict; document: { id: string } }) => `${conflict.id}/${document.id}`;

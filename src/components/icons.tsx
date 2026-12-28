@@ -126,18 +126,45 @@ export function RotateCcwIcon(props: IconProps) {
   );
 }
 
-export function ThumbsUpIcon(props: IconProps) {
+/** The ink inside a thumb's outline, up to its cuff. Always drawn, so filling and emptying can fade. */
+function ThumbFill({ d, filled }: { d: string; filled: boolean }) {
+  return (
+    <path
+      className={filled ? "ub-thumb-fill opacity-100" : "ub-thumb-fill opacity-0"}
+      d={d}
+      data-filled={filled}
+      fill="currentColor"
+      stroke="none"
+    />
+  );
+}
+
+/** `filled` says whether it's the person's vote. Leave it out for a plain outline. */
+export function ThumbsUpIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
   return (
     <Icon {...props}>
+      {filled === undefined ? null : (
+        <ThumbFill
+          d="M7 22V10h-.24a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88L14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22Z"
+          filled={filled}
+        />
+      )}
       <path d="M7 10v12" />
       <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
     </Icon>
   );
 }
 
-export function ThumbsDownIcon(props: IconProps) {
+/** `filled` says whether it's the person's vote. Leave it out for a plain outline. */
+export function ThumbsDownIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
   return (
     <Icon {...props}>
+      {filled === undefined ? null : (
+        <ThumbFill
+          d="M17 2v12h.24a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88L10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2Z"
+          filled={filled}
+        />
+      )}
       <path d="M17 14V2" />
       <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
     </Icon>

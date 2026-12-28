@@ -277,6 +277,7 @@ describe("adding the answer", () => {
     const bad = [
       answerBody({ body: "Ask [Fill in: who approves]." }),
       answerBody({ title: "[Fill in: title]" }),
+      answerBody({ body: "Ask [fill in who approves]." }),
       answerBody({ title: " " }),
       answerBody({ body: " [1] " }),
       answerBody({ readers: { kind: "departments", names: [] } }),
@@ -476,6 +477,7 @@ describe("adding a fix", () => {
     expect(await moved.json()).toMatchObject({ message: "This document changed since. Reload the page and suggest a fix again." });
     const bad = [
       { after: "Reviewed every [Fill in: how often]." },
+      { after: "Reviewed every [Fill in the schedule]." },
       { after: ` ${VENDOR_LINE} ` },
       { after: "x".repeat(VENDOR_LINE.length + 20_001) },
       { before: "" },
@@ -488,6 +490,13 @@ describe("adding a fix", () => {
     }
     expect((await post("/admin/to-fix/fix", fixBody(), cookies["member-maya"])).status).toBe(403);
     expect(await files()).toEqual([]);
+  });
+
+  it("lets the blanks the old words already had stay, and no new one", async () => {
+    const template = { before: "Dear [Fill in name], you start at 9." };
+    // Past the blank check, to the refusal of words the document doesn't have.
+    expect((await post("/admin/to-fix/fix", fixBody({ ...template, after: "Dear [Fill in name], you start at 8." }))).status).toBe(409);
+    expect((await post("/admin/to-fix/fix", fixBody({ ...template, after: "Dear [Fill in name], see [Fill in name]." }))).status).toBe(400);
   });
 
   it("never saves over a version that went live since the suggestion, even when the wording itself still stands", async () => {

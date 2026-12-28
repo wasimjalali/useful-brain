@@ -228,6 +228,84 @@ it("leaves out someone refused again while others are being told, however they s
   expect(await fixStatus()).toBe("live");
 });
 
+it("leaves out someone who votes down an answer they got since it went live, while others are being told", async () => {
+  await refuse("member-maya");
+  await refuse("member-priya");
+  await liveFix();
+  // Maya asked again and got an answer from the live fix. Her vote lands after the questions were read.
+  await seedTurn({ id: "fo-voted", owner: "member-maya", question: QUESTION, at: Date.now() });
+  const racing = landing(
+    () =>
+      env.OPERATIONS_DB.prepare(
+        "INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at) VALUES ('fo-voted', 'member-maya', 'down', 'wrong', ?)",
+      ).bind(Date.now()).run(),
+    1,
+  );
+  // An open request keeps her among the people to tell, though her refusal has an answer after it.
+  await call("/document-requests", cookies["member-maya"], { json: { question: QUESTION } });
+  await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+  await settleQuestionFixes(racing as never, env.CORPUS_DB as never, Date.now() + 1);
+  expect(await own("member-maya")).toMatchObject([{ status: "open" }]);
+  expect(await own("member-priya")).toMatchObject([{ question: QUESTION, status: "answered" }]);
+  expect(await fixStatus()).toBe("live");
+  expect(await question()).toMatchObject({ people: 1, votes: [{ reason: "wrong", people: 1 }] });
+});
+
+describe("someone who asked again since it went live and only got a part", () => {
+  const partly = async (owner: PersonaId, at = Date.now()) => {
+    turns += 1;
+    await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at });
+    await env.OPERATIONS_DB.prepare("UPDATE messages SET structured_paragraphs_json = ? WHERE id = ?")
+      .bind(JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]), `fo-${turns}`)
+      .run();
+  };
+  const settle = (db: unknown) => settleQuestionFixes(db as never, env.CORPUS_DB as never, Date.now() + 1);
+
+  it("isn't told it's answered, whether they were refused before or only sent a request", async () => {
+    await refuse("member-maya");
+    await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+    await refuse("member-jordan");
+    await liveFix();
+    await partly("member-maya");
+    await partly("member-priya");
+    await settle(env.OPERATIONS_DB);
+    expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
+    expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
+    expect(await question()).toMatchObject({ people: 2 });
+  });
+
+  it("is told once a whole answer came after the part, and not when the part came last", async () => {
+    const wholly = async (owner: PersonaId, at: number) => {
+      turns += 1;
+      await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at });
+    };
+    for (const person of ["member-maya", "member-priya"] as const) {
+      await call("/document-requests", cookies[person], { json: { question: QUESTION } });
+    }
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+    await liveFix();
+    const now = Date.now();
+    await partly("member-maya", now - 100);
+    await wholly("member-maya", now);
+    await wholly("member-priya", now - 100);
+    await partly("member-priya", now);
+    await settle(env.OPERATIONS_DB);
+    expect(await own("member-maya")).toMatchObject([{ status: "answered" }]);
+    expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
+  });
+
+  it("isn't told either when that lands while others are being told", async () => {
+    await refuse("member-maya");
+    await refuse("member-jordan");
+    await liveFix();
+    await settle(landing(() => partly("member-maya"), 1));
+    expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
+  });
+});
+
 it("tells nobody while refusals keep landing on someone it would tell, and the next pass finishes", async () => {
   await refuse("member-maya");
   await liveFix();

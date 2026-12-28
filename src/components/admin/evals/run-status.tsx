@@ -38,12 +38,12 @@ export function RunStatus({ run, open }: { run: EvalRunRowView; open: boolean })
           <span>
             {"The run of "}
             <LocalTime at={run.startedAt} />
-            {` stopped after ${run.done} of ${run.total} questions. Run evals again for a full result.`}
+            {` stopped after ${run.done} of ${run.total} questions. It stops if the library, the app or ${run.startedBy}'s access changes, or if it gets stuck. Run evals again for a full result.`}
           </span>
         </>
       )}
       {open || run.done === 0 ? null : (
-        <Link className="ub-ring ml-auto rounded-xs font-medium underline underline-offset-2" href={runHref(run.id)} scroll={false}>
+        <Link className="ub-ring ml-auto rounded-xs font-medium underline underline-offset-2 transition-colors duration-(--app-dur-tone) hover:text-foreground-3" href={runHref(run.id)} scroll={false}>
           {running ? "See answers so far" : "See its answers"}
         </Link>
       )}

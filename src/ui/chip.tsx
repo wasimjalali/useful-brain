@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 // hovering never dims it.
 export const CHIP_SHAPE = [
   "group/chip h-7.5 min-w-0 gap-1.5 rounded-sm py-0 text-sm font-normal hover:text-foreground",
-  "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
+  "transition-[background-color,color,scale] duration-(--app-dur-tone) ease-out not-disabled:active:scale-(--app-press)",
   "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100",
 ].join(" ");
 export const CHIP = [

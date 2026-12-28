@@ -1,5 +1,6 @@
 import { utcDayLabel } from "@/lib/format";
 import { isReviewOverdue } from "@/lib/document-dates";
+import { driveSyncErrorMessage } from "@/lib/contracts/drive-connector";
 import { driveHref } from "@/lib/drive-href";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
@@ -215,14 +216,25 @@ const SYNC_OUTCOME: Record<SyncHistoryEntry["status"], { label: string; tone: Hi
   failed: { label: "Failed", tone: "danger" },
 };
 
+/** Settings' words for this one point at the address shown there, so here they say where that is. */
+const DRIVE_FOLDER_NOT_SHARED =
+  "Useful Brain can't open this folder any more. Settings, Connectors shows the address to share it with again. Nothing was removed.";
+
+/** The words Settings uses for the same sync. */
+function syncDetail({ provider, errorCode, errorItem }: SyncHistoryEntry): string | null {
+  if (!errorCode) return null;
+  if (provider === "drive" && errorCode === "FOLDER_NOT_SHARED") return DRIVE_FOLDER_NOT_SHARED;
+  return provider === "drive" ? driveSyncErrorMessage(errorCode, errorItem) : syncFailureMessage(errorCode);
+}
+
 function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
   return {
     id: entry.id,
-    title: entry.repository,
+    title: entry.name,
     dateLabel: utcDayLabel(entry.finishedAt ?? entry.createdAt),
     outcome: SYNC_OUTCOME[entry.status].label,
     tone: SYNC_OUTCOME[entry.status].tone,
-    detail: entry.errorCode ? syncFailureMessage(entry.errorCode) : null,
+    detail: syncDetail(entry),
     code: entry.errorCode,
   };
 }
