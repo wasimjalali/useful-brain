@@ -77,7 +77,7 @@ export function harnessProvenance(
 
 // Bumped when scoring semantics change so a resume never mixes rows scored
 // under different identity or metric rules.
-const HARNESS_VERSION = 4;
+const HARNESS_VERSION = 5;
 
 type LiveCheckpoint = {
   harnessVersion?: number;

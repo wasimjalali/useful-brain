@@ -38,6 +38,12 @@ describe("evaluateCase", () => {
       expect(outcome.citedSources).toEqual(["return_policy.md"]);
     });
 
+    it("fails when the answer says part of the question wasn't found", () => {
+      const answer = buildAnswer();
+      answer.structuredAnswer.paragraphs.push({ text: "Not found.", citations: [], kind: "missing_part" });
+      expect(evaluateCase({ kind: "grounded", mustCiteSource: "return_policy.md" }, answer).status).toBe("fail");
+    });
+
     it("fails when the answer cites the wrong source", () => {
       const outcome = evaluateCase(
         { kind: "grounded", mustCiteSource: "shipping_policy.md" },

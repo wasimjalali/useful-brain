@@ -5,9 +5,9 @@ import {
   type CitedRetrievalResult,
 } from "../answer/contract";
 import { IN_FORCE_RULE } from "../answer/in-force";
-import type { AnswerCoveragePass, GroundedAnswerRepair } from "../agent/run";
+import { identifierTokens, type AnswerCoveragePass, type GroundedAnswerRepair } from "../agent/run";
 import { ExtractionTruncatedError } from "../agent/extraction-truncated";
-import { hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
+import { documentTitleTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
 import { MODELS_WITH_MANDATORY_REASONING, MODELS_WITHOUT_THINKING_TOGGLE } from "./eval-override";
 import {
   parseWorkersAiChatMessage,
@@ -346,10 +346,35 @@ function quotesJsonCandidates(raw: string): string[] {
 }
 
 /**
+ * Whether a passage is about the question: it holds an identifier from it (B5, ERR-7702) or two of its words, in the
+ * text, its section or its document's name. A question with fewer words of its own ("And who pays?") needs only those.
+ * The passage and not the coverage quote, because a right answer can be as short as "Legal aims to respond within 5
+ * business days." One shared word is how "Legal reviews redlines within 3 business days" came to answer how quickly
+ * Legal answers on a press release.
+ */
+export function passageAboutQuestion(
+  question: string,
+  passage: Pick<CitedRetrievalResult, "section" | "source" | "text">,
+): boolean {
+  const passageText = `${passage.text} ${passage.section} ${documentTitleTokens(passage.source).join(" ")}`;
+  const about = askedTerms(passageText);
+  const asked = askedTerms(question);
+  const shared = [...asked].filter((term) => about.has(term));
+  const named = identifiers(passageText);
+  return shared.length >= Math.min(2, asked.size) || [...identifiers(question)].some((name) => named.has(name));
+}
+
+/** `identifierTokens` leaves out codes of two characters, and salary bands are named that way (B5). */
+function identifiers(text: string): Set<string> {
+  return new Set([...identifierTokens(text), ...(text.match(/\b[a-z]\d\b/giu) ?? [])].map((name) => name.toLowerCase()));
+}
+
+/**
  * Second-pass coverage for multi-part questions: returns extra verbatim
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
  * must copy an evidence Text field exactly and carry that field's label;
- * a quote the draft already states under the same label is dropped.
+ * a quote the draft already states under the same label is dropped, and so is
+ * one from a passage about something else (`passageAboutQuestion`).
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -387,6 +412,7 @@ export function createWorkersAiCoveragePass(
       text: normalizeSupportText(paragraph),
       labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
     }));
+    const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
     const seen = new Set<string>();
     const additions = parseExactQuoteItems(raw, evidence)
       .filter((item) => {
@@ -406,6 +432,7 @@ export function createWorkersAiCoveragePass(
               paragraph.text.includes(normalizeSupportText(item.quote)),
           ),
       )
+      .filter((item) => passageAboutQuestion(question, byLabel.get(item.citation)!))
       .map((item) => `${item.quote} ${item.citation}`);
     return additions.length > 0 ? additions.join("\n\n") : null;
   };
@@ -569,6 +596,19 @@ function contentTerms(text: string): Set<string> {
       .map(normalizeTerm)
       .filter((term) => term.length > 1 && !STOP_WORDS.has(term)),
   );
+}
+
+/** Words that say nothing about what a question is about, next to STOP_WORDS (which the overlap fallback is tuned to). */
+const FILLER_WORDS = new Set(
+  ("about after again all also any as at back be because been before both but by can could did does down each first from get " +
+    "gets give given go got had has have he her him his i if in into it its just last long many me month more much must my " +
+    "need needs new next no not now on once one only or our out over own per quickly see she should so some someone still take " +
+    "than that their them then there these they this those through time two until up us want wants was way we week were " +
+    "while will with within without would year you your").split(" ").map(normalizeTerm),
+);
+
+function askedTerms(text: string): Set<string> {
+  return new Set([...contentTerms(text)].filter((term) => !FILLER_WORDS.has(term)));
 }
 
 function normalizeTerm(term: string): string {
