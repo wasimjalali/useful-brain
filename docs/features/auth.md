@@ -7,10 +7,11 @@ No Playwright spec yet. The CI stack signs everyone in through the demo, so thes
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in" ("Signing in" while it runs), role "alert"
-  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. An empty email or password is asked for without calling the server. A dropped connection and a fault on our side each say so instead, and after any failure focus is on the password. A removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`. On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. An empty email or password is asked for without calling the server. A dropped connection and a fault on our side each say so instead, and after any failure focus is on the password. A removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`; if Brain can't be reached, it still renders with the default names and logs the failed read once. On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
   Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts,
-            src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts
+            src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts,
+            src/app/login/page.test.tsx, src/app/auth-branding.test.ts
 
 Auth: invite only
   Path:     /login
@@ -21,9 +22,9 @@ Auth: invite only
 Auth: a dead invite link
   Path:     /invite/<token>
   Selector: headings "This invite link is no longer valid" and "We couldn't check this invite link"
-  Expected: opening a used, expired, revoked, replaced or made-up link says it's no longer valid and to ask the admin for a new one, with no form; all of them read the same. Opening counts against the same per-IP limit as sign-in and accept, so past it the page says "Too many attempts" and never that the link is dead. A check that fails says it couldn't check and to reload. Opening a good link doesn't use it up.
-  Covered:  src/app/invite/[token]/page.test.tsx, workers/brain/test/invites.test.ts, workers/brain/test/demo-mode.test.ts,
-            e2e/workspace-member-flows.spec.ts
+  Expected: opening a used, expired, revoked, replaced or made-up link says it's no longer valid and to ask the admin for a new one, with no form; all of them read the same. Opening counts against the same per-IP limit as sign-in and accept, so past it the page says "Too many attempts" and never that the link is dead. A check that fails says it couldn't check and to reload; if Brain can't be reached for the workspace names too, the notice still shows with the default names. Opening a good link doesn't use it up.
+  Covered:  src/app/invite/[token]/page.test.tsx, src/app/auth-branding.test.ts, workers/brain/test/invites.test.ts,
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts
 
 Auth: accept an invite
   Path:     /invite/<token>
