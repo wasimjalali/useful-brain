@@ -34,8 +34,9 @@ import { useCitationBinding } from "./citation-link";
 import { ReviewOverdue } from "./review-overdue";
 import { Inspector, InspectorAction, InspectorActions, InspectorClose, InspectorHeader } from "./inspector";
 import { ReaderContents, type ContentsEntry } from "./reader-contents";
+import { useCitationWins } from "./use-citation-wins";
 import { useKeepPlace } from "./use-keep-place";
-import { useScrollWhenActive } from "./use-scroll-when-active";
+import { scrollToStart, useScrollWhenActive } from "./use-scroll-when-active";
 
 import "./reader.css";
 
@@ -66,10 +67,6 @@ export function readerCitations(doc: ReaderDocumentView): ReaderCitation[] {
 export function sectionIndex(doc: ReaderDocumentView, heading: string): number {
   const want = heading.trim().replace(/\s+/g, " ").toLowerCase();
   return doc.sections.findIndex((section) => section.heading.trim().replace(/\s+/g, " ").toLowerCase() === want);
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -338,7 +335,7 @@ export function DocumentReader({
 
   function goTo(index: number) {
     const target = sectionElement(index);
-    target?.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    if (target) scrollToStart(target);
     setCurrent(index);
   }
 
@@ -374,6 +371,11 @@ export function DocumentReader({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(index);
   }, [ready, hasTarget, section, visit, doc]);
+
+  // After the scrolls above: a place picked while the reader still scrolls is where it ends up.
+  const sectionAt = section ? sectionIndex(doc, section) : -1;
+  const place = hasTarget ? "[data-landing]" : sectionAt >= 0 ? `[data-section="${sectionAt}"]` : null;
+  useCitationWins(pane, ready ? place : null, `${doc.title}|${target?.n ?? ""}|${visit}`);
 
   useKeepPlace(pane, ready, target ? `${doc.title}|${target.n}` : doc.title);
 

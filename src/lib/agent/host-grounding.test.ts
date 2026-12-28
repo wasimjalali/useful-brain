@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MISSING_PART_TEXT } from "../answer/contract";
 import {
   BRAIN_INVALID_CITATION,
   BRAIN_KNOWLEDGE_UNAVAILABLE,
@@ -376,6 +377,8 @@ describe("modelSignalsInsufficientEvidence", () => {
     expect(
       modelSignalsInsufficientEvidence("The evidence does not mention moonlighting."),
     ).toBe(true);
+    // Copied from the history of a partial answer.
+    expect(modelSignalsInsufficientEvidence(MISSING_PART_TEXT)).toBe(true);
   });
 
   it("does not flag grounded answers", () => {

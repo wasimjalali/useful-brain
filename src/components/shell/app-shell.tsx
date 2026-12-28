@@ -154,6 +154,14 @@ export function AppShell({
   if (freshFromPath !== null && freshFromPath !== pathname) {
     setFreshFromPath(null);
   }
+  // The browser's Back before /chat arrives returns to that same path, so the path never changes here either.
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname !== "/chat") setFreshFromPath(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // A switch is a transition: the page being left stays up, whole, until the next one is ready, so no loading fallback
   // ever paints (React would hold the finished page back until 300 ms after it). The rail follows the click at once,
@@ -406,20 +414,22 @@ export function AppShell({
   // panel. The opener is the element focused outside the panel when one registers (a panel's own Expand re-registers
   // from inside it, and keeps the opener). Focus moves only if it was lost, and only once the page is no longer inert.
   const panelOpener = useRef<HTMLElement | null>(null);
+  const fallbackOpener = useRef<PanelRegistration["opener"]>(undefined);
   const registerPanel = useCallback((registration: PanelRegistration | null) => {
     const active = document.activeElement;
     if (registration && active instanceof HTMLElement && active !== document.body && !active.closest(".ub-panel-body")) {
       panelOpener.current = active;
     }
+    if (registration) fallbackOpener.current = registration.opener;
     setPanel(registration);
   }, []);
   const panelOpen = panel !== null;
   useEffect(() => {
     if (panelOpen) return;
-    const opener = panelOpener.current;
+    const opener = panelOpener.current ?? fallbackOpener.current?.();
     panelOpener.current = null;
     const active = document.activeElement;
-    if (opener?.isConnected && (active === null || active === document.body)) opener.focus();
+    if (opener?.isConnected && (active === null || active === document.body)) opener.focus({ preventScroll: true });
   }, [panelOpen]);
 
   const context = useMemo<ShellContextValue>(
@@ -530,7 +540,18 @@ export function AppShell({
           }}
           open={panel !== null && narrow}
         >
-          <SheetContent aria-describedby={undefined} className="ub-sheet-right" showCloseButton={false} side="right">
+          <SheetContent
+            aria-describedby={undefined}
+            className="ub-sheet-right"
+            onCloseAutoFocus={(event) => {
+              const opener = fallbackOpener.current?.();
+              if (!opener?.isConnected) return;
+              event.preventDefault();
+              opener.focus();
+            }}
+            showCloseButton={false}
+            side="right"
+          >
             <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
             <div className="ub-panel-body" ref={attachPanelHost} />
           </SheetContent>

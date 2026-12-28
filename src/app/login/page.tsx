@@ -1,7 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Metadata } from "next";
 
-import { loadWorkspaceBranding } from "@/app/shell-data";
+import { loadSignInBranding } from "@/app/auth-branding";
 import { AuthForm } from "@/components/auth/auth-form";
 import { DemoSignInReload } from "@/components/auth/demo-sign-in-reload";
 import { turnstileSiteKey, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
@@ -10,7 +10,7 @@ import { isDemoMode } from "@/lib/demo/demo-mode";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await loadWorkspaceBranding()).productName };
+  return { title: (await loadSignInBranding()).productName };
 }
 
 export default async function LoginPage() {
@@ -20,7 +20,7 @@ export default async function LoginPage() {
   }
   return (
     <AuthForm
-      branding={await loadWorkspaceBranding()}
+      branding={await loadSignInBranding()}
       turnstileSiteKey={turnstileSiteKey(env as SignInGuardEnv)}
     />
   );

@@ -9,7 +9,7 @@
 // its own chat and asserts only on what it made.
 import { readFileSync } from "node:fs";
 
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { DEMO_QUESTIONS, type DemoQuestion } from "../src/lib/demo/demo-script";
 import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
@@ -151,6 +151,145 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   const problem = page.getByRole("list", { name: "To fix" }).getByRole("listitem").filter({ hasText: question });
   await expect(problem).toContainText("No answer · 1 person · 1 request · today");
   await expect(problem.getByRole("button")).toHaveCount(0);
+});
+
+test("a vote moves its thumb when it's made, never after a reload, and only fills it with reduced motion", async ({ page }, info) => {
+  const votes = {
+    good: page.getByRole("log").getByRole("button", { name: "Good answer" }),
+    bad: page.getByRole("log").getByRole("button", { name: "Bad answer" }),
+  };
+  /** Records each CSS animation the page starts, by name: a look after the click could miss one that already ended. */
+  const watch = () => {
+    const names: string[] = [];
+    document.addEventListener("animationstart", (event) => names.push(event.animationName));
+    Object.assign(window, { startedAnimations: names });
+  };
+  /** The vote's save is a server action. */
+  const saved = () => page.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+  const started = () => page.evaluate(() => (window as unknown as { startedAnimations: string[] }).startedAnimations);
+  const ink = (vote: Locator) => vote.locator("[data-filled]");
+
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  // The suite runs with reduced motion: the thumb fills and the reasons show, and nothing moves.
+  await page.evaluate(watch);
+  const badSaved = saved();
+  await votes.bad.click();
+  await badSaved;
+  await expect(ink(votes.bad)).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("group", { name: /What was wrong/ })).toBeVisible();
+  expect(await started()).toEqual([]);
+
+  // Pictures for the report, not baselines: the filled thumb, a picked reason and its thank-you, in both themes.
+  const row = votes.bad.locator("xpath=..");
+  const size = await row.boundingBox();
+  const reasonSaved = saved();
+  await page.getByRole("button", { name: "Outdated", exact: true }).click();
+  await reasonSaved;
+  expect(await row.boundingBox()).toEqual(size);
+  await page.mouse.move(0, 0);
+  const picture = async (name: string, below: number) => {
+    const { x, y, width, height } = (await row.boundingBox())!;
+    const left = Math.max(0, x - 16);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      const body = await page.screenshot({ clip: { x: left, y: Math.max(0, y - 16), width: width + 32, height: height + below } });
+      await info.attach(`${name}-${colorScheme}`, { body, contentType: "image/png" });
+    }
+  };
+  await picture("vote-and-reasons", 48);
+
+  // On a phone the chips take two lines: Thanks fits between them, and above the open steps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("log").getByRole("button", { name: /^Answered in/ }).click();
+  const step = page.getByRole("log").locator('[data-slot="trace-line"]').first();
+  await expect(step).toBeVisible();
+  const reasons = page.getByRole("group", { name: /What was wrong/ });
+  for (const reason of ["Wrong", "Missing source"]) {
+    const picked = saved();
+    await reasons.getByRole("button", { name: reason, exact: true }).click();
+    await picked;
+    await page.mouse.move(0, 0);
+    await step.scrollIntoViewIfNeeded();
+    const thanks = (await reasons.locator('[data-thanks="true"]').boundingBox())!;
+    const others = await reasons.getByRole("button", { pressed: false }).all();
+    for (const other of [...others, step]) {
+      const box = (await other.boundingBox())!;
+      const apart =
+        box.y >= thanks.y + thanks.height ||
+        box.y + box.height <= thanks.y ||
+        box.x >= thanks.x + thanks.width ||
+        box.x + box.width <= thanks.x;
+      expect(apart, `Thanks for "${reason}" is clear of "${await other.textContent()}"`).toBe(true);
+    }
+    await picture(`vote-phone-${reason.toLowerCase().replace(" ", "-")}`, 96);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await votes.bad.hover();
+  await page.mouse.down();
+  await expect(votes.bad.locator("svg")).toHaveCSS("scale", "1");
+  // Let go elsewhere, so the press isn't a click.
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Turning motion on starts the answer's entrance (rise, settle-actions), which carries the button with it: measure
+  // once whatever holds the button has landed. Scroll-driven fades never finish, so only timed animations count.
+  await votes.good.evaluate(async (button) => {
+    const carrying = document.getAnimations().filter(
+      ({ effect, timeline }) =>
+        timeline === document.timeline && effect instanceof KeyframeEffect && effect.target?.contains(button),
+    );
+    await Promise.all(carrying.map((animation) => animation.finished));
+  });
+  const box = await votes.good.boundingBox();
+  await votes.good.hover();
+  await page.mouse.down();
+  await expect(votes.good.locator("svg")).toHaveCSS("scale", "0.86");
+  // The glyph gives, never the button.
+  expect(await votes.good.boundingBox()).toEqual(box);
+  const goodSaved = saved();
+  await page.mouse.up();
+  await expect(ink(votes.good)).toHaveCSS("opacity", "1");
+  await expect(ink(votes.bad)).toHaveCSS("opacity", "0");
+  await expect.poll(started).toContain("vote-up");
+  // The down vote made under reduced motion didn't play when motion came back.
+  expect(await started()).not.toContain("vote-down");
+
+  // The vote is stored: it shows filled, and still.
+  await (await goodSaved).finished();
+  await page.addInitScript(watch);
+  await page.reload();
+  await expect(votes.good).toHaveAttribute("aria-pressed", "true");
+  await expect(ink(votes.good)).toHaveCSS("opacity", "1");
+  expect(await started()).not.toContain("vote-up");
+});
+
+test("clearing a vote mid-swing lets the thumb settle from where it is", async ({ page }) => {
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const vote = page.getByRole("log").getByRole("button", { name: "Good answer" });
+  // Holds the swing at its peak before the second click, so the test doesn't race a 320 ms motion.
+  const settlesFrom = await vote.evaluate(async (button: HTMLElement) => {
+    const glyph = button.querySelector("svg")!;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    button.click();
+    await frame();
+    const swing = glyph.getAnimations().find((animation) => animation instanceof CSSAnimation);
+    if (!swing) return "no swing";
+    swing.pause();
+    swing.currentTime = 144;
+    button.click();
+    await frame();
+    const settle = glyph
+      .getAnimations()
+      .find((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition));
+    return settle?.effect instanceof KeyframeEffect ? String(settle.effect.getKeyframes()[0].transform) : "a jump";
+  });
+  expect(settlesFrom).toMatch(/^(matrix|translate)/);
+  await expect(vote).toHaveAttribute("aria-pressed", "false");
+  await expect(vote.locator("svg")).toHaveCSS("transform", "none");
 });
 
 test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {
@@ -299,8 +438,8 @@ test("Library filters by department and by title, and says when nothing matches"
   await page.goto("/library");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   const table = page.getByRole("table", { name: "Documents" });
-  // Every document row is one button, its title; the header row has none.
-  const rows = table.getByRole("row").filter({ has: page.getByRole("button") });
+  // Every document row is one button, its title; the header row's buttons are its sort headers.
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
   const filters = page.getByRole("radiogroup", { name: "Filter by department" });
 
   // Every document the visitor may read, and none it may not.
@@ -576,6 +715,179 @@ test("renaming a chat from the keyboard keeps its new name through a reload", as
   await page.reload();
   await expect(rail.getByRole("link", { name: "Lisbon rooms" })).toBeVisible();
   await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
+});
+
+test("Back while a new chat is still loading brings back the chat that was left", async ({ page }) => {
+  const question = "Who empties the bins in the Lisbon office?";
+  await askOffScript(page, question);
+  const chatPath = new URL(page.url()).pathname;
+  // A full load forgets the new chat's page, and from here the server never sends it.
+  await page.reload();
+  const chat = page.getByRole("log").getByText(question);
+  await expect(chat).toBeVisible();
+  await page.route(
+    (url) => url.pathname === "/chat",
+    () => {},
+  );
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  await rail.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${escape(chatPath)}$`));
+  await expect(chat).toBeVisible();
+  await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Back and Forward each show their own chat when both were started in this tab, and so does Back from another page", async ({ page }) => {
+  const first = "Who cleans the windows in the Lisbon office?";
+  const second = "Who sorts the post in the Lisbon office?";
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const showsOnly = async (question: string, path: string) => {
+    await expect(page).toHaveURL(new RegExp(`${escape(path)}$`));
+    await expect(page.getByRole("log").getByText(question)).toBeVisible();
+    await expect(page.getByRole("log").getByText(question === first ? second : first)).toHaveCount(0);
+    await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  };
+  // Both asked on /chat, with no reload between: their history entries still hold the blank chat's page.
+  await askOffScript(page, first);
+  const firstPath = new URL(page.url()).pathname;
+  await rail.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByRole("textbox", { name: "Question" }).fill(second);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible(TURN_DONE);
+  const secondPath = new URL(page.url()).pathname;
+
+  await page.goBack();
+  await showsOnly(first, firstPath);
+  await page.goForward();
+  await showsOnly(second, secondPath);
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library", exact: true })).toBeVisible();
+  await page.goBack();
+  await showsOnly(second, secondPath);
+});
+
+test("a long chat name fades out before its menu button, and a short one stays put", async ({ page }, info) => {
+  const short = "Lisbon desks?";
+  const long = "Which flight class can I book for the Lisbon office trip?";
+  await askOffScript(page, short);
+  const shortPath = new URL(page.url()).pathname;
+  await askOffScript(page, long);
+  const longPath = new URL(page.url()).pathname;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const field = page.getByRole("textbox", { name: "Question" });
+  const linkTo = (path: string) => rail.locator(`a[href="${path}"]`);
+  const rowOf = (path: string) => rail.getByRole("listitem").filter({ has: page.locator(`a[href="${path}"]`) });
+  // Where the row's parts are. The name is cut at its box, and fades over the box's end padding.
+  const measure = (path: string) =>
+    rowOf(path).evaluate((row) => {
+      const label = row.querySelector(".ub-row-label") as HTMLElement;
+      const more = (row.querySelector("button") as HTMLElement).getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const style = getComputedStyle(label);
+      const cut = label.getBoundingClientRect().right;
+      return {
+        height: row.getBoundingClientRect().height,
+        rowEnd: row.getBoundingClientRect().right,
+        nameStart: text.getBoundingClientRect().left,
+        nameEnd: text.getBoundingClientRect().right,
+        cut,
+        fadeStart: cut - parseFloat(style.paddingRight),
+        fades: style.maskImage.includes("linear-gradient") && style.textOverflow === "clip",
+        dotEnd: row.querySelector("[data-answering]")?.getBoundingClientRect().right ?? null,
+        button: more.width > 0 ? more.left : null,
+        shadow: getComputedStyle(row.querySelector("a") as HTMLElement).boxShadow,
+      };
+    });
+  const rest = async () => {
+    await field.focus();
+    await page.mouse.move(800, 300);
+  };
+  const states: Array<[string, (path: string) => Promise<void>]> = [
+    ["hover", (path) => linkTo(path).hover()],
+    ["focus", (path) => linkTo(path).focus()],
+    [
+      "menu open",
+      async (path) => {
+        await linkTo(path).hover();
+        await rowOf(path).getByRole("button").click();
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.mouse.move(800, 300);
+      },
+    ],
+  ];
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const picked of [longPath, shortPath]) {
+      await linkTo(picked).click();
+      await expect(linkTo(picked)).toHaveAttribute("aria-current", "page");
+      await expect(page).toHaveURL(new RegExp(`${escape(picked)}$`));
+      await rest();
+      const longAtRest = await measure(longPath);
+      const shortAtRest = await measure(shortPath);
+      expect(longAtRest.button).toBeNull();
+      expect(longAtRest.cut).toBe(longAtRest.rowEnd);
+      expect(longAtRest.nameEnd).toBeGreaterThan(longAtRest.cut);
+      expect(longAtRest.fades).toBe(true);
+      expect(shortAtRest.nameEnd).toBeLessThanOrEqual(shortAtRest.fadeStart);
+
+      for (const [state, enter] of states) {
+        await test.step(`${theme}, ${picked === longPath ? "picked" : "plain"} long row, ${state}`, async () => {
+          await enter(longPath);
+          const long = await measure(longPath);
+          expect(long.button).not.toBeNull();
+          expect(long.cut).toBeLessThanOrEqual(long.button!);
+          expect(long.height).toBe(longAtRest.height);
+          // The focus ring (2px of gap, 2px of ink) joins the picked row's edge.
+          if (state === "focus") {
+            expect(long.shadow).toContain("0px 0px 0px 4px");
+            if (picked === longPath) expect(long.shadow).toContain(longAtRest.shadow);
+          }
+          await info.attach(`${theme} ${picked === longPath ? "picked" : "plain"} ${state}`, {
+            body: await rail.getByRole("region", { name: "Chats" }).screenshot(),
+            contentType: "image/png",
+          });
+          await page.keyboard.press("Escape");
+          await rest();
+          await enter(shortPath);
+          const short = await measure(shortPath);
+          expect(short.button).not.toBeNull();
+          expect({ start: short.nameStart, end: short.nameEnd }).toEqual({ start: shortAtRest.nameStart, end: shortAtRest.nameEnd });
+          expect(short.nameEnd).toBeLessThanOrEqual(short.fadeStart);
+          await page.keyboard.press("Escape");
+          await rest();
+        });
+      }
+    }
+  }
+
+  // Answering, for as long as the server holds the turn: the name ends before the dot, and the dot before the button.
+  await linkTo(longPath).click();
+  await expect(page).toHaveURL(new RegExp(`${escape(longPath)}$`));
+  await page.route(
+    (url) => url.pathname.startsWith("/api/turns"),
+    () => {},
+  );
+  await field.fill("And for the return flight?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(rail.getByRole("link", { name: new RegExp(`^${escape(long)} ?, answering$`) })).toBeVisible();
+  await linkTo(longPath).hover();
+  const answering = await measure(longPath);
+  expect(answering.button).not.toBeNull();
+  expect(answering.dotEnd!).toBeLessThanOrEqual(answering.button!);
+  expect(answering.cut).toBeLessThan(answering.dotEnd!);
+  await info.attach("answering hover", {
+    body: await rail.getByRole("region", { name: "Chats" }).screenshot(),
+    contentType: "image/png",
+  });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("deleting a chat removes it from the rail at once, Undo brings it back, and the delete lands when the toast ends", async ({ page }) => {

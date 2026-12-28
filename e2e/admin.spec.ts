@@ -13,8 +13,8 @@ import { VISITOR } from "./support";
 /** Documents in the demo corpus: every document in content/brightwell/manifest.json, whatever its format. */
 const DOCUMENTS = (JSON.parse(readFileSync("content/brightwell/manifest.json", "utf8")) as { documents: unknown[] }).documents
   .length;
-/** Questions in the frozen Northwind battery the Evals screen keeps as a historical benchmark. */
-const EVAL_QUESTIONS = (JSON.parse(readFileSync("content/northwind/questions.json", "utf8")) as { questions: unknown[] })
+/** The Brightwell test questions the Evals screen's full check asked. */
+const EVAL_QUESTIONS = (JSON.parse(readFileSync("content/brightwell/questions.json", "utf8")) as { questions: unknown[] })
   .questions.length;
 
 const READ_ONLY = "Changes are turned off in this demo.";
@@ -101,6 +101,33 @@ test.describe("on the shared demo visitor", () => {
     await expect(page).toHaveURL(/\/admin\/evals$/);
     await heading(page, "Evals");
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
+  });
+
+  test("in a narrow window a header's actions and a To fix row's step go under the text, and beside it from 1024px", async ({
+    page,
+  }, testInfo) => {
+    // Both read at once: the design page scrolls by itself while it loads.
+    const below = async (lower: Locator, upper: Locator) =>
+      lower.evaluate(
+        (low, up) => low.getBoundingClientRect().top >= up!.getBoundingClientRect().bottom,
+        await upper.elementHandle(),
+      );
+    for (const width of [640, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      // The demo's own To fix offers no steps, so the row is the sample one. Its header is the one Overview has.
+      await page.goto("/design-check");
+      const row = page.getByRole("list", { name: "To fix", exact: true }).first().getByRole("listitem").first();
+      const step = row.getByRole("button", { name: /^Write the answer: / });
+      await expect(step).toBeVisible();
+      expect(await below(step, row.getByText(/^No answer · /)), `row at ${width}px`).toBe(width < 768);
+      await testInfo.attach(`to-fix-row-${width}`, { body: await row.screenshot(), contentType: "image/png" });
+
+      await page.goto("/admin/overview");
+      await heading(page, "Overview");
+      const period = page.getByRole("radiogroup", { name: "Period" });
+      expect(await below(period, page.getByText(/^Last 7 days · /)), `header at ${width}px`).toBe(width < 768);
+      await testInfo.attach(`header-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+    }
   });
 
   test("Sources shows the active generation, no open draft and a searchable document list", async ({ page }) => {
@@ -228,37 +255,19 @@ test.describe("on the shared demo visitor", () => {
     await expect(page.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask a question");
   });
 
-  test("Evals keeps the frozen Northwind campaign as a labelled benchmark, with each failure's detail", async ({ page }) => {
+  test("Evals leads with the full check of the whole question set, and says what a run would ask", async ({ page }) => {
     await page.goto("/admin/evals");
     await heading(page, "Evals");
-    const benchmark = page.getByRole("region", { name: "Historical benchmark", exact: true });
-    await expect(benchmark.getByRole("heading", { name: "Historical benchmark", exact: true })).toBeVisible();
-    await expect(benchmark.getByText(/^Northwind live battery, frozen \d+ \w+ \d{4}\. \d+ questions in \w+ categories, measured from the repo\.$/)).toBeVisible();
-    await expect(page.getByRole("list", { name: /^Pass rate by run, from \d+ of \d+ at .+ to \d+ of \d+ at .+$/ })).toBeVisible();
-
-    const latest = page.getByRole("region", { name: "Last benchmark run by category" });
-    for (const category of ["Factual", "Trap", "Permission", "Unanswerable", "Multi-hop"]) {
-      await expect(latest.getByText(category, { exact: true })).toBeVisible();
+    const check = page.getByRole("region", { name: "Full check", exact: true });
+    await expect(check.getByRole("heading", { level: 2 })).toHaveText(new RegExp(`^\\d+ of ${EVAL_QUESTIONS} test questions right$`));
+    const kinds = check.getByRole("region", { name: "Full check by kind of question" });
+    for (const kind of ["One document", "Two documents", "Look-alikes", "Tables", "Images", "Scans", "Not covered", "Permissions"]) {
+      await expect(kinds.getByText(kind, { exact: true })).toBeVisible();
     }
-
-    const remaining = page.getByRole("region", { name: "Remaining failures" });
-    await expect(remaining.getByRole("heading", { name: "Remaining failures", exact: true })).toBeVisible();
-    const tally = await remaining.getByText(/^\d+ of \d+$/).textContent();
-    const [, count, total] = /^(\d+) of (\d+)$/.exec(tally ?? "") ?? [];
-    expect(Number(total)).toBe(EVAL_QUESTIONS);
-    const failures = remaining.getByRole("listitem");
-    await expect(failures).toHaveCount(Number(count));
-
-    // A closed failure opens to say who asked, what it expected and what the check looks for.
-    const closed = remaining.getByRole("button", { expanded: false }).first();
-    const [id] = /q\d+/.exec((await closed.textContent()) ?? "") ?? [];
-    const failure = failures.filter({ hasText: id });
-    await failure.getByRole("button").click();
-    await expect(failure.getByRole("button")).toHaveAttribute("aria-expanded", "true");
-    for (const term of ["Asked as", "Expected", "Looks for"]) {
-      await expect(failure.getByText(term, { exact: true })).toBeVisible();
-    }
-
+    // The demo has no run, so nothing else on the page is a score.
+    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Run evals asks \d+ of these questions on the live model with your access\./)).toBeVisible();
+    await expect(page.getByText(/Northwind/)).toHaveCount(0);
     await expect(page.getByText(/npm run/)).toHaveCount(0);
   });
 
@@ -306,7 +315,7 @@ test.describe("on the shared demo visitor", () => {
     await heading(page, "Evals");
     await page.getByRole("button", { name: "Run evals" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Run evals" });
-    await expect(confirm).toContainText("questions on the live answer model");
+    await expect(confirm).toContainText(/Asks \d+ of the \d+ test questions on the live model, with your access\. It takes about \d+ minutes and costs about \$\d+\.\d\d\./);
     await confirm.getByRole("button", { name: "Run evals" }).click();
     await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();

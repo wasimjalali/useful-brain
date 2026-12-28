@@ -76,7 +76,12 @@ export async function screenPairs(input: {
   model: ConflictModel;
   config: Pick<ConflictDetectorConfig, "pairsPerCall" | "screenMaxTokens" | "concurrency">;
   signal?: AbortSignal;
-}): Promise<Pick<CandidateScan, "candidates" | "unchecked" | "misquoted">> {
+}): Promise<
+  Pick<CandidateScan, "candidates" | "unchecked" | "misquoted"> & {
+    /** The pairs behind `misquoted`: part of what the model said about them is lost, so they aren't fully answered. */
+    misquotedPairs: PassagePair[];
+  }
+> {
   const { pairs, config, signal } = input;
   const batches: PassagePair[][] = [];
   for (let index = 0; index < pairs.length; index += config.pairsPerCall) {
@@ -90,7 +95,7 @@ export async function screenPairs(input: {
 
   const candidates: CandidatePair[] = [];
   const unchecked: PassagePair[] = [];
-  let misquoted = 0;
+  const misquotedPairs: PassagePair[] = [];
   for (const { batch, clashes } of replies) {
     if (clashes === null) {
       unchecked.push(...batch);
@@ -100,13 +105,13 @@ export async function screenPairs(input: {
       const a = exactQuote(quoteA, pair.a.content);
       const b = exactQuote(quoteB, pair.b.content);
       if (a === null || b === null) {
-        misquoted += 1;
+        misquotedPairs.push(pair);
         continue;
       }
       candidates.push({ a: { passage: pair.a, quote: a }, b: { passage: pair.b, quote: b }, score: pair.score });
     }
   }
-  return { candidates, unchecked, misquoted };
+  return { candidates, unchecked, misquoted: misquotedPairs.length, misquotedPairs };
 }
 
 /** Stage 1: pairs of clauses in two different documents that may contradict each other. Cheap, and wrong often. */

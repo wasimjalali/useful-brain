@@ -76,6 +76,73 @@ function KindIcon({ icon: Glyph }: { icon: Icon }) {
 }
 
 /**
+ * `corrected`: the typed words found nothing, so the results are for `query`; choosing goes back to the typed words.
+ * `suggested`: the results are for the typed words; choosing searches `query`.
+ */
+export type TypoNotice = { kind: "corrected" | "suggested"; query: string; onChoose: () => void };
+
+/**
+ * One line over the results about a typo, or nothing. The status element stays in the page, empty, because some screen
+ * readers only announce a change inside one they already know.
+ */
+export function SearchTypoLine({ typo }: { typo?: TypoNotice }) {
+  // Tab moves the tabs, so Shift+Enter works from the field, and a click leaves focus there.
+  const choose = (label: string) => (
+    <button
+      aria-keyshortcuts="Shift+Enter"
+      className="rounded-sm font-medium text-foreground underline underline-offset-2 hover:no-underline active:text-muted-foreground"
+      onClick={typo?.onChoose}
+      // As in the preview: Enter on the focused button is its own, not the active row's.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.stopPropagation();
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      tabIndex={-1}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className={cn("flex items-center gap-2 text-[13px] leading-5 text-muted-foreground", typo && "px-5 pt-3")}>
+      <p className="min-w-0 truncate" role="status">
+        {typo?.kind === "corrected" ? (
+          <>
+            Showing results for <span className="font-medium text-foreground">{typo.query}</span>
+          </>
+        ) : null}
+        {typo?.kind === "suggested" ? <>Did you mean {choose(typo.query)}?</> : null}
+      </p>
+      {typo ? (
+        <span className="flex shrink-0 items-center gap-2">
+          {typo.kind === "corrected" ? choose("Search exact words") : null}
+          <span aria-hidden="true" className="inline-flex">
+            <KeyCombo keys={["⇧", "↵"]} />
+          </span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
+ * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
+ * active row. A part of its own inside Command, so it runs once the window's content is in the page.
+ */
+function ActiveRowName({ active, rows, tab }: { active: string; rows: string; tab: PaletteTab }) {
+  const here = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const root = here.current?.closest("[cmdk-root]");
+    const input = root?.querySelector("[cmdk-input]");
+    const row = [...(root?.querySelectorAll("[cmdk-item]") ?? [])].find((each) => each.getAttribute("data-value") === active);
+    if (row) input?.setAttribute("aria-activedescendant", row.id);
+    else input?.removeAttribute("aria-activedescendant");
+  }, [active, rows, tab]);
+  return <span hidden ref={here} />;
+}
+
+/**
  * Cmd+K: the base Command parts (cmdk) in the app's window, with its filter off: the host filters and the server
  * ranks. cmdk owns the arrows, Home, End and Enter. Tab and Shift+Tab move between the tabs and keep focus in the
  * field; Cmd+Enter asks about the active document; Cmd+K closes.
@@ -89,6 +156,7 @@ export function SearchDialog({
   documents,
   loading,
   error = null,
+  typo,
   onQueryChange,
   onTabChange,
   onRunAction,
@@ -108,6 +176,8 @@ export function SearchDialog({
   loading: boolean;
   /** Set when the search itself failed. */
   error?: string | null;
+  /** Set when a typed word looks like a typo. */
+  typo?: TypoNotice;
   onQueryChange: (value: string) => void;
   onTabChange: (tab: PaletteTab) => void;
   onRunAction: (id: string) => void;
@@ -139,6 +209,9 @@ export function SearchDialog({
   // back: the first row took over.
   if (active !== selected) setSelected(active);
 
+  // Pages are matched here, on the words as typed.
+  const typoShown = tab === "pages" ? undefined : typo;
+
   function showTab(next: PaletteTab) {
     if (next === tab) return;
     setSelected("");
@@ -157,6 +230,16 @@ export function SearchDialog({
       event.preventDefault();
       event.stopPropagation();
       showTab(stepTab(tab, event.shiftKey ? -1 : 1));
+      return;
+    }
+    if (event.key === "Enter" && event.shiftKey && event.repeat) {
+      // The held key already took the typo line's choice, and that line may be gone: a repeat must not open a row.
+      event.preventDefault();
+      return;
+    }
+    if (typoShown && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      typoShown.onChoose();
       return;
     }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -255,7 +338,7 @@ export function SearchDialog({
     }
   }
 
-  const empty = emptyText(tab, query);
+  const empty = emptyText(tab, typoShown?.kind === "corrected" ? typoShown.query : query);
   const typed = query.trim() !== "";
   const preview = previewOf(active, { documents, chats, pages, actions });
 
@@ -294,7 +377,7 @@ export function SearchDialog({
               aria-controls="search-panel"
               aria-selected={each === tab}
               className={cn(
-                "h-6 rounded-md px-2 text-xs leading-4",
+                "h-6 rounded-md px-2 text-xs leading-4 transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press)",
                 each === tab ? "bg-fill font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               id={`search-tab-${each}`}
@@ -316,6 +399,7 @@ export function SearchDialog({
               {error}
             </p>
           ) : null}
+          <SearchTypoLine typo={typoShown} />
           {!shown ? (
             <CommandEmpty className="px-5 py-8 text-[13px]">
               {error ? (
@@ -363,6 +447,8 @@ export function SearchDialog({
             <span className="ml-auto tabular-nums">{`${results} ${results === 1 ? "result" : "results"}`}</span>
           ) : null}
         </div>
+        {/* Last, so cmdk has written the rows' values by the time it looks for one. */}
+        <ActiveRowName active={active} rows={values.join("\n")} tab={tab} />
       </Command>
     </Dialog>
   );

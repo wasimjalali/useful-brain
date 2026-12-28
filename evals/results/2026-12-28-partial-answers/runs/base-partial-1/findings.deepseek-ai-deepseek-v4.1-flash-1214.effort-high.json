@@ -1,0 +1,89 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-partial-questions.json",
+  "harnessGitSha": "9952c977d24598ebc17920c58f10887ed7ba2899",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "cfcb7a001c2e9399c8300b5948801f78",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-8b473613-0932-472b-8644-ad12157f33b9",
+  "latency": {
+    "count": 14,
+    "total": 14,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 6801,
+    "p50Ms": 6619,
+    "p95Ms": 10258
+  },
+  "live": {
+    "total": 14,
+    "scored": 14,
+    "passed": 12,
+    "failed": 2,
+    "passRate": 0.8571428571428571,
+    "byCategory": {
+      "single_doc": {
+        "scored": 5,
+        "passed": 3,
+        "citedOther": 1
+      },
+      "cross_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 5,
+        "passed": 5,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 4,
+        "passed": 4,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 1,
+    "unavailable": 0,
+    "refusedWithEvidence": 4,
+    "goldRetrievedUncitedCount": 2,
+    "citedOtherCount": 1,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "bp002",
+        "category": "single_doc",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      },
+      {
+        "questionId": "bp005",
+        "category": "single_doc",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      }
+    ]
+  }
+}

@@ -289,7 +289,7 @@ async function executeTurnFull(
       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
       const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
       const response = withTurnDiagnostics(
-        responseFromAgent(input.question, result.finalResponse, evidence, result.model, answerConfigVersion(input)),
+        responseFromAgent(input.question, result, evidence, answerConfigVersion(input)),
         { ...result, failedModelCalls: tokenMeter.failedCalls },
         input.assumedPrincipal,
       );
@@ -556,6 +556,7 @@ async function executeTurnFull(
             requestId: input.requestId,
             rawModelJson,
             actionNote,
+            missingPart: result.missingPart,
             evidence: storedEvidence,
             answerModel: result.model,
             embeddingModel: EMBEDDING_MODEL,
@@ -865,13 +866,12 @@ function withTurnDiagnostics(
 
 function responseFromAgent(
   question: string,
-  finalResponse: string,
+  { finalResponse, model, missingPart }: Pick<RunForSideData, "finalResponse" | "model" | "missingPart">,
   evidence: GroundedAnswerResponse["retrieval"]["results"],
-  model: string,
   configVersion: string,
 ): GroundedAnswerResponse {
   const raw = structuredJsonFromGroundedProse(finalResponse, evidence);
-  const structured = answerFromEvidence(raw, evidence);
+  const structured = answerFromEvidence(raw, evidence, { missingPart });
   return {
     question,
     answer: structuredAnswerToText(structured),

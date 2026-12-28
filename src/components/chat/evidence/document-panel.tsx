@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 
 import { loadDocumentAction } from "@/app/chat-actions";
 import { retrievalModeLabel } from "@/components/chat/answer-view";
+// Late: the reader brings the Markdown renderer, which a page with no open document doesn't need.
+import { DocumentReader, ReaderIndex } from "@/components/chat/late-parts";
 import { readerFromDocument } from "@/components/chat/reader-view";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
-
-import { DocumentReader } from "./document-reader";
-import { ReaderIndex } from "./reader-index";
 
 type Loaded =
   | { status: "loading" }
@@ -41,12 +40,14 @@ export function DocumentPanel({
   title,
   onClose,
   onCopyLink,
+  opener,
 }: {
   documentId: string;
   /** Shown while the document loads. */
   title: string;
   onClose: () => void;
   onCopyLink?: () => void;
+  opener?: () => HTMLElement | null;
 }) {
   const shell = useShell();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -69,7 +70,7 @@ export function DocumentPanel({
   // Expanded only while the panel is docked: a sheet on a narrow window has no room for the details column.
   const isExpanded = expanded && shell.panelDocked;
   return (
-    <ShellPanel expanded={isExpanded} label="Document" onClose={onClose} open>
+    <ShellPanel expanded={isExpanded} label="Document" onClose={onClose} open opener={opener}>
       <DocumentReader
         activeN={null}
         adminDetails={

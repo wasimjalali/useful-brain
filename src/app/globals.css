@@ -94,6 +94,10 @@
   --app-dur-color: 160ms;
   --app-dur-rise: 260ms;
   --app-dur-panel: 320ms;         /* the side panel expanding over the stage, and back */
+  --app-dur-gesture: 320ms;       /* a vote landing, Retry's turn */
+  /* How far a control gives under a press. Reduced motion sets both to 1: the press then shows by tone alone. */
+  --app-press: 0.97;              /* a control with a label */
+  --app-press-glyph: 0.86;        /* a glyph, inside a button that keeps its size */
 }
 
 .dark {
@@ -290,7 +294,7 @@
   box-shadow: var(--app-shadow-raise);
 }
 .btn-primary:not(:disabled):active {
-  transform: scale(0.98);
+  transform: scale(var(--app-press));
 }
 .btn-secondary {
   background-color: var(--card);
@@ -303,7 +307,7 @@
   background-color: var(--accent);
 }
 .btn-secondary:not(:disabled):active {
-  transform: scale(0.98);
+  transform: scale(var(--app-press));
 }
 
 .rise {
@@ -423,6 +427,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --app-press: 1;
+    --app-press-glyph: 1;
+  }
   *,
   *::before,
   *::after {
@@ -441,6 +449,80 @@
   box-shadow: 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
 }
 
+/* An icon button gives at its glyph. The box keeps its size, so its edge can't slip from under the pointer and a menu
+   or hint placed by it stays put. */
+.ub-press-glyph > svg {
+  transition: scale var(--app-dur-tone) var(--ease-out);
+}
+.ub-press-glyph:active:not(:disabled) > svg {
+  scale: var(--app-press-glyph);
+}
+/* Its glyph can also turn: the caller sets `rotate`. */
+.ub-press-glyph > .ub-turn {
+  transition: rotate var(--app-dur-gesture) var(--ease-out), scale var(--app-dur-tone) var(--ease-out);
+}
+
+/* What opens or closes a section gives at its chevron, which turns with the section. */
+:is([data-slot="collapsible-trigger"], [data-slot="trace-collapsible-trigger"] > [data-slot="trace-icon"]) svg {
+  transition: scale var(--app-dur-tone) var(--ease-out);
+}
+[data-slot="collapsible-trigger"]:active:not(:disabled) svg,
+[data-slot="trace-collapsible-trigger"]:active:not(:disabled) > [data-slot="trace-icon"] svg {
+  scale: var(--app-press-glyph);
+}
+
+/* A switch gives at its knob. */
+[data-slot="switch"]:active:not(:disabled) > [data-slot="switch-thumb"] {
+  scale: var(--app-press-glyph);
+}
+
+/* A vote landing on an answer (answer-actions.tsx): the thumb swings at its wrist, up or down, and settles. Only
+   `transform` moves, so it plays over the press's own `scale`. The wrist stays put when the swing is cut short,
+   so settleThumb can play the rest from there. */
+[data-thumb] {
+  transform-origin: 20% 85%;
+}
+[data-thumb="down"] {
+  transform-origin: 80% 15%;
+}
+[data-landed] {
+  animation: vote-up var(--app-dur-gesture) var(--ease-out);
+}
+[data-landed="down"] {
+  animation-name: vote-down;
+}
+@keyframes vote-up {
+  45% {
+    transform: translateY(-3px) rotate(-14deg);
+    animation-timing-function: var(--ease-in-out);
+  }
+  78% { transform: translateY(0.5px) rotate(3deg); }
+}
+@keyframes vote-down {
+  45% {
+    transform: translateY(3px) rotate(-14deg);
+    animation-timing-function: var(--ease-in-out);
+  }
+  78% { transform: translateY(-0.5px) rotate(3deg); }
+}
+.ub-thumb-fill {
+  transition: opacity var(--app-dur-color) var(--ease-out);
+}
+/* The reasons follow the thumb out to the right, one after another, all within the same gesture. */
+[data-arriving] > * {
+  animation: reason-in 170ms var(--ease-out) backwards;
+}
+[data-arriving] > :nth-child(1) { animation-delay: 60ms; }
+[data-arriving] > :nth-child(2) { animation-delay: 90ms; }
+[data-arriving] > :nth-child(3) { animation-delay: 120ms; }
+[data-arriving] > :nth-child(4) { animation-delay: 150ms; }
+@keyframes reason-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
 .ub-cite {
   display: inline-flex;
   align-items: center;
@@ -457,7 +539,11 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
-  transition: background-color var(--app-dur-color) var(--ease-out), color var(--app-dur-color) var(--ease-out);
+  transition: background-color var(--app-dur-color) var(--ease-out), color var(--app-dur-color) var(--ease-out),
+    scale var(--app-dur-tone) var(--ease-out);
+}
+.ub-cite:active {
+  scale: var(--app-press-glyph);
 }
 .ub-cite[data-active="true"],
 .ub-cite:hover {
@@ -517,6 +603,14 @@
   transition: background-color var(--app-dur-color) var(--ease-out);
 }
 .ub-mark[data-active="true"] { background: var(--app-highlight-strong); }
+}
+
+/* A table row that opens something takes a step more tone while pressed, and its quiet text a step more ink to stay
+   readable on it: a row this wide would lurch if it shrank. The row itself opens it (data-opens, table.tsx), or the
+   link or button that is its cell's whole content does. Unlayered, so it wins over the row's hover fill. */
+[data-slot="table-row"]:is([data-opens]:active, :has(> [data-slot="table-cell"]:not([data-row-actions]) > :is(a, button):active)) {
+  --muted-foreground: var(--foreground-3);
+  background: var(--fill-hover);
 }
 
 /* Table with compactColumns (src/ui/table.tsx): the table is its own size container, so its column set follows its
@@ -636,10 +730,14 @@ body:has(.open-scope) {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--app-dur-tone) var(--ease-out);
+  transition: background-color var(--app-dur-tone) var(--ease-out), scale var(--app-dur-tone) var(--ease-out);
 }
 .ub-source-name:hover {
   background: var(--app-hover);
+}
+.ub-source-name:active,
+.ub-source-evidence:active {
+  scale: var(--app-press);
 }
 .ub-source-rule {
   flex: none;
@@ -662,7 +760,11 @@ body:has(.open-scope) {
   font-family: var(--font-mono);
   font-size: 10.5px;
   cursor: pointer;
-  transition: background-color var(--app-dur-color) var(--ease-out), color var(--app-dur-color) var(--ease-out);
+  transition: background-color var(--app-dur-color) var(--ease-out), color var(--app-dur-color) var(--ease-out),
+    scale var(--app-dur-tone) var(--ease-out);
+}
+.ub-source-n:active {
+  scale: var(--app-press-glyph);
 }
 .ub-source-n:hover,
 .ub-source-n[data-active="true"] {

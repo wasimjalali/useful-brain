@@ -27,6 +27,8 @@ export type PanelRegistration = {
   onClose: () => void;
   /** The panel fills the stage's place up to the rail (docked only); the page beside it is hidden. */
   expanded?: boolean;
+  /** Where focus goes on close when nothing on the page had it as the panel opened (a link opened it). */
+  opener?: () => HTMLElement | null;
 };
 
 export type ShellContextValue = {
@@ -117,15 +119,18 @@ export function ShellPanel({
   label,
   onClose,
   open,
+  opener,
 }: {
   children: ReactNode;
   expanded?: boolean;
   label: string;
   onClose: () => void;
   open: boolean;
+  opener?: () => HTMLElement | null;
 }) {
   const { panelHost, registerPanel, showToast } = useShell();
   const onCloseRef = useRef(onClose);
+  const openerRef = useRef(opener);
   const [memory] = useState(panelMemory);
   // Set before the moved-out content's effects are cleaned up, so they can tell a move from a close.
   useLayoutEffect(() => {
@@ -133,13 +138,14 @@ export function ShellPanel({
   }, [memory, panelHost]);
   useEffect(() => {
     onCloseRef.current = onClose;
+    openerRef.current = opener;
   });
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    registerPanel({ label, onClose: () => onCloseRef.current(), expanded });
+    registerPanel({ label, onClose: () => onCloseRef.current(), expanded, opener: () => openerRef.current?.() ?? null });
     return () => registerPanel(null);
   }, [expanded, label, open, registerPanel]);
 

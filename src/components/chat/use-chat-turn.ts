@@ -259,7 +259,9 @@ export function useChatTurn({
     const stopFeed = follow(requestId, {
       onEvent: (event) => {
         show(applyTurnEvent(view, event));
-        if (event.kind === "started" && event.conversationId && !answeringRef.current) {
+        // The answer can win the race with its first step: its turn is over then, and nothing would clear the dot.
+        const pending = pendingQuestionRef.current !== null;
+        if (event.kind === "started" && event.conversationId && pending && !answeringRef.current) {
           markTurnAnswering(event.conversationId, requestId);
           // A new chat: Brain made its conversation, so the rail can list it now.
           if (resumedRef.current !== requestId) {

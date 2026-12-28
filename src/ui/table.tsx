@@ -89,11 +89,12 @@ export function TableHeaderRow({ className, children }: { className?: string; ch
   );
 }
 
-export function TableHead({ className, children }: { className?: string; children?: ReactNode }) {
+export function TableHead({ className, children, ...rest }: ComponentProps<typeof BaseTableHead>) {
   return (
     <BaseTableHead
       className={cn("h-auto px-0 text-[length:inherit] font-medium whitespace-normal text-inherit", className)}
       role="columnheader"
+      {...rest}
     >
       {children}
     </BaseTableHead>
@@ -104,7 +105,7 @@ export function TableBody(props: ComponentProps<typeof BaseTableBody>) {
   return <BaseTableBody role="rowgroup" {...props} className={cn("block", props.className)} />;
 }
 
-/** A hovered row, or one whose expand button is open, takes the soft fill. */
+/** A hovered row, or one whose expand button is open, takes the soft fill. A pressed row that opens, a step more. */
 export function TableRow({ tall = false, className, ...rest }: ComponentProps<"tr"> & { tall?: boolean }) {
   return (
     <BaseTableRow
@@ -113,6 +114,7 @@ export function TableRow({ tall = false, className, ...rest }: ComponentProps<"t
         tall && "min-h-14",
         className,
       )}
+      data-opens={rest.onClick ? "" : undefined}
       role="row"
       {...rest}
     />

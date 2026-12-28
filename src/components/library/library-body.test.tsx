@@ -23,10 +23,11 @@ function setup(over: Partial<React.ComponentProps<typeof LibraryBody>> = {}) {
     chips,
     department: "All",
     query: "",
-    loading: false,
+    sort: { key: "title" as const, direction: "asc" as const },
     onQueryChange: vi.fn(),
     onDepartmentChange: vi.fn(),
     onOpen: vi.fn(),
+    onSortChange: vi.fn(),
     openId: null,
     onRequest: vi.fn(),
     ...over,
@@ -68,10 +69,48 @@ describe("LibraryBody", () => {
     expect(screen.getByRole("button", { name: "On-Call Rotation" })).not.toHaveAttribute("aria-current");
   });
 
-  it("renders 12 skeleton rows while loading", () => {
-    setup({ loading: true, rows: [] });
-    expect(document.querySelectorAll("[data-skeleton-row]").length).toBe(12);
-    expect(screen.queryByText("Employee Handbook")).toBeNull();
+  it("makes the Document and Effective headers sort buttons, marking only the active one", () => {
+    setup();
+    const table = screen.getByRole("table", { name: "Documents" });
+    const documentHead = within(table).getByRole("columnheader", { name: "Document" });
+    const effectiveHead = within(table).getByRole("columnheader", { name: "Effective" });
+    const documentButton = within(documentHead).getByRole("button", { name: "Document" });
+    const effectiveButton = within(effectiveHead).getByRole("button", { name: "Effective" });
+    expect(documentButton).toHaveAttribute("type", "button");
+    expect(effectiveButton).toHaveAttribute("type", "button");
+    expect(documentButton.className).toContain("hover:bg-fill");
+    expect(documentButton.className).toContain("active:bg-fill-hover");
+    expect(documentButton.lastElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(effectiveButton.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(effectiveButton.lastChild?.textContent).toBe("Effective");
+    expect(documentHead).toHaveAttribute("aria-sort", "ascending");
+    expect(effectiveHead).toHaveAttribute("aria-sort", "none");
+    expect(documentHead.querySelector("svg")).not.toBeNull();
+    expect(effectiveHead.querySelector("svg")).toBeNull();
+  });
+
+  it("moves the arrow and aria-sort to the sorted column", () => {
+    setup({ sort: { key: "effective", direction: "desc" } });
+    const table = screen.getByRole("table", { name: "Documents" });
+    const documentHead = within(table).getByRole("columnheader", { name: "Document" });
+    const effectiveHead = within(table).getByRole("columnheader", { name: "Effective" });
+    expect(documentHead).toHaveAttribute("aria-sort", "none");
+    expect(effectiveHead).toHaveAttribute("aria-sort", "descending");
+    expect(documentHead.querySelector("svg")).toBeNull();
+    expect(effectiveHead.querySelector("svg")).not.toBeNull();
+  });
+
+  it("asks for the next order when a header is clicked", () => {
+    const p = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Document" }));
+    expect(p.onSortChange).toHaveBeenCalledWith({ key: "title", direction: "desc" });
+    fireEvent.click(screen.getByRole("button", { name: "Effective" }));
+    expect(p.onSortChange).toHaveBeenLastCalledWith({ key: "effective", direction: "desc" });
+
+    cleanup();
+    const descending = setup({ sort: { key: "effective", direction: "desc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Effective" }));
+    expect(descending.onSortChange).toHaveBeenCalledWith({ key: "effective", direction: "asc" });
   });
 
   it("shows the no-match state with both actions", () => {

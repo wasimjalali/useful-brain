@@ -268,6 +268,25 @@ describe("useChatTurn live steps", () => {
     });
   });
 
+  it("a first step that arrives just after the answer leaves no answering dot behind", async () => {
+    const seams = liveSeams();
+    const onConversationStarted = vi.fn();
+    const askAction = async () => actionSuccess(answer);
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction, follow: seams.follow, poll: seams.poll, onConversationStarted }),
+    );
+    let sent: Promise<void> = Promise.resolve();
+    act(() => void (sent = result.current.submit("q")));
+    await act(async () => {
+      await sent;
+      // React hasn't rendered the end yet, so the turn is still followed.
+      seams.feeds[0].options.onEvent({ kind: "started", conversationId: "conversation-1", seq: 1, at: 1 });
+    });
+    expect(result.current.turns).toHaveLength(1);
+    expect(answeringChats().size).toBe(0);
+    expect(onConversationStarted).not.toHaveBeenCalled();
+  });
+
   it("opens one feed per turn and never polls while the stream is healthy", () => {
     const seams = liveSeams();
     const { result } = renderHook(() =>

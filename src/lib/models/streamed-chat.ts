@@ -80,6 +80,7 @@ async function readStreamedChat(
   };
 
   try {
+    signal?.throwIfAborted();
     let buffered = "";
     for (;;) {
       const { done, value } = await reader.read();

@@ -376,6 +376,9 @@ const SELECT_CHUNKS_SQL = `SELECT c.chunk_id, c.document_id, c.heading, c.conten
        FROM chunks c
        LEFT JOIN documents d ON d.id = c.document_id`;
 
+/** 3 bound parameters per cut table plus the generation id: 30 tables stay under D1's 100-parameter limit. */
+const TABLE_CONTINUATION_BATCH = 30;
+
 /**
  * The chunks the hits' tables run on into, best hit first, at most `limit`. Chunking can cut a long table, and a hit
  * that stops inside one would answer "which days" with half the rows and no sign that more exist. Each chunk passes
@@ -393,16 +396,29 @@ async function loadTableContinuations(input: {
   if (cut.length === 0) {
     return [];
   }
-  const ranges = cut.map(() => "(c.document_id = ? AND c.chunk_index BETWEEN ? AND ?)").join(" OR ");
-  // The unary + keeps SQLite on the document index: by generation it would read every chunk of the corpus.
-  const rows = await input.db
-    .prepare(`${SELECT_CHUNKS_SQL} WHERE +c.generation_id = ? AND (${ranges})`)
-    .bind(
-      input.generationId,
-      ...cut.flatMap(({ chunk }) => [chunk.documentId, chunk.chunkIndex + 1, chunk.chunkIndex + input.limit]),
-    )
-    .all<ChunkRow>();
-  const { allowed } = filterChunks(input.principal, rows.results.map(rowToChunk));
+  const batches: ScoredChunk[][] = [];
+  for (let start = 0; start < cut.length; start += TABLE_CONTINUATION_BATCH) {
+    batches.push(cut.slice(start, start + TABLE_CONTINUATION_BATCH));
+  }
+  const rowBatches = await Promise.all(
+    batches.map((batch) => {
+      const ranges = batch.map(() => "(c.document_id = ? AND c.chunk_index BETWEEN ? AND ?)").join(" OR ");
+      // The unary + keeps SQLite on the document index: by generation it would read every chunk of the corpus.
+      return input.db
+        .prepare(`${SELECT_CHUNKS_SQL} WHERE +c.generation_id = ? AND (${ranges})`)
+        .bind(
+          input.generationId,
+          ...batch.flatMap(({ chunk }) => [
+            chunk.documentId,
+            chunk.chunkIndex + 1,
+            chunk.chunkIndex + input.limit,
+          ]),
+        )
+        .all<ChunkRow>();
+    }),
+  );
+  const rows = rowBatches.flatMap((batch) => batch.results);
+  const { allowed } = filterChunks(input.principal, rows.map(rowToChunk));
   const seen = new Set(input.final.map((item) => item.chunk.chunkId));
   const continued: Array<{ chunk: ChunkRecord; score: number }> = [];
   for (const item of cut) {

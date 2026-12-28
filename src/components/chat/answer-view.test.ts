@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MISSING_PART_TEXT } from "@/lib/answer/contract";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
@@ -73,6 +74,20 @@ describe("paragraphViews", () => {
     const views = paragraphViews(answer());
     expect(views[0]).toEqual({ text: "Sixteen weeks [1]. After six months [2].", citations: [1, 2] });
     expect(views[1]).toEqual({ text: "I've prepared the ticket.", citations: [] });
+  });
+
+  it("shows the missing part as a plain line that cites nothing", () => {
+    const partial = answer({
+      structuredAnswer: {
+        answerType: "grounded",
+        paragraphs: [
+          { text: "Sixteen weeks.", citations: ["[1]"] },
+          { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" },
+        ],
+      },
+    });
+    expect(paragraphViews(partial)[1]).toEqual({ text: MISSING_PART_TEXT, citations: [] });
+    expect(sourceRefs(partial).map(({ n }) => n)).toEqual([1]);
   });
 
   it("drops a citation that is not in the evidence snapshot", () => {

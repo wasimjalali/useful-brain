@@ -119,6 +119,18 @@ for (const theme of THEMES) {
   });
 }
 
+test("a small table in an answer lines up with the words, a wide one takes the whole 720px column", async ({ page }) => {
+  // One gallery column at this width, so an answer has the 720px it has in the chat.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto("/design-check");
+  const width = async (header: string) => {
+    const table = page.locator("[data-look=answer] [data-md-table]").filter({ hasText: header }).first();
+    return Math.round((await table.boundingBox())?.width ?? 0);
+  };
+  await expect.poll(() => width("USD")).toBe(512);
+  await expect.poll(() => width("Renewal notice")).toBe(720);
+});
+
 for (const theme of THEMES) {
   test.describe(`${theme} chat`, () => {
     // A visitor of its own (no stored session: the first visit signs one in), so both themes start from an empty rail.
@@ -132,6 +144,7 @@ for (const theme of THEMES) {
       await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Citation 1" }).first()).toBeVisible();
+      await expect(page.locator("[data-answering]")).toHaveCount(0);
       await check(page, "chat-answer", theme, { networkIdle: false });
 
       // The quote card a citation opens under the pointer.
