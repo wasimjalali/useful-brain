@@ -5,8 +5,14 @@ import { RunReport } from "@/components/admin/evals/run-report";
 import { RunStatus } from "@/components/admin/evals/run-status";
 import { ClipboardCheckIcon } from "@/components/icons";
 import { brainJson } from "@/lib/cf/brain-client";
-import type { EvalRunDetailResponse, EvalRunsResponse, EvalsAdminView } from "@/lib/contracts/admin-metrics";
+import {
+  LATEST_EVAL_RUN,
+  type EvalRunDetailResponse,
+  type EvalRunsResponse,
+  type EvalsAdminView,
+} from "@/lib/contracts/admin-metrics";
 import { MANUAL_EVAL_SET } from "@/lib/eval/manual-eval-set";
+import { AppError } from "@/lib/rag/app-errors";
 import { PageHeader } from "@/ui/page-header";
 import { Panel, PANEL_TITLE } from "@/ui/panel";
 import { RetryAlert } from "@/ui/retry-alert";
@@ -26,10 +32,24 @@ async function settle<T>(load: () => Promise<T>): Promise<{ ok: true; data: T } 
   }
 }
 
+const readRun = (id: string) => brainJson<EvalRunDetailResponse>(`/admin/evals/runs/${encodeURIComponent(id)}`);
+
+/** The run the page most likely opens; null when there's no such run (no runs yet, or an old address). */
+async function readRunIfAny(id: string): Promise<EvalRunDetailResponse | null> {
+  try {
+    return await readRun(id);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_FOUND") return null;
+    throw error;
+  }
+}
+
 export default async function EvalsPage({ searchParams }: { searchParams: Promise<{ run?: string }> }) {
   const { run } = await searchParams;
-  const [runs, campaign] = await Promise.all([
+  // The open run is asked for beside the list, not after it: each read in a row makes a first visit slower.
+  const [runs, opened, campaign] = await Promise.all([
     settle(async () => (await brainJson<EvalRunsResponse>("/admin/evals/runs")).runs),
+    settle(() => readRunIfAny(run ?? LATEST_EVAL_RUN)),
     settle(async () => mapEvals(await brainJson<EvalsAdminView>("/evaluations?view=campaign"))),
   ]);
   const list = runs.ok ? runs.data : [];
@@ -38,14 +58,13 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
   // The page opens on the newest finished run, so a run in progress doesn't hide the last full result.
   const latest = rows.find((row) => row.status === "completed") ?? newest;
   const selected = rows.find((row) => row.id === run) ?? latest;
-  const detail = selected
-    ? await settle(async () =>
-        mapRunDetail(
-          await brainJson<EvalRunDetailResponse>(`/admin/evals/runs/${encodeURIComponent(selected.id)}`),
-          list,
-        ),
-      )
-    : null;
+  // Read again only when the list settles on another run: the address named one that's gone, or one just finished.
+  const detail =
+    selected && opened.ok
+      ? await settle(async () =>
+          mapRunDetail(opened.data?.run.id === selected.id ? opened.data : await readRun(selected.id), list),
+        )
+      : null;
   const running = rows.some((row) => row.status === "running");
 
   return (

@@ -409,14 +409,16 @@ export async function handleAdminMetricsRoute(input: {
       }
       throw error;
     }
-    const detail = await loadEvalRunDetail(operations, runId);
+    const corpus = env.CORPUS_DB as SqlExecutor | undefined;
+    const [detail, generationId] = await Promise.all([
+      loadEvalRunDetail(operations, runId),
+      corpus ? activeGenerationId(corpus) : null,
+    ]);
     if (!detail) {
       throw new WorkerNotFoundError();
     }
     // Cited source names are shown only for documents this admin can read: the run may
     // have answered as another admin with other grants. No corpus or generation: hide all.
-    const corpus = env.CORPUS_DB as SqlExecutor | undefined;
-    const generationId = corpus ? await activeGenerationId(corpus) : null;
     const readable =
       corpus && generationId
         ? await readableSourcePaths(
@@ -438,12 +440,12 @@ export async function handleAdminMetricsRoute(input: {
 
   if (path === "/admin/overview") {
     const range = requireRange(url);
-    const body = {
-      ...(await loadOverview(operations, now, owner, range)),
-      tokenUsage: await loadTokenUsage(operations, now, owner),
-    };
+    const [overview, tokenUsage] = await Promise.all([
+      loadOverview(operations, now, owner, range),
+      loadTokenUsage(operations, now, owner),
+    ]);
     done("admin-overview");
-    return json(body, requestId);
+    return json({ ...overview, tokenUsage }, requestId);
   }
 
   if (path === "/admin/health") {

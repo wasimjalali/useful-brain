@@ -12,6 +12,6 @@ Evals: run the check and read its runs
             The frozen Northwind campaign stays below as "Historical benchmark" ("<campaign title>, frozen <date>", the title from Brain's campaign view, with the model as a chip): one column per benchmark run with its score (the latest in ink), standing on zero with the full height as 100%, the last run's categories as bars with the weakest first, and the four retrieval metrics, each with what it measures. "Remaining failures" lists its failures with "N of M", each with its reason in plain words, none open by default, and prints no repo command. Members get 403; the demo refuses Run evals with its read-only message.
   Covered:  src/components/admin/evals/evals.test.tsx, src/ui/column-chart.test.tsx, src/app/(app)/admin/evals/mappers.test.ts,
             workers/brain/test/admin-evals.test.ts, workers/brain/test/admin-eval-runs.test.ts, workers/brain/test/demo-mode.test.ts,
-            src/app/eval-actions.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+            src/app/(app)/admin/evals/page.test.tsx, src/app/eval-actions.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
 Gaps: a real run hasn't been driven in live QA yet (it spends model usage). The 10 questions run as the admin who started them, with that admin's read rights. The demo has no runs, so the visual suite sees the page with runs on `/design-check` ("Admin evals").
