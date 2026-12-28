@@ -280,6 +280,19 @@ describe("SearchHost searching", () => {
     expect(screen.queryByText("Did you mean", { exact: false })).toBeNull();
   });
 
+  it("takes an offer once while Shift+Enter is held, without opening a result", async () => {
+    fetchMock.mockImplementation(() => answer({ ...result, suggestedQuery: "parental leave" }));
+    const onClose = vi.fn();
+    render(<SearchHost onClose={onClose} />);
+    const input = type("parentel leave");
+    await settle();
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(input).toHaveValue("parental leave");
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true, repeat: true })).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("asks for the exact words when they name a page or an action, so a correction never outranks it", async () => {
     render(<SearchHost onClose={vi.fn()} />);
     type("settings");

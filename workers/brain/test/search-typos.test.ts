@@ -97,7 +97,7 @@ describe("typo correction", () => {
     expect(own.correctedQuery).toBeUndefined();
   });
 
-  it("never suggests a word that is only in another generation", async () => {
+  it("takes no word from another generation, neither to suggest nor as known", async () => {
     await env.CORPUS_DB.prepare(
       `INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES ('gen-typo-draft', 'draft', 1, 1)`,
     ).run();
@@ -107,6 +107,11 @@ describe("typo correction", () => {
     for (const q of ["ytitlewurd", "ybodywurd"]) {
       expect(await search("member-maya", q), q).toEqual({ chats: [], documents: [] });
     }
+    // Nor does a typo in the draft make the word known: it's still corrected to the active one's spelling.
+    await insertPublicDoc("doc-typo-gens", "Wtitleword", "Wbodyword here.");
+    await insertPublicDoc("doc-typo-gens", "Wtitlewurd", "Wbodywurd here.", "gen-typo-draft");
+    expect((await search("member-maya", "wtitlewurd")).correctedQuery).toBe("wtitleword");
+    expect((await search("member-maya", "wbodywurd")).correctedQuery).toBe("wbodyword");
     // The same words count once they're in the active one.
     await insertPublicDoc("doc-now-active", "Ytitleword", "Ybodyword here.");
     expect((await search("member-maya", "ytitlewurd")).correctedQuery).toBe("ytitleword");

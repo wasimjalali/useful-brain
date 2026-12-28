@@ -232,6 +232,11 @@ export function SearchDialog({
       showTab(stepTab(tab, event.shiftKey ? -1 : 1));
       return;
     }
+    if (event.key === "Enter" && event.shiftKey && event.repeat) {
+      // The held key already took the typo line's choice, and that line may be gone: a repeat must not open a row.
+      event.preventDefault();
+      return;
+    }
     if (typoShown && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       typoShown.onChoose();
