@@ -93,6 +93,24 @@ describe("withStreamedChat", () => {
     expect(seen).toHaveLength(3);
   });
 
+  it("cancels the model's stream without reading it when the signal is already aborted", async () => {
+    const abort = new AbortController();
+    abort.abort();
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull() {
+        throw new Error("read past an aborted signal");
+      },
+      cancel: () => {
+        cancelled = true;
+      },
+    }, { highWaterMark: 0 });
+    await expect(
+      runner(stream).ai.run("m", {}, { signal: abort.signal, onText: () => undefined }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancelled).toBe(true);
+  });
+
   it("closes the model's stream when it can't be read on", async () => {
     let cancelled = false;
     const open = new ReadableStream<Uint8Array>({
