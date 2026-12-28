@@ -306,6 +306,34 @@ describe("two separate clashes between the same two passages", () => {
     expect(differences(await loadConflicts(db(), generationId))).toEqual(BOTH);
   });
 
+  it("asks again when the strict check says they clash but misquotes them", async () => {
+    const { generationId, host } = await library([HANDBOOK, BUDGET]);
+    const model: ConflictModel = async (request) => {
+      const reply = await host.model(request);
+      return />>> approved/.test(request.user) ? { ...reply, text: reply.text.replace(/"quote_a":"[^"]+"/, '"quote_a":"signed off"') } : reply;
+    };
+    const scan = await start(generationId);
+    await runConflictJob({ ...host, model }, steps().step, scan);
+    expect(await getConflictScan(db(), scan.id, NOW)).toMatchObject({ status: "done", partial: true });
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(differences(await loadConflicts(db(), generationId))).toEqual(BOTH);
+  });
+
+  it("asks again when only one could be read, though the pair was clear before its document changed", async () => {
+    const budget = (scope: string) => ({ ...BUDGET, body: `${BUDGET.body}\n\n## Scope\n\n${scope}` });
+    const before = await library([HANDBOOK, budget("London only.")]);
+    const clear: ConflictModel = async () => ({ text: '{"clashes":[]}', truncated: false });
+    await runConflictJob({ ...before.host, model: clear }, steps().step, await start(before.generationId));
+
+    const { generationId, host } = await library([HANDBOOK, budget("Every office.")]);
+    const model: ConflictModel = async (request) =>
+      />>> approved/.test(request.user) ? { text: "Sorry.", truncated: false } : host.model(request);
+    await runConflictJob({ ...host, model }, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(await loadConflicts(db(), generationId)).toHaveLength(1);
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 2));
+    expect(differences(await loadConflicts(db(), generationId))).toEqual(BOTH);
+  });
+
   it("aren't made of one clash quoted in other words, or from the other side", async () => {
     const { generationId } = await library([HANDBOOK, BUDGET]);
     const chunks = await env.CORPUS_DB.prepare("SELECT chunk_id FROM chunks WHERE generation_id = ?").bind(generationId).all<{ chunk_id: string }>();
@@ -343,6 +371,39 @@ describe("a pair with no clash", () => {
     const changed = await library([THREE, scoped("Every office.")]);
     await runConflictJob(changed.host, steps().step, await start(changed.generationId, OPS, NOW + 3));
     expect(changed.prompts.join("\n")).toContain("Lunch is served at noon.");
+  });
+});
+
+describe("the same words under two headings", () => {
+  const twice = (scope: string) =>
+    document("cf-laptops", `Each is replaced after 3 years.\n\n## Phones\n\nEach is replaced after 3 years.\n\n## Scope\n\n${scope}`);
+  /** Finds nothing wrong with the passage under Phones. */
+  const phonesAreFine = (model: ConflictModel): ConflictModel => async (request, signal) => {
+    if (!request.user.startsWith("<pair")) return model(request, signal);
+    const user = request.user.split(/(?=<pair number=)/).filter((block) => !block.includes('section="Phones"')).join("");
+    return user ? model({ ...request, user }, signal) : { text: '{"clashes":[]}', truncated: false };
+  };
+
+  it("are asked about apart: one that's clear doesn't settle the other", async () => {
+    const { generationId, host } = await library([twice("London only."), FOUR]);
+    const model = phonesAreFine(async (request) =>
+      request.user.startsWith("<pair") ? host.model(request) : { text: "Sorry.", truncated: false },
+    );
+    await runConflictJob({ ...host, model }, steps().step, await start(generationId));
+    expect(await loadConflicts(db(), generationId)).toEqual([]);
+    await runConflictJob({ ...host, model: phonesAreFine(host.model) }, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(await loadConflicts(db(), generationId)).toHaveLength(1);
+  });
+
+  it("are asked about apart: a clash under one doesn't settle the other once the document changes", async () => {
+    const before = await library([twice("London only."), FOUR]);
+    await runConflictJob({ ...before.host, model: phonesAreFine(before.host.model) }, steps().step, await start(before.generationId));
+    expect(await loadConflicts(db(), before.generationId)).toHaveLength(1);
+
+    const { generationId, host, prompts } = await library([twice("Every office."), FOUR]);
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(prompts.join("\n")).toContain('section="Phones"');
+    expect(prompts.filter((prompt) => prompt.startsWith("<pair")).join("\n")).not.toMatch(/cf-laptops" section="Rule"/);
   });
 });
 

@@ -345,30 +345,38 @@ async function pairId({ a, b }: Pair): Promise<string> {
   return `cf-${(await sha256Hex(inOrder(sides))).slice(0, PAIR_ID_LENGTH - 3)}`;
 }
 
+/** The passages with their headings, which the detector reads too: the same words can stand under two of them. */
+const passagesDigest = ({ a, b }: Pair): Promise<string> =>
+  sha256Hex(inOrder([a, b].map(({ passage, digest }) => [passage.documentId, digest, passage.sectionHeading])));
+
 /** Both documents as the detector reads them: a clash can come or go with the text around a passage. */
 const documentsDigest = ({ a, b }: Pair): Promise<string> =>
   sha256Hex(inOrder([a, b].map(({ passage, documentState }) => [passage.documentId, passage.documentTitle, documentState])));
 
 /**
- * The pairs this detector still has to answer for. One with a finding is settled for as long as both passages stand,
- * so a second reading can't reword it; one without, for as long as both documents do.
+ * The pairs this detector still has to answer for. A full answer with a clash in it holds for as long as both passages
+ * do, so a second reading can't reword it; one without, for as long as both documents do.
  */
 export async function uncheckedPairs<Item extends Pair>(db: SqlExecutor, pairs: Item[]): Promise<Item[]> {
-  const keys = await Promise.all(pairs.map(async (pair) => [await pairId(pair), await documentsDigest(pair)]));
+  const keys = await Promise.all(pairs.map(async (pair) => [await passagesDigest(pair), await documentsDigest(pair)]));
   const { results } = await db
     .prepare(
-      `SELECT c.pair_id FROM json_each(?) q JOIN conflict_pair_checks c ON c.pair_id = json_extract(q.value, '$[0]')
-       WHERE c.detector = ? AND (c.documents_digest = json_extract(q.value, '$[1]')
-         OR EXISTS (SELECT 1 FROM conflicts f WHERE substr(f.id, 1, ${PAIR_ID_LENGTH}) = c.pair_id))`,
+      `SELECT c.passages_digest FROM json_each(?) q
+       JOIN conflict_pair_checks c ON c.passages_digest = json_extract(q.value, '$[0]')
+       WHERE c.detector = ? AND (c.found = 1 OR c.documents_digest = json_extract(q.value, '$[1]'))`,
     )
     .bind(JSON.stringify(keys), CONFLICT_DETECTOR.version)
-    .all<{ pair_id: string }>();
-  const checked = new Set(results.map((row) => row.pair_id));
+    .all<{ passages_digest: string }>();
+  const checked = new Set(results.map((row) => row.passages_digest));
   return pairs.filter((_, index) => !checked.has(keys[index][0]));
 }
 
-/** Remembers that this detector answered for these pairs in full. Store what it found first. */
-export async function markPairsChecked(db: SqlExecutor, pairs: Pair[], now = Date.now()): Promise<void> {
+/** Remembers that this detector answered for these pairs in full, and whether it found a clash. Store that first. */
+export async function markPairsChecked(
+  db: SqlExecutor,
+  pairs: Array<Pair & { found: boolean }>,
+  now = Date.now(),
+): Promise<void> {
   if (pairs.length === 0) {
     return;
   }
@@ -377,15 +385,17 @@ export async function markPairsChecked(db: SqlExecutor, pairs: Pair[], now = Dat
       db
         .prepare(
           `INSERT INTO conflict_pair_checks
-             (pair_id, detector, a_document_id, a_digest, b_document_id, b_digest, documents_digest, checked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (pair_id, detector) DO UPDATE SET documents_digest = excluded.documents_digest, checked_at = excluded.checked_at`,
+             (passages_digest, detector, a_document_id, a_digest, b_document_id, b_digest, documents_digest, found, checked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (passages_digest, detector) DO UPDATE SET
+             documents_digest = excluded.documents_digest, found = excluded.found, checked_at = excluded.checked_at`,
         )
         .bind(
-          await pairId(pair),
+          await passagesDigest(pair),
           CONFLICT_DETECTOR.version,
           ...[pair.a, pair.b].flatMap(({ passage, digest }) => [passage.documentId, digest]),
           await documentsDigest(pair),
+          pair.found ? 1 : 0,
           now,
         ),
     ),

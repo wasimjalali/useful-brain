@@ -124,7 +124,8 @@ async function scanForConflicts(
         return { ...pair, quoteA: a.quote, quoteB: b.quote, score, whole: !misquoted.has(pairKey(pair)) };
       });
       const notClear = new Set([...misquoted, ...result.unchecked.map(keyOfPassages), ...found.map(pairKey)]);
-      await markPairsChecked(db, open.filter(({ a, b }) => !notClear.has(keyOfPassages({ a: a.passage, b: b.passage }))));
+      const clear = open.filter(({ a, b }) => !notClear.has(keyOfPassages({ a: a.passage, b: b.passage })));
+      await markPairsChecked(db, clear.map(({ a, b }) => ({ a, b, found: false })));
       return { unchecked: result.unchecked.length, candidates: found };
     });
     unchecked += screened.unchecked;
@@ -221,15 +222,17 @@ async function checkCandidates({ db, model }: ConflictHost, scan: ConflictScan, 
         difference: check.difference,
       });
     }
-    return check.status;
+    // It said they clash, but not where: as open as a misquote at the screen.
+    return check.status === "clear" && check.reason === "misquoted" ? "unchecked" : check.status;
   });
   const open = new Set(batch.filter(({ whole }, index) => !whole || outcomes[index] === "unchecked").map(pairKey));
+  const clashing = new Set(batch.filter((_, index) => outcomes[index] === "conflict").map(pairKey));
   const answered = new Map(batch.map((candidate) => [pairKey(candidate), candidate]));
   await markPairsChecked(
     db,
     [...answered].flatMap(([key, candidate]) => {
       const [a, b] = [passages.get(candidate.a), passages.get(candidate.b)];
-      return a && b && !open.has(key) ? [{ a, b }] : [];
+      return a && b && !open.has(key) ? [{ a, b, found: clashing.has(key) }] : [];
     }),
   );
   return outcomes.filter((outcome) => outcome === "unchecked").length;

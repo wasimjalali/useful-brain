@@ -4,7 +4,8 @@
 -- From here on a finding's id is its pair's id plus its quotes' place, so one pair can hold several. A finding stored
 -- before has the bare pair id, which reads as the same pair.
 CREATE TABLE conflict_pair_checks (
-  pair_id TEXT NOT NULL,
+  -- Both passages with their headings, which a finding's pair id leaves out: the same words can stand under two.
+  passages_digest TEXT NOT NULL,
   detector TEXT NOT NULL,
   a_document_id TEXT NOT NULL,
   a_digest TEXT NOT NULL,
@@ -12,6 +13,8 @@ CREATE TABLE conflict_pair_checks (
   b_digest TEXT NOT NULL,
   -- Both documents as the detector read them: a clash can come or go with the text around a passage.
   documents_digest TEXT NOT NULL,
+  -- Whether that full answer held a clash. Then it stands as long as both passages do, else as long as both documents.
+  found INTEGER NOT NULL CHECK (found IN (0, 1)),
   checked_at INTEGER NOT NULL,
-  PRIMARY KEY (pair_id, detector)
+  PRIMARY KEY (passages_digest, detector)
 );
