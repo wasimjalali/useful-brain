@@ -16,7 +16,7 @@ import { createCreateTicketTool } from "../connectors/tools";
 import type { ChatEvidenceRow } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
 import { withAiHealth } from "../models/ai-health-wrap";
-import { answerModel } from "../models/answer-model";
+import { answerConfigVersion, answerModel, answerReasoningEffort, type AnswerModelChoice } from "../models/answer-model";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
 import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
@@ -51,7 +51,7 @@ import {
   createWorkersAiCitationRepair,
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
-import { CHAT_MODEL_ID } from "../models/selection";
+import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
@@ -115,6 +115,8 @@ export type ExecuteTurnInput = {
    * selection.
    */
   evalModelOverride?: string;
+  /** Loopback-only reasoning effort of the production model for evals. Parsed by the Brain route like the override above. */
+  evalReasoningEffort?: ReasoningEffort;
   /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
   chatBackend?: ChatBackendConfig;
   /**
@@ -236,7 +238,7 @@ async function executeTurnFull(
   const tokenMeter = new TokenMeter();
   const baseRuntime =
     input.runtime ??
-    liveRuntime(ai, input.evalModelOverride, input.chatBackend, tokenMeter, input.operations, input.earlyParagraphs === "on");
+    liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on");
   /** What was shown early and when, for an eval's timing. */
   const shownEarly: NonNullable<GroundedAnswerResponse["earlyParagraphs"]> = [];
   const onParagraph =
@@ -287,8 +289,8 @@ async function executeTurnFull(
       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
       const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
       const response = withTurnDiagnostics(
-        responseFromAgent(input.question, result.finalResponse, evidence, result.model),
-        result,
+        responseFromAgent(input.question, result.finalResponse, evidence, result.model, answerConfigVersion(input)),
+        { ...result, failedModelCalls: tokenMeter.failedCalls },
         input.assumedPrincipal,
       );
       events.emit({ kind: "done" });
@@ -559,7 +561,7 @@ async function executeTurnFull(
             embeddingModel: EMBEDDING_MODEL,
             embeddingDimensions: EMBEDDING_DIMENSIONS,
             promptVersion: result.promptVersion || PROMPT_VERSION,
-            retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+            retrievalConfigVersion: answerConfigVersion(input),
             corpusGenerationId,
             latencyMs: Date.now() - turnStartedAt,
             passagesRetrieved: firstSearchPassages ?? 0,
@@ -591,7 +593,11 @@ async function executeTurnFull(
     events.emit({ kind: "done" });
     await events.flush();
     return {
-      ...withTurnDiagnostics(replayToResponse(completed), result, input.assumedPrincipal),
+      ...withTurnDiagnostics(
+        replayToResponse(completed),
+        { ...result, failedModelCalls: tokenMeter.failedCalls },
+        input.assumedPrincipal,
+      ),
       ...(approval ? { approval } : {}),
     };
   } catch (error) {
@@ -776,8 +782,7 @@ function emptyPipeline(): ScopableSearch {
  */
 export function liveRuntime(
   ai: WorkersAiRunner | undefined,
-  evalModelOverride?: string,
-  chatBackend?: ChatBackendConfig,
+  choice: AnswerModelChoice = {},
   meter?: TokenMeter,
   /** When given, every AI Gateway call records its outcome as an ai_gateway health event. */
   operations?: OperationsDatabase,
@@ -787,10 +792,15 @@ export function liveRuntime(
   if (!ai) {
     return undefined;
   }
-  const { model, runner, onVertex } = answerModel({ ai, evalModelOverride, chatBackend, meter, operations });
+  const { model, runner, onVertex } = answerModel({ ...choice, ai, meter, operations });
   return {
     model,
-    stream: createWorkersAiChatStream(runner, onVertex ? VERTEX_GATEWAY_READING : undefined, streamText),
+    stream: createWorkersAiChatStream(
+      runner,
+      onVertex ? VERTEX_GATEWAY_READING : undefined,
+      streamText,
+      answerReasoningEffort(choice),
+    ),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,
@@ -828,7 +838,7 @@ function historyToAgentMessages(history: StoredHistoryTurn[], modelId: string): 
 
 function withTurnDiagnostics(
   response: GroundedAnswerResponse,
-  result: { vectorDegradedCount: number; extractionTruncatedCount?: number; refusalReason?: string },
+  result: { vectorDegradedCount: number; extractionTruncatedCount?: number; failedModelCalls: number; refusalReason?: string },
   assumedPrincipal: Principal | undefined,
 ): GroundedAnswerResponse {
   return {
@@ -839,6 +849,7 @@ function withTurnDiagnostics(
     ...(result.extractionTruncatedCount
       ? { extractionTruncatedCount: result.extractionTruncatedCount }
       : {}),
+    ...(result.failedModelCalls > 0 ? { failedModelCalls: result.failedModelCalls } : {}),
     ...(result.refusalReason ? { refusalReason: result.refusalReason } : {}),
     ...(assumedPrincipal
       ? {
@@ -857,6 +868,7 @@ function responseFromAgent(
   finalResponse: string,
   evidence: GroundedAnswerResponse["retrieval"]["results"],
   model: string,
+  configVersion: string,
 ): GroundedAnswerResponse {
   const raw = structuredJsonFromGroundedProse(finalResponse, evidence);
   const structured = answerFromEvidence(raw, evidence);
@@ -873,7 +885,7 @@ function responseFromAgent(
     // The ephemeral eval path pins the answer-pipeline build so a resumed
     // eval can refuse to mix rows produced by different Brain builds.
     promptVersion: PROMPT_VERSION,
-    retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+    retrievalConfigVersion: configVersion,
   };
 }
 

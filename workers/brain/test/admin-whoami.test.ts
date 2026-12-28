@@ -144,12 +144,13 @@ describe("GET /config", () => {
     const response = await call("/config", cookies["member-jordan"]);
     const body = (await response.json()) as BrainConfig;
     expect(body.models).toEqual({
-      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
       embedding: "@cf/baai/bge-m3",
       reranker: "@cf/baai/bge-reranker-base",
     });
     expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.05 });
-    expect(body.retrieval.configVersion).toContain("real-stack");
+    // The same version an answer records, reasoning effort included.
+    expect(body.retrieval.configVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(body.activeGenerationId).toBe(generationId);
     // One entry per Settings row: no synthetic policy tools, no unimplemented send_email, no per-source rows.
     expect(body.connectors).toEqual([

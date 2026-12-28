@@ -123,7 +123,7 @@ describe("eval run routes", () => {
     expect(run).toMatchObject({ status: "running", total: MANUAL_EVAL_SET.length, done: 0, startedBy: "Jordan Ellis" });
     expect(run.corpusGenerationId).toMatch(/\S/);
     expect(run.promptVersion).toMatch(/\S/);
-    expect(run.retrievalConfigVersion).toContain("real-stack");
+    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(sent).toEqual([{ kind: "eval_run", runId: run.id }]);
 
     const second = await call("/admin/evals/runs", cookies["member-jordan"], "POST");

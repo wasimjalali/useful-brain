@@ -51,6 +51,7 @@ import { loadLatestServiceHealth } from "../../../../src/lib/store/service-healt
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
+import { resolveChatBackend } from "../../../../src/lib/models/chat-backend";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 
 type MetricsEnv = {
@@ -380,6 +381,7 @@ export async function handleAdminMetricsRoute(input: {
       corpus: env.CORPUS_DB as SqlExecutor | undefined,
       principal,
       queue: env.APPROVAL_RESUME_QUEUE,
+      chatBackend: resolveChatBackend(env),
       now,
     });
     if (!runId) {
