@@ -578,6 +578,179 @@ test("renaming a chat from the keyboard keeps its new name through a reload", as
   await expect(rail.getByRole("link", { name: question })).toHaveCount(0);
 });
 
+test("Back while a new chat is still loading brings back the chat that was left", async ({ page }) => {
+  const question = "Who empties the bins in the Lisbon office?";
+  await askOffScript(page, question);
+  const chatPath = new URL(page.url()).pathname;
+  // A full load forgets the new chat's page, and from here the server never sends it.
+  await page.reload();
+  const chat = page.getByRole("log").getByText(question);
+  await expect(chat).toBeVisible();
+  await page.route(
+    (url) => url.pathname === "/chat",
+    () => {},
+  );
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  await rail.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${escape(chatPath)}$`));
+  await expect(chat).toBeVisible();
+  await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Back and Forward each show their own chat when both were started in this tab, and so does Back from another page", async ({ page }) => {
+  const first = "Who cleans the windows in the Lisbon office?";
+  const second = "Who sorts the post in the Lisbon office?";
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const showsOnly = async (question: string, path: string) => {
+    await expect(page).toHaveURL(new RegExp(`${escape(path)}$`));
+    await expect(page.getByRole("log").getByText(question)).toBeVisible();
+    await expect(page.getByRole("log").getByText(question === first ? second : first)).toHaveCount(0);
+    await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+  };
+  // Both asked on /chat, with no reload between: their history entries still hold the blank chat's page.
+  await askOffScript(page, first);
+  const firstPath = new URL(page.url()).pathname;
+  await rail.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByRole("textbox", { name: "Question" }).fill(second);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
+  await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible(TURN_DONE);
+  const secondPath = new URL(page.url()).pathname;
+
+  await page.goBack();
+  await showsOnly(first, firstPath);
+  await page.goForward();
+  await showsOnly(second, secondPath);
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library", exact: true })).toBeVisible();
+  await page.goBack();
+  await showsOnly(second, secondPath);
+});
+
+test("a long chat name fades out before its menu button, and a short one stays put", async ({ page }, info) => {
+  const short = "Lisbon desks?";
+  const long = "Which flight class can I book for the Lisbon office trip?";
+  await askOffScript(page, short);
+  const shortPath = new URL(page.url()).pathname;
+  await askOffScript(page, long);
+  const longPath = new URL(page.url()).pathname;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const field = page.getByRole("textbox", { name: "Question" });
+  const linkTo = (path: string) => rail.locator(`a[href="${path}"]`);
+  const rowOf = (path: string) => rail.getByRole("listitem").filter({ has: page.locator(`a[href="${path}"]`) });
+  // Where the row's parts are. The name is cut at its box, and fades over the box's end padding.
+  const measure = (path: string) =>
+    rowOf(path).evaluate((row) => {
+      const label = row.querySelector(".ub-row-label") as HTMLElement;
+      const more = (row.querySelector("button") as HTMLElement).getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const style = getComputedStyle(label);
+      const cut = label.getBoundingClientRect().right;
+      return {
+        height: row.getBoundingClientRect().height,
+        rowEnd: row.getBoundingClientRect().right,
+        nameStart: text.getBoundingClientRect().left,
+        nameEnd: text.getBoundingClientRect().right,
+        cut,
+        fadeStart: cut - parseFloat(style.paddingRight),
+        fades: style.maskImage.includes("linear-gradient") && style.textOverflow === "clip",
+        dotEnd: row.querySelector("[data-answering]")?.getBoundingClientRect().right ?? null,
+        button: more.width > 0 ? more.left : null,
+        shadow: getComputedStyle(row.querySelector("a") as HTMLElement).boxShadow,
+      };
+    });
+  const rest = async () => {
+    await field.focus();
+    await page.mouse.move(800, 300);
+  };
+  const states: Array<[string, (path: string) => Promise<void>]> = [
+    ["hover", (path) => linkTo(path).hover()],
+    ["focus", (path) => linkTo(path).focus()],
+    [
+      "menu open",
+      async (path) => {
+        await linkTo(path).hover();
+        await rowOf(path).getByRole("button").click();
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.mouse.move(800, 300);
+      },
+    ],
+  ];
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const picked of [longPath, shortPath]) {
+      await linkTo(picked).click();
+      await expect(linkTo(picked)).toHaveAttribute("aria-current", "page");
+      await expect(page).toHaveURL(new RegExp(`${escape(picked)}$`));
+      await rest();
+      const longAtRest = await measure(longPath);
+      const shortAtRest = await measure(shortPath);
+      expect(longAtRest.button).toBeNull();
+      expect(longAtRest.cut).toBe(longAtRest.rowEnd);
+      expect(longAtRest.nameEnd).toBeGreaterThan(longAtRest.cut);
+      expect(longAtRest.fades).toBe(true);
+      expect(shortAtRest.nameEnd).toBeLessThanOrEqual(shortAtRest.fadeStart);
+
+      for (const [state, enter] of states) {
+        await test.step(`${theme}, ${picked === longPath ? "picked" : "plain"} long row, ${state}`, async () => {
+          await enter(longPath);
+          const long = await measure(longPath);
+          expect(long.button).not.toBeNull();
+          expect(long.cut).toBeLessThanOrEqual(long.button!);
+          expect(long.height).toBe(longAtRest.height);
+          // The focus ring (2px of gap, 2px of ink) joins the picked row's edge.
+          if (state === "focus") {
+            expect(long.shadow).toContain("0px 0px 0px 4px");
+            if (picked === longPath) expect(long.shadow).toContain(longAtRest.shadow);
+          }
+          await info.attach(`${theme} ${picked === longPath ? "picked" : "plain"} ${state}`, {
+            body: await rail.getByRole("region", { name: "Chats" }).screenshot(),
+            contentType: "image/png",
+          });
+          await page.keyboard.press("Escape");
+          await rest();
+          await enter(shortPath);
+          const short = await measure(shortPath);
+          expect(short.button).not.toBeNull();
+          expect({ start: short.nameStart, end: short.nameEnd }).toEqual({ start: shortAtRest.nameStart, end: shortAtRest.nameEnd });
+          expect(short.nameEnd).toBeLessThanOrEqual(short.fadeStart);
+          await page.keyboard.press("Escape");
+          await rest();
+        });
+      }
+    }
+  }
+
+  // Answering, for as long as the server holds the turn: the name ends before the dot, and the dot before the button.
+  await linkTo(longPath).click();
+  await expect(page).toHaveURL(new RegExp(`${escape(longPath)}$`));
+  await page.route(
+    (url) => url.pathname.startsWith("/api/turns"),
+    () => {},
+  );
+  await field.fill("And for the return flight?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(rail.getByRole("link", { name: new RegExp(`^${escape(long)} ?, answering$`) })).toBeVisible();
+  await linkTo(longPath).hover();
+  const answering = await measure(longPath);
+  expect(answering.button).not.toBeNull();
+  expect(answering.dotEnd!).toBeLessThanOrEqual(answering.button!);
+  expect(answering.cut).toBeLessThan(answering.dotEnd!);
+  await info.attach("answering hover", {
+    body: await rail.getByRole("region", { name: "Chats" }).screenshot(),
+    contentType: "image/png",
+  });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("deleting a chat removes it from the rail at once, Undo brings it back, and the delete lands when the toast ends", async ({ page }) => {
   const question = "Who waters the plants in the Lisbon office?";
   await askOffScript(page, question);

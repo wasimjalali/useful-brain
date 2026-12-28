@@ -126,6 +126,10 @@
   box-shadow: var(--app-shadow-picked);
   font-weight: 500;
 }
+/* The picked row's edge and the .ub-ring ring share one property, so together they're named here. */
+.ub-row[aria-current="page"]:focus-visible {
+  box-shadow: var(--app-shadow-picked), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
+}
 .ub-row-icon {
   display: inline-flex;
   color: var(--foreground-3);
@@ -144,9 +148,27 @@
 .ub-chat-wrap {
   position: relative;
 }
+/* A long name runs to the row's end and fades out there: the only dots in a row are its menu's. The fade is the label's
+   own end padding, so a name that fits never reaches it. */
 .ub-chat-row {
+  gap: 4px;
   height: 32px;
+  padding-right: 0;
   color: var(--foreground-3);
+}
+.ub-chat-row > .ub-row-label {
+  padding-right: 16px;
+  text-overflow: clip;
+  mask-image: linear-gradient(to left, transparent, var(--foreground) 16px);
+}
+.ub-chat-row:has(> [data-answering]) {
+  padding-right: 10px;
+}
+/* While the menu button shows (the rule that shows it is below), the row's content ends 2px before it. */
+.ub-chat-wrap:hover .ub-chat-row,
+.ub-chat-wrap:focus-within .ub-chat-row,
+.ub-chat-wrap:has(> .ub-chat-more[data-state="open"]) .ub-chat-row {
+  padding-right: 32px;
 }
 .ub-chat-row:hover,
 .ub-chat-row[aria-current="page"] {
