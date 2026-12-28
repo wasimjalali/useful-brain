@@ -104,7 +104,7 @@ describe("withStreamedChat", () => {
       cancel: () => {
         cancelled = true;
       },
-    });
+    }, { highWaterMark: 0 });
     await expect(
       runner(stream).ai.run("m", {}, { signal: abort.signal, onText: () => undefined }),
     ).rejects.toMatchObject({ name: "AbortError" });
