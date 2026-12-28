@@ -14,6 +14,7 @@ import { iconButtonClass } from "@/ui/button";
 import { FilterChip } from "@/ui/chip";
 import { Tip } from "@/ui/tip";
 
+import { prefersReducedMotion } from "../reveal";
 import { formatSeconds } from "./format";
 import { StepsList, stepsSummary } from "./steps-line";
 
@@ -91,14 +92,16 @@ function RetryAction({ disabled, onRetry }: { disabled: boolean; onRetry: () => 
 
 /**
  * A feedback vote: a toggle with the icon button's look, its thumb filled while it's the person's vote. `landed` plays
- * the thumb's motion: a vote just made here, never one that was already stored or came back when a save failed.
+ * the thumb's motion once: a vote just made here, never one that was already stored or came back when a save failed.
  */
-function Vote({ label, value, Icon, pressed, landed, onPressedChange }: {
+function Vote({ label, value, Icon, pressed, landed, onLanded, onPressedChange }: {
   label: string;
   value: FeedbackValue;
   Icon: ComponentType<SVGProps<SVGSVGElement> & { filled?: boolean }>;
   pressed: boolean;
   landed: boolean;
+  /** The motion has played. */
+  onLanded: () => void;
   onPressedChange: (pressed: boolean) => void;
 }) {
   return (
@@ -106,7 +109,13 @@ function Vote({ label, value, Icon, pressed, landed, onPressedChange }: {
     <Tip text={label}>
       <Toggle asChild className={cn(iconButtonClass, "size-8 px-0")} onPressedChange={onPressedChange} pressed={pressed}>
         <MessageAction className={iconButtonClass} label={label} size="icon">
-          <Icon className="size-4" data-landed={landed ? value : undefined} filled={pressed} />
+          <Icon
+            className="size-4"
+            data-landed={landed ? value : undefined}
+            data-thumb={value}
+            filled={pressed}
+            onAnimationEnd={onLanded}
+          />
         </MessageAction>
       </Toggle>
     </Tip>
@@ -115,8 +124,8 @@ function Vote({ label, value, Icon, pressed, landed, onPressedChange }: {
 
 /**
  * Why the answer was bad: one optional pick, cleared by pressing it again. They end the actions row, so nothing under
- * the answer moves while the row has room. The thank-you's place is held from the start, on the last chip's line, so it
- * shows without moving anything.
+ * the answer moves while the row has room. The thank-you shows just under the last chip, out of
+ * the flow, so it neither moves anything nor makes the row wrap sooner.
  */
 function Reasons({ reason, arriving, thanks, onPick }: {
   reason: FeedbackReason | null;
@@ -138,13 +147,13 @@ function Reasons({ reason, arriving, thanks, onPick }: {
       role="group"
     >
       {FEEDBACK_REASONS.slice(0, -1).map(chip)}
-      <span className="inline-flex items-center gap-2">
+      <span className="relative inline-flex">
         {FEEDBACK_REASONS.slice(-1).map(chip)}
         <span
           aria-hidden="true"
           className={cn(
-            "text-xs leading-4 text-muted-foreground transition-[opacity,translate] duration-(--app-dur-color) ease-out",
-            !thanks && "-translate-x-1 opacity-0",
+            "pointer-events-none absolute top-full left-2.5 text-xs leading-4 text-muted-foreground transition-[opacity,translate] duration-(--app-dur-color) ease-out",
+            !thanks && "-translate-y-1 opacity-0",
           )}
         >
           {THANKS}
@@ -183,10 +192,16 @@ export function AnswerActions({
   // that came back when a save failed, doesn't move, thank or speak.
   const [votedHere, setVotedHere] = useState<FeedbackValue | null>(null);
   const [reasonHere, setReasonHere] = useState<FeedbackReason | null>(null);
-  const landed = votedHere === feedback ? votedHere : null;
+  const spoken = votedHere === "down" && feedback === "down";
+  // The vote whose motion is playing, for that long only: a page shown again must not replay it. Never set with
+  // reduced motion, where nothing plays and so nothing would end it.
+  const [moving, setMoving] = useState<FeedbackValue | null>(null);
+  const landed = moving === feedback ? moving : null;
+  const onLanded = () => setMoving(null);
   const thanks = feedback === "down" && reasonHere !== null && reasonHere === feedbackReason;
   function vote(value: FeedbackValue | null) {
     setVotedHere(value);
+    setMoving(prefersReducedMotion() ? null : value);
     setReasonHere(null);
     onFeedback?.(value, null);
   }
@@ -204,6 +219,7 @@ export function AnswerActions({
               Icon={ThumbsUpIcon}
               label="Good answer"
               landed={landed === "up"}
+              onLanded={onLanded}
               onPressedChange={(on) => vote(on ? "up" : null)}
               pressed={feedback === "up"}
               value="up"
@@ -212,6 +228,7 @@ export function AnswerActions({
               Icon={ThumbsDownIcon}
               label="Bad answer"
               landed={landed === "down"}
+              onLanded={onLanded}
               onPressedChange={(on) => vote(on ? "down" : null)}
               pressed={feedback === "down"}
               value="down"
@@ -238,7 +255,7 @@ export function AnswerActions({
         ) : null}
         {onFeedback ? (
           <span aria-live="polite" className="sr-only">
-            {thanks ? THANKS : landed === "down" ? "You can say what was wrong" : ""}
+            {thanks ? THANKS : spoken ? "You can say what was wrong" : ""}
           </span>
         ) : null}
       </MessageActions>

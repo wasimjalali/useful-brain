@@ -369,6 +369,28 @@ describe("a vote's feedback", () => {
     expect([moving(), filled()]).toEqual([[], before]);
   });
 
+  it("plays a vote's motion once, and keeps the vote and what's said about it", () => {
+    render(<Voting />);
+    press("Bad answer");
+    // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+    fireEvent(button("Bad answer").querySelector("svg")!, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect([moving(), filled()]).toEqual([[], ["Bad answer"]]);
+    expect(document.querySelector("[data-arriving]")).toBeNull();
+    expect(screen.getByText("You can say what was wrong")).toBeInTheDocument();
+  });
+
+  it("starts no motion with reduced motion, so turning it off later replays nothing", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      render(<Voting />);
+      press("Bad answer");
+      expect([moving(), filled()]).toEqual([[], ["Bad answer"]]);
+      expect(document.querySelector("[data-arriving]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("doesn't celebrate when clearing a vote made here fails", () => {
     render(<Voting fails stored="up" />);
     press("Bad answer");

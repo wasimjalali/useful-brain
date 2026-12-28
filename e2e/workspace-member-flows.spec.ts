@@ -153,7 +153,7 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await expect(problem.getByRole("button")).toHaveCount(0);
 });
 
-test("a vote moves its thumb when it's made, never after a reload, and only fills it with reduced motion", async ({ page }) => {
+test("a vote moves its thumb when it's made, never after a reload, and only fills it with reduced motion", async ({ page }, info) => {
   const votes = {
     good: page.getByRole("log").getByRole("button", { name: "Good answer" }),
     bad: page.getByRole("log").getByRole("button", { name: "Bad answer" }),
@@ -178,6 +178,23 @@ test("a vote moves its thumb when it's made, never after a reload, and only fill
   await expect(ink(votes.bad)).toHaveCSS("opacity", "1");
   await expect(page.getByRole("group", { name: /What was wrong/ })).toBeVisible();
   expect(await started()).toEqual([]);
+
+  // Pictures for the report, not baselines: the filled thumb, a picked reason and its thank-you, in both themes.
+  const row = votes.bad.locator("xpath=..");
+  const size = await row.boundingBox();
+  const reasonSaved = saved();
+  await page.getByRole("button", { name: "Outdated", exact: true }).click();
+  await reasonSaved;
+  expect(await row.boundingBox()).toEqual(size);
+  await page.mouse.move(0, 0);
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+    const { x, y, width, height } = size!;
+    const body = await page.screenshot({ clip: { x: x - 16, y: y - 16, width: width + 32, height: height + 48 } });
+    await info.attach(`vote-and-reasons-${colorScheme}`, { body, contentType: "image/png" });
+  }
+
   await votes.bad.hover();
   await page.mouse.down();
   await expect(votes.bad.locator("svg")).toHaveCSS("scale", "1");
@@ -206,6 +223,8 @@ test("a vote moves its thumb when it's made, never after a reload, and only fill
   await expect(ink(votes.good)).toHaveCSS("opacity", "1");
   await expect(ink(votes.bad)).toHaveCSS("opacity", "0");
   await expect.poll(started).toContain("vote-up");
+  // The down vote made under reduced motion didn't play when motion came back.
+  expect(await started()).not.toContain("vote-down");
 
   // The vote is stored: it shows filled, and still.
   await (await goodSaved).finished();
@@ -214,6 +233,32 @@ test("a vote moves its thumb when it's made, never after a reload, and only fill
   await expect(votes.good).toHaveAttribute("aria-pressed", "true");
   await expect(ink(votes.good)).toHaveCSS("opacity", "1");
   expect(await started()).not.toContain("vote-up");
+});
+
+test("clearing a vote mid-swing lets the thumb settle from where it is", async ({ page }) => {
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const vote = page.getByRole("log").getByRole("button", { name: "Good answer" });
+  // Holds the swing at its peak before the second click, so the test doesn't race a 320 ms motion.
+  const settlesFrom = await vote.evaluate(async (button: HTMLElement) => {
+    const glyph = button.querySelector("svg")!;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    button.click();
+    await frame();
+    const swing = glyph.getAnimations().find((animation) => animation instanceof CSSAnimation);
+    if (!swing) return "no swing";
+    swing.pause();
+    swing.currentTime = 144;
+    button.click();
+    await frame();
+    const settle = glyph
+      .getAnimations()
+      .find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform");
+    return settle?.effect instanceof KeyframeEffect ? String(settle.effect.getKeyframes()[0].transform) : "a jump";
+  });
+  expect(settlesFrom).toMatch(/^(matrix|translate)/);
+  await expect(vote).toHaveAttribute("aria-pressed", "false");
+  await expect(vote.locator("svg")).toHaveCSS("transform", "none");
 });
 
 test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {

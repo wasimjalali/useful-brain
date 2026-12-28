@@ -477,14 +477,20 @@
 }
 
 /* A vote landing on an answer (answer-actions.tsx): the thumb swings at its wrist, up or down, and settles. Only
-   `transform` moves, so it plays over the press's own `scale`. */
+   `transform` moves, so it plays over the press's own `scale`. Cut short by a clear, a switch or a failed save, the
+   transition takes over from where the swing had got to, so the thumb settles instead of jumping. */
+.ub-press-glyph > [data-thumb] {
+  transform-origin: 20% 85%;
+  transition: transform var(--app-dur-color) var(--ease-out), scale var(--app-dur-tone) var(--ease-out);
+}
+.ub-press-glyph > [data-thumb="down"] {
+  transform-origin: 80% 15%;
+}
 [data-landed] {
   animation: vote-up var(--app-dur-gesture) var(--ease-out);
-  transform-origin: 20% 85%;
 }
 [data-landed="down"] {
   animation-name: vote-down;
-  transform-origin: 80% 15%;
 }
 @keyframes vote-up {
   45% {
