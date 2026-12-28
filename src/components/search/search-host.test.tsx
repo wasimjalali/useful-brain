@@ -261,6 +261,25 @@ describe("SearchHost searching", () => {
     expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parentel%20leave%20pay");
   });
 
+  it("searches the offered words when chosen, and drops an offer once the query changes", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      answer(url.includes("parentel") ? { ...result, suggestedQuery: "parental leave" } : result),
+    );
+    render(<SearchHost onClose={vi.fn()} />);
+    type("parentel leave");
+    await settle();
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toBeInTheDocument();
+    // An offer for older words would drop what was typed since.
+    type("parentel leave p");
+    expect(screen.queryByText("Did you mean", { exact: false })).toBeNull();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "parental leave" }));
+    expect(screen.getByRole("combobox")).toHaveValue("parental leave");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parental%20leave");
+    expect(screen.queryByText("Did you mean", { exact: false })).toBeNull();
+  });
+
   it("asks for the exact words when they name a page or an action, so a correction never outranks it", async () => {
     render(<SearchHost onClose={vi.fn()} />);
     type("settings");

@@ -33,7 +33,7 @@ import { UploadDialog } from "@/components/admin/sources/upload-dialog";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
 import type { PaletteTab } from "@/components/search/palette-view";
-import { SearchDialog } from "@/components/search/search-dialog";
+import { SearchDialog, SearchTypoLine } from "@/components/search/search-dialog";
 import { SETTINGS_WINDOW, SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import type { LibraryChipView, LibraryRowView, SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -498,6 +498,15 @@ export function DesignCheckGallery() {
             <AnswerText paragraphs={MARKDOWN_ANSWER} />
           </div>
         </CitationLinkProvider>
+      </Group>
+
+      <Group title="Search, a typo">
+        <Sample name="corrected">
+          <SearchTypoLine typo={{ kind: "corrected", query: "expense", onChoose: noop }} />
+        </Sample>
+        <Sample name="suggested">
+          <SearchTypoLine typo={{ kind: "suggested", query: "parental leave", onChoose: noop }} />
+        </Sample>
       </Group>
 
       <Group title="Status line">

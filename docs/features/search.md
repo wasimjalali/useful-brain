@@ -51,19 +51,24 @@ Search: find chats and documents
             e2e/workspace-member-flows.spec.ts
 
 Search: a typo still finds its documents
-  Path:     Cmd+K, type "parentel leave" or "expence"
-  Selector: dialog "Search", text "Showing results for", button "Search exact words"
-  Expected: a word that matches nothing the person can read (no document, and no chat holding all the words) is
-            searched as the closest word their documents use, and one line says so: "Showing results for parental
-            leave". Search exact words, or Shift+Enter, searches the words as typed until the query changes. The line
-            shows on every tab but Pages, which matches the words as typed.
-            Words that match are never changed, and a search that names a page or an action isn't corrected.
-            Never corrected: words under 5 letters, numbers, codes (P1, BW-PL-2027), contractions, everyday words, and
-            a last word that may still become a longer one ("expenc"). A correction keeps the first letter and is one
-            edit away, two from 8 letters.
+  Path:     Cmd+K, type "expence" (finds nothing as typed), or "parentel leave" ("leave" finds something)
+  Selector: dialog "Search", text "Showing results for", button "Search exact words", text "Did you mean"
+  Expected: when the typed words find no document and no chat, and one looks like a typo, the closest word the person's
+            documents use is searched instead and one line says so: "Showing results for expense", with Search exact
+            words. When they find something, those results stay as they are, with "Did you mean parental leave?" above
+            them; choosing it searches those words. Shift+Enter does either from the field. The line shows on every tab
+            but Pages, which matches the words as typed, and a screen reader hears it. A search that names a page or an
+            action gets no line.
+            A typo is a word no readable document holds. Never one: a word under 5 letters, a number, a code (P1,
+            BW-PL-2027), a contraction, an everyday word, a word in all capitals (SCORM), a word capitalised after the
+            first (a name), a word in a script other than Latin, Greek or Cyrillic, or a last word that may still be
+            half typed ("departme", "expenc"). A correction keeps the first letter and is one edit away, two from 8
+            letters. A real word the documents lack can still look like a typo of one they hold.
             Suggestions come only from the text, titles and headings of documents the person can read in the active
             generation, with the ACL in SQL, so a word in a document they can't read is never suggested and changes
-            nothing in the answer. An exact match costs no extra query; no model runs.
+            nothing in the answer. One correction reads at most 1,000 passages, 500 documents' titles and headings, and
+            2,000 distinct words; in a larger corpus a word past those is neither suggested nor recognised as half
+            typed. A search with no possible typo runs no extra query; no model runs.
   Covered:  workers/brain/test/search-typos.test.ts, src/lib/search/typos.test.ts,
             src/components/search/search-host.test.tsx, src/components/search/search-dialog.test.tsx,
-            src/app/api/search/route.test.ts
+            src/app/api/search/route.test.ts, e2e/visual.spec.ts

@@ -321,24 +321,41 @@ describe("SearchDialog", () => {
     expect(input).not.toHaveAttribute("aria-activedescendant");
   });
 
-  it("says which words the results are for after a typo, and searches the exact ones by click or Shift+Enter", () => {
-    const correction = { query: "parental leave", onSearchExact: vi.fn() };
-    const p = setup({ query: "parentel leave", correction });
+  it("says which words the results are for after a typo, and goes back to the typed ones by click or Shift+Enter", () => {
+    const p = setup({ query: "parentel leave" });
     const input = screen.getByRole("combobox");
     input.focus();
-    expect(screen.getByText("Showing results for", { exact: false })).toHaveTextContent("Showing results for parental leave");
-    fireEvent.click(screen.getByRole("button", { name: "Search exact words" }));
-    expect(correction.onSearchExact).toHaveBeenCalledTimes(1);
+    // The status element is there before it has anything to say, so a screen reader announces it.
+    const status = screen.getByRole("tabpanel").querySelector("[role=status]")!;
+    expect(status).toHaveTextContent(/^$/);
+    const typo = { kind: "corrected" as const, query: "parental leave", onChoose: vi.fn() };
+    p.rerender({ query: "parentel leave", typo });
+    expect(screen.getByRole("tabpanel").querySelector("[role=status]")).toBe(status);
+    expect(status).toHaveTextContent("Showing results for parental leave");
+    const choose = screen.getByRole("button", { name: "Search exact words" });
+    fireEvent.click(choose);
+    expect(typo.onChoose).toHaveBeenCalledTimes(1);
     expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(false);
-    expect(correction.onSearchExact).toHaveBeenCalledTimes(2);
-    fireEvent.keyDown(screen.getByRole("button", { name: "Search exact words" }), { key: "Enter" });
+    expect(typo.onChoose).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(choose, { key: "Enter" });
     expect(p.onOpenChat).not.toHaveBeenCalled();
     // An empty tab names the words that were searched. Pages match the words as typed, so the line isn't about them.
-    p.rerender({ tab: "chats", chats: [], correction });
+    p.rerender({ query: "parentel leave", tab: "chats", chats: [], typo });
     expect(screen.getByText("No chats match “parental leave”")).toBeInTheDocument();
-    p.rerender({ tab: "pages", correction });
+    p.rerender({ query: "parentel leave", tab: "pages", typo });
     expect(screen.queryByText("Showing results for", { exact: false })).toBeNull();
     expect(screen.getByText("No pages match “parentel leave”")).toBeInTheDocument();
+  });
+
+  it("offers a correction above the results the typed words found", () => {
+    const typo = { kind: "suggested" as const, query: "parental leave", onChoose: vi.fn() };
+    const p = setup({ query: "parentel leave", typo });
+    expect(screen.getByText("Did you mean", { exact: false })).toHaveTextContent("Did you mean parental leave?");
+    fireEvent.click(screen.getByRole("button", { name: "parental leave" }));
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", shiftKey: true });
+    expect(typo.onChoose).toHaveBeenCalledTimes(2);
+    p.rerender({ query: "parentel leave", tab: "chats", chats: [], typo });
+    expect(screen.getByText("No chats match “parentel leave”")).toBeInTheDocument();
   });
 
   it("says Searching only while nothing is on screen yet", () => {

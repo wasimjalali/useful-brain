@@ -1,5 +1,5 @@
 // The stem FTS5's `porter unicode61` tokenizer gives a word, so a search can mark the words the index matched.
-// Follows SQLite's fts5_tokenize.c, not a textbook Porter: workers/brain/test/search.test.ts compares the two.
+// Follows SQLite's fts5_tokenize.c, not a textbook Porter: workers/brain/test/search-typos.test.ts compares the two.
 
 /** Is the letter at `at` a consonant? A `y` is one only at the start or after a vowel. */
 function isConsonant(word: string, at: number): boolean {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { closestWord, editDistance, replaceWords, suspectWords } from "./typos";
+import { candidateBounds, closestWord, editDistance, replaceWords, suspectWords } from "./typos";
 
 const known = (...words: string[]) => words.map((word, index) => ({ word, uses: words.length - index }));
 
@@ -11,6 +11,13 @@ describe("suspectWords", () => {
     expect(words("BW-LEAVV-2027 expence")).toEqual(["expence"]);
     expect(words("bw-leavv-2027 leavv")).toEqual([]);
     expect(words("could there would snake_casse doesn't")).toEqual([]);
+    // Capitals: an acronym, or a name after the first word. The first word starts a sentence.
+    expect(words("SCORM modules")).toEqual(["modules"]);
+    expect(words("policy for Carter")).toEqual(["policy"]);
+    expect(words("Carter, carter")).toEqual(["carter"]);
+    // Scripts written without spaces: one changed letter is another meaning.
+    expect(words("\u7b2c\u4e00\u56db\u534a\u671f \u0e01\u0e32\u0e23\u0e25\u0e32\u0e1b\u0e48\u0e27\u0e22")).toEqual([]);
+    expect(words("\u043e\u0442\u043f\u0443\u0441\u043a")).toEqual(["\u043e\u0442\u043f\u0443\u0441\u043a"]);
     expect(suspectWords("Parentel leavv")).toEqual([
       { word: "parentel", last: false },
       { word: "leavv", last: true },
@@ -58,6 +65,18 @@ describe("closestWord", () => {
   });
 
   it("leaves a last word that may still become the longer one, and corrects it once another word follows", () => {
+    // The index stems, so these match nothing on the way to a word the documents hold.
+    const halfTyped: Array<[string, string[]]> = [
+      ["departme", ["departure", "department"]],
+      ["engineeri", ["engineers", "engineering"]],
+    ];
+    for (const [word, [near, whole]] of halfTyped) {
+      expect(closestWord({ word, last: true }, known(near, whole)), word).toBeNull();
+      expect(closestWord({ word, last: false }, known(near)), word).toBe(near);
+    }
+    // Its longer completions are read from the documents too, however long.
+    expect(candidateBounds([{ word: "documenta", last: true }]).longest).toBe(64);
+    expect(candidateBounds([{ word: "documenta", last: false }]).longest).toBe(11);
     expect(closestWord({ word: "reimbursmen", last: true }, known("reimbursement"))).toBeNull();
     expect(closestWord({ word: "reimbursmen", last: false }, known("reimbursement"))).toBe("reimbursement");
   });

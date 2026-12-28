@@ -114,10 +114,12 @@ export async function handleLibraryRoute(input: {
     // `exact=1` asks for the words as typed.
     const exact = await find(query, url.searchParams.get("exact") === "1" ? [] : suspectWords(query));
     let response: SearchResponse = { chats: exact.chats, documents: exact.documents };
-    // A chat hit holds every word, so nothing is misspelled.
-    if (corpus && generationId && exact.chats.length === 0 && exact.unmatched.length > 0) {
+    if (corpus && generationId && exact.unmatched.length > 0) {
       const correctedQuery = await correctQuery(corpus, generationId, reader, query, exact.unmatched);
-      if (correctedQuery) {
+      // Whatever the typed words found stays: a real word the documents lack can look like a typo of one they hold.
+      if (correctedQuery && (exact.documents.length > 0 || exact.chats.length > 0)) {
+        response.suggestedQuery = correctedQuery;
+      } else if (correctedQuery) {
         const { chats, documents } = await find(correctedQuery, []);
         response = { chats, documents, correctedQuery };
       }

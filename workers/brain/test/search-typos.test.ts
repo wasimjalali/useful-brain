@@ -50,30 +50,30 @@ beforeAll(async () => {
   generationId = (await seedCorpus()).generationId;
 });
 
-async function insertPublicDoc(id: string, title: string, content: string) {
+async function insertPublicDoc(id: string, title: string, content: string, generation = generationId) {
   await env.CORPUS_DB.batch([
     env.CORPUS_DB.prepare(
       `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at)
        VALUES (?, ?, ?, 'public', 1, 'x.md', 1)`,
-    ).bind(id, generationId, title),
+    ).bind(id, generation, title),
     env.CORPUS_DB.prepare(
       `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content,
          start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, metadata, created_at)
        VALUES (?, ?, 'v', ?, 'H', 0, ?, 0, 4, 'd', ?, ?, 'public', '{}', 1)`,
-    ).bind(`chunk-${id}`, id, generationId, content, `vec-${id}`, "a".repeat(32)),
+    ).bind(`chunk-${generation}-${id}`, id, generation, content, `vec-${generation}-${id}`, "a".repeat(32)),
     env.CORPUS_DB.prepare(
       `INSERT INTO document_bodies (document_id, generation_id, body, reconstructed) VALUES (?, ?, ?, 0)`,
-    ).bind(id, generationId, content),
+    ).bind(id, generation, content),
   ]);
 }
 
 describe("typo correction", () => {
   const ids = (result: SearchResponse) => result.documents.map((d) => d.id);
 
-  it("searches the closest readable word instead of one that matches nothing, and says so", async () => {
+  it("searches the closest readable word when the typed words find nothing, and says so", async () => {
     await insertPublicDoc("doc-typo-leave", "Vparental guide", "Vparental vleave lasts (sixteen) weeks.");
-    const result = await search("member-maya", "vparentel vleave");
-    expect(result.correctedQuery).toBe("vparental vleave");
+    const result = await search("member-maya", "vparentel qqqqzzzz");
+    expect(result.correctedQuery).toBe("vparental qqqqzzzz");
     expect(ids(result)[0]).toBe("doc-typo-leave");
     expect(result.documents[0].titleMatches).toEqual([[0, 9]]);
     // A word next to punctuation counts too.
@@ -83,19 +83,44 @@ describe("typo correction", () => {
     expect((await search("member-maya", "vparentel")).chats.map((c) => c.id)).toEqual(["c-maya-typo"]);
   });
 
+  it("keeps what the typed words find, and only offers the correction", async () => {
+    await insertPublicDoc("doc-offer", "Woverride guide", "Woverride the wleave rule.");
+    const typed = await search("member-maya", "woveride wleave");
+    const exact = (await (await call("/search?q=woveride%20wleave&exact=1", cookies["member-maya"])).json()) as SearchResponse;
+    expect(ids(exact)).toEqual(["doc-offer"]);
+    expect(typed).toEqual({ ...exact, suggestedQuery: "woverride wleave" });
+    // A chat is a result too, whatever it misspells.
+    await seedChat("c-maya-own-typo", "member-maya", "Pasword reset", "help", 51);
+    const own = await search("member-maya", "pasword");
+    expect(own.chats.map((c) => c.id)).toEqual(["c-maya-own-typo"]);
+    expect(own).toMatchObject({ documents: [], suggestedQuery: "password" });
+    expect(own.correctedQuery).toBeUndefined();
+  });
+
+  it("never suggests a word that is only in another generation", async () => {
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES ('gen-typo-draft', 'draft', 1, 1)`,
+    ).run();
+    // The same readable document in both generations; only its draft holds the word, in each place words come from.
+    await insertPublicDoc("doc-two-gens", "Plain guide", "Plain text.");
+    await insertPublicDoc("doc-two-gens", "Ytitleword", "Ybodyword here.", "gen-typo-draft");
+    for (const q of ["ytitlewurd", "ybodywurd"]) {
+      expect(await search("member-maya", q), q).toEqual({ chats: [], documents: [] });
+    }
+    // The same words count once they're in the active one.
+    await insertPublicDoc("doc-now-active", "Ytitleword", "Ybodyword here.");
+    expect((await search("member-maya", "ytitlewurd")).correctedQuery).toBe("ytitleword");
+    expect((await search("member-maya", "ybodywurd")).correctedQuery).toBe("ybodyword");
+  });
+
   it("leaves a search alone when every word matches, when asked to, and when its words can't be typos", async () => {
     for (const q of ["password", "passw", "passwords manager", "passward&exact=1", "P1 2027", "BW-PASWORD-2027", "qqqqzzzz"]) {
       const response = await call(`/search?q=${q.replaceAll(" ", "%20")}`, cookies["member-maya"]);
-      expect(await response.json(), q).not.toHaveProperty("correctedQuery");
+      expect(Object.keys((await response.json()) as object), q).toEqual(["chats", "documents"]);
     }
-    // Words only the person's own chat holds matched something too.
-    await seedChat("c-maya-own-typo", "member-maya", "Pasword reset", "help", 51);
-    const own = await search("member-maya", "pasword");
-    expect(own.correctedQuery).toBeUndefined();
-    expect(own.chats.map((c) => c.id)).toEqual(["c-maya-own-typo"]);
   });
 
-  it("runs no further corpus query when the words match", async () => {
+  it("runs no further corpus query when the words match or can't be typos", async () => {
     const prepared: string[] = [];
     const counting = new Proxy(env.CORPUS_DB, {
       get(target, key) {
@@ -126,6 +151,7 @@ describe("typo correction", () => {
     // The active generation, the catalog and the passages. "managers" matches "manager" by its stem alone.
     expect(await count("password")).toBe(3);
     expect(await count("managers password")).toBe(3);
+    expect(await count("SCORM 2027")).toBe(3);
     expect(await count("passward")).toBeGreaterThan(3);
   });
 
@@ -227,6 +253,7 @@ describe("typo correction", () => {
     await env.CORPUS_DB.batch(docs.flatMap(insert));
 
     let corrected = 0;
+    let offered = 0;
     let hidden = 0;
     for (const persona of principals) {
       const readable = docs.filter((doc) =>
@@ -242,14 +269,17 @@ describe("typo correction", () => {
       );
       const unreadable = docs.filter((doc) => !readable.includes(doc));
       // The topics themselves are typos of every twin; an unreadable document's own word is the sharpest probe.
-      const queries = [...topics, ...unreadable.map((doc) => doc.word)];
+      // With a word that matches, the same typo is offered instead of searched.
+      const queries = [...topics, ...topics.map((topic) => `${topic} handbook`), ...unreadable.map((doc) => doc.word)];
       const ask = () => Promise.all(queries.map((q) => search(persona, q)));
       const before = await ask();
       for (const [index, result] of before.entries()) {
         const label = `${persona}: ${queries[index]}`;
-        if (result.correctedQuery === undefined) continue;
-        corrected += 1;
-        expect(readable.map((doc) => doc.word), label).toContain(result.correctedQuery);
+        const suggestion = result.correctedQuery ?? result.suggestedQuery;
+        if (suggestion === undefined) continue;
+        if (result.suggestedQuery) offered += 1;
+        else corrected += 1;
+        expect(readable.map((doc) => doc.word), label).toContain(suggestion.replace(" handbook", ""));
       }
       hidden += unreadable.length;
       const list = JSON.stringify(unreadable.map((doc) => doc.id));
@@ -263,6 +293,7 @@ describe("typo correction", () => {
     }
     // The grants above give both kinds, so the property isn't empty.
     expect(corrected).toBeGreaterThan(10);
+    expect(offered).toBeGreaterThan(5);
     expect(hidden).toBeGreaterThan(10);
   });
 });

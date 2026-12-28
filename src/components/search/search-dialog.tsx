@@ -76,6 +76,56 @@ function KindIcon({ icon: Glyph }: { icon: Icon }) {
 }
 
 /**
+ * `corrected`: the typed words found nothing, so the results are for `query`; choosing goes back to the typed words.
+ * `suggested`: the results are for the typed words; choosing searches `query`.
+ */
+export type TypoNotice = { kind: "corrected" | "suggested"; query: string; onChoose: () => void };
+
+/**
+ * One line over the results about a typo, or nothing. The status element stays in the page, empty, because some screen
+ * readers only announce a change inside one they already know.
+ */
+export function SearchTypoLine({ typo }: { typo?: TypoNotice }) {
+  // Tab moves the tabs, so Shift+Enter works from the field, and a click leaves focus there.
+  const choose = (label: string) => (
+    <button
+      aria-keyshortcuts="Shift+Enter"
+      className="rounded-sm font-medium text-foreground underline underline-offset-2 hover:no-underline active:text-muted-foreground"
+      onClick={typo?.onChoose}
+      // As in the preview: Enter on the focused button is its own, not the active row's.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.stopPropagation();
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      tabIndex={-1}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className={cn("flex items-center gap-2 text-[13px] leading-5 text-muted-foreground", typo && "px-5 pt-3")}>
+      <p className="min-w-0 truncate" role="status">
+        {typo?.kind === "corrected" ? (
+          <>
+            Showing results for <span className="font-medium text-foreground">{typo.query}</span>
+          </>
+        ) : null}
+        {typo?.kind === "suggested" ? <>Did you mean {choose(typo.query)}?</> : null}
+      </p>
+      {typo ? (
+        <span className="flex shrink-0 items-center gap-2">
+          {typo.kind === "corrected" ? choose("Search exact words") : null}
+          <span aria-hidden="true" className="inline-flex">
+            <KeyCombo keys={["⇧", "↵"]} />
+          </span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
  * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
  * active row. A part of its own inside Command, so it runs once the window's content is in the page.
@@ -106,7 +156,7 @@ export function SearchDialog({
   documents,
   loading,
   error = null,
-  correction,
+  typo,
   onQueryChange,
   onTabChange,
   onRunAction,
@@ -126,8 +176,8 @@ export function SearchDialog({
   loading: boolean;
   /** Set when the search itself failed. */
   error?: string | null;
-  /** The words the results are for when a typed one was a typo, and the way back to the words as typed. */
-  correction?: { query: string; onSearchExact: () => void };
+  /** Set when a typed word looks like a typo. */
+  typo?: TypoNotice;
   onQueryChange: (value: string) => void;
   onTabChange: (tab: PaletteTab) => void;
   onRunAction: (id: string) => void;
@@ -160,7 +210,7 @@ export function SearchDialog({
   if (active !== selected) setSelected(active);
 
   // Pages are matched here, on the words as typed.
-  const corrected = tab === "pages" ? undefined : correction;
+  const typoShown = tab === "pages" ? undefined : typo;
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
@@ -182,9 +232,9 @@ export function SearchDialog({
       showTab(stepTab(tab, event.shiftKey ? -1 : 1));
       return;
     }
-    if (corrected && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+    if (typoShown && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      corrected.onSearchExact();
+      typoShown.onChoose();
       return;
     }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -283,7 +333,7 @@ export function SearchDialog({
     }
   }
 
-  const empty = emptyText(tab, corrected?.query ?? query);
+  const empty = emptyText(tab, typoShown?.kind === "corrected" ? typoShown.query : query);
   const typed = query.trim() !== "";
   const preview = previewOf(active, { documents, chats, pages, actions });
 
@@ -344,31 +394,7 @@ export function SearchDialog({
               {error}
             </p>
           ) : null}
-          {corrected ? (
-            <div className="flex items-center gap-3 px-5 pt-3 text-xs leading-4 text-muted-foreground">
-              <p className="min-w-0 truncate" role="status">
-                Showing results for <span className="font-medium text-foreground">{corrected.query}</span>
-              </p>
-              {/* Tab moves the tabs, so the key works from the field; a click leaves focus there. */}
-              <button
-                aria-keyshortcuts="Shift+Enter"
-                className="flex shrink-0 items-center gap-1.5 rounded-sm underline underline-offset-2 hover:text-foreground active:text-foreground"
-                onClick={corrected.onSearchExact}
-                // As in the preview: Enter on the focused button is its own, not the active row's.
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.stopPropagation();
-                }}
-                onMouseDown={(event) => event.preventDefault()}
-                tabIndex={-1}
-                type="button"
-              >
-                Search exact words
-                <span aria-hidden="true" className="inline-flex">
-                  <KeyCombo keys={["⇧", "↵"]} />
-                </span>
-              </button>
-            </div>
-          ) : null}
+          <SearchTypoLine typo={typoShown} />
           {!shown ? (
             <CommandEmpty className="px-5 py-8 text-[13px]">
               {error ? (

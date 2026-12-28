@@ -12,7 +12,7 @@ import { useTheme } from "@/lib/theme";
 
 import { matchesEvery, palettePages, RECENT_CHATS, type PaletteTab } from "./palette-view";
 import { fetchSearch } from "./search-client";
-import { SearchDialog, type PaletteActionRow, type SearchChatRow } from "./search-dialog";
+import { SearchDialog, type PaletteActionRow, type SearchChatRow, type TypoNotice } from "./search-dialog";
 
 const DEBOUNCE_MS = 200;
 const MIN_QUERY = 2;
@@ -204,6 +204,15 @@ export function SearchHost({
     passage: hit.passage,
   }));
 
+  let typo: TypoNotice | undefined;
+  if (server?.correctedQuery) {
+    typo = { kind: "corrected", query: server.correctedQuery, onChoose: () => setExactQuery(q) };
+  } else if (server?.suggestedQuery && answered) {
+    // Only for the words now in the field: taking an older offer would drop what was typed since.
+    const suggested = server.suggestedQuery.slice(0, SEARCH_QUERY_MAX);
+    typo = { kind: "suggested", query: suggested, onChoose: () => setQuery(suggested) };
+  }
+
   function go(href: string) {
     onClose();
     navigate(href);
@@ -226,9 +235,7 @@ export function SearchHost({
     <SearchDialog
       actions={actions}
       chats={chats}
-      correction={
-        server?.correctedQuery ? { query: server.correctedQuery, onSearchExact: () => setExactQuery(q) } : undefined
-      }
+      typo={typo}
       documents={documents}
       error={error}
       loading={loading}

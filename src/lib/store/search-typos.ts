@@ -2,8 +2,9 @@ import { readableDocumentPredicate, type Principal } from "../acl/access";
 import { candidateBounds, closestWord, replaceWords, type KnownWord, type SuspectWord } from "../search/typos";
 import type { SqlExecutor } from "./corpus-d1";
 
-/** Most passages, and most distinct words, one correction reads: both counted over readable rows only. */
-const PASSAGE_CAP = 2000;
+/** Most passages, documents (title and headings) and distinct words one correction reads, all counted over readable rows. */
+const PASSAGE_CAP = 1000;
+const DOCUMENT_CAP = 500;
 const WORD_CAP = 2000;
 
 /** What ends a word, besides a space. The rest of the splitting is JSON's: see `wordsOf`. */
@@ -56,16 +57,17 @@ async function readableWords(
   const rows = await db
     .prepare(
       `WITH readable AS MATERIALIZED (
-         SELECT c.document_id, c.title, c.headings_json FROM document_catalog c WHERE ${readable.sql}
+         SELECT c.id, c.document_id, c.title, c.headings_json FROM document_catalog c WHERE ${readable.sql}
        ),
        passages AS (
          SELECT kc.content FROM chunks kc JOIN readable r ON r.document_id = kc.document_id
          WHERE kc.generation_id = ? ORDER BY kc.id LIMIT ?
        ),
+       named AS (SELECT title, headings_json FROM readable ORDER BY id LIMIT ?),
        texts AS (
          SELECT content AS body FROM passages
-         UNION ALL SELECT title FROM readable
-         UNION ALL SELECT headings_json FROM readable
+         UNION ALL SELECT title FROM named
+         UNION ALL SELECT headings_json FROM named
        )
        SELECT w.value AS word, COUNT(*) AS uses FROM texts, json_each(${wordsOf("texts.body")}) w
        WHERE length(w.value) BETWEEN ? AND ? AND substr(w.value, 1, 1) IN (SELECT value FROM json_each(?))
@@ -75,6 +77,7 @@ async function readableWords(
       ...readable.params,
       generationId,
       PASSAGE_CAP,
+      DOCUMENT_CAP,
       bounds.shortest,
       bounds.longest,
       JSON.stringify(bounds.initials),
