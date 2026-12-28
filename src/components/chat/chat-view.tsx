@@ -21,7 +21,6 @@ import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
 import { UserBubble } from "./answer/user-bubble";
 import { ViewAsBanner } from "./answer/view-as-banner";
-import { answerCopy } from "./answer-copy";
 import {
   citedPassages,
   displayNumbers,
@@ -629,6 +628,8 @@ function ChatView({
     try {
       const shown = turnItems.current.get(turn.id);
       if (!shown || !turn.answer) throw new Error("No answer on screen to copy.");
+      // Not in the first load; warmLateParts brings it once the chat is idle.
+      const { answerCopy } = await import("./answer-copy");
       await navigator.clipboard.writeText(answerCopy(shown, sourceRefs(turn.answer)));
       setActionError(turn.id, null);
       return true;

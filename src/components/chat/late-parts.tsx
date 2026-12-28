@@ -81,6 +81,8 @@ export async function warmLateParts(): Promise<void> {
       fetchAnswerEvidence(),
       fetchDocumentReader(),
       fetchReaderIndex(),
+      // Used by Copy (chat-view.tsx).
+      import("./answer-copy"),
       fetchApprovalCard(),
     ]);
   } catch (error) {
