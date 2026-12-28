@@ -10,7 +10,9 @@ PACE="${PACE:-10}"; RESUME="${RESUME:-}"
 cd "$(git rev-parse --show-toplevel)"
 LIVE=eval-output/brightwell
 mkdir -p "$OUT" eval-output
-if [ -e "$LIVE" ]; then echo "$LIVE holds another run's results: move them away first" >&2; exit 1; fi
+if [ -n "$(find "$LIVE" -type f 2>/dev/null)" ]; then echo "$LIVE holds another run's results: move them away first" >&2; exit 1; fi
+# The unit tests leave empty folders here.
+if [ -d "$LIVE" ]; then find "$LIVE" -depth -type d -empty -delete; fi
 if lsof -ti tcp:8789 > /dev/null 2>&1; then echo "port 8789 is in use" >&2; exit 1; fi
 if [ ! -d "$STATE" ]; then
   for db in corpus operations; do
