@@ -1,5 +1,5 @@
 export const TEAM = "https://example.cloudflareaccess.com";
-export const AUD = "32eafc7626e974616deaf0dc3ce63d7bcbed58a2731e84d06bc3cdf1b53c4228";
+export const AUD = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 function b64url(data: ArrayBuffer | Uint8Array | string): string {
   const bytes =
