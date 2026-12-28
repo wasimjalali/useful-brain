@@ -186,6 +186,15 @@ test("a vote moves its thumb when it's made, never after a reload, and only fill
   await page.mouse.up();
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Turning motion on starts the answer's entrance (rise, settle-actions), which carries the button with it: measure
+  // once whatever holds the button has landed. Scroll-driven fades never finish, so only timed animations count.
+  await votes.good.evaluate(async (button) => {
+    const carrying = document.getAnimations().filter(
+      ({ effect, timeline }) =>
+        timeline === document.timeline && effect instanceof KeyframeEffect && effect.target?.contains(button),
+    );
+    await Promise.all(carrying.map((animation) => animation.finished));
+  });
   const box = await votes.good.boundingBox();
   await votes.good.hover();
   await page.mouse.down();
