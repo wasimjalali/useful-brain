@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
 import { MessageAction, MessageActions } from "@/components/ai-elements/message";
 import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
@@ -116,7 +116,7 @@ function Vote({ label, value, Icon, pressed, onSwung, onPressedChange }: {
   value: FeedbackValue;
   Icon: ComponentType<ComponentProps<"svg"> & { filled?: boolean }>;
   pressed: boolean;
-  /** The swing has played to its end. */
+  /** The swing is over: played to its end, or cancelled. */
   onSwung?: () => void;
   onPressedChange: (pressed: boolean) => void;
 }) {
@@ -131,6 +131,21 @@ function Vote({ label, value, Icon, pressed, onSwung, onPressedChange }: {
     settling.current = settleThumb(thumb);
     delete thumb.dataset.landed;
   }, [pressed]);
+  const swung = useEffectEvent(() => {
+    delete glyph.current?.dataset.landed;
+    onSwung?.();
+  });
+  // Cancelled too: the page was hidden mid-swing, or reduced motion turned on. React has no prop for that event.
+  useEffect(() => {
+    const thumb = glyph.current;
+    const over = () => swung();
+    thumb?.addEventListener("animationend", over);
+    thumb?.addEventListener("animationcancel", over);
+    return () => {
+      thumb?.removeEventListener("animationend", over);
+      thumb?.removeEventListener("animationcancel", over);
+    };
+  }, []);
   function change(on: boolean) {
     settling.current?.cancel();
     // Nothing plays with reduced motion, so nothing would end it.
@@ -146,10 +161,6 @@ function Vote({ label, value, Icon, pressed, onSwung, onPressedChange }: {
             className="size-4"
             data-thumb={value}
             filled={pressed}
-            onAnimationEnd={(event) => {
-              delete event.currentTarget.dataset.landed;
-              onSwung?.();
-            }}
             ref={glyph}
           />
         </MessageAction>
@@ -161,7 +172,7 @@ function Vote({ label, value, Icon, pressed, onSwung, onPressedChange }: {
 /**
  * Why the answer was bad: one optional pick, cleared by pressing it again. They end the actions row, so nothing under
  * the answer moves while the row has room. The thank-you shows just under the picked chip, out of the flow, so it
- * neither moves anything nor makes the row wrap sooner.
+ * neither moves anything nor makes the row wrap sooner; chips on two lines leave room for it between them.
  */
 function Reasons({ reason, arriving, thanks, onPick }: {
   reason: FeedbackReason | null;
@@ -173,7 +184,7 @@ function Reasons({ reason, arriving, thanks, onPick }: {
   return (
     <div
       aria-label="What was wrong? Optional"
-      className="ml-1 flex flex-wrap gap-1"
+      className="ml-1 flex flex-wrap gap-x-1 gap-y-5"
       data-arriving={arriving ? "" : undefined}
       role="group"
     >
@@ -226,16 +237,15 @@ export function AnswerActions({
   /** Called with the whole new vote: a null value clears it, and only a down vote carries a reason. */
   onFeedback?: (value: FeedbackValue | null, reason: FeedbackReason | null) => void;
 }) {
-  // The last vote and reason chosen here. They only count while they're also the answer's own: a stored vote, or one
-  // that came back when a save failed, doesn't move, thank or speak.
-  const [votedHere, setVotedHere] = useState<FeedbackValue | null>(null);
+  // A down vote made here asks what was wrong, once: not after a reason was picked, even if it's cleared again.
+  const [asking, setAsking] = useState(false);
+  // The reason picked here. It's thanked only while it's also the answer's own, not one that was already stored.
   const [reasonHere, setReasonHere] = useState<FeedbackReason | null>(null);
-  const spoken = votedHere === "down" && feedback === "down";
   // The reasons come in with the down thumb's swing, for its time only.
   const [arriving, setArriving] = useState(false);
   const thanks = feedback === "down" && reasonHere !== null && reasonHere === feedbackReason;
   function vote(value: FeedbackValue | null) {
-    setVotedHere(value);
+    setAsking(value === "down");
     setArriving(value === "down" && !prefersReducedMotion());
     setReasonHere(null);
     onFeedback?.(value, null);
@@ -243,7 +253,7 @@ export function AnswerActions({
   const summary = steps ? stepsSummary(steps) : null;
   const took = latencyMs === undefined ? summary : `Answered in ${formatSeconds(latencyMs)}`;
   return (
-    <TraceCollapsible>
+    <TraceCollapsible className="@container">
       {/* The buttons are 32px boxes around 16px glyphs: pulled left so the first glyph lines up with the text. */}
       <MessageActions className="-ml-2 flex-wrap">
         <CopyAction onCopy={onCopy} />
@@ -278,6 +288,7 @@ export function AnswerActions({
           <Reasons
             arriving={arriving}
             onPick={(reason) => {
+              setAsking(false);
               setReasonHere(reason);
               onFeedback("down", reason);
             }}
@@ -287,11 +298,11 @@ export function AnswerActions({
         ) : null}
         {onFeedback ? (
           <span aria-live="polite" className="sr-only">
-            {thanks ? THANKS : spoken ? "You can say what was wrong" : ""}
+            {thanks ? THANKS : asking && feedback === "down" ? "You can say what was wrong" : ""}
           </span>
         ) : null}
       </MessageActions>
-      {steps && summary ? <StepsList steps={steps} /> : null}
+      {steps && summary ? <StepsList belowReasons={onFeedback !== undefined && feedback === "down"} steps={steps} /> : null}
     </TraceCollapsible>
   );
 }

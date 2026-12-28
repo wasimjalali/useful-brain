@@ -369,11 +369,11 @@ describe("a vote's feedback", () => {
     expect([moving(), filled()]).toEqual([[], before]);
   });
 
-  it("plays a vote's motion once, and keeps the vote and what's said about it", () => {
+  // A hidden page or reduced motion turned on cancels the swing, and then it never ends.
+  it.each(["animationend", "animationcancel"])("plays a vote's motion once (%s), and keeps the vote and what's said about it", (over) => {
     render(<Voting />);
     press("Bad answer");
-    // jsdom has no AnimationEvent, so React listens for the prefixed name there.
-    fireEvent(button("Bad answer").querySelector("svg")!, new Event("webkitAnimationEnd", { bubbles: true }));
+    fireEvent(button("Bad answer").querySelector("svg")!, new Event(over));
     expect([moving(), filled()]).toEqual([[], ["Bad answer"]]);
     expect(document.querySelector("[data-arriving]")).toBeNull();
     expect(screen.getByText("You can say what was wrong")).toBeInTheDocument();
@@ -401,6 +401,19 @@ describe("a vote's feedback", () => {
     } finally {
       Reflect.deleteProperty(Element.prototype, "animate");
     }
+  });
+
+  it("asks what was wrong once: not again when a picked reason is cleared, but again for a new down vote", () => {
+    render(<Voting />);
+    const said = () => screen.queryByText("You can say what was wrong");
+    press("Bad answer");
+    expect(said()).toBeInTheDocument();
+    press("Outdated");
+    press("Outdated");
+    expect(said()).toBeNull();
+    press("Bad answer");
+    press("Bad answer");
+    expect(said()).toBeInTheDocument();
   });
 
   it("starts no motion with reduced motion, so turning it off later replays nothing", () => {

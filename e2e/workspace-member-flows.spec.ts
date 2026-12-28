@@ -187,13 +187,44 @@ test("a vote moves its thumb when it's made, never after a reload, and only fill
   await reasonSaved;
   expect(await row.boundingBox()).toEqual(size);
   await page.mouse.move(0, 0);
-  for (const colorScheme of ["dark", "light"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
-    const { x, y, width, height } = size!;
-    const body = await page.screenshot({ clip: { x: x - 16, y: y - 16, width: width + 32, height: height + 48 } });
-    await info.attach(`vote-and-reasons-${colorScheme}`, { body, contentType: "image/png" });
+  const picture = async (name: string, below: number) => {
+    const { x, y, width, height } = (await row.boundingBox())!;
+    const left = Math.max(0, x - 16);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      const body = await page.screenshot({ clip: { x: left, y: Math.max(0, y - 16), width: width + 32, height: height + below } });
+      await info.attach(`${name}-${colorScheme}`, { body, contentType: "image/png" });
+    }
+  };
+  await picture("vote-and-reasons", 48);
+
+  // On a phone the chips take two lines: Thanks fits between them, and above the open steps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("log").getByRole("button", { name: /^Answered in/ }).click();
+  const step = page.getByRole("log").locator('[data-slot="trace-line"]').first();
+  await expect(step).toBeVisible();
+  const reasons = page.getByRole("group", { name: /What was wrong/ });
+  for (const reason of ["Wrong", "Missing source"]) {
+    const picked = saved();
+    await reasons.getByRole("button", { name: reason, exact: true }).click();
+    await picked;
+    await page.mouse.move(0, 0);
+    await step.scrollIntoViewIfNeeded();
+    const thanks = (await reasons.locator('[data-thanks="true"]').boundingBox())!;
+    const others = await reasons.getByRole("button", { pressed: false }).all();
+    for (const other of [...others, step]) {
+      const box = (await other.boundingBox())!;
+      const apart =
+        box.y >= thanks.y + thanks.height ||
+        box.y + box.height <= thanks.y ||
+        box.x >= thanks.x + thanks.width ||
+        box.x + box.width <= thanks.x;
+      expect(apart, `Thanks for "${reason}" is clear of "${await other.textContent()}"`).toBe(true);
+    }
+    await picture(`vote-phone-${reason.toLowerCase().replace(" ", "-")}`, 96);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await votes.bad.hover();
   await page.mouse.down();
