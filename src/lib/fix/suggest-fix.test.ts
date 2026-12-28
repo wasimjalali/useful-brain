@@ -10,9 +10,9 @@ const MEALS: FixPassage = {
 const HOTELS: FixPassage = { section: "Hotels", text: "Book hotels through the travel desk." };
 const PASSAGES: [FixPassage, ...FixPassage[]] = [MEALS, HOTELS];
 
-const evidence = (n: number, text: string, effectiveDate: string | null = "2027-01-01"): DatedEvidence => ({
+const evidence = (n: number, text: string, effectiveDate: string | null = "2027-01-01", section = "Meals"): DatedEvidence => ({
   item: {
-    rank: n, score: 0.9, chunkId: `c-${n}`, source: "rates.md", section: "Meals", text, tokenEstimate: 10,
+    rank: n, score: 0.9, chunkId: `c-${n}`, source: "rates.md", section, text, tokenEstimate: 10,
     documentId: `d-${n}`, citationLabel: `[${n}]`,
   } satisfies CitedRetrievalResult,
   title: "2027 Travel Rates",
@@ -76,6 +76,44 @@ describe("checkedFix", () => {
     ["the same words", { passage: 1, old: "limit is $60", new: "limit is $60", sources: [] }],
   ])("leaves the passage as it stands for %s", (_label, reply) => {
     expect(check(reply)).toEqual(unchangedFix(PASSAGES));
+  });
+
+  it.each([
+    ["shares no words with it", "The cafeteria opens at 8:00."],
+    ["shares one word with it", "Every office has a cafeteria."],
+    ["shares only common words with it", "Every visitor must be met in the lobby."],
+  ])("keeps the document's own words when the evidence it names %s", (_label, text) => {
+    for (const words of ["limit is [Fill in: current limit]", "limit is [Fill in the limit]", "limit is $8"]) {
+      const fix = checkedFix(JSON.stringify({ passage: 1, old: "limit is $60", new: words, sources: [1] }), PASSAGES, [evidence(1, text, null, "Facilities")]);
+      expect(fix.before).toBe("The daily meal limit is $60 in every office.");
+      expect(fix.after).toBe(fix.before);
+      expect(fix.sources).toEqual([]);
+    }
+  });
+
+  it("takes the other side of a disagreement as about the passage, whatever words they share", () => {
+    const other = { ...evidence(1, "Staff are on trial for half a year.", null, "Joining"), disagrees: true as const };
+    const passage: [FixPassage] = [{ section: "Probation", text: "Probation lasts three months." }];
+    const reply = { passage: 1, old: "lasts three months", new: "lasts half a year", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), passage, [other])).toMatchObject({ after: "Probation lasts half a year.", sources: [other.item] });
+  });
+
+  it("counts a number written as a word once", () => {
+    const passage: [FixPassage] = [{ section: "Probation", text: "Probation lasts three months." }];
+    const reply = { passage: 1, old: "Probation lasts three months.", new: "Probation lasts [Fill in: how long].", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), passage, [evidence(1, "Three desks are free.")]).after).toBe(passage[0].text);
+  });
+
+  it("lets a blank replace words when the named evidence is about them", () => {
+    const fix = check({ passage: 1, old: "limit is $60", new: "limit is [Fill in the new limit]", sources: [1, 2] });
+    expect(fix.after).toBe("The daily meal limit is [Fill in the new limit] in every office.");
+    expect(fix.sources).toEqual([RATES.item]);
+  });
+
+  it("asks nothing of the evidence about replaced words when the new wording only adds", () => {
+    const notice = evidence(1, "Hotel bookings need 14 days notice.");
+    const reply = { passage: 2, old: "Book hotels through the travel desk.", new: "Book hotels through the travel desk, 14 days ahead.", sources: [1] };
+    expect(checkedFix(JSON.stringify(reply), PASSAGES, [notice]).after).toBe("Book hotels through the travel desk, 14 days ahead.");
   });
 
   it("ignores evidence numbers that don't exist and repeats", () => {

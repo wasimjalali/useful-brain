@@ -134,7 +134,7 @@ export function WritingBox({
             {blanks.map((blank) => (
               <li key={blank.start}>
                 <Button disabled={disabled} onClick={() => select(blank)} size={32}>
-                  {blank.text.slice("[Fill in: ".length, -1)}
+                  {blank.what || "Fill in"}
                 </Button>
               </li>
             ))}

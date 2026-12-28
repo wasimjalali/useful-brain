@@ -566,7 +566,7 @@ async function settleConflict(work: Work, id: string, target: TargetDocument): P
         problem: disagreement(conflict.difference),
         title: target.title,
         passages,
-        evidence: [{ item: evidence, title: other.document.title, effectiveDate: other.effectiveDate }],
+        evidence: [{ item: evidence, title: other.document.title, effectiveDate: other.effectiveDate, disagrees: true }],
         signal: work.signal,
       })
     : unchangedFix(passages);

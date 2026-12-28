@@ -4,7 +4,7 @@ import type { FeedbackReason } from "../contracts/chat";
 import { jsonObjectIn, type JsonChat } from "../models/json-chat";
 import { blanksIn, withoutBlanks } from "./blanks";
 import { overlaps, withoutLabels } from "./draft-answer";
-import { blankUnbackedFigures } from "./figures";
+import { blankUnbackedFigures, figuresIn } from "./figures";
 
 const SUGGEST_MAX_TOKENS = 1000;
 
@@ -23,7 +23,13 @@ export type SuggestedFix = {
 };
 
 /** Evidence with the date its document took effect, which tells an old rule from a new one. */
-export type DatedEvidence = { item: CitedRetrievalResult; title: string; effectiveDate: string | null };
+export type DatedEvidence = {
+  item: CitedRetrievalResult;
+  title: string;
+  effectiveDate: string | null;
+  /** The library check already found it disagrees with the passage, so it's about it whatever words they share. */
+  disagrees?: true;
+};
 
 const SYSTEM = [
   "You suggest one correction to an internal document. An admin checks and edits it before anything changes.",
@@ -113,17 +119,22 @@ export function checkedFix(
     return unchangedFix(passages);
   }
   const numbers = Array.isArray(parsed.sources) ? [...new Set(parsed.sources)] : [];
-  const sources = numbers.flatMap((number) => (typeof number === "number" && evidence[number - 1] ? [evidence[number - 1].item] : []));
+  const named = numbers.flatMap((number) => (typeof number === "number" && evidence[number - 1] ? [evidence[number - 1].item] : []));
+  // Whole sentences read better side by side than a figure on its own.
+  const at = passage.text.indexOf(old);
+  const [start, end] = sentenceAround(passage.text, at, at + old.length);
+  const before = passage.text.slice(start, end);
+  const replaces = !keepsWords(old, withoutLabels(parsed.new));
+  // The model's word isn't enough to take the document's words away: the passage it names must be about them.
+  const topic = [passage.section, tableHeader(passage.text, start), before].join("\n");
+  const paired = new Set(evidence.filter(({ disagrees }) => disagrees).map(({ item }) => item));
+  const sources = replaces ? named.filter((source) => paired.has(source) || isAbout(source, topic)) : named;
   const backing = [passage.text, ...sources.map((source) => source.text)];
   const words = blankUnbackedFigures(withoutLabels(parsed.new).trim(), backing);
   if (!withoutBlanks(words).trim() || !overlaps(words, [passage.section, ...backing])) {
     return unchangedFix(passages);
   }
-  // Whole sentences read better side by side than a figure on its own.
-  const at = passage.text.indexOf(old);
-  const [start, end] = sentenceAround(passage.text, at, at + old.length);
-  const before = passage.text.slice(start, end);
-  if (sources.length === 0 && blanksIn(words).length > 0 && !keepsWords(old, words)) {
+  if (sources.length === 0 && blanksIn(words).length > 0 && replaces) {
     // Nothing says what's right, so a blank would only take away what the document knows.
     return { passage, before, start, after: before, sources };
   }
@@ -140,6 +151,42 @@ function keepsWords(old: string, words: string): boolean {
     from = at + 1;
     return at !== -1;
   });
+}
+
+/** Words too common to say what a passage is about. */
+const COMMON = new Set(
+  ("about after all also and any are been before but can could does each every for from has have into its may more most must not " +
+    "only other our over per should some such than that the their them then there these they this those through under was " +
+    "what when where which while who will with within without would you your")
+    .split(" "),
+);
+
+/** What a text is about: its figures, and its other words by their first five letters with a plural "s" off. */
+function termsOf(text: string): Set<string> {
+  const words = (text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((word) => !COMMON.has(word) && figuresIn(word).size === 0);
+  return new Set([...words.map((word) => word.replace(/(?<=\p{L}{3})s$/u, "").slice(0, 5)), ...figuresIn(text)]);
+}
+
+/** Two shared words or figures: one is often chance ("office"). A text with only one has to share it. */
+function isAbout(source: CitedRetrievalResult, topic: string): boolean {
+  const wanted = [...termsOf(topic)];
+  const known = termsOf(`${source.section}\n${source.text}`);
+  return wanted.filter((term) => known.has(term)).length >= Math.min(2, wanted.length);
+}
+
+/** The first row of the table the text at `start` is a row of, or "": a row alone seldom says what it lists. */
+function tableHeader(text: string, start: number): string {
+  if (!text.startsWith("|", start)) {
+    return "";
+  }
+  let header = "";
+  for (const line of text.slice(0, start).split("\n").slice(0, -1).reverse()) {
+    if (!line.startsWith("|")) {
+      break;
+    }
+    header = line;
+  }
+  return header;
 }
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

@@ -277,6 +277,7 @@ describe("adding the answer", () => {
     const bad = [
       answerBody({ body: "Ask [Fill in: who approves]." }),
       answerBody({ title: "[Fill in: title]" }),
+      answerBody({ body: "Ask [fill in who approves]." }),
       answerBody({ title: " " }),
       answerBody({ body: " [1] " }),
       answerBody({ readers: { kind: "departments", names: [] } }),
@@ -476,6 +477,7 @@ describe("adding a fix", () => {
     expect(await moved.json()).toMatchObject({ message: "This document changed since. Reload the page and suggest a fix again." });
     const bad = [
       { after: "Reviewed every [Fill in: how often]." },
+      { after: "Reviewed every [Fill in the schedule]." },
       { after: ` ${VENDOR_LINE} ` },
       { after: "x".repeat(VENDOR_LINE.length + 20_001) },
       { before: "" },
