@@ -87,7 +87,7 @@ export function RunReport({
       </div>
       <StatList className="border-y border-border py-4">
         <Stat label="Right documents cited" note={detail.expectedCited.note} value={detail.expectedCited.value} />
-        {detail.fullCheck ? <Stat label="Full check, same questions" note={FULL_CHECK_DAY} value={detail.fullCheck} /> : null}
+        {detail.fullCheck ? <Stat label="Full check scored" note={`Same questions, ${FULL_CHECK_DAY}`} value={detail.fullCheck} /> : null}
         <Stat label="Median answer" note={detail.latency.note} value={detail.latency.value} />
         <Stat hint={detail.modelId} label="Model" value={detail.model} />
         <Stat hint={detail.generationId} label="Generation" mono value={detail.generation} />

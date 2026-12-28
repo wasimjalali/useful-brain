@@ -246,7 +246,7 @@ describe("RunReport", () => {
     expect(report).toHaveTextContent("The model changed between them.");
     expect(report).toHaveTextContent("Was 7 of 7");
     expect(report).toHaveTextContent("10 of the 120 test questions, asked with Jordan Ellis's access.");
-    expect(report).toHaveTextContent("Full check, same questions9 of 1022 Dec 2026");
+    expect(report).toHaveTextContent("Full check scored9 of 10Same questions, 22 Dec 2026");
     expect(within(report).queryByRole("link", { name: "Show the latest run" })).toBeNull();
   });
 
@@ -282,6 +282,6 @@ describe("RunReport", () => {
     render(<RunReport detail={detail({ change: null, differences: null, fullCheck: null, pendingNote: "8 more to run" })} history={[]} latest={false} />);
     expect(screen.getByText("No earlier run asked the same questions.")).toBeInTheDocument();
     expect(screen.getByText("8 more to run")).toBeInTheDocument();
-    expect(screen.queryByText("Full check, same questions")).toBeNull();
+    expect(screen.queryByText("Full check scored")).toBeNull();
   });
 });
