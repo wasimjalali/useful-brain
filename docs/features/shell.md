@@ -19,6 +19,10 @@ Shell: open the workspace
             hidden and inert, with a 320 ms move each way (none with reduced motion). Narrower, it's a right sheet (the
             base Sheet) that takes focus and closes on Escape. Closing the panel while focus is inside it (Close or
             Escape) puts focus back on the control that opened it.
+            A chat name too long for its row fades out at the row's end, with no "...". While the row's menu button shows
+            (hover, keyboard focus in the row, menu open), the name ends before the button, and so does an answering
+            chat's dot. A name that fits doesn't fade or move, the row keeps its height, and a screen reader gets the
+            whole name.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
@@ -31,6 +35,8 @@ Shell: fast first paint and instant switching
   Selector: the rail's links; the busy skeletons ([aria-busy="true"]) on a full page load or a slow switch
   Expected: the first bytes wait up to 300 ms for the identity and chat list, so the real shell usually paints first. A slower load sends the shell's skeleton (rail rows and an empty stage), then the real shell streams in over it. Its page shows a quiet skeleton (a thread for a saved chat), never a blank screen. A saved chat loads without waiting on the starter questions, which join when Brain answers.
             Switching never paints a loading state on the way: the rail marks the clicked row at once, the page being left stays whole until the next one is ready, and only a switch slower than 400 ms shows the next page's skeleton. There's no fade in or out. A link loads its page once the pointer or focus rests on it for 60 ms, or when pressed.
+            New chat blanks the open chat at once, before its own page arrives. Leaving it before then (the browser's
+            Back, the chat's row or Undo) shows that chat again.
             Going back to a page visited in the last minute, or a chat visited in the last 30, paints what this tab last showed without asking the server. A chat is then read again behind the paint and settles on what's stored: an answer that finished elsewhere joins, a running turn reattaches, and a refusal (deleted, or no longer yours) replaces it. If that read fails, a toast says so. Another page is read again behind the paint after this tab changed something it can show (a question, a vote, a request, an approval, a draft, a setting), or when its copy was prefetched over 30 seconds ago.
             What the tab remembers goes when the person signs in or out (both load a new document), when their access changes, and when View as starts or ends. A deleted chat never paints again unless it's restored, and View as is never remembered.
             The whole shell (identity, chats, workspace names and, for admins, the corpus status without its inventory) is one Brain call with one sign-in check, shared by the layout, the tab title, the admin gate and the home redirect. Every page-load route takes at most 3 sequential database round trips (opening a chat with citations 4), whatever the workspace's size: People takes the same number for 10 people or 200.
@@ -64,7 +70,7 @@ Shell: rename a chat
   Path:     rail, a chat row's menu, Rename
   Selector: button "More for <title>", menuitem "Rename", textbox "Rename <title>"
   Expected: the name is edited in its row, all selected. Enter or leaving the field saves, Escape doesn't, and after
-            either key focus is back on the row. The new name shows at once in the rail and as the open chat's heading,
+            either key focus is back on the row's link and stays there, however quick the rename. The new name shows at once in the rail and as the open chat's heading,
             and stays through later answers. Names are trimmed, up to 80 characters, with control characters and runs
             of space as one space; an empty or unchanged one changes nothing. Brain renames only the person's own chat
             (anyone else's, or one that isn't there, gets the same refusal). If it fails, the old name comes back and
