@@ -1,0 +1,56 @@
+{
+  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, grouped by modelId and errorCode, queried 2026-12-28 22:20 UTC. The run-1 window gave the same numbers 46 seconds apart. Every call listed has errorCode 0. Times are UTC. Left out: 3 DeepSeek calls (170.17 neurons) in the run-1 window, from other traffic on the account.",
+  "pricePer1000Neurons": 0.011,
+  "totalNeurons": 40623.96,
+  "totalUsd": 0.45,
+  "windows": {
+    "probes (21:30:00 to 21:51:55)": {
+      "@cf/thinkingmachines/inkling-2-small": {
+        "calls": 22,
+        "inputTokens": 8984,
+        "outputTokens": 8311,
+        "neurons": 972.64
+      }
+    },
+    "smoke, seeding included (21:51:55 to 21:56:00)": {
+      "@cf/thinkingmachines/inkling-2-small": {
+        "calls": 29,
+        "inputTokens": 75757,
+        "outputTokens": 8780,
+        "neurons": 2538.46
+      },
+      "@cf/baai/bge-m3": {
+        "calls": 128,
+        "inputTokens": 220165,
+        "outputTokens": 0,
+        "neurons": 236.59
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 16,
+        "inputTokens": 107700,
+        "outputTokens": 0,
+        "neurons": 30.44
+      }
+    },
+    "run-1 (21:57:00 to 22:17:30)": {
+      "@cf/thinkingmachines/inkling-2-small": {
+        "calls": 431,
+        "inputTokens": 1341891,
+        "outputTokens": 96219,
+        "neurons": 36388.87
+      },
+      "@cf/baai/bge-m3": {
+        "calls": 244,
+        "inputTokens": 3160,
+        "outputTokens": 0,
+        "neurons": 3.4
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 243,
+        "inputTokens": 1604780,
+        "outputTokens": 0,
+        "neurons": 453.56
+      }
+    }
+  }
+}
