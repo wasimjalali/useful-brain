@@ -126,6 +126,10 @@
   box-shadow: var(--app-shadow-picked);
   font-weight: 500;
 }
+/* The picked row's edge and the .ub-ring ring share one property, so together they're named here. */
+.ub-row[aria-current="page"]:focus-visible {
+  box-shadow: var(--app-shadow-picked), 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
+}
 .ub-row-icon {
   display: inline-flex;
   color: var(--foreground-3);

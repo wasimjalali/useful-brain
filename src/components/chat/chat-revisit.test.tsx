@@ -250,7 +250,7 @@ describe("revisiting a chat", () => {
       brain.c1 = view("c1", [turn("m1", "asked here")], { requestId: "r2", question: "still running", startedAt: Date.now() });
       await travel("back");
       expect(await screen.findByText("still running")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
       expect(requests).toContain("/api/turns/r2");
     });
 
