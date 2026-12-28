@@ -159,7 +159,7 @@ export type Group = {
   askedAfter: string[];
   /** By person. Only their newest turn counts. */
   turns: Map<string, AskedTurn>;
-  /** When someone it affects last got an answer that only found a part. */
+  /** When someone it affects last got an answer that only found a part, with no whole one since. */
   partAt: Map<string, number>;
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
@@ -253,8 +253,9 @@ async function loadQuestions(
   }
   for (const group of groups.values()) {
     for (const person of peopleOf(group)) {
-      const at = answered.part.get(personKey(group.key, person));
-      if (at !== undefined) {
+      const key = personKey(group.key, person);
+      const at = answered.part.get(key);
+      if (at !== undefined && at > (answered.whole.get(key) ?? 0)) {
         group.partAt.set(person, at);
       }
     }

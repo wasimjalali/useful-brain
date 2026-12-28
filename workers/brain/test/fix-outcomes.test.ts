@@ -252,9 +252,9 @@ it("leaves out someone who votes down an answer they got since it went live, whi
 });
 
 describe("someone who asked again since it went live and only got a part", () => {
-  const partly = async (owner: PersonaId) => {
+  const partly = async (owner: PersonaId, at = Date.now()) => {
     turns += 1;
-    await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at: Date.now() });
+    await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at });
     await env.OPERATIONS_DB.prepare("UPDATE messages SET structured_paragraphs_json = ? WHERE id = ?")
       .bind(JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]), `fo-${turns}`)
       .run();
@@ -274,6 +274,26 @@ describe("someone who asked again since it went live and only got a part", () =>
     expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
     expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
     expect(await question()).toMatchObject({ people: 2 });
+  });
+
+  it("is told once a whole answer came after the part, and not when the part came last", async () => {
+    const wholly = async (owner: PersonaId, at: number) => {
+      turns += 1;
+      await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at });
+    };
+    for (const person of ["member-maya", "member-priya"] as const) {
+      await call("/document-requests", cookies[person], { json: { question: QUESTION } });
+    }
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+    await liveFix();
+    const now = Date.now();
+    await partly("member-maya", now - 100);
+    await wholly("member-maya", now);
+    await wholly("member-priya", now - 100);
+    await partly("member-priya", now);
+    await settle(env.OPERATIONS_DB);
+    expect(await own("member-maya")).toMatchObject([{ status: "answered" }]);
+    expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
   });
 
   it("isn't told either when that lands while others are being told", async () => {
