@@ -1072,9 +1072,9 @@ describe("approval", () => {
     expiresAt: Date.now() + 15 * 60_000,
   };
 
-  it("shows the exact arguments with Approve and Deny", () => {
+  it("shows the exact arguments with Approve and Deny", async () => {
     renderChat({ initialTurns: [approvalTurn(pending)] });
-    expect(screen.getByText("Needs your approval")).toBeInTheDocument();
+    expect(await screen.findByText("Needs your approval")).toBeInTheDocument();
     expect(screen.getByText("Halvorsen Freight")).toBeInTheDocument();
     expect(screen.getByText("Approves only this ticket. Any change asks again.")).toBeInTheDocument();
   });
