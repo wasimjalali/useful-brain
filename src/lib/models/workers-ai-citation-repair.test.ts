@@ -101,7 +101,7 @@ describe("Workers AI citation repair", () => {
     });
     const cover = createWorkersAiCoveragePass({ run });
     await cover({ question: "What is the P1 response target?", draft: "None. [1]", evidence });
-    expect(run.mock.calls[0]?.[0]).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    expect(run.mock.calls[0]?.[0]).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
     expect(run.mock.calls[0]?.[1]).toEqual({
       stream: false,
       temperature: 0,

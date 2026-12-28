@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CloudflareKnowledgePipeline, type CorpusSql } from "./cloudflare-pipeline";
+import { REAL_STACK_FINGERPRINT } from "./fingerprint";
 
 const chunkRow = {
   chunk_id: "refund__001",
@@ -279,6 +280,110 @@ describe("CloudflareKnowledgePipeline titles and effective dates", () => {
 
     const result = await pipeline.search({ query: "refund window", principal });
     expect(result.hits.map((hit) => [hit.effectiveDate, hit.title])).toEqual([[expected, "Refund Policy v2"]]);
+  });
+});
+
+describe("CloudflareKnowledgePipeline table continuations", () => {
+  it("batches the continuation lookup so 40 cut tables never bind over 100 parameters", async () => {
+    const cutCount = 40;
+    const table = "| Date | Status |\n| --- | --- |\n| 2027-01-01 | Closed |";
+    const cutRows = Array.from({ length: cutCount }, (_, index) => ({
+      ...chunkRow,
+      chunk_id: `holidays-${index}__000`,
+      document_id: `holidays-${index}`,
+      path: `holidays-${index}.md`,
+      heading: "Holiday dates",
+      content: table,
+    }));
+    const chunkRows = new Map(cutRows.map((row) => [row.chunk_id, row]));
+    const continuationBatches: unknown[][] = [];
+    const db: CorpusSql = {
+      prepare(sql) {
+        return {
+          bind(...params: unknown[]) {
+            return {
+              async all<T>() {
+                if (params.length > 100) {
+                  throw new Error(`D1_ERROR: too many bound parameters: ${params.length}`);
+                }
+                if (sql.includes("SELECT DISTINCT access_scope")) {
+                  return {
+                    results: [
+                      {
+                        access_scope: "public",
+                        allowed_roles: "[]",
+                        allowed_departments: "[]",
+                        metadata: "{}",
+                      },
+                    ] as T[],
+                  };
+                }
+                if (sql.includes("chunks_fts MATCH")) {
+                  return {
+                    results: cutRows.map((row) => ({ chunk_id: row.chunk_id })) as T[],
+                  };
+                }
+                if (sql.includes("FROM chunks c") && sql.includes("chunk_index BETWEEN")) {
+                  continuationBatches.push(params);
+                  const rows = [];
+                  for (let at = 1; at < params.length; at += 3) {
+                    const documentId = String(params[at]);
+                    rows.push({
+                      ...chunkRow,
+                      chunk_id: `${documentId}__001`,
+                      document_id: documentId,
+                      path: `${documentId}.md`,
+                      heading: "Holiday dates",
+                      content: "| 2027-01-02 | Open |",
+                      chunk_index: 1,
+                    });
+                  }
+                  return { results: rows as T[] };
+                }
+                if (sql.includes("FROM chunks c")) {
+                  return {
+                    results: params
+                      .map((id) => chunkRows.get(String(id)))
+                      .filter((row): row is (typeof cutRows)[number] => row !== undefined) as T[],
+                  };
+                }
+                throw new Error(`Unexpected SQL: ${sql}`);
+              },
+              async first<T>() {
+                return null as T | null;
+              },
+            };
+          },
+        };
+      },
+    };
+    const pipeline = new CloudflareKnowledgePipeline({
+      db,
+      vectorize: null,
+      ai: { run: async () => ({ data: [] }) },
+      reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+      generationId: "g-1",
+      fingerprint: {
+        ...REAL_STACK_FINGERPRINT,
+        topK: 40,
+        rerankCandidates: 40,
+        keywordCandidates: 40,
+        keywordRescue: 0,
+        tableContinuation: 50,
+      },
+    });
+
+    const result = await pipeline.search({ query: "holiday dates", principal, topK: 40 });
+
+    expect(continuationBatches.map((params) => params.length)).toEqual([91, 31]);
+    for (const params of continuationBatches) {
+      expect(params[0]).toBe("g-1");
+    }
+    const finalIds = result.hits.slice(0, cutCount).map((hit) => hit.chunkId);
+    expect(finalIds).toHaveLength(cutCount);
+    expect(result.hits.slice(cutCount).map((hit) => hit.chunkId)).toEqual(
+      finalIds.map((id) => id.replace("__000", "__001")),
+    );
   });
 });
 

@@ -4,7 +4,7 @@ import { AccessJwtError, AccessJwtUnavailable } from "./access-jwt";
 import { IdentityConfigError } from "./identity-mode";
 import { PrincipalResolutionError } from "./principal";
 import { UnsignedPrincipalError } from "../cf/service-binding-identity";
-import { authenticateWorkerRequest } from "./worker-identity";
+import { AssumedPrincipalInvalid, authenticateWorkerRequest, parseAssumedPrincipal } from "./worker-identity";
 import { SessionRequiredError } from "./session-errors";
 
 const directory = {
@@ -79,7 +79,7 @@ describe("worker inbound identity", () => {
         identityMode: "access",
         headers: new Headers({
           "cf-access-jwt-assertion": "signed.jwt.token",
-          "x-useful-brain-principal": "alice@karkoai.com",
+          "x-useful-brain-principal": "alice@example.com",
         }),
         requirePrincipal: true,
         verifyAccess: async () => ({ subject: "dev@localhost", kind: "user" }),
@@ -174,5 +174,21 @@ describe("worker inbound identity", () => {
       loadSession: async () => sessionUser,
     });
     expect(principal).toEqual(sessionUser);
+  });
+});
+
+describe("loopback assumed principal", () => {
+  it.each([
+    ["a person nobody declared", { userId: "intruder", roles: ["standard"], departments: ["finance"] }],
+    ["a declared person with an extra role", { userId: "eng_ic", roles: ["standard", "executive"], departments: ["engineering"] }],
+    ["a declared person with another department", { userId: "eng_ic", roles: ["standard"], departments: ["finance"] }],
+    ["a declared person without their grants", { userId: "eng_ic", roles: [], departments: [] }],
+  ])("refuses %s", (_case, tuple) => {
+    expect(() => parseAssumedPrincipal("loopback", tuple)).toThrow(AssumedPrincipalInvalid);
+  });
+
+  it("accepts a declared person's grants in any order", () => {
+    const cfo = { userId: "cfo", roles: ["executive"], departments: ["finance", "executive"] };
+    expect(parseAssumedPrincipal("loopback", cfo)).toEqual(cfo);
   });
 });

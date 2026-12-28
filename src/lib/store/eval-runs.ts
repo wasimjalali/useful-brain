@@ -1,12 +1,13 @@
 import {
   HIDDEN_CITED_SOURCES_DETAIL,
+  LATEST_EVAL_RUN,
   type EvalCaseOutcome,
   type EvalRunListItem,
   type EvalRunStatus,
 } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
 import type { EvalCaseResult } from "../eval/manual-eval-set";
-import { newBoundedId, type OperationsDatabase } from "./conversations";
+import { batchRows, newBoundedId, type OperationsDatabase } from "./conversations";
 
 /** A running run whose heartbeat is older than this lost its worker: it is interrupted, not resumed. */
 export const EVAL_RUN_STALE_MS = 15 * 60 * 1000;
@@ -293,6 +294,7 @@ export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): 
   return results.map((row) => summarizeRun(row, parseStoredCases(row.results_json)));
 }
 
+/** One run (or LATEST_EVAL_RUN) with the completed run before it, in one round trip; null when there's no such run. */
 export async function loadEvalRunDetail(
   db: OperationsDatabase,
   runId: string,
@@ -301,19 +303,27 @@ export async function loadEvalRunDetail(
   cases: StoredEvalCase[];
   previous: { id: string; startedAt: number; cases: StoredEvalCase[] } | null;
 } | null> {
-  const row = await db.prepare(`SELECT ${RUN_COLUMNS} WHERE r.id = ?`).bind(runId).first<EvalRunRow>();
+  // A batch is one transaction, so both statements pick the same run even if another finishes meanwhile.
+  const picked =
+    runId === LATEST_EVAL_RUN
+      ? { sql: `(SELECT id FROM eval_runs ORDER BY status = 'completed' DESC, started_at DESC, id DESC LIMIT 1)`, params: [] }
+      : { sql: "?", params: [runId] };
+  const results = await db.batch([
+    db.prepare(`SELECT ${RUN_COLUMNS} WHERE r.id = ${picked.sql}`).bind(...picked.params),
+    db
+      .prepare(
+        `SELECT id, started_at, results_json FROM eval_runs
+         WHERE status = 'completed'
+           AND (started_at, id) < (SELECT started_at, id FROM eval_runs WHERE id = ${picked.sql})
+         ORDER BY started_at DESC, id DESC LIMIT 1`,
+      )
+      .bind(...picked.params),
+  ]);
+  const row = batchRows<EvalRunRow>(results, 0)[0];
   if (!row) {
     return null;
   }
-  const previous = await db
-    .prepare(
-      `SELECT id, started_at, results_json FROM eval_runs
-       WHERE status = 'completed' AND id <> ?
-         AND (started_at < ? OR (started_at = ? AND id < ?))
-       ORDER BY started_at DESC, id DESC LIMIT 1`,
-    )
-    .bind(row.id, row.started_at, row.started_at, row.id)
-    .first<{ id: string; started_at: number; results_json: string }>();
+  const previous = batchRows<{ id: string; started_at: number; results_json: string }>(results, 1)[0];
   const cases = parseStoredCases(row.results_json);
   return {
     run: summarizeRun(row, cases),

@@ -45,6 +45,8 @@ export type GroundedAnswerResponse = {
   vectorDegradedCount?: number;
   /** Quote-extraction calls this turn that ran out of completion budget before answering. */
   extractionTruncatedCount?: number;
+  /** Chat calls that failed (a rate limit, say) behind an answer that was still given. */
+  failedModelCalls?: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: string;
   /** Unsaved turns only: the paragraphs shown before the answer was finished, and how long after the turn began. */

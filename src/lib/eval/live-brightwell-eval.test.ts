@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BRIGHTWELL_CATEGORIES, BRIGHTWELL_LOCKED_FILE, BRIGHTWELL_TUNING_FILE, loadBrightwellQuestions } from "./brightwell-questions";
 import { brightwellSeedDocuments } from "./brightwell-seed";
@@ -14,7 +14,7 @@ import {
   toEvalQuestion,
   type BrightwellAnswerScore,
 } from "./live-brightwell-eval";
-import { outputPaths, runLiveLayer } from "./live-northwind-eval";
+import { outputPaths, runLiveLayer, type LiveLayerConfig } from "./live-northwind-eval";
 import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "../models/selection";
 
 const { questions: locked } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
@@ -71,6 +71,18 @@ describe("Brightwell eval arguments and outputs", () => {
     });
   });
 
+  it("takes an effort for the production model only, and a pace in seconds", () => {
+    const parse = (...flags: string[]) => parseBrightwellArgs(["--live", "http://b", ...flags]);
+    expect(parse("--effort", "low", "--pace", "12")).toMatchObject({ effort: "low", paceMs: 12_000 });
+    expect(parse()).toMatchObject({ effort: undefined, paceMs: 0 });
+    expect(() => parse("--effort", "max")).toThrow(/--effort must be one of/);
+    expect(() => parse("--effort", "low", "--expect-model", VERTEX_CHAT_MODEL_ID)).toThrow(/production model/);
+    expect(() => parse("--effort", "low", "--model", "@cf/zai-org/glm-5.3")).toThrow(/production model/);
+    for (const pace of ["0", "fast", "-3"]) {
+      expect(() => parse("--pace", pace)).toThrow(/--pace/);
+    }
+  });
+
   it("refuses the locked file as a tuning set, however it's spelled", () => {
     for (const spelling of [path.relative(process.cwd(), BRIGHTWELL_LOCKED_FILE), BRIGHTWELL_LOCKED_FILE.toUpperCase()]) {
       expect(() => parseBrightwellArgs(["--live", "http://b", "--questions", spelling])).toThrow(/tuning sets/);
@@ -83,9 +95,10 @@ describe("Brightwell eval arguments and outputs", () => {
     const tuning = brightwellOutputPaths(CHAT_MODEL_ID, BRIGHTWELL_TUNING_FILE);
     const namedLocked = brightwellOutputPaths(CHAT_MODEL_ID, "/somewhere/locked.json");
     const northwind = outputPaths(CHAT_MODEL_ID);
-    const files = [deepseek, gemini, tuning, namedLocked, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
+    const low = brightwellOutputPaths(CHAT_MODEL_ID, undefined, "locked", "low");
+    const files = [low, deepseek, gemini, tuning, namedLocked, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
     expect(new Set(files).size).toBe(files.length);
-    expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-ai-deepseek-v4\.1-flash-1017\.json$/);
+    expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-ai-deepseek-v4\.1-flash-1214\.json$/);
     expect(gemini.summary).toMatch(/brightwell\/locked\/live-summary\.google-gemini-3\.8-flash\.json$/);
   });
 });
@@ -162,7 +175,7 @@ describe("the live layer with Brightwell's config", () => {
   const paths = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID, "/tmp/brightwell-live-layer-test.json");
   const seeded: unknown[] = [];
 
-  function brain(answerModel: string) {
+  function brain(answerModel: string, turnResponse: (body: Record<string, unknown>) => object = () => ({})) {
     let generation: string | null = null;
     return vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/knowledge")) {
@@ -184,22 +197,26 @@ describe("the live layer with Brightwell's config", () => {
         answerModel,
         promptVersion: "test",
         retrievalConfigVersion: "test",
+        ...turnResponse(body),
       });
     });
   }
 
-  function run() {
+  function run(config: Partial<LiveLayerConfig> = {}, questions = [toEvalQuestion(question)]) {
     vi.stubGlobal("setTimeout", (fn: () => void) => {
       fn();
       return 0;
     });
-    return runLiveLayer([toEvalQuestion(question)], "http://brain.test", false, undefined, undefined, false, {
+    return runLiveLayer(questions, "http://brain.test", false, undefined, undefined, false, {
       seedDocuments: async () => [{ id: "bw_seed" }],
       score: scoreBrightwellAnswer,
       paths,
       expectedModel: VERTEX_CHAT_MODEL_ID,
+      ...config,
     });
   }
+
+  const production = { expectedModel: CHAT_MODEL_ID, reasoningEffort: "low" } as const;
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -217,5 +234,72 @@ describe("the live layer with Brightwell's config", () => {
   it("fails closed when the backend answers with another model", async () => {
     vi.stubGlobal("fetch", brain(CHAT_MODEL_ID));
     await expect(run()).rejects.toThrow(new RegExp(CHAT_MODEL_ID.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")));
+  });
+
+  it("asks for the effort and scores only a turn whose Brain confirms it", async () => {
+    const asked: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      brain(CHAT_MODEL_ID, (body) => {
+        asked.push(body.evalReasoningEffort);
+        return { retrievalConfigVersion: "test|effort-low" };
+      }),
+    );
+    expect((await run(production)).pipelineVersion).toBe("test|test|effort-low");
+    expect(asked).toEqual(["low"]);
+    vi.stubGlobal("fetch", brain(CHAT_MODEL_ID, () => ({ retrievalConfigVersion: "test|effort-high" })));
+    await expect(run(production)).rejects.toThrow(/expected reasoning effort low/);
+  });
+
+  it("stops on a turn with a failed model call instead of scoring it", async () => {
+    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ failedModelCalls: 1 })));
+    await expect(run()).rejects.toThrow(/1 model call\(s\) failed inside the turn.*--resume/);
+  });
+
+  describe("with a clock", () => {
+    let now = 0;
+    beforeEach(() => {
+      now = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+    });
+    afterEach(() => void vi.restoreAllMocks());
+
+    /** Every turn takes 3 s; `failFirst` answers the first attempt with an unavailable turn. */
+    function timed(starts: number[], failFirst = false) {
+      const inner = brain(VERTEX_CHAT_MODEL_ID);
+      return async (url: string, init?: RequestInit) => {
+        if (!url.endsWith("/turns")) return inner(url, init);
+        starts.push(now);
+        now += 3_000;
+        return failFirst && starts.length === 1
+          ? Response.json({ code: "UNAVAILABLE" }, { status: 503 })
+          : inner(url, init);
+      };
+    }
+
+    /** Waits move the clock instead of taking time. */
+    function runWithWaits(config: Partial<LiveLayerConfig>, count: number) {
+      const questions = locked.filter((candidate) => candidate.principal.userId === question.principal.userId).slice(0, count);
+      const live = run(config, questions.map(toEvalQuestion));
+      vi.stubGlobal("setTimeout", (fn: () => void, ms = 0) => {
+        now += ms;
+        fn();
+        return 0;
+      });
+      return live;
+    }
+
+    it("times the attempt that answered, not the retries and waits before it", async () => {
+      vi.stubGlobal("fetch", timed([], true));
+      expect(Object.values((await runWithWaits({}, 1)).latenciesMs)).toEqual([3_000]);
+    });
+
+    it("starts turns no closer together than the pace", async () => {
+      const starts: number[] = [];
+      vi.stubGlobal("fetch", timed(starts));
+      const { latenciesMs } = await runWithWaits({ paceMs: 12_000 }, 3);
+      expect(starts).toEqual([0, 12_000, 24_000]);
+      expect(Object.values(latenciesMs)).toEqual([3_000, 3_000, 3_000]);
+    });
   });
 });

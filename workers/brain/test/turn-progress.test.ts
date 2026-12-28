@@ -52,7 +52,7 @@ async function authed(
   init: { method?: string; json?: unknown; email?: string } = {},
 ): Promise<Response> {
   const token = await signToken(signing.privateKey, signing.kid, {
-    email: init.email ?? "alice@karkoai.com",
+    email: init.email ?? "alice@example.com",
   });
   const body = init.json === undefined ? null : JSON.stringify(init.json);
   return fetchWorker(
@@ -184,7 +184,7 @@ describe("turn progress route", () => {
     await env.OPERATIONS_DB.batch([
       env.OPERATIONS_DB.prepare(
         `INSERT OR IGNORE INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
-      ).bind("principal-bob", "user", "bob@karkoai.com", 1),
+      ).bind("principal-bob", "user", "bob@example.com", 1),
       env.OPERATIONS_DB.prepare(
         `INSERT OR IGNORE INTO roles (principal_id, role) VALUES (?, ?)`,
       ).bind("principal-bob", "standard"),
@@ -205,7 +205,7 @@ describe("turn progress route", () => {
     ).run();
 
     const response = await authed("/turns/req-cross-owner/progress", {
-      email: "bob@karkoai.com",
+      email: "bob@example.com",
     });
     expect(response.status).toBe(404);
     // And the conversation owner herself gets 404 too: the claim row still

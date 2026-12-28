@@ -282,4 +282,10 @@ export type EvalRunDetailResponse = {
   newlyPassing: string[];
 };
 
+/**
+ * In place of a run id in `GET /admin/evals/runs/<id>`: the newest completed run, else the newest of any status, which
+ * is what the Evals page opens on. No run has this id (they start with "eval-").
+ */
+export const LATEST_EVAL_RUN = "latest";
+
 export type EvalRunStartResponse = { run: EvalRunListItem };

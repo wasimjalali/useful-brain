@@ -172,6 +172,18 @@ describe("a Drive folder into its own draft", () => {
     expect(drive.calls.some((call) => call.includes("1Shortcut") || call.includes("1TeamPhoto"))).toBe(false);
   });
 
+  it("indexes two Docs with the same name and modified time each with its own text", async () => {
+    for (const [id, text] of [["1TravelPolicyFirst", "Economy class only."], ["1TravelPolicySecond", "Trains before flights."]] as const) {
+      drive.put({ id, name: "Travel policy", mimeType: DOC_MIME, parent: ROOT, content: await docxBytes([{ heading: 1, text: "Travel" }, text]) });
+    }
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const travel = (await documents((await syncRow(id)).generation_id!)).filter((row) => row.file_name === "Travel policy.docx");
+    const bodyOf = (fileId: string) => travel.find((row) => JSON.parse(row.metadata).source_path === fileId)!.body;
+    expect(bodyOf("1TravelPolicyFirst")).toContain("Economy class only.");
+    expect(bodyOf("1TravelPolicySecond")).toContain("Trains before flights.");
+  });
+
   it("replaces a changed file, takes a removed one out and leaves an unchanged one alone", async () => {
     drive.file("1OnboardingMarkdown", "Onboarding.md", "# Onboarding\n\nPair with a buddy.");
     await synced();

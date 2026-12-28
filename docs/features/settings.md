@@ -66,8 +66,11 @@ Settings: sync a Google Drive folder
             Sync now replays the same request after a lost answer. A paused folder offers Resume in its place. Edit readers starts from the current ones and says "Changes apply after the next sync is published."; if someone changed the folder first, nothing is saved and it says so. Last sync shows its result and local time.
             What changed holds the newest sync that changed something: the counts, when, how it ended (published by itself, by an admin, or discarded) and the file names, folded after five. Files that didn't sync each show their reason and a link that opens them in Google Drive in a new tab (https links on docs.google.com or drive.google.com only).
             While a sync runs or a draft is checked the panel reads again every 5 seconds, one read at a time, until it settles or closes. A read that started before a change never undoes it on screen.
+            Each file is indexed with its own text, also two Google Docs that share a name and a modified time.
+            A file left out because its downloads were off comes in with the next check once they're on.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
-            src/app/settings-actions.test.ts, src/lib/drive-href.test.ts
+            src/app/settings-actions.test.ts, src/lib/drive-href.test.ts,
+            src/lib/connectors/drive-listing.test.ts, workers/ingestion/test/drive-sync.test.ts
 
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage

@@ -173,7 +173,7 @@ export function ChatComposer({
             <span className="min-w-0 truncate">Asking about {scope.title}</span>
             <button
               aria-label="Ask about every document instead"
-              className="ub-ring grid size-5 shrink-0 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
+              className="ub-press-glyph ub-ring grid size-5 shrink-0 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
               onClick={scope.onDrop}
               type="button"
             >
@@ -232,19 +232,19 @@ export function ChatComposer({
         <PromptInputSubmit
           aria-label={stopMode ? "Stop" : "Send"}
           className={cn(
-            "ub-ring grid size-9 place-items-center gap-0 rounded-full p-0 duration-[120ms] disabled:opacity-100",
+            "ub-ring grid size-9 place-items-center gap-0 rounded-full p-0 transition-[background-color,color,opacity,scale] duration-(--app-dur-tone) ease-out not-disabled:active:scale-(--app-press-glyph) disabled:opacity-100",
             stopMode
-              ? "bg-primary text-primary-foreground transition-opacity hover:bg-primary hover:opacity-[0.86] disabled:opacity-60"
+              ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86] disabled:opacity-60"
               : canSend
-                ? "bg-primary text-primary-foreground transition-colors hover:bg-primary hover:opacity-[0.86]"
-                : "cursor-not-allowed bg-fill text-faint transition-colors hover:bg-fill disabled:pointer-events-auto",
+                ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86]"
+                : "cursor-not-allowed bg-fill text-faint hover:bg-fill disabled:pointer-events-auto",
           )}
           disabled={buttonDisabled}
           onStop={onStop}
           ref={buttonRef}
           status={stopMode ? "streaming" : "ready"}
         >
-          {stopMode ? <SquareIcon className="size-3.5" /> : <ArrowUpIcon className="size-4" />}
+          {stopMode ? <SquareIcon className="size-3.5 animate-in duration-150 zoom-in-75 fade-in" /> : <ArrowUpIcon className="size-4" />}
         </PromptInputSubmit>
       </InputGroupAddon>
     </PromptInput>

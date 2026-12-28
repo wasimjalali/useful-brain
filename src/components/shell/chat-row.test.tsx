@@ -88,3 +88,24 @@ it("with its code here, every key that opens it starts on Rename, and a pointer 
   expect(rename()).not.toHaveFocus();
   expect(screen.getByRole("menu")).toHaveFocus();
 });
+
+it("a rename finished before the closed menu gives focus back keeps focus on the row's link", async () => {
+  const { more } = renderRow();
+  act(() => more.focus());
+  fireEvent.click(more, { detail: 0 });
+  // Radix gives focus back in a timer once its menu is gone. A quick rename can be done by then.
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const field = screen.getByRole("textbox", { name: "Rename Leave" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Parental leave" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByRole("link", { name: "Leave" })).toHaveFocus();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    act(() => vi.runAllTimers());
+    expect(screen.getByRole("link", { name: "Leave" })).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
+});

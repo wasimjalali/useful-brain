@@ -4,7 +4,8 @@ import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
 import { evaluateCase } from "../eval/run-eval";
 import { MANUAL_EVAL_SET, type ManualEvalCase } from "../eval/manual-eval-set";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
+import { answerConfigVersion } from "../models/answer-model";
+import type { ChatBackendConfig } from "../models/chat-backend";
 import type { OperationsDatabase } from "../store/conversations";
 import { activeGenerationId, type SqlExecutor } from "../store/corpus-d1";
 import {
@@ -55,6 +56,8 @@ export async function startEvalRun(input: {
   corpus?: SqlExecutor;
   principal: DirectoryRecord;
   queue: EvalRunQueue;
+  /** The backend its steps will answer on. */
+  chatBackend: ChatBackendConfig;
   now: number;
 }): Promise<string | null> {
   const runId = await createEvalRun(input.operations, {
@@ -63,7 +66,7 @@ export async function startEvalRun(input: {
     now: input.now,
     corpusGenerationId: input.corpus ? await activeGenerationId(input.corpus) : null,
     promptVersion: PROMPT_VERSION,
-    retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+    retrievalConfigVersion: answerConfigVersion({ chatBackend: input.chatBackend }),
   });
   if (!runId) {
     return null;

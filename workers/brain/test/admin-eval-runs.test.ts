@@ -111,6 +111,7 @@ describe("eval run routes", () => {
     ["GET", "/admin/evals/runs"],
     ["POST", "/admin/evals/runs"],
     ["GET", "/admin/evals/runs/eval-1"],
+    ["GET", "/admin/evals/runs/latest"],
   ])("refuses a member on %s %s, and starts nothing", async (method, path) => {
     expect((await call(path, cookies["member-maya"], method)).status).toBe(403);
     expect(sent).toEqual([]);
@@ -123,7 +124,7 @@ describe("eval run routes", () => {
     expect(run).toMatchObject({ status: "running", total: MANUAL_EVAL_SET.length, done: 0, startedBy: "Jordan Ellis" });
     expect(run.corpusGenerationId).toMatch(/\S/);
     expect(run.promptVersion).toMatch(/\S/);
-    expect(run.retrievalConfigVersion).toContain("real-stack");
+    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(sent).toEqual([{ kind: "eval_run", runId: run.id }]);
 
     const second = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
@@ -185,6 +186,24 @@ describe("eval run routes", () => {
     const first = (await (await call("/admin/evals/runs/eval-prev", cookies["member-jordan"])).json()) as EvalRunDetailResponse;
     expect(first.previous).toBeNull();
     expect(first.newlyFailing).toEqual([]);
+  });
+
+  it("opens the newest completed run as latest, else the newest, and says so when there is none", async () => {
+    const latest = () => call("/admin/evals/runs/latest", cookies["member-jordan"]);
+    expect((await latest()).status).toBe(404);
+
+    await seedRun({ id: "eval-stopped", status: "interrupted", startedAt: 1000 });
+    await seedRun({ id: "eval-running", status: "running", startedAt: 2000 });
+    expect(((await (await latest()).json()) as EvalRunDetailResponse).run.id).toBe("eval-running");
+
+    await seedRun({ id: "eval-first", status: "completed", startedAt: 500, results: [{ id: "eval-01", status: "pass" }] });
+    await seedRun({ id: "eval-second", status: "completed", startedAt: 600, results: [{ id: "eval-01", status: "fail" }] });
+    const response = await latest();
+    const body = (await response.json()) as EvalRunDetailResponse;
+    expect(body.run.id).toBe("eval-second");
+    expect(body.previous).toEqual({ id: "eval-first", startedAt: 500 });
+    expect(body.newlyFailing).toEqual(["eval-01"]);
+    expect(body).toEqual(await (await call("/admin/evals/runs/eval-second", cookies["member-jordan"])).json());
   });
 
   it("shows each admin only the cited source names they can read", async () => {

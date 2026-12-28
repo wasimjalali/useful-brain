@@ -196,7 +196,7 @@ export function SearchField({
         <InputGroupAddon align="inline-end" className="cursor-auto p-0 has-[>button]:mr-0">
           <InputGroupButton
             aria-label="Clear search"
-            className="rounded-md text-foreground-3 transition-[background-color,color] duration-(--app-dur-tone) ease-out hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground"
+            className="ub-press-glyph rounded-md text-foreground-3 transition-[background-color,color] duration-(--app-dur-tone) ease-out hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground"
             onClick={() => onChange("")}
             size="icon-xs"
           >

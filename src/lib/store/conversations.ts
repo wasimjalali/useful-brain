@@ -506,7 +506,7 @@ function exactBoundedId(value: string, label: string): string | undefined {
 }
 
 /** Rows of one statement's result in a D1 batch. Fails loud on a shape D1 never returns. */
-function batchRows<T>(results: unknown, index: number): T[] {
+export function batchRows<T>(results: unknown, index: number): T[] {
   const rows = Array.isArray(results) ? (results[index] as { results?: unknown } | undefined)?.results : undefined;
   if (!Array.isArray(rows)) {
     throw new ConversationStoreError("batch result is missing its rows");

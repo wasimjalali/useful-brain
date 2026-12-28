@@ -1,9 +1,20 @@
 import { EMBEDDING_DIMENSIONS, EMBEDDING_METRIC, EMBEDDING_MODEL } from "../embeddings/instructions";
 import { RERANKER_MODEL } from "../retrieve/rerank";
 
-export const CHAT_MODEL_ID = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
+export const CHAT_MODEL_ID = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
 const CHAT_MODEL_NAME = "DeepSeek V4.1 Flash";
 export const CHAT_MODEL_PROVIDER = "cloudflare-workers-ai";
+
+/** The efforts an eval may run the answer model at. Workers AI also documents `max`, which nothing here uses. */
+export const EVAL_REASONING_EFFORTS = ["high", "low", "none"] as const;
+export type ReasoningEffort = (typeof EVAL_REASONING_EFFORTS)[number];
+
+/**
+ * How hard the answer model thinks in the agent loop, sent with every call. `high` is also the model's own default.
+ * It's part of an answer's recorded configuration version and changes only through a measured eval. Quote extraction,
+ * coverage, fixes and conflicts turn thinking off themselves.
+ */
+export const ANSWER_REASONING_EFFORT: ReasoningEffort = "high";
 
 /** Gemini 3.8 Flash on Vertex AI, as its OpenAI-compatible endpoint names it. */
 export const VERTEX_CHAT_MODEL_ID = "google/gemini-3.8-flash";
