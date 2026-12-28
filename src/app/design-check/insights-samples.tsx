@@ -148,7 +148,7 @@ export function OverviewSamples() {
 
 const TO_FIX: ToFixItem[] = [
   {
-    kind: "question", id: "q-1", wordings: ["How many weeks of paid leave do I get if I adopt?"], askedAfter: [], people: 6, noAnswer: 6,
+    kind: "question", id: "q-1", wordings: ["What's the company match on our 401(k)?"], askedAfter: [], people: 6, noAnswer: 6,
     requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false,
   },
   {

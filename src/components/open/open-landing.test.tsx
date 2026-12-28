@@ -1,44 +1,70 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { OpenLanding } from "./open-landing";
 import {
   OPEN_BOOK_HREF,
-  OPEN_BUILD_HREF,
   OPEN_BOOK_LABEL,
+  OPEN_BUILD_HREF,
   OPEN_GITHUB_HREF,
   OPEN_GITHUB_LABEL,
 } from "@/lib/open-site";
 
+import { BRIGHTWELL_SCORE } from "./brightwell-score";
+import { OpenLanding } from "./open-landing";
+
+/** A lossy WebP's pixel size, from its VP8 frame header. */
+function webpSize(path: string) {
+  const file = readFileSync(path);
+  expect(file.toString("latin1", 8, 16), path).toBe("WEBPVP8 ");
+  return { width: file.readUInt16LE(26) & 0x3fff, height: file.readUInt16LE(28) & 0x3fff };
+}
+
 describe("OpenLanding", () => {
-  it("names the header's maker link by its visible words", () => {
+  it("leads with the live demo, beside the booking and source links", () => {
     render(<OpenLanding />);
-    const link = within(screen.getByRole("banner")).getByRole("link", { name: "by Useful Build" });
-    expect(link).toHaveAttribute("href", OPEN_BUILD_HREF);
-    expect(link).not.toHaveAttribute("aria-label");
-  });
-
-  it("keeps a single audit action in the header and stacks product shots", () => {
-    render(<OpenLanding />);
-
-    const header = screen.getByRole("banner");
-    expect(
-      header.querySelector(`a[href="${OPEN_BOOK_HREF}"]`),
-    ).not.toBeNull();
-    expect(screen.getByRole("link", { name: OPEN_GITHUB_LABEL })).toHaveAttribute(
-      "href",
-      OPEN_GITHUB_HREF,
-    );
-
-    const audit = screen.getAllByRole("link", { name: OPEN_BOOK_LABEL });
-    expect(audit.length).toBeGreaterThan(0);
-    for (const link of audit) {
+    const main = within(screen.getByRole("main"));
+    const [first] = main.getAllByRole("link");
+    expect(first).toHaveAccessibleName("Try the demo");
+    expect(first).toHaveAttribute("href", "/chat");
+    expect(main.getByRole("link", { name: OPEN_GITHUB_LABEL })).toHaveAttribute("href", OPEN_GITHUB_HREF);
+    for (const link of screen.getAllByRole("link", { name: OPEN_BOOK_LABEL })) {
       expect(link).toHaveAttribute("href", OPEN_BOOK_HREF);
     }
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("link", { name: OPEN_BOOK_LABEL })).toBeInTheDocument();
+    expect(header.getByRole("link", { name: "by Useful Build" })).toHaveAttribute("href", OPEN_BUILD_HREF);
+  });
 
-    expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Evals" })).toBeInTheDocument();
-    expect(screen.getByText(/118\/120/)).toBeInTheDocument();
+  it("shows the score its source records", () => {
+    render(<OpenLanding />);
+    const { passed, questions, measuredOn, source } = BRIGHTWELL_SCORE;
+    expect(screen.getByRole("heading", { name: new RegExp(`^${passed} of ${questions}`) })).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`Measured on ${measuredOn}`))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Read the full result" })).toHaveAttribute(
+      "href",
+      `${OPEN_GITHUB_HREF}/blob/main/${source}`,
+    );
+    expect(readFileSync(source, "utf8")).toContain(`${passed} of ${questions} is the current score`);
+  });
+
+  it("gives every screenshot both themes, a phone crop and its real size, so nothing shifts", () => {
+    const { container } = render(<OpenLanding />);
+    const images = [...container.querySelectorAll("picture > *")];
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      const src = image.getAttribute("src") ?? image.getAttribute("srcset")!;
+      expect(existsSync(`public${src}`), src).toBe(true);
+      const { width, height } = webpSize(`public${src}`);
+      expect([width, height], src).toEqual([
+        2 * Number(image.getAttribute("width")),
+        2 * Number(image.getAttribute("height")),
+      ]);
+    }
+    const names = images.map((image) => image.getAttribute("src") ?? image.getAttribute("srcset")!);
+    for (const light of names.filter((name) => name.endsWith("-light.webp"))) {
+      expect(names).toContain(light.replace("-light", "-dark"));
+    }
   });
 });

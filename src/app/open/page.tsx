@@ -1,12 +1,35 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import { OpenLanding } from "@/components/open/open-landing";
 
-export const metadata: Metadata = {
-  title: "Useful Brain",
-  description:
-    "A company knowledge agent that cites retrieved evidence and refuses unsupported claims.",
-};
+const title = "Useful Brain";
+const description =
+  "Answers from your company's own documents, with the passage behind each one, and a plain no when there isn't one.";
+
+/**
+ * What a shared link shows. Its image needs a full address, which is the one the visitor asked for, as in the demo's
+ * robots.txt and sitemap. Not a build-time value: with no page cache, the Worker renders this page on every visit.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const host = (await headers()).get("host");
+  const images = host
+    ? [
+        {
+          url: `https://${host}/open/share.png`,
+          width: 1200,
+          height: 630,
+          alt: "Useful Brain: Answers from your own documents, with the proof attached.",
+        },
+      ]
+    : [];
+  return {
+    title,
+    description,
+    openGraph: { type: "website", title, description, images },
+    twitter: { card: images.length ? "summary_large_image" : "summary", title, description, images },
+  };
+}
 
 export default function OpenPage() {
   return <OpenLanding />;
