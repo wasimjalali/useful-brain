@@ -3,13 +3,13 @@
 import {
   AnswerActions,
   AnswerText,
-  ApprovalCard,
   ErrorAlert,
   NoEvidence,
   RestrictedNote,
   SourceChanged,
   SourcesRow,
 } from "./answer";
+import { ApprovalCard } from "./answer/late-approval-card";
 import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";

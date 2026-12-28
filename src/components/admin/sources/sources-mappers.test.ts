@@ -286,7 +286,7 @@ describe("mapSources admin changes and history", () => {
             { id: "x", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "failed", errorCode: "ACL_LEAK", checksErrorCode: "ACL_LEAK" },
             { id: "y", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "discarded", errorCode: "DISCARDED", checksErrorCode: null },
           ],
-          syncs: [{ id: "s", repository: "o/r", status: "failed", errorCode: "SOMETHING_NEW", createdAt: NOW, finishedAt: null }],
+          syncs: [{ id: "s", provider: "github", name: "o/r", status: "failed", errorCode: "SOMETHING_NEW", errorItem: null, createdAt: NOW, finishedAt: null }],
         },
       }),
     );

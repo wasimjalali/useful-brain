@@ -124,6 +124,7 @@ describe("open requests", () => {
         ["early", "Where do we have offices?", at - 30],
         ["before", "What is the meal allowance in Denver?", at - 20],
         ["again", "and for dublin?", at - 10],
+        ["respelled", "And  for DUBLIN\uff1f", at - 5],
         ["later", "Who is the CEO?", at + 10],
       ].map(([id, content, created]) =>
         env.OPERATIONS_DB.prepare(

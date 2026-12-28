@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MISSING_PART_TEXT } from "../answer/contract";
 import type { EvalQuestion } from "./northwind-loader";
 import { scoreNorthwindAnswer, statesFact, type NorthwindAnswerForEval } from "./score-northwind-answer";
 
@@ -230,6 +231,14 @@ describe("scoreNorthwindAnswer", () => {
     expect(scored([["25 days", "twenty five days"]])).toMatchObject({ status: "pass", missingFacts: [] });
     expect(scored([["25 days"], ["28 days"]])).toMatchObject({ status: "fail", missingFacts: ["28 days"] });
     expect(scoreNorthwindAnswer(question(), answer())).not.toHaveProperty("missingFacts");
+  });
+
+  it("fails an answer that says part of the question wasn't found, whatever it cites", () => {
+    const partial = answer();
+    partial.structuredAnswer.paragraphs.push({ text: MISSING_PART_TEXT, citations: [], kind: "missing_part" });
+    expect(scoreNorthwindAnswer(question(), partial)).toMatchObject({ status: "fail", missingPart: true });
+    expect(scoreNorthwindAnswer(question({ category: "unanswerable" }), partial).status).toBe("fail");
+    expect(scoreNorthwindAnswer(question(), answer())).not.toHaveProperty("missingPart");
   });
 });
 

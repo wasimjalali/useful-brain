@@ -43,6 +43,7 @@ import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
   parseEvalModelOverride,
+  parseEvalReasoningEffort,
 } from "../../../src/lib/models/eval-override";
 import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
 import {
@@ -91,13 +92,14 @@ import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-emb
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableActiveDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
+import { answerConfigVersion } from "../../../src/lib/models/answer-model";
 import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
 import {
   ChatBackendConfigError,
   resolveChatBackend,
   type ChatBackendEnv,
 } from "../../../src/lib/models/chat-backend";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
+import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
@@ -108,7 +110,7 @@ import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./rou
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
 import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
-import { handleAdminMetricsRoute, campaignView } from "./routes/admin-metrics";
+import { handleAdminMetricsRoute } from "./routes/admin-metrics";
 import { handleAdminFixesRoute } from "./routes/admin-fixes";
 import { handleAdminToFixRoute } from "./routes/admin-to-fix";
 import { handleLibraryRoute } from "./routes/documents";
@@ -573,7 +575,7 @@ const brainWorker = {
               mode: env.VECTORIZE ? "hybrid" : "keyword",
               passages: REAL_STACK_FINGERPRINT.topK,
               rerankFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
-              configVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+              configVersion: answerConfigVersion({ chatBackend }),
             },
             activeGenerationId: activeId,
             connectors,
@@ -795,6 +797,7 @@ const brainWorker = {
           assumePrincipalId?: unknown;
           scopeDocumentId?: unknown;
           evalModel?: unknown;
+          evalReasoningEffort?: unknown;
           retryOfMessageId?: unknown;
         };
         try {
@@ -839,7 +842,12 @@ const brainWorker = {
           // from the directory; a client grant list next to the id is refused
           // in loopback mode and ignored in session mode.
           requireAdmin(principal);
-          if (retry || body.evalModel !== undefined || body.persistConversation === true) {
+          if (
+            retry ||
+            body.evalModel !== undefined ||
+            body.evalReasoningEffort !== undefined ||
+            body.persistConversation === true
+          ) {
             throw new WorkerValidationError();
           }
           if (identityMode === "loopback" && body.assumePrincipal !== undefined) {
@@ -875,8 +883,14 @@ const brainWorker = {
           throw error;
         }
         let evalModelOverride;
+        let evalReasoningEffort;
         try {
           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
+          evalReasoningEffort = parseEvalReasoningEffort(
+            identityMode,
+            body.evalReasoningEffort,
+            evalModelOverride ?? chatModelFor(chatBackend.backend).id,
+          );
         } catch (error) {
           if (error instanceof EvalModelOverrideForbidden) {
             throw new WorkerForbiddenError();
@@ -896,6 +910,7 @@ const brainWorker = {
           ...turnDeps(env, principal),
           assumedPrincipal,
           evalModelOverride,
+          evalReasoningEffort,
           scopeDocumentId,
           question,
           conversationId,
@@ -1165,15 +1180,6 @@ const brainWorker = {
         return json({ ok: true, generationId }, requestId);
       }
 
-      if (path === "/evaluations" && request.method === "GET") {
-        operation = "evaluations";
-        if (new URL(request.url).searchParams.get("view") !== "campaign") {
-          throw new WorkerValidationError();
-        }
-        requireAdmin(principal);
-        return json(await campaignView(env), requestId);
-      }
-
       const peopleResponse = await handleAdminPeopleRoute({
         request,
         path,
@@ -1270,12 +1276,14 @@ const brainWorker = {
       try {
         const evalStep = parseEvalRunMessage(message.body);
         if (evalStep) {
-          if (!env.APPROVAL_RESUME_QUEUE) {
-            throw new Error("eval runs need the Brain queue binding");
+          if (!env.APPROVAL_RESUME_QUEUE || !env.CORPUS_DB) {
+            throw new Error("eval runs need the Brain queue and corpus bindings");
           }
           await advanceEvalRun({
             operations: env.OPERATIONS_DB as OperationsDatabase,
+            corpus: env.CORPUS_DB as SqlExecutor,
             runId: evalStep.runId,
+            index: evalStep.index,
             queue: env.APPROVAL_RESUME_QUEUE,
             turn: {
               corpus: env.CORPUS_DB as CorpusSql | undefined,

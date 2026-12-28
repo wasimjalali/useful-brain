@@ -2,9 +2,9 @@ import type { CitedRetrievalResult } from "../answer/contract";
 import { exactQuote } from "../conflicts/quotes";
 import type { FeedbackReason } from "../contracts/chat";
 import { jsonObjectIn, type JsonChat } from "../models/json-chat";
-import { blanksIn, withoutBlanks } from "./blanks";
+import { newBlanks, withoutBlanks } from "./blanks";
 import { overlaps, withoutLabels } from "./draft-answer";
-import { blankUnbackedFigures } from "./figures";
+import { blankUnbackedFigures, figuresIn } from "./figures";
 
 const SUGGEST_MAX_TOKENS = 1000;
 
@@ -23,7 +23,13 @@ export type SuggestedFix = {
 };
 
 /** Evidence with the date its document took effect, which tells an old rule from a new one. */
-export type DatedEvidence = { item: CitedRetrievalResult; title: string; effectiveDate: string | null };
+export type DatedEvidence = {
+  item: CitedRetrievalResult;
+  title: string;
+  effectiveDate: string | null;
+  /** The library check already found it disagrees with the passage, so it's about it whatever words they share. */
+  disagrees?: true;
+};
 
 const SYSTEM = [
   "You suggest one correction to an internal document. An admin checks and edits it before anything changes.",
@@ -113,19 +119,36 @@ export function checkedFix(
     return unchangedFix(passages);
   }
   const numbers = Array.isArray(parsed.sources) ? [...new Set(parsed.sources)] : [];
-  const sources = numbers.flatMap((number) => (typeof number === "number" && evidence[number - 1] ? [evidence[number - 1].item] : []));
-  const backing = [passage.text, ...sources.map((source) => source.text)];
-  const words = blankUnbackedFigures(withoutLabels(parsed.new).trim(), backing);
-  if (!withoutBlanks(words).trim() || !overlaps(words, [passage.section, ...backing])) {
-    return unchangedFix(passages);
-  }
+  const named = numbers.flatMap((number) => (typeof number === "number" && evidence[number - 1] ? [evidence[number - 1].item] : []));
   // Whole sentences read better side by side than a figure on its own.
   const at = passage.text.indexOf(old);
   const [start, end] = sentenceAround(passage.text, at, at + old.length);
   const before = passage.text.slice(start, end);
-  if (sources.length === 0 && blanksIn(words).length > 0 && !keepsWords(old, words)) {
-    // Nothing says what's right, so a blank would only take away what the document knows.
-    return { passage, before, start, after: before, sources };
+  const wording = withoutLabels(parsed.new).trim();
+  const replaces = !keepsWords(withoutBlanks(old), wording);
+  // The model's word isn't enough to take the document's words away: the passage it names must be about them.
+  const topic = [heading(passage.section), tableHeader(passage.text, start), withoutBlanks(before)].join("\n");
+  const paired = new Set(evidence.filter(({ disagrees }) => disagrees).map(({ item }) => item));
+  const sources = replaces ? named.filter((source) => paired.has(source) || isAbout(source, topic)) : named;
+  const backing = [passage.text, ...sources.map((source) => source.text)];
+  const words = blankUnbackedFigures(wording, backing);
+  // The wording may rest on a passage set aside, which the window won't show: all of them, or the only one with a figure
+  // while nothing else in it corrects one.
+  const rejected = named.filter((source) => !sources.includes(source)).map((source) => source.text);
+  const corrects = [...figuresIn(withoutBlanks(words))].some((figure) => !figuresIn(passage.text).has(figure));
+  const hidden =
+    rejected.length > 0 &&
+    (sources.length === 0 || (!corrects && blankUnbackedFigures(wording, [...backing, ...rejected]) !== words));
+  // And with nothing that says what's right, a blank would only take away what the document knows.
+  const unbacked = sources.length === 0 && newBlanks(words, old).length > 0;
+  if (!withoutBlanks(words).trim()) {
+    return unchangedFix(passages);
+  }
+  if (replaces && (hidden || unbacked)) {
+    return { passage, before, start, after: before, sources: [] };
+  }
+  if (!overlaps(words, [passage.section, ...backing])) {
+    return unchangedFix(passages);
   }
   const after = `${passage.text.slice(start, at)}${words}${passage.text.slice(at + old.length, end)}`;
   return after === before ? unchangedFix(passages) : { passage, before, start, after, sources };
@@ -140,6 +163,66 @@ function keepsWords(old: string, words: string): boolean {
     from = at + 1;
     return at !== -1;
   });
+}
+
+/** Words too common to say what a passage is about. */
+const COMMON = new Set(
+  ("about after all also and any are been before but can could does each every for from has have into its may more most must not " +
+    "only other our over per should some such than that the their them then there these they this those through under was " +
+    "what when where which while who will with within without would you your " +
+    // What a day, a date or a deadline is counted in, shared by passages about anything.
+    "above business day days due first last made month months need new next prior start time week weeks work working year years")
+    .split(" "),
+);
+
+/** What a text is about: its figures, and its other words by their first five letters with a plural "s" off. */
+function termsOf(text: string): Set<string> {
+  const words = (text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((word) => !COMMON.has(word) && figuresIn(word).size === 0);
+  return new Set([...words.map((word) => word.replace(/(?<=\p{L}{3})s$/u, "").slice(0, 5)), ...figuresIn(text)]);
+}
+
+/**
+ * Two shared words or figures in one sentence or table row, its section heading and table header counted with it: a whole
+ * passage shares two with almost anything, and one is often chance ("office"). A text with only one has to share it.
+ */
+function isAbout(source: CitedRetrievalResult, topic: string): boolean {
+  const wanted = [...termsOf(topic)];
+  const enough = Math.min(2, Math.max(1, wanted.length));
+  return statementsOf(source.text).some((statement) => {
+    const known = termsOf(`${heading(source.section)}\n${statement}`);
+    return wanted.filter((term) => known.has(term)).length >= enough;
+  });
+}
+
+/** "Body" is the chunker's name for text under no heading, so it says nothing about it. */
+const heading = (section: string) => (section === "Body" ? "" : section);
+
+/** The sentences of a text, and its table rows, each under its table's first row. */
+function statementsOf(text: string): string[] {
+  let header = "";
+  return text.split("\n").flatMap((line) => {
+    if (!line.startsWith("|")) {
+      header = "";
+      return line.split(/(?<=[.!?])\s+/);
+    }
+    header ||= line;
+    return [`${header}\n${line}`];
+  });
+}
+
+/** The first row of the table the text at `start` is a row of, or "": a row alone seldom says what it lists. */
+function tableHeader(text: string, start: number): string {
+  if (!text.startsWith("|", start)) {
+    return "";
+  }
+  let header = "";
+  for (const line of text.slice(0, start).split("\n").slice(0, -1).reverse()) {
+    if (!line.startsWith("|")) {
+      break;
+    }
+    header = line;
+  }
+  return header;
 }
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

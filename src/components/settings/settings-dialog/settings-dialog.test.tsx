@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
-const drive = vi.hoisted(() => ({ loadDriveConnectorAction: vi.fn() }));
+const drive = vi.hoisted(() => ({
+  loadDriveConnectorAction: vi.fn(),
+  loadGithubConnectorAction: vi.fn(async () => ({ ok: true, data: { connector: null } })),
+}));
 vi.mock("@/app/settings-actions", async (original) => ({ ...(await original<object>()), ...drive }));
 
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
@@ -18,7 +21,7 @@ const account = {
   readableDocuments: 34,
 };
 const config: SettingsModelConfig = {
-  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
   embeddingModel: "@cf/baai/bge-m3",
   rerankerModel: "@cf/baai/bge-reranker-base",
   retrieval: "Hybrid, keyword and vector",
@@ -123,8 +126,8 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("real-stack|300/30|0.70/0.30|top8")).toHaveAttribute("tabindex", "0");
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
     // One Connect button, for GitHub, and enabled. A connector nothing wires shows its status only.
-    expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: /^Connect / })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeEnabled();
     expect(screen.getAllByText("Not connected")).toHaveLength(1);
     expect(screen.getByText("Active")).toBeInTheDocument();
   });
@@ -136,11 +139,11 @@ describe("SettingsDialog", () => {
       connectors: [{ id: "google-drive", name: "Google Drive", description: "Folders", status: "connected", connectable: true }],
       initialSection: "connectors",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage Google Drive" }));
     expect(screen.getByRole("heading", { name: "Google Drive" })).toHaveFocus();
     await screen.findByText(/Google Drive isn't set up yet/);
-    fireEvent.click(screen.getByRole("button", { name: "Connectors", current: false }));
-    const connect = await screen.findByRole("button", { name: "Connect" });
+    fireEvent.click(screen.getByRole("button", { name: "Back to Connectors" }));
+    const connect = await screen.findByRole("button", { name: "Connect Google Drive" });
     expect(connect).toHaveFocus();
   });
 

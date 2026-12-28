@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
+import { askedQuestion, questionsFor } from "../../../src/lib/eval/asked-questions";
+import type { StoredEvalCase } from "../../../src/lib/store/eval-runs";
 import { call, seedTurn } from "./admin-helpers";
 import { createRoundTripMeter } from "./round-trips";
 import { TICKET_ARGS } from "./ticket-helpers";
@@ -57,6 +59,26 @@ beforeAll(async () => {
     evidenceDocuments: [CORPUS_DOCUMENT_IDS[0]!],
     approval: "approved",
   });
+  // Two finished eval runs of the same questions, so opening the newest also reads the one before it and the titles of
+  // the documents it names. A run of 10 or fewer is from the old set and never opens.
+  const cases = questionsFor(new Set(askedQuestion("bw001").expectedDocumentIds)).map(
+    ({ id, category, expectedDocumentIds }): StoredEvalCase => ({
+      id,
+      category,
+      status: "pass",
+      answerType: category === "unanswerable" ? "insufficient_evidence" : "grounded",
+      citedDocumentIds: expectedDocumentIds,
+      latencyMs: 1000,
+    }),
+  );
+  await env.OPERATIONS_DB.batch(
+    ["rt-eval-before", "rt-eval"].map((id, index) =>
+      env.OPERATIONS_DB.prepare(
+        `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, heartbeat_at)
+         VALUES (?, 'member-jordan', 'completed', ?, ?, ?, ?, ?, ?)`,
+      ).bind(id, cases.length, cases.length, index + 1, index + 2, JSON.stringify(cases), index + 2),
+    ),
+  );
   // It quotes an older version of its document, so opening it also reads the live text to compare.
   const { generationId } = await seedCorpusDocuments({
     db: env.CORPUS_DB,
@@ -92,15 +114,18 @@ const BUDGETS: Record<string, number> = {
   "/admin/people?q=round&offset=10": 2,
   "/admin/groups": 2,
   "/admin/invites": 2,
-  "/admin/overview?range=7d": 3,
-  "/admin/overview?range=30d": 3,
+  "/admin/overview?range=7d": 2,
+  "/admin/overview?range=30d": 2,
   // Sign-in, then what people asked, then the documents it names.
   "/admin/to-fix": 3,
   "/admin/to-fix/summary": 3,
   "/document-requests": 2,
   "/admin/health": 3,
   "/admin/evals/runs": 2,
-  "/admin/activity": 3,
+  // Sign-in, then the run with the one before it, then the titles of the documents this admin can read.
+  "/admin/evals/runs/latest": 3,
+  "/admin/evals/runs/rt-eval": 3,
+  "/admin/activity": 2,
   "/library": 3,
   // Opening a chat with citations and an approved ticket: owner check and rows, then evidence and actions, then
   // cited titles and live texts (corpus) beside each action's view, which reads its ticket in the same query.
@@ -118,6 +143,11 @@ describe("D1 round trips on each page's critical path", () => {
     expect(body).toMatch(/"ticket":\{"id":"SUP-\d+"/);
     expect(body).toMatch(/"documentTitle":"[^"]+"/);
     expect(body).toContain(`"changedDocumentIds":["${CORPUS_DOCUMENT_IDS[0]}"]`);
+  });
+
+  it("opening the latest eval run finds the one before it, so the wave above read both", async () => {
+    const response = await call("/admin/evals/runs/latest", cookies["member-jordan"]);
+    expect(await response.json()).toMatchObject({ run: { id: "rt-eval" }, previous: { id: "rt-eval-before" } });
   });
 
   it("People and Groups take the same waves and statements whatever the head count", async () => {

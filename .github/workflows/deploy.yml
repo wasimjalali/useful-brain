@@ -2,6 +2,7 @@
 #   push to fleet/**          -> preview  (GitHub Environment `preview`)
 #   push to main              -> staging, then the public demo (GitHub Environments `staging` and `demo`)
 #   manual run from main      -> demo     (the same demo deploy by hand, to retry it)
+# The demo deploys only from wasimjalali/useful-brain: a copy of this repo deploys staging alone.
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
 # 'true'. The gate is the first job and names no environment. It only sets `target` and `demo` when deploys are on;
@@ -45,6 +46,7 @@ jobs:
           PREVIEW_ENABLED: ${{ vars.PREVIEW_DEPLOY_ENABLED }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           case "$EVENT:$REF" in
             workflow_dispatch:refs/heads/main) target='' demo=true ;;
@@ -53,6 +55,12 @@ jobs:
             push:refs/heads/fleet/*) target=preview demo=false ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
+          # The demo is this project's own public site, so only its repository deploys it. A copy deploys staging alone.
+          if [ "$demo" = true ] && [ "$REPOSITORY" != "wasimjalali/useful-brain" ]; then
+            [ "$EVENT" = push ] || { echo "::error::A manual run deploys the public demo, which only wasimjalali/useful-brain does. Staging deploys on a push to main."; exit 1; }
+            demo=false
+            echo "::notice::The public demo deploys only from wasimjalali/useful-brain, so it's skipped here."
+          fi
           # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
           if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
             echo "::notice::Preview deploys are off: the repository variable PREVIEW_DEPLOY_ENABLED isn't 'true' (create the preview resources first, docs/runbooks/preview.md)."

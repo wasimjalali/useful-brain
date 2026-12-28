@@ -18,15 +18,14 @@ import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/
 import {
   GITHUB_COPY,
   type GithubConnectorMutation,
-  type GithubConnectorStatus,
+  type GithubRepositoriesResponse,
 } from "../../../../src/lib/contracts/github-connector";
-import { aclToReaders, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
+import { readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import { markSyncPublished, requestConnectorSync } from "../../../../src/lib/store/connector-syncs";
 import type { AdminChange, SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   createGithubConnector,
   getGithubConnector,
-  latestConnectorSync,
   replaceConnectorToken,
   revokeConnector,
   updateConnectorTarget,
@@ -34,6 +33,7 @@ import {
   type ConnectorView,
   type GithubTarget,
 } from "../../../../src/lib/store/connectors";
+import { githubConnectorStatus as statusOf } from "../../../../src/lib/store/github-view";
 
 type QueueLike = { send(message: { jobId: string; idempotencyKey: string }): Promise<void> };
 
@@ -137,17 +137,27 @@ async function checkAccess(token: string, target: { owner: string; repo: string;
   }
 }
 
-async function statusOf(db: SqlExecutor, view: ConnectorView): Promise<GithubConnectorStatus> {
-  return {
-    status: view.status,
-    hasToken: view.hasToken,
-    repository: `${view.owner}/${view.repo}`,
-    branch: view.branch,
-    pathPrefix: view.pathPrefix,
-    readers: aclToReaders(view.acl),
-    revision: view.revision,
-    lastSync: await latestConnectorSync(db, view.id),
-  };
+/** What a token an admin just pasted can read, for the connect form's list. The token is used for this and dropped. */
+async function repositories(body: Record<string, unknown>): Promise<GithubRepositoriesResponse> {
+  const token = parseToken(body.token);
+  try {
+    const listed = await new GithubClient(token).listRepositories();
+    return {
+      repositories: listed.repositories.map((item) => ({
+        repository: item.fullName,
+        defaultBranch: item.defaultBranch,
+        private: item.private,
+      })),
+      more: listed.more,
+    };
+  } catch (error) {
+    if (error instanceof GithubClientError) {
+      throw error.code === "TOKEN_REJECTED"
+        ? new GithubRouteError(400, "TOKEN_REJECTED", GITHUB_COPY.tokenRefused)
+        : connectCheckError(error);
+    }
+    throw error;
+  }
 }
 
 async function mutation(db: SqlExecutor, result: CasResult): Promise<GithubConnectorMutation> {
@@ -170,9 +180,9 @@ async function requireGithub(db: SqlExecutor): Promise<ConnectorView> {
 /**
  * Connect, or reconnect a disconnected row (reused, so its source and
  * document ids stay stable). The token is checked against GitHub before
- * anything is sealed or stored.
+ * anything is sealed or stored. The first sync starts with it.
  */
-async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: AdminChange) {
+async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: AdminChange, onEnqueueFailed: () => void) {
   const target = parseTarget(body, true);
   const token = parseToken(body.token);
   const key = publicKey(env);
@@ -195,7 +205,7 @@ async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unk
         createdBy: by.adminPrincipalId,
         requestId: by.requestId,
       });
-      return { outcome: "updated" as const, connector: await statusOf(db, view) };
+      return { outcome: "updated" as const, connector: await syncByItself(db, env, view, by, onEnqueueFailed) };
     } catch (error) {
       // Another connect won the one-per-deployment index first.
       const current = error instanceof Error && error.message.includes("UNIQUE") ? await getGithubConnector(db) : null;
@@ -205,16 +215,16 @@ async function connect(db: SqlExecutor, env: GithubEnv, body: Record<string, unk
       return { outcome: "stale" as const, connector: await statusOf(db, current) };
     }
   }
-  return mutation(
-    db,
-    await updateConnectorTarget(db, {
-      id: existing.id,
-      expectedRevision: existing.revision,
-      target: resolved,
-      reconnect: await sealToken(token, existing.id, key),
-      ...stamp(by),
-    }),
-  );
+  const result = await updateConnectorTarget(db, {
+    id: existing.id,
+    expectedRevision: existing.revision,
+    target: resolved,
+    reconnect: await sealToken(token, existing.id, key),
+    ...stamp(by),
+  });
+  return result.outcome === "updated"
+    ? { outcome: "updated" as const, connector: await syncByItself(db, env, result.current, by, onEnqueueFailed) }
+    : mutation(db, result);
 }
 
 async function edit(db: SqlExecutor, body: Record<string, unknown>, by: AdminChange) {
@@ -224,8 +234,17 @@ async function edit(db: SqlExecutor, body: Record<string, unknown>, by: AdminCha
   return mutation(db, await updateConnectorTarget(db, { id: existing.id, expectedRevision, target, ...stamp(by) }));
 }
 
-/** Always allowed, even mid-sync: the sync's next step reads whatever token the row holds then. */
-async function replaceToken(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: AdminChange) {
+/**
+ * Always allowed, even mid-sync: the sync's next step reads whatever token the row holds then. When GitHub had refused
+ * the old one, the sync that failed on it starts again.
+ */
+async function replaceToken(
+  db: SqlExecutor,
+  env: GithubEnv,
+  body: Record<string, unknown>,
+  by: AdminChange,
+  onEnqueueFailed: () => void,
+) {
   const token = parseToken(body.token);
   const expectedRevision = revision(body);
   const key = publicKey(env);
@@ -235,7 +254,10 @@ async function replaceToken(db: SqlExecutor, env: GithubEnv, body: Record<string
   }
   await checkAccess(token, existing);
   const sealed = await sealToken(token, existing.id, key);
-  return mutation(db, await replaceConnectorToken(db, { id: existing.id, expectedRevision, sealed, ...stamp(by) }));
+  const result = await replaceConnectorToken(db, { id: existing.id, expectedRevision, sealed, ...stamp(by) });
+  return result.outcome === "updated" && existing.status === "needs_token"
+    ? { outcome: "updated" as const, connector: await syncByItself(db, env, result.current, by, onEnqueueFailed) }
+    : mutation(db, result);
 }
 
 /** Always allowed and safe to repeat: it NULLs the token columns in one statement. */
@@ -253,31 +275,22 @@ const SYNC_REFUSALS = {
 } as const;
 
 /**
- * Sync now: a queued `connector_syncs` row with the connector's snapshot, then
- * its job on the queue. A replay of the same key returns the same sync and
- * publishes only a job that never reached the queue. A failed send leaves the
- * row unpublished for scheduled maintenance to republish before its deadline.
+ * A queued `connector_syncs` row with the connector's snapshot, then its job on
+ * the queue. A replay of the same key returns the same sync and publishes only
+ * a job that never reached the queue. A failed send leaves the row unpublished
+ * for scheduled maintenance to republish before its deadline.
  */
-async function sync(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: string, onEnqueueFailed: () => void) {
-  let idempotencyKey: string;
-  try {
-    idempotencyKey = parseMutatingIdempotencyKey(body.idempotencyKey);
-  } catch (error) {
-    if (error instanceof BoundedIdError) {
-      throw invalid("syncKey");
-    }
-    throw error;
-  }
+async function startSync(
+  db: SqlExecutor,
+  env: GithubEnv,
+  input: { connectorId: string; idempotencyKey: string; requestedBy: string },
+  onEnqueueFailed: () => void,
+) {
   if (!env.INGEST_QUEUE) {
     throw new Error("INGEST_QUEUE is not bound");
   }
-  const existing = await requireGithub(db);
-  const result = await requestConnectorSync(db, { connectorId: existing.id, idempotencyKey, requestedBy: by });
-  if (result.outcome !== "accepted") {
-    const [code, message] = SYNC_REFUSALS[result.outcome];
-    throw new GithubRouteError(409, code, message);
-  }
-  if (result.publish) {
+  const result = await requestConnectorSync(db, input);
+  if (result.outcome === "accepted" && result.publish) {
     let sent = true;
     try {
       await env.INGEST_QUEUE.send({ jobId: result.syncId, idempotencyKey: result.syncId });
@@ -290,6 +303,40 @@ async function sync(db: SqlExecutor, env: GithubEnv, body: Record<string, unknow
       await markSyncPublished(db, result.syncId);
     }
   }
+  return result.outcome;
+}
+
+/**
+ * The sync a connect or a new token brings with it. A refusal, such as an open draft, isn't an error here: the
+ * change stands, and the status says what the sync waits for.
+ */
+async function syncByItself(db: SqlExecutor, env: GithubEnv, view: ConnectorView, by: AdminChange, onEnqueueFailed: () => void) {
+  await startSync(
+    db,
+    env,
+    { connectorId: view.id, idempotencyKey: `${view.id}-${by.requestId}`, requestedBy: by.adminPrincipalId },
+    onEnqueueFailed,
+  );
+  return statusOf(db, await requireGithub(db));
+}
+
+/** Sync now, one per click's key. */
+async function sync(db: SqlExecutor, env: GithubEnv, body: Record<string, unknown>, by: string, onEnqueueFailed: () => void) {
+  let idempotencyKey: string;
+  try {
+    idempotencyKey = parseMutatingIdempotencyKey(body.idempotencyKey);
+  } catch (error) {
+    if (error instanceof BoundedIdError) {
+      throw invalid("syncKey");
+    }
+    throw error;
+  }
+  const existing = await requireGithub(db);
+  const outcome = await startSync(db, env, { connectorId: existing.id, idempotencyKey, requestedBy: by }, onEnqueueFailed);
+  if (outcome !== "accepted") {
+    const [code, message] = SYNC_REFUSALS[outcome];
+    throw new GithubRouteError(409, code, message);
+  }
   return { outcome: "updated" as const, connector: await statusOf(db, await requireGithub(db)) };
 }
 
@@ -299,6 +346,7 @@ const OPERATIONS: Record<string, string> = {
   [`${BASE}/token`]: "github-replace-token",
   [`${BASE}/disconnect`]: "github-disconnect",
   [`${BASE}/sync`]: "github-sync",
+  [`${BASE}/repositories`]: "github-repositories",
 };
 
 /**
@@ -343,26 +391,31 @@ export async function handleAdminGithubRoute(input: {
       errorCode,
     });
   const by: AdminChange = { adminPrincipalId: principal.id, requestId };
+  const enqueueFailed = () =>
+    writeOperationalLog({
+      requestId,
+      principalKind: principal.kind,
+      operation: "connector-sync-enqueue",
+      status: "error",
+      durationMs: Date.now() - started,
+      errorCode: "ENQUEUE_FAILED",
+    });
   try {
     const body = path === `${BASE}/disconnect` ? {} : await readBody(request);
+    if (path === `${BASE}/repositories`) {
+      const listed = await repositories(body);
+      log();
+      return respond(listed);
+    }
     const result =
       path === BASE
-        ? await connect(db, env, body, by)
+        ? await connect(db, env, body, by, enqueueFailed)
         : path === `${BASE}/edit`
           ? await edit(db, body, by)
           : path === `${BASE}/token`
-            ? await replaceToken(db, env, body, by)
+            ? await replaceToken(db, env, body, by, enqueueFailed)
             : path === `${BASE}/sync`
-              ? await sync(db, env, body, principal.id, () =>
-                  writeOperationalLog({
-                    requestId,
-                    principalKind: principal.kind,
-                    operation: "connector-sync-enqueue",
-                    status: "error",
-                    durationMs: Date.now() - started,
-                    errorCode: "ENQUEUE_FAILED",
-                  }),
-                )
+              ? await sync(db, env, body, principal.id, enqueueFailed)
               : await disconnect(db, by);
     log(result.outcome === "stale" ? "STALE" : undefined);
     return respond(result);

@@ -19,7 +19,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { AppShell, SLOW_PAGE_MS } from "./app-shell";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { useShell } from "./shell-context";
-import { refreshed, TestApp } from "./test-router";
+import { refreshed, TestApp, travel } from "./test-router";
 import { admin, clearViewport, member, pickInChatMenu } from "./test-support";
 
 const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updatedAt: Date.now() }];
@@ -126,6 +126,15 @@ describe("switching pages", () => {
   });
 });
 
+it("Back and Forward each bring their own page", async () => {
+  render(<TestApp pages={(href) => <p>page {href}</p>} shell={shellOf()} start="/chat/c1" />);
+  await open("Library");
+  await travel("back");
+  expect(screen.getByText("page /chat/c1")).toBeVisible();
+  await travel("forward");
+  expect(screen.getByText("page /library")).toBeVisible();
+});
+
 describe("back to the chat just left, before the new chat's page arrives", () => {
   // What the chat page asks before it blanks itself (chat-view.tsx).
   function Chat() {
@@ -141,6 +150,17 @@ describe("back to the chat just left, before the new chat's page arrives", () =>
     await open("Parental leave");
     expect(screen.getByText("saved chat")).toBeVisible();
     expect(window.location.pathname).toBe("/chat/c1");
+    expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows it again on the browser's Back", async () => {
+    mount();
+    await open(/New chat/);
+    expect(screen.getByText("blank chat")).toBeVisible();
+    expect(window.location.pathname).toBe("/chat");
+    await travel("back");
+    expect(window.location.pathname).toBe("/chat/c1");
+    expect(screen.getByText("saved chat")).toBeVisible();
     expect(within(rail()).getByRole("link", { name: "Parental leave" })).toHaveAttribute("aria-current", "page");
   });
 

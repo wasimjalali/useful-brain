@@ -14,11 +14,15 @@ import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/set
 import {
   DRIVE_COPY,
   type DriveAutoPublishInput,
+  type DriveCheckInput,
+  type DriveCheckResponse,
   type DriveConnectInput,
   type DriveConnectorResponse,
   type DriveFolderAction,
   type DriveFolderMutation,
+  type DriveNestedResponse,
   type DriveReadersInput,
+  type DriveSharedResponse,
   type DriveSyncInput,
 } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
@@ -29,6 +33,8 @@ import {
   type GithubConnectorMutation,
   type GithubConnectorResponse,
   type GithubEditInput,
+  type GithubRepositoriesInput,
+  type GithubRepositoriesResponse,
   type GithubSyncInput,
   type GithubTokenInput,
 } from "@/lib/contracts/github-connector";
@@ -136,6 +142,19 @@ export async function loadGithubConnectorAction(): Promise<ActionResult<GithubCo
   }
 }
 
+/** What a pasted token can read. The token goes to Brain in the request body, is used once and is stored nowhere. */
+export async function listGithubRepositoriesAction(
+  input: GithubRepositoriesInput,
+): Promise<ActionResult<GithubRepositoriesResponse>> {
+  try {
+    return actionSuccess(
+      await brainJson<GithubRepositoriesResponse>(`${GITHUB}/repositories`, { method: "POST", json: { token: input.token } }),
+    );
+  } catch (error) {
+    return githubFailure(error, "Couldn't read the repositories. Try again.");
+  }
+}
+
 export async function connectGithubAction(input: GithubConnectInput): Promise<ActionResult<GithubConnectorMutation>> {
   const { repository, branch, pathPrefix, readers, token, revision } = input;
   return githubWrite(GITHUB, { repository, branch, pathPrefix, readers, token, revision });
@@ -213,6 +232,35 @@ export async function loadDriveConnectorAction(): Promise<ActionResult<DriveConn
     return actionSuccess(await brainJson<DriveConnectorResponse>(DRIVE));
   } catch (error) {
     return knownFailure(error, "Couldn't load Google Drive. Try again.", DRIVE_PASSED_ON);
+  }
+}
+
+/** The folders shared with the address that can be connected. */
+export async function loadSharedDriveFoldersAction(): Promise<ActionResult<DriveSharedResponse>> {
+  try {
+    return actionSuccess(await brainJson<DriveSharedResponse>(`${DRIVE}/shared`));
+  } catch (error) {
+    return knownFailure(error, "Couldn't read the shared folders. Try again.", DRIVE_PASSED_ON);
+  }
+}
+
+/** The disconnected folders that sit inside a connected one. */
+export async function loadNestedDriveFoldersAction(): Promise<ActionResult<DriveNestedResponse>> {
+  try {
+    return actionSuccess(await brainJson<DriveNestedResponse>(`${DRIVE}/nested`));
+  } catch (error) {
+    return knownFailure(error, "Couldn't check the disconnected folders.", DRIVE_PASSED_ON);
+  }
+}
+
+/** The folder behind a pasted link. Nothing is connected or stored. */
+export async function checkDriveLinkAction(input: DriveCheckInput): Promise<ActionResult<DriveCheckResponse>> {
+  const { link } = fieldsOf(input);
+  if (typeof link !== "string" || link.trim() === "" || link.length > DRIVE_LINK_MAX) return refused(DRIVE_COPY.link);
+  try {
+    return actionSuccess(await brainJson<DriveCheckResponse>(`${DRIVE}/check`, { method: "POST", json: { link: link.trim() } }));
+  } catch (error) {
+    return knownFailure(error, "Couldn't read that link. Try again.", DRIVE_PASSED_ON);
   }
 }
 

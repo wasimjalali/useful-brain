@@ -10,6 +10,7 @@ import { departmentLabel } from "@/lib/labels";
 import { findMatches, searchTerms } from "@/lib/search/match";
 import { useTheme } from "@/lib/theme";
 
+import { documentHref } from "./document-href";
 import { matchesEvery, palettePages, RECENT_CHATS, type PaletteTab } from "./palette-view";
 import { fetchSearch } from "./search-client";
 import { SearchDialog, type PaletteActionRow, type SearchChatRow } from "./search-dialog";
@@ -91,13 +92,6 @@ export function chatHits(
 }
 
 type Settled = { query: string; error: string | null };
-
-/** Where a document opens from search: the reader beside the chat, at the matched section when there is one. */
-export function documentHref(id: string, section: string | null): string {
-  const params = new URLSearchParams({ doc: id });
-  if (section) params.set("section", section);
-  return `/chat?${params.toString()}`;
-}
 
 export function SearchHost({
   documentsFor,

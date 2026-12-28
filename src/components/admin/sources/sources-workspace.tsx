@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { InlineAlert } from "@/ui/inline-alert";
 import type { PastGenerationView, SourceFilter, SourceRowView } from "@/lib/contracts/admin-manage-view";
@@ -17,6 +17,7 @@ import type { DocumentDates } from "@/lib/contracts/library";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { fetchDocumentReader, fetchReaderIndex } from "@/components/chat/late-parts";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 
 import { ConfirmDialog } from "./confirm-dialog";
@@ -45,6 +46,16 @@ export type SourcesActions = UploadActions & DraftCheckActions & {
   rollback: (generationId: string) => Promise<ActionResult<RollbackResponse>>;
 };
 
+const LOAD_REJECTED_MESSAGE = "Couldn't load the latest sources.";
+
+/** Reads Sources. A call that never reaches the server (offline, a deploy) fails like a refused one. */
+function load(actions: SourcesActions): Promise<ActionResult<SourcesResponse>> {
+  return actions.loadSources().catch((error: unknown) => {
+    console.error("sources_load_rejected", error);
+    return { ok: false, error: { code: "INTERNAL_ERROR", message: LOAD_REJECTED_MESSAGE, retryable: true } };
+  });
+}
+
 type Confirm =
   /** The draft as the admin saw it when the question opened. */
   | { kind: "promote" | "discard"; draft: { id: string; revision: number } }
@@ -72,10 +83,6 @@ export function SourcesWorkspace({
   const [data, setData] = useState(initial);
   // A refresh of the page (it was painted from the browser's cache, or something changed here) brings newer data.
   const [seenInitial, setSeenInitial] = useState(initial);
-  if (initial !== seenInitial) {
-    setSeenInitial(initial);
-    setData(initial);
-  }
   const [filter, setFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
@@ -84,10 +91,32 @@ export function SourcesWorkspace({
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
+  // Two states, so neither hides the other: why the admin's step failed, and why the page couldn't be read again.
+  // A successful read clears only the second.
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setData(initial);
+    setReadError(null);
+    // A poll that failed stopped the polling.
+    setRetryToken((token) => token + 1);
+  }
   const actionsRef = useRef(actions);
   const busyRef = useRef(false);
+  // A change whose reload failed still has the other kept pages to refresh.
+  const refreshOwed = useRef(false);
+
+  // The reader's code, fetched once the page is idle so a first open doesn't wait. Safari has no requestIdleCallback.
+  useEffect(() => {
+    const warm = () =>
+      void Promise.all([fetchDocumentReader(), fetchReaderIndex()]).catch((error: unknown) => {
+        console.warn("Useful Brain: fetching the reader early failed; it loads again when it's opened.", error);
+      });
+    if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 2000 });
+    else setTimeout(warm, 200);
+  }, []);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -98,6 +127,19 @@ export function SourcesWorkspace({
   const draftState = data.draft?.state;
   const polling = draftState === "building" || draftState === "checking";
 
+  // Shows a successful read. Stable, so the polling effect can use it.
+  const apply = useCallback(
+    (next: SourcesResponse) => {
+      setData(next);
+      setReadError(null);
+      if (refreshOwed.current) {
+        refreshOwed.current = false;
+        router.refresh();
+      }
+    },
+    [router],
+  );
+
   useEffect(() => {
     if (!polling) {
       return;
@@ -107,16 +149,16 @@ export function SourcesWorkspace({
     let polls = 0;
     const next = () => {
       timer = setTimeout(async () => {
-        const result = await actionsRef.current.loadSources();
+        const result = await load(actionsRef.current);
         if (cancelled) {
           return;
         }
         polls += 1;
         if (!result.ok) {
-          setError({ message: result.error.message, retry: true });
+          setReadError(result.error.message);
           return;
         }
-        setData(result.data);
+        apply(result.data);
         // Overview shows the draft too.
         markPagesChanged();
         const state = result.data.draft?.state;
@@ -132,16 +174,28 @@ export function SourcesWorkspace({
         clearTimeout(timer);
       }
     };
-  }, [polling, retryToken]);
+  }, [apply, polling, retryToken]);
 
-  async function reload(): Promise<boolean> {
-    const result = await actionsRef.current.loadSources();
+  async function reload(): Promise<void> {
+    const result = await load(actionsRef.current);
     if (!result.ok) {
-      setError({ message: result.error.message, retry: false });
-      return false;
+      setReadError(result.error.message);
+      return;
     }
-    setData(result.data);
-    return true;
+    apply(result.data);
+    // A poll that failed stopped the polling.
+    setRetryToken((token) => token + 1);
+  }
+
+  /**
+   * After a change: marks the other kept pages to be read again, in case the admin leaves before a read works, reads
+   * this page again, then refreshes Overview, the Library and Activity, whose kept pages show it
+   * too. Only once a read works: a refresh that can't fetch becomes a full page load, which offline replaces the page.
+   */
+  async function reloadChanged() {
+    markPagesChanged();
+    refreshOwed.current = true;
+    await reload();
   }
 
   async function run(work: () => Promise<ActionResult<unknown>>): Promise<boolean> {
@@ -150,16 +204,14 @@ export function SourcesWorkspace({
     }
     busyRef.current = true;
     setBusy(true);
-    setError(null);
+    setStepError(null);
     try {
       const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
-        setError({ message: result.error.message, retry: false });
+        setStepError(result.error.message);
         return false;
       }
-      await reload();
-      // Overview, the Library and Activity show this change too: their kept pages go.
-      router.refresh();
+      await reloadChanged();
       return true;
     } finally {
       busyRef.current = false;
@@ -203,10 +255,7 @@ export function SourcesWorkspace({
 
   async function uploadClosed(started: boolean) {
     setUploadOpen(false);
-    if (started) {
-      await reload();
-      router.refresh();
-    }
+    if (started) await reloadChanged();
   }
 
   return (
@@ -226,27 +275,30 @@ export function SourcesWorkspace({
         }
         filter={filter}
         notice={
-          error ? (
-            <InlineAlert
-              action={
-                error.retry
-                  ? {
-                      label: "Retry",
-                      onClick: () => {
-                        setError(null);
-                        setRetryToken((token) => token + 1);
-                      },
-                    }
-                  : undefined
-              }
-            >
-              {error.message}
-            </InlineAlert>
+          stepError || readError ? (
+            <div className="flex flex-col gap-2">
+              {stepError ? <InlineAlert>{stepError}</InlineAlert> : null}
+              {readError ? (
+                <InlineAlert
+                  action={{
+                    label: "Retry",
+                    onClick: () => {
+                      setReadError(null);
+                      // A polling page reads again on its next turn; any other has nothing that would.
+                      if (polling) setRetryToken((token) => token + 1);
+                      else void reload();
+                    },
+                  }}
+                >
+                  {readError}
+                </InlineAlert>
+              ) : null}
+            </div>
           ) : undefined
         }
         draftHistory={model.draftHistory}
         onChangeReaders={(row) => {
-          setError(null);
+          setStepError(null);
           setReadersOf(row);
         }}
         onDiscard={() => askAboutDraft("discard")}
@@ -280,7 +332,7 @@ export function SourcesWorkspace({
       {readersOf?.changeableReaders ? (
         <ReadersDialog
           busy={busy}
-          error={error?.message ?? null}
+          error={stepError}
           initial={readersOf.changeableReaders}
           initialDates={readersOf.dates}
           onClose={() => setReadersOf(null)}

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { DriveFolderOption, DriveFolderStatus } from "@/lib/contracts/drive-connector";
 
 const actions = vi.hoisted(() => ({
   loadDriveConnectorAction: vi.fn(),
@@ -10,12 +10,16 @@ const actions = vi.hoisted(() => ({
   setDriveAutoPublishAction: vi.fn(),
   syncDriveAction: vi.fn(),
   changeDriveFolderAction: vi.fn(),
+  loadSharedDriveFoldersAction: vi.fn(),
+  loadNestedDriveFoldersAction: vi.fn(),
+  checkDriveLinkAction: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("@/app/settings-actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => nav, usePathname: () => "/admin/sources" }));
 
-import { DRIVE_POLL_MS, DriveConnector } from "./drive-connector";
+import { DriveConnector, useDrive } from "./drive-connector";
+import { CONNECTOR_POLL_MS } from "./use-connector";
 
 const ADDRESS = "drive-sync@brightwell-synthetic.iam.gserviceaccount.com";
 const AT = Date.UTC(2026, 11, 9, 9, 30);
@@ -29,9 +33,10 @@ const HR: DriveFolderStatus = {
   revision: 3,
   documents: 12,
   waiting: false,
+  unsynced: false,
   nextCheckAt: null,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
-  lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", autoPublished: true },
+  lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", outdated: false, autoPublished: true },
   issues: [],
 };
 const RUNNING: DriveFolderStatus = { ...HR, lastSync: { status: "running", startedAt: AT, finishedAt: null, error: null } };
@@ -40,10 +45,19 @@ const loaded = (folders: DriveFolderStatus[], shareAddress: string | null = ADDR
 const updated = (folder: DriveFolderStatus) => ({ ok: true, data: { outcome: "updated", folder } });
 const refusal = (message: string, retryable = false) => ({ ok: false, error: { code: "INTERNAL_ERROR", message, retryable } });
 
-function setup() {
-  const props = { onBack: vi.fn(), onStatus: vi.fn() };
-  return { ...props, view: render(<DriveConnector {...props} />) };
+function Panel({ onBack }: { onBack: () => void }) {
+  return <DriveConnector live={useDrive(true)} onBack={onBack} />;
 }
+
+function setup() {
+  const onBack = vi.fn();
+  return { onBack, view: render(<Panel onBack={onBack} />) };
+}
+
+const PAYROLL = { name: "Payroll", url: "https://drive.google.com/drive/folders/payroll", sharedBy: "Jordan Ellis" };
+const HANDBOOK = { name: "Handbook", url: "https://drive.google.com/drive/folders/handbook", sharedBy: null };
+const shared = (folders: DriveFolderOption[], more = false) => ({ ok: true, data: { folders, more } });
+const folderField = () => screen.findByRole("textbox", { name: "Folder" });
 
 /** Opens the panel on one folder's own view. */
 async function openFolder(folder: DriveFolderStatus) {
@@ -55,19 +69,30 @@ async function openFolder(folder: DriveFolderStatus) {
 
 beforeEach(() => {
   for (const action of Object.values(actions)) action.mockReset();
+  actions.loadSharedDriveFoldersAction.mockResolvedValue(shared([]));
+  actions.loadNestedDriveFoldersAction.mockResolvedValue({ ok: true, data: { inside: {} } });
   nav.refresh.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
 describe("connecting a folder", () => {
-  it("shows the form at once with no folders, and connects only once readers are picked", async () => {
+  it("lists the folders shared with the address, and connects the picked one only once readers are picked", async () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
-    actions.connectDriveAction.mockResolvedValue(updated({ ...HR, documents: 0, lastChange: null, lastSync: { ...RUNNING.lastSync!, status: "queued" } }));
-    const { onStatus } = setup();
-    fireEvent.change(await screen.findByLabelText("Folder link"), { target: { value: HR.url } });
+    actions.loadSharedDriveFoldersAction.mockResolvedValue(shared([PAYROLL, HANDBOOK]));
+    actions.connectDriveAction.mockResolvedValue(
+      updated({ ...HR, documents: 0, lastChange: null, lastSync: { ...RUNNING.lastSync!, status: "queued" } }),
+    );
+    setup();
+    const payroll = await screen.findByRole("radio", { name: /Payroll/ });
+    expect(screen.getByText("Shared by Jordan Ellis")).toBeInTheDocument();
     expect(screen.getByText(ADDRESS)).toBeInTheDocument();
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toHaveAttribute("aria-checked", "false");
+    // Nothing is picked for the admin: neither one of several folders nor any reader.
+    expect(payroll).not.toBeChecked();
+    for (const name of ["Everyone", "Departments", "Roles"]) {
+      expect(screen.getByRole("radio", { name })).toHaveAttribute("aria-checked", "false");
+    }
     const connect = screen.getByRole("button", { name: "Connect and sync" });
+    fireEvent.click(payroll);
     expect(connect).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: "Departments" }));
     expect(connect).toBeDisabled();
@@ -75,22 +100,89 @@ describe("connecting a folder", () => {
     fireEvent.click(connect);
     expect(await screen.findByText("First sync queued")).toBeInTheDocument();
     expect(actions.connectDriveAction).toHaveBeenCalledExactlyOnceWith({
-      link: HR.url,
+      link: PAYROLL.url,
       readers: { kind: "departments", names: ["hr"] },
     });
     expect(screen.getByRole("heading", { name: "HR policies" })).toHaveFocus();
-    expect(onStatus).toHaveBeenLastCalledWith("connected");
   });
 
-  it("keeps what was typed when Brain refuses the link", async () => {
+  it("picks the only shared folder, still without readers, and narrows a longer list as you type", async () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
-    actions.connectDriveAction.mockResolvedValue(refusal("That link opens a file. Paste the link of a folder."));
+    actions.loadSharedDriveFoldersAction.mockResolvedValueOnce(shared([HANDBOOK])).mockResolvedValue(shared([PAYROLL, HANDBOOK]));
     setup();
-    fireEvent.change(await screen.findByLabelText("Folder link"), { target: { value: HR.url } });
+    expect(await screen.findByRole("radio", { name: "Handbook" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Connect and sync" })).toBeDisabled();
+    // Back from sharing another one in Google Drive: it's there without asking, and the pick stays.
+    fireEvent.focus(window);
+    expect(await screen.findByRole("radio", { name: /Payroll/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Handbook" })).toBeChecked();
+    fireEvent.change(await folderField(), { target: { value: "pay" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Payroll/ }));
+    expect(screen.queryByRole("radio", { name: "Handbook" })).toBeNull();
+  });
+
+  it("reads a pasted link at once and picks its folder", async () => {
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
+    actions.loadSharedDriveFoldersAction.mockResolvedValue(refusal("Google Drive didn't answer. Try again.", true));
+    actions.checkDriveLinkAction.mockResolvedValue({ ok: true, data: { folder: { ...HANDBOOK, sharedBy: null } } });
+    actions.connectDriveAction.mockResolvedValue(updated(RUNNING));
+    setup();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Google Drive didn't answer. Try again.");
+    fireEvent.change(await folderField(), { target: { value: `${HANDBOOK.url}?usp=sharing` } });
+    expect(await screen.findByRole("radio", { name: /Handbook/ })).toBeChecked();
+    expect(actions.checkDriveLinkAction).toHaveBeenCalledExactlyOnceWith({ link: `${HANDBOOK.url}?usp=sharing` });
     fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Connect and sync" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That link opens a file. Paste the link of a folder.");
-    expect(screen.getByLabelText("Folder link")).toHaveValue(HR.url);
+    await screen.findByText("Syncing", { selector: "[role=status] span" });
+    expect(actions.connectDriveAction).toHaveBeenCalledWith({ link: HANDBOOK.url, readers: { kind: "everyone" } });
+  });
+
+  it("says why a pasted link can't be used, and connects nothing picked before it", async () => {
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
+    actions.loadSharedDriveFoldersAction.mockResolvedValue(shared([HANDBOOK]));
+    actions.checkDriveLinkAction.mockResolvedValue(refusal("That link opens a file. Paste the link of a folder."));
+    setup();
+    await screen.findByRole("radio", { name: "Handbook" });
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    expect(screen.getByRole("button", { name: "Connect and sync" })).toBeEnabled();
+    fireEvent.change(await folderField(), { target: { value: "https://docs.google.com/document/d/leave/edit" } });
+    expect(await screen.findByText("That link opens a file. Paste the link of a folder.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect and sync" })).toBeDisabled();
+  });
+
+  it("reads a link again that failed, on Retry and when the admin comes back from sharing it", async () => {
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
+    const notShared = refusal("Useful Brain can't open this folder. Share it with the address in step 1, then try again.");
+    actions.checkDriveLinkAction
+      .mockResolvedValueOnce(notShared)
+      .mockResolvedValueOnce(notShared)
+      .mockResolvedValue({ ok: true, data: { folder: HANDBOOK } });
+    setup();
+    fireEvent.change(await folderField(), { target: { value: HANDBOOK.url } });
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await folderField()).toHaveFocus();
+    expect(screen.getByText("Reading the folder")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Retry" });
+    expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(2);
+    fireEvent.focus(window);
+    expect(await screen.findByRole("radio", { name: /Handbook/ })).toBeChecked();
+    expect(screen.queryByText(/can't open this folder/)).toBeNull();
+    // Read once it works, a link isn't asked about again.
+    fireEvent.focus(window);
+    await waitFor(() => expect(actions.loadSharedDriveFoldersAction).toHaveBeenCalledTimes(3));
+    expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps what was picked when Brain refuses to connect, and says why by the button", async () => {
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
+    actions.loadSharedDriveFoldersAction.mockResolvedValue(shared([HANDBOOK]));
+    actions.connectDriveAction.mockResolvedValue(refusal("You can connect up to 20 folders. Disconnect one first."));
+    setup();
+    fireEvent.click(await screen.findByRole("radio", { name: "Handbook" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect and sync" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You can connect up to 20 folders.");
+    expect(screen.getByRole("radio", { name: "Handbook" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Everyone" })).toHaveAttribute("aria-checked", "true");
   });
 
@@ -98,19 +190,32 @@ describe("connecting a folder", () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([], null));
     setup();
     expect(await screen.findByText("Google Drive isn't set up yet. The operator needs to add its key.")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Folder link")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(actions.loadSharedDriveFoldersAction).not.toHaveBeenCalled();
   });
 
   it("lists a disconnected folder apart and connects it again with its link and readers", async () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([{ ...HR, state: "disconnected" }]));
     actions.connectDriveAction.mockResolvedValue(updated(RUNNING));
-    const { onStatus } = setup();
+    setup();
     fireEvent.click(await screen.findByRole("button", { name: "Connect again, HR policies" }));
-    expect(onStatus).toHaveBeenLastCalledWith("not_connected");
-    expect(screen.queryByLabelText("Folder link")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Connect and sync" }));
-    expect(await screen.findByText("Syncing", { selector: "span" })).toBeInTheDocument();
+    await screen.findByText("Syncing", { selector: "[role=status] span" });
     expect(actions.connectDriveAction).toHaveBeenCalledWith({ link: HR.url, readers: HR.readers });
+  });
+
+  it("says when a disconnected folder sits inside a connected one, and only then", async () => {
+    const inner: DriveFolderStatus = { ...HR, id: "inner", name: "Payroll", state: "disconnected", documents: 0 };
+    const apart: DriveFolderStatus = { ...inner, id: "apart", name: "Old onboarding" };
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([HR, inner, apart]));
+    actions.loadNestedDriveFoldersAction.mockResolvedValue({ ok: true, data: { inside: { inner: "HR policies" } } });
+    setup();
+    const note = await screen.findByText(
+      "It sits inside HR policies, which leaves its files out. Connect it again to bring them back.",
+    );
+    expect(note.closest("[role=listitem]")).toHaveTextContent("Payroll");
+    expect(screen.getAllByText(/It sits inside/)).toHaveLength(1);
   });
 });
 
@@ -149,7 +254,7 @@ describe("one folder", () => {
   });
 
   it("shows the address again when a sync failed, since the reason can ask to share it", async () => {
-    const error = "Useful Brain can't open this folder any more. Share it with the address above again. Nothing was removed.";
+    const error = "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.";
     await openFolder({ ...HR, lastSync: { status: "failed", startedAt: AT, finishedAt: AT, error } });
     expect(screen.getAllByText(error)).toHaveLength(1);
     expect(screen.getByText(ADDRESS)).toBeInTheDocument();
@@ -167,30 +272,43 @@ describe("one folder", () => {
     expect(second).toEqual(first);
   });
 
-  it("pauses and resumes on one button that keeps focus", async () => {
+  it("pauses, then has Resume as the next step, with focus on the folder each time", async () => {
     actions.changeDriveFolderAction.mockResolvedValueOnce(updated({ ...HR, state: "paused" })).mockResolvedValueOnce(updated(HR));
     await openFolder(HR);
     const pause = screen.getByRole("button", { name: "Pause" });
     pause.focus();
     fireEvent.click(pause);
     const resume = await screen.findByRole("button", { name: "Resume" });
-    await waitFor(() => expect(resume).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "HR policies" })).toHaveFocus());
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     fireEvent.click(resume);
     await screen.findByRole("button", { name: "Pause" });
     expect(actions.changeDriveFolderAction.mock.calls).toEqual([["hr", "pause"], ["hr", "resume"]]);
   });
 
-  it("saves readers against the revision the form opened on and goes back to Edit", async () => {
+  it("edits the readers in their own row, against the revision it opened on, and goes back to Edit", async () => {
     actions.setDriveReadersAction.mockResolvedValue(updated({ ...HR, readers: { kind: "everyone" }, revision: 4 }));
     await openFolder(HR);
     fireEvent.click(screen.getByRole("button", { name: "Edit readers" }));
+    expect(screen.getByRole("radio", { name: "Departments" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Departments" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Last sync")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Save readers" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Edit readers" })).toHaveFocus());
     expect(screen.getByText("Everyone")).toBeInTheDocument();
     expect(actions.setDriveReadersAction).toHaveBeenCalledWith("hr", { readers: { kind: "everyone" }, revision: 3 });
   });
+});
+
+it("adds another folder from the only folder's own view, and goes back to it", async () => {
+  await openFolder(HR);
+  const add = screen.getByRole("button", { name: "Add a folder" });
+  fireEvent.click(add);
+  expect(screen.getByRole("heading", { name: "Add a folder" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Back to HR policies" }));
+  expect(screen.getByRole("heading", { name: "HR policies" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add a folder" })).toHaveFocus();
 });
 
 describe("publish when checks pass", () => {
@@ -248,17 +366,17 @@ describe("reading again while a sync runs", () => {
     await tick(0);
     let answer: (value: unknown) => void = () => {};
     load.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    await tick(DRIVE_POLL_MS);
+    await tick(CONNECTOR_POLL_MS);
     expect(load).toHaveBeenCalledTimes(2);
-    await tick(DRIVE_POLL_MS * 3);
+    await tick(CONNECTOR_POLL_MS * 3);
     expect(load).toHaveBeenCalledTimes(2);
     answer(loaded([RUNNING]));
     await tick(0);
     load.mockResolvedValueOnce(loaded([HR]));
-    await tick(DRIVE_POLL_MS);
+    await tick(CONNECTOR_POLL_MS);
     expect(load).toHaveBeenCalledTimes(3);
-    expect(screen.getByText("Up to date")).toBeInTheDocument();
-    await tick(DRIVE_POLL_MS * 3);
+    expect(screen.getByText(/^Up to date/)).toBeInTheDocument();
+    await tick(CONNECTOR_POLL_MS * 3);
     expect(load).toHaveBeenCalledTimes(3);
   });
 
@@ -268,7 +386,7 @@ describe("reading again while a sync runs", () => {
     const { view } = setup();
     await tick(0);
     view.unmount();
-    await tick(DRIVE_POLL_MS * 2);
+    await tick(CONNECTOR_POLL_MS * 2);
     expect(load).toHaveBeenCalledTimes(1);
   });
 
@@ -280,7 +398,7 @@ describe("reading again while a sync runs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Manage HR policies" }));
     let answer: (value: unknown) => void = () => {};
     load.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    await tick(DRIVE_POLL_MS);
+    await tick(CONNECTOR_POLL_MS);
     actions.changeDriveFolderAction.mockResolvedValue(updated({ ...RUNNING, state: "paused" }));
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     await tick(0);

@@ -106,14 +106,24 @@ export function citedBy(message: string): string {
   )`;
 }
 
+/** True for an answer that says part of the question wasn't found. */
+export function missesPart(message: string): string {
+  return `EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(${message}.structured_paragraphs_json)
+                                  AND json_type(${message}.structured_paragraphs_json) = 'array'
+                                 THEN ${message}.structured_paragraphs_json ELSE '[]' END) part
+    WHERE part.value ->> 'kind' = 'missing_part')`;
+}
+
 /**
  * One row per asked question: when a saved user message has several attempts
  * (a failed answer and its retry), only the newest completed one counts, else
  * the newest failed one. The same rule the conversation view uses, so Overview
  * and Activity agree with each other and with what the asker sees. The + makes
  * SQLite look up the question's own attempts, not every answer in the table.
+ * `newer` narrows which newer attempts (`n`) count.
  */
-export function latestAttempt(alias: string): string {
+export function latestAttempt(alias: string, newer = ""): string {
   return `NOT EXISTS (
     SELECT 1 FROM messages n
     WHERE n.parent_user_message_id = ${alias}.parent_user_message_id
@@ -124,7 +134,7 @@ export function latestAttempt(alias: string): string {
         OR (n.status = ${alias}.status
             AND (n.created_at > ${alias}.created_at
                  OR (n.created_at = ${alias}.created_at AND n.id > ${alias}.id)))
-      )
+      ) ${newer}
   )`;
 }
 
@@ -251,8 +261,23 @@ export async function loadActivity(
   const feedback = input.feedback ?? null;
   const range = input.range ?? "7d";
   const window = [windowStart(input.now, ADMIN_RANGE_DAYS[range]), input.now, owner, owner];
+  const filters: string[] = [];
+  const params: unknown[] = [...window];
+  if (input.outcome) {
+    filters.push("outcome = ?");
+    params.push(input.outcome);
+  }
+  if (feedback) {
+    filters.push(FEEDBACK_PICKED);
+    params.push(feedback, feedback, feedback);
+  }
+  if (input.cursor) {
+    filters.push("(created_at < ? OR (created_at = ? AND id < ?))");
+    params.push(input.cursor.createdAt, input.cursor.createdAt, input.cursor.id);
+  }
+  params.push(input.limit + 1);
   // Each facet's counts honour the other facet's filter, so a count always matches what picking it shows.
-  const [countRows, feedbackRows] = await Promise.all([
+  const [countRows, feedbackRows, { results }] = await Promise.all([
     db
       .prepare(
         `${ACTIVITY_CTE} SELECT outcome, COUNT(*) AS n FROM activity
@@ -267,6 +292,15 @@ export async function loadActivity(
       )
       .bind(...window, input.outcome, input.outcome)
       .all<{ feedback: FeedbackValue; reason: FeedbackReason | null; n: number }>(),
+    db
+      .prepare(
+        `${ACTIVITY_CTE}
+         SELECT id, created_at, latency_ms, person, question, sources, outcome, feedback, reason FROM activity
+         ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
+         ORDER BY created_at DESC, id DESC LIMIT ?`,
+      )
+      .bind(...params)
+      .all<ActivitySqlRow>(),
   ]);
   const counts = Object.fromEntries(ACTIVITY_OUTCOMES.map((outcome) => [outcome, 0])) as Record<
     ActivityOutcome,
@@ -284,30 +318,6 @@ export async function loadActivity(
     if (row.reason) feedbackCounts[row.reason] += row.n;
   }
 
-  const filters: string[] = [];
-  const params: unknown[] = [...window];
-  if (input.outcome) {
-    filters.push("outcome = ?");
-    params.push(input.outcome);
-  }
-  if (feedback) {
-    filters.push(FEEDBACK_PICKED);
-    params.push(feedback, feedback, feedback);
-  }
-  if (input.cursor) {
-    filters.push("(created_at < ? OR (created_at = ? AND id < ?))");
-    params.push(input.cursor.createdAt, input.cursor.createdAt, input.cursor.id);
-  }
-  params.push(input.limit + 1);
-  const { results } = await db
-    .prepare(
-      `${ACTIVITY_CTE}
-       SELECT id, created_at, latency_ms, person, question, sources, outcome, feedback, reason FROM activity
-       ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
-       ORDER BY created_at DESC, id DESC LIMIT ?`,
-    )
-    .bind(...params)
-    .all<ActivitySqlRow>();
   const page = results.slice(0, input.limit);
   const rows: ActivityRow[] = page.map((row) => ({
     messageId: row.id,

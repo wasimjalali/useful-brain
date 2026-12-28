@@ -23,6 +23,9 @@ const CONTENT_DEADLINE_MS = 120_000;
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const ERROR_BODY_BYTES = 16 * 1024;
 const PAGE_SIZE = 1000;
+const SHARED_PAGE_SIZE = 100;
+/** Settings lists at most this many pages of shared folders. One past them is connected by its link instead. */
+const MAX_SHARED_PAGES = 3;
 
 export const FOLDER_MIME = "application/vnd.google-apps.folder";
 export const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
@@ -133,12 +136,28 @@ export function driveFileUrl(fileId: string): string {
 }
 
 type DriveRequest =
+  | { kind: "shared"; pageToken: string | null }
+  | { kind: "parent"; id: string }
   | { kind: "file"; id: string }
   | { kind: "children"; id: string; pageToken: string | null }
   | { kind: "content"; id: string }
   | { kind: "export"; id: string; mimeType: string };
 
 function requestUrl(request: DriveRequest): URL {
+  if (request.kind === "shared") {
+    const url = new URL(`${API_ORIGIN}${FILES_PATH}`);
+    url.searchParams.set("q", `sharedWithMe = true and mimeType = '${FOLDER_MIME}' and trashed = false`);
+    url.searchParams.set("corpora", "user");
+    url.searchParams.set("supportsAllDrives", "true");
+    url.searchParams.set("includeItemsFromAllDrives", "true");
+    url.searchParams.set("orderBy", "sharedWithMeTime desc");
+    url.searchParams.set("pageSize", String(SHARED_PAGE_SIZE));
+    url.searchParams.set("fields", "nextPageToken,incompleteSearch,files(id,name,sharingUser(displayName),capabilities(canListChildren))");
+    if (request.pageToken !== null) {
+      url.searchParams.set("pageToken", request.pageToken);
+    }
+    return url;
+  }
   // An id from a listing goes into a path and a query, so it's checked every time.
   if (!isDriveFileId(request.id)) {
     throw new DriveClientError("RESPONSE_INVALID");
@@ -155,6 +174,8 @@ function requestUrl(request: DriveRequest): URL {
   url.searchParams.set("supportsAllDrives", "true");
   if (request.kind === "file") {
     url.searchParams.set("fields", "id,name,mimeType,trashed,capabilities(canListChildren)");
+  } else if (request.kind === "parent") {
+    url.searchParams.set("fields", "id,parents");
   } else if (request.kind === "content") {
     url.searchParams.set("alt", "media");
   } else {
@@ -223,6 +244,24 @@ export type DriveEntry = {
 
 export type DriveFolder = { id: string; name: string; isFolder: boolean; trashed: boolean; canListChildren: boolean };
 
+/** A folder someone shared with the account. `sharedBy` is that person's name, when Drive says. */
+export type SharedDriveFolder = { id: string; name: string; sharedBy: string | null };
+
+function toSharedFolder(value: unknown): SharedDriveFolder & { canListChildren: boolean } {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const capabilities = (item.capabilities ?? {}) as Record<string, unknown>;
+  const sharedBy = ((item.sharingUser ?? {}) as Record<string, unknown>).displayName;
+  if (!isDriveFileId(item.id) || typeof item.name !== "string") {
+    throw new DriveClientError("RESPONSE_INVALID");
+  }
+  return {
+    id: item.id,
+    name: item.name,
+    sharedBy: typeof sharedBy === "string" && sharedBy !== "" ? sharedBy : null,
+    canListChildren: capabilities.canListChildren === true,
+  };
+}
+
 function toEntry(value: unknown): DriveEntry {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const capabilities = (item.capabilities ?? {}) as Record<string, unknown>;
@@ -275,6 +314,50 @@ export class DriveClient {
       trashed: body.trashed === true,
       canListChildren: capabilities.canListChildren === true,
     };
+  }
+
+  /**
+   * The folders shared with the account, last shared first (`sharedWithMe`). A folder it reaches another way, such as
+   * through a shared drive it's a member of, isn't in that collection. `more` is true when the page limit cut the list
+   * short or Drive says it didn't search everything.
+   */
+  async listSharedFolders(): Promise<{ folders: SharedDriveFolder[]; more: boolean }> {
+    const folders: SharedDriveFolder[] = [];
+    let pageToken: string | null = null;
+    let incomplete = false;
+    for (let page = 0; page < MAX_SHARED_PAGES; page += 1) {
+      const body = await this.getJson({ kind: "shared", pageToken });
+      if (!Array.isArray(body.files) || (body.nextPageToken !== undefined && typeof body.nextPageToken !== "string")) {
+        throw new DriveClientError("RESPONSE_INVALID");
+      }
+      for (const { canListChildren, ...folder } of body.files.map(toSharedFolder)) {
+        if (canListChildren) folders.push(folder);
+      }
+      incomplete ||= body.incompleteSearch === true;
+      pageToken = (body.nextPageToken as string | undefined) ?? null;
+      if (pageToken === null) {
+        return { folders, more: incomplete };
+      }
+    }
+    return { folders, more: true };
+  }
+
+  /** The folder an item sits in, or null at the top of what the account can see. */
+  async getParent(id: string): Promise<string | null> {
+    let body: Record<string, unknown>;
+    try {
+      body = await this.getJson({ kind: "parent", id });
+    } catch (error) {
+      if (error instanceof DriveClientError && error.code === "NOT_FOUND") {
+        return null;
+      }
+      throw error;
+    }
+    const parent = Array.isArray(body.parents) ? (body.parents[0] as unknown) : undefined;
+    if (body.id !== id || (parent !== undefined && !isDriveFileId(parent))) {
+      throw new DriveClientError("RESPONSE_INVALID");
+    }
+    return parent ?? null;
   }
 
   /** One page of a folder's direct children. `incomplete` is Drive saying it didn't search everything. */

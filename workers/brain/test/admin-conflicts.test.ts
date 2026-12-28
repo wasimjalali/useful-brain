@@ -12,7 +12,7 @@ import type {
   ToFixResponse,
   ToFixSummaryResponse,
 } from "../../../src/lib/contracts/to-fix";
-import { getConflictScan, loadScanPassages, saveConflict } from "../../../src/lib/store/conflicts";
+import { getConflictScan, loadScanPassages, pairIdOf, saveConflict } from "../../../src/lib/store/conflicts";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { loadToFix } from "../../../src/lib/store/to-fix";
 import { personaCookies } from "./admin-helpers";
@@ -97,7 +97,7 @@ beforeEach(async () => {
   reply = "{}";
   await env.OPERATIONS_DB.batch(["dismissed_problems", "admin_audit", "question_fixes"].map((table) => env.OPERATIONS_DB.prepare(`DELETE FROM ${table}`)));
   await env.CORPUS_DB.batch(
-    ["conflicts", "conflict_scans", "upload_files", "upload_batches", "draft_checks", "draft_actions", "drafts"].map((table) =>
+    ["conflicts", "conflict_pair_checks", "conflict_scans", "upload_files", "upload_batches", "draft_checks", "draft_actions", "drafts"].map((table) =>
       env.CORPUS_DB.prepare(`DELETE FROM ${table}`),
     ),
   );
@@ -180,7 +180,22 @@ describe("disagreements on To fix", () => {
     await read("/admin/to-fix/not-a-conflict", { id });
     expect(await conflicts()).toEqual([]);
     const audits = await env.OPERATIONS_DB.prepare("SELECT action, target_id FROM admin_audit").all();
-    expect(audits.results).toEqual([{ action: "conflict.dismiss", target_id: id }]);
+    expect(audits.results).toEqual([{ action: "conflict.dismiss", target_id: pairIdOf(id) }]);
+  });
+
+  it("lists two separate clashes between the same passages, and puts both aside at once with one audit row", async () => {
+    await vendorsAndSecurity();
+    await clash([VENDORS, "approved vendor list"], [SECURITY, "password manager"], "Vendors or passwords");
+    const found = await conflicts();
+    const words = found.map((item) => [item.difference, ...[item.a, item.b].map(({ text, start, end }) => text.slice(start, end)).sort()]);
+    expect(words.sort()).toEqual([
+      ["Reviews happen each quarter or never", "each quarter", "every account"],
+      ["Vendors or passwords", "approved vendor list", "password manager"],
+    ]);
+    expect(await read<ToFixSummaryResponse>("/admin/to-fix/summary")).toMatchObject({ conflicts: 2 });
+    await read("/admin/to-fix/not-a-conflict", { id: found[1].id });
+    expect(await conflicts()).toEqual([]);
+    expect((await env.OPERATIONS_DB.prepare("SELECT action FROM admin_audit").all()).results).toEqual([{ action: "conflict.dismiss" }]);
   });
 
   it("rewrites the side the admin picks from the other one only, and adds it to the draft with no question to answer", async () => {

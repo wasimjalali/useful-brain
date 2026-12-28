@@ -1,12 +1,11 @@
 "use client";
 
-import { mapEvals, mapRunDetail, mapRunHistory, mapRunRows } from "@/app/(app)/admin/evals/mappers";
+import { mapRunDetail, mapRunHistory, mapRunRows } from "@/app/(app)/admin/evals/mappers";
 import { EvalRuns } from "@/components/admin/evals/eval-runs";
-import { HistoricalBenchmark } from "@/components/admin/evals/evals-view";
+import { FullCheck } from "@/components/admin/evals/full-check";
 import { RunReport } from "@/components/admin/evals/run-report";
 import { RunStatus } from "@/components/admin/evals/run-status";
-import type { EvalCaseOutcome, EvalRunListItem, EvalsAdminView } from "@/lib/contracts/admin-metrics";
-import { MANUAL_EVAL_SET } from "@/lib/eval/manual-eval-set";
+import type { EvalCaseOutcome, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 import { Panel, PANEL_TITLE } from "@/ui/panel";
 
 // The demo can't run evals, so these samples are where the suite sees the page with runs. They go through the page's
@@ -21,122 +20,115 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
     id: `eval-sample-${day}`,
     status: "completed",
     startedAt,
-    finishedAt: startedAt + 60_000,
+    finishedAt: startedAt + 40 * 60_000,
     startedBy: "Jordan Ellis",
-    total: 10,
-    done: 10,
+    total: 99,
+    done: 99,
     passed,
-    expectedSources: 7,
-    expectedCited: Math.min(7, passed - 2),
+    expectedSources: 88,
+    expectedCited: passed - 11,
     medianLatencyMs: 3200 - day * 40,
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     corpusGenerationId: "g-c305cf57-1111-4222-8333-444455556666",
     promptVersion: "grounded-answer.v15",
     retrievalConfigVersion: "real-stack-v2",
+    previousId: null,
     ...over,
   };
 }
 
-const LATEST = run(21, 8, { corpusGenerationId: "g-e4892416-1111-4222-8333-444455556666" });
+const LATEST = run(21, 95, { corpusGenerationId: "g-e4892416-1111-4222-8333-444455556666", previousId: "eval-sample-19" });
 const RUNS: EvalRunListItem[] = [
   LATEST,
-  run(19, 9),
-  run(18, 2, { status: "interrupted", done: 3, expectedSources: 3, expectedCited: 2, startedBy: "Priya Raman" }),
-  run(14, 9),
-  run(9, 10, { startedBy: "Priya Raman" }),
-  run(5, 8),
-  run(2, 7),
-  run(0, 6, { answerModel: "@cf/zai-org/glm-5.3-flash" }),
+  run(19, 96, { previousId: "eval-sample-14" }),
+  run(18, 28, { status: "interrupted", done: 30, expectedSources: 30, expectedCited: 28, startedBy: "Priya Raman" }),
+  run(14, 96, { previousId: "eval-sample-5" }),
+  // Another admin reads fewer documents, so this run asked fewer questions and stands on its own.
+  run(9, 55, { total: 57, done: 57, expectedSources: 46, expectedCited: 44, startedBy: "Priya Raman" }),
+  run(5, 94, { previousId: "eval-sample-2" }),
+  run(2, 93, { previousId: "eval-sample-0" }),
+  run(0, 90, { answerModel: "@cf/zai-org/glm-5.3-flash" }),
 ];
 
-const FAILED: Partial<Record<string, Pick<EvalCaseOutcome, "answerType" | "citedSources" | "detail">>> = {
-  "eval-04": { answerType: "insufficient_evidence", citedSources: [], detail: "Expected a grounded answer." },
-  "eval-10": { answerType: "grounded", citedSources: ["employee-handbook.md"], detail: "Expected a citation." },
-};
-
-const CASES: EvalCaseOutcome[] = MANUAL_EVAL_SET.map((item, index) => {
-  const expectedSource = "mustCiteSource" in item.assertion ? item.assertion.mustCiteSource : null;
-  const failed = FAILED[item.id];
-  return {
-    id: item.id,
-    question: item.question,
-    category: item.category,
-    expectation: item.expectation,
-    status: failed ? "fail" : "pass",
-    answerType: expectedSource ? "grounded" : "insufficient_evidence",
-    citedSources: expectedSource ? [expectedSource] : [],
-    expectedSource,
-    latencyMs: 1400 + index * 210,
-    detail: "",
-    ...failed,
-  };
+const passed = (id: string, over: Partial<EvalCaseOutcome>): EvalCaseOutcome => ({
+  id,
+  question: "",
+  category: "single_doc",
+  status: "pass",
+  answerType: "grounded",
+  expected: [],
+  cited: over.expected ?? [],
+  citedHidden: false,
+  latencyMs: 3400,
+  ...over,
 });
+const failed = (id: string, over: Partial<EvalCaseOutcome>) => passed(id, { status: "fail", cited: [], ...over });
+
+const CASES: EvalCaseOutcome[] = [
+  passed("bw001", {
+    question: "Do customers on the Hub Essentials plan get offline mode in the mobile app, or is that only on higher plans?",
+    expected: ["Hub Release Notes 2026"],
+  }),
+  failed("bw010", {
+    question: "What are the company's priorities for 2027?",
+    expected: ["Company Priorities 2027"],
+    cited: ["Relay Connector Catalog"],
+    latencyMs: 4100,
+  }),
+  failed("bw060", {
+    question: "Which form do I need for a new vendor, and who approves it?",
+    category: "cross_doc",
+    expected: ["Vendor Approval Policy", "Procurement Forms Guide"],
+    cited: ["Vendor Approval Policy"],
+    latencyMs: 6200,
+  }),
+  failed("bw081", {
+    question: "Who does the CISO report to?",
+    category: "image",
+    expected: ["Org Chart"],
+    answerType: "insufficient_evidence",
+    latencyMs: 2900,
+  }),
+  passed("bw071", {
+    question: "What's the annual-billing list price for Hub Professional per user per month, and what's the minimum number of seats?",
+    category: "table",
+    expected: ["Price List 2027"],
+  }),
+  passed("bw109", {
+    question: "What's the company match on our 401(k)?",
+    category: "unanswerable",
+    answerType: "insufficient_evidence",
+    latencyMs: 2100,
+  }),
+];
 
 const DETAIL = mapRunDetail(
   {
     run: LATEST,
+    // A few of its 99 questions are enough to see each group.
     cases: CASES,
     previous: { id: RUNS[1].id, startedAt: RUNS[1].startedAt },
-    newlyFailing: ["eval-10", "eval-04"],
-    newlyPassing: ["eval-07"],
+    newlyFailing: ["bw081", "bw060"],
+    newlyPassing: ["bw071"],
+    hidden: { total: 6, passed: 5, newlyFailing: 0, newlyPassing: 0 },
+    fullCheckPassed: 94,
   },
   RUNS,
 );
 
-const CAMPAIGN: EvalsAdminView = {
-  title: "Northwind live battery",
-  model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-  questions: 120,
-  documents: 65,
-  latestKey: "latest",
-  runs: [
-    { key: "baseline", label: "Baseline", date: "2026-08-30", passed: 77, scored: 107, passRate: 0.72, note: "" },
-    { key: "coverage", label: "Coverage", date: "2026-09-06", passed: 95, scored: 120, passRate: 0.79, note: "" },
-    { key: "latest", label: "Latest", date: "2026-10-25", passed: 118, scored: 120, passRate: 0.98, note: "" },
-  ],
-  categories: [
-    { id: "factual", label: "Factual", passed: 70, scored: 70 },
-    { id: "permission", label: "Permission", passed: 12, scored: 13 },
-    { id: "multi_hop", label: "Multi-hop", passed: 9, scored: 10 },
-  ],
-  retrieval: { recallAt3: 0.912, mrr: 0.825, ndcg: 0.837, liveRetrievedRecall: 0.995, aclLeaks: 0 },
-  failures: [
-    {
-      id: "q071",
-      category: "permission",
-      detail: "Unavailable.",
-      question: "What is the monthly spending limit on a VP's corporate card?",
-      askedAs: "hr_generalist",
-      expected: [],
-      note: "The corporate card policy is for managers, directors and finance.",
-    },
-    {
-      id: "q090",
-      category: "multi_hop",
-      detail: "Missing the second-hop citation for doc-dsar.",
-      question: "A customer received a full refund on a terminated annual plan and now wants their data deleted right away. What timelines apply?",
-      askedAs: "support_agent",
-      expected: [
-        { documentId: "doc-refund", title: "Refund Policy", section: "Refund and Data" },
-        { documentId: "doc-dsar", title: "Data Request Process", section: "Response Windows" },
-      ],
-      note: "The refund starts a 30-day deletion schedule.",
-    },
-  ],
-};
-
 export function EvalsSamples() {
-  const rows = mapRunRows([run(22, 2, { status: "running", done: 3 }), run(20, 1, { status: "interrupted", done: 2 }), ...RUNS]);
+  const rows = mapRunRows([run(22, 36, { status: "running", done: 38 }), run(20, 11, { status: "interrupted", done: 12 }), ...RUNS]);
   return (
     <div className="flex flex-col gap-5">
       <RunStatus open={false} run={rows[0]} />
       <RunStatus open={false} run={rows[1]} />
-      <RunReport detail={DETAIL} history={mapRunHistory(RUNS)} latest />
+      <RunReport detail={DETAIL} history={mapRunHistory(RUNS, LATEST.id)} latest />
       <Panel label="Runs">
         <h2 className={PANEL_TITLE}>Runs</h2>
         <EvalRuns runs={mapRunRows(RUNS)} selectedId={LATEST.id} />
       </Panel>
-      <HistoricalBenchmark view={mapEvals(CAMPAIGN)} />
+      <FullCheck />
+      <FullCheck lead />
     </div>
   );
 }

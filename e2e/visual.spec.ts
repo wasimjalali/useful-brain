@@ -132,6 +132,7 @@ for (const theme of THEMES) {
       await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Citation 1" }).first()).toBeVisible();
+      await expect(page.locator("[data-answering]")).toHaveCount(0);
       await check(page, "chat-answer", theme, { networkIdle: false });
 
       // The quote card a citation opens under the pointer.

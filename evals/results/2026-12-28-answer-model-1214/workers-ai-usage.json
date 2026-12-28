@@ -1,0 +1,168 @@
+{
+  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, grouped by modelId, queried 2026-12-28 after the runs. Times are UTC. A call between two windows is only in the total. Left out: 3 calls under the old 1017 id (185.92 neurons) from other traffic on the account.",
+  "pricePer1000Neurons": 0.011,
+  "totalNeurons": 139630.92,
+  "totalUsd": 1.54,
+  "total (14:20:00 to 17:23:30)": {
+    "@cf/baai/bge-m3": {
+      "calls": 1953,
+      "inputTokens": 260343,
+      "outputTokens": 0,
+      "neurons": 279.76
+    },
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+      "calls": 2920,
+      "inputTokens": 8022793,
+      "outputTokens": 196730,
+      "neurons": 135988.33
+    },
+    "@cf/baai/bge-reranker-base": {
+      "calls": 1820,
+      "inputTokens": 11898400,
+      "outputTokens": 0,
+      "neurons": 3362.83
+    }
+  },
+  "windows": {
+    "step 1: six tuning and two-document runs, seeding included (14:20:00 to 15:18:00)": {
+      "@cf/baai/bge-m3": {
+        "calls": 674,
+        "inputTokens": 244411,
+        "outputTokens": 0,
+        "neurons": 262.64
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 833,
+        "inputTokens": 2323823,
+        "outputTokens": 59316,
+        "neurons": 47632.97
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 544,
+        "inputTokens": 3531160,
+        "outputTokens": 0,
+        "neurons": 998.01
+      }
+    },
+    "high-1 (15:18:48 to 15:39:12)": {
+      "@cf/baai/bge-m3": {
+        "calls": 243,
+        "inputTokens": 3003,
+        "outputTokens": 0,
+        "neurons": 3.23
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 366,
+        "inputTokens": 1103512,
+        "outputTokens": 31748,
+        "neurons": 21097.88
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 243,
+        "inputTokens": 1596560,
+        "outputTokens": 0,
+        "neurons": 451.23
+      }
+    },
+    "low-1 (15:39:12 to 15:59:49)": {
+      "@cf/baai/bge-m3": {
+        "calls": 215,
+        "inputTokens": 2789,
+        "outputTokens": 0,
+        "neurons": 3.0
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 358,
+        "inputTokens": 945165,
+        "outputTokens": 25202,
+        "neurons": 17154.83
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 213,
+        "inputTokens": 1399640,
+        "outputTokens": 0,
+        "neurons": 395.58
+      }
+    },
+    "none-1 (15:59:49 to 16:19:59)": {
+      "@cf/baai/bge-m3": {
+        "calls": 192,
+        "inputTokens": 2337,
+        "outputTokens": 0,
+        "neurons": 2.51
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 332,
+        "inputTokens": 877169,
+        "outputTokens": 13431,
+        "neurons": 16571.84
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 192,
+        "inputTokens": 1256660,
+        "outputTokens": 0,
+        "neurons": 355.17
+      }
+    },
+    "high-2 (16:20:25 to 16:40:29)": {
+      "@cf/baai/bge-m3": {
+        "calls": 239,
+        "inputTokens": 2911,
+        "outputTokens": 0,
+        "neurons": 3.13
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 355,
+        "inputTokens": 1037801,
+        "outputTokens": 29301,
+        "neurons": 13707.04
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 239,
+        "inputTokens": 1559960,
+        "outputTokens": 0,
+        "neurons": 440.89
+      }
+    },
+    "low-2 (16:40:29 to 17:02:34)": {
+      "@cf/baai/bge-m3": {
+        "calls": 208,
+        "inputTokens": 2655,
+        "outputTokens": 0,
+        "neurons": 2.85
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 355,
+        "inputTokens": 922470,
+        "outputTokens": 24653,
+        "neurons": 11659.09
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 208,
+        "inputTokens": 1371480,
+        "outputTokens": 0,
+        "neurons": 387.62
+      }
+    },
+    "none-2 (17:02:34 to 17:23:30)": {
+      "@cf/baai/bge-m3": {
+        "calls": 182,
+        "inputTokens": 2237,
+        "outputTokens": 0,
+        "neurons": 2.4
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 320,
+        "inputTokens": 811347,
+        "outputTokens": 13072,
+        "neurons": 8162.19
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 181,
+        "inputTokens": 1182940,
+        "outputTokens": 0,
+        "neurons": 334.33
+      }
+    }
+  }
+}

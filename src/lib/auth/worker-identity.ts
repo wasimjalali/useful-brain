@@ -9,6 +9,7 @@ import {
 import { resolvePrincipal, type DirectoryRecord } from "./principal";
 import { MAX_FILTER_TERMS, type Principal } from "../acl/access";
 import { assertionForBrain, rejectSpoofedPrincipal } from "../cf/service-binding-identity";
+import { LOOPBACK_ASSUMABLE_PRINCIPALS } from "../eval/eval-principals";
 import { readSessionToken } from "./session-cookie";
 import { SessionRequiredError } from "./session-errors";
 
@@ -35,10 +36,12 @@ const MAX_GRANT_LENGTH = 64;
  * mode is forbidden (session mode ignores it, see below), and a malformed shape (missing userId, missing grant arrays,
  * non-string or oversized values) is rejected rather than defaulted.
  *
- * In loopback mode the assumed principal may be any synthetic principal,
- * including a private-document owner: the local operator loaded the corpus
- * and the demo must be able to show owner-scoped retrieval. This is why
- * the field is confined to the loopback trust boundary.
+ * In loopback mode the assumed principal must be one of the declared synthetic
+ * people with exactly the grants declared for them, so a request can't invent a
+ * person or add a role. That includes a private-document owner: the local
+ * operator loaded the corpus and the demo must be able to show owner-scoped
+ * retrieval. These people live in the repo, not in the operations directory;
+ * view-as by `assumePrincipalId` is the path for people who are in it.
  */
 export function parseAssumedPrincipal(
   identityMode: IdentityMode,
@@ -63,11 +66,18 @@ export function parseAssumedPrincipal(
   if (!userId || userId.length > MAX_SUBJECT_LENGTH) {
     throw new AssumedPrincipalInvalid("assumed principal requires a bounded userId");
   }
-  return {
-    userId,
-    roles: parseGrantList(record.roles, "roles"),
-    departments: parseGrantList(record.departments, "departments"),
-  };
+  const roles = parseGrantList(record.roles, "roles");
+  const departments = parseGrantList(record.departments, "departments");
+  const declared = LOOPBACK_ASSUMABLE_PRINCIPALS.find((person) => person.userId === userId);
+  if (!declared || !sameGrants(declared.roles, roles) || !sameGrants(declared.departments, departments)) {
+    throw new AssumedPrincipalInvalid("assumed principal is not a declared person with these grants");
+  }
+  return { userId, roles, departments };
+}
+
+/** Both lists hold no duplicates: `parseGrantList` drops them and the declared ones are written without. */
+function sameGrants(declared: readonly string[], sent: readonly string[]): boolean {
+  return declared.length === sent.length && declared.every((grant) => sent.includes(grant));
 }
 
 function parseGrantList(raw: unknown, field: string): string[] {
