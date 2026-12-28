@@ -11,7 +11,10 @@ import { runKnowledgeAgent, type AgentRuntime } from "./run";
 const NDA = "An NDA must be signed before any confidential information is shared with an outside party.";
 const TERM = "Each NDA has a fixed term of three years from signature.";
 const NOT_COVERED = "This document does not cover requests from partners.";
-const PASSAGES = [`${NDA} ${NOT_COVERED}`, TERM, `${NDA} This holds for resellers too.`];
+const FAQ = "How long does an NDA run?";
+const LEAD_IN = "An NDA is needed before any of these:";
+const BULLET = "Sharing a roadmap with a partner.";
+const PASSAGES = [`${NDA} ${NOT_COVERED}`, TERM, `${NDA} This holds for resellers too.`, `${FAQ} ${TERM}\n\n${LEAD_IN}\n\n- ${BULLET}`];
 const THREE_PARTS = "Do they need to sign an NDA first, how long does it run, and how quickly does Legal answer on the press release?";
 
 const hits: SearchHit[] = PASSAGES.map((content, index) => ({
@@ -81,6 +84,12 @@ describe("a capped turn that found part of the question", () => {
     expect(result.missingPart).toBe(true);
   });
 
+  it("shows a lead-in above two found facts, which would read differently without it", async () => {
+    const { result } = await ask(`${LEAD_IN} [4]\n\n- ${BULLET} [4]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`);
+    expect(result.finalResponse).toBe(`${LEAD_IN} [4]\n\n- ${BULLET} [4]\n\n${TERM} [2]`);
+    expect(result.missingPart).toBe(true);
+  });
+
   it.each([
     ["only a refusal", BRAIN_NOT_ENOUGH_EVIDENCE],
     ["one found paragraph, which may as well be off topic", `${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
@@ -89,6 +98,8 @@ describe("a capped turn that found part of the question", () => {
     ["the same sentence in other spacing and bold", `${NDA} [1]\n\n**${NDA.replace(" must", "  must")}** [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["a sentence and a piece of it", `${NDA} [1]\n\nAn NDA must be signed [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["one found paragraph and its section's heading", `How Long an NDA Runs [2]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["a quoted question and its answer", `**${FAQ}** [4]\n\n${TERM} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["a lead-in and one bullet", `${LEAD_IN} [4]\n\n- ${BULLET} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["one found paragraph and an empty one", `${NDA} [1]\n\n(empty)\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["a refusal that then quotes related text", `${BRAIN_NOT_ENOUGH_EVIDENCE}\n\n${NDA} [1]\n\n${TERM} [2]`],
     ["a refusal in the same paragraph as a quote", `${NDA} [1]\n\n${TERM} [2] ${BRAIN_NOT_ENOUGH_EVIDENCE}`],
@@ -147,6 +158,9 @@ describe("askedFactCount", () => {
     [2, "Can my manager, who is away, approve my leave, and how long does it take?"],
     [2, "When I write to Sam, who is away, who answers and how soon?"],
     [2, "Does the Dublin office, which we share, have parking, and how do I book it?"],
+    [2, "Can you help me? How long does an NDA run and who signs it?"],
+    [2, "Hi, how are you? Who signs an NDA and how long does it run?"],
+    [2, "Can you tell me: what is the hotel limit, and who approves more?"],
     [1, "Is the limit 5 days, is it 10 days, or is it something else?"],
     [3, "When I leave the company, who approves it, how long does it take, and what do I get?"],
     [3, "When does leave start, where do I ask for it, and who approves it?"],

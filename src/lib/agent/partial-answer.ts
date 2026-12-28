@@ -26,12 +26,13 @@ const MIN_FOUND_PARAGRAPHS = 2;
 /** Where a clause can open: at the start of a sentence, after a comma or after "and". */
 const OPENS = String.raw`(?:^|[,;:]\s*(?:(?:and|or|plus|also)\s+)?|\b(?:and|or|plus)\s+)(?:(?:after|at|by|for|from|in|on|to|until|within)\s+)?`;
 const VERB = String.raw`(?:do|does|did|is|are|was|were|can|could|must|should|will|would|has|have)\b`;
-/** "When does it end" asks, "When I leave" and "what it pays" don't: a when or where needs its verb next, and no question word is followed by its subject. */
+/** "When does it end" asks, "When I leave" and "what it pays" don't: a when or where needs its verb next, and no question word is followed by its subject. "How are you?" is a greeting. */
 const QUESTION_WORD_RE = new RegExp(
-  String.raw`${OPENS}(?:(?:when|where)(?=\s+${VERB}|['’]s\b)|(?:how|what|which|who|whose|why)(?!\s+(?:i|we|you|he|she|it|they)\b)\b)`,
+  String.raw`${OPENS}(?:(?:when|where)(?=\s+${VERB}|['’]s\b)|(?:how|what|which|who|whose|why)(?!\s+(?:i|we|you|he|she|it|they|are\s+you)\b)\b)`,
   "giu",
 );
-const YES_NO_RE = new RegExp(String.raw`${OPENS}(?:do|does|did|is|are|can|must|should)\b`, "iu");
+/** "Can you tell me" and "do you know" ask for help, not for a fact. */
+const YES_NO_RE = new RegExp(String.raw`${OPENS}(?:do|does|did|is|are|can|must|should)\b(?!\s+you\b)`, "iu");
 /**
  * A who or which clause between commas that only describes ("my manager, who is away, ..."): it opens on "is" or "has",
  * or no other question follows it.
@@ -55,6 +56,9 @@ export function askedFactCount(question: string): number {
   return words + (asking.some((sentence) => YES_NO_RE.test(sentence)) ? 1 : 0);
 }
 
+/** Ends in a colon or a question mark, inside bold or quotes too. */
+const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
+
 /** Whether a paragraph quotes a passage it cites. The section's heading grounds a paragraph too, but states no fact. */
 function quotesPassage(paragraph: string, evidence: CitedRetrievalResult[]): boolean {
   const labels = new Set(citedMarkerIndexes(paragraph).map((index) => `[${index}]`));
@@ -67,7 +71,8 @@ function quotesPassage(paragraph: string, evidence: CitedRetrievalResult[]): boo
 /**
  * The paragraphs a draft found before it ended with the not-enough-evidence sentence, or null when the draft is to be
  * refused whole. `grounds` is the finished answer's own check: a paragraph stays exactly as the model wrote it or goes.
- * One whose words all stand in another counts, and shows, once.
+ * One whose words all stand in another counts, and shows, once. One that ends in a colon or a question mark only leads in
+ * to the next: it shows, since "Never share these:" changes what follows, but doesn't count.
  */
 export function foundBeforeMissingPart(
   question: string,
@@ -88,5 +93,6 @@ export function foundBeforeMissingPart(
     ({ words }, at) =>
       !found.some((other, index) => index !== at && other.words.includes(words) && (other.words !== words || index < at)),
   );
-  return different.length >= MIN_FOUND_PARAGRAPHS ? different.map(({ paragraph }) => paragraph).join("\n\n") : null;
+  const facts = different.filter(({ paragraph }) => !LEADS_IN_RE.test(withoutMarkers(paragraph)));
+  return facts.length >= MIN_FOUND_PARAGRAPHS ? different.map(({ paragraph }) => paragraph).join("\n\n") : null;
 }

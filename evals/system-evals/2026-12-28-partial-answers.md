@@ -103,6 +103,7 @@ run. The runs are in `evals/results/2026-12-28-partial-answers/runs`, and "branc
 capped turns showed a partial answer (bp002 three times, bp001 and bp005 once). All 10 facts in them were asked for and
 right. The benefit bar was 3. **None of the drafts on the 9 quoted a passage** (30 branch turns, 19 base turns): the model
 only refused. So the set never provoked the risk it was built for, two off-topic quotes before a refusal. In step 2, b2047 also showed one in `branch-two-2`, with two right facts.
+Its third passage is rarely retrieved, which #431 tracks.
 
 **Step 2 failed.** The scores passed: branch 50 and 48 on the two-document set against 48 for base, 49 on the first set,
 trap 11/11, unanswerable 4/4, 0 leaks. The additions didn't:
@@ -229,7 +230,7 @@ one, and the gym isn't mentioned.
 
 **How often the recheck does this:** in this eval's 16 runs it ran on 73 refusals and turned 4 into a quote, 2 on base
 and 2 on `branch2`. None was the right answer. The other 3 are bw081, "Who does the CISO report to?", answered with
-"The CISO reports privacy metrics to the executive team and to the board". The right answer is the CTO.
+"The CISO reports privacy metrics to the executive team and to the board". The right answer is the CTO. #432 tracks this.
 
 ### Also seen, on both sides
 
@@ -247,6 +248,8 @@ Two reviews passed the code and asked for a stricter count. Changed after step 2
   clauses count once together. A who or which clause that another question follows still counts, because "who approves an
   early one, and what do I pay" is a real question (bp005). So "How do I reach Sam, who runs payroll, who covers for them,
   ..." still counts too high.
+- **After the second review:** a quoted question or a lead-in ending in a colon isn't a found fact, and "can you help me?"
+  or "how are you?" isn't an asked one.
 - **The coverage rule.** A question with one word of its own needs only that word. A bare number like "30" is no longer an
   identifier.
 

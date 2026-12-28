@@ -16,6 +16,7 @@ A turn may search four times. When it wanted more, its draft counted only if eve
 ## What follows
 
 - A question for one or two facts still gets the whole refusal when a part is missing.
-- Two documents that state one fact in different words count as two paragraphs.
+- The check compares words, not meaning. One fact can still count as two: two documents saying it in different words, a bold heading and its sentence, a table header and one row, two pieces of one sentence, or the same words in another order.
 - A partial answer offers no document request and doesn't put the question in To fix. #407 keeps a question that was refused earlier listed after a partial answer, so it merges first or together with this.
+- The gate missed one line (unanswerable 10/11 in one of two runs), and Wasim's yes covers that.
 - What was measured, and what couldn't be, is in the [write-up](../../evals/system-evals/2026-12-28-partial-answers.md).
