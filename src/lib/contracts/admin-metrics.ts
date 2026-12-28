@@ -1,4 +1,5 @@
 /** Wire contracts for the admin Overview, Health, Activity and Evals read-outs. */
+import type { BrightwellCategory } from "../eval/brightwell-questions";
 import { FEEDBACK_REASONS, FEEDBACK_VALUES, type FeedbackReason, type FeedbackValue } from "./chat";
 
 /** Overview and Activity read the last 7 or 30 days. */
@@ -191,44 +192,6 @@ export type TurnStep = {
 
 export type ActivityTraceResponse = { messageId: string; steps: TurnStep[] };
 
-type EvalRunSummary = {
-  key: string;
-  label: string;
-  date: string;
-  passed: number;
-  scored: number;
-  passRate: number;
-  note: string;
-};
-
-export type EvalFailure = {
-  id: string;
-  category: string;
-  detail: string;
-  question: string;
-  askedAs: string;
-  expected: { documentId: string; title: string; section: string | null }[];
-  note: string;
-};
-
-export type EvalsAdminView = {
-  title: string;
-  model: string;
-  questions: number;
-  documents: number;
-  latestKey: string;
-  runs: EvalRunSummary[];
-  categories: { id: string; label: string; passed: number; scored: number }[];
-  retrieval: {
-    recallAt3: number;
-    mrr: number;
-    ndcg: number;
-    liveRetrievedRecall: number;
-    aclLeaks: number;
-  };
-  failures: EvalFailure[];
-};
-
 export type EvalRunStatus = "running" | "completed" | "interrupted";
 
 export type EvalRunListItem = {
@@ -242,7 +205,7 @@ export type EvalRunListItem = {
   /** Cases with a result so far. */
   done: number;
   passed: number;
-  /** Cases that name an expected source, and how many of those cited it. */
+  /** Answered questions that a document covers, and how many of those cited what they needed. */
   expectedSources: number;
   expectedCited: number;
   /** Median case latency; null when no case recorded one. */
@@ -251,35 +214,55 @@ export type EvalRunListItem = {
   corpusGenerationId: string | null;
   promptVersion: string | null;
   retrievalConfigVersion: string | null;
+  /** The completed run before this one that asked exactly the same questions: the only one it's compared with. */
+  previousId: string | null;
 };
 
-export type EvalRunsResponse = { runs: EvalRunListItem[] };
+export type EvalRunsResponse = {
+  runs: EvalRunListItem[];
+  /** How many questions a run started by the viewing admin would ask now; 0 when there's nothing to ask (NOTHING_TO_ASK). */
+  askable: number;
+};
 
+/** Runs one UTC day allows, from every admin together. */
+export const EVAL_RUNS_PER_DAY = 3;
+
+/** Why a run can't start for someone when the library holds none of the questions' documents, or none they can read. */
+export const NOTHING_TO_ASK =
+  "The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.";
+
+/** One question's result as one admin may see it. A question about a document they can't read is only in EvalHiddenCases. */
 export type EvalCaseOutcome = {
   id: string;
   question: string;
-  category: string;
-  expectation: string;
+  category: BrightwellCategory;
   status: "pass" | "fail";
-  answerType: string;
-  citedSources: string[];
-  /** The source the case must cite, when it names one. */
-  expectedSource: string | null;
+  answerType: EvalAnswerType;
+  /** Titles of the documents the answer must cite; empty when no document covers the question. */
+  expected: string[];
+  /** Titles of the documents it cited that the viewing admin can read. */
+  cited: string[];
+  /** It also cited documents the viewing admin can't read. */
+  citedHidden: boolean;
   latencyMs: number | null;
-  detail: string;
 };
 
-/** A case's detail once Brain dropped cited sources the viewing admin can't read. */
-export const HIDDEN_CITED_SOURCES_DETAIL = "Some cited sources are hidden because you can't read them.";
+/** The questions about documents the viewing admin can't read, as counts only. */
+export type EvalHiddenCases = { total: number; passed: number; newlyFailing: number; newlyPassing: number };
+
+export type EvalAnswerType = "grounded" | "insufficient_evidence" | "error";
 
 export type EvalRunDetailResponse = {
   run: EvalRunListItem;
   cases: EvalCaseOutcome[];
-  /** The completed run started just before this one, if any. */
+  /** The completed run before this one that asked the same questions, if any. */
   previous: { id: string; startedAt: number } | null;
-  /** Case ids that passed in the previous run and fail now, and the reverse. */
+  /** Ids among `cases` that passed in the previous run and fail now, and the reverse. */
   newlyFailing: string[];
   newlyPassing: string[];
+  hidden: EvalHiddenCases;
+  /** How many of this run's questions, hidden ones included, the full check passed; null until the run is complete. */
+  fullCheckPassed: number | null;
 };
 
 /**

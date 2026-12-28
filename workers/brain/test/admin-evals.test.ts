@@ -1,21 +1,11 @@
-import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import questions from "../../../content/northwind/questions.json";
 import passOne from "../../../evals/results/2026-08-31/findings.pass1.json";
 import passTwo from "../../../evals/results/2026-08-31/findings.glm-5.3-flash.json";
 import coverage from "../../../evals/results/2026-09-06/findings.glm-5.3-flash.json";
 import latest from "../../../evals/results/2026-10-25-chat-models/fix-build-full/findings.deepseek-ai-deepseek-v4.1-flash-1017.json";
-import type { EvalsAdminView } from "../../../src/lib/contracts/admin-metrics";
 import { NORTHWIND_CAMPAIGN, campaignRun } from "../../../src/lib/eval/campaign-snapshot";
-import { call, personaCookies } from "./admin-helpers";
-import { seedCorpus } from "./seed";
-
-let cookies: Awaited<ReturnType<typeof personaCookies>>;
-
-beforeAll(async () => {
-  cookies = await personaCookies();
-});
 
 type Findings = {
   live: {
@@ -75,83 +65,5 @@ describe("campaign snapshot constants match the committed eval results", () => {
     expect(NORTHWIND_CAMPAIGN.retrieval.liveRetrievedRecall).toBe(round(retrieval.live.retrievedRecall));
     expect(NORTHWIND_CAMPAIGN.retrieval.aclLeaks).toBe(retrieval.retrieval.aclLeakCount);
     expect(NORTHWIND_CAMPAIGN.questions).toBe(questions.questions.length);
-  });
-});
-
-describe("GET /evaluations?view=campaign", () => {
-  it("needs a session", async () => {
-    expect((await call("/evaluations?view=campaign")).status).toBe(401);
-  });
-
-  it("refuses a member", async () => {
-    expect((await call("/evaluations?view=campaign", cookies["member-maya"])).status).toBe(403);
-  });
-
-  it("rejects an unknown view", async () => {
-    expect((await call("/evaluations?view=bogus", cookies["member-jordan"])).status).toBe(400);
-  });
-
-  it("has no list without the campaign view", async () => {
-    expect((await call("/evaluations", cookies["member-maya"])).status).toBe(400);
-    expect((await call("/evaluations", cookies["member-jordan"])).status).toBe(400);
-  });
-
-  it("returns runs, latest categories, metrics and expanded failures", async () => {
-    const response = await call("/evaluations?view=campaign", cookies["member-jordan"]);
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as EvalsAdminView;
-    expect(body.runs.map((run) => run.key)).toEqual(["baseline", "pass1", "final", "coverage", "redesign", "redesignFix", "latest"]);
-    expect(body.latestKey).toBe("latest");
-    expect(body.categories.map((category) => category.id)).toEqual([
-      "factual",
-      "trap",
-      "permission",
-      "unanswerable",
-      "multi_hop",
-    ]);
-    expect(body.retrieval.aclLeaks).toBe(0);
-    expect(body.failures.map((failure) => failure.id)).toEqual(["q071", "q090"]);
-    const [first, second] = body.failures;
-    expect(first.askedAs).toBe("hr_generalist");
-    expect(first.expected).toEqual([]);
-    expect(second.askedAs).toBe("support_agent");
-    expect(second.expected.map((item) => item.title)).toEqual([
-      "Refund Policy",
-      "Customer Data Access Requests",
-    ]);
-    expect(second.expected.map((item) => item.section)).toEqual([
-      "Refund and Data",
-      "Response Windows",
-    ]);
-  });
-
-  it("prefers the active catalog title over the bundled front matter title", async () => {
-    const { generationId } = await seedCorpus();
-    await env.CORPUS_DB.prepare(
-      `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at)
-       VALUES ('nw_support_dsar_process', ?, 'Catalog DSAR Title', 'public', 1, 'sla.md', 1)`,
-    )
-      .bind(generationId)
-      .run();
-    const response = await call("/evaluations?view=campaign", cookies["member-jordan"]);
-    const body = (await response.json()) as EvalsAdminView;
-    expect(body.failures[1].expected.map((item) => item.title)).toEqual([
-      "Refund Policy",
-      "Catalog DSAR Title",
-    ]);
-  });
-
-  it("shows a private-owner document as 'Private document', never its catalog title", async () => {
-    await env.CORPUS_DB.prepare(
-      `UPDATE document_catalog SET access_scope = 'private', title = 'SECRET OWNER TITLE' WHERE document_id = 'nw_support_dsar_process'`,
-    ).run();
-    const response = await call("/evaluations?view=campaign", cookies["member-jordan"]);
-    const raw = await response.text();
-    expect(raw).not.toContain("SECRET OWNER TITLE");
-    const body = JSON.parse(raw) as EvalsAdminView;
-    expect(body.failures[1].expected.map((item) => item.title)).toEqual([
-      "Refund Policy",
-      "Private document",
-    ]);
   });
 });
