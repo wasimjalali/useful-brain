@@ -41,7 +41,7 @@ export function RunReport({
             </span>
             {latest ? null : (
               <Link
-                className="ub-ring rounded-xs text-foreground underline underline-offset-2"
+                className="ub-ring rounded-xs text-foreground underline underline-offset-2 transition-colors duration-(--app-dur-tone) hover:text-foreground-3"
                 href="/admin/evals"
                 scroll={false}
               >

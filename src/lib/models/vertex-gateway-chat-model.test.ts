@@ -233,7 +233,7 @@ describe("Gemini 3.8 Flash through AI Gateway", () => {
     vi.stubGlobal("fetch", fetchImpl);
     const ai = { run: vi.fn(async () => ({})) };
     const meter = new TokenMeter();
-    const runtime = liveRuntime(ai, undefined, { backend: "vertex-gateway", gateway: CONFIG }, meter);
+    const runtime = liveRuntime(ai, { chatBackend: { backend: "vertex-gateway", gateway: CONFIG } }, meter);
     expect(runtime?.model.id).toBe(VERTEX_CHAT_MODEL_ID);
 
     await runtime!.stream(runtime!.model, { messages: [{ role: "user", content: "hi", timestamp: 1 }] }).result();
@@ -245,6 +245,7 @@ describe("Gemini 3.8 Flash through AI Gateway", () => {
       [ENDPOINT, VERTEX_CHAT_MODEL_ID],
       [ENDPOINT, VERTEX_CHAT_MODEL_ID],
     ]);
+    expect(calls[0].body.reasoning_effort).toBe("low");
     // Extraction can't turn Gemini's thinking off: LOW, with room for it.
     expect(calls[1].body).toMatchObject({ reasoning_effort: "low", max_completion_tokens: 4096 });
     expect(meter.totals()).toEqual({ inputTokens: 3600, outputTokens: 220, cachedTokens: null, reasoningTokens: null });
@@ -258,7 +259,7 @@ describe("Gemini 3.8 Flash through AI Gateway", () => {
     } as never;
     const { fetchImpl } = fakeFetch([{ body: TOOL_CALL_RESPONSE }, { status: 429, body: { error: "rate limited" } }]);
     vi.stubGlobal("fetch", fetchImpl);
-    const runtime = liveRuntime({ run: async () => ({}) }, undefined, { backend: "vertex-gateway", gateway: CONFIG }, new TokenMeter(), operations);
+    const runtime = liveRuntime({ run: async () => ({}) }, { chatBackend: { backend: "vertex-gateway", gateway: CONFIG } }, new TokenMeter(), operations);
     await runtime!.stream(runtime!.model, { messages: [{ role: "user", content: "hi", timestamp: 1 }] }).result();
     await runtime!.repairGroundedAnswer!({ question: "What is the refund window?", evidence: [] }).catch(() => undefined);
     expect(events.map(([service, status]) => [service, status])).toEqual([
@@ -270,8 +271,7 @@ describe("Gemini 3.8 Flash through AI Gateway", () => {
   it("runs an eval override on its Workers AI candidate even when the backend is vertex-gateway", () => {
     const runtime = liveRuntime(
       { run: async () => ({}) },
-      CHAT_MODEL_ID,
-      { backend: "vertex-gateway", gateway: CONFIG },
+      { evalModelOverride: CHAT_MODEL_ID, chatBackend: { backend: "vertex-gateway", gateway: CONFIG } },
     );
     expect(runtime?.model.id).toBe(CHAT_MODEL_ID);
   });

@@ -14,10 +14,11 @@ import {
   finishConflictScan,
   loadScanDocuments,
   loadScanPassages,
+  markPairsChecked,
   saveConflict,
   scanAclGroups,
   scanPassageIds,
-  unflaggedPairs,
+  uncheckedPairs,
   type ConflictScan,
   type StoredPassage,
 } from "../../../src/lib/store/conflicts";
@@ -49,7 +50,18 @@ const DATA_STEP = {
 } as const;
 
 /** A possible clash between steps: chunk ids and quotes, never whole passages. */
-type Candidate = { a: string; quoteA: string; b: string; quoteB: string; score: number };
+type Candidate = {
+  a: string;
+  quoteA: string;
+  b: string;
+  quoteB: string;
+  score: number;
+  /** Every clash the screen named for this pair is a candidate, so checking those answers for the pair. */
+  whole: boolean;
+};
+
+const pairKey = ({ a, b }: { a: string; b: string }) => JSON.stringify([a, b]);
+const keyOfPassages = ({ a, b }: { a: ConflictPassage; b: ConflictPassage }) => pairKey({ a: a.chunkId, b: b.chunkId });
 
 function pagesOf<Item>(items: Item[], size: number): Item[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
@@ -100,18 +112,21 @@ async function scanForConflicts(
         const [left, right] = [passages.get(a), passages.get(b)];
         return left && right ? [{ a: left, b: right, score }] : [];
       });
-      const open = await unflaggedPairs(db, stored);
+      const open = await uncheckedPairs(db, stored);
       const result = await screenPairs({
         pairs: open.map(({ a, b, score }) => ({ a: a.passage, b: b.passage, score })),
         model,
         config: CONFLICT_DETECTOR,
       });
-      return {
-        unchecked: result.unchecked.length,
-        candidates: result.candidates.map(
-          ({ a, b, score }): Candidate => ({ a: a.passage.chunkId, quoteA: a.quote, b: b.passage.chunkId, quoteB: b.quote, score }),
-        ),
-      };
+      const misquoted = new Set(result.misquotedPairs.map(keyOfPassages));
+      const found = result.candidates.map(({ a, b, score }): Candidate => {
+        const pair = { a: a.passage.chunkId, b: b.passage.chunkId };
+        return { ...pair, quoteA: a.quote, quoteB: b.quote, score, whole: !misquoted.has(pairKey(pair)) };
+      });
+      const notClear = new Set([...misquoted, ...result.unchecked.map(keyOfPassages), ...found.map(pairKey)]);
+      const clear = open.filter(({ a, b }) => !notClear.has(keyOfPassages({ a: a.passage, b: b.passage })));
+      await markPairsChecked(db, clear.map(({ a, b }) => ({ a, b, found: false })));
+      return { unchecked: result.unchecked.length, candidates: found };
     });
     unchecked += screened.unchecked;
     candidates.push(...screened.candidates);
@@ -127,8 +142,13 @@ async function scanForConflicts(
     });
     return dedupePairs(sides).map(({ candidate }) => candidate);
   });
-  for (const [page, batch] of pagesOf(toCheck, CHECK_PAGE).entries()) {
-    unchecked += await step.do(`conflict-check-${page}`, MODEL_STEP, () => checkCandidates(host, scan, batch));
+  // A pair's candidates share a step, which can then tell whether the pair is answered for.
+  const byPair = new Map<string, Candidate[]>();
+  for (const candidate of toCheck) {
+    byPair.set(pairKey(candidate), [...(byPair.get(pairKey(candidate)) ?? []), candidate]);
+  }
+  for (const [page, batch] of pagesOf([...byPair.values()], CHECK_PAGE).entries()) {
+    unchecked += await step.do(`conflict-check-${page}`, MODEL_STEP, () => checkCandidates(host, scan, batch.flat()));
   }
   return { unchecked, overLimit };
 }
@@ -175,7 +195,10 @@ async function nearestPassages(
   }));
 }
 
-/** Checks each pair with the text around it and stores the real clashes. Returns how many it couldn't check. */
+/**
+ * Checks each clash with the text around it, stores the real ones, then marks the pairs that are answered for. Returns
+ * how many it couldn't check.
+ */
 async function checkCandidates({ db, model }: ConflictHost, scan: ConflictScan, batch: Candidate[]): Promise<number> {
   const passages = await loadScanPassages(db, scan, "chunk_id", [...new Set(batch.flatMap(({ a, b }) => [a, b]))]);
   const documentIds = [...new Set([...passages.values()].map(({ passage }) => passage.documentId))];
@@ -199,8 +222,19 @@ async function checkCandidates({ db, model }: ConflictHost, scan: ConflictScan, 
         difference: check.difference,
       });
     }
-    return check.status;
+    // It said they clash, but not where: as open as a misquote at the screen.
+    return check.status === "clear" && check.reason === "misquoted" ? "unchecked" : check.status;
   });
+  const open = new Set(batch.filter(({ whole }, index) => !whole || outcomes[index] === "unchecked").map(pairKey));
+  const clashing = new Set(batch.filter((_, index) => outcomes[index] === "conflict").map(pairKey));
+  const answered = new Map(batch.map((candidate) => [pairKey(candidate), candidate]));
+  await markPairsChecked(
+    db,
+    [...answered].flatMap(([key, candidate]) => {
+      const [a, b] = [passages.get(candidate.a), passages.get(candidate.b)];
+      return a && b && !open.has(key) ? [{ a, b, found: clashing.has(key) }] : [];
+    }),
+  );
   return outcomes.filter((outcome) => outcome === "unchecked").length;
 }
 

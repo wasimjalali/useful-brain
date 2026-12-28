@@ -116,18 +116,18 @@ describe("FailuresList unavailable tag", () => {
 
 describe("ModelChip", () => {
   it("shows the model's name and its id on hover", async () => {
-    render(<ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1017" />);
+    render(<ModelChip model="@cf/deepseek-ai/deepseek-v4.1-flash-1214" />);
     expect(screen.getByText("DeepSeek V4.1 Flash")).toBeInTheDocument();
-    expect(screen.queryByText("@cf/deepseek-ai/deepseek-v4.1-flash-1017")).toBeNull();
+    expect(screen.queryByText("@cf/deepseek-ai/deepseek-v4.1-flash-1214")).toBeNull();
     fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
   });
 });
 
 describe("HistoricalBenchmark", () => {
   const view: EvalsPageView = {
     subtitle: "Northwind, frozen 25 Oct 2026. 120 questions in five categories, measured from the repo.",
-    model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     runs: [{ id: "1", name: "Latest", passed: 118, total: 120 }],
     categories: [{ id: "a", name: "Factual", passed: 69, total: 70 }],
     metrics: [{ id: "acl", label: "ACL leaks", value: "0", tone: "success", note: "Restricted documents shown" }],
@@ -320,7 +320,7 @@ describe("RunReport", () => {
     expectedCited: { value: "6 of 7", note: "Was 7 of 7" },
     latency: { value: "2.4 s", note: null },
     model: "DeepSeek V4.1 Flash",
-    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     generation: "g-c305cf57",
     generationId: "g-c305cf57-1",
     versions: null,

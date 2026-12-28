@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { toolDeadlineSignal } from "../agent/deadlines";
 import { meteredChatRunner, TokenMeter, UNKNOWN_USAGE, usageFromChatResponse } from "./token-usage";
+import { runUntilAborted } from "./workers-ai-chat";
 
 describe("usageFromChatResponse", () => {
   it.each([
@@ -45,7 +47,7 @@ describe("TokenMeter", () => {
     expect(meter.totals()).toEqual({ inputTokens: 300, outputTokens: 30, cachedTokens: 40, reasoningTokens: null });
   });
 
-  it("records what a metered runner returns, and nothing for a call that threw", async () => {
+  it("records what a metered runner returns, and counts a call that threw as failed", async () => {
     const meter = new TokenMeter();
     const responses: unknown[] = [{ usage: { prompt_tokens: 7, completion_tokens: 3 } }];
     const runner = meteredChatRunner(
@@ -63,5 +65,26 @@ describe("TokenMeter", () => {
     await expect(runner.run("m", {})).resolves.toEqual({ usage: { prompt_tokens: 7, completion_tokens: 3 } });
     await expect(runner.run("m", {})).rejects.toThrow("provider down");
     expect(meter.totals()).toEqual({ inputTokens: 7, outputTokens: 3, cachedTokens: null, reasoningTokens: null });
+    expect(meter.failedCalls).toBe(1);
+  });
+
+  it.each([
+    ["a deadline counts as one failed call", 0, 1],
+    ["a person's Stop isn't a failed call", 60_000, 0],
+  ])("on a runner that ignores the signal, %s", async (_name, deadlineMs, failed) => {
+    const meter = new TokenMeter();
+    let settle = (_response: unknown) => {};
+    const runner = meteredChatRunner({ run: () => new Promise((resolve) => (settle = resolve)) }, meter);
+    const stop = new AbortController();
+    const signal = toolDeadlineSignal(deadlineMs, stop.signal);
+    // The caller stops waiting on the same signal, as the repair and coverage calls do.
+    const call = runUntilAborted(runner.run("m", {}, { signal }), signal);
+    if (!failed) stop.abort();
+    await expect(call).rejects.toMatchObject({ name: "AbortError" });
+    expect(meter.failedCalls).toBe(failed);
+    settle({ usage: { prompt_tokens: 7, completion_tokens: 3 } });
+    await Promise.resolve();
+    expect(meter.failedCalls).toBe(failed);
+    expect(meter.totals()).toEqual(UNKNOWN_USAGE);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
 import { MessageAction, MessageActions } from "@/components/ai-elements/message";
 import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "@/components/icons";
@@ -14,11 +14,15 @@ import { iconButtonClass } from "@/ui/button";
 import { FilterChip } from "@/ui/chip";
 import { Tip } from "@/ui/tip";
 
+import { prefersReducedMotion } from "../reveal";
 import { formatSeconds } from "./format";
 import { StepsList, stepsSummary } from "./steps-line";
 
 /** How long Copy shows its check after the answer reached the clipboard. */
 export const COPIED_MS = 1500;
+
+/** Said once a reason is picked. */
+const THANKS = "Thanks";
 
 function Action({ label, onClick, disabled, children }: {
   label: string;
@@ -59,7 +63,7 @@ function CopyAction({ onCopy }: { onCopy: () => Promise<boolean> }) {
         {shown ? (
           <CheckIcon className="size-4 animate-in text-foreground duration-150 zoom-in-75 fade-in" />
         ) : (
-          <CopyIcon className="size-4" />
+          <CopyIcon className={cn("size-4", copies > 0 && "animate-in duration-150 fade-in")} />
         )}
       </Action>
       <span aria-live="polite" className="sr-only">
@@ -69,19 +73,96 @@ function CopyAction({ onCopy }: { onCopy: () => Promise<boolean> }) {
   );
 }
 
-/** A feedback vote: a toggle with the icon button's look, pressed while it's the person's vote. */
-function Vote({ label, pressed, onPressedChange, children }: {
+/** Retry, whose glyph makes one turn back each time it's pressed. */
+function RetryAction({ disabled, onRetry }: { disabled: boolean; onRetry: () => void }) {
+  const [turns, setTurns] = useState(0);
+  return (
+    <Action
+      disabled={disabled}
+      label="Retry"
+      onClick={() => {
+        setTurns((count) => count + 1);
+        onRetry();
+      }}
+    >
+      <RotateCcwIcon className="ub-turn size-4" style={{ rotate: `${turns * -360}deg` }} />
+    </Action>
+  );
+}
+
+/**
+ * Plays a thumb whose swing is being cut short from where it is back to rest. Script, not a CSS transition: Chromium
+ * doesn't start one from an animation's value. Does nothing when no swing is showing.
+ */
+function settleThumb(glyph: SVGSVGElement): Animation | null {
+  const style = getComputedStyle(glyph);
+  const from = style.transform;
+  if (!from || from === "none") return null;
+  // The CSS build may write the token as ".16s".
+  const token = style.getPropertyValue("--app-dur-color").trim();
+  const duration = parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
+  return glyph.animate([{ transform: from }, { transform: "none" }], {
+    duration,
+    easing: style.getPropertyValue("--ease-out").trim(),
+  });
+}
+
+/**
+ * A feedback vote: a toggle with the icon button's look, its thumb filled while it's the person's vote. A vote made
+ * here swings the thumb once, never one that was already stored or came back when a save failed.
+ */
+function Vote({ label, value, Icon, pressed, onSwung, onPressedChange }: {
   label: string;
+  value: FeedbackValue;
+  Icon: ComponentType<ComponentProps<"svg"> & { filled?: boolean }>;
   pressed: boolean;
+  /** The swing is over: played to its end, or cancelled. */
+  onSwung?: () => void;
   onPressedChange: (pressed: boolean) => void;
-  children: ReactNode;
 }) {
+  const glyph = useRef<SVGSVGElement>(null);
+  const settling = useRef<Animation | null>(null);
+  // `data-landed` plays the swing (globals.css) and is on the thumb for that time only, so a page shown again can't
+  // replay it. It's written here, not rendered: when the vote goes mid-swing (cleared, switched or its save failed) the
+  // swing must still be there for the effect to read, before the page paints.
+  useLayoutEffect(() => {
+    const thumb = glyph.current;
+    if (pressed || !thumb?.dataset.landed) return;
+    settling.current = settleThumb(thumb);
+    delete thumb.dataset.landed;
+  }, [pressed]);
+  const swung = useEffectEvent(() => {
+    delete glyph.current?.dataset.landed;
+    onSwung?.();
+  });
+  // Cancelled too: the page was hidden mid-swing, or reduced motion turned on. React has no prop for that event.
+  useEffect(() => {
+    const thumb = glyph.current;
+    const over = () => swung();
+    thumb?.addEventListener("animationend", over);
+    thumb?.addEventListener("animationcancel", over);
+    return () => {
+      thumb?.removeEventListener("animationend", over);
+      thumb?.removeEventListener("animationcancel", over);
+    };
+  }, []);
+  function change(on: boolean) {
+    settling.current?.cancel();
+    // Nothing plays with reduced motion, so nothing would end it.
+    if (on && glyph.current && !prefersReducedMotion()) glyph.current.dataset.landed = value;
+    onPressedChange(on);
+  }
   return (
     // The hint writes its own data-state over the toggle's, so the pressed look comes from aria-pressed.
     <Tip text={label}>
-      <Toggle asChild className={cn(iconButtonClass, "size-8 px-0")} onPressedChange={onPressedChange} pressed={pressed}>
+      <Toggle asChild className={cn(iconButtonClass, "size-8 px-0")} onPressedChange={change} pressed={pressed}>
         <MessageAction className={iconButtonClass} label={label} size="icon">
-          {children}
+          <Icon
+            className="size-4"
+            data-thumb={value}
+            filled={pressed}
+            ref={glyph}
+          />
         </MessageAction>
       </Toggle>
     </Tip>
@@ -90,16 +171,43 @@ function Vote({ label, pressed, onPressedChange, children }: {
 
 /**
  * Why the answer was bad: one optional pick, cleared by pressing it again. They end the actions row, so nothing under
- * the answer moves while the row has room.
+ * the answer moves while the row has room. The thank-you shows just under the picked chip, out of the flow, so it
+ * neither moves anything nor makes the row wrap sooner; chips on two lines leave room for it between them.
  */
-function Reasons({ reason, onPick }: { reason: FeedbackReason | null; onPick: (reason: FeedbackReason | null) => void }) {
+function Reasons({ reason, arriving, thanks, onPick }: {
+  reason: FeedbackReason | null;
+  /** They come with a vote made here, not one that was stored. */
+  arriving: boolean;
+  thanks: boolean;
+  onPick: (reason: FeedbackReason | null) => void;
+}) {
   return (
-    <div aria-label="What was wrong? Optional" className="ml-1 flex animate-in flex-wrap gap-1 duration-150 fade-in" role="group">
-      {FEEDBACK_REASONS.map((option) => (
-        <FilterChip key={option} onClick={() => onPick(option === reason ? null : option)} pressed={option === reason}>
-          {FEEDBACK_REASON_LABEL[option]}
-        </FilterChip>
-      ))}
+    <div
+      aria-label="What was wrong? Optional"
+      className="ml-1 flex flex-wrap gap-x-1 gap-y-5"
+      data-arriving={arriving ? "" : undefined}
+      role="group"
+    >
+      {FEEDBACK_REASONS.map((option) => {
+        const picked = option === reason;
+        return (
+          <span className="relative inline-flex" key={option}>
+            <FilterChip onClick={() => onPick(picked ? null : option)} pressed={picked}>
+              {FEEDBACK_REASON_LABEL[option]}
+            </FilterChip>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-full left-2.5 text-xs leading-4 text-muted-foreground transition-[opacity,translate] duration-(--app-dur-color) ease-out",
+                !(thanks && picked) && "-translate-y-1 opacity-0",
+              )}
+              data-thanks={thanks && picked}
+            >
+              {THANKS}
+            </span>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -129,29 +237,44 @@ export function AnswerActions({
   /** Called with the whole new vote: a null value clears it, and only a down vote carries a reason. */
   onFeedback?: (value: FeedbackValue | null, reason: FeedbackReason | null) => void;
 }) {
-  // Said to a screen reader after a vote made here, not for one that was already stored.
-  const [votedDown, setVotedDown] = useState(false);
+  // A down vote made here asks what was wrong, once: not after a reason was picked, even if it's cleared again.
+  const [asking, setAsking] = useState(false);
+  // The reason picked here. It's thanked only while it's also the answer's own, not one that was already stored.
+  const [reasonHere, setReasonHere] = useState<FeedbackReason | null>(null);
+  // The reasons come in with the down thumb's swing, for its time only.
+  const [arriving, setArriving] = useState(false);
+  const thanks = feedback === "down" && reasonHere !== null && reasonHere === feedbackReason;
+  function vote(value: FeedbackValue | null) {
+    setAsking(value === "down");
+    setArriving(value === "down" && !prefersReducedMotion());
+    setReasonHere(null);
+    onFeedback?.(value, null);
+  }
   const summary = steps ? stepsSummary(steps) : null;
   const took = latencyMs === undefined ? summary : `Answered in ${formatSeconds(latencyMs)}`;
   return (
-    <TraceCollapsible>
+    <TraceCollapsible className="@container">
       {/* The buttons are 32px boxes around 16px glyphs: pulled left so the first glyph lines up with the text. */}
       <MessageActions className="-ml-2 flex-wrap">
         <CopyAction onCopy={onCopy} />
-        <Action disabled={retryDisabled} label="Retry" onClick={onRetry}>
-          <RotateCcwIcon className="size-4" />
-        </Action>
+        <RetryAction disabled={retryDisabled} onRetry={onRetry} />
         {onFeedback ? (
           <>
-            <Vote label="Good answer" onPressedChange={(on) => onFeedback(on ? "up" : null, null)} pressed={feedback === "up"}>
-              <ThumbsUpIcon className="size-4" />
-            </Vote>
-            <Vote label="Bad answer" onPressedChange={(on) => {
-              setVotedDown(on);
-              onFeedback(on ? "down" : null, null);
-            }} pressed={feedback === "down"}>
-              <ThumbsDownIcon className="size-4" />
-            </Vote>
+            <Vote
+              Icon={ThumbsUpIcon}
+              label="Good answer"
+              onPressedChange={(on) => vote(on ? "up" : null)}
+              pressed={feedback === "up"}
+              value="up"
+            />
+            <Vote
+              Icon={ThumbsDownIcon}
+              label="Bad answer"
+              onPressedChange={(on) => vote(on ? "down" : null)}
+              onSwung={() => setArriving(false)}
+              pressed={feedback === "down"}
+              value="down"
+            />
           </>
         ) : null}
         {steps && summary ? (
@@ -162,15 +285,24 @@ export function AnswerActions({
           <span className="ml-1 px-1.5 text-xs leading-4 text-muted-foreground">{took}</span>
         ) : null}
         {onFeedback && feedback === "down" ? (
-          <Reasons onPick={(reason) => onFeedback("down", reason)} reason={feedbackReason} />
+          <Reasons
+            arriving={arriving}
+            onPick={(reason) => {
+              setAsking(false);
+              setReasonHere(reason);
+              onFeedback("down", reason);
+            }}
+            reason={feedbackReason}
+            thanks={thanks}
+          />
         ) : null}
         {onFeedback ? (
           <span aria-live="polite" className="sr-only">
-            {votedDown && feedback === "down" ? "You can say what was wrong" : ""}
+            {thanks ? THANKS : asking && feedback === "down" ? "You can say what was wrong" : ""}
           </span>
         ) : null}
       </MessageActions>
-      {steps && summary ? <StepsList steps={steps} /> : null}
+      {steps && summary ? <StepsList belowReasons={onFeedback !== undefined && feedback === "down"} steps={steps} /> : null}
     </TraceCollapsible>
   );
 }

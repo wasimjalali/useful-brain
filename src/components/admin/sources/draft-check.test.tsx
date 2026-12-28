@@ -84,4 +84,14 @@ describe("DraftCheck", () => {
     expect(await screen.findByText("The new documents don't disagree with the rest.")).toBeInTheDocument();
     expect(a.notAConflict).toHaveBeenCalledExactlyOnceWith("cf-1");
   });
+
+  it("drops every disagreement between the same two passages once one of them is put aside", async () => {
+    const twin = { ...conflict, id: "cf-1-b", difference: "Approved by finance or facilities" };
+    const other = { ...conflict, id: "cf-2", difference: "Travel booked by staff or an agent", a: side("Travel", false) };
+    show(actions({ loadDraftCheck: vi.fn(async () => state("done", [conflict, twin, other])) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Compare: Laptops after 3 or 4 years" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not a conflict" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Compare: / })).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Compare: Travel booked by staff or an agent" })).toBeInTheDocument();
+  });
 });

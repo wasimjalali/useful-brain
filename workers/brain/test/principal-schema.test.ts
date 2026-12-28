@@ -6,7 +6,7 @@ describe("operations principal schema", () => {
     await env.OPERATIONS_DB.prepare(
       `INSERT INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
     )
-      .bind("principal-user", "user", "schema@karkoai.com", 1)
+      .bind("principal-user", "user", "schema@example.com", 1)
       .run();
     await env.OPERATIONS_DB.prepare(
       `INSERT INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
@@ -18,7 +18,7 @@ describe("operations principal schema", () => {
       env.OPERATIONS_DB.prepare(
         `INSERT INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
       )
-        .bind("principal-user-dup", "user", "schema@karkoai.com", 1)
+        .bind("principal-user-dup", "user", "schema@example.com", 1)
         .run(),
     ).rejects.toThrow();
 
@@ -26,7 +26,7 @@ describe("operations principal schema", () => {
       env.OPERATIONS_DB.prepare(
         `INSERT INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
       )
-        .bind("principal-bad-token", "service_token", "schema@karkoai.com", 1)
+        .bind("principal-bad-token", "service_token", "schema@example.com", 1)
         .run(),
     ).rejects.toThrow();
 

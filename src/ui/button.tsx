@@ -15,15 +15,17 @@ export const appButton = cva(
   [
     "gap-1.75 rounded-lg text-sm leading-none font-medium",
     "transition-[background-color,opacity,scale,color] duration-(--app-dur-tone) ease-out",
+    // Not `enabled:`, which a link (ButtonLink) never matches.
+    "not-disabled:active:scale-(--app-press)",
     "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-fill disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none",
   ],
   {
     variants: {
       variant: {
-        primary: "hover:bg-primary enabled:hover:opacity-86 enabled:active:scale-98 enabled:active:opacity-76",
+        primary: "hover:bg-primary not-disabled:hover:opacity-86 not-disabled:active:opacity-76",
         secondary:
-          "shadow-edge hover:bg-fill-hover focus-visible:shadow-edge-focus enabled:active:scale-98 enabled:active:bg-fill-hover",
-        ghost: "text-foreground hover:text-foreground enabled:hover:bg-fill enabled:active:scale-98 enabled:active:bg-fill-hover",
+          "shadow-edge hover:bg-fill-hover focus-visible:shadow-edge-focus not-disabled:active:bg-fill-hover",
+        ghost: "text-foreground hover:text-foreground not-disabled:hover:bg-fill not-disabled:active:bg-fill-hover",
       },
       size: { 32: "h-8 px-3", 34: "h-8.5 px-3.5", 36: "h-9 px-3.5" },
       icon: { true: "pl-3", false: "" },
@@ -56,12 +58,13 @@ type IconButtonProps = Omit<ComponentProps<"button">, "className" | "aria-label"
 };
 
 /**
- * The 32px glyph button's look over a base ghost `size="icon"` Button: muted until hovered or pressed, faint when
- * disabled. Exported for base-built parts that render their own Button (AI Elements' artifact actions).
+ * The 32px glyph button's look over a base ghost `size="icon"` Button: muted until hovered or pressed, its glyph
+ * giving under the press (ub-press-glyph, globals.css), faint when disabled. Exported for base-built parts that render
+ * their own Button (AI Elements' artifact actions).
  */
 export const iconButtonClass = cn(
-  "inline-grid place-items-center rounded-lg text-foreground-3",
-  "transition-[background-color,color,scale] duration-(--app-dur-tone) ease-out",
+  "ub-press-glyph inline-grid place-items-center rounded-lg text-foreground-3",
+  "transition-[background-color,color] duration-(--app-dur-tone) ease-out",
   "hover:bg-fill hover:text-foreground active:bg-fill-hover active:text-foreground",
   "aria-pressed:bg-fill aria-pressed:text-foreground",
   "disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint disabled:opacity-100",

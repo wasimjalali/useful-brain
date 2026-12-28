@@ -37,11 +37,11 @@ export function CheckDocumentsButton({ check }: { check: CheckView }) {
   return (
     <div className="flex items-center gap-3">
       {error ? (
-        <p className="m-0 max-w-72 text-right text-xs leading-4 text-destructive" role="alert">
+        <p className="m-0 max-w-72 text-right text-xs max-md:text-left leading-4 text-destructive" role="alert">
           {error}
         </p>
       ) : check.label ? (
-        <p className="m-0 max-w-72 text-right text-xs leading-4 text-muted-foreground" role="status">
+        <p className="m-0 max-w-72 text-right text-xs max-md:text-left leading-4 text-muted-foreground" role="status">
           {check.label}
         </p>
       ) : null}

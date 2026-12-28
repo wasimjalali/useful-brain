@@ -6,7 +6,7 @@ import { CHAT_MODEL_ID, chatModelFor, selectedCloudflareHostedModels, SELECTED_M
 
 describe("Cloudflare-hosted model selection", () => {
   it("uses DeepSeek V4.1 Flash for chat and the locked retrieval models", () => {
-    expect(CHAT_MODEL_ID).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    expect(CHAT_MODEL_ID).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
     expect(SELECTED_MODELS.embedding.id).toBe(EMBEDDING_MODEL);
     expect(SELECTED_MODELS.embedding.dimensions).toBe(EMBEDDING_DIMENSIONS);
     expect(SELECTED_MODELS.rerank.id).toBe(RERANKER_MODEL);
