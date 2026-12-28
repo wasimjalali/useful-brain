@@ -17,11 +17,11 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
 export function SectionLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link
-      className="ub-ring inline-flex items-center gap-1 rounded-sm text-xs leading-4 font-medium text-foreground-3 transition-colors duration-(--app-dur-tone) hover:text-foreground"
+      className="ub-ring group/link inline-flex items-center gap-1 rounded-sm text-xs leading-4 font-medium text-foreground-3 transition-colors duration-(--app-dur-tone) hover:text-foreground"
       href={href}
     >
       {children}
-      <ArrowRightIcon className="size-3.5" />
+      <ArrowRightIcon className="size-3.5 transition-transform duration-(--app-dur-tone) motion-safe:group-hover/link:translate-x-0.5 motion-safe:group-active/link:translate-x-1" />
     </Link>
   );
 }

@@ -294,7 +294,7 @@ export function SearchDialog({
               aria-controls="search-panel"
               aria-selected={each === tab}
               className={cn(
-                "h-6 rounded-md px-2 text-xs leading-4",
+                "h-6 rounded-md px-2 text-xs leading-4 transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press)",
                 each === tab ? "bg-fill font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               id={`search-tab-${each}`}

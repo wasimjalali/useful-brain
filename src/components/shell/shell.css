@@ -117,6 +117,7 @@
 .ub-row:hover {
   background: var(--app-hover);
 }
+.ub-row:active { --muted-foreground: var(--foreground-3); background: var(--fill-hover); }
 /* The ring is .ub-ring's shadow; the base button's outline color stays off. */
 .ub-row:focus-visible {
   outline-color: transparent;

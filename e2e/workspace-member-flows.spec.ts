@@ -9,7 +9,7 @@
 // its own chat and asserts only on what it made.
 import { readFileSync } from "node:fs";
 
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { DEMO_QUESTIONS, type DemoQuestion } from "../src/lib/demo/demo-script";
 import { CHAT_UNAVAILABLE_MESSAGE } from "../src/lib/rag/app-errors";
@@ -151,6 +151,145 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   const problem = page.getByRole("list", { name: "To fix" }).getByRole("listitem").filter({ hasText: question });
   await expect(problem).toContainText("No answer · 1 person · 1 request · today");
   await expect(problem.getByRole("button")).toHaveCount(0);
+});
+
+test("a vote moves its thumb when it's made, never after a reload, and only fills it with reduced motion", async ({ page }, info) => {
+  const votes = {
+    good: page.getByRole("log").getByRole("button", { name: "Good answer" }),
+    bad: page.getByRole("log").getByRole("button", { name: "Bad answer" }),
+  };
+  /** Records each CSS animation the page starts, by name: a look after the click could miss one that already ended. */
+  const watch = () => {
+    const names: string[] = [];
+    document.addEventListener("animationstart", (event) => names.push(event.animationName));
+    Object.assign(window, { startedAnimations: names });
+  };
+  /** The vote's save is a server action. */
+  const saved = () => page.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+  const started = () => page.evaluate(() => (window as unknown as { startedAnimations: string[] }).startedAnimations);
+  const ink = (vote: Locator) => vote.locator("[data-filled]");
+
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  // The suite runs with reduced motion: the thumb fills and the reasons show, and nothing moves.
+  await page.evaluate(watch);
+  const badSaved = saved();
+  await votes.bad.click();
+  await badSaved;
+  await expect(ink(votes.bad)).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("group", { name: /What was wrong/ })).toBeVisible();
+  expect(await started()).toEqual([]);
+
+  // Pictures for the report, not baselines: the filled thumb, a picked reason and its thank-you, in both themes.
+  const row = votes.bad.locator("xpath=..");
+  const size = await row.boundingBox();
+  const reasonSaved = saved();
+  await page.getByRole("button", { name: "Outdated", exact: true }).click();
+  await reasonSaved;
+  expect(await row.boundingBox()).toEqual(size);
+  await page.mouse.move(0, 0);
+  const picture = async (name: string, below: number) => {
+    const { x, y, width, height } = (await row.boundingBox())!;
+    const left = Math.max(0, x - 16);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      const body = await page.screenshot({ clip: { x: left, y: Math.max(0, y - 16), width: width + 32, height: height + below } });
+      await info.attach(`${name}-${colorScheme}`, { body, contentType: "image/png" });
+    }
+  };
+  await picture("vote-and-reasons", 48);
+
+  // On a phone the chips take two lines: Thanks fits between them, and above the open steps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("log").getByRole("button", { name: /^Answered in/ }).click();
+  const step = page.getByRole("log").locator('[data-slot="trace-line"]').first();
+  await expect(step).toBeVisible();
+  const reasons = page.getByRole("group", { name: /What was wrong/ });
+  for (const reason of ["Wrong", "Missing source"]) {
+    const picked = saved();
+    await reasons.getByRole("button", { name: reason, exact: true }).click();
+    await picked;
+    await page.mouse.move(0, 0);
+    await step.scrollIntoViewIfNeeded();
+    const thanks = (await reasons.locator('[data-thanks="true"]').boundingBox())!;
+    const others = await reasons.getByRole("button", { pressed: false }).all();
+    for (const other of [...others, step]) {
+      const box = (await other.boundingBox())!;
+      const apart =
+        box.y >= thanks.y + thanks.height ||
+        box.y + box.height <= thanks.y ||
+        box.x >= thanks.x + thanks.width ||
+        box.x + box.width <= thanks.x;
+      expect(apart, `Thanks for "${reason}" is clear of "${await other.textContent()}"`).toBe(true);
+    }
+    await picture(`vote-phone-${reason.toLowerCase().replace(" ", "-")}`, 96);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await votes.bad.hover();
+  await page.mouse.down();
+  await expect(votes.bad.locator("svg")).toHaveCSS("scale", "1");
+  // Let go elsewhere, so the press isn't a click.
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Turning motion on starts the answer's entrance (rise, settle-actions), which carries the button with it: measure
+  // once whatever holds the button has landed. Scroll-driven fades never finish, so only timed animations count.
+  await votes.good.evaluate(async (button) => {
+    const carrying = document.getAnimations().filter(
+      ({ effect, timeline }) =>
+        timeline === document.timeline && effect instanceof KeyframeEffect && effect.target?.contains(button),
+    );
+    await Promise.all(carrying.map((animation) => animation.finished));
+  });
+  const box = await votes.good.boundingBox();
+  await votes.good.hover();
+  await page.mouse.down();
+  await expect(votes.good.locator("svg")).toHaveCSS("scale", "0.86");
+  // The glyph gives, never the button.
+  expect(await votes.good.boundingBox()).toEqual(box);
+  const goodSaved = saved();
+  await page.mouse.up();
+  await expect(ink(votes.good)).toHaveCSS("opacity", "1");
+  await expect(ink(votes.bad)).toHaveCSS("opacity", "0");
+  await expect.poll(started).toContain("vote-up");
+  // The down vote made under reduced motion didn't play when motion came back.
+  expect(await started()).not.toContain("vote-down");
+
+  // The vote is stored: it shows filled, and still.
+  await (await goodSaved).finished();
+  await page.addInitScript(watch);
+  await page.reload();
+  await expect(votes.good).toHaveAttribute("aria-pressed", "true");
+  await expect(ink(votes.good)).toHaveCSS("opacity", "1");
+  expect(await started()).not.toContain("vote-up");
+});
+
+test("clearing a vote mid-swing lets the thumb settle from where it is", async ({ page }) => {
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const vote = page.getByRole("log").getByRole("button", { name: "Good answer" });
+  // Holds the swing at its peak before the second click, so the test doesn't race a 320 ms motion.
+  const settlesFrom = await vote.evaluate(async (button: HTMLElement) => {
+    const glyph = button.querySelector("svg")!;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    button.click();
+    await frame();
+    const swing = glyph.getAnimations().find((animation) => animation instanceof CSSAnimation);
+    if (!swing) return "no swing";
+    swing.pause();
+    swing.currentTime = 144;
+    button.click();
+    await frame();
+    const settle = glyph
+      .getAnimations()
+      .find((animation) => !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition));
+    return settle?.effect instanceof KeyframeEffect ? String(settle.effect.getKeyframes()[0].transform) : "a jump";
+  });
+  expect(settlesFrom).toMatch(/^(matrix|translate)/);
+  await expect(vote).toHaveAttribute("aria-pressed", "false");
+  await expect(vote.locator("svg")).toHaveCSS("transform", "none");
 });
 
 test("a citation opens the reader at its passage, and the evidence lists what the search read", async ({ page }) => {
