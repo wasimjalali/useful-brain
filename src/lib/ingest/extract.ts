@@ -17,7 +17,8 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MIN_SCAN_PIXELS = 200 * 200;
 /** The largest image pdf.js will decode: a 300 dpi A4 or Letter scan is about 8.7 million pixels. */
 const MAX_IMAGE_PIXELS = 12_000_000;
-
+/** The most a page's images may add up to: decoded at 3 to 4 bytes a pixel, this is 72 to 96 MB of a 128 MB Worker. */
+const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
 
 type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
 type PdfPage = {
@@ -26,28 +27,49 @@ type PdfPage = {
   commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
   cleanup(): boolean;
 };
-type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage> };
+type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage>; destroy(): Promise<void> };
+type ImageOps = { paintImageXObject: number; paintImageMaskXObject: number };
 type Unpdf = {
   getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
-  getResolvedPDFJS(): Promise<{ OPS: { paintImageXObject: number } }>;
+  getResolvedPDFJS(): Promise<{ OPS: ImageOps }>;
 };
+
+type PaintedImage = { key: string; width: number; height: number; mask: boolean };
+/**
+ * The images a page paints, each once, with the size its dictionary gives. pdf.js 5.6 has three operators for them:
+ * `paintImageXObject` [key, width, height], `paintImageMaskXObject` [{ data: key, width, height }] (a 1-bit stencil),
+ * and `paintInlineImageXObject`, which only carries inline images under 200 px in width plus height. Those are never a
+ * scan, so they're left out; larger inline images come through the first two. The grouped and repeated variants exist
+ * only in lists built for rendering, never in `getOperatorList()`.
+ */
+async function paintedImages(page: PdfPage, ops: ImageOps): Promise<PaintedImage[]> {
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const images = new Map<string, PaintedImage>();
+  fnArray.forEach((fn, index) => {
+    if (fn === ops.paintImageXObject) {
+      const [key, width, height] = argsArray[index] as [string, number, number];
+      images.set(key, { key, width, height, mask: false });
+    } else if (fn === ops.paintImageMaskXObject) {
+      const [{ data: key, width, height }] = argsArray[index] as [{ data: string; width: number; height: number }];
+      images.set(key, { key, width, height, mask: true });
+    }
+  });
+  return [...images.values()];
+}
 
 /**
  * The largest image a page paints, as pixels, or null. pdf.js hands 1-bit scans (an office
- * scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey channel.
+ * scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey channel. An
+ * ImageMask is packed the same way, with its `/Decode` applied: 0 is painted and 1 is left bare, so
+ * it unpacks to black ink on white paper whatever colour the page paints it in.
  * The page's decoded images are freed before returning: a 300 dpi page is about 26 MB.
  */
-async function largestPageImage(pdf: PdfDocument, number: number, paintImage: number): Promise<Pixels | null> {
+async function largestPageImage(pdf: PdfDocument, number: number, ops: ImageOps): Promise<Pixels | null> {
   const page = await pdf.getPage(number);
   try {
-    const { fnArray, argsArray } = await page.getOperatorList();
     let best: Pixels | null = null;
-    for (let index = 0; index < fnArray.length; index += 1) {
-      if (fnArray[index] !== paintImage) {
-        continue;
-      }
-      const key = String(argsArray[index]![0]);
+    for (const { key } of await paintedImages(page, ops)) {
       const image = await new Promise<PdfImage | null>((resolve) =>
         (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve),
       );
@@ -68,11 +90,11 @@ async function largestPageImage(pdf: PdfDocument, number: number, paintImage: nu
   }
 }
 
-/** Whether a page paints an image at all, from its operator list (which pdf.js builds by decoding the page's images). */
-async function paintsImage(pdf: PdfDocument, number: number, paintImage: number): Promise<boolean> {
+/** Whether a page paints an image, or a mask large enough to be a scan (small masks are icons and bullets). */
+async function paintsImage(pdf: PdfDocument, number: number, ops: ImageOps): Promise<boolean> {
   const page = await pdf.getPage(number);
   try {
-    return (await page.getOperatorList()).fnArray.includes(paintImage);
+    return (await paintedImages(page, ops)).some(({ mask, width, height }) => !mask || width * height >= MIN_SCAN_PIXELS);
   } finally {
     page.cleanup();
   }
@@ -80,28 +102,69 @@ async function paintsImage(pdf: PdfDocument, number: number, paintImage: number)
 
 const IMAGE_NAME = [...new TextEncoder().encode("/Image")];
 const latin1 = new TextDecoder("latin1");
+const WIDTH = /\/Width\s+(\d+)\b(?!\s+\d+\s+R\b)/;
+const HEIGHT = /\/Height\s+(\d+)\b(?!\s+\d+\s+R\b)/;
+type ImageDictionary = { from: number; text: string; width: number; height: number };
 /**
- * Whether the file holds an image over MAX_IMAGE_PIXELS, from its bytes alone. An image is a stream, and a stream never
- * sits inside an object stream, so every image's dictionary is in the plain bytes: each `/Image` name is read with the
- * dictionary text around it, up to the stream it starts. Nothing is decoded.
+ * Every image's dictionary, from the file's bytes alone. An image is a stream, and a stream never sits inside an object
+ * stream, so every image's dictionary is in the plain bytes: each `/Subtype /Image` is read with the dictionary text
+ * around it, up to the stream it starts. Nothing is decoded. `from` is where `text` starts, one byte per character.
  */
-function hasOversizeImage(bytes: Uint8Array): boolean {
+function* imageDictionaries(bytes: Uint8Array): Generator<ImageDictionary> {
   for (let at = bytes.indexOf(0x2f); at >= 0; at = bytes.indexOf(0x2f, at + 1)) {
     if (!IMAGE_NAME.every((byte, offset) => bytes[at + offset] === byte) || /[\w]/.test(String.fromCharCode(bytes[at + 6] ?? 0))) {
       continue;
     }
-    const around = latin1.decode(bytes.subarray(Math.max(0, at - 1_024), at + 1_024));
-    const middle = Math.min(at, 1_024);
-    const start = around.lastIndexOf("obj", middle);
+    const windowStart = Math.max(0, at - 1_024);
+    const around = latin1.decode(bytes.subarray(windowStart, at + 1_024));
+    const middle = at - windowStart;
+    if (!/\/Subtype\s*$/.test(around.slice(0, middle))) {
+      continue;
+    }
+    const start = Math.max(0, around.lastIndexOf("obj", middle));
     const end = around.indexOf("stream", middle);
-    const dictionary = around.slice(start < 0 ? 0 : start, end < 0 ? around.length : end);
-    const width = Number(/\/Width\s+(\d+)/.exec(dictionary)?.[1] ?? 0);
-    const height = Number(/\/Height\s+(\d+)/.exec(dictionary)?.[1] ?? 0);
-    if (width * height > MAX_IMAGE_PIXELS) {
-      return true;
+    const text = around.slice(start, end < 0 ? around.length : end);
+    yield { from: windowStart + start, text, width: Number(WIDTH.exec(text)?.[1] ?? 0), height: Number(HEIGHT.exec(text)?.[1] ?? 0) };
+  }
+}
+
+/** The size an oversize image is given in the undecodable copy, so its page can be told. Odd on purpose: a real image is very unlikely to be 101 x 997. */
+const OVERSIZE_MARK = { width: 101, height: 997 };
+/**
+ * A copy of the file whose images pdf.js can place on a page but not decode: each image dictionary loses its `/Filter`,
+ * `/Decode` and `/BitsPerComponent` keys (one letter changes, so no offset moves), and an oversize image is given
+ * OVERSIZE_MARK as its size, because pdf.js leaves an image over the cap out of the page without a word.
+ */
+function undecodableCopy(bytes: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(bytes);
+  for (const { from, text, width, height } of imageDictionaries(bytes)) {
+    for (const key of text.matchAll(/\/(?:Filter|Decode|BitsPerComponent)\b/g)) {
+      copy[from + key.index + 1] = 0x58;
+    }
+    if (width * height > MAX_IMAGE_PIXELS && width >= 100 && height >= 100) {
+      for (const [pattern, size] of [[WIDTH, OVERSIZE_MARK.width], [HEIGHT, OVERSIZE_MARK.height]] as const) {
+        const { index, 0: match, 1: digits } = pattern.exec(text)!;
+        copy.set(new TextEncoder().encode(String(size).padStart(digits!.length, "0")), from + index + match.length - digits!.length);
+      }
     }
   }
-  return false;
+  return copy;
+}
+
+/** What pdf.js can't read of a page's images, known without decoding any: one is over the cap, or together they're too many pixels. */
+async function pageImageLimit(undecodable: PdfDocument, number: number, ops: ImageOps): Promise<"oversize" | "over budget" | null> {
+  const page = await undecodable.getPage(number);
+  try {
+    const images = await paintedImages(page, ops);
+    if (images.some(({ width, height }) => width === OVERSIZE_MARK.width && height === OVERSIZE_MARK.height)) {
+      return "oversize";
+    }
+    // A mask stays packed, 8 pixels to a byte.
+    const pixels = images.reduce((total, { width, height, mask }) => total + (width * height) / (mask ? 8 : 1), 0);
+    return pixels > MAX_PAGE_PIXELS ? "over budget" : null;
+  } finally {
+    page.cleanup();
+  }
 }
 
 function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
@@ -121,9 +184,10 @@ function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, heigh
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
  * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
- * pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), so a small file can't make it decode a
- * huge one. A file left with no text at all that holds such an image fails as IMAGE_TOO_LARGE, not NO_TEXT. pdf.js
- * doesn't say which page lost its image, so in a file with text elsewhere that page goes unread (#194).
+ * pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and no page is decoded whose images add up
+ * to more than MAX_PAGE_PIXELS, so a small file can't exhaust the Worker. A page with no text that loses its image this
+ * way fails the file as IMAGE_TOO_LARGE before any model call. A page with a few characters (a captioned photo slide)
+ * keeps them instead, and a file left with no text at all that holds an oversize image fails as IMAGE_TOO_LARGE too.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
@@ -152,32 +216,54 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const onPage = async <T,>(read: (doc: PdfDocument) => Promise<T>): Promise<T> => {
     try {
       return await read(pdf);
-    } catch {
-      throw new UploadFailure("CORRUPT_FILE");
+    } catch (error) {
+      throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
     }
   };
-  let toRead = blank;
+  const sizes = [...imageDictionaries(bytes)].map(({ width, height }) => width * height);
+  const hasOversizeImage = sizes.some((size) => size > MAX_IMAGE_PIXELS);
+  let readable = blank;
+  // Only a file that could hold such a page is opened a second time; most never are.
+  if (hasOversizeImage || sizes.reduce((total, size) => total + size, 0) > MAX_PAGE_PIXELS) {
+    readable = await onPage(async () => {
+      const undecodable = await getDocumentProxy(undecodableCopy(bytes), { maxImageSize: MAX_IMAGE_PIXELS });
+      try {
+        const kept: number[] = [];
+        for (const index of blank) {
+          const limit = await pageImageLimit(undecodable, index + 1, OPS);
+          if (limit && visible(pages[index]!) === 0) {
+            throw new UploadFailure("IMAGE_TOO_LARGE");
+          }
+          if (limit !== "over budget") kept.push(index);
+        }
+        return kept;
+      } finally {
+        await undecodable.destroy();
+      }
+    });
+  }
+  let toRead = readable;
   if (blank.length > MAX_SCANNED_PAGES) {
     // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
     // pages with no text are read, and too many of those that paint an image (a long scan, even behind
     // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
     toRead = [];
     for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
-      if (await onPage((doc) => paintsImage(doc, index + 1, OPS.paintImageXObject))) toRead.push(index);
+      if (await onPage((doc) => paintsImage(doc, index + 1, OPS))) toRead.push(index);
       if (toRead.length > MAX_SCANNED_PAGES) {
         throw new UploadFailure("TOO_MANY_PAGES");
       }
     }
   }
   for (const index of toRead) {
-    const image = await onPage((doc) => largestPageImage(doc, index + 1, OPS.paintImageXObject));
+    const image = await onPage((doc) => largestPageImage(doc, index + 1, OPS));
     if (image) {
       const read = await readImageText(ai, "image/png", await encodePng(image));
       pages[index] = [pages[index]!.trim(), read].filter(Boolean).join("\n\n");
     }
   }
   const text = pages.join("\n\n");
-  if (!text.trim() && hasOversizeImage(bytes)) {
+  if (!text.trim() && hasOversizeImage) {
     throw new UploadFailure("IMAGE_TOO_LARGE");
   }
   return text;
