@@ -1,5 +1,5 @@
 {
-  "how": "Every request to /turns in the Brain's log (1,027: 1,020 answered, 7 returned 503) was matched to its question by order and checked against the latency in each run's checkpoint. Failure times (UTC) and kinds are from service_health_events in the run's local operations D1, which records every failed Workers AI call. It holds these 7 and no others.",
+  "how": "Every request to /turns in the Brain's log (1,027: 1,020 answered, 7 returned 503) was matched to its question by order and checked against the latency in each run's checkpoint. Failure times (UTC) and kinds are from service_health_events in the run's local operations D1, which records each failed Workers AI call that settled. It holds these 7 and no others.",
   "attempts": [
     {
       "run": "low-1",

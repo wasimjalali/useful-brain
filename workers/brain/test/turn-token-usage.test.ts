@@ -99,7 +99,10 @@ describe("token usage per answer", () => {
     });
   });
 
-  it("reports a repair call that failed behind an answer, which would otherwise look like a weak answer", async () => {
+  it.each([
+    ["an unsaved", false],
+    ["a saved", true],
+  ])("reports a repair call that failed behind %s answer, which would otherwise look like a weak answer", async (_name, persistConversation) => {
     const ai = workersAi(undefined);
     const run = vi.fn(async (model: string, input: Record<string, unknown>) => {
       // The third chat call is the citation repair of the uncited draft.
@@ -108,11 +111,11 @@ describe("token usage per answer", () => {
       }
       return ai.run(model, input);
     });
-    const answer = await turn("failed-repair", { ai: { run }, persistConversation: false });
+    const answer = await turn(`failed-repair-${persistConversation}`, { ai: { run }, persistConversation });
     expect(answer.failedModelCalls).toBe(1);
-    expect(await turn("no-failed-call", { ai: workersAi(undefined), persistConversation: false })).not.toHaveProperty(
-      "failedModelCalls",
-    );
+    expect(
+      await turn(`no-failed-call-${persistConversation}`, { ai: workersAi(undefined), persistConversation }),
+    ).not.toHaveProperty("failedModelCalls");
   });
 
   it("stores NULL, never 0, for figures the provider didn't report", async () => {

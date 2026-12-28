@@ -1,3 +1,5 @@
+import { runUntilAborted } from "./workers-ai-chat";
+
 /**
  * Tokens one answer spent across every chat call of its turn (the agent loop
  * plus citation repair and coverage). Null means the provider did not report
@@ -60,7 +62,7 @@ export function usageFromChatResponse(response: unknown): TokenUsage {
 /** Sums the usage of a turn's chat calls. One meter per turn. */
 export class TokenMeter {
   private calls = 0;
-  /** Calls that threw. A failed repair or coverage call doesn't fail its turn, so this is the only sign of it. */
+  /** Calls that threw or ran past their deadline, not ones a person stopped. A failed repair or coverage call doesn't fail its turn, so this is the only sign of it. */
   failedCalls = 0;
   private readonly sums: Record<(typeof FIELDS)[number], number | null> = {
     inputTokens: 0,
@@ -88,15 +90,23 @@ type ChatRunner<Options> = {
   run(model: string, input: Record<string, unknown>, options?: Options): Promise<unknown>;
 };
 
-/** A chat runner that records each response's usage, or its failure, on the meter, then returns or throws it unchanged. */
-export function meteredChatRunner<Options>(runner: ChatRunner<Options>, meter: TokenMeter): ChatRunner<Options> {
+/** The call ended because someone stopped the turn. A deadline aborts with a TimeoutError, and that is a failure. */
+function stoppedByCaller(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true && !(signal.reason instanceof Error && signal.reason.name === "TimeoutError");
+}
+
+/**
+ * A chat runner that records each response's usage, or its failure, on the meter, then returns or throws it unchanged.
+ * It settles on the call's signal, as its callers do: a provider that ignores the signal would otherwise never be counted.
+ */
+export function meteredChatRunner<Options extends { signal?: AbortSignal }>(runner: ChatRunner<Options>, meter: TokenMeter): ChatRunner<Options> {
   return {
     run: async (model, input, options) => {
       let response: unknown;
       try {
-        response = await runner.run(model, input, options);
+        response = await runUntilAborted(runner.run(model, input, options), options?.signal);
       } catch (error) {
-        meter.failedCalls += 1;
+        if (!stoppedByCaller(options?.signal)) meter.failedCalls += 1;
         throw error;
       }
       meter.record(usageFromChatResponse(response));

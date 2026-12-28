@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
 
 import { CHAT_MODEL_ID } from "../../../src/lib/models/selection";
 import worker from "../src";
+import { seedChatCorpus } from "./chat-helpers";
 import { generateSigning, jwksResponse, signToken } from "./jwt";
 import { seedPrincipals } from "./seed";
 
@@ -140,5 +141,33 @@ describe("eval-only reasoning effort on /turns", () => {
     }
     expect(versions[0]).toMatch(/\|effort-high$/);
     expect(versions[1]).toMatch(/\|effort-low$/);
+  });
+
+  it("sends the effort with the agent loop's calls, and never with the citation repair", async () => {
+    await seedChatCorpus();
+    const chats: Array<Record<string, unknown>> = [];
+    // The model searches once, then writes an uncited draft, which the repair call follows.
+    const run = async (_model: string, input: Record<string, unknown>) => {
+      if ("contexts" in input) {
+        return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      }
+      chats.push(input);
+      const search = { id: "call-1", type: "function", function: { name: "search_knowledge", arguments: '{"query":"leave"}' } };
+      const message = chats.length === 1 ? { content: null, tool_calls: [search] } : { content: "The handbook covers leave." };
+      return { choices: [{ finish_reason: chats.length === 1 ? "tool_calls" : "stop", message }] };
+    };
+    const response = await fetchWorker(
+      turnRequest(turn("turn-effort-sent", { question: "How does leave work at Brightwell?", evalReasoningEffort: "low" })),
+      { ...loopbackEnv, AI: { run } } as unknown as typeof env,
+    );
+    expect(response.status).toBe(200);
+    const loop = chats.filter((input) => "tools" in input);
+    const repair = chats.filter((input) => !("tools" in input));
+    expect(loop.map((input) => input.reasoning_effort)).toEqual(["low", "low"]);
+    expect(repair.length).toBeGreaterThan(0);
+    for (const input of repair) {
+      expect(input).not.toHaveProperty("reasoning_effort");
+      expect(input).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+    }
   });
 });

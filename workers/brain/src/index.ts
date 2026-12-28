@@ -92,13 +92,14 @@ import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-emb
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableActiveDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
+import { answerConfigVersion } from "../../../src/lib/models/answer-model";
 import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
 import {
   ChatBackendConfigError,
   resolveChatBackend,
   type ChatBackendEnv,
 } from "../../../src/lib/models/chat-backend";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
+import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
@@ -574,7 +575,7 @@ const brainWorker = {
               mode: env.VECTORIZE ? "hybrid" : "keyword",
               passages: REAL_STACK_FINGERPRINT.topK,
               rerankFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
-              configVersion: fingerprintId(REAL_STACK_FINGERPRINT),
+              configVersion: answerConfigVersion({ chatBackend }),
             },
             activeGenerationId: activeId,
             connectors,
