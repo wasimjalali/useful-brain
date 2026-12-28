@@ -19,7 +19,7 @@ export type SegmentedOption = {
 // to the ground's black and the picked option takes the fill, or it would look pressed in.
 const TRACK = "shrink-0 gap-0.5 bg-fill p-0.75 dark:bg-background";
 const OPTION =
-  "min-h-7 shrink-0 gap-1.5 whitespace-nowrap px-3 py-0 text-sm font-normal text-foreground-3 hover:text-foreground disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
+  "min-h-7 shrink-0 gap-1.5 whitespace-nowrap px-3 py-0 text-sm font-normal text-foreground-3 transition-[background-color,color,box-shadow,scale] duration-(--app-dur-tone) ease-out hover:text-foreground not-disabled:active:scale-(--app-press) disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-100";
 
 function OptionContent({ option }: { option: SegmentedOption }) {
   return (

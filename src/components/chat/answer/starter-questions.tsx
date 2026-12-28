@@ -117,7 +117,7 @@ function Starters({ pool, idle, onPick }: StarterQuestionsProps) {
       </Suggestions>
       {canShuffle ? (
         <Button
-          className="ub-ring mt-1 h-8 gap-2 rounded-lg px-5 text-xs font-normal text-muted-foreground hover:bg-fill hover:text-foreground active:bg-fill-hover"
+          className="ub-press-glyph ub-ring mt-1 h-8 gap-2 rounded-lg px-5 text-xs font-normal text-muted-foreground hover:bg-fill hover:text-foreground active:bg-fill-hover"
           onClick={() => {
             setShuffled(true);
             setDealt(dealAll(pool, dealt));

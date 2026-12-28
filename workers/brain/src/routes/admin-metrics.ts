@@ -359,12 +359,12 @@ export async function handleAdminMetricsRoute(input: {
 
   if (path === "/admin/overview") {
     const range = requireRange(url);
-    const body = {
-      ...(await loadOverview(operations, now, owner, range)),
-      tokenUsage: await loadTokenUsage(operations, now, owner),
-    };
+    const [overview, tokenUsage] = await Promise.all([
+      loadOverview(operations, now, owner, range),
+      loadTokenUsage(operations, now, owner),
+    ]);
     done("admin-overview");
-    return json(body, requestId);
+    return json({ ...overview, tokenUsage }, requestId);
   }
 
   if (path === "/admin/health") {

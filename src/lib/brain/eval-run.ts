@@ -3,8 +3,7 @@ import { isAdminPrincipal } from "../auth/admin";
 import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
 import { EXPECTED_DOCUMENT_IDS, questionsFor, scoreAskedQuestion, type AskedQuestion } from "../eval/asked-questions";
-import { answerModel } from "../models/answer-model";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
+import { answerConfigVersion, answerModel } from "../models/answer-model";
 import type { OperationsDatabase } from "../store/conversations";
 import type { SqlExecutor } from "../store/corpus-d1";
 import {
@@ -73,13 +72,16 @@ export async function askableQuestions(
   return { generationId, questions: questionsFor(titles) };
 }
 
-/** What this build answers with. A run records both and stops when a later build differs. */
-function buildVersions() {
-  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT) };
-}
-
 /** What decides the model a turn answers on. */
 type AnswerModelDeps = Pick<EvalTurnDeps, "runtime" | "ai" | "chatBackend">;
+
+/**
+ * What this build answers with: its prompt, and its retrieval settings with the model's reasoning effort. A run records
+ * both and stops when a later build differs.
+ */
+function buildVersions({ chatBackend }: AnswerModelDeps) {
+  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: answerConfigVersion({ chatBackend }) };
+}
 
 /** The model a turn would answer on, without calling it; null when there's none to call. */
 function answerModelId(turn: AnswerModelDeps): string | null {
@@ -112,7 +114,7 @@ export async function startEvalRun(input: {
     now: input.now,
     corpusGenerationId: generationId,
     answerModel: answerModelId(input.turn),
-    ...buildVersions(),
+    ...buildVersions(input.turn),
   });
   if (created.status !== "started") {
     return created;
@@ -173,7 +175,8 @@ async function answerQuestion(
  * each question is still asked once and after the full wait.
  *
  * The run stops if its starter is no longer an admin, or if the library, what they can read, the prompt, the retrieval
- * settings or the answer model changed, so a completed run always asked one set of questions of one library and one app.
+ * settings, the answer model or its reasoning effort changed, so a completed run always asked one set of questions of
+ * one library and one app.
  */
 export async function advanceEvalRun(input: {
   operations: OperationsDatabase;
@@ -210,7 +213,7 @@ export async function advanceEvalRun(input: {
   }
   const { generationId, questions } = await askableQuestions(input.corpus, principal);
   const question = questions[index];
-  const versions = buildVersions();
+  const versions = buildVersions(input.turn);
   const model = answerModelId(input.turn);
   const unchanged =
     generationId === run.corpusGenerationId &&

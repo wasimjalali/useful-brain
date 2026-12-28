@@ -18,7 +18,7 @@ vi.mock("@/app/settings-actions", () => ({
 
 const adminData = {
   config: {
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     embeddingModel: "@cf/baai/bge-m3",
     rerankerModel: "@cf/baai/bge-reranker-base",
     retrieval: "Hybrid, keyword and vector",

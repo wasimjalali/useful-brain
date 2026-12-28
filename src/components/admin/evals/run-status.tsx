@@ -43,7 +43,7 @@ export function RunStatus({ run, open }: { run: EvalRunRowView; open: boolean })
         </>
       )}
       {open || run.done === 0 ? null : (
-        <Link className="ub-ring ml-auto rounded-xs font-medium underline underline-offset-2" href={runHref(run.id)} scroll={false}>
+        <Link className="ub-ring ml-auto rounded-xs font-medium underline underline-offset-2 transition-colors duration-(--app-dur-tone) hover:text-foreground-3" href={runHref(run.id)} scroll={false}>
           {running ? "See answers so far" : "See its answers"}
         </Link>
       )}

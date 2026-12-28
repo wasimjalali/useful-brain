@@ -223,7 +223,7 @@ describe("RunReport", () => {
     expectedCited: { value: "6 of 7", note: "Was 7 of 7" },
     latency: { value: "2.4 s", note: null },
     model: "DeepSeek V4.1 Flash",
-    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     generation: "g-c305cf57",
     generationId: "g-c305cf57-1",
     versions: null,

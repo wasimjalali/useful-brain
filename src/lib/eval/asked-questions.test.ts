@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MISSING_PART_TEXT } from "../answer/contract";
 import {
   EXPECTED_DOCUMENT_IDS,
   askedQuestion,
@@ -63,6 +64,16 @@ describe("the questions a run from the page asks", () => {
       expect(tries.map((given) => scoreAskedQuestion(question, given).status), question.id).toEqual(
         tries.map((given) => scoreBrightwellAnswer(full, given).status),
       );
+    }
+  });
+
+  it("never passes an answer that says part of the question wasn't found, whatever it cites", () => {
+    for (const question of questionsFor(every)) {
+      const { structuredAnswer, ...rest } = answer("grounded", question.expectedDocumentIds);
+      const paragraphs = [...structuredAnswer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
+      const partial = { ...rest, structuredAnswer: { ...structuredAnswer, paragraphs } };
+      expect(scoreAskedQuestion(question, partial).status, question.id).toBe("fail");
+      expect(scoreBrightwellAnswer(toEvalQuestion(locked.get(question.id)!), partial).status, question.id).toBe("fail");
     }
   });
 

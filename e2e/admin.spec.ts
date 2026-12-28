@@ -103,6 +103,33 @@ test.describe("on the shared demo visitor", () => {
     await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 
+  test("in a narrow window a header's actions and a To fix row's step go under the text, and beside it from 1024px", async ({
+    page,
+  }, testInfo) => {
+    // Both read at once: the design page scrolls by itself while it loads.
+    const below = async (lower: Locator, upper: Locator) =>
+      lower.evaluate(
+        (low, up) => low.getBoundingClientRect().top >= up!.getBoundingClientRect().bottom,
+        await upper.elementHandle(),
+      );
+    for (const width of [640, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      // The demo's own To fix offers no steps, so the row is the sample one. Its header is the one Overview has.
+      await page.goto("/design-check");
+      const row = page.getByRole("list", { name: "To fix", exact: true }).first().getByRole("listitem").first();
+      const step = row.getByRole("button", { name: /^Write the answer: / });
+      await expect(step).toBeVisible();
+      expect(await below(step, row.getByText(/^No answer · /)), `row at ${width}px`).toBe(width < 768);
+      await testInfo.attach(`to-fix-row-${width}`, { body: await row.screenshot(), contentType: "image/png" });
+
+      await page.goto("/admin/overview");
+      await heading(page, "Overview");
+      const period = page.getByRole("radiogroup", { name: "Period" });
+      expect(await below(period, page.getByText(/^Last 7 days · /)), `header at ${width}px`).toBe(width < 768);
+      await testInfo.attach(`header-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+    }
+  });
+
   test("Sources shows the active generation, no open draft and a searchable document list", async ({ page }) => {
     await page.goto("/admin/sources");
     await heading(page, "Sources");

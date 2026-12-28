@@ -1,3 +1,4 @@
+import { hasMissingPart } from "../answer/contract";
 import type { EvalCategory, EvalQuestion } from "./northwind-loader";
 
 /** Passed only by saying there isn't enough evidence. Kept here, not in the loader, so Brain can score without node:fs. */
@@ -7,7 +8,7 @@ export type NorthwindAnswerForEval = {
   answer: string;
   structuredAnswer: {
     answerType: "grounded" | "insufficient_evidence";
-    paragraphs: Array<{ text: string; citations: string[] }>;
+    paragraphs: Array<{ text: string; citations: string[]; kind?: string }>;
   };
   retrieval: {
     results: Array<{
@@ -41,6 +42,8 @@ export type NorthwindAnswerScore = {
   /** Expected facts the answer doesn't state, by their first spelling; absent when the question names no facts. */
   missingFacts?: string[];
   refusalReason?: string;
+  /** The answer says part of the question wasn't found. Absent on every other answer. */
+  missingPart?: true;
 };
 
 const LOOPBACK_SKIP =
@@ -146,6 +149,7 @@ export function scoreNorthwindAnswer(
     vectorDegradedCount: answer.vectorDegradedCount ?? 0,
     ...(missingFacts ? { missingFacts } : {}),
     ...(answer.refusalReason ? { refusalReason: answer.refusalReason } : {}),
+    ...(hasMissingPart(answer.structuredAnswer) ? { missingPart: true as const } : {}),
   };
 
   if (question.category === "permission" && options.liveLoopback) {
@@ -230,6 +234,15 @@ export function scoreNorthwindAnswer(
       ...base,
       status: "fail",
       detail: `Cited the expected documents but didn't state: ${missingFacts.join(", ")}.`,
+    };
+  }
+
+  // Every question here can be answered whole, so an answer that says it isn't one never passes.
+  if (base.missingPart) {
+    return {
+      ...base,
+      status: "fail",
+      detail: "Cited the expected documents but said part of the question wasn't found.",
     };
   }
 

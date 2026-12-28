@@ -11,6 +11,10 @@
  * `--expect-model` sends no override: it names the model the Brain's own backend runs (Gemini when that wrangler dev
  * has CHAT_BACKEND=vertex-gateway and the gateway settings) and fails closed on any other.
  *
+ * `--effort high|low|none` runs the production model at that reasoning effort (loopback Brain only) and writes to files
+ * of its own. `--pace <seconds>` is the least time between two turn starts: the model allows 20 requests a minute and a
+ * turn makes about 3. A turn with a failed model call stops the run; continue it with `--resume`.
+ *
  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
  * document. Every other category passes on citing gold documents; `citedOther` counts answers that also cite another.
  */
@@ -18,7 +22,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { CHAT_MODEL_ID } from "../models/selection";
+import { CHAT_MODEL_ID, EVAL_REASONING_EFFORTS, type ReasoningEffort } from "../models/selection";
 import type { SeedDocumentInput } from "../store/corpus-seed";
 import { SCORED_AS } from "./asked-questions";
 import {
@@ -117,9 +121,12 @@ export async function assertBrightwellCorpus(brainUrl: string, seedIds: string[]
   }
 }
 
-/** `lockedDir` keeps another harness's locked set, such as the conversations, off this one's files. */
-export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked") {
-  const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}`;
+/**
+ * `lockedDir` keeps another harness's locked set, such as the conversations, off this one's files, and an asked-for
+ * `effort` keeps its run off the other efforts'.
+ */
+export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked", effort?: ReasoningEffort) {
+  const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}${effort ? `.effort-${effort}` : ""}`;
   // Tuning sets sit one folder down, so no file name can land on the locked run's outputs.
   const dir = questionsFile
     ? path.join(
@@ -150,6 +157,15 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
   const model = value("--model");
   const expectModel = value("--expect-model");
   if (model && expectModel) throw new Error("--model sends an override and --expect-model sends none: pick one");
+  const effortFlag = value("--effort");
+  const effort = EVAL_REASONING_EFFORTS.find((candidate) => candidate === effortFlag);
+  if (effortFlag && !effort) throw new Error(`--effort must be one of ${EVAL_REASONING_EFFORTS.join(", ")}`);
+  if (effort && (model ?? expectModel ?? CHAT_MODEL_ID) !== CHAT_MODEL_ID) {
+    throw new Error("--effort is for the production model: drop --model and --expect-model");
+  }
+  const pace = value("--pace");
+  const paceMs = pace === undefined ? 0 : Number(pace) * 1000;
+  if (pace !== undefined && !(paceMs > 0 && Number.isFinite(paceMs))) throw new Error("--pace needs a number of seconds above 0");
   const questions = value("--questions");
   const questionsFile = questions ? path.resolve(questions) : undefined;
   if (questionsFile && canonicalPath(questionsFile) === canonicalPath(lockedFile)) {
@@ -159,6 +175,8 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
     brainUrl: brainUrl.replace(/\/$/, ""),
     model,
     expectModel,
+    effort,
+    paceMs,
     questionsFile,
     resume: argv.includes("--resume"),
     scoreUnavailable: argv.includes("--score-unavailable"),
@@ -226,7 +244,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
   const { questions } = loadBrightwellQuestions(args.questionsFile ?? set.questionsFile);
   if (questions.length === 0) throw new Error("the question file has no questions");
   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
-  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir);
+  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir, args.effort);
   const { seed } = set;
   const seedIds = seed.map((document) => document.documentId);
   const evalQuestions = questions.map(toEvalQuestion);
@@ -243,6 +261,8 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
       score: scoreBrightwellAnswer,
       paths,
       expectedModel: model,
+      reasoningEffort: args.effort,
+      paceMs: args.paceMs,
     },
   );
   await assertBrightwellCorpus(args.brainUrl, seedIds);

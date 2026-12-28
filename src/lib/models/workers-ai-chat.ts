@@ -134,10 +134,12 @@ export function createWorkersAiChatStream(
   reading: ChatResponseReading = WORKERS_AI_READING,
   /** Send the message's text as it is written. The runner must read `onText` (`withStreamedChat`). */
   streamText = false,
+  /** Sent as `reasoning_effort`; left out when undefined, so the model runs at its own default. */
+  reasoningEffort?: string,
 ): StreamFunction<"openai-completions"> {
   return (model: Model<"openai-completions">, context: Context, options?: SimpleStreamOptions) => {
     const stream = createAssistantMessageEventStream();
-    void runChat(ai, reading, streamText, model, context, options, stream).catch((error) => {
+    void runChat(ai, reading, streamText, reasoningEffort, model, context, options, stream).catch((error) => {
       const reason = options?.signal?.aborted ? ("aborted" as const) : ("error" as const);
       const failed: AssistantMessage = {
         role: "assistant",
@@ -161,6 +163,7 @@ async function runChat(
   ai: WorkersAiChatRunner,
   reading: ChatResponseReading,
   streamText: boolean,
+  reasoningEffort: string | undefined,
   model: Model<"openai-completions">,
   context: Context,
   options: SimpleStreamOptions | undefined,
@@ -175,6 +178,7 @@ async function runChat(
     // The seed is best-effort per the Workers AI schema.
     temperature: 0,
     seed: 7,
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
   };
   if (tools.length > 0) {
     payload.tools = tools;

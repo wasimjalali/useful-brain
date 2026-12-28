@@ -16,7 +16,7 @@ const steps: TraceStepView[] = [
   { step: "rerank", detail: "floor: 0.05 · chunk1: c-1 · score1: 0.064 · wobble: 3", duration: "-" },
   {
     step: "generate",
-    detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1017 · citations: 0 · toolProposals: 0",
+    detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1214 · citations: 0 · toolProposals: 0",
     duration: "43200 ms",
   },
   { step: "result", detail: "answerType: insufficient_evidence", duration: "-" },
@@ -69,7 +69,7 @@ describe("TraceTimeline", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(GEN);
     fireEvent.blur(screen.getByText("g-55d7d6cf"));
     fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
   });
 
   it("formats durations in seconds on the step's line", () => {

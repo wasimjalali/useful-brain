@@ -47,7 +47,7 @@ async function authed(
   init: { method?: string; json?: unknown; email?: string; withoutCorpus?: boolean } = {},
 ): Promise<Response> {
   const token = await signToken(signing.privateKey, signing.kid, {
-    email: init.email ?? "alice@karkoai.com",
+    email: init.email ?? "alice@example.com",
   });
   const body = init.json === undefined ? null : JSON.stringify(init.json);
   return fetchWorker(
@@ -225,7 +225,7 @@ describe("Brain UI APIs", () => {
     await env.OPERATIONS_DB.prepare(
       `INSERT OR IGNORE INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
     )
-      .bind("principal-sam", "user", "sam@karkoai.com", 1)
+      .bind("principal-sam", "user", "sam@example.com", 1)
       .run();
     await env.OPERATIONS_DB.prepare(
       `INSERT OR IGNORE INTO roles (principal_id, role) VALUES (?, ?)`,
@@ -234,7 +234,7 @@ describe("Brain UI APIs", () => {
       .run();
     const response = await authed("/knowledge/seed", {
       method: "POST",
-      email: "sam@karkoai.com",
+      email: "sam@example.com",
       json: {
         documents: [
           {

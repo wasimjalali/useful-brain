@@ -18,6 +18,7 @@ import {
   type EvalRunStartResponse,
 } from "../../../src/lib/contracts/admin-metrics";
 import { DEMO_MODEL_ID, createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
+import { answerConfigVersion } from "../../../src/lib/models/answer-model";
 import { CHAT_MODEL_ID } from "../../../src/lib/models/selection";
 import { askedQuestion } from "../../../src/lib/eval/asked-questions";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
@@ -29,7 +30,6 @@ import {
   loadEvalRunState,
   type StoredEvalCase,
 } from "../../../src/lib/store/eval-runs";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../../../src/lib/retrieve/fingerprint";
 import { removePerson } from "../../../src/lib/store/people";
 import { personaCookies } from "./admin-helpers";
 import { seedSessionUser } from "./seed";
@@ -134,7 +134,7 @@ async function seedRun(input: {
       generationId,
       input.heartbeatAt ?? input.startedAt,
       PROMPT_VERSION,
-      fingerprintId(REAL_STACK_FINGERPRINT),
+      answerConfigVersion({}),
     )
     .run();
 }
@@ -169,6 +169,7 @@ describe("eval run routes", () => {
     ["GET", "/admin/evals/runs"],
     ["POST", "/admin/evals/runs"],
     ["GET", "/admin/evals/runs/eval-1"],
+    ["GET", "/admin/evals/runs/latest"],
   ])("refuses a member on %s %s, and starts nothing", async (method, path) => {
     expect((await call(path, cookies["member-maya"], method)).status).toBe(403);
     expect(sent).toEqual([]);
@@ -181,7 +182,7 @@ describe("eval run routes", () => {
     expect(run).toMatchObject({ status: "running", total: JORDANS.length, done: 0, startedBy: "Jordan Ellis" });
     expect(run.corpusGenerationId).toMatch(/\S/);
     expect(run.promptVersion).toMatch(/\S/);
-    expect(run.retrievalConfigVersion).toContain("real-stack");
+    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(sent).toEqual([{ kind: "eval_run", runId: run.id, index: 0 }]);
 
     const second = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
@@ -260,12 +261,36 @@ describe("eval run routes", () => {
     }));
     await seedRun({ id: "eval-old", status: "completed", startedAt: 1000, results: old });
     await seedRun({ id: "eval-old-stopped", status: "interrupted", startedAt: 1500, total: 10 });
+    expect((await call("/admin/evals/runs/latest", cookies["member-jordan"])).status).toBe(404);
     await seedRun({ id: "eval-new", status: "completed", startedAt: 2000, results: JORDANS.map((id) => result(id)) });
+    await seedRun({ id: "eval-old-newest", status: "completed", startedAt: 2500, results: old });
+    expect((await open("latest")).run.id).toBe("eval-new");
     const { runs } = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
     expect(runs.map((run) => [run.id, run.previousId])).toEqual([["eval-new", null]]);
     expect((await open("eval-new")).previous).toBeNull();
     expect((await call("/admin/evals/runs/eval-old", cookies["member-jordan"])).status).toBe(404);
-    expect(await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM eval_runs`).first()).toEqual({ n: 3 });
+    expect(await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM eval_runs`).first()).toEqual({ n: 4 });
+  });
+
+  it("opens the newest completed run as latest, else the newest, and says so when there is none", async () => {
+    const latest = () => call("/admin/evals/runs/latest", cookies["member-jordan"]);
+    expect((await latest()).status).toBe(404);
+
+    await seedRun({ id: "eval-stopped", status: "interrupted", startedAt: 1000 });
+    await seedRun({ id: "eval-running", status: "running", startedAt: 2000 });
+    expect(((await (await latest()).json()) as EvalRunDetailResponse).run.id).toBe("eval-running");
+
+    await seedRun({ id: "eval-first", status: "completed", startedAt: 500, results: JORDANS.map((id) => result(id)) });
+    // As many questions, one of them another: newer than eval-first, but not what the latest run is compared with.
+    const others = JORDANS.map((id) => result(id === "bw050" ? "bw003" : id));
+    await seedRun({ id: "eval-other", status: "completed", startedAt: 550, results: others });
+    const second = JORDANS.map((id) => result(id, id === "bw001" ? "fail" : "pass"));
+    await seedRun({ id: "eval-second", status: "completed", startedAt: 600, results: second });
+    const body = (await (await latest()).json()) as EvalRunDetailResponse;
+    expect(body.run.id).toBe("eval-second");
+    expect(body.previous).toEqual({ id: "eval-first", startedAt: 500 });
+    expect(body.newlyFailing).toEqual(["bw001"]);
+    expect(body).toEqual(await open("eval-second"));
   });
 
   it("details a run with what flipped since the last completed run that asked the same questions", async () => {
@@ -443,6 +468,7 @@ describe("eval run steps", () => {
   it.each([
     ["prompt", "prompt_version", "grounded-answer.before"],
     ["retrieval settings", "retrieval_config_version", "real-stack-before"],
+    ["model's reasoning effort", "retrieval_config_version", answerConfigVersion({}).replace("effort-high", "effort-low")],
     ["answer model", "answer_model", "another-model"],
   ])("stops a run when the %s changed, so no run mixes two versions of the app", async (_name, column, value) => {
     await seedRun({ id: "eval-redeployed", status: "running", startedAt: Date.now(), total: JORDANS.length, results: [result("bw001")] });

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { CHAT_MODEL_ID } from "../models/selection";
 import { BRIGHTWELL_LOCKED_FILE, loadBrightwellQuestions } from "./brightwell-questions";
 import { FULL_CHECK, PERMISSION_QUESTIONS } from "./full-check";
 
@@ -25,12 +24,6 @@ type Findings = {
 };
 type Summary = { results: { questionId: string; retrievedDocumentIds: string[]; citedDocumentIds: string[] }[] };
 
-/**
- * The run's files arrive with #403, which also moves the app to the model it measured. Until then there's no file to
- * read. With #403 in, this line stops compiling: delete it and both `skipIf`.
- */
-const beforeItsModel = CHAT_MODEL_ID === "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
-
 describe("the full check the Evals page shows", () => {
   it("adds up over the locked questions", () => {
     const failed = new Set(FULL_CHECK.failedIds);
@@ -46,7 +39,7 @@ describe("the full check the Evals page shows", () => {
     expect(Object.keys(principals)).toHaveLength(FULL_CHECK.people);
   });
 
-  it.skipIf(beforeItsModel)("is the committed run, number for number", () => {
+  it("is the committed run, number for number", () => {
     const { model, pipelineVersion, live } = committed<Findings>("findings");
     expect(FULL_CHECK.model).toBe(model);
     expect(pipelineVersion.endsWith(`|effort-${FULL_CHECK.effort}`)).toBe(true);
@@ -57,7 +50,7 @@ describe("the full check the Evals page shows", () => {
     );
   });
 
-  it.skipIf(beforeItsModel)("asked the whole locked set, and found no one a document they can't read", () => {
+  it("asked the whole locked set, and found no one a document they can't read", () => {
     const { results } = committed<Summary>("live-summary");
     const forbidden = new Map(questions.map((question) => [question.questionId, question.forbiddenDocumentIds]));
     expect(results.map((result) => result.questionId)).toEqual(questions.map((question) => question.questionId));

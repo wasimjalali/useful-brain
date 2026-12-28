@@ -32,7 +32,7 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   expectedSources: 7,
   expectedCited: 6,
   medianLatencyMs: 2400,
-  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
   corpusGenerationId: "g-c305cf57-1234",
   promptVersion: "p-3",
   retrievalConfigVersion: "real-stack-v2",
@@ -164,7 +164,9 @@ describe("mapRunDetail", () => {
   });
 
   it.each([
-    [{}, "Same model, generation, prompt and retrieval settings."],
+    [{}, "Same model, generation, prompt and settings."],
+    // The configuration version holds the retrieval profile and the answer model's reasoning effort.
+    [{ retrievalConfigVersion: "real-stack-v2|effort-low" }, "The settings changed between them."],
     [{ answerModel: "google/gemini-3.8-flash" }, "The model changed between them."],
     [{ answerModel: "google/gemini-3.8-flash", corpusGenerationId: "g-other", promptVersion: "p-2" }, "The model, generation and prompt changed between them."],
     // An unknown version can't be called the same.

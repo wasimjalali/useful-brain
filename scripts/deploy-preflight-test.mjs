@@ -2,7 +2,9 @@
 // configs and the preview runbook; touches no Cloudflare account.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -62,4 +64,41 @@ test('R2 checks carry the bucket jurisdiction', () => {
 test('production and unknown targets are refused', () => {
   assert.throws(() => targetResources('production'), /unknown target/)
   assert.throws(() => targetResources('nope'), /unknown target/)
+})
+
+// The gate's own script from deploy.yml, run with the values GitHub would pass it.
+function gate({ repository = 'wasimjalali/useful-brain', event = 'push', ref = 'refs/heads/main', enabled = 'true' }) {
+  const workflow = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8')
+  const script = /- id: gate\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '')
+  const dir = mkdtempSync(join(tmpdir(), 'gate-'))
+  try {
+    const output = join(dir, 'output')
+    writeFileSync(output, '')
+    const run = spawnSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, REPOSITORY: repository, EVENT: event, REF: ref, ENABLED: enabled, PREVIEW_ENABLED: '' },
+    })
+    return { status: run.status, outputs: readFileSync(output, 'utf8').trim().split('\n').filter(Boolean), log: run.stdout }
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+
+test('our repository deploys staging and the demo on a push, and the demo by hand', () => {
+  assert.deepEqual(gate({}).outputs, ['target=staging', 'demo=true', 'ci=true'])
+  assert.deepEqual(gate({ event: 'workflow_dispatch' }).outputs, ['target=', 'demo=true', 'ci=true'])
+})
+
+test('a copy of the repository deploys staging and never the demo', () => {
+  const repository = 'someone/useful-brain'
+  assert.deepEqual(gate({ repository }).outputs, ['target=staging', 'demo=false', 'ci=true'])
+  const manual = gate({ repository, event: 'workflow_dispatch' })
+  assert.equal(manual.status, 1)
+  assert.deepEqual(manual.outputs, [])
+})
+
+test('with deploys off, a push still runs CI and deploys nothing', () => {
+  for (const repository of ['wasimjalali/useful-brain', 'someone/useful-brain']) {
+    assert.deepEqual(gate({ repository, enabled: '' }).outputs, ['ci=true'])
+  }
 })

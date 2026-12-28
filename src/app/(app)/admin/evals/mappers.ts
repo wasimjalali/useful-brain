@@ -219,12 +219,12 @@ function mapDifferences(run: EvalRunListItem, before: EvalRunListItem | undefine
     ["model", run.answerModel, before.answerModel],
     ["generation", run.corpusGenerationId, before.corpusGenerationId],
     ["prompt", run.promptVersion, before.promptVersion],
-    ["retrieval settings", run.retrievalConfigVersion, before.retrievalConfigVersion],
+    ["settings", run.retrievalConfigVersion, before.retrievalConfigVersion],
   ];
   const known = pairs.filter(([, now, was]) => now !== null && was !== null);
   const changed = known.filter(([, now, was]) => now !== was).map(([name]) => name);
   if (changed.length) return `The ${listed(changed)} changed between them.`;
-  return known.length === pairs.length ? "Same model, generation, prompt and retrieval settings." : null;
+  return known.length === pairs.length ? "Same model, generation, prompt and settings." : null;
 }
 
 function figure(value: string, before: string | null): EvalFigureView {
