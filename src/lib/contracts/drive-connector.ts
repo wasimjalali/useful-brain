@@ -16,8 +16,10 @@ export type DriveDraftOutcome =
   | "ready"
   /** Live, by an admin's click or by itself (`autoPublished`). */
   | "published"
-  /** Its checks failed or paused, so it can't go live as it is. */
+  /** Its checks failed or paused, so it can't go live as it is. Still open in Sources. */
   | "blocked"
+  /** It failed and closed by itself: nothing is left to act on in Sources. */
+  | "failed"
   | "discarded";
 
 export type DriveChange = { kind: "added" | "changed" | "removed"; name: string };
@@ -61,6 +63,19 @@ export type DriveFolderStatus = {
 
 /** `GET /admin/connectors/drive`. `shareAddress` is null until the operator adds the key. */
 export type DriveConnectorResponse = { shareAddress: string | null; folders: DriveFolderStatus[] };
+
+/** A folder an admin can connect. `sharedBy` is who shared it, when Drive says. */
+export type DriveFolderOption = { name: string; url: string; sharedBy: string | null };
+/**
+ * `GET /admin/connectors/drive/shared`: the folders shared with the address that aren't connected, last shared first.
+ * `more` is true when the list isn't complete.
+ */
+export type DriveSharedResponse = { folders: DriveFolderOption[]; more: boolean };
+/** `POST /admin/connectors/drive/check`: the folder behind a pasted link. Nothing is stored. */
+export type DriveCheckInput = { link: string };
+export type DriveCheckResponse = { folder: DriveFolderOption };
+/** `GET /admin/connectors/drive/nested`: each disconnected folder (by id) that sits inside a connected one, by name. */
+export type DriveNestedResponse = { inside: Record<string, string> };
 
 /** Every write. `stale` means someone changed the folder first and nothing was written. */
 export type DriveFolderMutation = { outcome: "updated" | "stale"; folder: DriveFolderStatus };

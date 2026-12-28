@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 describe("admin gate", () => {
-  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive"]) {
+  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive", "/admin/connectors/drive/shared", "/admin/connectors/drive/nested"]) {
     it(`${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path)).status).toBe(401);
       expect((await call(path, cookies["member-maya"])).status).toBe(403);
@@ -75,7 +75,9 @@ describe("admin gate", () => {
     "/admin/connectors/github/token",
     "/admin/connectors/github/disconnect",
     "/admin/connectors/github/sync",
+    "/admin/connectors/github/repositories",
     "/admin/connectors/drive",
+    "/admin/connectors/drive/check",
     ...["sync", "readers", "auto-publish", "pause", "resume", "disconnect"].map((action) => `/admin/connectors/drive/df-1/${action}`),
   ]) {
     it(`POST ${path}: no cookie is 401, a member is 403`, async () => {

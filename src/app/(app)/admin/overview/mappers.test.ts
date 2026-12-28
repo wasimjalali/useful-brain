@@ -4,7 +4,8 @@ import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } fro
 
 import type { SourcesResponse } from "@/lib/contracts/sources";
 
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, timeAgo, uploadHref } from "./mappers";
+import { timeAgo } from "@/lib/format";
+import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,

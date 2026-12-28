@@ -3,8 +3,8 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
-import { runDriveMaintenance, type DriveEnv } from "../src/routes/admin-drive";
-import type { DriveFolderCheck } from "../../../src/lib/connectors/drive-access";
+import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "../src/routes/admin-drive";
+import type { DriveFolderCheck, OuterFoldersAnswer, SharedFoldersAnswer } from "../../../src/lib/connectors/drive-access";
 import { DRIVE_COPY, type DriveFolderStatus } from "../../../src/lib/contracts/drive-connector";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { DRIVE_CHECK_EVERY_MS } from "../../../src/lib/store/drive-folders";
@@ -22,6 +22,9 @@ const CONNECT = {
 let cookies: Record<PersonaId, string>;
 let check: DriveFolderCheck;
 let checked: string[];
+let shared: SharedFoldersAnswer;
+let outer: OuterFoldersAnswer;
+let asked: string[][];
 let sent: { jobId: string; idempotencyKey: string }[];
 let failQueue: boolean;
 let logs: string[];
@@ -43,6 +46,11 @@ function driveEnv(overrides: Record<string, unknown> = {}) {
       checkFolder: async (folderId: string) => {
         checked.push(folderId);
         return check;
+      },
+      sharedFolders: async () => shared,
+      outerFolders: async (...folders: string[][]) => {
+        asked.push(...folders);
+        return outer;
       },
     },
     ...overrides,
@@ -109,6 +117,9 @@ beforeEach(async () => {
   );
   check = { ok: true, name: "Brightwell handbook" };
   checked = [];
+  shared = { ok: true, folders: [], more: false };
+  outer = { ok: true, outer: {} };
+  asked = [];
   sent = [];
   failQueue = false;
   logs = [];
@@ -214,6 +225,97 @@ describe("connect", () => {
       ]).flat(),
     );
     expect(refusal(await call(BASE, CONNECT))).toEqual([409, "CONFLICT", DRIVE_COPY.tooManyFolders]);
+  });
+});
+
+describe("finding a folder to connect", () => {
+  it("lists the shared folders that aren't connected, and a disconnected one again", async () => {
+    const folder = await connect();
+    shared = {
+      ok: true,
+      folders: [
+        { id: FOLDER, name: "Brightwell handbook", sharedBy: null },
+        { id: "1PayrollFolder", name: "Payroll", sharedBy: "Jordan Ellis" },
+      ],
+      more: true,
+    };
+    const payroll = { name: "Payroll", url: "https://drive.google.com/drive/folders/1PayrollFolder", sharedBy: "Jordan Ellis" };
+    const first = await call(`${BASE}/shared`);
+    expect([first.status, first.body]).toEqual([200, { folders: [payroll], more: true }]);
+    await call(`${BASE}/${folder.id}/disconnect`, {});
+    expect((await call(`${BASE}/shared`)).body.folders.map((item: { name: string }) => item.name)).toEqual(["Brightwell handbook", "Payroll"]);
+  });
+
+  it("names a pasted link's folder and stores nothing", async () => {
+    const found = await call(`${BASE}/check`, { link: CONNECT.link });
+    expect([found.status, found.body]).toEqual([
+      200,
+      { folder: { name: "Brightwell handbook", url: `https://drive.google.com/drive/folders/${FOLDER}`, sharedBy: null } },
+    ]);
+    expect(refusal(await call(`${BASE}/check`, { link: "handbook" }))).toEqual([400, "VALIDATION_FAILED", DRIVE_COPY.link]);
+    check = { ok: false, code: "NOT_SHARED" };
+    expect(refusal(await call(`${BASE}/check`, { link: CONNECT.link }))).toEqual([400, "FOLDER_NOT_SHARED", DRIVE_COPY.notShared]);
+    expect(await rows("SELECT id FROM drive_folders")).toEqual([]);
+    expect(await audit()).toEqual([]);
+    check = { ok: true, name: "Brightwell handbook" };
+    await connect();
+    expect(refusal(await call(`${BASE}/check`, { link: CONNECT.link }))).toEqual([409, "CONFLICT", DRIVE_COPY.alreadyConnected]);
+  });
+
+  it("answers with fixed copy when Google refuses, and isn't there in the demo", async () => {
+    shared = { ok: false, code: "RATE_LIMITED" };
+    expect(refusal(await call(`${BASE}/shared`))).toEqual([429, "RATE_LIMITED", DRIVE_COPY.rateLimited]);
+    expect(refusal(await call(`${BASE}/shared`, undefined, { DRIVE_ACCESS: undefined }))).toEqual([503, "KEY_UNAVAILABLE", DRIVE_COPY.notSetUp]);
+    const route = (path: string, method: string) =>
+      handleAdminDriveRoute({
+        request: new Request(`https://brain.internal${path}`, { method }),
+        path,
+        env: driveEnv() as unknown as DriveEnv,
+        demo: true,
+        principal: {} as never,
+        requestId: "r",
+        started: 0,
+      });
+    expect([await route(`${BASE}/shared`, "GET"), await route(`${BASE}/nested`, "GET"), await route(`${BASE}/check`, "POST")]).toEqual([null, null, null]);
+  });
+
+  it("names the connected folder around a disconnected one, and asks Google only when there can be one", async () => {
+    const inner = await connect();
+    await finishSync();
+    expect((await call(`${BASE}/nested`)).body).toEqual({ inside: {} });
+    await call(`${BASE}/${inner.id}/disconnect`, {});
+    expect((await call(`${BASE}/nested`)).body).toEqual({ inside: {} });
+    expect(asked).toEqual([]);
+    check = { ok: true, name: "Everything" };
+    await call(BASE, { ...CONNECT, link: "https://drive.google.com/drive/folders/1EverythingFolder" });
+    outer = { ok: true, outer: { [FOLDER]: "1EverythingFolder" } };
+    expect((await call(`${BASE}/nested`)).body).toEqual({ inside: { [inner.id]: "Everything" } });
+    expect(asked).toEqual([[FOLDER], ["1EverythingFolder"]]);
+  });
+});
+
+describe("the last draft", () => {
+  /** A sync that put a changed file into a draft, as the workflow leaves it. */
+  async function draftFrom(folder: DriveFolderStatus) {
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    await env.CORPUS_DB.prepare(
+      `UPDATE drive_syncs SET status = 'succeeded', generation_id = ?, finished_at = 5, changes_json = '[{"kind":"added","name":"Leave policy"}]'
+       WHERE drive_folder_id = ?`,
+    ).bind(draft.generationId, folder.id).run();
+    return draft.generationId;
+  }
+
+  it("tells one whose checks failed, still open in Sources, from one that failed and closed", async () => {
+    const generationId = await draftFrom(await connect());
+    try {
+      await env.CORPUS_DB.prepare(`INSERT INTO draft_checks (generation_id, status, error_code, started_at) VALUES (?, 'failed', 'ACL_LEAK', 1)`)
+        .bind(generationId)
+        .run();
+      expect((await status()).lastChange).toMatchObject({ outcome: "blocked" });
+    } finally {
+      await failDraft(env.CORPUS_DB as never, generationId, "TIMED_OUT");
+    }
+    expect((await status()).lastChange).toMatchObject({ outcome: "failed", changes: [{ kind: "added", name: "Leave policy" }] });
   });
 });
 

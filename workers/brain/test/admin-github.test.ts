@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
+import { handleAdminGithubRoute } from "../src/routes/admin-github";
+import { syncBatchId } from "../../../src/lib/store/connector-syncs";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -73,11 +75,23 @@ async function connectorRow() {
   return env.CORPUS_DB.prepare("SELECT * FROM connectors").first<Record<string, unknown>>();
 }
 
+/** Connects, and ends the first sync as the workflow would when nothing changed. */
 async function connected() {
   githubAnswers.push(REPO_OK(), BRANCH_OK());
   const result = await call(BASE, CONNECT);
   expect(result.status).toBe(200);
+  await env.CORPUS_DB.prepare("DELETE FROM connector_syncs").run();
+  sent = [];
   return result.body.connector as { revision: number };
+}
+
+async function whileDraftIsOpen(work: () => Promise<void>) {
+  const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+  try {
+    await work();
+  } finally {
+    await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+  }
 }
 
 beforeAll(async () => {
@@ -131,7 +145,7 @@ afterEach(async () => {
 });
 
 describe("connect", () => {
-  it("checks the token against GitHub, then stores it sealed with the default branch", async () => {
+  it("checks the token against GitHub, stores it sealed with the default branch and starts the first sync", async () => {
     expect((await call(BASE)).body).toEqual({ connector: null });
     githubAnswers.push(REPO_OK(), BRANCH_OK());
     const { status, body } = await call(BASE, CONNECT);
@@ -146,9 +160,12 @@ describe("connect", () => {
         pathPrefix: "docs",
         readers: { kind: "departments", names: ["engineering"] },
         revision: 1,
-        lastSync: null,
+        lastSync: { status: "queued", errorCode: null, finishedAt: null },
+        lastChange: null,
+        draftOpen: false,
       },
     });
+    expect(sent).toEqual([{ jobId: expect.stringMatching(/^cs-/), idempotencyKey: expect.stringMatching(/^cs-/) }]);
     expect(fetchSpy.mock.calls.map(([request]) => (request as Request).url)).toEqual([
       "https://api.github.com/repos/brightwell-synthetic/handbook",
       "https://api.github.com/repos/brightwell-synthetic/handbook/branches/main",
@@ -166,9 +183,9 @@ describe("connect", () => {
 
   it.each([
     ["a classic token", { ...CONNECT, token: `ghp_${"a".repeat(36)}` }, "Use a fine-grained token. It starts with github_pat_."],
-    ["no owner", { ...CONNECT, repository: "handbook" }, "Enter the repository as owner/name."],
+    ["no owner", { ...CONNECT, repository: "handbook" }, "Enter the repository as owner/name, or paste its link."],
     ["a dot segment branch", { ...CONNECT, branch: "../main" }, "That branch name isn't valid."],
-    ["a dot segment prefix", { ...CONNECT, pathPrefix: "docs/../hr" }, "That path prefix isn't valid."],
+    ["a dot segment prefix", { ...CONNECT, pathPrefix: "docs/../hr" }, "That folder isn't valid. Enter its path in the repository, such as docs."],
     ["admin as a reader", { ...CONNECT, readers: { kind: "roles", names: ["admin"] } }, "Pick who can read these files."],
     ["no readers", { ...CONNECT, readers: undefined }, "Pick who can read these files."],
   ])("refuses %s before calling GitHub", async (_name, input, message) => {
@@ -198,6 +215,16 @@ describe("connect", () => {
     expect(logs.some((line) => line.includes(`"errorCode":"${code}"`))).toBe(true);
   });
 
+  it("connects while another draft is open, and says a sync has to wait for it", async () => {
+    await whileDraftIsOpen(async () => {
+      githubAnswers.push(REPO_OK(), BRANCH_OK());
+      const { status, body } = await call(BASE, CONNECT);
+      expect([status, body.connector.status, body.connector.lastSync, body.connector.draftOpen]).toEqual([200, "connected", null, true]);
+      expect(sent).toEqual([]);
+    });
+    expect((await call(BASE)).body.connector.draftOpen).toBe(false);
+  });
+
   it("refuses to seal under a missing or private key, before calling GitHub", async () => {
     for (const key of ["", JSON.stringify({ ...JSON.parse(publicKey), d: "AQAB" })]) {
       const { status, body } = await call(BASE, CONNECT, cookies["member-jordan"], { CONNECTOR_TOKEN_PUBLIC_KEY: key });
@@ -210,6 +237,62 @@ describe("connect", () => {
     await connected();
     const again = await call(BASE, { ...CONNECT, token: CANARY_2 });
     expect([again.status, again.body.code]).toEqual([409, "CONFLICT"]);
+  });
+});
+
+describe("what a pasted token can read", () => {
+  const LIST = `${BASE}/repositories`;
+  const REPOSITORIES = () =>
+    github(200, [
+      { full_name: "brightwell-synthetic/handbook", default_branch: "main", private: true },
+      { full_name: "brightwell-synthetic/docs", default_branch: "trunk", private: false },
+    ]);
+
+  it("lists it and stores nothing, not even in the log", async () => {
+    githubAnswers.push(REPOSITORIES());
+    const { status, body } = await call(LIST, { token: CANARY });
+    expect([status, body]).toEqual([
+      200,
+      {
+        repositories: [
+          { repository: "brightwell-synthetic/handbook", defaultBranch: "main", private: true },
+          { repository: "brightwell-synthetic/docs", defaultBranch: "trunk", private: false },
+        ],
+        more: false,
+      },
+    ]);
+    expect((fetchSpy.mock.calls as [Request][]).map(([request]) => request.url)).toEqual([
+      "https://api.github.com/user/repos?sort=pushed&per_page=100&page=1",
+    ]);
+    expect(await connectorRow()).toBeNull();
+    expect(await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM admin_audit").first()).toEqual({ n: 0 });
+    expect(logs.some((line) => line.includes('"operation":"github-repositories"'))).toBe(true);
+  });
+
+  it.each([
+    [() => github(401, `{"message":"Bad credentials ${CANARY}"}`), 400, "TOKEN_REJECTED", "GitHub refused this token. Create a new one and paste it here."],
+    [() => github(429, "{}"), 429, "RATE_LIMITED", "GitHub is rate limiting this token. Try again later."],
+    [() => github(200, { odd: CANARY }), 503, "GITHUB_UNAVAILABLE", "GitHub didn't answer. Try again."],
+  ])("says why it can't, with fixed copy (%#)", async (answer, status, code, message) => {
+    githubAnswers.push(answer());
+    const result = await call(LIST, { token: CANARY });
+    expect([result.status, result.body.code, result.body.message]).toEqual([status, code, message]);
+  });
+
+  it("asks GitHub nothing about a token that isn't fine-grained, and isn't there in the demo", async () => {
+    expect((await call(LIST, { token: `ghp_${"a".repeat(36)}` })).body.code).toBe("VALIDATION_FAILED");
+    expect((await call(LIST, {})).status).toBe(400);
+    const demo = await handleAdminGithubRoute({
+      request: new Request(`https://brain.internal${LIST}`, { method: "POST", body: JSON.stringify({ token: CANARY }) }),
+      path: LIST,
+      env: sessionEnv() as never,
+      demo: true,
+      principal: {} as never,
+      requestId: "r",
+      started: 0,
+    });
+    expect(demo).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -246,6 +329,17 @@ describe("edit, replace token and disconnect", () => {
     expect(replaced.body).toMatchObject({ outcome: "updated", connector: { status: "connected", revision: revision + 1 } });
     expect((await connectorRow())?.token_ciphertext).not.toBe(row?.token_ciphertext);
     expect((await call(`${BASE}/disconnect`, {})).body.connector.status).toBe("revoked");
+  });
+
+  it("starts the sync a refused token stopped, and none when the old token still worked", async () => {
+    const { revision } = await connected();
+    githubAnswers.push(REPO_OK(), BRANCH_OK());
+    expect((await call(`${BASE}/token`, { token: CANARY_2, revision })).body.connector.lastSync).toBeNull();
+    await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'needs_token'").run();
+    githubAnswers.push(REPO_OK(), BRANCH_OK());
+    const replaced = await call(`${BASE}/token`, { token: CANARY, revision: revision + 1 });
+    expect(replaced.body.connector).toMatchObject({ status: "connected", lastSync: { status: "queued" } });
+    expect(sent).toHaveLength(1);
   });
 
   it("checks a replacement token against the stored repository and refuses a stale one", async () => {
@@ -387,13 +481,10 @@ describe("sync now", () => {
     expect((await call(SYNC, { idempotencyKey: "has spaces" })).body).toMatchObject({ code: "VALIDATION_FAILED" });
     expect((await call(SYNC, {})).status).toBe(400);
 
-    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
-    try {
+    await whileDraftIsOpen(async () => {
       const busy = await call(SYNC, { idempotencyKey: "sync-key-busy" });
       expect([busy.status, busy.body.code, busy.body.message]).toEqual([409, "DRAFT_BUSY", "Promote or discard the current draft first."]);
-    } finally {
-      await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
-    }
+    });
 
     await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'needs_token'").run();
     const rejected = await call(SYNC, { idempotencyKey: "sync-key-token" });
@@ -405,6 +496,77 @@ describe("sync now", () => {
 
     expect(await syncRows()).toEqual([]);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("what the last sync changed", () => {
+  it("names the files it added, changed and removed, and what became of its draft", async () => {
+    await connected();
+    await call(`${BASE}/sync`, { idempotencyKey: "sync-key-changes" });
+    const row = (await connectorRow()) as { source_id: string };
+    const [sync] = (await env.CORPUS_DB.prepare("SELECT id FROM connector_syncs").all<{ id: string }>()).results;
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    const draftId = draft.generationId;
+    const file = (generationId: string, name: string) =>
+      env.CORPUS_DB.prepare(
+        `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at)
+         VALUES (?, ?, ?, 'public', 1, ?, 1)`,
+      ).bind(`gh-${name}`, generationId, name, `${name}.md`);
+    const upload = (name: string, stage = "ready") =>
+      env.CORPUS_DB.prepare(
+        `INSERT INTO upload_files (id, batch_id, file_name, byte_size, document_id, stage, error_code, created_at, updated_at)
+         VALUES (?, ?, ?, 1, ?, ?, ?, 1, 1)`,
+      ).bind(`f-${name}`, syncBatchId(sync.id), `${name}.md`, `gh-${name}`, stage, stage === "failed" ? "FILE_EMPTY" : null);
+    try {
+      await env.CORPUS_DB.batch([
+        ...["old", "edited", "kept"].map((name) =>
+          env.CORPUS_DB.prepare("INSERT INTO documents (id, source_id, path, access_scope, created_at) VALUES (?, ?, ?, 'public', 1)").bind(
+            `gh-${name}`,
+            row.source_id,
+            `${name}.md`,
+          ),
+        ),
+        env.CORPUS_DB.prepare("UPDATE drafts SET base_generation_id = 'g-base' WHERE generation_id = ?").bind(draftId),
+        ...["old", "edited", "kept"].map((name) => file("g-base", name)),
+        ...["edited", "kept", "new"].map((name) => file(draftId, name)),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, created_at, source_id)
+           VALUES (?, ?, 'member-jordan', 'public', 'batch-key', 1, ?)`,
+        ).bind(syncBatchId(sync.id), draftId, row.source_id),
+        upload("edited"),
+        upload("new"),
+        upload("empty", "failed"),
+        env.CORPUS_DB.prepare("UPDATE connector_syncs SET status = 'succeeded', generation_id = ?, finished_at = 7").bind(draftId),
+      ]);
+      const changed = async () => (await call(BASE)).body.connector.lastChange;
+      // Still being built: a file not copied over yet isn't a removed one.
+      expect(await changed()).toEqual({
+        at: 7,
+        outcome: "checking",
+        changes: [
+          { kind: "changed", name: "edited.md" },
+          { kind: "added", name: "new.md" },
+        ],
+      });
+      await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(draftId).run();
+      expect(await changed()).toMatchObject({
+        outcome: "ready",
+        changes: [
+          { kind: "changed", name: "edited.md" },
+          { kind: "added", name: "new.md" },
+          { kind: "removed", name: "old.md" },
+        ],
+      });
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("DELETE FROM connector_syncs"),
+        env.CORPUS_DB.prepare("DELETE FROM upload_files WHERE id LIKE 'f-%'"),
+        env.CORPUS_DB.prepare("DELETE FROM upload_batches WHERE idempotency_key = 'batch-key'"),
+        env.CORPUS_DB.prepare("DELETE FROM document_catalog WHERE document_id LIKE 'gh-%'"),
+        env.CORPUS_DB.prepare("DELETE FROM documents WHERE id LIKE 'gh-%'"),
+      ]);
+      await failDraft(env.CORPUS_DB as never, draftId, "DISCARDED");
+    }
   });
 });
 

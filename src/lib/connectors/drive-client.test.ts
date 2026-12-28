@@ -137,6 +137,46 @@ describe("requests", () => {
     expect(searchParams.get("fields")).toContain("canListChildren");
   });
 
+  it("lists the folders shared with the account, page by page, without one it can't open", async () => {
+    const pages = [
+      { files: [{ id: ID, name: "Handbook", sharingUser: { displayName: "Jordan Ellis" }, capabilities: { canListChildren: true } }], nextPageToken: "p2" },
+      {
+        files: [
+          { id: "1PayrollFolder", name: "Payroll", capabilities: { canListChildren: true } },
+          { id: "1LimitedFolder", name: "Limited", capabilities: { canListChildren: false } },
+        ],
+      },
+    ];
+    const { drive, requests } = client(() => Response.json(pages.shift()));
+    expect(await drive.listSharedFolders()).toEqual({
+      folders: [
+        { id: ID, name: "Handbook", sharedBy: "Jordan Ellis" },
+        { id: "1PayrollFolder", name: "Payroll", sharedBy: null },
+      ],
+      more: false,
+    });
+    const [first, second] = requests.slice(1).map((request) => new URL(request.url));
+    expect(`${first!.origin}${first!.pathname}`).toBe("https://www.googleapis.com/drive/v3/files");
+    expect(Object.fromEntries(first!.searchParams)).toMatchObject({
+      q: "sharedWithMe = true and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+      corpora: "user",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    expect(first!.searchParams.has("pageToken")).toBe(false);
+    expect(second!.searchParams.get("pageToken")).toBe("p2");
+  });
+
+  it("stops listing shared folders at the page limit, and passes on Drive's own doubt", async () => {
+    const endless = client(() => Response.json({ files: [], nextPageToken: "again" }));
+    expect(await endless.drive.listSharedFolders()).toEqual({ folders: [], more: true });
+    expect(endless.requests).toHaveLength(4);
+    const unsure = client(() => Response.json({ files: [], incompleteSearch: true }));
+    expect(await unsure.drive.listSharedFolders()).toEqual({ folders: [], more: true });
+    const broken = client(() => Response.json({ files: [{ id: "short", name: "x" }] }));
+    await expect(broken.drive.listSharedFolders()).rejects.toMatchObject({ code: "RESPONSE_INVALID" });
+  });
+
   it("sends no request for an id that isn't one", async () => {
     const { drive, requests } = client(() => Response.json({}));
     await expect(drive.listChildren("x' in parents or '1", null)).rejects.toMatchObject({ code: "RESPONSE_INVALID" });

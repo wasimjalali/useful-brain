@@ -28,22 +28,29 @@ type SyncRow = {
   finished_at: number | null;
 };
 
-type ChangeRow = {
+type ChangeRow = DraftRow & {
   finished_at: number;
   changes_json: string;
-  state: string;
-  generation_error: string | null;
-  check_status: string | null;
   auto_published: number;
 };
 
-function draftOutcome(row: ChangeRow): DriveDraftOutcome {
+/** What a sync's draft is now. */
+export type DraftRow = {
+  state: string;
+  generation_error: string | null;
+  check_status: string | null;
+  closed_at: number | null;
+};
+
+export function draftOutcome(row: DraftRow): DriveDraftOutcome {
   switch (row.state) {
     case "active":
     case "archived":
       return "published";
     case "failed":
-      return row.generation_error === "DISCARDED" ? "discarded" : "blocked";
+      if (row.generation_error === "DISCARDED") return "discarded";
+      // A failed draft stays open in Sources until an admin discards it, unless the failure closed it too.
+      return row.closed_at === null ? "blocked" : "failed";
     case "ready":
       return "ready";
     default:
@@ -75,11 +82,12 @@ export async function driveFolderStatus(
       .first<SyncRow>(),
     db
       .prepare(
-        `SELECT s.finished_at, s.changes_json, g.state, g.error_code AS generation_error, c.status AS check_status,
+        `SELECT s.finished_at, s.changes_json, g.state, g.error_code AS generation_error, c.status AS check_status, d.closed_at,
                 EXISTS (
                   SELECT 1 FROM admin_audit a WHERE a.action = 'generation.auto_promote' AND a.target_id = s.generation_id
                 ) AS auto_published
          FROM drive_syncs s JOIN corpus_generations g ON g.id = s.generation_id
+         LEFT JOIN drafts d ON d.generation_id = s.generation_id
          LEFT JOIN draft_checks c ON c.generation_id = s.generation_id
          WHERE s.drive_folder_id = ? AND s.status = 'succeeded'
          ORDER BY s.created_at DESC, s.rowid DESC LIMIT 1`,

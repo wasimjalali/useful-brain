@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+
+import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
+
+import type { NextStep } from "./connector-summary";
+import { githubSummary, isGithubMoving } from "./github-status";
+
+const AT = Date.UTC(2026, 11, 9);
+const sync = (status: string, errorCode: string | null = null) => ({ status, errorCode, finishedAt: AT });
+const change = (outcome: NonNullable<GithubConnectorStatus["lastChange"]>["outcome"]) => ({ at: AT, changes: [], outcome });
+const connector = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatus => ({
+  status: "connected",
+  hasToken: true,
+  repository: "brightwell-synthetic/handbook",
+  branch: "main",
+  pathPrefix: "",
+  readers: { kind: "everyone" },
+  revision: 1,
+  lastSync: sync("succeeded"),
+  lastChange: change("published"),
+  draftOpen: false,
+  ...over,
+});
+
+describe("githubSummary", () => {
+  it.each<[string, Partial<GithubConnectorStatus>, NextStep]>([
+    ["First sync queued", { lastSync: sync("queued"), lastChange: null }, "syncing"],
+    ["Syncing", { lastSync: sync("running"), draftOpen: true }, "syncing"],
+    ["Checking the draft", { lastChange: change("checking"), draftOpen: true }, null],
+    ["A draft is ready to promote", { lastChange: change("ready"), draftOpen: true }, "sources"],
+    ["The draft can't go live", { lastChange: change("blocked"), draftOpen: true }, "sources"],
+    ["Needs a new token", { status: "needs_token", lastSync: sync("failed", "TOKEN_REJECTED") }, "token"],
+    ["Sync failed", { lastSync: sync("failed", "GITHUB_UNAVAILABLE") }, "sync"],
+    ["The draft failed", { lastChange: change("failed") }, "sync"],
+    ["The draft was discarded", { lastChange: change("discarded") }, "sync"],
+    ["Up to date", { lastSync: sync("no_changes") }, "sync"],
+    ["Not synced yet", { lastSync: null, lastChange: null }, "sync"],
+    ["Disconnected", { status: "revoked" }, "reconnect"],
+    // Brain refuses a sync while any draft is open, so that draft is the next step.
+    ["Up to date", { draftOpen: true }, "sources"],
+    ["Waiting for another draft", { lastSync: null, lastChange: null, draftOpen: true }, "sources"],
+  ])("says %s", (label, over, next) => {
+    expect(githubSummary(connector(over))).toMatchObject({ label, next });
+  });
+
+  it.each([
+    ["TOKEN_UNREADABLE", "The stored token couldn't be read."],
+    ["SOMETHING_NEW", "SOMETHING_NEW"],
+  ])("says why a sync failed (%s)", (code, reason) => {
+    expect(githubSummary(connector({ lastSync: sync("failed", code) })).detail).toBe(reason);
+  });
+});
+
+it("reads again only while a sync or its draft's checks run", () => {
+  expect(isGithubMoving(connector({ lastSync: sync("running") }))).toBe(true);
+  expect(isGithubMoving(connector({ lastChange: change("checking") }))).toBe(true);
+  expect(isGithubMoving(connector())).toBe(false);
+  expect(isGithubMoving(connector({ status: "revoked", lastSync: sync("running") }))).toBe(false);
+});

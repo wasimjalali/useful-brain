@@ -1,3 +1,4 @@
+import type { DriveChange, DriveDraftOutcome } from "./drive-connector";
 import type { UploadReaders } from "./sources";
 
 /** What Settings may know about the GitHub connector. Never the token, only whether one is stored. */
@@ -10,6 +11,10 @@ export type GithubConnectorStatus = {
   readers: UploadReaders;
   revision: number;
   lastSync: { status: string; errorCode: string | null; finishedAt: number | null } | null;
+  /** The newest sync that opened a draft, what it held and what became of it; it can be older than `lastSync`. */
+  lastChange: { at: number; changes: DriveChange[]; outcome: DriveDraftOutcome } | null;
+  /** Some draft is open in Sources, so a sync can't start. */
+  draftOpen: boolean;
 };
 
 /** Brain `GET /admin/connectors/github`. */
@@ -17,6 +22,12 @@ export type GithubConnectorResponse = { connector: GithubConnectorStatus | null 
 
 /** Every write. `stale` means someone changed the row first and nothing was written. */
 export type GithubConnectorMutation = { outcome: "updated" | "stale"; connector: GithubConnectorStatus };
+
+/** `POST /admin/connectors/github/repositories`: what a pasted token can read, last pushed first. Nothing is stored. */
+export type GithubRepositoriesInput = { token: string };
+export type GithubRepositoryOption = { repository: string; defaultBranch: string; private: boolean };
+/** `more` is true when the list was cut short. */
+export type GithubRepositoriesResponse = { repositories: GithubRepositoryOption[]; more: boolean };
 
 type GithubTargetInput = {
   repository: string;
@@ -37,13 +48,14 @@ export type GithubSyncInput = { idempotencyKey: string };
  * web actions pass on only these, so a message can never carry a token.
  */
 export const GITHUB_COPY = {
-  repository: "Enter the repository as owner/name.",
+  repository: "Enter the repository as owner/name, or paste its link.",
   branch: "That branch name isn't valid.",
-  pathPrefix: "That path prefix isn't valid.",
+  pathPrefix: "That folder isn't valid. Enter its path in the repository, such as docs.",
   token: "Use a fine-grained token. It starts with github_pat_.",
   readers: "Pick who can read these files.",
   revision: "Reload the connector and try again.",
   tokenRejected: "This token can't read that repository.",
+  tokenRefused: "GitHub refused this token. Create a new one and paste it here.",
   branchNotFound: "That branch doesn't exist.",
   rateLimited: "GitHub is rate limiting this token. Try again later.",
   moved: "That repository moved. Enter its new name.",
