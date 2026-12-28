@@ -40,7 +40,7 @@ export function StatusLine({ tone, moving = false, children }: { tone: StatusTon
   );
 }
 
-export function SummaryLine({ summary, now, extra }: { summary: ConnectorSummary; now: number; extra?: string }) {
+export function SummaryLine({ summary, now, extra }: { summary: ConnectorSummary; now: number; extra?: string | null }) {
   return (
     <StatusLine moving={summary.moving} tone={summary.tone}>
       {statusLine(summary, now)}

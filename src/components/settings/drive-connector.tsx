@@ -150,9 +150,15 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
 
   function back() {
     if (shown.name === "list") onBack();
+    else if (shown.name === "add" && only) go({ name: "folder", id: only.id }, FOCUS.add);
     else go({ name: "list" }, "id" in shown ? FOCUS.folder(shown.id) : FOCUS.add);
   }
 
+  const addButton = shareAddress ? (
+    <Button data-focus-key={FOCUS.add} onClick={() => go({ name: "add" })} size={32}>
+      Add a folder
+    </Button>
+  ) : null;
   const connected = folders.filter((item) => item.state !== "disconnected").length;
   const header = folder
     ? {
@@ -162,23 +168,23 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
         detail: shown.name === "reconnect" ? null : folder.state === "disconnected" ? disconnectedNote(folder, inside[folder.id]) : summary?.detail,
         action:
           shown.name === "reconnect" || (folder.state === "disconnected" && !shareAddress) ? null : (
-            <NextButton busy={busy} next={summary?.next ?? null} onNext={(step) => next(folder.id, step)} variant="primary" />
+            <>
+              {/* The list has it too, but a single folder opens here. */}
+              {only && shown.name === "folder" ? addButton : null}
+              <NextButton busy={busy} next={summary?.next ?? null} onNext={(step) => next(folder.id, step)} variant="primary" />
+            </>
           ),
       }
     : {
         title: shown.name === "add" ? "Add a folder" : "Google Drive",
         line: shown.name === "list" && connected > 0 ? <span className="text-xs leading-4 text-foreground-3">{countOf(connected, "folder")}</span> : null,
         action:
-          shown.name === "list" && folders.length > 0 && shareAddress ? (
-            <Button data-focus-key={FOCUS.add} onClick={() => go({ name: "add" })} size={32}>
-              Add a folder
-            </Button>
-          ) : null,
+          shown.name === "list" && folders.length > 0 ? addButton : null,
       };
 
   return (
     <section className="flex flex-col gap-4" ref={root}>
-      <ConnectorHeader backLabel={shown.name === "list" ? "Connectors" : "Google Drive"} headingRef={heading} id="google-drive" onBack={back} {...header} />
+      <ConnectorHeader backLabel={shown.name === "list" ? "Connectors" : shown.name === "add" && only ? only.name : "Google Drive"} headingRef={heading} id="google-drive" onBack={back} {...header} />
       {message && !connecting && shown.name !== "readers" ? (
         <InlineAlert
           action={

@@ -4,7 +4,7 @@ import { aclToReaders } from "../ingest/upload-validation";
 import { syncBatchId } from "./connector-syncs";
 import { latestConnectorSync, type ConnectorView } from "./connectors";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { draftOutcome, type DraftRow } from "./drive-view";
+import { draftOutcome, liveReadersDiffer, type DraftRow } from "./drive-view";
 
 type ChangeRow = DraftRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number };
 
@@ -39,9 +39,27 @@ async function syncChanges(db: SqlExecutor, row: ChangeRow): Promise<DriveChange
   return results.map(({ kind, name }) => ({ kind, name }));
 }
 
+/** Whether the newest sync read another repository, branch or folder than the connector names now. */
+async function readElsewhere(db: SqlExecutor, view: ConnectorView): Promise<boolean> {
+  const newest = await db
+    .prepare(
+      `SELECT owner, repo, branch, path_prefix FROM connector_syncs WHERE connector_id = ?
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(view.id)
+    .first<{ owner: string; repo: string; branch: string; path_prefix: string }>();
+  return (
+    newest !== null &&
+    (newest.owner !== view.owner ||
+      newest.repo !== view.repo ||
+      newest.branch !== view.branch ||
+      newest.path_prefix !== view.pathPrefix)
+  );
+}
+
 /** The connector as Settings shows it. */
 export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView): Promise<GithubConnectorStatus> {
-  const [lastSync, change, draftOpen] = await Promise.all([
+  const [lastSync, change, draftOpen, elsewhere, otherReaders] = await Promise.all([
     latestConnectorSync(db, view.id),
     db
       .prepare(
@@ -57,6 +75,8 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
       .bind(view.id)
       .first<ChangeRow>(),
     draftIsOpen(db),
+    readElsewhere(db, view),
+    liveReadersDiffer(db, view.sourceId, view.acl),
   ]);
   return {
     status: view.status,
@@ -69,5 +89,6 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
     lastSync,
     lastChange: change ? { at: change.finished_at, changes: await syncChanges(db, change), outcome: draftOutcome(change) } : null,
     draftOpen,
+    unsynced: elsewhere || otherReaders,
   };
 }

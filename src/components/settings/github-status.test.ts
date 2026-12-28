@@ -19,6 +19,7 @@ const connector = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorSt
   lastSync: sync("succeeded"),
   lastChange: change("published"),
   draftOpen: false,
+  unsynced: false,
   ...over,
 });
 
@@ -38,9 +39,22 @@ describe("githubSummary", () => {
     ["Disconnected", { status: "revoked" }, "reconnect"],
     // Brain refuses a sync while any draft is open, so that draft is the next step.
     ["Up to date", { draftOpen: true }, "sources"],
-    ["Waiting for another draft", { lastSync: null, lastChange: null, draftOpen: true }, "sources"],
+    ["Not synced yet", { lastSync: null, lastChange: null, draftOpen: true }, "sources"],
+    // Saved settings aren't live until a sync with them is promoted.
+    ["Changes not synced yet", { unsynced: true }, "sync"],
+    ["Changes not synced yet", { unsynced: true, lastSync: sync("no_changes") }, "sync"],
+    ["Changes not synced yet", { unsynced: true, draftOpen: true }, "sources"],
+    ["A draft is ready to promote", { unsynced: true, lastChange: change("ready"), draftOpen: true }, "sources"],
+    ["Sync failed", { unsynced: true, lastSync: sync("failed", "GITHUB_UNAVAILABLE") }, "sync"],
   ])("says %s", (label, over, next) => {
     expect(githubSummary(connector(over))).toMatchObject({ label, next });
+  });
+
+  it("says what to do when nothing starts by itself behind an open draft", () => {
+    const first = githubSummary(connector({ lastSync: null, lastChange: null, draftOpen: true }));
+    expect(first.detail).toBe("Promote or discard the open draft, then press Sync now.");
+    const changed = githubSummary(connector({ unsynced: true, draftOpen: true }));
+    expect(changed.detail).toBe("Files already live keep the old settings. Promote or discard the open draft, then press Sync now.");
   });
 
   it.each([

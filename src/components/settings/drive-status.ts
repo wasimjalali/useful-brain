@@ -2,6 +2,7 @@ import {
   CHECKING_NOTE,
   FIRST_SYNC_NOTE,
   statusLine,
+  UNSYNCED,
   type ConnectorSummary,
 } from "@/components/settings/connector-summary";
 import type { DriveChange, DriveFolderStatus, DriveSyncStatus } from "@/lib/contracts/drive-connector";
@@ -24,7 +25,7 @@ export const HELD = "Publishing by itself is on hold since the rollback. Promote
  * failed, and so does a wait, since it's what Sync now just did. Last sync still says why the failed one failed.
  */
 export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
-  const { state, lastSync, lastChange, autoPublish, documents, waiting } = folder;
+  const { state, lastSync, lastChange, autoPublish, documents, waiting, unsynced } = folder;
   const say = (label: string, more: Partial<Omit<ConnectorSummary, "label">> = {}): ConnectorSummary => ({
     label,
     tone: "faint",
@@ -69,7 +70,8 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
     return say("The draft can't go live", { tone: "danger", detail: "Its checks failed or are paused. Sources says why.", next: "sources" });
   }
   if (state === "paused") {
-    return say("Paused", { detail: "Nothing syncs until you resume it.", next: "resume" });
+    const readers = unsynced ? " Files already live keep the old readers." : "";
+    return say("Paused", { detail: `Nothing syncs until you resume it.${readers}`, next: "resume" });
   }
   if (waiting) {
     return say("Waiting for another draft", {
@@ -89,6 +91,9 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
   }
   if (draft === "discarded" && lastSync.status === "succeeded") {
     return say("The draft was discarded", { detail: "Its changes didn't go live." });
+  }
+  if (unsynced) {
+    return say(UNSYNCED, { tone: "warning", detail: "Files already live keep the old readers until the next sync is published." });
   }
   return say("Up to date", { tone: "success", at: lastSync.finishedAt });
 }
@@ -121,6 +126,8 @@ export type DriveOverview = {
   /** The folder the line is about, or how many there are when it's about them all. */
   subject: string;
   summary: ConnectorSummary;
+  /** What the line would hide when it's about them all. */
+  extra: string | null;
   /** The folders the next step is for. */
   ids: string[];
 };
@@ -138,11 +145,14 @@ export function driveOverview(folders: DriveFolderStatus[]): DriveOverview | nul
     (a, b) => urgency(a.folder, a.summary) - urgency(b.folder, b.summary) || (a.summary.at ?? 0) - (b.summary.at ?? 0),
   );
   const { folder, summary } = first!;
-  if (connected.length === 1) return { subject: folder.name, summary, ids: [folder.id] };
-  const subject = urgency(folder, summary) < 5 ? folder.name : countOf(connected.length, "folder");
+  if (connected.length === 1) return { subject: folder.name, summary, extra: null, ids: [folder.id] };
+  const about = urgency(folder, summary) < 5 ? "one" : "all";
+  const subject = about === "one" ? folder.name : countOf(connected.length, "folder");
+  const paused = connected.filter((item) => item.folder.state === "paused").length;
+  const extra = about === "all" && folder.state !== "paused" && paused > 0 ? `${paused} paused` : null;
   // One click syncs every folder that can sync. Resuming them is picked one by one.
   const ids = connected.filter((item) => item.summary.next === "sync").map((item) => item.folder.id);
-  return { subject, summary: summary.next === "resume" ? { ...summary, next: null } : summary, ids };
+  return { subject, summary: summary.next === "resume" ? { ...summary, next: null } : summary, extra, ids };
 }
 
 export const SYNC_LABEL: Record<DriveSyncStatus, string> = {

@@ -125,9 +125,10 @@ function TokenField({
 export type GithubDraft = {
   token: string;
   query: string;
-  /** The repository to connect. `typed` when it came from the field instead of the list. */
+  /** The repository to connect. */
   picked: SourceOption | null;
-  typed: boolean;
+  /** Where the pick came from: the token's list, the field's own text or the connection being made again. */
+  from: "list" | "text" | "saved";
   /** Blank is the repository's default branch. */
   branch: string;
   pathPrefix: string;
@@ -140,7 +141,7 @@ export function newGithubDraft(connector: GithubConnectorStatus | null): GithubD
     token: "",
     query: "",
     picked: connector ? { value: connector.repository, title: connector.repository } : null,
-    typed: false,
+    from: "saved",
     branch: connector?.branch ?? "",
     pathPrefix: connector?.pathPrefix ?? "",
     more: false,
@@ -152,23 +153,27 @@ function toOption({ repository, private: own }: GithubRepositoryOption): SourceO
   return { value: repository, title: repository, note: own ? undefined : "Public" };
 }
 
-/** What the draft becomes when the field changes: a repository named there is picked, unless it still narrows the list. */
+/** What the draft becomes when the field changes: a whole name or link there is the pick, listed or not. */
 function typedInto(draft: GithubDraft, query: string, repositories: GithubRepositoryOption[]): GithubDraft {
   const read = readRepositoryText(query);
   const known = read && repositories.find((item) => item.repository.toLowerCase() === read.repository.toLowerCase());
-  const narrows = matching(repositories.map(toOption), query, null).length > 0;
-  if (read && (known || !narrows)) {
+  if (read) {
     return {
       ...draft,
       query,
-      picked: known ? toOption(known) : { value: read.repository, title: read.repository, note: "From your link" },
-      typed: !known,
+      picked: known ? toOption(known) : { value: read.repository, title: read.repository, note: /github\.com\//i.test(query) ? "From your link" : "As typed" },
+      from: known ? "list" : "text",
       branch: read.branch ?? known?.defaultBranch ?? "",
       pathPrefix: read.pathPrefix ?? "",
       more: draft.more || read.branch !== undefined,
     };
   }
-  return draft.typed ? { ...draft, query, picked: null, typed: false, branch: "", pathPrefix: "" } : { ...draft, query };
+  return draft.from === "text" ? { ...draft, query, picked: null, branch: "", pathPrefix: "" } : { ...draft, query };
+}
+
+/** What the draft becomes with another token: a pick from the old token's list goes, and what's typed is read again. */
+function withToken(draft: GithubDraft, token: string): GithubDraft {
+  return draft.from === "list" ? typedInto({ ...draft, token, from: "text" }, draft.query, []) : { ...draft, token };
 }
 
 function syncScope(branch: string, pathPrefix: string): string {
@@ -238,7 +243,7 @@ export function GithubConnectSteps({
       >
         <TokenField
           hint="The link asks for read-only contents. On GitHub, give it only the repository to sync."
-          onChange={(token) => onDraft({ ...draft, token })}
+          onChange={(token) => onDraft(withToken(draft, token))}
           refusal={refusal}
           value={draft.token}
         />
@@ -251,7 +256,7 @@ export function GithubConnectSteps({
           onPick={(option) => {
             if (option.value === picked?.value) return;
             const known = repositories.find((item) => item.repository === option.value);
-            onDraft({ ...draft, picked: option, typed: false, branch: known?.defaultBranch ?? "", pathPrefix: "" });
+            onDraft({ ...draft, picked: option, from: "list", branch: known?.defaultBranch ?? "", pathPrefix: "" });
           }}
           onQuery={(query) => onDraft(typedInto(draft, query, repositories))}
           onRetry={onRetry}
@@ -327,8 +332,8 @@ function GithubConnectForm({
           setAsked({ key, repositories, listing: { status: "ready", options: repositories.map(toOption), more } });
           setDraft((current) => {
             const only = more ? null : onlyRepository(repositories);
-            if (current.picked || !only) return current;
-            return { ...current, picked: toOption(only), typed: false, branch: only.defaultBranch, pathPrefix: "" };
+            if (current.picked || current.query !== "" || !only) return current;
+            return { ...current, picked: toOption(only), from: "list", branch: only.defaultBranch, pathPrefix: "" };
           });
         });
     }, TOKEN_SETTLE_MS);
@@ -504,8 +509,12 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
   const { data, at, busy, problem } = live;
   const connector = data?.connector ?? null;
   const connected = connector !== null && connector.status !== "revoked";
-  // Opened to replace a refused token: its field is ready.
-  const [editing, setEditing] = useState<Editing | null>(connector?.status === "needs_token" ? "token" : null);
+  // The open form, with the revision it was opened on: what it sends, so a change made meanwhile is never overwritten.
+  // Opened to replace a refused token, its field is ready.
+  const [form, setForm] = useState<{ id: Editing; revision: number } | null>(
+    connector?.status === "needs_token" ? { id: "token", revision: connector.revision } : null,
+  );
+  const editing = form?.id ?? null;
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const { root, heading, focusNext, keepFocus } = usePanelFocus(busy, editing === null ? "heading" : null);
@@ -518,17 +527,17 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
     live.clear();
     setNotice(null);
     if (next === null && editing) focusNext(EDIT[editing]);
-    setEditing(next);
+    setForm(next && connector ? { id: next, revision: connector.revision } : null);
   }
 
-  /** Runs a change. One that lands closes its form, and focus goes where `then` says. */
+  /** Runs a change. Focus stays on what ran it; one that lands closes its form, and focus goes where `then` says. */
   async function change(work: () => Promise<GithubConnectorMutation | null>, then?: string) {
     setNotice(null);
-    if (then === undefined) keepFocus();
+    keepFocus();
     const done = await work();
     if (!done) return;
     if (then !== undefined) focusNext(then);
-    setEditing(null);
+    setForm(null);
     if (done.outcome === "stale") setNotice(STALE);
   }
 
@@ -585,15 +594,12 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
           editing={editing}
           onDisconnect={() => setConfirming(true)}
           onEditing={edit}
-          onTarget={(target) =>
-            void change(
-              () => live.write(() => editGithubAction({ ...target, revision: connector.revision })),
-              editing ? EDIT[editing] : undefined,
-            )
-          }
-          onToken={(token) =>
-            void change(() => live.write(() => replaceGithubTokenAction({ token, revision: connector.revision })), EDIT.token)
-          }
+          onTarget={(target) => {
+            if (form) void change(() => live.write(() => editGithubAction({ ...target, revision: form.revision })), EDIT[form.id]);
+          }}
+          onToken={(token) => {
+            if (form) void change(() => live.write(() => replaceGithubTokenAction({ token, revision: form.revision })), EDIT.token);
+          }}
           problem={message}
         />
       ) : null}

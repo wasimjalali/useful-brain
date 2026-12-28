@@ -9,8 +9,9 @@ import {
 } from "../contracts/drive-connector";
 import { driveFileUrl, driveFolderUrl } from "../connectors/drive-client";
 import type { DriveIssueCode } from "../connectors/drive-listing";
+import { sameAcl } from "../connectors/github-tree";
 import { uploadErrorMessage } from "../ingest/error-codes";
-import { aclToReaders } from "../ingest/upload-validation";
+import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
 import { driveFileIssues, heldByRollback, type DriveFolderRow } from "./drive-folders";
 
@@ -58,6 +59,29 @@ export function draftOutcome(row: DraftRow): DriveDraftOutcome {
   }
 }
 
+/**
+ * Whether live documents of this source have other readers than `acl`. A published sync leaves none: it gives every
+ * document the readers it was asked with, and removes one it can't.
+ */
+export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: UploadAcl): Promise<boolean> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT k.access_scope, k.allowed_roles, k.allowed_departments
+       FROM document_catalog k JOIN documents d ON d.id = k.document_id
+       WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1) AND d.source_id = ?`,
+    )
+    .bind(sourceId)
+    .all<{ access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string }>();
+  return results.some(
+    (row) =>
+      !sameAcl(acl, {
+        accessScope: row.access_scope,
+        allowedRoles: JSON.parse(row.allowed_roles) as string[],
+        allowedDepartments: JSON.parse(row.allowed_departments) as string[],
+      }),
+  );
+}
+
 /** One folder as Settings shows it. `names` resolves the admin who turned publishing on. */
 export async function driveFolderStatus(
   db: SqlExecutor,
@@ -65,7 +89,7 @@ export async function driveFolderStatus(
   names: ReadonlyMap<string, string>,
   now = Date.now(),
 ): Promise<DriveFolderStatus> {
-  const [documents, last, change, issues, draftOpen, held] = await Promise.all([
+  const [documents, last, change, issues, draftOpen, held, unsynced] = await Promise.all([
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM document_catalog k JOIN documents d ON d.id = k.document_id
@@ -97,6 +121,7 @@ export async function driveFolderStatus(
     driveFileIssues(db, folder.id),
     draftIsOpen(db),
     heldByRollback(db),
+    liveReadersDiffer(db, folder.sourceId, folder.acl),
   ]);
   const syncing = last?.status === "queued" || last?.status === "running";
   const connected = folder.state === "connected";
@@ -115,6 +140,7 @@ export async function driveFolderStatus(
     revision: folder.revision,
     documents: documents?.n ?? 0,
     waiting: connected && !syncing && draftOpen && folder.nextSyncAt <= now,
+    unsynced,
     nextCheckAt: connected && !syncing ? folder.nextSyncAt : null,
     lastSync: last
       ? {

@@ -30,8 +30,10 @@ const CONNECTED: GithubConnectorStatus = {
   lastSync: null,
   lastChange: null,
   draftOpen: false,
+  unsynced: false,
 };
 const QUEUED: GithubConnectorStatus = { ...CONNECTED, lastSync: { status: "queued", errorCode: null, finishedAt: null } };
+const SYNCED: GithubConnectorStatus = { ...CONNECTED, lastSync: { status: "succeeded", errorCode: null, finishedAt: 1 } };
 const HANDBOOK = { repository: "brightwell-synthetic/handbook", defaultBranch: "trunk", private: true };
 const RUNBOOKS = { repository: "brightwell-synthetic/runbooks", defaultBranch: "main", private: true };
 
@@ -130,15 +132,64 @@ describe("connecting", () => {
     );
   });
 
-  it("narrows the list as you type and never takes a half-typed name for a repository", async () => {
-    actions.listGithubRepositoriesAction.mockResolvedValue(listed([HANDBOOK, RUNBOOKS]));
+  it("narrows the list as you type, and a whole name that isn't listed is its own pick", async () => {
+    actions.listGithubRepositoriesAction.mockResolvedValue(listed([HANDBOOK]));
+    actions.connectGithubAction.mockResolvedValue(updated(QUEUED));
     setup(null);
     await pasteToken();
-    await screen.findByRole("radio", { name: RUNBOOKS.repository });
-    type("Repository", "brightwell-synthetic/run");
-    expect(screen.getAllByRole("radio", { name: /brightwell-synthetic/ })).toHaveLength(1);
-    expect(screen.getByRole("radio", { name: RUNBOOKS.repository })).not.toBeChecked();
+    expect(await screen.findByRole("radio", { name: HANDBOOK.repository })).toBeChecked();
+    type("Repository", "brightwell-synthetic/");
+    expect(screen.getByRole("radio", { name: HANDBOOK.repository })).toBeChecked();
+    // Part of a listed name and a repository of its own: what's typed is what connects.
+    type("Repository", "brightwell-synthetic/hand");
+    expect(screen.getByRole("radio", { name: HANDBOOK.repository })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^brightwell-synthetic\/hand ?As typed$/ })).toBeChecked();
+    fireEvent.click(connectButton());
+    await screen.findByText("First sync queued");
+    expect(actions.connectGithubAction).toHaveBeenCalledWith(expect.objectContaining({ repository: "brightwell-synthetic/hand", branch: "" }));
+  });
+
+  it("picks nothing by itself from a list that answers after something is typed", async () => {
+    let answer: (result: unknown) => void = () => {};
+    actions.listGithubRepositoriesAction.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setup(null);
+    await pasteToken();
+    type("Repository", "hand");
+    await waitFor(() => expect(actions.listGithubRepositoriesAction).toHaveBeenCalled());
+    await act(async () => answer(listed([HANDBOOK])));
+    expect(await screen.findByRole("radio", { name: HANDBOOK.repository })).not.toBeChecked();
     expect(connectButton()).toBeDisabled();
+  });
+
+  it("drops a pick from the old token's list when the token changes, and keeps what was typed", async () => {
+    actions.listGithubRepositoriesAction.mockResolvedValueOnce(listed([HANDBOOK])).mockResolvedValue(listed([RUNBOOKS, { ...RUNBOOKS, repository: "brightwell-synthetic/wiki" }]));
+    setup(null);
+    await pasteToken();
+    expect(await screen.findByRole("radio", { name: HANDBOOK.repository })).toBeChecked();
+    type("Fine-grained token", `${TOKEN}2`);
+    expect(await screen.findByRole("radio", { name: RUNBOOKS.repository })).not.toBeChecked();
+    expect(screen.queryByRole("radio", { name: HANDBOOK.repository })).toBeNull();
+    expect(connectButton()).toBeDisabled();
+    type("Repository", RUNBOOKS.repository);
+    expect(screen.getByRole("radio", { name: RUNBOOKS.repository })).toBeChecked();
+    type("Fine-grained token", `${TOKEN}3`);
+    expect(screen.getByRole("radio", { name: new RegExp(RUNBOOKS.repository) })).toBeChecked();
+  });
+
+  it("gives focus back to the button when Brain refuses to connect", async () => {
+    actions.listGithubRepositoriesAction.mockResolvedValue(listed([HANDBOOK]));
+    // A browser drops focus from a button that's disabled; jsdom doesn't.
+    actions.connectGithubAction.mockImplementation(async () => {
+      (document.activeElement as HTMLElement).blur();
+      return refusal("That branch doesn't exist.");
+    });
+    setup(null);
+    await pasteToken();
+    await screen.findByRole("radio", { name: HANDBOOK.repository });
+    connectButton().focus();
+    fireEvent.click(connectButton());
+    await screen.findByRole("alert");
+    await waitFor(() => expect(connectButton()).toHaveFocus());
   });
 
   it("says when GitHub refuses the token or doesn't answer, and asks again only on Retry", async () => {
@@ -234,6 +285,38 @@ describe("the connected repository", () => {
       readers: { kind: "everyone" },
       revision: 3,
     });
+  });
+
+  it.each([
+    ["Edit readers", "Save readers", actions.editGithubAction],
+    ["Edit repository", "Save repository", actions.editGithubAction],
+    ["Replace token", "Save token", actions.replaceGithubTokenAction],
+  ])("sends the revision a form was opened on, even after a newer one is read (%s)", async (open, save, action) => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const newer: GithubConnectorStatus = { ...CONNECTED, branch: "release", revision: 5 };
+    action.mockResolvedValue({ ok: true, data: { outcome: "stale", connector: newer } });
+    setup(QUEUED);
+    await tick(0);
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    if (open === "Replace token") type("Fine-grained token", TOKEN);
+    actions.loadGithubConnectorAction.mockResolvedValue(loaded(newer));
+    await tick(CONNECTOR_POLL_MS);
+    fireEvent.click(screen.getByRole("button", { name: save }));
+    await tick(0);
+    expect(action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ revision: 3 }));
+    expect(screen.getByText("Someone changed this connector first. Check it and try again.")).toBeInTheDocument();
+  });
+
+  it("says saved readers aren't live yet, with Sync now next", async () => {
+    actions.editGithubAction.mockResolvedValue(updated({ ...SYNCED, readers: { kind: "everyone" }, revision: 4, unsynced: true }));
+    setup(SYNCED);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit readers" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save readers" }));
+    expect(await screen.findByText("Changes not synced yet")).toBeInTheDocument();
+    expect(screen.queryByText(/Up to date/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled();
   });
 
   it("keeps the form open with Brain's reason when an edit is refused", async () => {

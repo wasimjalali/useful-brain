@@ -191,6 +191,7 @@ export function DriveConnectSteps({
   shown,
   queryError,
   queryNote,
+  onRetryQuery,
   onDraft,
   onRetry,
 }: {
@@ -202,6 +203,7 @@ export function DriveConnectSteps({
   shown: SourceOption[];
   queryError?: string;
   queryNote?: string;
+  onRetryQuery?: () => void;
   onDraft: (draft: DriveDraft) => void;
   onRetry: () => void;
 }) {
@@ -219,6 +221,7 @@ export function DriveConnectSteps({
             onPick={(picked) => onDraft({ ...draft, picked })}
             onQuery={(query) => onDraft({ ...draft, query })}
             onRetry={onRetry}
+            onRetryQuery={onRetryQuery}
             placeholder="Find a folder or paste its link"
             query={draft.query}
             queryError={queryError}

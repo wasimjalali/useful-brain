@@ -42,6 +42,8 @@ export type DriveFolderStatus = {
   documents: number;
   /** Due for a check, but another draft is open in Sources. It starts once that's promoted or discarded. */
   waiting: boolean;
+  /** Live files still have other readers than the ones above. */
+  unsynced: boolean;
   nextCheckAt: number | null;
   lastSync: {
     status: DriveSyncStatus;

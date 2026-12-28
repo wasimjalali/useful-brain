@@ -1,5 +1,5 @@
 import { syncFailureMessage } from "@/components/admin/sources/sources-mappers";
-import { CHECKING_NOTE, FIRST_SYNC_NOTE, type ConnectorSummary } from "@/components/settings/connector-summary";
+import { CHECKING_NOTE, FIRST_SYNC_NOTE, UNSYNCED, type ConnectorSummary } from "@/components/settings/connector-summary";
 import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
 
 type LastSync = GithubConnectorStatus["lastSync"];
@@ -25,9 +25,13 @@ export function githubSyncReason(sync: LastSync): string | null {
 export function githubSummary(connector: GithubConnectorStatus): ConnectorSummary {
   const summary = ownSummary(connector);
   if (!connector.draftOpen || summary.next !== "sync") return summary;
+  // Nothing starts by itself once that draft is gone, so what still has to be synced says how.
+  if (connector.lastSync === null || summary.label === UNSYNCED) {
+    const live = connector.lastSync === null ? "" : "Files already live keep the old settings. ";
+    return { ...summary, tone: "warning", detail: `${live}Promote or discard the open draft, then press Sync now.`, next: "sources" };
+  }
   return {
     ...summary,
-    ...(connector.lastSync === null ? { label: "Waiting for another draft", tone: "warning" as const } : {}),
     detail: [summary.detail, "You can sync again once the open draft is promoted or discarded."].filter(Boolean).join(" "),
     next: "sources",
   };
@@ -78,6 +82,9 @@ function ownSummary(connector: GithubConnectorStatus): ConnectorSummary {
   }
   if (draft === "discarded" && lastSync.status === "succeeded") {
     return say("The draft was discarded", { detail: "Its changes didn't go live." });
+  }
+  if (connector.unsynced) {
+    return say(UNSYNCED, { tone: "warning", detail: "Files already live keep the old settings until you sync and promote." });
   }
   return say("Up to date", { tone: "success", at: lastSync.finishedAt });
 }

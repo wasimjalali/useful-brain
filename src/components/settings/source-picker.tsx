@@ -1,7 +1,8 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 
+import { Button } from "@/ui/button";
 import { RowInput } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 import { Skeleton } from "@/ui/skeleton";
@@ -32,6 +33,7 @@ export function SourcePicker({
   onQuery,
   queryError,
   queryNote,
+  onRetryQuery,
   listing,
   shown,
   value,
@@ -46,6 +48,8 @@ export function SourcePicker({
   queryError?: string;
   /** What the field is doing, such as reading a pasted link. */
   queryNote?: string;
+  /** Reads what's in the field again, when that can help. */
+  onRetryQuery?: () => void;
   listing: SourceListing;
   /** The options to show for this query. */
   shown: SourceOption[];
@@ -55,6 +59,7 @@ export function SourcePicker({
   onRetry: () => void;
 }) {
   const name = useId();
+  const field = useRef<HTMLDivElement>(null);
   const loading = listing.status === "loading" && shown.length === 0;
   const note =
     queryNote ??
@@ -66,7 +71,7 @@ export function SourcePicker({
         ? emptyNote
         : "No match. Paste its link instead.");
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" ref={field}>
       <RowInput
         autoComplete="off"
         error={queryError}
@@ -76,6 +81,20 @@ export function SourcePicker({
         spellCheck={false}
         value={query}
       />
+      {onRetryQuery ? (
+        <div>
+          <Button
+            onClick={() => {
+              // The button goes while the field's text is read, so the field takes focus.
+              field.current?.querySelector("input")?.focus();
+              onRetryQuery();
+            }}
+            size={32}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
       {listing.status === "failed" ? (
         <InlineAlert action={listing.retry ? { label: "Retry", onClick: onRetry } : undefined}>{listing.message}</InlineAlert>
       ) : null}

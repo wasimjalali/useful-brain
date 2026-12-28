@@ -146,6 +146,7 @@ describe("connect", () => {
       autoPublish: { on: false, by: null, stopped: false, held: false },
       documents: 0,
       waiting: false,
+      unsynced: false,
       nextCheckAt: null,
       lastSync: { status: "queued", error: null },
       lastChange: null,
@@ -332,6 +333,40 @@ describe("edits", () => {
     expect(stale.body).toMatchObject({ outcome: "stale", folder: { readers: { kind: "everyone" } } });
     expect(refusal(await call(`${BASE}/${id}/readers`, { readers: { kind: "everyone" } }))).toEqual([400, "VALIDATION_FAILED", DRIVE_COPY.revision]);
     expect((await audit()).map((row) => row.action)).toEqual(["drive.connect", "drive.readers"]);
+  });
+
+  it("says the live files keep the old readers until a sync with the new ones is published", async () => {
+    const { id, revision } = await connect();
+    await finishSync();
+    try {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(
+          `INSERT INTO corpus_state (singleton, active_generation_id) VALUES (1, 'g-live')
+           ON CONFLICT(singleton) DO UPDATE SET active_generation_id = 'g-live'`,
+        ),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO documents (id, source_id, path, access_scope, created_at)
+           VALUES ('gd-live', (SELECT source_id FROM drive_folders WHERE id = ?), 'live', 'public', 1)`,
+        ).bind(id),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, allowed_departments, chunk_count, file_name, updated_at)
+           VALUES ('gd-live', 'g-live', 'Live', 'department', '["engineering"]', 1, 'live', 1)`,
+        ),
+      ]);
+      expect(await status()).toMatchObject({ documents: 1, unsynced: false });
+      const edited = await call(`${BASE}/${id}/readers`, { readers: { kind: "everyone" }, revision });
+      expect(edited.body).toMatchObject({ outcome: "updated", folder: { readers: { kind: "everyone" }, unsynced: true } });
+      await env.CORPUS_DB.prepare("UPDATE document_catalog SET access_scope = 'public', allowed_departments = '[]' WHERE document_id = 'gd-live'").run();
+      expect((await status()).unsynced).toBe(false);
+    } finally {
+      await env.CORPUS_DB.batch(
+        [
+          "UPDATE corpus_state SET active_generation_id = NULL",
+          "DELETE FROM document_catalog WHERE document_id = 'gd-live'",
+          "DELETE FROM documents WHERE id = 'gd-live'",
+        ].map((sql) => env.CORPUS_DB.prepare(sql)),
+      );
+    }
   });
 
   it("publishes by itself only once an admin turns it on, under their name", async () => {

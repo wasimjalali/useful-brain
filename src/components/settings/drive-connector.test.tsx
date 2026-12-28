@@ -33,6 +33,7 @@ const HR: DriveFolderStatus = {
   revision: 3,
   documents: 12,
   waiting: false,
+  unsynced: false,
   nextCheckAt: null,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
   lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", autoPublished: true },
@@ -147,6 +148,29 @@ describe("connecting a folder", () => {
     fireEvent.change(await folderField(), { target: { value: "https://docs.google.com/document/d/leave/edit" } });
     expect(await screen.findByText("That link opens a file. Paste the link of a folder.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect and sync" })).toBeDisabled();
+  });
+
+  it("reads a link again that failed, on Retry and when the admin comes back from sharing it", async () => {
+    actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
+    const notShared = refusal("Useful Brain can't open this folder. Share it with the address in step 1, then try again.");
+    actions.checkDriveLinkAction
+      .mockResolvedValueOnce(notShared)
+      .mockResolvedValueOnce(notShared)
+      .mockResolvedValue({ ok: true, data: { folder: HANDBOOK } });
+    setup();
+    fireEvent.change(await folderField(), { target: { value: HANDBOOK.url } });
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await folderField()).toHaveFocus();
+    expect(screen.getByText("Reading the folder")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Retry" });
+    expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(2);
+    fireEvent.focus(window);
+    expect(await screen.findByRole("radio", { name: /Handbook/ })).toBeChecked();
+    expect(screen.queryByText(/can't open this folder/)).toBeNull();
+    // Read once it works, a link isn't asked about again.
+    fireEvent.focus(window);
+    await waitFor(() => expect(actions.loadSharedDriveFoldersAction).toHaveBeenCalledTimes(3));
+    expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(3);
   });
 
   it("keeps what was picked when Brain refuses to connect, and says why by the button", async () => {
@@ -275,6 +299,16 @@ describe("one folder", () => {
     expect(screen.getByText("Everyone")).toBeInTheDocument();
     expect(actions.setDriveReadersAction).toHaveBeenCalledWith("hr", { readers: { kind: "everyone" }, revision: 3 });
   });
+});
+
+it("adds another folder from the only folder's own view, and goes back to it", async () => {
+  await openFolder(HR);
+  const add = screen.getByRole("button", { name: "Add a folder" });
+  fireEvent.click(add);
+  expect(screen.getByRole("heading", { name: "Add a folder" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Back to HR policies" }));
+  expect(screen.getByRole("heading", { name: "HR policies" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add a folder" })).toHaveFocus();
 });
 
 describe("publish when checks pass", () => {

@@ -10,7 +10,7 @@ import { DriveConnectSteps, FolderList, FolderView, type DriveDraft, type Folder
 import { GithubConnectSteps, GithubView, newGithubDraft, type GithubDraft } from "@/components/settings/github-connector";
 import { githubSummary } from "@/components/settings/github-status";
 import type { SourceListing, SourceOption } from "@/components/settings/source-picker";
-import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import { DRIVE_COPY, type DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import { GITHUB_COPY, type GithubConnectorStatus, type GithubRepositoryOption } from "@/lib/contracts/github-connector";
 import type { SettingsConnector } from "@/lib/contracts/settings-view";
 import { Button } from "@/ui/button";
@@ -30,6 +30,7 @@ const PUBLISHED: DriveFolderStatus = {
   revision: 4,
   documents: 12,
   waiting: false,
+  unsynced: false,
   nextCheckAt: AT + 3_600_000,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
   lastChange: {
@@ -117,6 +118,7 @@ const REPOSITORY: GithubConnectorStatus = {
     ],
   },
   draftOpen: false,
+  unsynced: false,
 };
 
 const REPOSITORIES: GithubRepositoryOption[] = [
@@ -181,7 +183,7 @@ function List({ github, folders }: { github: GithubConnectorStatus | null; folde
       returnTo={null}
       rows={{
         github: row(github && { subject: "handbook", summary: githubSummary(github) }),
-        "google-drive": row(overview && { subject: overview.subject, summary: overview.summary }),
+        "google-drive": row(overview && { subject: overview.subject, summary: overview.summary, extra: overview.extra }),
       }}
     />
   );
@@ -224,7 +226,7 @@ function GithubConnect({ draft, listing, repositories = [] }: { draft: GithubDra
   );
 }
 
-function DriveConnect({ draft, options }: { draft: DriveDraft; options: SourceOption[] }) {
+function DriveConnect({ draft, options, linkError }: { draft: DriveDraft; options: SourceOption[]; linkError?: string }) {
   return (
     <>
       <ConnectorHeader backLabel="Connectors" id="google-drive" onBack={noop} title="Google Drive" />
@@ -233,6 +235,9 @@ function DriveConnect({ draft, options }: { draft: DriveDraft; options: SourceOp
         listing={{ status: "ready", options, more: false }}
         onDraft={noop}
         onRetry={noop}
+        onRetryQuery={linkError ? noop : undefined}
+        queryError={linkError}
+        queryNote={linkError ? "" : undefined}
         shareAddress={ADDRESS}
         shown={options}
       />
@@ -241,12 +246,18 @@ function DriveConnect({ draft, options }: { draft: DriveDraft; options: SourceOp
   );
 }
 
+/** The only folder: Add a folder sits beside its next step. */
 function Folder({ folder }: { folder: DriveFolderStatus }) {
   const summary = folderSummary(folder);
   return (
     <>
       <ConnectorHeader
-        action={<NextButton busy={false} next={summary.next} onNext={noop} variant="primary" />}
+        action={
+          <>
+            <Button size={32}>Add a folder</Button>
+            <NextButton busy={false} next={summary.next} onNext={noop} variant="primary" />
+          </>
+        }
         aside={<DriveLink name={folder.name} url={folder.url} />}
         backLabel="Google Drive"
         detail={summary.detail}
@@ -278,6 +289,12 @@ export function ConnectorSamples() {
       <Panel name="Connectors, a failed sync and nothing connected">
         <List folders={[]} github={{ ...REPOSITORY, lastSync: { status: "failed", errorCode: "GITHUB_UNAVAILABLE", finishedAt: AT } }} />
       </Panel>
+      <Panel name="Connectors, readers changed but not live, and a paused folder">
+        <List
+          folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused" }]}
+          github={{ ...REPOSITORY, unsynced: true }}
+        />
+      </Panel>
       <Panel name="GitHub, connect: before the token">
         <GithubConnect draft={newGithubDraft(null)} listing={{ status: "idle" }} />
       </Panel>
@@ -293,6 +310,9 @@ export function ConnectorSamples() {
       <Panel name="GitHub, connected">
         <Github connector={REPOSITORY} />
       </Panel>
+      <Panel name="GitHub, changes not synced yet behind an open draft">
+        <Github connector={{ ...REPOSITORY, lastChange: null, draftOpen: true, unsynced: true }} />
+      </Panel>
       <Panel name="GitHub, editing the readers in place">
         <Github connector={{ ...REPOSITORY, lastChange: null }} editing="readers" />
       </Panel>
@@ -301,6 +321,9 @@ export function ConnectorSamples() {
       </Panel>
       <Panel name="Google Drive, connect: nothing shared yet">
         <DriveConnect draft={{ query: "", picked: null, choice: NO_READERS }} options={[]} />
+      </Panel>
+      <Panel name="Google Drive, connect: a pasted link that isn't shared">
+        <DriveConnect draft={{ query: SHARED[0]!.value, picked: null, choice: NO_READERS }} linkError={DRIVE_COPY.notShared} options={[]} />
       </Panel>
       <Panel name="Google Drive, folders">
         <ConnectorHeader

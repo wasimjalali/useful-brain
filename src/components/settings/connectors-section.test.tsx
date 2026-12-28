@@ -36,6 +36,7 @@ const github = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatu
   lastSync: { status: "no_changes", errorCode: null, finishedAt: Date.now() - 2 * HOUR },
   lastChange: null,
   draftOpen: false,
+  unsynced: false,
   ...over,
 });
 const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
@@ -48,6 +49,7 @@ const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderS
   revision: 1,
   documents: 3,
   waiting: false,
+  unsynced: false,
   nextCheckAt: null,
   lastSync: { status: "no_changes", startedAt: Date.now() - HOUR, finishedAt: Date.now() - HOUR, error: null },
   lastChange: null,
@@ -95,6 +97,7 @@ describe("the everyday job, from the list", () => {
     }));
     setup(null, [folder("hr"), folder("eng"), folder("old", { state: "paused" })]);
     expect(await screen.findByText("3 folders")).toBeInTheDocument();
+    expect(row("Google Drive")).toHaveTextContent("Up to date, 1 hour ago · 1 paused");
     fireEvent.click(screen.getByRole("button", { name: "Sync now, Google Drive" }));
     await waitFor(() => expect(actions.syncDriveAction).toHaveBeenCalledTimes(2));
     const [[first, one], [second, two]] = actions.syncDriveAction.mock.calls as [string, { idempotencyKey: string }][];

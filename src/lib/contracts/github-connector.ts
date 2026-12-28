@@ -15,6 +15,8 @@ export type GithubConnectorStatus = {
   lastChange: { at: number; changes: DriveChange[]; outcome: DriveDraftOutcome } | null;
   /** Some draft is open in Sources, so a sync can't start. */
   draftOpen: boolean;
+  /** The settings above aren't what's live: the newest sync read another place, or live files still have other readers. */
+  unsynced: boolean;
 };
 
 /** Brain `GET /admin/connectors/github`. */

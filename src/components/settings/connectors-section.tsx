@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { ConnectorLogo } from "@/components/connector-logo";
-import { NextButton, StateTag, StatusLine } from "@/components/settings/connector-parts";
-import { statusLine, type ConnectorSummary, type NextStep } from "@/components/settings/connector-summary";
+import { NextButton, StateTag, StatusLine, SummaryLine } from "@/components/settings/connector-parts";
+import type { ConnectorSummary, NextStep } from "@/components/settings/connector-summary";
 import { DriveConnector, resumeDriveFolder, syncDriveFolders, useDrive } from "@/components/settings/drive-connector";
 import { driveOverview } from "@/components/settings/drive-status";
 import { GithubConnector, syncGithub, useGithub } from "@/components/settings/github-connector";
@@ -45,6 +45,8 @@ export type ConnectorRow = {
     /** What's connected: the repository's name, the folder's or how many folders there are. */
     subject: string;
     summary: ConnectorSummary;
+    /** Added to the line, such as how many folders are paused. */
+    extra?: string | null;
     now: number;
   } | null;
   busy: boolean;
@@ -139,7 +141,7 @@ export function ConnectorList({
             <SettingsRow
               description={
                 connection ? (
-                  <ConnectionState now={connection.now} summary={connection.summary} />
+                  <ConnectionState extra={connection.extra} now={connection.now} summary={connection.summary} />
                 ) : panel && connected ? (
                   // Its own state is still being read.
                   <StatusLine tone={status.tone}>{status.label}</StatusLine>
@@ -222,13 +224,11 @@ function ConnectionTitle({ name, subject }: { name: string; subject: string }) {
 }
 
 /** The one line, and under it why, when something needs an admin. */
-function ConnectionState({ summary, now }: { summary: ConnectorSummary; now: number }) {
-  const { tone, moving, detail } = summary;
+function ConnectionState({ summary, now, extra }: { summary: ConnectorSummary; now: number; extra?: string | null }) {
+  const { moving, detail } = summary;
   return (
     <span className="flex flex-col gap-0.5">
-      <StatusLine moving={moving} tone={tone}>
-        {statusLine(summary, now)}
-      </StatusLine>
+      <SummaryLine extra={extra} now={now} summary={summary} />
       {detail && !moving ? <span className="line-clamp-3">{detail}</span> : null}
     </span>
   );
@@ -287,7 +287,7 @@ export function ConnectorsSection({
     ...(drive.data
       ? {
           "google-drive": {
-            connection: overview && { subject: overview.subject, summary: overview.summary, now: drive.at },
+            connection: overview && { subject: overview.subject, summary: overview.summary, extra: overview.extra, now: drive.at },
             busy: drive.busy,
             onNext: (next) => {
               if (next === "sync") void syncDriveFolders(drive, overview?.ids ?? []);

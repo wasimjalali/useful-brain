@@ -29,6 +29,7 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   revision: 1,
   documents: 12,
   waiting: false,
+  unsynced: false,
   nextCheckAt: null,
   lastSync: sync("succeeded"),
   lastChange: change("published"),
@@ -57,6 +58,9 @@ describe("folderSummary", () => {
     // Pausing ends a running sync as failed: that's not a failure to act on.
     ["Paused", { state: "paused", lastSync: sync("failed", "Stopped because the folder was paused.") }, "resume"],
     ["Paused", { state: "paused", lastSync: sync("running") }, "resume"],
+    // New readers aren't live until the next sync is published.
+    ["Changes not synced yet", { unsynced: true }, "sync"],
+    ["Waiting for another draft", { unsynced: true, waiting: true }, "sources"],
     ["Disconnected", { state: "disconnected", lastSync: sync("running") }, "reconnect"],
     ["Not synced yet", { lastSync: null, lastChange: null }, "sync"],
   ])("says %s", (label, over, next) => {
@@ -76,6 +80,12 @@ describe("folderSummary", () => {
     ["published", /^12 documents still live, not updating\.$/],
   ] as const)("points a disconnected folder's admin to its last draft only while it's open (%s)", (outcome, detail) => {
     expect(folderSummary(folder({ state: "disconnected", lastChange: change(outcome) })).detail).toMatch(detail);
+  });
+
+  it("says a paused folder's live files keep the old readers", () => {
+    expect(folderSummary(folder({ state: "paused", unsynced: true })).detail).toBe(
+      "Nothing syncs until you resume it. Files already live keep the old readers.",
+    );
   });
 
   it("gives a failed sync's reason", () => {
@@ -120,7 +130,10 @@ describe("driveOverview", () => {
   it("speaks for all of them when none needs an admin, as fresh as the oldest check, and syncs every one", () => {
     const paused = folder({ id: "paused", name: "Paused", state: "paused" });
     const all = driveOverview([fresh, paused, old]);
-    expect(all).toMatchObject({ subject: "3 folders", summary: { label: "Up to date", at: AT - 3 * 3_600_000, next: "sync" }, ids: ["fresh", "old"] });
+    expect(all).toMatchObject({ subject: "3 folders", summary: { label: "Up to date", at: AT - 3 * 3_600_000, next: "sync" }, extra: "1 paused", ids: ["fresh", "old"] });
+    expect(driveOverview([fresh, old])).toMatchObject({ extra: null });
+    // Nothing but paused folders: the line itself says so.
+    expect(driveOverview([paused, { ...paused, id: "too" }])).toMatchObject({ summary: { label: "Paused" }, extra: null });
   });
 
   it("names the folder that needs an admin most", () => {

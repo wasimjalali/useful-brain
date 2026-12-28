@@ -163,6 +163,7 @@ describe("connect", () => {
         lastSync: { status: "queued", errorCode: null, finishedAt: null },
         lastChange: null,
         draftOpen: false,
+        unsynced: false,
       },
     });
     expect(sent).toEqual([{ jobId: expect.stringMatching(/^cs-/), idempotencyKey: expect.stringMatching(/^cs-/) }]);
@@ -566,6 +567,57 @@ describe("what the last sync changed", () => {
         env.CORPUS_DB.prepare("DELETE FROM documents WHERE id LIKE 'gh-%'"),
       ]);
       await failDraft(env.CORPUS_DB as never, draftId, "DISCARDED");
+    }
+  });
+});
+
+describe("settings that aren't live yet", () => {
+  it("says so when the newest sync read another place, or live files still have other readers", async () => {
+    const { revision } = await connected();
+    await call(`${BASE}/sync`, { idempotencyKey: "sync-key-unsynced" });
+    await env.CORPUS_DB.prepare("UPDATE connector_syncs SET status = 'no_changes', finished_at = 7").run();
+    const { source_id: sourceId } = (await connectorRow()) as { source_id: string };
+    const unsynced = async () => (await call(BASE)).body.connector.unsynced;
+    const live = (scope: string, departments: string) =>
+      env.CORPUS_DB.prepare(
+        `INSERT OR REPLACE INTO document_catalog (document_id, generation_id, title, access_scope, allowed_departments, chunk_count, file_name, updated_at)
+         VALUES ('gh-live', 'g-live', 'Live', ?, ?, 1, 'live.md', 1)`,
+      ).bind(scope, departments);
+    try {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(
+          `INSERT INTO corpus_state (singleton, active_generation_id) VALUES (1, 'g-live')
+           ON CONFLICT(singleton) DO UPDATE SET active_generation_id = 'g-live'`,
+        ),
+        env.CORPUS_DB.prepare(
+          "INSERT INTO documents (id, source_id, path, access_scope, created_at) VALUES ('gh-live', ?, 'live.md', 'public', 1)",
+        ).bind(sourceId),
+        live("department", JSON.stringify(CONNECT.readers.names)),
+      ]);
+      expect(await unsynced()).toBe(false);
+
+      const target = { repository: CONNECT.repository, branch: "main", pathPrefix: "docs", readers: CONNECT.readers };
+      const narrowed = await call(`${BASE}/edit`, { ...target, readers: { kind: "departments", names: ["finance"] }, revision });
+      expect(narrowed.body).toMatchObject({ outcome: "updated", connector: { unsynced: true } });
+      await live("department", '["finance"]').run();
+      expect(await unsynced()).toBe(false);
+
+      const moved = await call(`${BASE}/edit`, {
+        ...target,
+        repository: "brightwell-synthetic/runbooks",
+        readers: { kind: "departments", names: ["finance"] },
+        revision: narrowed.body.connector.revision,
+      });
+      expect(moved.body).toMatchObject({ outcome: "updated", connector: { unsynced: true } });
+    } finally {
+      await env.CORPUS_DB.batch(
+        [
+          "DELETE FROM connector_syncs",
+          "UPDATE corpus_state SET active_generation_id = NULL",
+          "DELETE FROM document_catalog WHERE document_id = 'gh-live'",
+          "DELETE FROM documents WHERE id = 'gh-live'",
+        ].map((sql) => env.CORPUS_DB.prepare(sql)),
+      );
     }
   });
 });
