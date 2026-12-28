@@ -20,7 +20,10 @@ function noStore(body: BodyInit | null, status: number, contentType: string | nu
  * Brain authenticates the caller and applies the ACL.
  */
 export async function GET(request: Request): Promise<Response> {
-  const q = (new URL(request.url).searchParams.get("q") ?? "").trim();
+  const params = new URL(request.url).searchParams;
+  const q = (params.get("q") ?? "").trim();
+  // The words exactly as typed, with no typo correction.
+  const exact = params.get("exact") === "1" ? "&exact=1" : "";
   if (q.length < MIN_QUERY || q.length > SEARCH_QUERY_MAX) {
     return noStore(
       JSON.stringify({ code: "VALIDATION_FAILED", message: `Search needs ${MIN_QUERY} to ${SEARCH_QUERY_MAX} characters.` }),
@@ -30,7 +33,7 @@ export async function GET(request: Request): Promise<Response> {
   }
   let upstream: Response;
   try {
-    upstream = await brainFetch(`/search?q=${encodeURIComponent(q)}`);
+    upstream = await brainFetch(`/search?q=${encodeURIComponent(q)}${exact}`);
   } catch (error) {
     // brainFetch throws only when this worker has no Brain binding.
     if (error instanceof AppError) {

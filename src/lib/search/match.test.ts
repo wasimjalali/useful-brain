@@ -49,6 +49,14 @@ describe("findMatches", () => {
     expect(findMatches("roadmap Map", ["map"], "substring")).toEqual([[4, 7], [8, 11]]);
   });
 
+  it("marks in stem mode the whole word an index stem matched, and only the typed start of the others", () => {
+    const marks = (text: string, term: string) => findMatches(text, [term], "stem").map(([s, e]) => text.slice(s, e));
+    expect(marks("Running a run, she ran. Runners rest.", "runs")).toEqual(["Running", "run", "Runners"]);
+    expect(marks("Policies and a policy", "policies")).toEqual(["Policies", "policy"]);
+    expect(marks("Parental leave", "paren")).toEqual(["Paren"]);
+    expect(findMatches("Running", ["runs"], "prefix")).toEqual([]);
+  });
+
   it("merges overlapping ranges", () => {
     expect(findMatches("parental", ["par", "parent"], "prefix")).toEqual([[0, 6]]);
   });

@@ -12,6 +12,7 @@ import type {
   LibraryDocument,
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
+import type { SuspectWord } from "../search/typos";
 import type { SqlExecutor } from "./corpus-d1";
 import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
 import type { OperationsDatabase } from "./conversations";
@@ -503,21 +504,37 @@ function sectionOf(heading: string, title: string): string | null {
   return trimmed === "" || trimmed === "Body" || trimmed.toLowerCase() === title.trim().toLowerCase() ? null : trimmed;
 }
 
+/** The suspects none of the matched documents holds, the way the index matches them. */
+function unmatchedWords(candidates: SearchCandidate[], suspects: SuspectWord[]): SuspectWord[] {
+  let left = suspects;
+  // Word starts first: they explain nearly every match, and stemming every passage costs more.
+  for (const mode of ["prefix", "stem"] as const) {
+    for (const { title, headings, passages } of candidates) {
+      if (left.length === 0) return left;
+      const texts = [title, ...headings, ...passages.map((passage) => passage.content)];
+      left = left.filter(({ word }) => !texts.some((text) => findMatches(text, [word], mode).length > 0));
+    }
+  }
+  return left;
+}
+
 /**
  * Documents by their body text (chunks_fts), title and headings (document_catalog_fts), any word matching as a word
  * prefix. One row per document with its best passage, cut to a snippet and whole. The ACL predicate is in every SQL statement:
  * a chunk or catalog row of a document the caller can't read never leaves the database, so neither does its text.
- * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls.
+ * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls. `unmatched` are the
+ * `suspects` (words that may be typos) no matched document holds, for `correctQuery`.
  */
 export async function searchDocuments(
   db: SqlExecutor,
   generationId: string,
   principal: Principal,
   terms: string[],
-): Promise<DocumentSearchHit[]> {
+  suspects: SuspectWord[],
+): Promise<{ documents: DocumentSearchHit[]; unmatched: SuspectWord[] }> {
   const match = ftsAnyPrefixQuery(terms);
   if (!match) {
-    return [];
+    return { documents: [], unmatched: [] };
   }
   const readable = readableDocumentPredicate(generationId, principal);
   const coverage = (column: string) => terms.map(() => `(instr(lower(${column}), ?) > 0)`).join(" + ");
@@ -595,7 +612,7 @@ export async function searchDocuments(
     }
   }
 
-  return top.map(({ candidate, passage }) => {
+  const documents = top.map(({ candidate, passage }) => {
     const shown =
       passage ??
       (() => {
@@ -606,12 +623,13 @@ export async function searchDocuments(
       id: candidate.documentId,
       title: candidate.title,
       department: candidate.department,
-      titleMatches: findMatches(candidate.title, terms, "prefix"),
+      titleMatches: findMatches(candidate.title, terms, "stem"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
-      snippet: shown ? snippetAround(shown.content, terms, "prefix") : null,
-      passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "prefix") } : null,
+      snippet: shown ? snippetAround(shown.content, terms, "stem") : null,
+      passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "stem") } : null,
     };
   });
+  return { documents, unmatched: unmatchedWords([...candidates.values()], suspects) };
 }
 
 function escapeLike(value: string): string {

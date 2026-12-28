@@ -244,6 +244,62 @@ describe("SearchHost searching", () => {
     expect(screen.getByText("No results for “qab”")).toBeTruthy();
   });
 
+  it("searches the exact words when asked, until the query changes", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      answer(url.includes("exact=1") ? { chats: [], documents: [] } : { ...result, correctedQuery: "parental leave" }),
+    );
+    render(<SearchHost onClose={vi.fn()} />);
+    type("parentel leave");
+    await settle();
+    expect(screen.getByText("Showing results for", { exact: false })).toHaveTextContent("parental leave");
+    fireEvent.click(screen.getByRole("button", { name: "Search exact words" }));
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parentel%20leave&exact=1");
+    expect(screen.getByText("No results for “parentel leave”")).toBeInTheDocument();
+    type("parentel leave pay");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parentel%20leave%20pay");
+  });
+
+  it("searches the offered words when chosen, and drops an offer once the query changes", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      answer(url.includes("parentel") ? { ...result, suggestedQuery: "parental leave" } : result),
+    );
+    render(<SearchHost onClose={vi.fn()} />);
+    type("parentel leave");
+    await settle();
+    expect(screen.getByRole("option", { name: /Leave Policy/ })).toBeInTheDocument();
+    // An offer for older words would drop what was typed since.
+    type("parentel leave p");
+    expect(screen.queryByText("Did you mean", { exact: false })).toBeNull();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "parental leave" }));
+    expect(screen.getByRole("combobox")).toHaveValue("parental leave");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=parental%20leave");
+    expect(screen.queryByText("Did you mean", { exact: false })).toBeNull();
+  });
+
+  it("takes an offer once while Shift+Enter is held, without opening a result", async () => {
+    fetchMock.mockImplementation(() => answer({ ...result, suggestedQuery: "parental leave" }));
+    const onClose = vi.fn();
+    render(<SearchHost onClose={onClose} />);
+    const input = type("parentel leave");
+    await settle();
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(input).toHaveValue("parental leave");
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true, repeat: true })).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks for the exact words when they name a page or an action, so a correction never outranks it", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("settings");
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=settings&exact=1");
+  });
+
   it("Enter opens a chat, then a document in the reader; Cmd+Enter asks about a document", async () => {
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);
