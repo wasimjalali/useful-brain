@@ -25,6 +25,15 @@ Chat: ask a question and get a cited answer
             workers/brain/test/early-paragraphs.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
+Chat: a source changed since the answer
+  Path:     a stored answer, opened after a document it cites got new text
+  Selector: "<document> has changed since this answer." under the sources row, button "Ask again"
+  Expected: when the live version of a cited document no longer holds a sentence or table row the answer took from it, one quiet line under the sources names the document; more than one is still one line ("Parental Leave Policy and 2 other sources have changed since this answer."). Ask again asks the same question again as a new turn in this chat (what Retry does on an answer) and is disabled while an answer runs.
+            Nothing shows when the document was only re-indexed, renamed or changed in text the answer didn't use, or when a rollback made the cited text live again. Words and whole table cells are compared, as in the check that let the answer through, so a change of punctuation or of a currency sign alone in a sentence isn't noticed.
+            It's judged with the reader's own read rights now. A document they can't read any more and one that was deleted both show nothing, as neither can be told from the other. A just finished answer never shows the line, and View as never does.
+  Covered:  workers/brain/test/answer-source-changed.test.ts, workers/brain/test/page-round-trips.test.ts,
+            src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, e2e/visual.spec.ts
+
 Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
   Selector: role "status" in the thread, list "Sources found"

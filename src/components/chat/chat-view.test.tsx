@@ -1192,6 +1192,43 @@ describe("approval", () => {
   });
 });
 
+describe("a source that changed since a stored answer", () => {
+  const line = "Parental Leave Policy has changed since this answer.";
+  const old = stored("msg-1", "How much leave do I get?", grounded, { changedDocumentIds: ["bw_hr_parental_leave_policy"] });
+
+  it("is said under the answer, and Ask again asks the same question in this chat", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(answerFor("You get twenty weeks", { assistantMessageId: "msg-2" })));
+    renderChat({ askAction, initialTurns: [old] });
+    expect(screen.getByText(line, { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeDisabled();
+    expect(askAction).toHaveBeenCalledWith(
+      expect.objectContaining({ question: "How much leave do I get?", conversationId: "conversation-1" }),
+    );
+    await screen.findByText(/You get twenty weeks/);
+    // The old answer stays, with its line; the new one has none.
+    expect(screen.getAllByRole("button", { name: "Ask again" })).toHaveLength(1);
+  });
+
+  it("is never said of an answer that just finished", async () => {
+    const loadConversation = vi.fn(async () =>
+      actionSuccess({ id: "conversation-1", title: "Saved chat", createdAt: 1, updatedAt: 1, turns: [old] } as never),
+    );
+    renderChat({ actions: makeActions({ loadConversation }) });
+    askQuestion("How much leave do I get?");
+    // Its time comes from the stored copy, so that copy was read.
+    expect(await screen.findByText("Answered in 2.1 s")).toBeInTheDocument();
+    expect(screen.queryByText(line, { exact: false })).toBeNull();
+  });
+
+  it("isn't said in View as, where it was judged with the admin's own rights", () => {
+    nav.search = "viewAs=p1";
+    renderChat({ identity: admin, initialTurns: [old] });
+    expect(screen.getByText(/You get sixteen weeks/)).toBeInTheDocument();
+    expect(screen.queryByText(line, { exact: false })).toBeNull();
+  });
+});
+
 describe("view as", () => {
   const viewed = answerFor("Priya sees this", {
     assistantMessageId: undefined,

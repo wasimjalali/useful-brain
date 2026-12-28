@@ -2,11 +2,12 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
 import { call, seedTurn } from "./admin-helpers";
 import { createRoundTripMeter } from "./round-trips";
 import { TICKET_ARGS } from "./ticket-helpers";
-import { CORPUS_DOCUMENT_IDS, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
+import { CORPUS_DOCUMENT_IDS, CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const meter = createRoundTripMeter();
@@ -37,7 +38,7 @@ async function depthOf(path: string, cookie: string): Promise<{ depth: number; c
 beforeAll(async () => {
   await seedPrincipals();
   cookies = await seedPersonas();
-  const { generationId } = await seedCorpus();
+  await seedCorpus();
   for (let index = 0; index < EXTRA_PEOPLE; index += 1) {
     await seedSessionUser({
       id: `rt-person-${index}`,
@@ -56,7 +57,15 @@ beforeAll(async () => {
     evidenceDocuments: [CORPUS_DOCUMENT_IDS[0]!],
     approval: "approved",
   });
+  // It quotes an older version of its document, so opening it also reads the live text to compare.
+  const { generationId } = await seedCorpusDocuments({
+    db: env.CORPUS_DB,
+    documents: [{ ...CORPUS_DOCUMENTS[0]!, body: "SECRET EVIDENCE TEXT" }],
+  });
   await env.OPERATIONS_DB.batch([
+    env.OPERATIONS_DB.prepare(`UPDATE messages SET structured_paragraphs_json = ? WHERE id = 'rt-turn'`).bind(
+      JSON.stringify([{ text: "SECRET EVIDENCE TEXT", citations: ["[1]"] }]),
+    ),
     env.OPERATIONS_DB.prepare(`UPDATE evidence_snapshots SET generation_id = ? WHERE message_id = 'rt-turn'`).bind(generationId),
     env.OPERATIONS_DB.prepare(`UPDATE approvals SET display_arguments_json = ? WHERE run_id = 'run-rt-turn'`).bind(
       JSON.stringify(TICKET_ARGS),
@@ -94,7 +103,7 @@ const BUDGETS: Record<string, number> = {
   "/admin/activity": 3,
   "/library": 3,
   // Opening a chat with citations and an approved ticket: owner check and rows, then evidence and actions, then
-  // cited titles (corpus) beside each action's view, which reads its ticket in the same query.
+  // cited titles and live texts (corpus) beside each action's view, which reads its ticket in the same query.
   "/conversations/conv-rt-turn": 4,
 };
 
@@ -103,11 +112,12 @@ describe("D1 round trips on each page's critical path", () => {
     expect((await depthOf(path, cookies["member-jordan"])).depth).toBeLessThanOrEqual(budget);
   });
 
-  it("opening the chat shows its cited title and its ticket, so every wave above did its work", async () => {
+  it("opening the chat shows its cited title, its changed source and its ticket, so every wave above did its work", async () => {
     const response = await call("/conversations/conv-rt-turn", cookies["member-jordan"]);
     const body = JSON.stringify(await response.json());
     expect(body).toMatch(/"ticket":\{"id":"SUP-\d+"/);
     expect(body).toMatch(/"documentTitle":"[^"]+"/);
+    expect(body).toContain(`"changedDocumentIds":["${CORPUS_DOCUMENT_IDS[0]}"]`);
   });
 
   it("People and Groups take the same waves and statements whatever the head count", async () => {

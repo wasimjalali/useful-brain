@@ -5,6 +5,7 @@ export { EmptyState } from "./empty-state";
 export { ErrorAlert } from "./error-alert";
 export { NoEvidence } from "./no-evidence";
 export { RestrictedNote } from "./restricted-note";
+export { SourceChanged } from "./source-changed";
 export { SourcesRow } from "./sources-row";
 export { StatusLine } from "./status-line";
 export { UserBubble } from "./user-bubble";

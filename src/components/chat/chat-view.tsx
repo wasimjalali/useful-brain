@@ -861,6 +861,7 @@ function ChatView({
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}
                 turn={turn}
+                viewingAs={viewAsId !== null}
               />
             </CitationScope>
           </MessageScrollerItem>
