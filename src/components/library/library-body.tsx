@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
+import type { RefObject } from "react";
+
+import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
 import { SearchField } from "@/ui/field";
-import { Skeleton } from "@/ui/skeleton";
 import {
   HIDDEN_UNDER_42REM,
   PlainTableCell,
@@ -19,33 +20,78 @@ import {
 import { TextTip } from "@/ui/tip";
 import type { LibraryChipView, LibraryRowView } from "@/lib/contracts/library-view";
 
+import { nextLibrarySort, type LibrarySort } from "./library-sort";
+
 // Proportional, so a title keeps its room when the reader beside the page narrows it. Narrower still (the reader
 // docked beside the list on a laptop), Who can read leaves and the title takes its place; the reader shows it.
 const COLUMNS = "minmax(0,1.5fr) minmax(0,1fr) 96px";
 const COMPACT_COLUMNS = { under64rem: "minmax(0,2fr) minmax(0,1fr) 96px", under42rem: "minmax(0,1fr) 96px" };
-const SKELETON_WIDTHS = [220, 300, 180, 260, 340, 200, 240, 160, 310, 230, 190, 270];
+
+function SortHead({
+  label,
+  column,
+  sort,
+  onSortChange,
+  className,
+}: {
+  label: string;
+  column: LibrarySort["key"];
+  sort: LibrarySort;
+  onSortChange: (sort: LibrarySort) => void;
+  className?: string;
+}) {
+  const active = sort.key === column;
+  return (
+    <TableHead
+      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+      className={className}
+    >
+      <button
+        className="ub-ring inline-flex h-8 items-center gap-1 rounded-sm text-muted-foreground transition-colors duration-(--app-dur-tone) hover:text-foreground"
+        onClick={() => onSortChange(nextLibrarySort(sort, column))}
+        type="button"
+      >
+        {label}
+        {/* The slot keeps the label in place whether or not this column is sorted. */}
+        <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
+          {active ? (
+            <ArrowUpIcon
+              className={`size-3 transition-transform duration-(--app-dur-tone) ${sort.direction === "desc" ? "rotate-180" : ""}`}
+              height={12}
+              strokeWidth={2}
+              width={12}
+            />
+          ) : null}
+        </span>
+      </button>
+    </TableHead>
+  );
+}
 
 export function LibraryBody({
   rows,
   chips,
   department,
   query,
-  loading,
+  sort,
   onQueryChange,
   onDepartmentChange,
+  onSortChange,
   onOpen,
   openId,
   onRequest,
   requested = false,
   requestError = false,
+  openRowButtonRef,
 }: {
   rows: LibraryRowView[];
   chips: LibraryChipView[];
   department: string;
   query: string;
-  loading: boolean;
+  sort: LibrarySort;
   onQueryChange: (value: string) => void;
   onDepartmentChange: (department: string) => void;
+  onSortChange: (sort: LibrarySort) => void;
   /** Opens the document in the reader beside the list. */
   onOpen: (documentId: string) => void;
   /** The document open in the reader, if any. */
@@ -56,8 +102,10 @@ export function LibraryBody({
   requested?: boolean;
   /** The last request failed. */
   requestError?: boolean;
+  /** Filled with the open row's title button, so closing the reader can return focus to it. */
+  openRowButtonRef?: RefObject<HTMLButtonElement | null>;
 }) {
-  const empty = !loading && rows.length === 0;
+  const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
     <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
@@ -119,51 +167,37 @@ export function LibraryBody({
         // reaches past it.
         <Table className="-mx-3 w-auto" columns={COLUMNS} compactColumns={COMPACT_COLUMNS} label="Documents">
           <TableHeaderRow>
-            <TableHead>Document</TableHead>
+            <SortHead column="title" label="Document" onSortChange={onSortChange} sort={sort} />
             <TableHead className={HIDDEN_UNDER_42REM}>Who can read</TableHead>
-            <TableHead>
-              <span className="block text-right">Effective</span>
-            </TableHead>
+            <SortHead className="text-right" column="effective" label="Effective" onSortChange={onSortChange} sort={sort} />
           </TableHeaderRow>
-          {loading ? (
-            <TableBody aria-busy="true">
-              {SKELETON_WIDTHS.map((width, index) => (
-                <TableRow data-skeleton-row key={index}>
-                  <PlainTableCell colSpan={3}>
-                    {index === 0 ? <span className="sr-only">Loading documents</span> : null}
-                    <Skeleton height={10} width={width} />
+          <TableBody>
+            {rows.map((row) => {
+              const open = row.id === openId;
+              return (
+                // The title's button covers the whole row, so the row is one click target that keeps the table's
+                // cells for a screen reader. The full-title hint sits on the text inside the button, raised over the
+                // row cover so the pointer reaches it: arming it remounts its child, which would drop a button's focus.
+                <TableRow className="relative" data-state={open ? "selected" : undefined} key={row.id}>
+                  <PlainTableCell className="min-w-0">
+                    <button
+                      aria-current={open ? "true" : undefined}
+                      className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
+                      onClick={() => onOpen(row.id)}
+                      ref={open ? openRowButtonRef : undefined}
+                      type="button"
+                    >
+                      <TextTip text={row.title}>
+                        <span className="relative z-[1] block max-w-fit truncate">{row.title}</span>
+                      </TextTip>
+                    </button>
                   </PlainTableCell>
+                  <TableCell className={`text-[12.5px] text-foreground-3 ${HIDDEN_UNDER_42REM}`}>{row.readers}</TableCell>
+                  <TableCell className="text-right text-[12.5px] text-foreground-3 tabular-nums">{row.effective}</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          ) : (
-            <TableBody>
-              {rows.map((row) => {
-                const open = row.id === openId;
-                return (
-                  // The title's button covers the whole row, so the row is one click target that keeps the table's
-                  // cells for a screen reader. The full-title hint sits on the text inside the button, raised over the
-                  // row cover so the pointer reaches it: arming it remounts its child, which would drop a button's focus.
-                  <TableRow className="relative" data-state={open ? "selected" : undefined} key={row.id}>
-                    <PlainTableCell className="min-w-0">
-                      <button
-                        aria-current={open ? "true" : undefined}
-                        className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
-                        onClick={() => onOpen(row.id)}
-                        type="button"
-                      >
-                        <TextTip text={row.title}>
-                          <span className="relative z-[1] block max-w-fit truncate">{row.title}</span>
-                        </TextTip>
-                      </button>
-                    </PlainTableCell>
-                    <TableCell className={`text-[12.5px] text-foreground-3 ${HIDDEN_UNDER_42REM}`}>{row.readers}</TableCell>
-                    <TableCell className="text-right text-[12.5px] text-foreground-3 tabular-nums">{row.effective}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          )}
+              );
+            })}
+          </TableBody>
         </Table>
       )}
     </div>

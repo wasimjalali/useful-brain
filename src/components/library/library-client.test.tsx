@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { DocumentResponse, LibraryDocument } from "@/lib/contracts/library";
@@ -23,6 +23,17 @@ const loadDocumentAction = vi.fn();
 vi.mock("@/app/chat-actions", () => ({
   loadDocumentAction: (input: { documentId: string }) => loadDocumentAction(input),
 }));
+const lateParts = vi.hoisted(() => ({ warmed: 0 }));
+vi.mock("@/components/chat/late-parts", async () => {
+  const actual = await vi.importActual<typeof import("@/components/chat/late-parts")>("@/components/chat/late-parts");
+  return {
+    ...actual,
+    warmLateParts: async () => {
+      lateParts.warmed += 1;
+      await actual.warmLateParts();
+    },
+  };
+});
 
 import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
@@ -31,8 +42,12 @@ import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { NEW_CHAT, readDraft, writeDraft } from "@/components/chat/drafts";
+import { warmLateParts } from "@/components/chat/late-parts";
 
 import { LibraryClient } from "./library-client";
+
+// The page fetches the reader once idle, before anyone can open a document; late-parts.test.tsx covers the rest.
+beforeAll(warmLateParts);
 
 const push = nav.push;
 
@@ -70,6 +85,8 @@ afterEach(() => {
   writeDraft(NEW_CHAT, "");
   requestDocumentByQuestionAction.mockReset();
   loadDocumentAction.mockReset();
+  lateParts.warmed = 0;
+  Reflect.deleteProperty(window, "requestIdleCallback");
 });
 
 const handbook: DocumentResponse = {
@@ -95,8 +112,16 @@ const documents: LibraryDocument[] = [
   { id: "d3", title: "Leave Policy", department: "HR", readers: everyone, effectiveDate: "2025-07-15", reviewBy: null, headings: [] },
 ];
 
+const sortableDocuments: LibraryDocument[] = [
+  { id: "s1", title: "Beta", department: "HR", readers: everyone, effectiveDate: "2025-05-01", reviewBy: null, headings: [] },
+  { id: "s2", title: "Alpha", department: "HR", readers: everyone, effectiveDate: null, reviewBy: null, headings: [] },
+  { id: "s3", title: "Gamma", department: "Engineering", readers: everyone, effectiveDate: "2026-02-01", reviewBy: null, headings: [] },
+  { id: "s4", title: "Delta", department: "HR", readers: everyone, effectiveDate: "2024-11-01", reviewBy: null, headings: [] },
+];
+
 const documentRows = () =>
   within(screen.getByRole("table", { name: "Documents" })).getAllByRole("row").slice(1);
+const rowTitles = () => documentRows().map((row) => within(row).getByRole("button").textContent);
 
 describe("LibraryClient", () => {
   it("lists the returned documents with counts on the chips", () => {
@@ -119,6 +144,58 @@ describe("LibraryClient", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     expect(documentRows()).toHaveLength(2);
     expect(screen.queryByText("On-Call Rotation")).toBeNull();
+  });
+
+  it("lists documents by title A to Z by default and flips them to Z to A", () => {
+    renderLibrary(<LibraryClient documents={sortableDocuments} requests={[]} />);
+    expect(rowTitles()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+    const header = screen.getByRole("columnheader", { name: "Document" });
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+
+    fireEvent.click(within(header).getByRole("button", { name: "Document" }));
+    expect(rowTitles()).toEqual(["Gamma", "Delta", "Beta", "Alpha"]);
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    expect(window.location.search).toBe("");
+  });
+
+  it("sorts by effective date newest first, then oldest first, with Not set last", () => {
+    renderLibrary(<LibraryClient documents={sortableDocuments} requests={[]} />);
+    const effective = screen.getByRole("columnheader", { name: "Effective" });
+    fireEvent.click(within(effective).getByRole("button", { name: "Effective" }));
+    expect(rowTitles()).toEqual(["Gamma", "Beta", "Delta", "Alpha"]);
+    expect(effective).toHaveAttribute("aria-sort", "descending");
+
+    fireEvent.click(within(effective).getByRole("button", { name: "Effective" }));
+    expect(rowTitles()).toEqual(["Delta", "Beta", "Gamma", "Alpha"]);
+    expect(effective).toHaveAttribute("aria-sort", "ascending");
+
+    const documentHeader = screen.getByRole("columnheader", { name: "Document" });
+    fireEvent.click(within(documentHeader).getByRole("button", { name: "Document" }));
+    expect(rowTitles()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+    expect(documentHeader).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it("keeps the chosen order while filtering and searching", () => {
+    renderLibrary(<LibraryClient documents={sortableDocuments} requests={[]} />);
+    const documentHeader = screen.getByRole("columnheader", { name: "Document" });
+    fireEvent.click(within(documentHeader).getByRole("button", { name: "Document" }));
+    expect(rowTitles()).toEqual(["Gamma", "Delta", "Beta", "Alpha"]);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
+    expect(rowTitles()).toEqual(["Delta", "Beta", "Alpha"]);
+    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "ta" } });
+    expect(rowTitles()).toEqual(["Delta", "Beta"]);
+  });
+
+  it("warms the reader when the browser is idle", () => {
+    const requestIdleCallback = vi.fn((callback: () => void) => {
+      callback();
+      return 1;
+    });
+    Object.defineProperty(window, "requestIdleCallback", { configurable: true, writable: true, value: requestIdleCallback });
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 });
+    expect(lateParts.warmed).toBe(1);
   });
 
   it("requests a missing document once and shows Requested", async () => {
@@ -218,6 +295,19 @@ describe("LibraryClient", () => {
     expect(await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" })).toBeInTheDocument();
   });
 
+  it("closing a reader opened from a link sends focus to the open row's title button", async () => {
+    nav.search = "doc=d1";
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    const reader = screen.getByRole("complementary", { name: "Document" });
+    await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
+    const close = within(reader).getByRole("button", { name: "Close document" });
+    close.focus();
+    fireEvent.click(close);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Employee Handbook" })).toHaveFocus());
+  });
+
   it("closes the reader when the URL stops naming the document", async () => {
     nav.search = "doc=d1";
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
@@ -228,15 +318,6 @@ describe("LibraryClient", () => {
     nav.search = "";
     view.rerender(inShell(<LibraryClient documents={documents} requests={[]} />));
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
-  });
-
-  it("the loading skeleton neither opens the linked document nor drops it from the URL", () => {
-    nav.search = "doc=d1";
-    window.history.replaceState(null, "", "/library?doc=d1");
-    renderLibrary(<LibraryClient documents={[]} requests={[]} loading />);
-    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
-    expect(loadDocumentAction).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("?doc=d1");
   });
 
   it("expanded, the reader shows the details and asks about the document in a new chat beside it", async () => {
@@ -268,11 +349,6 @@ describe("LibraryClient", () => {
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
     fireEvent.click(within(reader).getByRole("button", { name: "Expand" }));
     expect(within(reader).getByRole("button", { name: /^Index/ })).toBeInTheDocument();
-  });
-
-  it("renders the loading skeleton", () => {
-    renderLibrary(<LibraryClient documents={[]} requests={[]} loading />);
-    expect(screen.getByText("Loading documents")).toBeInTheDocument();
   });
 
   it("formats lowercase wire values for department and readers", () => {

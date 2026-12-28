@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { markOutcomesSeenAction, requestDocumentByQuestionAction } from "@/app/library-actions";
 import { NEW_CHAT, writeDraft } from "@/components/chat/drafts";
-import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { warmLateParts } from "@/components/chat/late-parts";
 import { useShell } from "@/components/shell/shell-context";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { LibraryDocument } from "@/lib/contracts/library";
@@ -14,6 +14,8 @@ import { Segmented } from "@/ui/segmented";
 import { StatusDot } from "@/ui/status";
 
 import { LibraryBody } from "./library-body";
+import { LibraryReaderPanel } from "./library-reader-panel";
+import { DEFAULT_LIBRARY_SORT, sortLibraryDocuments, type LibrarySort } from "./library-sort";
 import { YourRequests } from "./your-requests";
 
 type LibraryView = "documents" | "requests";
@@ -21,31 +23,40 @@ type LibraryView = "documents" | "requests";
 export function LibraryClient({
   documents,
   requests,
-  loading = false,
 }: {
   documents: LibraryDocument[];
   /** The person's own document requests, or null when they couldn't load. */
   requests: OwnRequest[] | null;
-  loading?: boolean;
 }) {
   const shell = useShell();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("All");
+  const [sort, setSort] = useState<LibrarySort>(DEFAULT_LIBRARY_SORT);
   const [requestedQueries, setRequestedQueries] = useState<ReadonlySet<string>>(new Set());
   const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  const openRowButtonRef = useRef<HTMLButtonElement>(null);
+
+  // The reader's code (the Markdown renderer above all) isn't in the Library's first load; fetch it once idle, as the
+  // chat page does, so the first open draws at once.
+  useEffect(() => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => void warmLateParts(), { timeout: 2000 });
+    else setTimeout(() => void warmLateParts(), 200);
+  }, []);
 
   const matched = useMemo(() => filterDocuments(documents, query), [documents, query]);
   const chips = useMemo(() => buildChips(matched), [matched]);
   // A chip that no longer exists for this query must not leave the table filtered to nothing.
   const activeDepartment = chips.some((chip) => chip.label === department) ? department : "All";
-  const rows = useMemo(() => toRows(matched, activeDepartment), [matched, activeDepartment]);
+  const rows = useMemo(
+    () => toRows(sortLibraryDocuments(matched, sort), activeDepartment),
+    [matched, activeDepartment, sort],
+  );
 
   // The document open in the shared reader beside the list. A link that names one (?doc=<id>) opens it, and so does
-  // any later change of the URL's document (the rail's Library link to a bare /library closes it). The loading
-  // skeleton opens nothing: the page that replaces it would load the document a second time.
-  const urlDoc = loading ? null : searchParams?.get("doc") || null;
+  // any later change of the URL's document (the rail's Library link to a bare /library closes it).
+  const urlDoc = searchParams?.get("doc") || null;
   const [openId, setOpenId] = useState<string | null>(urlDoc);
   const [seenUrlDoc, setSeenUrlDoc] = useState(urlDoc);
   if (urlDoc !== seenUrlDoc) {
@@ -54,7 +65,7 @@ export function LibraryClient({
   }
 
   // Documents, or Your requests (?view=requests), kept in the URL the same way.
-  const urlView: LibraryView = !loading && searchParams?.get("view") === "requests" ? "requests" : "documents";
+  const urlView: LibraryView = searchParams?.get("view") === "requests" ? "requests" : "documents";
   const [view, setView] = useState<LibraryView>(urlView);
   const [seenUrlView, setSeenUrlView] = useState(urlView);
   if (urlView !== seenUrlView) {
@@ -78,10 +89,8 @@ export function LibraryClient({
     );
   }, [markOutcomesSeen, newOutcome, newest, view]);
 
-  // The open document lives in the URL, so a reload or a copied link comes back to it. The skeleton leaves the URL
-  // alone: it names the document the page will open.
+  // The open document lives in the URL, so a reload or a copied link comes back to it.
   useEffect(() => {
-    if (loading) return;
     const params = new URLSearchParams(window.location.search);
     if (openId) params.set("doc", openId);
     else params.delete("doc");
@@ -92,7 +101,14 @@ export function LibraryClient({
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [loading, openId, view]);
+  }, [openId, view]);
+
+  function closeReader() {
+    // A reader opened from a ?doc= link had no focused row to remember, so the shell has no opener to return focus to.
+    const opener = openRowButtonRef.current;
+    setOpenId(null);
+    if (opener?.isConnected) opener.focus();
+  }
 
   async function copyLink() {
     try {
@@ -140,7 +156,6 @@ export function LibraryClient({
         <LibraryBody
           chips={chips}
           department={activeDepartment}
-          loading={loading}
           onDepartmentChange={setDepartment}
           onOpen={setOpenId}
           onQueryChange={setQuery}
@@ -153,20 +168,23 @@ export function LibraryClient({
               router.refresh();
             }
           }}
+          onSortChange={setSort}
           openId={openId}
+          openRowButtonRef={openRowButtonRef}
           query={query}
           requestError={failedQuery !== null && failedQuery === query.trim()}
           requested={requestedQueries.has(query.trim())}
           rows={rows}
+          sort={sort}
         />
       )}
       {/* Keyed by the document: a new row starts a new load, and the panel registers again, so closing it returns
           focus to the row that opened it (the shell remembers the opener when a panel registers). */}
       {openId ? (
-        <DocumentPanel
+        <LibraryReaderPanel
           documentId={openId}
           key={openId}
-          onClose={() => setOpenId(null)}
+          onClose={closeReader}
           onCopyLink={() => void copyLink()}
           title={documents.find((document) => document.id === openId)?.title ?? ""}
         />

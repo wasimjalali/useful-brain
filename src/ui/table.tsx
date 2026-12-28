@@ -89,11 +89,12 @@ export function TableHeaderRow({ className, children }: { className?: string; ch
   );
 }
 
-export function TableHead({ className, children }: { className?: string; children?: ReactNode }) {
+export function TableHead({ className, children, ...rest }: ComponentProps<typeof BaseTableHead>) {
   return (
     <BaseTableHead
       className={cn("h-auto px-0 text-[length:inherit] font-medium whitespace-normal text-inherit", className)}
       role="columnheader"
+      {...rest}
     >
       {children}
     </BaseTableHead>
