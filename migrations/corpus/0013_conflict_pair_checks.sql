@@ -4,7 +4,8 @@
 -- From here on a finding's id is its pair's id plus its quotes' place, so one pair can hold several. A finding stored
 -- before has the bare pair id, which reads as the same pair.
 CREATE TABLE conflict_pair_checks (
-  -- Both passages with their headings, which a finding's pair id leaves out: the same words can stand under two.
+  -- Both passages with their headings and which one of its likes each is, which a finding's pair id leaves out: a
+  -- document can say the same thing twice.
   passages_digest TEXT NOT NULL,
   detector TEXT NOT NULL,
   a_document_id TEXT NOT NULL,

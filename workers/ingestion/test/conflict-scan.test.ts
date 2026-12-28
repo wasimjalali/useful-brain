@@ -395,6 +395,31 @@ describe("the same words under two headings", () => {
     expect(await loadConflicts(db(), generationId)).toHaveLength(1);
   });
 
+  it("are asked about apart even when the two headings read the same", async () => {
+    const renewals = document(
+      "cf-laptops",
+      "See below.\n\n## Phones\n\n### Renewal\n\nEach is replaced after 3 years.\n\n## Laptops\n\n### Renewal\n\nEach is replaced after 3 years.",
+    );
+    const { generationId, host, prompts } = await library([renewals, FOUR]);
+    // The screen clears the first Renewal, and nobody can read the verdict on the second.
+    let cleared = false;
+    const model: ConflictModel = async (request) => {
+      if (!request.user.startsWith("<pair")) return { text: "Sorry.", truncated: false };
+      const reply = await host.model(request);
+      const { clashes } = JSON.parse(reply.text) as { clashes: unknown[] };
+      expect(clashes).toHaveLength(2);
+      cleared = true;
+      return { ...reply, text: JSON.stringify({ clashes: clashes.slice(1) }) };
+    };
+    await runConflictJob({ ...host, model }, steps().step, await start(generationId));
+    expect(cleared).toBe(true);
+    expect(await loadConflicts(db(), generationId)).toEqual([]);
+    prompts.length = 0;
+    await runConflictJob(host, steps().step, await start(generationId, OPS, NOW + 1));
+    expect(prompts.join("\n").match(/section="Renewal"/g)).toHaveLength(1);
+    expect(await loadConflicts(db(), generationId)).toHaveLength(1);
+  });
+
   it("are asked about apart: a clash under one doesn't settle the other once the document changes", async () => {
     const before = await library([twice("London only."), FOUR]);
     await runConflictJob({ ...before.host, model: phonesAreFine(before.host.model) }, steps().step, await start(before.generationId));

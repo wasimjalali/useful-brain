@@ -196,7 +196,8 @@ export async function finishConflictScan(
     )
     .bind(end.status, end.unchecked, end.overLimit, now, id)
     .run();
-  for (const table of ["conflicts", "conflict_pair_checks"]) {
+  // Checks go first: one that says it found a clash must never outlive that clash.
+  for (const table of ["conflict_pair_checks", "conflicts"]) {
     await db
       .prepare(
         `DELETE FROM ${table} WHERE
@@ -256,6 +257,8 @@ export type StoredPassage = {
   vectorId: string;
   /** What the detector is shown of the passage's document besides its title: a digest of the text, and its date. */
   documentState: string;
+  /** How many earlier passages of its document have the same heading and words. */
+  repeat: number;
 };
 
 /** Passages by chunk id or by vector id. One the scan's admin can't read is left out, whoever named it. */
@@ -269,7 +272,10 @@ export async function loadScanPassages(
   const { results } = await db
     .prepare(
       `SELECT k.chunk_id, k.vector_id, k.document_id, k.heading, k.content, k.start_offset, k.content_digest, t.title,
-         json_array(v.content_digest, t.effective_date) AS document_state
+         json_array(v.content_digest, t.effective_date) AS document_state,
+         -- + keeps SQLite to the document's few passages, not the generation's many.
+         (SELECT COUNT(*) FROM chunks e WHERE e.document_id = k.document_id AND +e.generation_id = k.generation_id
+            AND e.chunk_index < k.chunk_index AND e.heading = k.heading AND e.content_digest = k.content_digest) AS repeat_of
        FROM chunks k JOIN document_catalog t ON t.document_id = k.document_id AND t.generation_id = k.generation_id
        JOIN document_versions v ON v.document_id = k.document_id AND v.generation_id = k.generation_id
        WHERE k.generation_id = ? AND k.${by} IN (SELECT value FROM json_each(?)) AND k.document_id IN (${readable.sql})`,
@@ -285,6 +291,7 @@ export async function loadScanPassages(
       content_digest: string;
       title: string;
       document_state: string;
+      repeat_of: number;
     }>();
   return new Map(
     results.map((row) => [
@@ -293,6 +300,7 @@ export async function loadScanPassages(
         digest: row.content_digest,
         vectorId: row.vector_id,
         documentState: row.document_state,
+        repeat: row.repeat_of,
         passage: {
           chunkId: row.chunk_id,
           documentId: row.document_id,
@@ -345,9 +353,9 @@ async function pairId({ a, b }: Pair): Promise<string> {
   return `cf-${(await sha256Hex(inOrder(sides))).slice(0, PAIR_ID_LENGTH - 3)}`;
 }
 
-/** The passages with their headings, which the detector reads too: the same words can stand under two of them. */
+/** The passages with their headings, and which one of its likes each is: a document can say the same thing twice. */
 const passagesDigest = ({ a, b }: Pair): Promise<string> =>
-  sha256Hex(inOrder([a, b].map(({ passage, digest }) => [passage.documentId, digest, passage.sectionHeading])));
+  sha256Hex(inOrder([a, b].map(({ passage, digest, repeat }) => [passage.documentId, digest, passage.sectionHeading, repeat])));
 
 /** Both documents as the detector reads them: a clash can come or go with the text around a passage. */
 const documentsDigest = ({ a, b }: Pair): Promise<string> =>
