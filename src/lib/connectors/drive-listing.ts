@@ -101,7 +101,8 @@ async function toFile(entry: DriveEntry, folderPath: string): Promise<DriveFile 
     return issue("TYPE_NOT_SYNCED");
   }
   if (!entry.canDownload) {
-    return issue("DOWNLOAD_BLOCKED");
+    // Not the file's own version: once downloads are on it's fetched again, unlike one whose export Drive refused.
+    return { ...issue("DOWNLOAD_BLOCKED"), version: await sha256Hex(JSON.stringify([version, "blocked"])) };
   }
   // A Google file's `size` is its storage, not its export's: Google itself stops a large export.
   if (!exported && (entry.size ?? 0) > MAX_UPLOAD_BYTES) {
@@ -233,8 +234,8 @@ export function dropsOldVersion({ code, previous }: LeftOut): boolean {
 /**
  * Compares a listing with the folder's live documents. A file is unchanged only
  * when its version and its readers both match. A version from before file ids
- * counts too, so shipping them re-reads nothing, unless two listed files had it:
- * one of those may hold the other's text. `known` holds the files that
+ * counts too, so shipping them re-reads nothing, unless two listed files or two
+ * documents had it: one of those may hold the other's text. `known` holds the files that
  * failed before: one with the same version would fail the same way, so it's
  * left out without being fetched again. An admin's own sync passes none.
  */
@@ -266,6 +267,10 @@ export function planDriveSync(input: {
     if (versionWithoutId !== null) {
       (withoutId.has(versionWithoutId) ? shared : withoutId).add(versionWithoutId);
     }
+  }
+  const stored = new Set<string>();
+  for (const { version } of input.documents) {
+    (stored.has(version) ? shared : stored).add(version);
   }
   const isVersionOf = (file: DriveFile, stored: string) =>
     stored === file.version || (stored === file.versionWithoutId && !shared.has(stored));

@@ -192,6 +192,17 @@ describe("planDriveSync", () => {
     expect(fetched(await plan(entries, documents))).toEqual(["first", "second"]);
   });
 
+  it.each([
+    ["renamed", [doc("first", "Renamed"), doc("second", "Twin")], ["first", "second"]],
+    ["no longer listed", [doc("second", "Twin")], ["second"]],
+  ])("reads a Google file again when the other document that had its old version is %s", async (_case, entries, again) => {
+    const documents = [
+      { fileId: "first", version: await withoutId("Twin") },
+      { fileId: "second", version: await withoutId("Twin") },
+    ];
+    expect(fetched(await plan(entries, documents))).toEqual(again);
+  });
+
   it("doesn't fetch a Google file that failed under its old version", async () => {
     const known = [{ fileId: "a", name: "a.docx", version: await withoutId("a"), code: "CORRUPT_FILE" as const }];
     expect(fetched(await plan([doc("a")], [], known))).toEqual([]);
@@ -207,6 +218,15 @@ describe("planDriveSync", () => {
     const same = await plan([entry("a")], [], known);
     expect([fetched(same), same.issues.map((issue) => issue.code)]).toEqual([[], ["CORRUPT_FILE"]]);
     expect(fetched(await plan([entry("a", { md5: "edited" })], [], known))).toEqual(["a"]);
+  });
+
+  it("fetches a file once downloads are turned on, but not one whose download Drive refused", async () => {
+    const [blocked] = (await listed({ [ROOT]: [entry("a", { canDownload: false })] })).issues;
+    expect(fetched(await plan([entry("a")], [], [blocked!]))).toEqual(["a"]);
+    // Refused while the listing allowed it: the issue carries the file's own version.
+    const [refused] = (await listed({ [ROOT]: [entry("a")] })).files;
+    const known = [{ fileId: "a", name: "a.md", version: refused!.version, code: "DOWNLOAD_BLOCKED" as const }];
+    expect(fetched(await plan([entry("a")], [], known))).toEqual([]);
   });
 
   it("keeps the last version that worked of a file it can't read, unless its readers changed", async () => {
