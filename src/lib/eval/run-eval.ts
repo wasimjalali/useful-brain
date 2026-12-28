@@ -1,4 +1,4 @@
-import { missesPart } from "../answer/contract";
+import { hasMissingPart } from "../answer/contract";
 import type { EvalAssertion } from "./manual-eval-set";
 
 /**
@@ -97,7 +97,7 @@ export function evaluateCase(
         };
       }
 
-      if (missesPart(answer.structuredAnswer)) {
+      if (hasMissingPart(answer.structuredAnswer)) {
         return {
           status: "fail",
           detail: `Cited ${assertion.mustCiteSource}, but said part of the question wasn't found.`,

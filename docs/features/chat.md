@@ -85,7 +85,7 @@ Chat: honest refusal
 Chat: an answer with a missing part
   Path:     ask for three facts in one question when one of them is in no document you can read
   Selector: the answer's last paragraph
-  Expected: when the turn runs out of searches with at least two facts found, those paragraphs show with their citations, exactly as checked, and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Fewer found facts, a question for one or two facts, or a failed search give the refusal or the unavailable line as before.
+  Expected: when the turn runs out of searches with at least two different cited paragraphs found, each quoting a passage, those show with their citations, exactly as checked, and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Different paragraphs usually mean different facts, but the check compares words, not meaning: two documents saying one fact in other words count as two. A sentence under two citations, a piece of another paragraph or a section heading doesn't count. One found paragraph, a question for one or two facts, or a failed search give the refusal or the unavailable line as before.
   Covered:  src/lib/agent/partial-answer.test.ts, workers/brain/test/partial-answer.test.ts, src/lib/answer/contract.test.ts,
             src/components/chat/answer-view.test.ts
 

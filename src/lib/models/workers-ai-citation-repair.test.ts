@@ -507,6 +507,9 @@ describe("Workers AI citation repair", () => {
     [false, "another process that shares one word", PRESS_RELEASE, "Turnaround for Redlines", "Legal reviews redlines and returns them within 3 business days."],
     [true, "the asked process", PRESS_RELEASE, "Partner Use of the Marks", "A partner sends any joint press release to Legal before it goes out. Legal aims to respond within 5 business days."],
     [true, "a table row found by its identifier", "What is the top of the B5 band, and how soon do we decide?", "Denver Pay", "| B5 | $145,000 | $182,000 |"],
+    [true, "the one thing a short follow-up asks", "And how long does it take, and who pays?", "Relocation", "The company pays the mover."],
+    [false, "something else a short follow-up doesn't ask", "And how long does it take, and who pays?", "Relocation", "Boxes arrive within 3 days."],
+    [false, "another process with the same number", "Can I get a refund after 30 days?", "Backups", "Backups are kept for 30 nights."],
   ])("says %s for a passage about %s", (about, _label, question, section, text) => {
     expect(passageAboutQuestion(question, { section, source: "policy.md", text })).toBe(about);
   });

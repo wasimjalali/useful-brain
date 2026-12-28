@@ -11,7 +11,7 @@ import { runKnowledgeAgent, type AgentRuntime } from "./run";
 const NDA = "An NDA must be signed before any confidential information is shared with an outside party.";
 const TERM = "Each NDA has a fixed term of three years from signature.";
 const NOT_COVERED = "This document does not cover requests from partners.";
-const PASSAGES = [`${NDA} ${NOT_COVERED}`, TERM];
+const PASSAGES = [`${NDA} ${NOT_COVERED}`, TERM, `${NDA} This holds for resellers too.`];
 const THREE_PARTS = "Do they need to sign an NDA first, how long does it run, and how quickly does Legal answer on the press release?";
 
 const hits: SearchHit[] = PASSAGES.map((content, index) => ({
@@ -23,7 +23,7 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
     documentId: `nda-${index}`,
     sourceName: "NDA Policy",
     sourcePath: "nda-policy.md",
-    sectionHeading: "Body",
+    sectionHeading: "How Long an NDA Runs",
     charStart: 0,
     charEnd: content.length,
   },
@@ -85,6 +85,11 @@ describe("a capped turn that found part of the question", () => {
     ["only a refusal", BRAIN_NOT_ENOUGH_EVIDENCE],
     ["one found paragraph, which may as well be off topic", `${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["the same paragraph twice", `${NDA} [1]\n\n${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["the same sentence under two citations", `${NDA} [1]\n\n${NDA} [3]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["the same sentence in other spacing and bold", `${NDA} [1]\n\n**${NDA.replace(" must", "  must")}** [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["a sentence and a piece of it", `${NDA} [1]\n\nAn NDA must be signed [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["one found paragraph and its section's heading", `How Long an NDA Runs [2]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
+    ["one found paragraph and an empty one", `${NDA} [1]\n\n(empty)\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["a refusal that then quotes related text", `${BRAIN_NOT_ENOUGH_EVIDENCE}\n\n${NDA} [1]\n\n${TERM} [2]`],
     ["a refusal in the same paragraph as a quote", `${NDA} [1]\n\n${TERM} [2] ${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["a refusal in the model's own words", `${NDA} [1]\n\n${TERM} [2]\n\nThe documents do not mention press releases.`],
@@ -133,6 +138,21 @@ describe("askedFactCount", () => {
     const three = questions.filter((question) => (question.expectedFacts?.length ?? 0) >= 3);
     expect(three.length).toBeGreaterThan(5);
     expect(questions.filter((question) => askedFactCount(question.query) >= 3)).toEqual(three);
+  });
+
+  it.each([
+    [2, "When a customer asks for a refund, who approves it and how long does it take?"],
+    [2, "When I leave the company, is my unused leave paid out and how soon?"],
+    [2, "When I travel to Dublin, how much is the hotel limit, and do I need approval?"],
+    [2, "Can my manager, who is away, approve my leave, and how long does it take?"],
+    [2, "When I write to Sam, who is away, who answers and how soon?"],
+    [2, "Does the Dublin office, which we share, have parking, and how do I book it?"],
+    [1, "Is the limit 5 days, is it 10 days, or is it something else?"],
+    [3, "When I leave the company, who approves it, how long does it take, and what do I get?"],
+    [3, "When does leave start, where do I ask for it, and who approves it?"],
+    [3, "How often are laptops replaced, who approves an early one, and what do I pay for the old one?"],
+  ])("counts %i in %s", (facts, question) => {
+    expect(askedFactCount(question)).toBe(facts);
   });
 
   it("counts no clause that asks nothing", () => {

@@ -1,4 +1,4 @@
-import { missesPart } from "../answer/contract";
+import { hasMissingPart } from "../answer/contract";
 import { ABSTENTION_CATEGORIES, type EvalQuestion } from "./northwind-loader";
 
 export type NorthwindAnswerForEval = {
@@ -146,7 +146,7 @@ export function scoreNorthwindAnswer(
     vectorDegradedCount: answer.vectorDegradedCount ?? 0,
     ...(missingFacts ? { missingFacts } : {}),
     ...(answer.refusalReason ? { refusalReason: answer.refusalReason } : {}),
-    ...(missesPart(answer.structuredAnswer) ? { missingPart: true as const } : {}),
+    ...(hasMissingPart(answer.structuredAnswer) ? { missingPart: true as const } : {}),
   };
 
   if (question.category === "permission" && options.liveLoopback) {

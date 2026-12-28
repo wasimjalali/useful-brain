@@ -172,7 +172,7 @@ export function answerFromEvidence(
 }
 
 /** Whether an answer says that part of the question wasn't found. It counts as answered, never as a full answer. */
-export function missesPart(answer: { paragraphs: Array<{ kind?: string }> }): boolean {
+export function hasMissingPart(answer: { paragraphs: Array<{ kind?: string }> }): boolean {
   return answer.paragraphs.some((paragraph) => paragraph.kind === "missing_part");
 }
 

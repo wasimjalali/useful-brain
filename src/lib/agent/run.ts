@@ -736,7 +736,7 @@ export async function runKnowledgeAgent(input: {
 
   let missingPart = false;
   if (grounded === BRAIN_INVALID_CITATION && refusalFinal) {
-    const found = foundBeforeMissingPart(input.question, rawFinal, (paragraph) => enforce(paragraph) === paragraph);
+    const found = foundBeforeMissingPart(input.question, rawFinal, evidence, (paragraph) => enforce(paragraph) === paragraph);
     if (found) {
       grounded = found;
       missingPart = true;

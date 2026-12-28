@@ -5,7 +5,7 @@ import {
   type CitedRetrievalResult,
 } from "../answer/contract";
 import { IN_FORCE_RULE } from "../answer/in-force";
-import type { AnswerCoveragePass, GroundedAnswerRepair } from "../agent/run";
+import { identifierTokens, type AnswerCoveragePass, type GroundedAnswerRepair } from "../agent/run";
 import { ExtractionTruncatedError } from "../agent/extraction-truncated";
 import { documentTitleTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
 import { MODELS_WITH_MANDATORY_REASONING, MODELS_WITHOUT_THINKING_TOGGLE } from "./eval-override";
@@ -347,17 +347,26 @@ function quotesJsonCandidates(raw: string): string[] {
 
 /**
  * Whether a passage is about the question: it holds an identifier from it (B5, ERR-7702) or two of its words, in the
- * text, its section or its document's name. The passage and not the coverage quote, because a right answer can be as
- * short as "Legal aims to respond within 5 business days." One shared word is how "Legal reviews redlines within 3
- * business days" came to answer how quickly Legal answers on a press release.
+ * text, its section or its document's name. A question with fewer words of its own ("And who pays?") needs only those.
+ * The passage and not the coverage quote, because a right answer can be as short as "Legal aims to respond within 5
+ * business days." One shared word is how "Legal reviews redlines within 3 business days" came to answer how quickly
+ * Legal answers on a press release.
  */
 export function passageAboutQuestion(
   question: string,
   passage: Pick<CitedRetrievalResult, "section" | "source" | "text">,
 ): boolean {
-  const about = askedTerms(`${passage.text} ${passage.section} ${documentTitleTokens(passage.source).join(" ")}`);
-  const shared = [...askedTerms(question)].filter((term) => about.has(term));
-  return shared.length >= 2 || shared.some((term) => /\d/u.test(term));
+  const passageText = `${passage.text} ${passage.section} ${documentTitleTokens(passage.source).join(" ")}`;
+  const about = askedTerms(passageText);
+  const asked = askedTerms(question);
+  const shared = [...asked].filter((term) => about.has(term));
+  const named = identifiers(passageText);
+  return shared.length >= Math.min(2, asked.size) || [...identifiers(question)].some((name) => named.has(name));
+}
+
+/** `identifierTokens` leaves out codes of two characters, and salary bands are named that way (B5). */
+function identifiers(text: string): Set<string> {
+  return new Set([...identifierTokens(text), ...(text.match(/\b[a-z]\d\b/giu) ?? [])].map((name) => name.toLowerCase()));
 }
 
 /**
