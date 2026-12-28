@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react";
 import { createContext, startTransition, use, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { vi } from "vitest";
 
@@ -17,6 +18,14 @@ export const refreshed = vi.fn();
 
 /** The router of the app on screen, to switch pages without a link. */
 export const testRouter = { push: (href: string): void => void href };
+
+/** Presses the browser's Back or Forward, and waits until it landed. */
+export const travel = (way: "back" | "forward") =>
+  act(async () => {
+    const landed = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    window.history[way]();
+    await landed;
+  });
 
 function useTestRouter() {
   const router = useContext(Router);
@@ -48,10 +57,14 @@ export function TestApp({
   const [location, setLocation] = useState<Location>({ url: start, page: start, visit: 0 });
   const [kept, setKept] = useState<{ pages: Map<string, Page> }>(() => ({ pages: new Map() }));
 
-  // What each history entry shows. Like Next, an entry keeps the page on screen when it was made.
+  // What each history entry shows: like Next, the page on screen when it was made, then the pushed page once it commits.
   const shown = useRef({ page: start, visit: 0 });
   useEffect(() => {
     shown.current = { page: location.page, visit: location.visit };
+    // The prototype's: the page's own replaceState below also moves the address.
+    if (`${window.location.pathname}${window.location.search}` === location.url) {
+      History.prototype.replaceState.call(window.history, shown.current, "");
+    }
   }, [location]);
   useEffect(() => {
     window.history.replaceState(shown.current, "", start);

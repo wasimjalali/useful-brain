@@ -601,6 +601,26 @@ test("Back while a new chat is still loading brings back the chat that was left"
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("Back from a new chat brings back a chat started in this tab, and so does Back from another page", async ({ page }) => {
+  const question = "Who cleans the windows in the Lisbon office?";
+  // Asked on /chat, with no reload: its history entry still holds the blank chat's page.
+  await askOffScript(page, question);
+  const chatPath = new URL(page.url()).pathname;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  const chat = page.getByRole("log").getByText(question);
+  await rail.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${escape(chatPath)}$`));
+  await expect(chat).toBeVisible();
+  await rail.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(chat).toBeVisible();
+  await expect(rail.getByRole("link", { name: question })).toHaveAttribute("aria-current", "page");
+});
+
 test("a long chat name fades out before its menu button, and a short one stays put", async ({ page }, info) => {
   const short = "Lisbon desks?";
   const long = "Which flight class can I book for the Lisbon office trip?";
@@ -631,6 +651,7 @@ test("a long chat name fades out before its menu button, and a short one stays p
         fades: style.maskImage.includes("linear-gradient") && style.textOverflow === "clip",
         dotEnd: row.querySelector("[data-answering]")?.getBoundingClientRect().right ?? null,
         button: more.width > 0 ? more.left : null,
+        shadow: getComputedStyle(row.querySelector("a") as HTMLElement).boxShadow,
       };
     });
   const rest = async () => {
@@ -673,6 +694,11 @@ test("a long chat name fades out before its menu button, and a short one stays p
           expect(long.button).not.toBeNull();
           expect(long.cut).toBeLessThanOrEqual(long.button!);
           expect(long.height).toBe(longAtRest.height);
+          // The focus ring (2px of gap, 2px of ink) joins the picked row's edge.
+          if (state === "focus") {
+            expect(long.shadow).toContain("0px 0px 0px 4px");
+            if (picked === longPath) expect(long.shadow).toContain(longAtRest.shadow);
+          }
           await info.attach(`${theme} ${picked === longPath ? "picked" : "plain"} ${state}`, {
             body: await rail.getByRole("region", { name: "Chats" }).screenshot(),
             contentType: "image/png",

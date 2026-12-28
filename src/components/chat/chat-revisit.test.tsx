@@ -9,7 +9,7 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { AppShell } from "@/components/shell/app-shell";
-import { TestApp, testRouter } from "@/components/shell/test-router";
+import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
@@ -212,6 +212,66 @@ describe("revisiting a chat", () => {
     await waitFor(() => expect(rereads("c1")).toBe(before + 1));
     await act(async () => {});
     expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+  });
+
+  describe("Back to a chat started on the blank page, whose history entry holds that page", () => {
+    /** Asks on /chat, and stops: the chat gets its id and address there. */
+    const startChat = async (question: string) => {
+      renderApp({
+        start: "/chat",
+        askAction: never,
+        cancelAction: async () => actionSuccess({ conversationId: "c1", runId: "m1" }),
+      });
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
+      expect(window.location.pathname).toBe("/chat/c1");
+      brain.c1 = view("c1", [turn("m1", question)]);
+    };
+
+    it("paints it at once, before the reread answers", async () => {
+      await startChat("asked here");
+      expect(rereads("c1")).toBe(0);
+      await open(/New chat/);
+      expect(screen.queryByText("asked here")).toBeNull();
+      reread.c1 = never;
+      await travel("back");
+      expect(window.location.pathname).toBe("/chat/c1");
+      expect(screen.getByText("asked here")).toBeInTheDocument();
+      expect(rereads("c1")).toBe(1);
+      // And New chat still leaves it.
+      await open(/New chat/);
+      expect(screen.queryByText("asked here")).toBeNull();
+    });
+
+    it("shows it after another page too, and reattaches to a turn still running in it", async () => {
+      await startChat("asked here");
+      await open("Library");
+      brain.c1 = view("c1", [turn("m1", "asked here")], { requestId: "r2", question: "still running", startedAt: Date.now() });
+      await travel("back");
+      expect(await screen.findByText("still running")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      expect(requests).toContain("/api/turns/r2");
+    });
+
+    it("shows a loading chat, never a blank one, when this tab no longer remembers it, then the chat or why not", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      await startChat("asked here");
+      for (const outcome of ["loads", "fails"] as const) {
+        await open(/New chat/);
+        forgetChats();
+        let settle: (result: ActionResult<ConversationView>) => void = () => {};
+        reread.c1 = () => new Promise((resolve) => (settle = resolve));
+        await travel("back");
+        expect(screen.getByText("Loading chat")).toBeInTheDocument();
+        expect(screen.queryByLabelText("Question")).toBeNull();
+        await act(async () =>
+          settle(outcome === "loads" ? actionSuccess(brain.c1) : actionFailure(new AppError("INTERNAL_ERROR", "x", true))),
+        );
+        expect(await screen.findByText(outcome === "loads" ? "asked here" : "Couldn't load this chat. Reload to try again.")).toBeInTheDocument();
+      }
+      error.mockRestore();
+    });
   });
 
   it("picks up a turn that started elsewhere", async () => {
