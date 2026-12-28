@@ -77,7 +77,7 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 
 Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule has changed.
 
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. The [2026-12-22 run](evals/system-evals/2026-12-22-policy-in-force.md) scored 116/120 with zero leaks.
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. On the model it runs now, it scored 113/120 in each of [two runs on 2026-12-28](evals/system-evals/2026-12-28-answer-model-1214.md), with zero leaks.
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 

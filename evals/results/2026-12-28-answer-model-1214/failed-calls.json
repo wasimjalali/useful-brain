@@ -1,0 +1,75 @@
+{
+  "how": "Every request to /turns in the Brain's log (1,027: 1,020 answered, 7 returned 503) was matched to its question by order and checked against the latency in each run's checkpoint. Failure times (UTC) and kinds are from service_health_events in the run's local operations D1, which records every failed Workers AI call. It holds these 7 and no others.",
+  "attempts": [
+    {
+      "run": "low-1",
+      "questionId": "bw043",
+      "failedAtUtc": "15:46:32",
+      "attemptMs": 15803,
+      "cause": "Query embedding (bge-m3) hung. Our 10 s search limit ended it; Cloudflare logged 3046 after 120 s, at 15:48:22.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "low-1",
+      "questionId": "bw053",
+      "failedAtUtc": "15:48:28",
+      "attemptMs": 12896,
+      "cause": "Query embedding (bge-m3) hung. Our 10 s search limit ended it; Cloudflare logged 3046 after 120 s, at 15:50:18.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "none-1",
+      "questionId": "bw023",
+      "failedAtUtc": "16:03:37",
+      "attemptMs": 7517,
+      "cause": "DeepSeek returned 3040, out of capacity.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "none-1",
+      "questionId": "bw023",
+      "failedAtUtc": "16:03:43",
+      "attemptMs": 5179,
+      "cause": "The first retry failed too. Brain logged a failed AI call that wasn't a timeout; Cloudflare's analytics show no error for it.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "low-2",
+      "questionId": "bw064",
+      "failedAtUtc": "16:52:03",
+      "attemptMs": 60038,
+      "cause": "A model call reached our 60 s limit. Cloudflare's analytics show no error for it.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "low-2",
+      "questionId": "bw103",
+      "failedAtUtc": "16:59:38",
+      "attemptMs": 63729,
+      "cause": "A model call reached our 60 s limit. Cloudflare's analytics show no error for it.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    },
+    {
+      "run": "none-2",
+      "questionId": "bw052",
+      "failedAtUtc": "17:11:15",
+      "attemptMs": 11703,
+      "cause": "A search call reached our 10 s limit, probably the reranker: that run has one more embedding than rerank call. Cloudflare's analytics show no error for it.",
+      "askedAgain": true,
+      "scoredFrom": "the later attempt that answered",
+      "result": "pass"
+    }
+  ]
+}
