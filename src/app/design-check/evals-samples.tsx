@@ -28,7 +28,7 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
     expectedSources: 88,
     expectedCited: passed - 11,
     medianLatencyMs: 3200 - day * 40,
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     corpusGenerationId: "g-c305cf57-1111-4222-8333-444455556666",
     promptVersion: "grounded-answer.v15",
     retrievalConfigVersion: "real-stack-v2",
@@ -111,7 +111,7 @@ const DETAIL = mapRunDetail(
     newlyFailing: ["bw081", "bw060"],
     newlyPassing: ["bw071"],
     hidden: { total: 6, passed: 5, newlyFailing: 0, newlyPassing: 0 },
-    fullCheckPassed: 96,
+    fullCheckPassed: 94,
   },
   RUNS,
 );
