@@ -46,7 +46,7 @@ describe("OpenLanding", () => {
       "href",
       `${OPEN_GITHUB_HREF}/blob/main/${source}`,
     );
-    expect(readFileSync(source, "utf8")).toContain(`locked ${questions} questions score ${passed}`);
+    expect(readFileSync(source, "utf8")).toContain(`${passed} of ${questions} is the current score`);
   });
 
   it("gives every screenshot both themes, a phone crop and its real size, so nothing shifts", () => {
