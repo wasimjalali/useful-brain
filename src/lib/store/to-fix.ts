@@ -12,7 +12,7 @@ import {
   type ToFixSummaryResponse,
 } from "../contracts/to-fix";
 import { sha256Hex } from "../ingest/digests";
-import { citedBy, latestAttempt } from "./admin-metrics";
+import { citedBy, latestAttempt, missesPart } from "./admin-metrics";
 import { adminAuditStatement } from "./admin-audit";
 import type { OperationsDatabase } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
@@ -44,7 +44,10 @@ const ASKER_DOWN = `message_feedback f WHERE f.message_id = m.id AND f.principal
 export const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
          AND (m.answer_type = 'insufficient_evidence' OR EXISTS (SELECT 1 FROM ${ASKER_DOWN}))`;
 
-/** The latest attempt at each question that was a bad turn, the newest first. */
+/** One that didn't answer the whole question: a bad turn, or an answer that only found a part. */
+export const UNSETTLED_TURN = `(${BAD_TURN} OR (m.role = 'assistant' AND m.status = 'completed' AND ${missesPart("m")}))`;
+
+/** The latest attempt at each question that was a bad turn, the newest first. A retry that only found a part doesn't count. */
 async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
   const { results } = await db
     .prepare(
@@ -59,7 +62,7 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
        WHERE ${BAD_TURN} AND m.created_at >= ?
-         AND ${latestAttempt("m")}
+         AND ${latestAttempt("m", `AND NOT ${missesPart("n")}`)}
          AND (? IS NULL OR c.owner_principal_id = ?)
        ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
     )
@@ -68,14 +71,17 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
   return results;
 }
 
+/** By person and question, when they last got an answer they didn't vote down: a whole one, or one that only found a part. */
+type Answered = { whole: Map<string, number>; part: Map<string, number> };
+
 /**
- * When each person with a bad turn last got an answer they didn't vote down, by question. The words are compared here,
+ * The answers of everyone with a bad turn or an open request. The words are compared here,
  * not in SQL: SQLite has no NFKC, lowers only ASCII and keeps double spaces.
  */
-async function loadAnswered(db: OperationsDatabase, since: number, owner: string | null): Promise<Map<string, number>> {
+async function loadAnswered(db: OperationsDatabase, since: number, owner: string | null): Promise<Answered> {
   const { results } = await db
     .prepare(
-      `SELECT q.content AS question, c.owner_principal_id AS person, MAX(m.created_at) AS at
+      `SELECT q.content AS question, c.owner_principal_id AS person, ${missesPart("m")} AS part, MAX(m.created_at) AS at
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
@@ -84,18 +90,20 @@ async function loadAnswered(db: OperationsDatabase, since: number, owner: string
          AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})
          AND c.owner_principal_id IN (
            SELECT c.owner_principal_id FROM messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE ${BAD_TURN} AND m.created_at >= ?)
-       GROUP BY c.owner_principal_id, q.content
+           WHERE ${BAD_TURN} AND m.created_at >= ?
+           UNION SELECT principal_id FROM document_requests WHERE status = 'open')
+       GROUP BY c.owner_principal_id, q.content, part
        ORDER BY at DESC LIMIT ?`,
     )
     .bind(since, owner, owner, since, ANSWERED_MAX)
-    .all<{ question: string; person: string; at: number }>();
-  const answered = new Map<string, number>();
+    .all<{ question: string; person: string; part: number; at: number }>();
+  const answered: Answered = { whole: new Map(), part: new Map() };
   // Newest first, so the first spelling of a question holds its latest answer.
-  for (const { question, person, at } of results) {
+  for (const { question, person, part, at } of results) {
+    const latest = part === 1 ? answered.part : answered.whole;
     const key = personKey(normalizeRequestQuestion(question), person);
-    if (!answered.has(key)) {
-      answered.set(key, at);
+    if (!latest.has(key)) {
+      latest.set(key, at);
     }
   }
   return answered;
@@ -151,6 +159,8 @@ export type Group = {
   askedAfter: string[];
   /** By person. Only their newest turn counts. */
   turns: Map<string, AskedTurn>;
+  /** When someone it affects last got an answer that only found a part. */
+  partAt: Map<string, number>;
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
   requestIds: string[];
@@ -180,7 +190,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], turns: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -209,7 +219,7 @@ async function loadQuestions(
       continue;
     }
     const key = normalizeRequestQuestion(turn.question);
-    if ((answered.get(personKey(key, turn.person)) ?? 0) > turn.created_at) {
+    if ((answered.whole.get(personKey(key, turn.person)) ?? 0) > turn.created_at) {
       continue;
     }
     const through = Math.max(closed.get(personKey(key, turn.person)) ?? 0, closed.get(personKey(key, "")) ?? 0);
@@ -238,6 +248,14 @@ async function loadQuestions(
     if (turn.reason !== "missing_source") {
       for (const id of JSON.parse(turn.cited_json) as string[]) {
         group.cited.set(id, (group.cited.get(id) ?? 0) + 1);
+      }
+    }
+  }
+  for (const group of groups.values()) {
+    for (const person of peopleOf(group)) {
+      const at = answered.part.get(personKey(group.key, person));
+      if (at !== undefined) {
+        group.partAt.set(person, at);
       }
     }
   }

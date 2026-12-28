@@ -251,6 +251,41 @@ it("leaves out someone who votes down an answer they got since it went live, whi
   expect(await question()).toMatchObject({ people: 1, votes: [{ reason: "wrong", people: 1 }] });
 });
 
+describe("someone who asked again since it went live and only got a part", () => {
+  const partly = async (owner: PersonaId) => {
+    turns += 1;
+    await seedTurn({ id: `fo-${turns}`, owner, question: QUESTION, at: Date.now() });
+    await env.OPERATIONS_DB.prepare("UPDATE messages SET structured_paragraphs_json = ? WHERE id = ?")
+      .bind(JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]), `fo-${turns}`)
+      .run();
+  };
+  const settle = (db: unknown) => settleQuestionFixes(db as never, env.CORPUS_DB as never, Date.now() + 1);
+
+  it("isn't told it's answered, whether they were refused before or only sent a request", async () => {
+    await refuse("member-maya");
+    await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+    await refuse("member-jordan");
+    await liveFix();
+    await partly("member-maya");
+    await partly("member-priya");
+    await settle(env.OPERATIONS_DB);
+    expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-priya")).toMatchObject([{ status: "open" }]);
+    expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
+    expect(await question()).toMatchObject({ people: 2 });
+  });
+
+  it("isn't told either when that lands while others are being told", async () => {
+    await refuse("member-maya");
+    await refuse("member-jordan");
+    await liveFix();
+    await settle(landing(() => partly("member-maya"), 1));
+    expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
+  });
+});
+
 it("tells nobody while refusals keep landing on someone it would tell, and the next pass finishes", async () => {
   await refuse("member-maya");
   await liveFix();

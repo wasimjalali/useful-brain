@@ -136,6 +136,26 @@ describe("questions to fix", () => {
     expect((await questions()).map((item) => item.wordings[0])).toEqual(["Is there a gym?"]);
   });
 
+  it("keeps a refusal when a later answer or a retry only found a part", async () => {
+    const part = JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]);
+    const makePartial = (id: string) =>
+      env.OPERATIONS_DB.prepare("UPDATE messages SET structured_paragraphs_json = ? WHERE id = ? AND role = 'assistant'").bind(part, id).run();
+    await asked("member-maya", "Asked again?", { at: Date.now() - 3 * DAY });
+    const later = await answered("member-maya", "Asked again?");
+    expect(await questions()).toEqual([]);
+    expect((await makePartial(later)).meta.changes).toBe(1);
+    expect((await questions()).map((q) => q.wordings[0])).toEqual(["Asked again?"]);
+
+    const refused = await asked("member-maya", "Retried?", { at: Date.now() - 3 * DAY });
+    const retry = await answered("member-maya", "Other words");
+    await env.OPERATIONS_DB.prepare(
+      "UPDATE messages SET parent_user_message_id = (SELECT parent_user_message_id FROM messages WHERE id = ?) WHERE id = ?",
+    ).bind(refused, retry).run();
+    expect((await questions()).map((q) => q.wordings[0])).toEqual(["Asked again?"]);
+    await makePartial(retry);
+    expect((await questions()).map((q) => q.wordings[0]).sort()).toEqual(["Asked again?", "Retried?"]);
+  });
+
   it("looks back 30 days for asks, and keeps an open request however old", async () => {
     await asked("member-maya", "Asked long ago", { at: Date.now() - 31 * DAY });
     await asked("member-maya", "Asked last month", { at: Date.now() - 29 * DAY });
