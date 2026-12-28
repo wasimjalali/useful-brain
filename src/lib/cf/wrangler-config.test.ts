@@ -46,6 +46,16 @@ function expectInternalWorker(target: Record<string, unknown>): void {
   expect(target.routes).toBeUndefined();
 }
 
+/** The host of a target's only public route, which must be a custom domain. Not a fixed name: a copy sets its own. */
+function customDomainHost(target: Record<string, unknown>): string {
+  expect(target.routes).toEqual([{ pattern: expect.any(String), custom_domain: true }]);
+  const [{ pattern }] = target.routes as Array<{ pattern: string }>;
+  // A plain host name: no wildcard, path or port, and nothing local or on workers.dev.
+  expect(pattern).toMatch(/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/);
+  expect(pattern).not.toMatch(/(^|\.)(workers\.dev|localhost|local)$/);
+  return pattern;
+}
+
 /** Every named Cloudflare resource a Wrangler target binds, prefixed with its kind. */
 function resourceNames(target: Record<string, unknown>): string[] {
   const queues = (target.queues ?? {}) as {
@@ -170,7 +180,7 @@ describe("protected Worker configuration", () => {
     expect(environments.demo.workers_dev).toBe(false);
     // Staging serves only its custom domain, where the sign-in guard runs; no workers.dev or preview URL.
     expect(environments.staging.workers_dev).toBe(false);
-    expect(environments.staging.routes).toEqual([{ pattern: "brain-app.usefulbuild.com", custom_domain: true }]);
+    expect(customDomainHost(environments.staging)).not.toBe(customDomainHost(environments.demo));
     // The preview runs real models behind session sign-in; it gets no public URL either.
     expect(environments.preview.workers_dev).toBe(false);
     expect(environments.preview.routes).toBeUndefined();
@@ -189,6 +199,12 @@ describe("protected Worker configuration", () => {
       ]);
     }
     expect((environments.production.vars as Record<string, string>).IDENTITY_MODE).toBe("session");
+    // Only staging and the demo are public, so no block that runs loopback ever has a route.
+    const routed = configBlocks(config).filter(([, block]) => block.routes !== undefined || block.route !== undefined);
+    expect(routed.map(([name]) => name)).toEqual(["staging", "demo"]);
+    for (const [name, block] of routed) {
+      expect((block.vars as Record<string, string>).LOOPBACK_RUNTIME, name).toBe("false");
+    }
   });
 
   it("guards staging sign-in with Turnstile for its own host and a per-IP limit, and nowhere else half-configured", () => {
@@ -198,7 +214,7 @@ describe("protected Worker configuration", () => {
     const vars = staging.vars as Record<string, string>;
     expect(vars.TURNSTILE_SITE_KEY).toMatch(/^0x[0-9A-Za-z_-]+$/);
     // Only the deployed host: a token minted on localhost must never pass staging's check.
-    expect(vars.TURNSTILE_HOSTNAMES).toBe("brain-app.usefulbuild.com");
+    expect(vars.TURNSTILE_HOSTNAMES).toBe(customDomainHost(staging));
     expect(vars).not.toHaveProperty("TURNSTILE_SECRET_KEY");
     expect(staging.ratelimits).toEqual([
       { name: "AUTH_IP_LIMIT", namespace_id: "4102", simple: { limit: 10, period: 60 } },

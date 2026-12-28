@@ -6,7 +6,7 @@ CI holds only the must-haves. Two workflows run on pull requests into `main` (an
 
 | Job | Runs |
 |---|---|
-| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md` (every E2E spec named); `node --test scripts/check-feature-map-test.mjs`; `node --test scripts/deploy-preflight-test.mjs` |
+| `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md` (every E2E spec named); `node --test scripts/check-feature-map-test.mjs`; `node --test scripts/deploy-preflight-test.mjs` (the preflight, and the deploy gate for our repo and a copy) |
 | `build` | `npm run build` (it ends with `scripts/check-first-load.mjs`, which fails when a chat page's first-load scripts or fonts pass their budget), `wrangler deploy --dry-run` for Brain and Ingestion in `development`, `staging` and `preview`, then the dependency audit: it reads `npm audit --omit=dev --json` and fails on any high or critical advisory. Only a missing report (the registry's audit endpoint down) degrades to a warning, after 3 tries |
 | `e2e` | the UI suite (`npm run test:e2e`, `playwright.config.ts`) in the Playwright image that matches the pinned `@playwright/test`: it builds the app, boots the model-free demo stack on 127.0.0.1 (`scripts/e2e-stack.sh`), then runs every spec in `e2e/`: each screen in light and dark at 1440px against the committed Linux baselines with an axe check on each, and the member and admin flows. Uploads `e2e-report` (the HTML report) and `e2e-screenshots` (every screen's image, plus expected, actual and diff for a failure) |
 | `ci` | the roll-up: green only when `check`, `build` and `e2e` all passed. A failed, skipped or cancelled job makes it red |
@@ -30,15 +30,17 @@ Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2
 | Trigger | Target | GitHub Environment |
 |---|---|---|
 | Push to `fleet/**` | `preview` | `preview` (deployment branches `fleet/*`) |
-| Push to `main` | `staging`, then `demo` | `staging` and `demo` (deployment branches `main`) |
+| Push to `main` | `staging`, then `demo` (the demo only from `wasimjalali/useful-brain`) | `staging` and `demo` (deployment branches `main`) |
 | Manual run from `main` | `demo` | `demo`: the same demo deploy by hand, to retry it |
 
 **The public demo follows `main`** (decision 0020): each merge deploys staging first, and the demo only when staging passed, so a broken deploy never reaches the public site. A failed demo deploy fails the run on `main`.
 
+**Only `wasimjalali/useful-brain` deploys the demo.** It's this project's own site, so in a copy of the repo the gate skips it with a notice, staging still deploys, and a manual run stops with an error. The gate compares the repository's name instead of a variable, so there's no setting to forget. If this repo is renamed or moved, change the name in the gate step of `deploy.yml` in the same PR, or the demo stops deploying.
+
 **Off until the repository variable `DEPLOY_ENABLED` is `true`.** The preview also needs `PREVIEW_DEPLOY_ENABLED` set to `true`, so fleet pushes skip it cleanly until its resources exist. Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
 
-1. `gate` runs first and names no Environment. It maps the event to `target` (staging or preview) and `demo`, and sets those outputs only when `DEPLOY_ENABLED` is `true`; otherwise it leaves a notice and succeeds.
-2. `ci` calls `ci.yml` when deploys are on, and on every push to `main` either way.
+1. `gate` runs first and names no Environment. It maps the event and the repository to `target` (staging or preview) and `demo`, and sets those outputs only when `DEPLOY_ENABLED` is `true`; otherwise it leaves a notice and succeeds.
+2. `run-ci` calls `ci.yml` when deploys are on, and on every push to `main` either way.
 3. `deploy` takes its Environment name from `needs.gate.outputs.target` and runs only when that's set and CI passed. `deploy-demo` runs the same steps (a YAML anchor) on `demo`, and on a push only after `deploy` passed. While the gate is off both are skipped and there's no Environment name to resolve, so no Environment is created and no secret is read.
 
 `deploy` steps, each failing the job on error: check the Environment has `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the `APP_URL` variable; `npm ci`; build once (`opennextjs-cloudflare build`); preflight (`scripts/deploy-preflight.mjs`: every D1, R2, queue and Vectorize resource in the target's configs exists, Vectorize has its `acl_group` index, and no database records a migration this commit lacks); forward-only (no file under `migrations/` that existed at the Environment's last successful deploy was changed, renamed or deleted); D1 migrations, corpus then operations; on the demo, its synthetic data (`.github/actions/demo-data`: the corpus and the 148 people are each loaded only when they differ from the commit's); deploy Ingestion (not on the demo), then Brain, then web, so each Service Binding has its target, each with `--tag <short sha>` and the run URL as `--message`; `GET $APP_URL/api/health` answers 200 within about a minute.
@@ -71,7 +73,8 @@ One job, `pr-gates`, on pull requests only:
 
 - No GitHub Actions cache: no `actions/cache`, no `setup-node` `cache:`, and `package-manager-cache: false` on every `setup-node` step.
 - Every action is pinned to a commit SHA with its tag in a comment. Every checkout sets `persist-credentials: false`.
-- Node comes from `.nvmrc` (22, matching `engines`).
+- Node comes from `.nvmrc` (22, matching `engines`), and npm 10 comes with it.
+- Write the lockfile with npm 10: `npx npm@10.9.9 install --package-lock-only --ignore-scripts` (the version in `packageManager`). npm 11 can leave out entries npm 10 needs, and then `npm ci` fails here. On another npm, `engines` makes an install print an `EBADENGINE` warning and carry on. Nothing on a laptop blocks a bad lockfile, CI's `npm ci` does.
 - `npm ci` sets `RCLONE_EXECUTABLE` so the `rclone.js` postinstall doesn't download a binary.
 - A guide's byte budget is its size when it was adopted. It grows only through a rules PR that raises the number in `ci.yml`.
 
@@ -81,7 +84,7 @@ One job, `pr-gates`, on pull requests only:
 
 ## Required checks
 
-`main` uses classic branch protection that requires `ci` and `pr-gates` (set 2026-12-10). `.github/rulesets/main.json` is the equivalent ruleset, kept as a reference and not applied, so the two never stack. Auto-merge: `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. A new job joins `ci`'s `needs`, never the ruleset.
+`main` uses classic branch protection that requires `ci` and `pr-gates` (set 2026-12-10). It applies to admins too (`enforce_admins`, on since 2026-12-10). `require_last_push_approval` is off, because every agent pushes as the owner's account. `.github/rulesets/main.json` is the equivalent ruleset, kept as a reference and not applied, so the two never stack. Auto-merge: `gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true`. A new job joins `ci`'s `needs`, never the ruleset.
 
 ## Reading results
 

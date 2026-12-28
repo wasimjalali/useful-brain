@@ -11,8 +11,8 @@
 // --app is the folder Covered paths are relative to (default: the repo root). --specs is the folder under it that
 // holds the E2E specs (default: e2e; Playwright's scaffold uses tests). A missing spec folder fails, and the success
 // line names the folder and how many specs it checked, so a wrong folder can't pass quietly.
-// --no-e2e is for a repo with no E2E specs yet (Useful Brain: Vitest and workerd tests only). It skips rule 2,
-// keeps rules 1, 3, 4 and 5, and says so in the success line. Drop the flag when the first spec lands.
+// --no-e2e is for a repo with no E2E specs yet. It skips rule 2, keeps rules 1, 3, 4 and 5, and says so in the
+// success line. Useful Brain has specs in e2e/, so CI runs without it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
