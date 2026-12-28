@@ -12,7 +12,7 @@ describe("Access JWT in workerd", () => {
       fetchJwks: async () => jwksResponse([signing.jwk]),
     });
     const identity = await verifier.verify(await signToken(signing.privateKey, signing.kid));
-    expect(identity).toEqual({ subject: "alice@karkoai.com", kind: "user" });
+    expect(identity).toEqual({ subject: "alice@example.com", kind: "user" });
 
     let cancelled = false;
     const oversized = new AccessJwtVerifier({

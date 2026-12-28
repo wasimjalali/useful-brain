@@ -21,7 +21,7 @@ export default defineConfig({
             TEST_CORPUS_MIGRATIONS: corpusMigrations,
             IDENTITY_MODE: "access",
             LOOPBACK_RUNTIME: "false",
-            ACCESS_TEAM_DOMAIN: "https://karkoai.cloudflareaccess.com",
+            ACCESS_TEAM_DOMAIN: "https://example.cloudflareaccess.com",
             ACCESS_AUD: "32eafc7626e974616deaf0dc3ce63d7bcbed58a2731e84d06bc3cdf1b53c4228",
           },
         },

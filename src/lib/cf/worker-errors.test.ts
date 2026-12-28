@@ -86,7 +86,7 @@ describe("worker error contracts", () => {
 
   it("does not put hosts, ports or JWKS URLs in the JSON body", async () => {
     const response = workerErrorResponse(
-      new Error("could not fetch https://karkoai.cloudflareaccess.com:443/cdn-cgi/access/certs"),
+      new Error("could not fetch https://example.cloudflareaccess.com:443/cdn-cgi/access/certs"),
       "req-3",
     );
     const body = (await response.json()) as { message: string };

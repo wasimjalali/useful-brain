@@ -10,7 +10,7 @@ import {
   type AccessJwtVerifierOptions,
 } from "./access-jwt";
 
-const TEAM = "https://karkoai.cloudflareaccess.com";
+const TEAM = "https://example.cloudflareaccess.com";
 const AUD = "32eafc7626e974616deaf0dc3ce63d7bcbed58a2731e84d06bc3cdf1b53c4228";
 
 function b64urlJson(value: unknown): string {
@@ -51,7 +51,7 @@ async function signToken(
   const now = Math.floor(Date.now() / 1000);
   const payload: Record<string, unknown> = {
     aud: [AUD],
-    email: "Alice@Karkoai.com",
+    email: "Alice@Example.com",
     exp: now + 600,
     iat: now,
     nbf: now,
@@ -115,7 +115,7 @@ describe("Access JWT verification", () => {
     const signing = await generateSigning();
     const certs = new Certs([signing.jwk]);
     const identity = await verifier(certs).verify(await signToken(signing.privateKey, signing.kid));
-    expect(identity).toEqual({ subject: "alice@karkoai.com", kind: "user" });
+    expect(identity).toEqual({ subject: "alice@example.com", kind: "user" });
   });
 
   it("yields the common_name for a valid service token with empty sub", async () => {
@@ -345,12 +345,12 @@ describe("Access JWT verification", () => {
   });
 
   it("normalises team domain spellings to the issuer", () => {
-    expect(normaliseTeamDomain("karkoai.cloudflareaccess.com")).toBe(TEAM);
-    expect(normaliseTeamDomain("https://karkoai.cloudflareaccess.com/")).toBe(TEAM);
+    expect(normaliseTeamDomain("example.cloudflareaccess.com")).toBe(TEAM);
+    expect(normaliseTeamDomain("https://example.cloudflareaccess.com/")).toBe(TEAM);
   });
 
   it("rejects a bad team domain at construction", () => {
-    expect(() => normaliseTeamDomain("http://karkoai.cloudflareaccess.com")).toThrow(
+    expect(() => normaliseTeamDomain("http://example.cloudflareaccess.com")).toThrow(
       AccessConfigError,
     );
     expect(() =>
@@ -364,13 +364,13 @@ describe("Access JWT verification", () => {
 
   it("rejects a hostile or port-bearing team domain", () => {
     expect(() => normaliseTeamDomain("https://evil.example.com")).toThrow(/cloudflareaccess/);
-    expect(() => normaliseTeamDomain("https://karkoai.cloudflareaccess.com:8443")).toThrow(
+    expect(() => normaliseTeamDomain("https://example.cloudflareaccess.com:8443")).toThrow(
       AccessConfigError,
     );
     expect(() =>
-      normaliseTeamDomain("https://user:pass@karkoai.cloudflareaccess.com"),
+      normaliseTeamDomain("https://user:pass@example.cloudflareaccess.com"),
     ).toThrow(AccessConfigError);
-    expect(() => normaliseTeamDomain("https://karkoai.cloudflareaccess.com/cdn-cgi")).toThrow(
+    expect(() => normaliseTeamDomain("https://example.cloudflareaccess.com/cdn-cgi")).toThrow(
       AccessConfigError,
     );
   });
@@ -460,7 +460,7 @@ describe("Access JWT verification", () => {
     await access.verify(await signToken(signing.privateKey, signing.kid));
     certs.fail = true;
     await expect(access.verify(await signToken(signing.privateKey, signing.kid))).resolves.toMatchObject({
-      subject: "alice@karkoai.com",
+      subject: "alice@example.com",
     });
     await expect(
       access.verify(await signToken(attacker.privateKey, "kid-unknown")),

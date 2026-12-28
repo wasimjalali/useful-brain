@@ -9,7 +9,7 @@ export async function seedPrincipals(): Promise<void> {
   await env.OPERATIONS_DB.batch([
     env.OPERATIONS_DB.prepare(
       `INSERT OR IGNORE INTO principals (id, kind, subject, created_at) VALUES (?, ?, ?, ?)`,
-    ).bind("principal-alice", "user", "alice@karkoai.com", 1),
+    ).bind("principal-alice", "user", "alice@example.com", 1),
     env.OPERATIONS_DB.prepare(
       `INSERT OR IGNORE INTO roles (principal_id, role) VALUES (?, ?)`,
     ).bind("principal-alice", "operator"),
