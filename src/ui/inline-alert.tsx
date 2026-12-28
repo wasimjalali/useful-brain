@@ -34,7 +34,7 @@ export function InlineAlert({
           <Button
             className={cn(
               appButton({ variant: "secondary", size: 32, icon: false }),
-              "bg-fill-picked shadow-picked hover:bg-fill-picked enabled:hover:opacity-86 focus-visible:shadow-picked-focus enabled:active:bg-fill-picked",
+              "bg-fill-picked shadow-picked hover:bg-fill-picked not-disabled:hover:opacity-86 focus-visible:shadow-picked-focus not-disabled:active:bg-fill-picked",
             )}
             disabled={action.disabled}
             onClick={action.onClick}

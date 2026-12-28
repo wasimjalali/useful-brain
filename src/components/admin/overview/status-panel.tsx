@@ -37,7 +37,7 @@ export function StatusPanel({ status, system }: { status: StatusView; system: Ca
                 {problem.href ? (
                   <Link className={`ub-ring group/problem ${PROBLEM}`} href={problem.href}>
                     {text}
-                    <ArrowRightIcon className="size-4 self-center text-foreground-3 transition-transform duration-(--app-dur-tone) group-hover/problem:translate-x-0.5" />
+                    <ArrowRightIcon className="size-4 self-center text-foreground-3 transition-transform duration-(--app-dur-tone) motion-safe:group-hover/problem:translate-x-0.5 motion-safe:group-active/problem:translate-x-1" />
                   </Link>
                 ) : (
                   <span className={PROBLEM}>{text}</span>
