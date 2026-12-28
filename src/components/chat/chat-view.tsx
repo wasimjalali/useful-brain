@@ -109,6 +109,9 @@ export function ChatSession(props: ChatViewProps) {
   // The chat the blank page on screen started, whose address it then took.
   const [started, setStarted] = useState<{ id: string; nonce: number } | null>(null);
   const onStarted = useCallback((id: string) => setStarted({ id, nonce: newChatNonce }), [newChatNonce]);
+  // Back to another chat drops that one's view, so Forward opens it again. While New chat is on its way the address is
+  // still the last chat's, and a question asked by then has already named its own.
+  if (started && addressed && addressed !== started.id && !newChatChosen) setStarted(null);
   // That address's history entry keeps the blank page, so the browser's Back brings the blank page for a saved chat.
   // It's opened here as any revisited chat is.
   const own = started !== null && started.id === addressed && started.nonce === newChatNonce;
