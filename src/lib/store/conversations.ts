@@ -95,6 +95,8 @@ export type ConversationAnswerType =
 export type CompleteTurnInput = {
   /** Host-set when the run ended with a recorded pending approval. */
   actionNote?: boolean;
+  /** Host-set when the run found only part of what was asked. */
+  missingPart?: boolean;
   ownerPrincipalId: string;
   requestId: string;
   rawModelJson: string;
@@ -817,6 +819,7 @@ export async function completeTurn(
 
   const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
     actionNote: input.actionNote,
+    missingPart: input.missingPart,
   });
   const content = structuredAnswerToText(structured);
   const completionDigest = await sha256Hex(

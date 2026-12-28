@@ -82,6 +82,13 @@ Chat: honest refusal
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
+Chat: an answer with a missing part
+  Path:     ask for three facts in one question when one of them is in no document you can read
+  Selector: the answer's last paragraph
+  Expected: when the turn runs out of searches with at least two facts found, those paragraphs show with their citations, exactly as checked, and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Fewer found facts, a question for one or two facts, or a failed search give the refusal or the unavailable line as before.
+  Covered:  src/lib/agent/partial-answer.test.ts, workers/brain/test/partial-answer.test.ts, src/lib/answer/contract.test.ts,
+            src/components/chat/answer-view.test.ts
+
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert"

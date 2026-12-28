@@ -38,11 +38,18 @@ export type CitedRetrievalResult = RetrievalResultForAnswer & {
  */
 export const ACTION_NOTE_TEXT = "I've prepared the ticket for the Support desk.";
 
+/**
+ * Fixed host sentence after the cited paragraphs of a turn that found only part of what was asked. Like the action
+ * note it states no company fact, needs no citation and is only ever added by the host.
+ */
+export const MISSING_PART_TEXT =
+  "I couldn't find part of this in the documents you can read. Try asking for that part on its own.";
+
 export type GroundedAnswerParagraph = {
   text: string;
   citations: string[];
   /** Host-typed paragraph. Absent on every grounded (cited) paragraph. */
-  kind?: "action_note";
+  kind?: "action_note" | "missing_part";
 };
 
 export type StructuredGroundedAnswer = {
@@ -142,12 +149,16 @@ export function buildInsufficientEvidenceAnswer(): StructuredGroundedAnswer {
 export function answerFromEvidence(
   rawContent: string,
   evidence: CitedRetrievalResult[],
-  options: { actionNote?: boolean } = {},
+  options: { actionNote?: boolean; missingPart?: boolean } = {},
 ): StructuredGroundedAnswer {
   const answer =
     evidence.length === 0
       ? buildInsufficientEvidenceAnswer()
       : parseStructuredGroundedAnswer(rawContent, evidence);
+  // Only under cited paragraphs: with none left the turn is a refusal, which already says so.
+  if (options.missingPart && answer.answerType === "grounded") {
+    answer.paragraphs = [...answer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
+  }
   if (!options.actionNote) {
     return answer;
   }
@@ -158,6 +169,11 @@ export function answerFromEvidence(
     answerType: "grounded",
     paragraphs: answer.answerType === "grounded" ? [...answer.paragraphs, note] : [note],
   };
+}
+
+/** Whether an answer says that part of the question wasn't found. It counts as answered, never as a full answer. */
+export function missesPart(answer: { paragraphs: Array<{ kind?: string }> }): boolean {
+  return answer.paragraphs.some((paragraph) => paragraph.kind === "missing_part");
 }
 
 export function parseStructuredGroundedAnswer(

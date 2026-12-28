@@ -1,3 +1,4 @@
+import { missesPart } from "../answer/contract";
 import type { EvalAssertion } from "./manual-eval-set";
 
 /**
@@ -9,7 +10,7 @@ export type GroundedAnswerForEval = {
   answer: string;
   structuredAnswer: {
     answerType: "grounded" | "insufficient_evidence";
-    paragraphs: Array<{ text: string; citations: string[] }>;
+    paragraphs: Array<{ text: string; citations: string[]; kind?: string }>;
   };
   retrieval: {
     results: Array<{
@@ -91,6 +92,15 @@ export function evaluateCase(
         return {
           status: "fail",
           detail: `Expected a citation from ${assertion.mustCiteSource}, but cited sources were: ${citedSources.join(", ") || "none"}.`,
+          answerType,
+          citedSources,
+        };
+      }
+
+      if (missesPart(answer.structuredAnswer)) {
+        return {
+          status: "fail",
+          detail: `Cited ${assertion.mustCiteSource}, but said part of the question wasn't found.`,
           answerType,
           citedSources,
         };

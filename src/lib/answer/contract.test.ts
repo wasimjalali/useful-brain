@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACTION_NOTE_TEXT,
   INSUFFICIENT_EVIDENCE_ANSWER,
+  MISSING_PART_TEXT,
   addCitationLabels,
   answerFromEvidence,
   buildGroundedAnswerMessages,
@@ -191,6 +193,22 @@ describe("grounded answer contract", () => {
         [],
       ),
     ).toEqual(buildInsufficientEvidenceAnswer());
+  });
+
+  it("adds the missing-part line only from the host, under cited paragraphs and before an action note", () => {
+    const evidence = addCitationLabels(retrievalResults);
+    const found = { text: retrievalResults[0].text, citations: ["[1]"] };
+    const line = { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" };
+    const raw = (paragraphs: unknown[]) => JSON.stringify({ answerType: "grounded", paragraphs });
+
+    const partial = answerFromEvidence(raw([found]), evidence, { missingPart: true, actionNote: true });
+    expect(partial.answerType).toBe("grounded");
+    expect(partial.paragraphs.map(({ text }) => text)).toEqual([found.text, MISSING_PART_TEXT, ACTION_NOTE_TEXT]);
+    expect(partial.paragraphs[1]).toEqual(line);
+    // Written by the model, it's an uncited paragraph like any other.
+    expect(answerFromEvidence(raw([found, line]), evidence).paragraphs.map(({ text }) => text)).toEqual([found.text]);
+    // Nothing found is a refusal, never the line alone.
+    expect(answerFromEvidence(raw([line]), evidence, { missingPart: true })).toEqual(buildInsufficientEvidenceAnswer());
   });
 
   it("converts structured paragraphs back to readable text", () => {

@@ -148,3 +148,5 @@ export const BRIGHTWELL_LOCKED_FILE = path.join(BRIGHTWELL_ROOT, "questions.json
 export const BRIGHTWELL_TUNING_FILE = path.join(BRIGHTWELL_ROOT, "tuning-questions.json");
 /** Two asked facts in two documents; expected_facts has one per part, so a missing part fails as well as a missing citation. */
 export const BRIGHTWELL_TWO_DOCUMENT_FILE = path.join(BRIGHTWELL_ROOT, "tuning-two-document-questions.json");
+/** Three asked facts each: two stated and one absent (expected_facts names the two), all absent, or all restricted. */
+export const BRIGHTWELL_PARTIAL_FILE = path.join(BRIGHTWELL_ROOT, "tuning-partial-questions.json");

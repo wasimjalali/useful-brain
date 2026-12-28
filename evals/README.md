@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-28 | System | [Keeping the facts a capped turn found](system-evals/2026-12-28-partial-answers.md) | Gate written, not run: a capped turn keeps its cited paragraphs and says a part is missing (#359), and the coverage pass adds no repeats or off-topic passages (#360) |
 | 2026-12-24 | System | [Where a draft's minutes go](system-evals/2026-12-24-draft-check-time.md) | A Drive sync took up to 11.5 minutes: 30 s polling, test questions in a row and Vectorize's own lag (#379). Vectorize also refused writes in 4 of 10 library copies, 3 of them down to the last try, so the copy is now one upsert instead of 50. That doesn't shorten the index lag itself (140 s against 141 s) |
 | 2026-12-23 | System | [Conflict detector](results/2026-12-23-conflict-detector.md) | Two-stage contradiction detector (#345), `conflicts-v3`: 96.8% precision (30/31) and 100% recall on a held-out set, above the approved 80% floor, so it ships (decision 0019); 23 of 24 with no false flag on tuning; on Brightwell 4 of 8 clashes clearly real, 3 debatable, 1 wrong; $0.22 per 90-document scan |
 | 2026-12-23 | System | [Questions that need two documents](system-evals/2026-12-23-two-documents.md) | The failure in #333 doesn't show on 50 new tuning questions: 48/50 three times, and neither the draft nor the coverage pass skipped a retrieved part. No behaviour change; the tuning set ships; at most $1.00 |
@@ -100,7 +101,7 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789      
 npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --expect-model google/gemini-3.8-flash   # the Brain's own backend, no override
 ```
 
-`--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part.
+`--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part. `tuning-partial-questions.json` asks 14 with three asked facts each (`bp001` to `bp014`): 5 with one fact missing from the corpus, 9 that must refuse. An answer that says part of the question wasn't found (`missingPart` in the results) never passes.
 
 For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).
 
