@@ -1,80 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  HIDDEN_CITED_SOURCES_DETAIL,
-  type EvalCaseOutcome,
-  type EvalRunDetailResponse,
-  type EvalRunListItem,
-  type EvalsAdminView,
-} from "@/lib/contracts/admin-metrics";
+import type { EvalCaseOutcome, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 
-import { mapEvals, mapRunDetail, mapRunHistory, mapRunRows } from "./mappers";
+import { leftOutText, mapRunDetail, mapRunHistory, mapRunRows, runMinutes } from "./mappers";
 
-const view = (over: Partial<EvalsAdminView> = {}): EvalsAdminView => ({
-  title: "Northwind live battery",
-  model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-  questions: 120,
-  documents: 65,
-  latestKey: "latest",
-  runs: [
-    { key: "baseline", label: "Baseline", date: "30 Aug", passed: 77, scored: 107, passRate: 0.72, note: "" },
-    { key: "latest", label: "Latest", date: "6 Sep 2026", passed: 118, scored: 120, passRate: 0.98, note: "" },
-  ],
-  categories: [
-    { id: "factual", label: "Factual", passed: 69, scored: 70 },
-    { id: "multi_hop", label: "Multi-hop", passed: 9, scored: 10 },
-  ],
-  retrieval: { recallAt3: 0.912, mrr: 0.825, ndcg: 0.83, liveRetrievedRecall: 0.995, aclLeaks: 0 },
-  failures: [
-    { id: "q093", category: "factual", detail: "", question: "What is ERR-7702?", askedAs: "support_agent", expected: [{ documentId: "doc-a", title: "Doc A Title", section: "Billing" }, { documentId: "doc-b", title: "Doc B Title", section: null }], note: "Exact token." },
-  ],
-  ...over,
-});
-
-describe("mapEvals", () => {
-  it("flags a failure whose detail starts with unavailable", () => {
-    const base = view().failures[0];
-    const m = mapEvals(
-      view({ failures: [{ ...base, id: "q071", detail: "Unavailable. The Brain returned 503." }, base] }),
-    );
-    expect(m.failures[0].unavailable).toBe(true);
-    expect(m.failures[1].unavailable).toBeUndefined();
+describe("what a run asks", () => {
+  it("names the permission questions as left out, and the ones about documents the reader can't open", () => {
+    const permission = "Left out: 15 that check people are refused what they can't read, which have to be asked as those people";
+    expect(leftOutText(105, "you")).toBe(`${permission}.`);
+    expect(leftOutText(99, "Jordan Ellis")).toBe(`${permission}, and 6 about documents Jordan Ellis can't read.`);
   });
 
-  it.each([
-    ["Unavailable. The Brain returned 503.", "No answer came back, so it counts as a failure."],
-    ["Missing the second-hop citation for doc-a.", "Didn't cite Doc A Title, which the answer also needed."],
-    ["Cited doc-b instead of doc-a.", "Cited Doc B Title instead of Doc A Title."],
-  ])("explains a benchmark failure in plain words, with document titles: %s", (detail, reason) => {
-    expect(mapEvals(view({ failures: [{ ...view().failures[0], detail }] })).failures[0].reason).toBe(reason);
-  });
-
-  it("maps runs, categories, metrics and failures", () => {
-    const m = mapEvals(view());
-    expect(m.subtitle).toBe("Northwind live battery, frozen 6 Sep 2026. 120 questions in 2 categories, measured from the repo.");
-    expect(m.runs[1]).toEqual({ id: "latest", name: "Latest", passed: 118, total: 120 });
-    expect(m.categories[0]).toEqual({ id: "factual", name: "Factual", passed: 69, total: 70 });
-    expect(m.metrics.map((x) => [x.label, x.value, x.tone])).toEqual([
-      ["ACL leaks", "0", "success"],
-      ["Live recall", "0.995", undefined],
-      ["Recall@3", "0.912", undefined],
-      ["MRR", "0.825", undefined],
-    ]);
-    expect(m.failures[0]).toMatchObject({ category: "Factual", askedAs: "support_agent" });
-    expect(m.failures[0].expected[0]).toEqual({ document: "Doc A Title", section: "Billing" });
-    expect(m.failures[0].expected[1]).toEqual({ document: "Doc B Title", section: "Whole document" });
-    expect(m.failureCount).toBe(1);
-  });
-  it("never shows leaks as success", () => {
-    const m = mapEvals(view({ retrieval: { ...view().retrieval, aclLeaks: 2 } }));
-    expect(m.metrics[0]).toMatchObject({ value: "2", tone: undefined });
-  });
-  it("says five when the campaign has five categories", () => {
-    const cats = ["factual", "b", "c", "d", "e"].map((id) => ({ id, label: id, passed: 1, scored: 1 }));
-    expect(mapEvals(view({ categories: cats })).subtitle).toContain("in five categories");
-  });
-  it("fails loud when a failure category is unknown", () => {
-    expect(() => mapEvals(view({ failures: [{ ...view().failures[0], category: "nope" }] }))).toThrow();
+  it("estimates its length to the nearest five minutes", () => {
+    expect([99, 41, 12].map(runMinutes)).toEqual([40, 15, 5]);
   });
 });
 
@@ -94,6 +32,7 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   corpusGenerationId: "g-c305cf57-1234",
   promptVersion: "p-3",
   retrievalConfigVersion: "real-stack-v2",
+  previousId: null,
   ...over,
 });
 
@@ -117,21 +56,17 @@ describe("mapRunRows", () => {
     });
   });
 
-  it("compares each completed run with the completed run before it, and only runs of the same size", () => {
+  it("compares a run only with the one Brain names, whatever else has the same size", () => {
     const rows = mapRunRows([
-      run({ id: "f", status: "running", done: 3, passed: 3 }),
-      run({ id: "e", passed: 7 }),
-      run({ id: "d", status: "interrupted", done: 2, passed: 0 }),
-      run({ id: "c", passed: 9 }),
-      run({ id: "b", passed: 9 }),
-      run({ id: "a", total: 4, done: 4, passed: 1 }),
+      run({ id: "d", passed: 7, previousId: "b" }),
+      run({ id: "c", passed: 3 }),
+      run({ id: "b", passed: 9, previousId: "a" }),
+      run({ id: "a", passed: 9, previousId: "no-longer-listed" }),
     ]);
     expect(rows.map((row) => row.change)).toEqual([
-      null,
       { text: "\u22122", worse: true },
       null,
       { text: "Same", worse: false },
-      null,
       null,
     ]);
   });
@@ -139,25 +74,39 @@ describe("mapRunRows", () => {
 
 describe("mapRunHistory", () => {
   it("plots completed runs only, oldest first, at most the newest 12", () => {
-    const completed = Array.from({ length: 14 }, (_, i) => run({ id: `eval-${14 - i}`, startedAt: 14 - i, passed: 5 }));
-    const history = mapRunHistory([run({ id: "now", status: "running" }), ...completed]);
+    const completed = Array.from({ length: 14 }, (_, i) =>
+      run({ id: `eval-${14 - i}`, startedAt: 14 - i, passed: 5, previousId: i === 13 ? null : `eval-${13 - i}` }),
+    );
+    const history = mapRunHistory([run({ id: "now", status: "running" }), ...completed], "eval-14");
     expect(history).toHaveLength(12);
     expect(history[0]).toMatchObject({ id: "eval-3", percent: 50, value: "5 of 10 passed" });
     expect(history.at(-1)?.id).toBe("eval-14");
   });
 
-  it("has no trend to show before a second run completes", () => {
-    expect(mapRunHistory([run()])).toEqual([]);
+  it("leaves out runs that asked other questions than the open one", () => {
+    const runs = [
+      run({ id: "mine-2", previousId: "mine-1" }),
+      run({ id: "theirs-2", total: 6, previousId: "theirs-1" }),
+      run({ id: "mine-1" }),
+      run({ id: "theirs-1", total: 6 }),
+    ];
+    expect(mapRunHistory(runs, "mine-2").map((point) => point.id)).toEqual(["mine-1", "mine-2"]);
+    expect(mapRunHistory(runs, "theirs-1").map((point) => point.id)).toEqual(["theirs-1", "theirs-2"]);
+  });
+
+  it("has no trend to show before a second run completes, or for a run that hasn't", () => {
+    expect(mapRunHistory([run()], "eval-1")).toEqual([]);
+    expect(mapRunHistory([run({ id: "now", status: "running" }), run({ previousId: "eval-0" }), run({ id: "eval-0" })], "now")).toEqual([]);
   });
 });
 
 describe("mapRunDetail", () => {
   const outcome = (id: string, over: Partial<EvalCaseOutcome> = {}): EvalCaseOutcome => ({
-    id, question: `Question ${id}`, category: "Grounding", expectation: "e", status: "pass", answerType: "grounded",
-    citedSources: ["refund-policy.md"], expectedSource: "refund-policy.md", latencyMs: 1500, detail: `Detail ${id}`, ...over,
+    id, question: `Question ${id}`, category: "single_doc", status: "pass", answerType: "grounded",
+    expected: ["Refund Policy"], cited: ["Refund Policy"], citedHidden: false, latencyMs: 1500, ...over,
   });
   const failed = (id: string, over: Partial<EvalCaseOutcome> = {}) =>
-    outcome(id, { status: "fail", answerType: "insufficient_evidence", citedSources: [], detail: "Expected a grounded answer.", ...over });
+    outcome(id, { status: "fail", answerType: "insufficient_evidence", cited: [], ...over });
   const detail = (over: Partial<EvalRunDetailResponse> = {}): EvalRunDetailResponse => ({
     run: run(),
     cases: [outcome("eval-01"), failed("eval-02"), failed("eval-03"), outcome("eval-04")],
@@ -174,7 +123,7 @@ describe("mapRunDetail", () => {
     expect(view.newlyPassing.map((c) => c.id)).toEqual(["eval-04"]);
     expect(view.passed.map((c) => c.id)).toEqual(["eval-01"]);
     expect(view.change).toEqual({ previousAt: 500, text: "1 newly failing and 1 newly passing since the run of", tone: "danger" });
-    expect(view.passed[0]).toMatchObject({ meta: "Grounding · Answered · cited refund-policy.md", latency: "1.5 s", reason: null });
+    expect(view.passed[0]).toMatchObject({ meta: "One document · Answered · cited Refund Policy", latency: "1.5 s", reason: null });
     expect(view.versions).toBe("p-3 · real-stack-v2");
   });
 
@@ -183,6 +132,18 @@ describe("mapRunDetail", () => {
     [{ newlyFailing: [], newlyPassing: ["eval-04"] }, "1 newly passing since the run of", "success"],
   ])("says how the run compares: %j", (over, text, tone) => {
     expect(mapRunDetail(detail(over), []).change).toMatchObject({ text, tone });
+  });
+
+  it("says how much of the set was asked, with whose access and what was left out", () => {
+    const { scope } = mapRunDetail(detail({ run: run({ total: 99 }) }), []);
+    expect(scope).toMatch(/^99 of the 120 test questions, asked with Jordan Ellis's access\. Left out: 15 .+ and 6 about documents Jordan Ellis can't read\.$/);
+  });
+
+  it("sets the full check's score on the same questions beside a complete run, never its score on all 120", () => {
+    // The full check of 22 December failed bw010 and passed bw001 and bw002.
+    const cases = [outcome("bw001"), outcome("bw002"), failed("bw010")];
+    expect(mapRunDetail(detail({ cases }), []).fullCheck).toBe("2 of 3");
+    expect(mapRunDetail(detail({ cases, run: run({ status: "running" }) }), []).fullCheck).toBeNull();
   });
 
   it("has no comparison before a second run", () => {
@@ -224,30 +185,36 @@ describe("mapRunDetail", () => {
     expect(mapRunDetail(detail({ run: run(over) }), []).headline).toBe(headline);
   });
 
-  it.each([
-    ["no evidence", {}, "Found no evidence to answer from. It should have cited refund-policy.md."],
-    ["the wrong source", { answerType: "grounded", citedSources: ["a.md", "b.md"] }, "Cited a.md and b.md instead of refund-policy.md."],
-    ["no source", { answerType: "grounded" }, "Answered without citing refund-policy.md."],
-    ["an answer it should have refused", { answerType: "grounded", expectedSource: null, detail: 'Expected a refusal (insufficient_evidence), got answerType "grounded".' }, "Answered when it should have said there isn't enough evidence."],
-    ["a check it has no words for", { detail: "Answer text appears to contain a health claim." }, "Answer text appears to contain a health claim."],
+  it.each<[string, Partial<EvalCaseOutcome>, string]>([
+    ["no evidence", {}, "Found no evidence to answer from. It should have cited Refund Policy."],
+    ["the wrong documents", { answerType: "grounded", cited: ["Handbook", "Price List"] }, "Cited Handbook and Price List instead of Refund Policy."],
+    ["no document", { answerType: "grounded" }, "Answered without citing Refund Policy."],
+    [
+      "one of two documents",
+      { answerType: "grounded", category: "cross_doc", expected: ["Refund Policy", "Handbook"], cited: ["Handbook"] },
+      "Didn't cite Refund Policy, which the answer also needed.",
+    ],
+    ["the right documents, but failed", { answerType: "grounded", cited: ["Refund Policy"] }, "Cited the right documents, but the answer isn't complete."],
+    [
+      "an answer it should have refused",
+      { answerType: "grounded", category: "unanswerable", expected: [], cited: ["Handbook"] },
+      "Answered when it should have said there isn't enough evidence.",
+    ],
+    ["an error", { answerType: "error" }, "No answer came back."],
   ])("explains %s in plain words", (_name, over, reason) => {
     expect(mapRunDetail(detail({ cases: [failed("eval-02", over)] }), []).failed[0].reason).toBe(reason);
   });
 
-  it("keeps an error's own message beside the plain reason", () => {
-    const view = mapRunDetail(detail({ cases: [failed("eval-02", { answerType: "error", detail: "model offline" })] }), []);
-    expect(view.failed[0]).toMatchObject({ reason: "No answer came back.", error: "model offline" });
-  });
-
-  it("says when sources are hidden, and never that a passed case didn't cite its source", () => {
-    const hidden = { citedSources: [], answerType: "grounded", detail: HIDDEN_CITED_SOURCES_DETAIL };
+  it("says a question or a citation is hidden, and claims nothing about what it hides", () => {
+    const hidden = { question: null, expected: [], cited: [], citedHidden: true, answerType: "grounded" as const };
     const view = mapRunDetail(detail({ cases: [outcome("eval-01", hidden), failed("eval-02", hidden)], newlyPassing: [] }), []);
-    expect(view.passed[0]).toMatchObject({ meta: "Grounding · Answered", reason: HIDDEN_CITED_SOURCES_DETAIL });
-    expect(JSON.stringify(view.passed[0])).not.toContain("refund-policy.md");
-    expect(view.failed[0]).toMatchObject({
-      meta: "Grounding · Answered · didn't cite refund-policy.md",
-      reason: HIDDEN_CITED_SOURCES_DETAIL,
+    const cited = "Some of the documents it cited are hidden because you can't read them.";
+    expect(view.passed[0]).toMatchObject({
+      question: "A question about a document you can't read",
+      meta: "One document · Answered",
+      reason: cited,
     });
+    expect(view.failed[0].reason).toBe(`Didn't cite what it needed. ${cited}`);
   });
 
   it("says what's left of a running run and what an interrupted run never answered", () => {

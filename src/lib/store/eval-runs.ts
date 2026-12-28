@@ -1,22 +1,36 @@
-import {
-  HIDDEN_CITED_SOURCES_DETAIL,
-  type EvalCaseOutcome,
-  type EvalRunListItem,
-  type EvalRunStatus,
-} from "../contracts/admin-metrics";
+import type { EvalAnswerType, EvalCaseOutcome, EvalRunListItem, EvalRunStatus } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
-import type { EvalCaseResult } from "../eval/manual-eval-set";
+import { askedQuestion, citedExpected, type AskedCategory } from "../eval/asked-questions";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 
 /** A running run whose heartbeat is older than this lost its worker: it is interrupted, not resumed. */
 export const EVAL_RUN_STALE_MS = 15 * 60 * 1000;
 
+/** Runs one UTC day allows, from every admin together. One costs about $0.20 of model use. */
+export const EVAL_RUNS_PER_DAY = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const RUNS_LIMIT = 20;
 
-/** One stored case result. Runs before the background path have no latency or expected source. */
-export type StoredEvalCase = EvalCaseResult & {
-  latencyMs?: number | null;
-  expectedSource?: string | null;
+/**
+ * Until December 2026 a run asked a hand-written set of 10 questions, scored another way. Those rows stay stored but are
+ * never listed, opened or compared. A run of the Brightwell set always has more: the 11 questions no document covers
+ * are in every run, beside at least one that a document does.
+ */
+const OLD_SET_SIZE = 10;
+const CURRENT_SET = `r.total > ${OLD_SET_SIZE}`;
+
+/**
+ * One stored result: ids only, so a row holds no question, answer or title that a later reader would have to be kept
+ * from. What an admin sees is built from these with that admin's own read rights (toCaseOutcome).
+ */
+export type StoredEvalCase = {
+  id: string;
+  category: AskedCategory;
+  status: "pass" | "fail";
+  answerType: EvalAnswerType;
+  citedDocumentIds: string[];
+  latencyMs: number;
 };
 
 type EvalRunRow = {
@@ -63,36 +77,41 @@ function median(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
 }
 
-export function toCaseOutcome(item: StoredEvalCase): EvalCaseOutcome {
-  return {
-    id: item.id,
-    question: item.question,
-    category: item.category,
-    expectation: item.expectation,
-    status: item.status,
-    answerType: item.answerType,
-    citedSources: item.citedSources,
-    expectedSource: item.expectedSource ?? null,
-    latencyMs: item.latencyMs ?? null,
-    detail: item.detail,
-  };
+/** Every document a run's results name: what its questions need and what its answers cited. */
+export function caseDocumentIds(cases: StoredEvalCase[]): string[] {
+  return [...new Set(cases.flatMap((item) => [...askedQuestion(item.id).expectedDocumentIds, ...item.citedDocumentIds]))];
 }
 
 /**
- * Pure: a case as one viewer may see it. Cited sources they can't read are dropped, and the
- * failure detail (which can name them) becomes a generic line.
+ * Pure: a result as one viewer may see it. The run may have answered as another admin, so a question about a document
+ * the viewer can't read comes without its text, and cited documents they can't read are only counted as hidden.
  */
-export function redactCaseSources(item: EvalCaseOutcome, readable: ReadonlySet<string>): EvalCaseOutcome {
-  const citedSources = item.citedSources.filter((source) => readable.has(source));
-  if (citedSources.length === item.citedSources.length) {
-    return item;
-  }
-  return { ...item, citedSources, detail: HIDDEN_CITED_SOURCES_DETAIL };
+export function toCaseOutcome(item: StoredEvalCase, readable: ReadonlyMap<string, string>): EvalCaseOutcome {
+  const question = askedQuestion(item.id);
+  const visible = question.expectedDocumentIds.every((id) => readable.has(id));
+  const titles = (ids: string[]) => ids.flatMap((id) => readable.get(id) ?? []);
+  const cited = titles(item.citedDocumentIds);
+  return {
+    id: item.id,
+    question: visible ? question.query : null,
+    category: item.category,
+    status: item.status,
+    answerType: item.answerType,
+    expected: visible ? titles(question.expectedDocumentIds) : [],
+    cited,
+    citedHidden: cited.length < item.citedDocumentIds.length,
+    latencyMs: item.latencyMs,
+  };
 }
 
-/** Pure: the list row for a stored run. Retrieval metrics come only from what the cases recorded. */
-export function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[]): EvalRunListItem {
-  const withExpected = cases.filter((item) => item.expectedSource);
+/** Whether a completed run asked the same questions, in the same order, as another run has so far. */
+function sameQuestions(run: { total: number; cases: StoredEvalCase[] }, earlier: { total: number; cases: StoredEvalCase[] }): boolean {
+  return run.total === earlier.total && run.cases.every((item, index) => item.id === earlier.cases[index]?.id);
+}
+
+/** Pure: the list row for a stored run. */
+function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: string | null): EvalRunListItem {
+  const covered = cases.filter((item) => item.category !== "unanswerable");
   return {
     id: row.id,
     status: row.status,
@@ -102,15 +121,14 @@ export function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[]): EvalRunL
     total: row.total,
     done: cases.length,
     passed: cases.filter((item) => item.status === "pass").length,
-    expectedSources: withExpected.length,
-    expectedCited: withExpected.filter((item) => item.citedSources.includes(item.expectedSource!)).length,
-    medianLatencyMs: median(
-      cases.flatMap((item) => (typeof item.latencyMs === "number" ? [item.latencyMs] : [])),
-    ),
+    expectedSources: covered.length,
+    expectedCited: covered.filter((item) => citedExpected(askedQuestion(item.id), item.citedDocumentIds)).length,
+    medianLatencyMs: median(cases.map((item) => item.latencyMs)),
     answerModel: row.answer_model,
     corpusGenerationId: row.corpus_generation_id,
     promptVersion: row.prompt_version,
     retrievalConfigVersion: row.retrieval_config_version,
+    previousId,
   };
 }
 
@@ -142,9 +160,11 @@ export async function interruptStaleEvalRuns(db: OperationsDatabase, now: number
   return result.meta?.changes ?? 0;
 }
 
+export type EvalRunCreated = { status: "started"; runId: string } | { status: "busy" } | { status: "daily_limit" };
+
 /**
- * Starts a run unless one is already running. One statement, so two admins
- * pressing Run at once start one run. Returns null when another run holds the slot.
+ * Starts a run unless one is already running or today's are used up. One statement, so two admins
+ * pressing Run at once start one run. A run that stopped before its first answer cost nothing and doesn't count.
  */
 export async function createEvalRun(
   db: OperationsDatabase,
@@ -156,7 +176,7 @@ export async function createEvalRun(
     promptVersion: string;
     retrievalConfigVersion: string;
   },
-): Promise<string | null> {
+): Promise<EvalRunCreated> {
   await interruptStaleEvalRuns(db, input.now);
   const id = newBoundedId("eval");
   const result = await db
@@ -166,7 +186,9 @@ export async function createEvalRun(
          corpus_generation_id, prompt_version, retrieval_config_version, heartbeat_at
        )
        SELECT ?, ?, 'running', ?, 0, ?, NULL, '[]', ?, ?, ?, ?
-       WHERE NOT EXISTS (SELECT 1 FROM eval_runs WHERE status = 'running')`,
+       WHERE NOT EXISTS (SELECT 1 FROM eval_runs WHERE status = 'running')
+         AND (SELECT COUNT(*) FROM eval_runs
+              WHERE started_at >= ? AND NOT (status = 'interrupted' AND results_json = '[]')) < ?`,
     )
     .bind(
       id,
@@ -177,9 +199,15 @@ export async function createEvalRun(
       input.promptVersion,
       input.retrievalConfigVersion,
       input.now,
+      input.now - (input.now % DAY_MS),
+      EVAL_RUNS_PER_DAY,
     )
     .run();
-  return (result.meta?.changes ?? 0) === 1 ? id : null;
+  if ((result.meta?.changes ?? 0) === 1) {
+    return { status: "started", runId: id };
+  }
+  const running = await db.prepare(`SELECT 1 AS n FROM eval_runs WHERE status = 'running' LIMIT 1`).first<{ n: number }>();
+  return { status: running ? "busy" : "daily_limit" };
 }
 
 export type EvalRunState = {
@@ -187,14 +215,15 @@ export type EvalRunState = {
   ownerPrincipalId: string;
   status: EvalRunStatus;
   total: number;
+  corpusGenerationId: string | null;
   cases: StoredEvalCase[];
 };
 
 export async function loadEvalRunState(db: OperationsDatabase, runId: string): Promise<EvalRunState | null> {
   const row = await db
-    .prepare(`SELECT id, owner_principal_id, status, total, results_json FROM eval_runs WHERE id = ?`)
+    .prepare(`SELECT id, owner_principal_id, status, total, corpus_generation_id, results_json FROM eval_runs WHERE id = ?`)
     .bind(runId)
-    .first<Pick<EvalRunRow, "id" | "owner_principal_id" | "status" | "total" | "results_json">>();
+    .first<Pick<EvalRunRow, "id" | "owner_principal_id" | "status" | "total" | "corpus_generation_id" | "results_json">>();
   if (!row) {
     return null;
   }
@@ -203,6 +232,7 @@ export async function loadEvalRunState(db: OperationsDatabase, runId: string): P
     ownerPrincipalId: row.owner_principal_id,
     status: row.status,
     total: row.total,
+    corpusGenerationId: row.corpus_generation_id,
     cases: parseStoredCases(row.results_json),
   };
 }
@@ -287,10 +317,17 @@ export async function loadEvalRunPrincipal(
 /** The latest runs from every admin, newest first. */
 export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): Promise<EvalRunListItem[]> {
   const { results } = await db
-    .prepare(`SELECT ${RUN_COLUMNS} ORDER BY r.started_at DESC, r.id DESC LIMIT ?`)
+    .prepare(`SELECT ${RUN_COLUMNS} WHERE ${CURRENT_SET} ORDER BY r.started_at DESC, r.id DESC LIMIT ?`)
     .bind(limit)
     .all<EvalRunRow>();
-  return results.map((row) => summarizeRun(row, parseStoredCases(row.results_json)));
+  const runs = results.map((row) => ({ row, total: row.total, cases: parseStoredCases(row.results_json) }));
+  return runs.map((run, index) => {
+    const previous =
+      run.row.status === "completed"
+        ? runs.slice(index + 1).find((earlier) => earlier.row.status === "completed" && sameQuestions(run, earlier))
+        : undefined;
+    return summarizeRun(run.row, run.cases, previous?.row.id ?? null);
+  });
 }
 
 export async function loadEvalRunDetail(
@@ -301,25 +338,25 @@ export async function loadEvalRunDetail(
   cases: StoredEvalCase[];
   previous: { id: string; startedAt: number; cases: StoredEvalCase[] } | null;
 } | null> {
-  const row = await db.prepare(`SELECT ${RUN_COLUMNS} WHERE r.id = ?`).bind(runId).first<EvalRunRow>();
+  const row = await db
+    .prepare(`SELECT ${RUN_COLUMNS} WHERE r.id = ? AND ${CURRENT_SET}`)
+    .bind(runId)
+    .first<EvalRunRow>();
   if (!row) {
     return null;
   }
-  const previous = await db
-    .prepare(
-      `SELECT id, started_at, results_json FROM eval_runs
-       WHERE status = 'completed' AND id <> ?
-         AND (started_at < ? OR (started_at = ? AND id < ?))
-       ORDER BY started_at DESC, id DESC LIMIT 1`,
-    )
-    .bind(row.id, row.started_at, row.started_at, row.id)
-    .first<{ id: string; started_at: number; results_json: string }>();
   const cases = parseStoredCases(row.results_json);
-  return {
-    run: summarizeRun(row, cases),
-    cases,
-    previous: previous
-      ? { id: previous.id, startedAt: previous.started_at, cases: parseStoredCases(previous.results_json) }
-      : null,
-  };
+  const { results } = await db
+    .prepare(
+      `SELECT id, total, started_at, results_json FROM eval_runs
+       WHERE status = 'completed' AND total = ? AND id <> ?
+         AND (started_at < ? OR (started_at = ? AND id < ?))
+       ORDER BY started_at DESC, id DESC LIMIT ?`,
+    )
+    .bind(row.total, row.id, row.started_at, row.started_at, row.id, RUNS_LIMIT)
+    .all<Pick<EvalRunRow, "id" | "total" | "started_at" | "results_json">>();
+  const previous = results
+    .map((earlier) => ({ id: earlier.id, startedAt: earlier.started_at, total: earlier.total, cases: parseStoredCases(earlier.results_json) }))
+    .find((earlier) => sameQuestions({ total: row.total, cases }, earlier));
+  return { run: summarizeRun(row, cases, previous?.id ?? null), cases, previous: previous ?? null };
 }

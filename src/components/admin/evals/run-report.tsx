@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import type { EvalHistoryPoint, EvalRunDetailView } from "@/app/(app)/admin/evals/mappers";
+import { FULL_CHECK_DAY, type EvalHistoryPoint, type EvalRunDetailView } from "@/app/(app)/admin/evals/mappers";
 import { cn } from "@/lib/utils";
 import { ColumnChart } from "@/ui/column-chart";
 import { HEADLINE, Panel } from "@/ui/panel";
@@ -62,8 +62,9 @@ export function RunReport({
               </div>
             </div>
           ) : (
-            <p className="mt-1.5 mb-0 text-sm leading-5 text-foreground-3">No earlier completed run to compare with.</p>
+            <p className="mt-1.5 mb-0 text-sm leading-5 text-foreground-3">No earlier run asked the same questions.</p>
           )}
+          <p className="mt-3 mb-0 max-w-prose text-sm leading-5 text-foreground-3">{detail.scope}</p>
         </div>
         {history.length > 0 ? (
           <div className="flex max-w-72 min-w-0 flex-col gap-2">
@@ -85,7 +86,8 @@ export function RunReport({
         ) : null}
       </div>
       <StatList className="border-y border-border py-4">
-        <Stat label="Expected source cited" note={detail.expectedCited.note} value={detail.expectedCited.value} />
+        <Stat label="Right documents cited" note={detail.expectedCited.note} value={detail.expectedCited.value} />
+        {detail.fullCheck ? <Stat label="Full check, same questions" note={FULL_CHECK_DAY} value={detail.fullCheck} /> : null}
         <Stat label="Median answer" note={detail.latency.note} value={detail.latency.value} />
         <Stat hint={detail.modelId} label="Model" value={detail.model} />
         <Stat hint={detail.generationId} label="Generation" mono value={detail.generation} />

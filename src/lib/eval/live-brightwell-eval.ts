@@ -20,6 +20,7 @@ import path from "node:path";
 
 import { CHAT_MODEL_ID } from "../models/selection";
 import type { SeedDocumentInput } from "../store/corpus-seed";
+import { SCORED_AS } from "./asked-questions";
 import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
@@ -38,20 +39,8 @@ import {
   runLiveLayer,
   unavailableNotice,
 } from "./live-northwind-eval";
-import type { EvalCategory, EvalQuestion } from "./northwind-loader";
+import type { EvalQuestion } from "./northwind-loader";
 import { scoreNorthwindAnswer, type NorthwindAnswerForEval, type NorthwindAnswerScore } from "./score-northwind-answer";
-
-/** How the shared scorer reads each Brightwell category: cross-document answers must cite every gold document. */
-const SCORED_AS: Record<BrightwellCategory, EvalCategory> = {
-  single_doc: "factual",
-  table: "factual",
-  image: "factual",
-  scan: "factual",
-  cross_doc: "multi_hop",
-  trap: "trap",
-  unanswerable: "unanswerable",
-  permission: "permission",
-};
 
 /** When the first paragraph was shown before the answer was finished, and how many were. Absent with the setting off. */
 type EarlyParagraphsScore = { earlyParagraphs?: { count: number; firstMs: number | null } };

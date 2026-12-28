@@ -2,28 +2,36 @@ import { PROMPT_VERSION } from "../answer/contract";
 import { isAdminPrincipal } from "../auth/admin";
 import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
-import { evaluateCase } from "../eval/run-eval";
-import { MANUAL_EVAL_SET, type ManualEvalCase } from "../eval/manual-eval-set";
+import { EXPECTED_DOCUMENT_IDS, questionsFor, scoreAskedQuestion, type AskedQuestion } from "../eval/asked-questions";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
 import type { OperationsDatabase } from "../store/conversations";
-import { activeGenerationId, type SqlExecutor } from "../store/corpus-d1";
+import type { SqlExecutor } from "../store/corpus-d1";
 import {
   appendEvalCase,
   createEvalRun,
   interruptEvalRun,
   loadEvalRunPrincipal,
   loadEvalRunState,
+  type EvalRunCreated,
   type StoredEvalCase,
 } from "../store/eval-runs";
+import { readableTitles } from "../store/library-queries";
 import { executeTurn, type ExecuteTurnInput } from "./execute-turn";
 
 /**
- * One step of a background eval run: answer the run's next case. Steps ride the
- * Brain's existing queue, one model turn per delivery, never all ten in one request.
+ * One step of a background eval run: answer the run's next question. Steps ride the
+ * Brain's existing queue, one model turn per delivery, never the whole set in one request.
  */
 export type EvalRunMessage = { kind: "eval_run"; runId: string };
 
-export type EvalRunQueue = { send(message: EvalRunMessage): Promise<unknown> };
+export type EvalRunQueue = { send(message: EvalRunMessage, options?: { delaySeconds: number }): Promise<unknown> };
+
+/**
+ * The wait between two questions. Workers AI allows 20 calls a minute to the chat model for the whole account, and a
+ * question makes about 3, so back to back a run would take all of them. With this and the queue's own batching a
+ * question starts about every 24 seconds: under half the limit, the rest is left for people chatting.
+ */
+export const EVAL_STEP_DELAY_SECONDS = 15;
 
 export type EvalTurnDeps = Omit<
   ExecuteTurnInput,
@@ -45,97 +53,103 @@ export function parseEvalRunMessage(value: unknown): EvalRunMessage | null {
   return { kind: "eval_run", runId: parseBoundedId(message.runId, "eval run id") };
 }
 
+/** The questions this admin can be asked now, and the generation that was read from. */
+export async function askableQuestions(
+  corpus: SqlExecutor,
+  principal: DirectoryRecord,
+): Promise<{ generationId: string | null; questions: AskedQuestion[] }> {
+  const { generationId, titles } = await readableTitles(
+    corpus,
+    { userId: principal.id, roles: principal.roles, departments: principal.departments },
+    EXPECTED_DOCUMENT_IDS,
+  );
+  return { generationId, questions: questionsFor(titles) };
+}
+
 /**
- * Starts a run as the admin who asked and queues its first step. Returns null
- * when another run is still running. A failed enqueue interrupts the new run so
- * it never holds the slot.
+ * Starts a run as the admin who asked and queues its first step. Refused while another run is running, when today's
+ * runs are used up, or when the admin can read none of the documents the questions need. A failed enqueue interrupts
+ * the new run so it never holds the slot.
  */
 export async function startEvalRun(input: {
   operations: OperationsDatabase;
-  corpus?: SqlExecutor;
+  corpus: SqlExecutor;
   principal: DirectoryRecord;
   queue: EvalRunQueue;
   now: number;
-}): Promise<string | null> {
-  const runId = await createEvalRun(input.operations, {
+}): Promise<EvalRunCreated | { status: "nothing_to_ask" }> {
+  const { generationId, questions } = await askableQuestions(input.corpus, input.principal);
+  if (questions.length === 0) {
+    return { status: "nothing_to_ask" };
+  }
+  const created = await createEvalRun(input.operations, {
     ownerPrincipalId: input.principal.id,
-    total: MANUAL_EVAL_SET.length,
+    total: questions.length,
     now: input.now,
-    corpusGenerationId: input.corpus ? await activeGenerationId(input.corpus) : null,
+    corpusGenerationId: generationId,
     promptVersion: PROMPT_VERSION,
     retrievalConfigVersion: fingerprintId(REAL_STACK_FINGERPRINT),
   });
-  if (!runId) {
-    return null;
+  if (created.status !== "started") {
+    return created;
   }
   try {
-    await input.queue.send({ kind: "eval_run", runId });
+    await input.queue.send({ kind: "eval_run", runId: created.runId });
   } catch (error) {
-    await interruptEvalRun(input.operations, runId, input.now);
+    await interruptEvalRun(input.operations, created.runId, input.now);
     throw error;
   }
-  return runId;
+  return created;
 }
 
-async function answerCase(
-  evalCase: ManualEvalCase,
+async function answerQuestion(
+  question: AskedQuestion,
   input: { operations: OperationsDatabase; principal: DirectoryRecord; turn: EvalTurnDeps; runId: string },
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
-  const expectedSource = "mustCiteSource" in evalCase.assertion ? evalCase.assertion.mustCiteSource : null;
-  const base = {
-    id: evalCase.id,
-    question: evalCase.question,
-    category: evalCase.category,
-    expectation: evalCase.expectation,
-    expectedSource,
-  };
+  const base = { id: question.id, category: question.category };
   const started = clock();
   try {
     const answer = await executeTurn({
       ...input.turn,
       operations: input.operations,
       principal: input.principal,
-      question: evalCase.question,
-      requestId: `eval-${input.runId}-${evalCase.id}`,
+      question: question.query,
+      requestId: `eval-${input.runId}-${question.id}`,
       persistConversation: false,
     });
-    const outcome = evaluateCase(evalCase.assertion, answer);
+    const score = scoreAskedQuestion(question, answer);
     return {
       result: {
         ...base,
-        status: outcome.status,
-        answerType: outcome.answerType,
-        citedSources: outcome.citedSources,
-        detail: outcome.detail,
+        status: score.status === "pass" ? "pass" : "fail",
+        answerType: answer.structuredAnswer.answerType,
+        citedDocumentIds: score.citedDocumentIds,
         latencyMs: Math.max(0, clock() - started),
       },
       answerModel: answer.answerModel || null,
     };
   } catch (error) {
-    // A case that errors is a failed case, never a failed run: the next case still runs.
+    // A question that errors is a failed question, never a failed run: the next one still runs. Its message can quote
+    // what the model wrote, so only the error's name is logged and nothing of it is stored.
+    console.error("eval_question_failed", question.id, error instanceof Error ? error.name : "unknown");
     return {
-      result: {
-        ...base,
-        status: "fail",
-        answerType: "error",
-        citedSources: [],
-        detail: error instanceof Error ? error.message : "The evaluation case could not be completed.",
-        latencyMs: Math.max(0, clock() - started),
-      },
+      result: { ...base, status: "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
       answerModel: null,
     };
   }
 }
 
 /**
- * Runs the next case of a running run, stores it and queues the step after it.
- * Idempotent: a repeated delivery finds the case stored (or the run finished)
- * and does nothing more. The run answers as the admin who started it, and
- * stops if they're no longer an admin.
+ * Runs the next question of a running run, stores it and queues the step after it.
+ * Idempotent: a repeated delivery finds the result stored (or the run finished)
+ * and does nothing more. The run answers as the admin who started it, with the rights they have now. It stops
+ * if they're no longer an admin, or if the library or what they can read changed, so a completed run always
+ * asked one set of questions of one generation.
  */
 export async function advanceEvalRun(input: {
   operations: OperationsDatabase;
+  corpus: SqlExecutor;
   runId: string;
   queue: EvalRunQueue;
   turn: EvalTurnDeps;
@@ -147,14 +161,22 @@ export async function advanceEvalRun(input: {
     return;
   }
   const principal = await loadEvalRunPrincipal(input.operations, run.ownerPrincipalId);
-  const index = run.cases.length;
-  const evalCase = MANUAL_EVAL_SET[index];
-  if (!principal || !isAdminPrincipal(principal) || index >= run.total || !evalCase) {
-    await interruptEvalRun(input.operations, run.id, clock());
-    return;
+  const stop = () => interruptEvalRun(input.operations, run.id, clock());
+  if (!principal || !isAdminPrincipal(principal)) {
+    return stop();
   }
-  const { result, answerModel } = await answerCase(
-    evalCase,
+  const { generationId, questions } = await askableQuestions(input.corpus, principal);
+  const index = run.cases.length;
+  const question = questions[index];
+  const unchanged =
+    generationId === run.corpusGenerationId &&
+    questions.length === run.total &&
+    run.cases.every((item, at) => item.id === questions[at].id);
+  if (!question || !unchanged) {
+    return stop();
+  }
+  const { result, answerModel } = await answerQuestion(
+    question,
     { operations: input.operations, principal, turn: input.turn, runId: run.id },
     clock,
   );
@@ -168,6 +190,6 @@ export async function advanceEvalRun(input: {
     now: clock(),
   });
   if (stored && index + 1 < run.total) {
-    await input.queue.send({ kind: "eval_run", runId: run.id });
+    await input.queue.send({ kind: "eval_run", runId: run.id }, { delaySeconds: EVAL_STEP_DELAY_SECONDS });
   }
 }

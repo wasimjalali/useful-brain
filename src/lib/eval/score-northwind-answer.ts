@@ -1,4 +1,7 @@
-import { ABSTENTION_CATEGORIES, type EvalQuestion } from "./northwind-loader";
+import type { EvalCategory, EvalQuestion } from "./northwind-loader";
+
+/** Passed only by saying there isn't enough evidence. Kept here, not in the loader, so Brain can score without node:fs. */
+export const ABSTENTION_CATEGORIES = new Set<EvalCategory>(["permission", "unanswerable"]);
 
 export type NorthwindAnswerForEval = {
   answer: string;

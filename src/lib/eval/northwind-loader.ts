@@ -21,7 +21,7 @@ export const EVAL_CATEGORIES = [
 ] as const;
 
 export type EvalCategory = (typeof EVAL_CATEGORIES)[number];
-export const ABSTENTION_CATEGORIES = new Set<EvalCategory>(["permission", "unanswerable"]);
+export { ABSTENTION_CATEGORIES } from "./score-northwind-answer";
 const QUESTION_FIELDS = new Set([
   "id",
   "category",

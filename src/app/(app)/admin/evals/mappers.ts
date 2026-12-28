@@ -1,88 +1,27 @@
-import type {
-  EvalCategoryView,
-  EvalFailureView,
-  EvalRunView,
-  RetrievalMetricView,
-} from "@/lib/contracts/admin-insights-view";
-import {
-  HIDDEN_CITED_SOURCES_DETAIL,
-  type EvalCaseOutcome,
-  type EvalRunDetailResponse,
-  type EvalRunListItem,
-  type EvalsAdminView,
-} from "@/lib/contracts/admin-metrics";
+import type { EvalCaseOutcome, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
+import { EVAL_CATEGORY_LABEL, FULL_CHECK, PERMISSION_QUESTIONS } from "@/lib/eval/full-check";
 import { isoDayLabel } from "@/lib/format";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
 
-/** The frozen Northwind campaign: a record of past measured work, never a live run. */
-export type EvalsPageView = {
-  subtitle: string;
-  model: string;
-  runs: EvalRunView[];
-  categories: EvalCategoryView[];
-  metrics: RetrievalMetricView[];
-  failures: EvalFailureView[];
-  failureCount: number;
-  total: number;
-};
+/** Seconds from one question's start to the next: Brain's 15 second wait, the queue's batching and the answer. */
+const SECONDS_PER_QUESTION = 24;
 
-const NUMBER_WORD: Record<number, string> = { 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven" };
-
-/** "2026-09-06" as "6 Sep 2026". */
-function formatRunDate(date: string): string {
-  return isoDayLabel(date) ?? date;
+/** How long a run of this many questions takes, to the nearest five minutes. */
+export function runMinutes(questions: number): number {
+  return Math.max(5, Math.round((questions * SECONDS_PER_QUESTION) / 60 / 5) * 5);
 }
 
-/**
- * Why a benchmark question failed, in plain words. The frozen snapshot's own details are written for the repo: a
- * known kind gets its sentence, and any other keeps its words with document ids read as titles.
- */
-function benchmarkReason(detail: string, expected: EvalsAdminView["failures"][number]["expected"]): string {
-  if (/^unavailable/i.test(detail)) return "No answer came back, so it counts as a failure.";
-  const named = expected.reduce((text, e) => text.replaceAll(e.documentId, e.title), detail);
-  const missing = /^Missing the second-hop citation for (.+?)\.?$/.exec(named);
-  return missing ? `Didn't cite ${missing[1]}, which the answer also needed.` : named;
+/** Which of the full check's questions a run of this size doesn't ask, and why. `reader` is whose access it uses. */
+export function leftOutText(questions: number, reader: string): string {
+  const unread = FULL_CHECK.questions - PERMISSION_QUESTIONS - questions;
+  const permission = `${PERMISSION_QUESTIONS} that check people are refused what they can't read, which have to be asked as those people`;
+  return unread > 0
+    ? `Left out: ${permission}, and ${unread} about documents ${reader} can't read.`
+    : `Left out: ${permission}.`;
 }
 
-function latestRun(view: EvalsAdminView) {
-  const run = view.runs.find((r) => r.key === view.latestKey);
-  if (!run) throw new Error("evals view has no latest run");
-  return run;
-}
-
-export function mapEvals(view: EvalsAdminView): EvalsPageView {
-  const names = new Map(view.categories.map((c) => [c.id, c.label]));
-  const count = view.categories.length;
-  const r = view.retrieval;
-  return {
-    subtitle: `${view.title}, frozen ${formatRunDate(latestRun(view).date)}. ${view.questions} questions in ${NUMBER_WORD[count] ?? count} categories, measured from the repo.`,
-    model: view.model,
-    runs: view.runs.map((x) => ({ id: x.key, name: x.label, passed: x.passed, total: x.scored })),
-    categories: view.categories.map((c) => ({ id: c.id, name: c.label, passed: c.passed, total: c.scored })),
-    metrics: [
-      { id: "acl", label: "ACL leaks", value: String(r.aclLeaks), tone: r.aclLeaks === 0 ? "success" : undefined, note: "Restricted documents shown" },
-      { id: "live", label: "Live recall", value: r.liveRetrievedRecall.toFixed(3), note: "Right documents found" },
-      { id: "recall3", label: "Recall@3", value: r.recallAt3.toFixed(3), note: "Found in the top 3" },
-      { id: "mrr", label: "MRR", value: r.mrr.toFixed(3), note: "How near the top, 1 is first" },
-    ],
-    failures: view.failures.map((f) => {
-      const category = names.get(f.category);
-      if (!category) throw new Error(`failure ${f.id} has unknown category ${f.category}`);
-      return {
-        id: f.id,
-        category,
-        question: f.question,
-        askedAs: f.askedAs,
-        reason: benchmarkReason(f.detail, f.expected),
-        expected: f.expected.map((e) => ({ document: e.title, section: e.section ?? "Whole document" })),
-        note: f.note,
-        ...(/^unavailable/i.test(f.detail) ? { unavailable: true } : {}),
-      };
-    }),
-    failureCount: view.failures.length,
-    total: view.questions,
-  };
-}
+/** The day of the full check, as "22 Dec 2026". */
+export const FULL_CHECK_DAY = isoDayLabel(FULL_CHECK.measuredOn) ?? FULL_CHECK.measuredOn;
 
 const STATUS_LABEL: Record<EvalRunListItem["status"], string> = {
   running: "Running",
@@ -101,7 +40,7 @@ export type EvalRunRowView = {
   passed: string;
   /** Share of the finished cases that passed, 0 to 100. */
   percent: number;
-  /** Passed cases against the completed run of the same size before it; null when there's none to compare with. */
+  /** Passed questions against the completed run before it that asked the same ones; null when there's none. */
   change: { text: string; worse: boolean } | null;
   expectedCited: string;
   latency: string;
@@ -116,22 +55,21 @@ const percentOf = (part: number, whole: number) => (whole === 0 ? 0 : (part / wh
 const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)} s`);
 const MINUS = "\u2212";
 
-/** Questions passed against the completed run before it; null unless both are completed and of one size. */
-export function passedDiff(run: EvalRunListItem, older: EvalRunListItem[]): number | null {
-  if (run.status !== "completed") return null;
-  const before = older.find((item) => item.status === "completed");
-  return before && before.total === run.total ? run.passed - before.passed : null;
+/** Questions passed against the run Brain compares it with; null when there's none, or the list no longer holds it. */
+export function passedDiff(run: EvalRunListItem, runs: EvalRunListItem[]): number | null {
+  const before = runs.find((item) => item.id === run.previousId);
+  return before ? run.passed - before.passed : null;
 }
 
-function passedChange(run: EvalRunListItem, older: EvalRunListItem[]): EvalRunRowView["change"] {
-  const diff = passedDiff(run, older);
+function passedChange(run: EvalRunListItem, runs: EvalRunListItem[]): EvalRunRowView["change"] {
+  const diff = passedDiff(run, runs);
   if (diff === null) return null;
   return { text: diff === 0 ? "Same" : `${diff > 0 ? "+" : MINUS}${Math.abs(diff)}`, worse: diff < 0 };
 }
 
 /** The runs list, newest first as Brain sends it. */
 export function mapRunRows(runs: EvalRunListItem[]): EvalRunRowView[] {
-  return runs.map((run, index) => ({
+  return runs.map((run) => ({
     id: run.id,
     startedAt: run.startedAt,
     status: run.status,
@@ -140,7 +78,7 @@ export function mapRunRows(runs: EvalRunListItem[]): EvalRunRowView[] {
     total: run.total,
     passed: fraction(run.passed, run.done),
     percent: percentOf(run.passed, run.done),
-    change: passedChange(run, runs.slice(index + 1)),
+    change: passedChange(run, runs),
     expectedCited: fraction(run.expectedCited, run.expectedSources),
     latency: seconds(run.medianLatencyMs),
     model: run.answerModel ? modelDisplayName(run.answerModel) : "-",
@@ -153,9 +91,24 @@ export type EvalHistoryPoint = { id: string; startedAt: number; percent: number;
 
 const HISTORY_RUNS = 12;
 
-/** The newest completed runs, oldest first, for the trend beside the score. Empty until there are two to compare. */
-export function mapRunHistory(runs: EvalRunListItem[]): EvalHistoryPoint[] {
-  const completed = runs.filter((run) => run.status === "completed").slice(0, HISTORY_RUNS).reverse();
+/** The oldest listed run that asked the same questions: runs that share it are comparable. */
+function firstOfItsSet(run: EvalRunListItem, runs: EvalRunListItem[]): string {
+  const before = runs.find((item) => item.id === run.previousId);
+  return before ? firstOfItsSet(before, runs) : run.id;
+}
+
+/**
+ * The newest completed runs that asked the same questions as the open one, oldest first, for the trend beside its
+ * score. Empty until there are two to compare.
+ */
+export function mapRunHistory(runs: EvalRunListItem[], openId: string): EvalHistoryPoint[] {
+  const open = runs.find((run) => run.id === openId);
+  if (!open || open.status !== "completed") return [];
+  const set = firstOfItsSet(open, runs);
+  const completed = runs
+    .filter((run) => run.status === "completed" && firstOfItsSet(run, runs) === set)
+    .slice(0, HISTORY_RUNS)
+    .reverse();
   if (completed.length < 2) return [];
   return completed.map((run) => ({
     id: run.id,
@@ -168,12 +121,10 @@ export function mapRunHistory(runs: EvalRunListItem[]): EvalHistoryPoint[] {
 export type EvalCaseView = {
   id: string;
   question: string;
-  /** Category, answer type and, unless `reason` already says it, whether the expected source was cited. */
+  /** What kind of question it is, how it was answered and the documents it cited. */
   meta: string;
-  /** Why it failed, or that some of its sources are hidden from this admin; null when there's nothing to say. */
+  /** Why it failed, or that some of what it cited is hidden from this admin; null when there's nothing to say. */
   reason: string | null;
-  /** The error's own message, when the case failed with one. */
-  error: string | null;
   /** Its result flipped since the completed run before. */
   flipped: boolean;
   latency: string;
@@ -189,12 +140,16 @@ export type EvalRunDetailView = {
   startedBy: string;
   /** The score as a sentence: "8 of 10 passed". */
   headline: string;
+  /** What was asked, with whose access, and what was left out and why. */
+  scope: string;
   /** What flipped, ending where the previous run's time goes; null when there's no completed run before it. */
   change: { text: string; tone: "danger" | "success" | "muted"; previousAt: number } | null;
   /** What else differs from the run before it, so a changed score can be traced to something. */
   differences: string | null;
   expectedCited: EvalFigureView;
   latency: EvalFigureView;
+  /** What the full check scored on exactly this run's questions; null until the run is complete. */
+  fullCheck: string | null;
   model: string;
   modelId: string | null;
   generation: string;
@@ -210,7 +165,7 @@ export type EvalRunDetailView = {
   pendingNote: string | null;
 };
 
-const ANSWER_TYPE: Record<string, string> = {
+const ANSWER_TYPE: Record<EvalCaseOutcome["answerType"], string> = {
   grounded: "Answered",
   insufficient_evidence: "No evidence",
   error: "Error",
@@ -264,34 +219,39 @@ function figure(value: string, before: string | null): EvalFigureView {
   return { value, note: before === value ? "Same as before" : `Was ${before}` };
 }
 
-/** Brain's failure details name internal answer types; the ones it writes itself get plain words here. */
+const HIDDEN_QUESTION = "A question about a document you can't read";
+const HIDDEN_CITED = "Some of the documents it cited are hidden because you can't read them.";
+
+/** Why a question failed, from what Brain stored about it. */
 function failureReason(c: EvalCaseOutcome): string {
   if (c.answerType === "error") return "No answer came back.";
-  if (c.detail.startsWith("Expected a refusal")) return "Answered when it should have said there isn't enough evidence.";
-  if (!c.detail.startsWith("Expected ") || !c.expectedSource) return c.detail;
-  if (c.answerType === "insufficient_evidence") {
-    return `Found no evidence to answer from. It should have cited ${c.expectedSource}.`;
+  if (c.category === "unanswerable") {
+    return c.answerType === "grounded"
+      ? "Answered when it should have said there isn't enough evidence."
+      : "Said there isn't enough evidence, but still cited a document.";
   }
-  return c.citedSources.length
-    ? `Cited ${listed(c.citedSources)} instead of ${c.expectedSource}.`
-    : `Answered without citing ${c.expectedSource}.`;
+  if (c.question === null) {
+    return c.answerType === "grounded" ? "Didn't cite what it needed." : "Found no evidence to answer from.";
+  }
+  if (c.answerType === "insufficient_evidence") {
+    return `Found no evidence to answer from. It should have cited ${listed(c.expected)}.`;
+  }
+  const missing = c.expected.filter((title) => !c.cited.includes(title));
+  if (missing.length === 0) return "Cited the right documents, but the answer isn't complete.";
+  if (missing.length < c.expected.length) return `Didn't cite ${listed(missing)}, which the answer also needed.`;
+  return c.cited.length ? `Cited ${listed(c.cited)} instead of ${listed(missing)}.` : `Answered without citing ${listed(missing)}.`;
 }
 
 function mapCase(c: EvalCaseOutcome, flipped: boolean): EvalCaseView {
   const passed = c.status === "pass";
-  const hidden = c.detail === HIDDEN_CITED_SOURCES_DETAIL;
-  const parts = [c.category, ANSWER_TYPE[c.answerType] ?? c.answerType];
-  // With sources hidden, a passed case may have cited its source out of this admin's sight, so nothing is claimed.
-  const cited = c.expectedSource !== null && c.citedSources.includes(c.expectedSource);
-  if (c.expectedSource && (cited || passed !== hidden)) {
-    parts.push(`${cited ? "cited" : "didn't cite"} ${c.expectedSource}`);
-  }
+  const parts: string[] = [EVAL_CATEGORY_LABEL[c.category], ANSWER_TYPE[c.answerType]];
+  if (passed && c.cited.length) parts.push(`cited ${listed(c.cited)}`);
+  const reasons = [...(passed ? [] : [failureReason(c)]), ...(c.citedHidden ? [HIDDEN_CITED] : [])];
   return {
     id: c.id,
-    question: c.question,
+    question: c.question ?? HIDDEN_QUESTION,
     meta: parts.join(" · "),
-    reason: hidden ? c.detail : passed ? null : failureReason(c),
-    error: !passed && c.answerType === "error" ? c.detail : null,
+    reason: reasons.join(" ") || null,
     flipped,
     latency: seconds(c.latencyMs),
   };
@@ -301,6 +261,12 @@ function pendingNote(status: EvalRunListItem["status"], left: number): string | 
   if (left <= 0) return null;
   if (status === "running") return `${left} more to run`;
   return `Stopped before ${left} ${left === 1 ? "question" : "questions"}`;
+}
+
+/** The full check's score on the questions of a complete run, so the two are compared like for like. */
+function fullCheckOn(cases: EvalCaseOutcome[]): string {
+  const failed = cases.filter((c) => FULL_CHECK.failedIds.includes(c.id)).length;
+  return `${cases.length - failed} of ${cases.length}`;
 }
 
 /** One run with its cases. `runs` is the runs list, where the run before it is looked up for its figures. */
@@ -319,10 +285,12 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     startedAt: run.startedAt,
     startedBy: run.startedBy,
     headline: headline(run),
+    scope: `${run.total} of the ${FULL_CHECK.questions} test questions, asked with ${run.startedBy}'s access. ${leftOutText(run.total, run.startedBy)}`,
     change: mapChange(response),
     differences: mapDifferences(run, before),
     expectedCited: figure(cited(run), compared ? cited(compared) : null),
     latency: figure(seconds(run.medianLatencyMs), compared ? seconds(compared.medianLatencyMs) : null),
+    fullCheck: run.status === "completed" ? fullCheckOn(response.cases) : null,
     model: run.answerModel ? modelDisplayName(run.answerModel) : "-",
     modelId: run.answerModel,
     generation: run.corpusGenerationId ? shortGenerationId(run.corpusGenerationId) : "-",

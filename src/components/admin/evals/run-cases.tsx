@@ -20,7 +20,6 @@ function Case({ item, passed }: { item: EvalCaseView; passed: boolean }) {
           {!passed && item.flipped ? <StatusLabel tone="danger">Newly failing</StatusLabel> : null}
         </span>
         {item.reason ? <span className="text-sm leading-5 text-foreground wrap-anywhere">{item.reason}</span> : null}
-        {item.error ? <span className="font-mono text-2xs leading-4 text-foreground-3 wrap-anywhere">{item.error}</span> : null}
         <span className="text-xs leading-4 text-muted-foreground wrap-anywhere">
           {item.meta} · <span className="font-mono">{item.id}</span>
         </span>
