@@ -45,8 +45,13 @@ export function useSavedChat({
     return { painted: remembered ?? page.conversation, error: remembered ? null : page.error, stored: null };
   });
 
+  const paintedFirst = chat.painted !== null;
   useEffect(() => {
     if (!id || !reread) return;
+    const failed = () => {
+      if (paintedFirst) onRereadFailed();
+      else setChat({ painted: null, error: "Couldn't load this chat. Reload to try again.", stored: null });
+    };
     const controller = new AbortController();
     void readChat(id, controller.signal).then(
       (result) => {
@@ -60,13 +65,13 @@ export function useSavedChat({
         } else if (result.error.code === "AUTH_REQUIRED") {
           fullLoad("/login");
         } else {
-          onRereadFailed();
+          failed();
         }
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         console.error("chat_reread_failed", error);
-        onRereadFailed();
+        failed();
       },
     );
     return () => controller.abort();

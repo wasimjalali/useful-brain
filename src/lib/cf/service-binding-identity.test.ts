@@ -16,13 +16,13 @@ describe("service-binding identity", () => {
       assertionForBrain(
         new Headers({
           "cf-access-jwt-assertion": "signed.jwt.token",
-          "x-useful-brain-principal": "alice@karkoai.com",
+          "x-useful-brain-principal": "alice@example.com",
         }),
       ),
     ).toThrow(UnsignedPrincipalError);
     expect(() =>
       assertionForBrain(
-        new Headers({ "cf-access-authenticated-user-email": "alice@karkoai.com" }),
+        new Headers({ "cf-access-authenticated-user-email": "alice@example.com" }),
       ),
     ).toThrow(/unsigned principal/);
   });
@@ -32,8 +32,8 @@ describe("service-binding identity", () => {
       new Request("https://web.example/whoami", {
         headers: {
           "cf-access-jwt-assertion": "signed.jwt.token",
-          "x-useful-brain-principal": "alice@karkoai.com",
-          "cf-access-authenticated-user-email": "alice@karkoai.com",
+          "x-useful-brain-principal": "alice@example.com",
+          "cf-access-authenticated-user-email": "alice@example.com",
           cookie: "CF_Authorization=browser-cookie; usefulbrain.session=tok_live",
           authorization: "Bearer spoofed",
           "x-request-id": "11111111-1111-4111-8111-111111111111",
@@ -52,7 +52,7 @@ describe("service-binding identity", () => {
     const forwarded = createBrainServiceRequest({
       incomingHeaders: new Headers({
         "cf-access-jwt-assertion": "signed.jwt.token",
-        "x-useful-brain-principal": "alice@karkoai.com",
+        "x-useful-brain-principal": "alice@example.com",
       }),
       path: "/turns",
       method: "POST",

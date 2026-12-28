@@ -7,7 +7,7 @@ import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { UPLOAD_ACCEPTED_EXTENSIONS } from "@/lib/contracts/admin-manage-view";
 import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
 import { fixMax, type FixRoute, type SuggestFixResponse } from "@/lib/contracts/to-fix";
-import { blanksIn } from "@/lib/fix/blanks";
+import { newBlanks } from "@/lib/fix/blanks";
 import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
@@ -103,7 +103,7 @@ export function FixForm({
   const beforeId = useId();
   const { suggestion, after } = draft;
   const { document, route, section, before, sources, tooWide } = suggestion;
-  const ready = !busy && after.trim() !== before.trim() && blanksIn(after).length === 0;
+  const ready = !busy && after.trim() !== before.trim() && newBlanks(after, before).length === 0;
 
   return (
     <form
@@ -132,6 +132,7 @@ export function FixForm({
         <WritingBox
           disabled={busy}
           focusOnOpen={focusOnOpen}
+          had={before}
           label="New"
           maxLength={fixMax(before)}
           onChange={(value) => onChange({ ...draft, after: value })}
@@ -142,7 +143,7 @@ export function FixForm({
         <SourceList label="Evidence" numbered={false} sources={sources} />
       ) : (
         <p className="m-0 text-sm leading-5 text-foreground-3">
-          Nothing else you can read says what&apos;s right. Check it before you change it.
+          No passage was found to back a change. Check it before you change it.
         </p>
       )}
       {tooWide.length > 0 ? <GivesAway what="wording" titles={tooWide} /> : null}

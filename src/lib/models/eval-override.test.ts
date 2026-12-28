@@ -6,9 +6,10 @@ import {
   EvalModelOverrideInvalid,
   evalChatModel,
   parseEvalModelOverride,
+  parseEvalReasoningEffort,
 } from "./eval-override";
 import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
-import { CHAT_MODEL_ID } from "./selection";
+import { CHAT_MODEL_ID, EVAL_REASONING_EFFORTS, VERTEX_CHAT_MODEL_ID } from "./selection";
 import { workersAiChatModel } from "./workers-ai-chat-model";
 
 describe("eval model override", () => {
@@ -49,4 +50,27 @@ describe("eval model override", () => {
     expect(candidate.id).toBe("@cf/google/gemma-4-26b-a4b-it");
     expect(candidate.api).toBe("openai-completions");
   });
+});
+
+describe("eval reasoning effort override", () => {
+  it("accepts only the listed efforts, in loopback mode, for the production model", () => {
+    expect(parseEvalReasoningEffort("access", undefined, CHAT_MODEL_ID)).toBeUndefined();
+    for (const effort of EVAL_REASONING_EFFORTS) {
+      expect(parseEvalReasoningEffort("loopback", effort, CHAT_MODEL_ID)).toBe(effort);
+    }
+    for (const raw of ["max", "medium", "", 0, { effort: "low" }]) {
+      expect(() => parseEvalReasoningEffort("loopback", raw, CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
+    }
+  });
+
+  it.each(["access", "session", "disabled"] as const)("is refused in %s identity mode", (mode) => {
+    expect(() => parseEvalReasoningEffort(mode, "low", CHAT_MODEL_ID)).toThrow(EvalModelOverrideForbidden);
+  });
+
+  it.each([GLM_5_3_FLASH_ID, VERTEX_CHAT_MODEL_ID])(
+    "is refused for %s, which would ignore or reject it and still record it",
+    (model) => {
+      expect(() => parseEvalReasoningEffort("loopback", "none", model)).toThrow(EvalModelOverrideInvalid);
+    },
+  );
 });

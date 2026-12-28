@@ -56,6 +56,21 @@ beforeAll(async () => {
     evidenceDocuments: [CORPUS_DOCUMENT_IDS[0]!],
     approval: "approved",
   });
+  // Two finished eval runs, so opening the newest also reads the one before it and the sources its answers cite.
+  const cases = JSON.stringify([
+    {
+      id: "eval-01", question: "Q", category: "Grounding", expectation: "Cite it.", status: "pass",
+      answerType: "grounded", citedSources: ["refund-policy.md"], detail: "d",
+    },
+  ]);
+  await env.OPERATIONS_DB.batch(
+    ["rt-eval-before", "rt-eval"].map((id, index) =>
+      env.OPERATIONS_DB.prepare(
+        `INSERT INTO eval_runs (id, owner_principal_id, status, total, passed, started_at, finished_at, results_json, heartbeat_at)
+         VALUES (?, 'member-jordan', 'completed', 1, 1, ?, ?, ?, ?)`,
+      ).bind(id, index + 1, index + 2, cases, index + 2),
+    ),
+  );
   await env.OPERATIONS_DB.batch([
     env.OPERATIONS_DB.prepare(`UPDATE evidence_snapshots SET generation_id = ? WHERE message_id = 'rt-turn'`).bind(generationId),
     env.OPERATIONS_DB.prepare(`UPDATE approvals SET display_arguments_json = ? WHERE run_id = 'run-rt-turn'`).bind(
@@ -83,15 +98,18 @@ const BUDGETS: Record<string, number> = {
   "/admin/people?q=round&offset=10": 2,
   "/admin/groups": 2,
   "/admin/invites": 2,
-  "/admin/overview?range=7d": 3,
-  "/admin/overview?range=30d": 3,
+  "/admin/overview?range=7d": 2,
+  "/admin/overview?range=30d": 2,
   // Sign-in, then what people asked, then the documents it names.
   "/admin/to-fix": 3,
   "/admin/to-fix/summary": 3,
   "/document-requests": 2,
   "/admin/health": 3,
   "/admin/evals/runs": 2,
-  "/admin/activity": 3,
+  // Sign-in, then the run and the live generation, then which cited sources this admin can read.
+  "/admin/evals/runs/latest": 3,
+  "/admin/evals/runs/rt-eval": 3,
+  "/admin/activity": 2,
   "/library": 3,
   // Opening a chat with citations and an approved ticket: owner check and rows, then evidence and actions, then
   // cited titles (corpus) beside each action's view, which reads its ticket in the same query.

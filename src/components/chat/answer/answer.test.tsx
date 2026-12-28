@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShellContext, type ShellContextValue } from "@/components/shell/shell-context";
-import type { ApprovalCardView } from "@/lib/contracts/chat-view";
+import type { ApprovalCardView, FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 import { CitationLinkProvider } from "../evidence/citation-link";
 import { AnswerActions, COPIED_MS } from "./answer-actions";
@@ -315,6 +315,146 @@ describe("SourcesRow and AnswerActions", () => {
     render(<AnswerActions feedback={null} onCopy={async () => false} onRetry={() => {}} />);
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copy" })));
     expect(screen.queryByText("Answer copied")).toBeNull();
+  });
+});
+
+describe("a vote's feedback", () => {
+  /** AnswerActions as the chat uses it: the vote shows at once, and a save that fails puts the stored one back. */
+  function Voting({ stored = null, storedReason = null, fails = false }: { stored?: FeedbackValue | null; storedReason?: FeedbackReason | null; fails?: boolean }) {
+    const [vote, setVote] = useState({ value: stored, reason: storedReason });
+    return (
+      <>
+        <AnswerActions
+          feedback={vote.value}
+          feedbackReason={vote.reason}
+          onCopy={async () => true}
+          onFeedback={(value, reason) => setVote({ value, reason })}
+          onRetry={() => {}}
+        />
+        {fails ? <button onClick={() => setVote({ value: stored, reason: storedReason })}>The save fails</button> : null}
+      </>
+    );
+  }
+  const button = (name: string) => screen.getByRole("button", { name });
+  const press = (name: string) => fireEvent.click(button(name));
+  /** Votes whose glyph is playing its motion, and votes whose glyph is filled. */
+  const moving = () => ["Good answer", "Bad answer"].filter((name) => button(name).querySelector("[data-landed]"));
+  const filled = () => ["Good answer", "Bad answer"].filter((name) => button(name).querySelector("[data-filled=true]"));
+
+  it("moves and fills the glyph when a vote is made, hands over on a switch and clears without moving", () => {
+    render(<Voting />);
+    expect([moving(), filled()]).toEqual([[], []]);
+    press("Good answer");
+    expect([moving(), filled()]).toEqual([["Good answer"], ["Good answer"]]);
+    press("Bad answer");
+    expect([moving(), filled()]).toEqual([["Bad answer"], ["Bad answer"]]);
+    press("Bad answer");
+    expect([moving(), filled()]).toEqual([[], []]);
+  });
+
+  it.each(["up", "down"] as const)("shows a stored %s vote filled and still, reasons included", (stored) => {
+    render(<Voting stored={stored} storedReason={stored === "down" ? "outdated" : null} />);
+    expect(moving()).toEqual([]);
+    expect(filled()).toEqual([stored === "up" ? "Good answer" : "Bad answer"]);
+    expect(document.querySelector("[data-arriving]")).toBeNull();
+    expect(screen.queryByText("Thanks", { selector: "[aria-live]" })).toBeNull();
+  });
+
+  it.each([null, "up", "down"] as const)("goes back to a stored %s vote without celebrating when the save fails", (stored) => {
+    render(<Voting fails stored={stored} />);
+    const before = filled();
+    press(stored === "up" ? "Bad answer" : "Good answer");
+    expect(moving()).toHaveLength(1);
+    press("The save fails");
+    expect([moving(), filled()]).toEqual([[], before]);
+  });
+
+  // A hidden page or reduced motion turned on cancels the swing, and then it never ends.
+  it.each(["animationend", "animationcancel"])("plays a vote's motion once (%s), and keeps the vote and what's said about it", (over) => {
+    render(<Voting />);
+    press("Bad answer");
+    fireEvent(button("Bad answer").querySelector("svg")!, new Event(over));
+    expect([moving(), filled()]).toEqual([[], ["Bad answer"]]);
+    expect(document.querySelector("[data-arriving]")).toBeNull();
+    expect(screen.getByText("You can say what was wrong")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["cleared", "Good answer"],
+    ["switched", "Bad answer"],
+    ["put back by a failed save", "The save fails"],
+  ])("settles the thumb from where it is when a vote is %s mid-swing", (_, next) => {
+    const animate = vi.fn();
+    Object.assign(Element.prototype, { animate });
+    try {
+      render(<Voting fails />);
+      const glyph = button("Good answer").querySelector("svg")!;
+      press("Good answer");
+      expect(animate).not.toHaveBeenCalled();
+      // jsdom plays no animations: this stands in for the swing's place at that moment.
+      glyph.style.transform = "matrix(1, 0, 0, 1, 0, -3)";
+      press(next);
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.contexts[0]).toBe(glyph);
+      expect(animate.mock.calls[0][0]).toEqual([{ transform: "matrix(1, 0, 0, 1, 0, -3)" }, { transform: "none" }]);
+      expect(moving()).toEqual(next === "Bad answer" ? ["Bad answer"] : []);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
+
+  it("asks what was wrong once: not again when a picked reason is cleared, but again for a new down vote", () => {
+    render(<Voting />);
+    const said = () => screen.queryByText("You can say what was wrong");
+    press("Bad answer");
+    expect(said()).toBeInTheDocument();
+    press("Outdated");
+    press("Outdated");
+    expect(said()).toBeNull();
+    press("Bad answer");
+    press("Bad answer");
+    expect(said()).toBeInTheDocument();
+  });
+
+  it("starts no motion with reduced motion, so turning it off later replays nothing", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      render(<Voting />);
+      press("Bad answer");
+      expect([moving(), filled()]).toEqual([[], ["Bad answer"]]);
+      expect(document.querySelector("[data-arriving]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("doesn't celebrate when clearing a vote made here fails", () => {
+    render(<Voting fails stored="up" />);
+    press("Bad answer");
+    press("Good answer");
+    press("Good answer");
+    press("The save fails");
+    expect([moving(), filled()]).toEqual([[], ["Good answer"]]);
+  });
+
+  it("brings the reasons in with a down vote, and thanks for a pick only while it stands", () => {
+    render(<Voting fails />);
+    press("Bad answer");
+    expect(screen.getByRole("group", { name: /What was wrong/ })).toHaveAttribute("data-arriving");
+    expect(screen.getByText("You can say what was wrong")).toHaveAttribute("aria-live", "polite");
+    press("Outdated");
+    expect(screen.getByText("Thanks", { selector: "[aria-live]" })).toBeInTheDocument();
+    // Under the picked chip only, also after a change of mind.
+    const thanked = () => [...document.querySelectorAll("[data-thanks=true]")].map((note) => note.previousSibling?.textContent);
+    expect(thanked()).toEqual(["Outdated"]);
+    press("Incomplete");
+    expect(thanked()).toEqual(["Incomplete"]);
+    press("Outdated");
+    press("Outdated");
+    expect(screen.queryByText("Thanks", { selector: "[aria-live]" })).toBeNull();
+    press("Wrong");
+    press("The save fails");
+    expect(screen.queryByText("Thanks", { selector: "[aria-live]" })).toBeNull();
   });
 });
 

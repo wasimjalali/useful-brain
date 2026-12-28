@@ -29,7 +29,7 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
     expectedSources: 7,
     expectedCited: Math.min(7, passed - 2),
     medianLatencyMs: 3200 - day * 40,
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     corpusGenerationId: "g-c305cf57-1111-4222-8333-444455556666",
     promptVersion: "grounded-answer.v15",
     retrievalConfigVersion: "real-stack-v2",
@@ -85,7 +85,7 @@ const DETAIL = mapRunDetail(
 
 const CAMPAIGN: EvalsAdminView = {
   title: "Northwind live battery",
-  model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
   questions: 120,
   documents: 65,
   latestKey: "latest",

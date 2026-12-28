@@ -1,0 +1,94 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-two-document-questions.json",
+  "harnessGitSha": "eec19c9741132103abec99cafe87aa05a3cb88e8",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "f1f04765b2345d6a6f412c0936e617c5",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-none",
+  "generationId": "g-69042f45-1506-4792-97d7-3833f245a045",
+  "latency": {
+    "count": 50,
+    "total": 50,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4427,
+    "p50Ms": 4329,
+    "p95Ms": 5229
+  },
+  "live": {
+    "total": 50,
+    "scored": 50,
+    "passed": 47,
+    "failed": 3,
+    "passRate": 0.94,
+    "byCategory": {
+      "single_doc": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "cross_doc": {
+        "scored": 50,
+        "passed": 47,
+        "citedOther": 2
+      },
+      "trap": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "scan": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 0,
+        "passed": 0,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 0.98,
+    "unavailable": 0,
+    "refusedWithEvidence": 0,
+    "goldRetrievedUncitedCount": 1,
+    "citedOtherCount": 2,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "b2019",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_support_data_subject_request_process."
+      },
+      {
+        "questionId": "b2037",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_finance_payroll_and_tax_withholding."
+      },
+      {
+        "questionId": "b2047",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_legal_trademark_and_brand_usage."
+      }
+    ]
+  }
+}

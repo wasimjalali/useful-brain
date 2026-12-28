@@ -22,7 +22,7 @@ export function FailuresList({
       {failures.map((f) => (
         <Collapsible asChild defaultOpen={f.id === initiallyOpenId} key={f.id}>
           <li className="group/failure border-t border-border">
-            <CollapsibleTrigger className="ub-ring grid w-full grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-start gap-x-3 rounded-sm py-3 text-left text-foreground">
+            <CollapsibleTrigger className="ub-ring grid w-full grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-start gap-x-3 rounded-sm py-3 text-left text-foreground transition-colors duration-(--app-dur-tone) hover:text-foreground-3">
               <span
                 className="inline-flex pt-0.5 text-foreground-3 transition-transform duration-(--app-dur-color) group-data-[state=open]/failure:rotate-90"
                 data-testid="failure-chevron"

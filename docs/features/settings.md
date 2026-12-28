@@ -81,8 +81,13 @@ Settings: sync a Google Drive folder
   Expected: the folder's header has the one thing to know and its next step: a queued or running sync (the first one says it can take a few minutes), "Checking the draft" (usually within 5 minutes), "A draft is ready to promote", "The draft can't go live" (its checks failed and it's still open), "The draft failed" (it closed by itself, so there's nothing to do in Sources), "The draft was discarded", "The draft has the old settings" (its readers changed after it was made), "Paused", "Paused, changes not synced yet", "Sync failed" with its reason, "Waiting for another draft", "Changes not synced yet" (live files keep the old readers until the next sync is published) or "Up to date". What's next in Sources links there. After a failure the share address shows again, since the reason can ask to share the folder.
             Sync now replays the same request after a lost answer. A paused folder offers Resume in its place. Edit readers turns the Readers row into its form, in place, starts from the current ones and says "Changes apply after the next sync is published."; if someone changed the folder first, nothing is saved and it says so. Last sync shows its result and local time.
             What changed holds the newest sync that changed something: the counts, when, how it ended (published by itself, by an admin, or discarded) and the file names, folded after five. Files that didn't sync each show their reason and a link that opens them in Google Drive in a new tab (https links on docs.google.com or drive.google.com only).
+            While a sync runs or a draft is checked the panel reads again every 5 seconds, one read at a time, until it settles or closes. A read that started before a change never undoes it on screen.
+            Each file is indexed with its own text, also two Google Docs that share a name and a modified time.
+            A file left out because its downloads were off comes in with the next check once they're on.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
-            src/app/settings-actions.test.ts, src/lib/drive-href.test.ts, workers/brain/test/admin-drive.test.ts
+            src/app/settings-actions.test.ts, src/lib/drive-href.test.ts,
+            src/lib/connectors/drive-listing.test.ts, workers/ingestion/test/drive-sync.test.ts,
+            workers/brain/test/admin-drive.test.ts
 
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage
