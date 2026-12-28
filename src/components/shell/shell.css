@@ -370,6 +370,12 @@
   align-items: center;
   gap: 8px;
 }
+/* Beside the rail there's no room for both: the actions go under the text instead of squeezing it. */
+@media (max-width: 767px) {
+  .ub-page-header {
+    flex-wrap: wrap;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ub-stage,

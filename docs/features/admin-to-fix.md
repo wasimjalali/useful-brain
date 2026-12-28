@@ -7,13 +7,14 @@ To fix: everything wrong with the knowledge, one row per problem
   Selector: list "To fix", region and list "Waiting in the draft" (link "Open sources"), a row's title button (overdue documents), complementary "Document"
   Expected: one list, no tabs or filters. A row is a question, a document past its Review by date or two documents that disagree. Its second line says what's wrong, then who it affects: "No answer · 6 people · 2 requests · yesterday", "Marked outdated · 4 people · Travel and Expenses Policy · today", "Review overdue · Review by 30 Nov 2026 · cited to 12 people", "Documents disagree · IT Handbook and Budget Policy · cited to 3 people".
             The same question asked, requested and voted down is one row, matched by its words whatever the case or spacing and headed by the newest wording. A follow-up also shows what was asked before it. People are counted once each; the rows that affect most people come first, then the newest.
-            Questions with no answer and down votes count for 30 days, an open request until it's resolved. A question goes once its asker got an answer to the same words and didn't vote that down. "Marked ..." follows the reason most voters gave; "Voted down" is a vote with no reason.
+            Questions with no answer and down votes count for 30 days, an open request until it's resolved. A question goes once its asker got an answer to the same words, whatever the case or spacing, and didn't vote that down. "Marked ..." follows the reason most voters gave; "Voted down" is a vote with no reason.
             A bad answer's row names the document it cited most, unless every vote said the source is missing. The admin role gives no read rights: a document this admin can't read is neither named nor listed nor counted. A private document never is.
             Once a problem's fix is in the open draft, its row moves under "Waiting in the draft", offers no step and isn't counted. At most 100 rows show.
+            In a window under 768px a row's step and the header's button sit under the text instead of beside it.
             With none left it says "Nothing to fix". A list that can't load shows its error with Retry. In the demo each visitor sees their own questions, with no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
             workers/brain/test/admin-to-fix.test.ts, workers/brain/test/document-request-outcomes.test.ts,
-            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+            workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 
 To fix: an overdue document is still correct
   Path:     /admin/to-fix, a document row
@@ -66,7 +67,7 @@ To fix: people hear when their fix is live
   Path:     /admin/sources (promote or discard the draft), then Library, Your requests, as the person who asked
   Selector: tab "Your requests", button "Ask again: ..."
   Expected: promoting a draft that holds an answer, a fix or a corrected file from To fix, or a document a question was marked as fixed by, tells each person the question affects (asked it, requested it or voted its answer down) who can read the new document: Answered in Your requests, in their own words, with the dot, and Ask again. It never names the document.
-            Someone who can't read it isn't told, and their question goes back to being a problem to fix. So does the whole question when the draft is discarded or its file failed. Someone who asked again after it went live isn't told, and an outcome given since they asked stands. If telling them fails, the promotion still stands and the 5-minute upkeep finishes it.
+            Someone who can't read it isn't told, and their question goes back to being a problem to fix. So does the whole question when the draft is discarded or its file failed. Someone who asked again after it went live and got no answer, or voted that answer down, isn't told, even when that happens while others are being told, and an outcome given since they asked stands. If telling them fails, the promotion still stands and the 5-minute upkeep finishes it.
             A document that was synced, or added from the row's menu or straight from Sources, is tied to the question with Mark as fixed.
   Covered:  workers/brain/test/fix-outcomes.test.ts
 
