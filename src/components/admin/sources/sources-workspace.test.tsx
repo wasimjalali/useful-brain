@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } from "@/lib/contracts/sources";
 import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
-import type { ActionResult } from "@/lib/rag/app-errors";
+import { ACTION_REJECTED_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 
 import { SourcesWorkspace, SOURCES_MAX_POLLS, SOURCES_POLL_MS, type SourcesActions } from "./sources-workspace";
 import { UPLOAD_MAX_POLLS } from "./upload-flow";
@@ -246,6 +246,45 @@ describe("SourcesWorkspace polling", () => {
     await tick(SOURCES_POLL_MS);
     expect(loadSources).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("SourcesWorkspace when the call never reaches the server", () => {
+  const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("shows a retry when a poll is rejected, and polls on after it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>()
+      .mockImplementationOnce(offline)
+      .mockResolvedValue(ok(building(50)));
+    mount(building(), actions({ loadSources }));
+    await tick(SOURCES_POLL_MS * 3);
+    expect(loadSources).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(ACTION_REJECTED_MESSAGE);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows a retry when the reload after a change is rejected, and reads again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const loadSources = vi.fn<SourcesActions["loadSources"]>()
+      .mockImplementationOnce(offline)
+      .mockResolvedValue(ok(building(0)));
+    mount(sources(), actions({ loadSources }));
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(ACTION_REJECTED_MESSAGE);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await tick(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Building a draft" })).toBeInTheDocument();
+    await tick(SOURCES_POLL_MS);
+    expect(loadSources).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -912,7 +951,8 @@ describe("SourcesWorkspace admin changes", () => {
             { id: "g-b", kind: "reindex", createdAt: NOW, closedAt: NOW, outcome: "promoted", errorCode: null, checksErrorCode: null },
           ],
           syncs: [
-            { id: "s-1", repository: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", createdAt: NOW, finishedAt: NOW },
+            { id: "s-1", provider: "github", name: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", errorItem: null, createdAt: NOW, finishedAt: NOW },
+            { id: "s-2", provider: "drive", name: "Policies", status: "failed", errorCode: "FOLDER_TRASHED", errorItem: null, createdAt: NOW, finishedAt: NOW },
           ],
         },
       }),
@@ -927,5 +967,7 @@ describe("SourcesWorkspace admin changes", () => {
     expect(syncs).toHaveTextContent("brightwell/handbook");
     expect(syncs).toHaveTextContent("GitHub rejected the token.");
     expect(within(syncs).getByText("TOKEN_REJECTED")).toBeInTheDocument();
+    expect(syncs).toHaveTextContent("Policies");
+    expect(syncs).toHaveTextContent("This folder is in the trash in Google Drive. Nothing was removed.");
   });
 });

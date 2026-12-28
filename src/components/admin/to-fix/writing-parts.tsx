@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { XIcon } from "@/components/icons";
-import { documentHref } from "@/components/search/search-host";
+import { documentHref } from "@/components/search/document-href";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";

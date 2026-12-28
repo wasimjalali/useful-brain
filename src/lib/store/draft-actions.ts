@@ -178,7 +178,7 @@ export type RecheckOutcome =
  * still catching up when the bounded wait ended). One batch: the audit row, the
  * action and the check row back to running, guarded on the draft being open,
  * still reconciling, failed on RECONCILIATION_FAILED and within today's check
- * budget. Nothing is re-embedded: the workflow only reconciles and checks again.
+ * budget, which every re-run counts toward. Nothing is re-embedded: the workflow only reconciles and checks again.
  */
 export async function requestRecheck(
   db: SqlExecutor,
@@ -207,8 +207,10 @@ export async function requestRecheck(
       WHERE d.generation_id = ? AND d.closed_at IS NULL AND g.state = 'reconciling'
         AND c.status = 'failed' AND c.error_code = 'RECONCILIATION_FAILED'
     )`;
-  const withinBudget = `(SELECT COUNT(*) FROM draft_checks
-      WHERE started_at >= ? AND status <> 'paused' AND generation_id <> ?) < ?`;
+  // A draft has one check row however often it's re-run, so each re-run is counted from its audit row, which
+  // outlives a discarded or reopened draft.
+  const withinBudget = `(SELECT COUNT(*) FROM draft_checks WHERE started_at >= ? AND status <> 'paused')
+      + (SELECT COUNT(*) FROM admin_audit WHERE action = 'draft.recheck' AND created_at >= ?) < ?`;
   const actionId = newBoundedId("da");
   const audit = adminAuditStatement(
     db,
@@ -223,7 +225,7 @@ export async function requestRecheck(
     },
     {
       sql: `${recheckable} AND ${withinBudget}`,
-      params: [generationId, input.budget.since, generationId, input.budget.limit],
+      params: [generationId, input.budget.since, input.budget.since, input.budget.limit],
     },
     now,
   );

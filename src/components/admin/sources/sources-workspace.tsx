@@ -17,6 +17,7 @@ import type { DocumentDates } from "@/lib/contracts/library";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
+import { fetchDocumentReader, fetchReaderIndex } from "@/components/chat/late-parts";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 
 import { ConfirmDialog } from "./confirm-dialog";
@@ -44,6 +45,11 @@ export type SourcesActions = UploadActions & DraftCheckActions & {
   ) => Promise<ActionResult<DocumentChangeResponse>>;
   rollback: (generationId: string) => Promise<ActionResult<RollbackResponse>>;
 };
+
+/** Reads Sources. A call that never reaches the server (offline, a deploy) fails like a refused one. */
+function load(actions: SourcesActions): Promise<ActionResult<SourcesResponse>> {
+  return actions.loadSources().catch((error: unknown) => rejectedAction("sources_load", error));
+}
 
 type Confirm =
   /** The draft as the admin saw it when the question opened. */
@@ -89,6 +95,16 @@ export function SourcesWorkspace({
   const actionsRef = useRef(actions);
   const busyRef = useRef(false);
 
+  // The reader's code, fetched once the page is idle so a first open doesn't wait. Safari has no requestIdleCallback.
+  useEffect(() => {
+    const warm = () =>
+      void Promise.all([fetchDocumentReader(), fetchReaderIndex()]).catch((error: unknown) => {
+        console.warn("Useful Brain: fetching the reader early failed; it loads again when it's opened.", error);
+      });
+    if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 2000 });
+    else setTimeout(warm, 200);
+  }, []);
+
   useEffect(() => {
     actionsRef.current = actions;
   });
@@ -107,7 +123,7 @@ export function SourcesWorkspace({
     let polls = 0;
     const next = () => {
       timer = setTimeout(async () => {
-        const result = await actionsRef.current.loadSources();
+        const result = await load(actionsRef.current);
         if (cancelled) {
           return;
         }
@@ -135,9 +151,9 @@ export function SourcesWorkspace({
   }, [polling, retryToken]);
 
   async function reload(): Promise<boolean> {
-    const result = await actionsRef.current.loadSources();
+    const result = await load(actionsRef.current);
     if (!result.ok) {
-      setError({ message: result.error.message, retry: false });
+      setError({ message: result.error.message, retry: true });
       return false;
     }
     setData(result.data);
@@ -234,7 +250,9 @@ export function SourcesWorkspace({
                       label: "Retry",
                       onClick: () => {
                         setError(null);
-                        setRetryToken((token) => token + 1);
+                        // A polling page reads again on its next turn; any other has nothing that would.
+                        if (polling) setRetryToken((token) => token + 1);
+                        else void reload();
                       },
                     }
                   : undefined

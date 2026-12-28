@@ -1,5 +1,6 @@
 import { utcDayLabel } from "@/lib/format";
 import { isReviewOverdue } from "@/lib/document-dates";
+import { driveSyncErrorMessage } from "@/lib/contracts/drive-connector";
 import { driveHref } from "@/lib/drive-href";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
@@ -215,14 +216,20 @@ const SYNC_OUTCOME: Record<SyncHistoryEntry["status"], { label: string; tone: Hi
   failed: { label: "Failed", tone: "danger" },
 };
 
+/** The words Settings uses for the same sync. */
+function syncDetail({ provider, errorCode, errorItem }: SyncHistoryEntry): string | null {
+  if (!errorCode) return null;
+  return provider === "drive" ? driveSyncErrorMessage(errorCode, errorItem) : syncFailureMessage(errorCode);
+}
+
 function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
   return {
     id: entry.id,
-    title: entry.repository,
+    title: entry.name,
     dateLabel: utcDayLabel(entry.finishedAt ?? entry.createdAt),
     outcome: SYNC_OUTCOME[entry.status].label,
     tone: SYNC_OUTCOME[entry.status].tone,
-    detail: entry.errorCode ? syncFailureMessage(entry.errorCode) : null,
+    detail: syncDetail(entry),
     code: entry.errorCode,
   };
 }
