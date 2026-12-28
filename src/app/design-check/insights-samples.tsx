@@ -101,21 +101,22 @@ function run(id: string, passed: number, finishedAt: number): EvalRunListItem {
     startedAt: finishedAt - 60_000,
     finishedAt,
     startedBy: "Jordan Ellis",
-    total: 10,
-    done: 10,
+    total: 99,
+    done: 99,
     passed,
-    expectedSources: 7,
-    expectedCited: passed - 2,
+    expectedSources: 88,
+    expectedCited: passed - 11,
     medianLatencyMs: 2400,
     answerModel: null,
     corpusGenerationId: GENERATION,
     promptVersion: null,
     retrievalConfigVersion: null,
+    previousId: null,
   };
 }
 
 const system = (services: HealthRow[]) => ok(mapHealth({ services, checkedAt: NOW }));
-const EVALS = ok(mapEvalsSummary([run("eval-b", 9, NOW - DAY), run("eval-a", 8, NOW - 4 * DAY)]));
+const EVALS = ok(mapEvalsSummary([{ ...run("eval-b", 96, NOW - DAY), previousId: "eval-a" }, run("eval-a", 95, NOW - 4 * DAY)]));
 const QUIET_WEEK = ok(mapRecentAnswers(WEEK.map((day) => ({ ...day, errors: 0 }))));
 
 export function OverviewSamples() {

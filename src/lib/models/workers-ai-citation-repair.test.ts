@@ -17,6 +17,7 @@ import { KnowledgePipeline } from "../retrieve/pipeline";
 import {
   createWorkersAiCitationRepair,
   createWorkersAiCoveragePass,
+  passageAboutQuestion,
 } from "./workers-ai-citation-repair";
 import { createWorkersAiChatStream } from "./workers-ai-chat";
 import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
@@ -497,6 +498,40 @@ describe("Workers AI citation repair", () => {
         evidence: twinEvidence,
       }),
     ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [2]");
+  });
+
+  const PRESS_RELEASE =
+    "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?";
+  it.each([
+    // The recorded wrong addition (evals/results/2026-12-23-two-documents), then the right answer to that question.
+    [false, "another process that shares one word", PRESS_RELEASE, "Turnaround for Redlines", "Legal reviews redlines and returns them within 3 business days."],
+    [true, "the asked process", PRESS_RELEASE, "Partner Use of the Marks", "A partner sends any joint press release to Legal before it goes out. Legal aims to respond within 5 business days."],
+    [true, "a table row found by its identifier", "What is the top of the B5 band, and how soon do we decide?", "Denver Pay", "| B5 | $145,000 | $182,000 |"],
+    [true, "the one thing a short follow-up asks", "And how long does it take, and who pays?", "Relocation", "The company pays the mover."],
+    [false, "something else a short follow-up doesn't ask", "And how long does it take, and who pays?", "Relocation", "Boxes arrive within 3 days."],
+    [false, "another process with the same number", "Can I get a refund after 30 days?", "Backups", "Backups are kept for 30 nights."],
+  ])("says %s for a passage about %s", (about, _label, question, section, text) => {
+    expect(passageAboutQuestion(question, { section, source: "policy.md", text })).toBe(about);
+  });
+
+  it("leaves out a quote from a passage about something else", async () => {
+    const redlines = "Legal reviews redlines and returns them within 3 business days.";
+    const pressRelease = "Legal aims to respond to a press release within 5 business days.";
+    const run = vi.fn().mockResolvedValue({
+      choices: [
+        { message: { role: "assistant", content: JSON.stringify({ quotes: [{ quote: redlines, citation: "[1]" }, { quote: pressRelease, citation: "[2]" }] }) } },
+      ],
+    });
+    await expect(
+      createWorkersAiCoveragePass({ run })({
+        question: PRESS_RELEASE,
+        draft: "NDAs have a fixed three-year term.[3]",
+        evidence: [
+          { ...evidence[0], citationLabel: "[1]", source: "contract-review.md", section: "Turnaround for Redlines", text: redlines },
+          { ...evidence[0], citationLabel: "[2]", source: "brand-usage.md", section: "Partner Use of the Marks", text: pressRelease },
+        ],
+      }),
+    ).resolves.toBe(`${pressRelease} [2]`);
   });
 
   it("returns a repeated new quote once", async () => {

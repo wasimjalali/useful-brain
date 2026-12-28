@@ -1,0 +1,24 @@
+Repair replies with the quote that was shown
+   brain-base: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   brain-branch2: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   this branch: @cf/deepseek-ai/deepseek-v4.1-flash-1017, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   same requests: true, same stored answer: true, as recorded: true, true, true
+Repair replies with no quote
+   brain-base: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 6 model requests (repair), digest 509f45f784ba9912
+      I do not have enough retrieved evidence to answer that question.
+   brain-branch2: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 6 model requests (repair), digest 509f45f784ba9912
+      I do not have enough retrieved evidence to answer that question.
+   this branch: @cf/deepseek-ai/deepseek-v4.1-flash-1017, 6 model requests (repair), digest 509f45f784ba9912
+      I do not have enough retrieved evidence to answer that question.
+   same requests: true, same stored answer: true, as recorded: false, false, false
+Repair replies with that quote beside one that isn't exact
+   brain-base: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   brain-branch2: @cf/deepseek-ai/deepseek-v4.1-flash-1214, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   this branch: @cf/deepseek-ai/deepseek-v4.1-flash-1017, 7 model requests (repair, then coverage), digest 7de65cda17b4a9b5
+      Benefits that are not listed in this document do not apply, even if they are offered by another company. [13]
+   same requests: true, same stored answer: true, as recorded: true, true, true

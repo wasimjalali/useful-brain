@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { canAccessChunk, type Principal } from "../acl/access";
+import { askedFactCount } from "../agent/partial-answer";
 import { loadBrightwellCorpus, type BrightwellDocument, type BrightwellFormat } from "./brightwell-corpus";
 import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
+  BRIGHTWELL_PARTIAL_FILE,
   BRIGHTWELL_TUNING_FILE,
   BRIGHTWELL_TWO_DOCUMENT_FILE,
   LOCKED_FLOORS,
@@ -18,7 +20,8 @@ const documents = new Map(loadBrightwellCorpus().map((document) => [document.doc
 const locked = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions;
 const tuning = loadBrightwellQuestions(BRIGHTWELL_TUNING_FILE).questions;
 const twoDocument = loadBrightwellQuestions(BRIGHTWELL_TWO_DOCUMENT_FILE).questions;
-const all = [...locked, ...tuning, ...twoDocument];
+const partial = loadBrightwellQuestions(BRIGHTWELL_PARTIAL_FILE).questions;
+const all = [...locked, ...tuning, ...twoDocument, ...partial];
 
 const FORMATS_FOR: Partial<Record<BrightwellQuestion["category"], BrightwellFormat[]>> = {
   table: ["csv", "xlsx"],
@@ -85,6 +88,20 @@ describe("Brightwell question sets", () => {
           if (owners[other] !== owners[part]) expect(statesFact(quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(false);
         });
       });
+    }
+  });
+
+  it("keeps three-fact questions apart from the locked set, with two stated facts or none", () => {
+    const others = [...locked, ...tuning, ...twoDocument].flatMap(({ questionId, query }) => [questionId, flat(query).toLowerCase()]);
+    for (const question of partial) {
+      expect(others, question.questionId).not.toContain(question.questionId);
+      expect(others, question.questionId).not.toContain(flat(question.query).toLowerCase());
+      expect(askedFactCount(question.query), question.questionId).toBeGreaterThanOrEqual(3);
+      if (question.category !== "single_doc") continue;
+      expect(question.expectedFacts, question.questionId).toHaveLength(2);
+      question.expectedFacts!.forEach((spellings, part) =>
+        expect(statesFact(question.evidence[part].quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(true),
+      );
     }
   });
 

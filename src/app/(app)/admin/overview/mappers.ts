@@ -206,8 +206,7 @@ export function mapHealth(health: HealthResponse): SystemRowView[] {
 
 /** The Evals card: the newest completed run, and whether one is running now. */
 export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
-  const at = runs.findIndex((run) => run.status === "completed");
-  const latest = at === -1 ? undefined : runs[at];
+  const latest = runs.find((run) => run.status === "completed");
   return {
     running: runs.some((run) => run.status === "running"),
     latest: latest
@@ -217,7 +216,7 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
           expectedCited: latest.expectedCited,
           expectedSources: latest.expectedSources,
           finishedAt: latest.finishedAt ?? latest.startedAt,
-          change: passedDiff(latest, runs.slice(at + 1)),
+          change: passedDiff(latest, runs),
         }
       : null,
   };

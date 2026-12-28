@@ -181,7 +181,7 @@ describe("mapEvalsSummary", () => {
   const run = (over: Partial<EvalRunListItem>): EvalRunListItem => ({
     id: "eval-1", status: "completed", startedAt: 1000, finishedAt: 2000, startedBy: "Jordan Ellis", total: 10, done: 10,
     passed: 9, expectedSources: 7, expectedCited: 6, medianLatencyMs: 2000, answerModel: null, corpusGenerationId: null,
-    promptVersion: null, retrievalConfigVersion: null, ...over,
+    promptVersion: null, retrievalConfigVersion: null, previousId: null, ...over,
   });
   it("reads the newest completed run and notes one running", () => {
     expect(mapEvalsSummary([run({ id: "eval-2", status: "running", finishedAt: null }), run({})])).toEqual({
@@ -189,11 +189,12 @@ describe("mapEvalsSummary", () => {
       latest: { passed: 9, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 2000, change: null },
     });
   });
-  it("sets the newest completed run against the one of its size before it", () => {
+  it("sets the newest completed run against the one Brain compares it with, and no other", () => {
     const change = (...runs: EvalRunListItem[]) => mapEvalsSummary(runs).latest?.change;
-    expect(change(run({ passed: 8 }), run({ status: "interrupted", passed: 2 }), run({ passed: 9 }))).toBe(-1);
-    expect(change(run({ passed: 9 }), run({ passed: 9 }))).toBe(0);
-    expect(change(run({ passed: 9 }), run({ passed: 5, total: 6 }))).toBeNull();
+    const before = run({ id: "eval-0", passed: 9 });
+    expect(change(run({ passed: 8, previousId: "eval-0" }), run({ id: "eval-x", passed: 2 }), before)).toBe(-1);
+    expect(change(run({ passed: 9, previousId: "eval-0" }), before)).toBe(0);
+    expect(change(run({ passed: 8 }), before)).toBeNull();
   });
   it("is empty before the first run completes", () => {
     expect(mapEvalsSummary([])).toEqual({ running: false, latest: null });
