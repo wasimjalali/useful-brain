@@ -124,6 +124,18 @@ describe("questions to fix", () => {
     expect(await questions()).toMatchObject([{ people: 2, noAnswer: 1 }]);
   });
 
+  it("drops a question answered since however it was spelled, and not for an answer from before it was asked", async () => {
+    const at = Date.now() - 3 * DAY;
+    await asked("member-maya", "Holiday  pay in Zürich?", { at });
+    await asked("member-maya", "Is there a gym?", { at });
+    await answered("member-maya", "Is there a gym?", { at: at - DAY });
+    await answered("member-maya", "Holiday pay in Zürich, for contractors?");
+    expect((await questions()).map((item) => item.wordings[0]).sort()).toEqual(["Holiday pay in Zürich?", "Is there a gym?"]);
+    // One space, a capital SQLite doesn't lower and a full-width question mark.
+    await answered("member-maya", "holiday pay in ZÜRICH\uff1f");
+    expect((await questions()).map((item) => item.wordings[0])).toEqual(["Is there a gym?"]);
+  });
+
   it("looks back 30 days for asks, and keeps an open request however old", async () => {
     await asked("member-maya", "Asked long ago", { at: Date.now() - 31 * DAY });
     await asked("member-maya", "Asked last month", { at: Date.now() - 29 * DAY });

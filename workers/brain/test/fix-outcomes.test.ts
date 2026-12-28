@@ -228,6 +228,29 @@ it("leaves out someone refused again while others are being told, however they s
   expect(await fixStatus()).toBe("live");
 });
 
+it("leaves out someone who votes down an answer they got since it went live, while others are being told", async () => {
+  await refuse("member-maya");
+  await refuse("member-priya");
+  await liveFix();
+  // Maya asked again and got an answer from the live fix. Her vote lands after the questions were read.
+  await seedTurn({ id: "fo-voted", owner: "member-maya", question: QUESTION, at: Date.now() });
+  const racing = landing(
+    () =>
+      env.OPERATIONS_DB.prepare(
+        "INSERT INTO message_feedback (message_id, principal_id, value, reason, created_at) VALUES ('fo-voted', 'member-maya', 'down', 'wrong', ?)",
+      ).bind(Date.now()).run(),
+    1,
+  );
+  // An open request keeps her among the people to tell, though her refusal has an answer after it.
+  await call("/document-requests", cookies["member-maya"], { json: { question: QUESTION } });
+  await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+  await settleQuestionFixes(racing as never, env.CORPUS_DB as never, Date.now() + 1);
+  expect(await own("member-maya")).toMatchObject([{ status: "open" }]);
+  expect(await own("member-priya")).toMatchObject([{ question: QUESTION, status: "answered" }]);
+  expect(await fixStatus()).toBe("live");
+  expect(await question()).toMatchObject({ people: 1, votes: [{ reason: "wrong", people: 1 }] });
+});
+
 it("tells nobody while refusals keep landing on someone it would tell, and the next pass finishes", async () => {
   await refuse("member-maya");
   await liveFix();

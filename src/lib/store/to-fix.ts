@@ -21,8 +21,10 @@ import { fileNameOf } from "./document-catalog";
 import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The newest turns read: a busy month's refusals and down votes. */
+/** The newest turns read, settled ones included: a busy month's refusals and down votes. */
 const TURNS_MAX = 2000;
+/** The newest answered questions read. One past it isn't seen, so what it settled stays listed: nothing is lost. */
+const ANSWERED_MAX = 20_000;
 
 type TurnRow = {
   message_id: string;
@@ -35,44 +37,68 @@ type TurnRow = {
   cited_json: string;
 };
 
-/**
- * The latest attempt at each question that ended with no answer, or that its asker voted down, unless the same person
- * got an answer to the same words since and didn't vote that one down. Each + makes SQLite look up one conversation or
- * question instead of reading every turn of its kind again.
- */
+/** The vote of the one who asked, when it's down. `m` is the turn, `c` its conversation. */
+const ASKER_DOWN = `message_feedback f WHERE f.message_id = m.id AND f.principal_id = c.owner_principal_id AND f.value = 'down'`;
+
+/** A turn (`m`, in conversation `c`) that ended with no answer, or that its asker voted down. */
+export const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
+         AND (m.answer_type = 'insufficient_evidence' OR EXISTS (SELECT 1 FROM ${ASKER_DOWN}))`;
+
+/** The latest attempt at each question that was a bad turn, the newest first. */
 async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
-  const down = (message: string, person: string) =>
-    `message_feedback f WHERE f.message_id = ${message} AND f.principal_id = ${person} AND f.value = 'down'`;
   const { results } = await db
     .prepare(
       `SELECT m.id AS message_id, q.content AS question, c.owner_principal_id AS person, m.created_at AS created_at,
               m.answer_type = 'insufficient_evidence' AS no_answer,
-              (SELECT f.created_at FROM ${down("m.id", "c.owner_principal_id")}) AS down_at,
-              (SELECT f.reason FROM ${down("m.id", "c.owner_principal_id")}) AS reason,
+              (SELECT f.created_at FROM ${ASKER_DOWN}) AS down_at,
+              (SELECT f.reason FROM ${ASKER_DOWN}) AS reason,
               (SELECT json_group_array(document_id) FROM (
                  SELECT DISTINCT e.document_id FROM evidence_snapshots e
                  WHERE e.message_id = m.id AND e.document_id IS NOT NULL AND ${citedBy("m")})) AS cited_json
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.created_at >= ?
-         AND (m.answer_type = 'insufficient_evidence' OR EXISTS (SELECT 1 FROM ${down("m.id", "c.owner_principal_id")}))
+       WHERE ${BAD_TURN} AND m.created_at >= ?
          AND ${latestAttempt("m")}
          AND (? IS NULL OR c.owner_principal_id = ?)
-         AND NOT EXISTS (
-           SELECT 1 FROM conversations c2
-           JOIN messages q2 ON q2.conversation_id = c2.id AND +q2.role = 'user'
-             AND lower(trim(q2.content)) = lower(trim(q.content))
-           JOIN messages m2 ON m2.parent_user_message_id = q2.id AND +m2.role = 'assistant'
-             AND +m2.status = 'completed' AND m2.answer_type = 'grounded' AND m2.created_at > m.created_at
-           WHERE c2.owner_principal_id = c.owner_principal_id
-             AND NOT EXISTS (SELECT 1 FROM ${down("m2.id", "c2.owner_principal_id")})
-         )
        ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
     )
     .bind(since, owner, owner, TURNS_MAX)
     .all<TurnRow>();
   return results;
+}
+
+/**
+ * When each person with a bad turn last got an answer they didn't vote down, by question. The words are compared here,
+ * not in SQL: SQLite has no NFKC, lowers only ASCII and keeps double spaces.
+ */
+async function loadAnswered(db: OperationsDatabase, since: number, owner: string | null): Promise<Map<string, number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT q.content AS question, c.owner_principal_id AS person, MAX(m.created_at) AS at
+       FROM messages m
+       JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded' AND m.created_at >= ?
+         AND (? IS NULL OR c.owner_principal_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})
+         AND c.owner_principal_id IN (
+           SELECT c.owner_principal_id FROM messages m JOIN conversations c ON c.id = m.conversation_id
+           WHERE ${BAD_TURN} AND m.created_at >= ?)
+       GROUP BY c.owner_principal_id, q.content
+       ORDER BY at DESC LIMIT ?`,
+    )
+    .bind(since, owner, owner, since, ANSWERED_MAX)
+    .all<{ question: string; person: string; at: number }>();
+  const answered = new Map<string, number>();
+  // Newest first, so the first spelling of a question holds its latest answer.
+  for (const { question, person, at } of results) {
+    const key = personKey(normalizeRequestQuestion(question), person);
+    if (!answered.has(key)) {
+      answered.set(key, at);
+    }
+  }
+  return answered;
 }
 
 /** Up to when each question is settled: for one person by the outcome they were given, for everyone by a dismissal. */
@@ -86,10 +112,10 @@ async function loadClosed(db: OperationsDatabase, since: number): Promise<Map<st
     )
     .bind(since, since)
     .all<{ key: string; person: string; through: number }>();
-  return new Map(results.map((row) => [closedKey(row.key, row.person), row.through]));
+  return new Map(results.map((row) => [personKey(row.key, row.person), row.through]));
 }
 
-const closedKey = (question: string, person: string) => `${person}\n${question}`;
+const personKey = (question: string, person: string) => `${person}\n${question}`;
 
 async function loadWaiting(db: OperationsDatabase): Promise<Set<string>> {
   const { results } = await db
@@ -139,8 +165,9 @@ async function loadQuestions(
   since: number,
   owner: string | null,
 ): Promise<{ groups: Group[]; waiting: Set<string> }> {
-  const [turns, requests, closed, waiting] = await Promise.all([
+  const [turns, answered, requests, closed, waiting] = await Promise.all([
     loadBadTurns(db, since, owner),
+    loadAnswered(db, since, owner),
     listOpenRequestRows(db, owner),
     loadClosed(db, since),
     loadWaiting(db),
@@ -182,7 +209,10 @@ async function loadQuestions(
       continue;
     }
     const key = normalizeRequestQuestion(turn.question);
-    const through = Math.max(closed.get(closedKey(key, turn.person)) ?? 0, closed.get(closedKey(key, "")) ?? 0);
+    if ((answered.get(personKey(key, turn.person)) ?? 0) > turn.created_at) {
+      continue;
+    }
+    const through = Math.max(closed.get(personKey(key, turn.person)) ?? 0, closed.get(personKey(key, "")) ?? 0);
     const group = at <= through ? null : groupOf(turn.question, at);
     if (!group) {
       continue;
