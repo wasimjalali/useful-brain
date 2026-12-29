@@ -182,8 +182,8 @@ function joinSlices(columns: PaintedImage[][]): Columns<PaintedImage>[] {
  * the page's largest and any at least a quarter of its size. Columns drawn over the same place are layers of one (a compact
  * scan's text over its colours), and only the sharpest counts. One the page repeats elsewhere counts once.
  * Slices are joined after that, so joining only ever adds to what's read: a slice that was picked is read as part of its
- * whole, and slices too small to pick are read when they're a picture together. Null when it's all more pixels than a page
- * may decode.
+ * whole, and slices too small to pick are read when they're a picture together, if that fits what a page may decode. Null
+ * when the picked columns alone are more than that.
  */
 function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null {
   const images = topLayer(painted.filter(({ key }) => key !== null)).sort((a, b) => b.top - a.top);
@@ -203,6 +203,7 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
     const box = boxOf(column);
     if (!isNew(column) || [...picked.values()].some((other) => isSamePlace(box, other))) continue;
     count(column);
+    if (pixels > MAX_PAGE_PIXELS) return null;
     picked.set(column, box);
   }
   const wholes = new Map<PaintedImage[], Columns<PaintedImage>>();
@@ -210,14 +211,12 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
     const box = boxOf(picture.flat());
     const isUnder = ([other, place]: [PaintedImage[], Box]) => isSamePlace(box, place) && totalArea(other) >= totalArea(picture.flat());
     const isPicture = isWorthReading(picture.flat()) && picture.some(isNew) && ![...picked].some(isUnder);
-    if (!isPicture && !picture.some((column) => picked.has(column))) continue;
+    const fits = pixels + totalArea(picture.filter(isNew).flat()) <= MAX_PAGE_PIXELS;
+    if (!fits || !(isPicture || picture.some((column) => picked.has(column)))) continue;
     for (const column of picture) {
       count(column);
       wholes.set(column, picture);
     }
-  }
-  if (pixels > MAX_PAGE_PIXELS) {
-    return null;
   }
   const read = columns.filter((column) => wholes.has(column) || picked.has(column));
   return [...new Set(read.map((column) => wholes.get(column) ?? [column]))];

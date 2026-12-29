@@ -654,6 +654,16 @@ describe("images and scanned pages go through the vision model", () => {
       { sizes: [[500, 1_400], [500, 1_400], [500, 1_400], [1_200, 1_200]], content: [0, 1, 2].map((index) => paintAt(index, index * 200, 0, 200, 560)).concat(paintAt(3, 40, 30, 520, 500)).join(" ") },
       [[1_500, 1_400], [1_200, 1_200]],
     ],
+    [
+      "small slices that don't fit beside two large scans",
+      { mask: true, sizes: [[3_000, 4_000], [3_000, 4_000], ...Array<[number, number]>(3).fill([600, 2_400])], content: [paintAt(0, 0, 392, 300, 400), paintAt(1, 306, 392, 300, 400), ...[2, 3, 4].map((index) => paintAt(index, (index - 2) * 60, 0, 60, 240))].join(" ") },
+      [[1_500, 2_000], [1_500, 2_000]],
+    ],
+    [
+      "a slice whose neighbour doesn't fit beside two large scans",
+      { mask: true, sizes: [[3_000, 4_000], [2_800, 3_000], [1_100, 2_800], [800, 2_800]], content: [paintAt(0, 0, 392, 300, 400), paintAt(1, 306, 392, 280, 300), paintAt(2, 0, 0, 110, 280), paintAt(3, 110, 0, 80, 280)].join(" ") },
+      [[1_500, 2_000], [1_400, 1_500], [550, 1_400]],
+    ],
     ["one label over and over", { sizes: [[1_240, 700]], content: Array.from({ length: 32 }, (_, index) => paintAt(0, (index % 4) * 124, 700 - Math.floor(index / 4) * 70, 124, 70)).join(" ") }, [[413, 1_866]]],
   ])("loses nothing of a page of %s", async (_, page, sent) => {
     const { ai, calls } = fakeVision();
