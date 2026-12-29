@@ -85,14 +85,31 @@ const LABELLED = /^[^:.!?|#]*\p{L}[^:.!?|#]*:\s/u;
 const SHORT_FACT_WORDS = 8;
 
 /**
+ * The text cut before each line that opens with a label, so that facts without a full stop aren't read as one sentence.
+ * Such a line starts with a capital or a figure: a small letter is a sentence that wrapped.
+ */
+function labelledBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  for (const line of text.split("\n")) {
+    if (blocks.length === 0 || (/^[\s*_]*[\p{Lu}\p{N}]/u.test(line) && LABELLED.test(cellKey(line)))) {
+      blocks.push(line);
+    } else {
+      blocks[blocks.length - 1] += `\n${line}`;
+    }
+  }
+  return blocks;
+}
+
+const claimsOf = (text: string) => labelledBlocks(text).flatMap(paragraphClaims);
+
+/**
  * The claims that are a short "Label: value" sentence at the start of a line. Its heading says what it's about, and
  * other sections often hold the same words, so it only counts as found in the section it was cited from.
  */
 function shortFacts(text: string): Set<string> {
-  const openings = text
-    .split("\n")
-    .filter((line) => LABELLED.test(cellKey(line)))
-    .flatMap((line) => paragraphClaims(line).slice(0, 1));
+  const openings = labelledBlocks(text)
+    .filter((block) => LABELLED.test(cellKey(block)))
+    .flatMap((block) => paragraphClaims(block).slice(0, 1));
   return new Set(
     openings.flatMap((claim) =>
       claim.kind === "sentence" && claim.text.split(" ").length <= SHORT_FACT_WORDS ? [claim.text] : [],
@@ -343,9 +360,9 @@ export async function loadChangedSources(
           });
           return { changedClaim, unfound };
         };
-        const { changedClaim, unfound } = changes(paragraphClaims(withoutListMarkers(quoted)), true);
+        const { changedClaim, unfound } = changes(claimsOf(withoutListMarkers(quoted)), true);
         // A quote that isn't there without its markers may hold a figure taken for one: compare with them kept.
-        return changedClaim || (unfound && changes(paragraphClaims(quoted), false).changedClaim);
+        return changedClaim || (unfound && changes(claimsOf(quoted), false).changedClaim);
       }),
     );
     if (documents.length > 0) {

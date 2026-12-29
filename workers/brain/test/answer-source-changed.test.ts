@@ -220,6 +220,18 @@ describe("a stored answer whose cited text is no longer live", () => {
   });
 
   it.each([
+    ["the cited section states another value", "Low", "Critical", [LEAVE]],
+    ["only another section states another value", "Critical", "Low", undefined],
+  ])("looks for each of several short facts without a full stop in its own section: %s", async (_, first, second, expected) => {
+    const facts = (impact: string) => `**Impact:** ${impact}\n**Owner:** Platform team on call in Dublin`;
+    const doc = (one: string, two: string) => codes(`## Paid leave\n\n${facts(one)}`, `## HUB-102\n\n${facts(two)}`);
+    original = await goLive(doc("Critical", "Critical"), travel());
+    const chat = await answered([{ text: facts("Critical"), citations: ["[1]"] }], undefined, facts("Critical"));
+    await goLive(doc(first, second), travel());
+    expect(await changed(chat)).toEqual([expected]);
+  });
+
+  it.each([
     ["says nothing when the same file was only read again", "a1", "a1", undefined],
     ["names the document when its file changed", "a1", "b2", [LEAVE]],
     ["still compares two manual replacements, which record no file version", "", "", [LEAVE]],
