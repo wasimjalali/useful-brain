@@ -1,0 +1,3822 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-questions.json",
+  "harnessGitSha": "b85b2f7357ef7109891fee09fe10125213f15e06",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "37be246fe185907fabaffa45e47209bd",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-e70e8b09-159a-4cdd-94b5-8ece9262418c",
+  "latency": {
+    "count": 50,
+    "total": 50,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 3320,
+    "p50Ms": 2951,
+    "p95Ms": 6467
+  },
+  "results": [
+    {
+      "questionId": "bt001",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_api_and_integration_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_api_and_integration_standards",
+        "bw_engineering_relay_connector_catalog"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_api_and_integration_standards.",
+      "given": {
+        "answer": "A client that goes over the limit gets a `429 Too Many Requests` response with a `Retry-After` header in seconds. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A client that goes over the limit gets a `429 Too Many Requests` response with a `Retry-After` header in seconds.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "api-and-integration-standards.md",
+              "section": "Rate Limits and Retries",
+              "citationLabel": "[1]",
+              "documentId": "bw_engineering_api_and_integration_standards"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Rate Limits and Pagination",
+              "citationLabel": "[2]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt002",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_on_call_rotation.",
+      "given": {
+        "answer": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "on-call-rotation.md",
+              "section": "Compensation",
+              "citationLabel": "[1]",
+              "documentId": "bw_engineering_on_call_rotation"
+            },
+            {
+              "source": "on-call-rotation.md",
+              "section": "Rotation Structure",
+              "citationLabel": "[2]",
+              "documentId": "bw_engineering_on_call_rotation"
+            },
+            {
+              "source": "on-call-rotation.md",
+              "section": "Metrics and Review",
+              "citationLabel": "[3]",
+              "documentId": "bw_engineering_on_call_rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt003",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_board_minutes_2026_q3"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_executive_severance_policy",
+        "bw_executive_board_reporting_calendar",
+        "bw_executive_board_minutes_2026_q3"
+      ],
+      "sectionHit": false,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_board_minutes_2026_q3. Cited expected documents but not an expected section (Item 4: Committee Reports).",
+      "given": {
+        "answer": "The committee did not recommend any change to the policy at this time, and it will review the policy again at the December board meeting. [4]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The committee did not recommend any change to the policy at this time, and it will review the policy again at the December board meeting.",
+              "citations": [
+                "[4]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Administration",
+              "citationLabel": "[1]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            },
+            {
+              "source": "board-minutes-2026-q3.pdf",
+              "section": "Body",
+              "citationLabel": "[3]",
+              "documentId": "bw_executive_board_minutes_2026_q3"
+            },
+            {
+              "source": "board-minutes-2026-q3.pdf",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_executive_board_minutes_2026_q3"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Change of Control",
+              "citationLabel": "[5]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[6]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "VP Severance",
+              "citationLabel": "[7]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "CEO Severance",
+              "citationLabel": "[8]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Terms That Apply to Every Executive",
+              "citationLabel": "[9]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "C-Suite Severance",
+              "citationLabel": "[10]",
+              "documentId": "bw_executive_executive_severance_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt004",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_company_priorities_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_company_priorities_2027",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_perks_and_allowances",
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_support_support_channels_and_hours"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_company_priorities_2027.",
+      "given": {
+        "answer": "Owen Castellano, our Chief Operating Officer, will lead the office plan and share it with the company in the first quarter. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Owen Castellano, our Chief Operating Officer, will lead the office plan and share it with the company in the first quarter.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "company-priorities-2027.md",
+              "section": "Priority 2: Grow the Toronto Office",
+              "citationLabel": "[1]",
+              "documentId": "bw_executive_company_priorities_2027"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Day Three: Office Logistics and the First One-to-One",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "perks-and-allowances.md",
+              "section": "Home Office Stipend and Internet Allowance",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_perks_and_allowances"
+            },
+            {
+              "source": "fire-and-emergency-procedures.pdf",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_fire_and_emergency_procedures"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Staffing and Hours",
+              "citationLabel": "[5]",
+              "documentId": "bw_support_support_channels_and_hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt005",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_board_reporting_calendar"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_board_reporting_calendar",
+        "bw_engineering_change_management_policy"
+      ],
+      "sectionHit": false,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_board_reporting_calendar. Cited expected documents but not an expected section (Meeting Schedule).",
+      "given": {
+        "answer": "The only exception is an emergency meeting, which the CEO or the board chair can call on 48 hours' notice. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The only exception is an emergency meeting, which the CEO or the board chair can call on 48 hours' notice.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            },
+            {
+              "source": "change-management-policy.md",
+              "section": "Emergency Changes",
+              "citationLabel": "[3]",
+              "documentId": "bw_engineering_change_management_policy"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt006",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_executive_severance_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_executive_severance_policy",
+        "bw_executive_merger_and_acquisition_approval_policy",
+        "bw_executive_board_reporting_calendar"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_executive_severance_policy.",
+      "given": {
+        "answer": "The executive must have been either terminated without cause or forced into a good-reason resignation within 12 months after the change of control. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The executive must have been either terminated without cause or forced into a good-reason resignation within 12 months after the change of control.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Change of Control",
+              "citationLabel": "[1]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "merger-and-acquisition-approval-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[2]",
+              "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[3]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Administration",
+              "citationLabel": "[5]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "VP Severance",
+              "citationLabel": "[6]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Purpose and Scope",
+              "citationLabel": "[7]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[8]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt007",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_corporate_card_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_corporate_card_policy",
+        "bw_finance_procurement_forms_guide"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+      "given": {
+        "answer": "Cardholders must upload receipts within 10 days of the purchase. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Cardholders must upload receipts within 10 days of the purchase.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "corporate-card-policy.md",
+              "section": "Receipts and Statement Reconciliation",
+              "citationLabel": "[1]",
+              "documentId": "bw_finance_corporate_card_policy"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "After Approval",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            },
+            {
+              "source": "corporate-card-policy.md",
+              "section": "Changing Role or Leaving Brightwell",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_corporate_card_policy"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "Timelines at a Glance",
+              "citationLabel": "[4]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "Retroactive Approval (F-140)",
+              "citationLabel": "[5]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt008",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_vendor_payment_calendar"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_vendor_payment_calendar"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_vendor_payment_calendar.",
+      "given": {
+        "answer": "A hold that is still open after 30 days is escalated to the Controller. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A hold that is still open after 30 days is escalated to the Controller.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "vendor-payment-calendar.md",
+              "section": "Disputes and Holds",
+              "citationLabel": "[1]",
+              "documentId": "bw_finance_vendor_payment_calendar"
+            },
+            {
+              "source": "vendor-payment-calendar.md",
+              "section": "Purpose",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_vendor_payment_calendar"
+            },
+            {
+              "source": "vendor-payment-calendar.md",
+              "section": "Cut-Off Summary",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_vendor_payment_calendar"
+            },
+            {
+              "source": "vendor-payment-calendar.md",
+              "section": "Vendor Onboarding Before First Payment",
+              "citationLabel": "[4]",
+              "documentId": "bw_finance_vendor_payment_calendar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt009",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_employee_handbook",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_finance_payroll_and_tax_withholding",
+        "bw_support_support_channels_and_hours",
+        "bw_engineering_on_call_rotation"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_payroll_and_tax_withholding.",
+      "given": {
+        "answer": "| Office | Currency | Pay schedule |\n|---|---|---|\n| Toronto, Canada | CAD | Every two weeks, on Fridays |\n\n[3]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "| Office | Currency | Pay schedule |\n|---|---|---|\n| Toronto, Canada | CAD | Every two weeks, on Fridays |",
+              "citations": [
+                "[3]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Day Two: Security, Benefits and Payroll Setup",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "payroll-and-tax-withholding.md",
+              "section": "Pay Schedules and Currency",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_payroll_and_tax_withholding"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[5]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Staffing and Hours",
+              "citationLabel": "[6]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "on-call-rotation.md",
+              "section": "Compensation",
+              "citationLabel": "[7]",
+              "documentId": "bw_engineering_on_call_rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt010",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+      "given": {
+        "answer": "Extended family members are covered by 2 paid days. [1]\n\nExtended family includes grandparents, grandchildren, in-laws and other relatives recognized in the employee's local law. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Extended family members are covered by 2 paid days.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "Extended family includes grandparents, grandchildren, in-laws and other relatives recognized in the employee's local law.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "leave-and-time-off-policy.md",
+              "section": "Bereavement, Jury Duty and Volunteer Days",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_leave_and_time_off_policy"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_employee_handbook"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt011",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_performance_review_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_performance_review_policy",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_performance_review_policy.",
+      "given": {
+        "answer": "A Performance Improvement Plan lasts 60 days. [1]\n\nThe manager runs a checkpoint at day 30 and reviews progress again at the end of the plan. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A Performance Improvement Plan lasts 60 days.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "The manager runs a checkpoint at day 30 and reviews progress again at the end of the plan.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "performance-review-policy.md",
+              "section": "Performance Improvement Plans",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_performance_review_policy"
+            },
+            {
+              "source": "performance-review-policy.md",
+              "section": "Mid-Year Check-In",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_performance_review_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "The 90-Day Checkpoint",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Outcomes",
+              "citationLabel": "[4]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt012",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_perks_and_allowances"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_perks_and_allowances",
+        "bw_finance_travel_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_perks_and_allowances.",
+      "given": {
+        "answer": "In Dublin the benefit is up to €110 a month, and in Toronto it is up to CA$165 a month. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "In Dublin the benefit is up to €110 a month, and in Toronto it is up to CA$165 a month.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "perks-and-allowances.md",
+              "section": "Commuter Benefit",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_perks_and_allowances"
+            },
+            {
+              "source": "perks-and-allowances.md",
+              "section": "How to Claim",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_perks_and_allowances"
+            },
+            {
+              "source": "travel-policy.pdf",
+              "section": "Body",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_travel_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt013",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_privacy_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_privacy_policy",
+        "bw_legal_data_retention_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_privacy_policy.",
+      "given": {
+        "answer": "Brightwell processes opt-outs within 10 business days. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Brightwell processes opt-outs within 10 business days.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "privacy-policy.md",
+              "section": "Marketing and Prospect Data",
+              "citationLabel": "[1]",
+              "documentId": "bw_legal_privacy_policy"
+            },
+            {
+              "source": "data-retention-policy.md",
+              "section": "Marketing and Prospect Data",
+              "citationLabel": "[2]",
+              "documentId": "bw_legal_data_retention_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt014",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_compliance_calendar"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_compliance_calendar",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_support_support_sla_policy",
+        "bw_operations_equipment_return_policy",
+        "bw_support_ticket_priority_policy",
+        "bw_engineering_change_management_policy",
+        "bw_legal_privacy_policy",
+        "bw_legal_data_processing_addendum_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_compliance_calendar.",
+      "given": {
+        "answer": "Owners keep the evidence in the compliance folder, and they answer auditor questions within 5 business days. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Owners keep the evidence in the compliance folder, and they answer auditor questions within 5 business days.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "compliance-calendar.md",
+              "section": "Audits and Certifications",
+              "citationLabel": "[1]",
+              "documentId": "bw_legal_compliance_calendar"
+            },
+            {
+              "source": "purchasing-and-vendor-policy.docx",
+              "section": "Records and Reporting",
+              "citationLabel": "[2]",
+              "documentId": "bw_operations_purchasing_and_vendor_policy"
+            },
+            {
+              "source": "support-sla-policy.md",
+              "section": "Reporting",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "equipment-return-policy.md",
+              "section": "Records and Audits",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_equipment_return_policy"
+            },
+            {
+              "source": "ticket-priority-policy.md",
+              "section": "Quality and Audit",
+              "citationLabel": "[5]",
+              "documentId": "bw_support_ticket_priority_policy"
+            },
+            {
+              "source": "change-management-policy.md",
+              "section": "Change Records",
+              "citationLabel": "[6]",
+              "documentId": "bw_engineering_change_management_policy"
+            },
+            {
+              "source": "privacy-policy.md",
+              "section": "Governance and Audits",
+              "citationLabel": "[7]",
+              "documentId": "bw_legal_privacy_policy"
+            },
+            {
+              "source": "data-processing-addendum-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[8]",
+              "documentId": "bw_legal_data_processing_addendum_handbook"
+            },
+            {
+              "source": "compliance-calendar.md",
+              "section": "Tax and Filing Deadlines",
+              "citationLabel": "[9]",
+              "documentId": "bw_legal_compliance_calendar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt015",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_ip_and_confidentiality_policy.",
+      "given": {
+        "answer": "Confidentiality obligations continue for 3 years after employment ends. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Confidentiality obligations continue for 3 years after employment ends.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "ip-and-confidentiality-policy.md",
+              "section": "Confidentiality After Employment",
+              "citationLabel": "[1]",
+              "documentId": "bw_legal_ip_and_confidentiality_policy"
+            },
+            {
+              "source": "ip-and-confidentiality-policy.md",
+              "section": "What This Policy Covers",
+              "citationLabel": "[2]",
+              "documentId": "bw_legal_ip_and_confidentiality_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt016",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_laptop_and_device_standards",
+        "bw_operations_equipment_return_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+      "given": {
+        "answer": "Early replacements are approved by the IT Director. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Early replacements are approved by the IT Director.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "laptop-and-device-standards.md",
+              "section": "Replacement Cycle",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_laptop_and_device_standards"
+            },
+            {
+              "source": "laptop-and-device-standards.md",
+              "section": "How to Request a Device",
+              "citationLabel": "[2]",
+              "documentId": "bw_operations_laptop_and_device_standards"
+            },
+            {
+              "source": "equipment-return-policy.md",
+              "section": "Transfers",
+              "citationLabel": "[3]",
+              "documentId": "bw_operations_equipment_return_policy"
+            },
+            {
+              "source": "laptop-and-device-standards.md",
+              "section": "Device Classes",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_laptop_and_device_standards"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt017",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_equipment_return_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_equipment_return_policy",
+        "bw_finance_contractor_expense_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_equipment_return_policy.",
+      "given": {
+        "answer": "Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "equipment-return-policy.md",
+              "section": "Condition at Return",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_equipment_return_policy"
+            },
+            {
+              "source": "contractor-expense-policy.md",
+              "section": "Expenses for Contractors at Brightwell Sites",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_contractor_expense_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt018",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_disaster_recovery_runbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_disaster_recovery_runbook",
+        "bw_engineering_platform_architecture_overview"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_disaster_recovery_runbook.",
+      "given": {
+        "answer": "The abort decision for the whole sequence must be made within 15 minutes of the declaration. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The abort decision for the whole sequence must be made within 15 minutes of the declaration.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "The Failover Sequence (DR-03 to DR-10)",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "The Failover Sequence (DR-03 to DR-10)",
+              "citationLabel": "[2]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Triage window",
+              "citationLabel": "[3]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Who Does What",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Phase 1: Write freeze (DR-03)",
+              "citationLabel": "[5]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Purpose and Scope",
+              "citationLabel": "[6]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Corruption threshold",
+              "citationLabel": "[7]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "platform-architecture-overview.md",
+              "section": "Failover and Recovery",
+              "citationLabel": "[8]",
+              "documentId": "bw_engineering_platform_architecture_overview"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Phase 3: Database promotion (DR-05 to DR-07)",
+              "citationLabel": "[9]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Internal updates",
+              "citationLabel": "[10]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Stand-down",
+              "citationLabel": "[11]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt019",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_partner_program_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_partner_program_policy",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_partner_program_policy.",
+      "given": {
+        "answer": "A registration can be extended once if the customer is still in an active evaluation at the end of the 90 days. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A registration can be extended once if the customer is still in an active evaluation at the end of the 90 days.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "partner-program-policy.md",
+              "section": "Deal Registration",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_partner_program_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Escalation",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Program Overview",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "partner-program-policy.md",
+              "section": "Reviews and Lifecycle",
+              "citationLabel": "[4]",
+              "documentId": "bw_sales_partner_program_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt020",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_deal_desk_playbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_deal_desk_playbook",
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_deal_desk_playbook.",
+      "given": {
+        "answer": "Deals under $50,000 with standard terms and no exceptions can skip the Deal Desk. [3]\n\nThe account owner must confirm in writing that no changes to the deal are planned. [3]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Deals under $50,000 with standard terms and no exceptions can skip the Deal Desk.",
+              "citations": [
+                "[3]"
+              ]
+            },
+            {
+              "text": "The account owner must confirm in writing that no changes to the deal are planned.",
+              "citations": [
+                "[3]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Payment Terms",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Discount Approval Through the Desk",
+              "citationLabel": "[2]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "When a Deal Comes to the Desk",
+              "citationLabel": "[3]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "customer-invoicing-and-payment-terms.md",
+              "section": "Standard Payment Terms",
+              "citationLabel": "[4]",
+              "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Related Policies",
+              "citationLabel": "[5]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Handoff to Onboarding",
+              "citationLabel": "[6]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Sales",
+              "citationLabel": "[7]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "contract-review-and-approval.docx",
+              "section": "Steps Before Signature",
+              "citationLabel": "[8]",
+              "documentId": "bw_legal_contract_review_and_approval"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Quote Validity",
+              "citationLabel": "[9]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Records and Reporting",
+              "citationLabel": "[10]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Security Questionnaires",
+              "citationLabel": "[11]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "proposal-and-quote-process.md",
+              "section": "Approval Chain",
+              "citationLabel": "[12]",
+              "documentId": "bw_sales_proposal_and_quote_process"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt021",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_territory_and_account_assignment"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_territory_and_account_assignment",
+        "bw_sales_sales_kickoff_2027_notes",
+        "bw_sales_partner_program_policy",
+        "bw_sales_discount_approval_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_territory_and_account_assignment.",
+      "given": {
+        "answer": "The rep who closed the deal keeps the commission on that deal. [1]\n\nThe new owner earns commission on renewals and expansion from the transfer date. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The rep who closed the deal keeps the commission on that deal.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "The new owner earns commission on renewals and expansion from the transfer date.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "territory-and-account-assignment.md",
+              "section": "Account Changes and Transfers",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_territory_and_account_assignment"
+            },
+            {
+              "source": "sales-kickoff-2027-notes.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_sales_sales_kickoff_2027_notes"
+            },
+            {
+              "source": "partner-program-policy.md",
+              "section": "Partner Commissions and Payouts",
+              "citationLabel": "[3]",
+              "documentId": "bw_sales_partner_program_policy"
+            },
+            {
+              "source": "territory-and-account-assignment.md",
+              "section": "Disputes",
+              "citationLabel": "[4]",
+              "documentId": "bw_sales_territory_and_account_assignment"
+            },
+            {
+              "source": "territory-and-account-assignment.md",
+              "section": "Related Policies",
+              "citationLabel": "[5]",
+              "documentId": "bw_sales_territory_and_account_assignment"
+            },
+            {
+              "source": "discount-approval-policy.md",
+              "section": "Discounts and Commission",
+              "citationLabel": "[6]",
+              "documentId": "bw_sales_discount_approval_policy"
+            },
+            {
+              "source": "territory-and-account-assignment.md",
+              "section": "Purpose",
+              "citationLabel": "[7]",
+              "documentId": "bw_sales_territory_and_account_assignment"
+            },
+            {
+              "source": "territory-and-account-assignment.md",
+              "section": "Records and Reporting",
+              "citationLabel": "[8]",
+              "documentId": "bw_sales_territory_and_account_assignment"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt022",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_data_subject_request_process"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_data_subject_request_process",
+        "bw_legal_privacy_policy",
+        "bw_support_support_macros_library",
+        "bw_support_complaint_escalation_path"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_data_subject_request_process.",
+      "given": {
+        "answer": "The 30-day clock stops while verification is outstanding, and the pause is logged with its start and end dates. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The 30-day clock stops while verification is outstanding, and the pause is logged with its start and end dates.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "data-subject-request-process.md",
+              "section": "Verifying the Requester",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_data_subject_request_process"
+            },
+            {
+              "source": "data-subject-request-process.md",
+              "section": "How Requests Arrive",
+              "citationLabel": "[2]",
+              "documentId": "bw_support_data_subject_request_process"
+            },
+            {
+              "source": "privacy-policy.md",
+              "section": "Individual Rights",
+              "citationLabel": "[3]",
+              "documentId": "bw_legal_privacy_policy"
+            },
+            {
+              "source": "support-macros-library.md",
+              "section": "MAC-08: Data request received",
+              "citationLabel": "[4]",
+              "documentId": "bw_support_support_macros_library"
+            },
+            {
+              "source": "privacy-policy.md",
+              "section": "Employee Data",
+              "citationLabel": "[5]",
+              "documentId": "bw_legal_privacy_policy"
+            },
+            {
+              "source": "data-subject-request-process.md",
+              "section": "Response Windows",
+              "citationLabel": "[6]",
+              "documentId": "bw_support_data_subject_request_process"
+            },
+            {
+              "source": "data-subject-request-process.md",
+              "section": "Escalation and Missed Deadlines",
+              "citationLabel": "[7]",
+              "documentId": "bw_support_data_subject_request_process"
+            },
+            {
+              "source": "complaint-escalation-path.md",
+              "section": "Complaints and Other Tracks",
+              "citationLabel": "[8]",
+              "documentId": "bw_support_complaint_escalation_path"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt023",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_ticket_priority_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_support_sla_policy",
+        "bw_support_support_channels_and_hours",
+        "bw_support_ticket_priority_policy",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_support_relay_sync_troubleshooting_runbook",
+        "bw_engineering_incident_severity_and_escalation"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_ticket_priority_policy.",
+      "given": {
+        "answer": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved. [3]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved.",
+              "citations": [
+                "[3]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "support-sla-policy.md",
+              "section": "P0 Tickets",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Response Expectations by Channel",
+              "citationLabel": "[2]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "ticket-priority-policy.md",
+              "section": "Communication Standards",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_ticket_priority_policy"
+            },
+            {
+              "source": "support-sla-policy.md",
+              "section": "Response and Resolution Targets",
+              "citationLabel": "[4]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Customer Support",
+              "citationLabel": "[5]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Staffing and Hours",
+              "citationLabel": "[6]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "relay-sync-troubleshooting-runbook.md",
+              "section": "Step 9: Escalating to Engineering",
+              "citationLabel": "[7]",
+              "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+            },
+            {
+              "source": "incident-severity-and-escalation.md",
+              "section": "Overview",
+              "citationLabel": "[8]",
+              "documentId": "bw_engineering_incident_severity_and_escalation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt024",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_support_macros_library"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_support_macros_library"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_support_macros_library.",
+      "given": {
+        "answer": "Agents may not change the numbers, dates or policy statements in a macro. [1]\n\nIf a macro's numbers look wrong, the agent stops and raises it with the support manager. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Agents may not change the numbers, dates or policy statements in a macro.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "If a macro's numbers look wrong, the agent stops and raises it with the support manager.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "support-macros-library.md",
+              "section": "Purpose",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_support_macros_library"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt025",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_log_retention_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_lantern_portal_admin_guide",
+        "bw_engineering_platform_architecture_overview",
+        "bw_engineering_production_access_requests",
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_log_retention_policy",
+        "bw_operations_scheduled_maintenance_policy",
+        "bw_engineering_postmortem_inc_20931",
+        "bw_operations_equipment_return_policy",
+        "bw_engineering_on_call_rotation"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_log_retention_policy.",
+      "given": {
+        "answer": "| Log class | What it holds | Kept for |\n|---|---|---|\n| Security logs | Authentication events, admin actions, audit trails | 6 years |\n\n[7]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "| Log class | What it holds | Kept for |\n|---|---|---|\n| Security logs | Authentication events, admin actions, audit trails | 6 years |",
+              "citations": [
+                "[7]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "lantern-portal-admin-guide.md",
+              "section": "Audit Log",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_lantern_portal_admin_guide"
+            },
+            {
+              "source": "platform-architecture-overview.md",
+              "section": "Logs and Audit Trail",
+              "citationLabel": "[2]",
+              "documentId": "bw_engineering_platform_architecture_overview"
+            },
+            {
+              "source": "lantern-portal-admin-guide.md",
+              "section": "Common Sign-In Problems",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_lantern_portal_admin_guide"
+            },
+            {
+              "source": "production-access-requests.md",
+              "section": "Logging",
+              "citationLabel": "[4]",
+              "documentId": "bw_engineering_production_access_requests"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "Reading an Error in the Logs",
+              "citationLabel": "[5]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "lantern-portal-admin-guide.md",
+              "section": "Sessions and Timeouts",
+              "citationLabel": "[6]",
+              "documentId": "bw_support_lantern_portal_admin_guide"
+            },
+            {
+              "source": "log-retention-policy.md",
+              "section": "Retention Schedule",
+              "citationLabel": "[7]",
+              "documentId": "bw_engineering_log_retention_policy"
+            },
+            {
+              "source": "scheduled-maintenance-policy.md",
+              "section": "Records and Reporting",
+              "citationLabel": "[8]",
+              "documentId": "bw_operations_scheduled_maintenance_policy"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Follow-Up",
+              "citationLabel": "[9]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "equipment-return-policy.md",
+              "section": "Records and Audits",
+              "citationLabel": "[10]",
+              "documentId": "bw_operations_equipment_return_policy"
+            },
+            {
+              "source": "on-call-rotation.md",
+              "section": "Records",
+              "citationLabel": "[11]",
+              "documentId": "bw_engineering_on_call_rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt026",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_relay_connector_catalog"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_relay_connector_catalog",
+        "bw_engineering_security_and_vulnerability_policy",
+        "bw_engineering_hub_release_notes_2026",
+        "bw_operations_laptop_and_device_standards",
+        "bw_engineering_software_development_lifecycle"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_engineering_relay_connector_catalog.",
+      "given": {
+        "answer": "A security patch is released within 24 hours of the vulnerability being confirmed, and customers are told when it is available. [2]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "A security patch is released within 24 hours of the vulnerability being confirmed, and customers are told when it is available.",
+              "citations": [
+                "[2]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Security and Credentials",
+              "citationLabel": "[1]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Certified",
+              "citationLabel": "[2]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Promotion and Deprecation",
+              "citationLabel": "[3]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "security-and-vulnerability-policy.md",
+              "section": "Vulnerability Management",
+              "citationLabel": "[4]",
+              "documentId": "bw_engineering_security_and_vulnerability_policy"
+            },
+            {
+              "source": "security-and-vulnerability-policy.md",
+              "section": "Penetration Testing",
+              "citationLabel": "[5]",
+              "documentId": "bw_engineering_security_and_vulnerability_policy"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Testing a Connector Before Release",
+              "citationLabel": "[6]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Testing a Connector Before Release",
+              "citationLabel": "[7]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "hub-release-notes-2026.pdf",
+              "section": "Body",
+              "citationLabel": "[8]",
+              "documentId": "bw_engineering_hub_release_notes_2026"
+            },
+            {
+              "source": "laptop-and-device-standards.md",
+              "section": "Related Policies",
+              "citationLabel": "[9]",
+              "documentId": "bw_operations_laptop_and_device_standards"
+            },
+            {
+              "source": "security-and-vulnerability-policy.md",
+              "section": "Purpose and Audience",
+              "citationLabel": "[10]",
+              "documentId": "bw_engineering_security_and_vulnerability_policy"
+            },
+            {
+              "source": "software-development-lifecycle.md",
+              "section": "Releases",
+              "citationLabel": "[11]",
+              "documentId": "bw_engineering_software_development_lifecycle"
+            },
+            {
+              "source": "software-development-lifecycle.md",
+              "section": "Related Policies",
+              "citationLabel": "[12]",
+              "documentId": "bw_engineering_software_development_lifecycle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt027",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_merger_and_acquisition_approval_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_merger_and_acquisition_approval_policy",
+        "bw_executive_board_reporting_calendar",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_employee_expense_policy",
+        "bw_executive_executive_severance_policy",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_merger_and_acquisition_approval_policy.",
+      "given": {
+        "answer": "The CEO may approve a deal up to $5 million, and the CFO, Priya Natarajan, is informed. [1]\n\nDeals below the thresholds still go to the board if they open a new market or a new product category, because of the strategic risk involved. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The CEO may approve a deal up to $5 million, and the CFO, Priya Natarajan, is informed.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "Deals below the thresholds still go to the board if they open a new market or a new product category, because of the strategic risk involved.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "merger-and-acquisition-approval-policy.md",
+              "section": "Approval Thresholds",
+              "citationLabel": "[1]",
+              "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+            },
+            {
+              "source": "board-reporting-calendar.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_executive_board_reporting_calendar"
+            },
+            {
+              "source": "merger-and-acquisition-approval-policy.md",
+              "section": "Exclusivity and Process Rules",
+              "citationLabel": "[3]",
+              "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+            },
+            {
+              "source": "merger-and-acquisition-approval-policy.md",
+              "section": "Due Diligence",
+              "citationLabel": "[4]",
+              "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+            },
+            {
+              "source": "purchasing-and-vendor-policy.docx",
+              "section": "Approval Thresholds",
+              "citationLabel": "[5]",
+              "documentId": "bw_operations_purchasing_and_vendor_policy"
+            },
+            {
+              "source": "employee-expense-policy.md",
+              "section": "Approval Thresholds",
+              "citationLabel": "[6]",
+              "documentId": "bw_finance_employee_expense_policy"
+            },
+            {
+              "source": "executive-severance-policy.md",
+              "section": "Change of Control",
+              "citationLabel": "[7]",
+              "documentId": "bw_executive_executive_severance_policy"
+            },
+            {
+              "source": "contract-review-and-approval.docx",
+              "section": "Signature Authority",
+              "citationLabel": "[8]",
+              "documentId": "bw_legal_contract_review_and_approval"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt028",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_customer_refund_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_customer_refund_policy",
+        "bw_support_customer_onboarding_checklist",
+        "bw_support_support_macros_library",
+        "bw_support_support_sla_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+      "given": {
+        "answer": "Once approved, a refund is processed and reaches the customer's original payment method within 10 business days. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Once approved, a refund is processed and reaches the customer's original payment method within 10 business days.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Processing Time",
+              "citationLabel": "[1]",
+              "documentId": "bw_finance_customer_refund_policy"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Delayed Onboardings",
+              "citationLabel": "[2]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "support-macros-library.md",
+              "section": "MAC-07: Refund request routing",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_support_macros_library"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Refund Windows",
+              "citationLabel": "[4]",
+              "documentId": "bw_finance_customer_refund_policy"
+            },
+            {
+              "source": "support-sla-policy.md",
+              "section": "SLA Credits",
+              "citationLabel": "[5]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Customer Data After a Refund",
+              "citationLabel": "[6]",
+              "documentId": "bw_finance_customer_refund_policy"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Denials and Appeals",
+              "citationLabel": "[7]",
+              "documentId": "bw_finance_customer_refund_policy"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Billing Errors",
+              "citationLabel": "[8]",
+              "documentId": "bw_finance_customer_refund_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt029",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_legal_privacy_policy",
+        "bw_legal_data_retention_policy",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_parental_leave_policy.",
+      "given": {
+        "answer": "Eligibility requires 6 months of service before the leave starts. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Eligibility requires 6 months of service before the leave starts.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "parental-leave-policy.md",
+              "section": "Overview and Eligibility",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_parental_leave_policy"
+            },
+            {
+              "source": "parental-leave-policy.md",
+              "section": "Leave Entitlement",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_parental_leave_policy"
+            },
+            {
+              "source": "leave-and-time-off-policy.md",
+              "section": "Overview and Eligibility",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_leave_and_time_off_policy"
+            },
+            {
+              "source": "privacy-policy.md",
+              "section": "Individual Rights",
+              "citationLabel": "[4]",
+              "documentId": "bw_legal_privacy_policy"
+            },
+            {
+              "source": "data-retention-policy.md",
+              "section": "Retention Periods at a Glance",
+              "citationLabel": "[5]",
+              "documentId": "bw_legal_data_retention_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Program Overview",
+              "citationLabel": "[6]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "customer-invoicing-and-payment-terms.md",
+              "section": "Late Payment",
+              "citationLabel": "[7]",
+              "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+            },
+            {
+              "source": "parental-leave-policy.md",
+              "section": "Pay During Leave",
+              "citationLabel": "[8]",
+              "documentId": "bw_hr_parental_leave_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Program Overview",
+              "citationLabel": "[9]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt030",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_hr_new_hire_onboarding_guide"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_recruiting_and_interview_policy.",
+      "given": {
+        "answer": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire. [1]\n\nIt is paid after the new hire completes 90 days of employment. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "It is paid after the new hire completes 90 days of employment.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "recruiting-and-interview-policy.docx",
+              "section": "Employee Referral Bonus",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_recruiting_and_interview_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Referral Bonus Connection",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "recruiting-and-interview-policy.docx",
+              "section": "Related Policies",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_recruiting_and_interview_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt031",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_nda_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_nda_policy",
+        "bw_sales_deal_desk_playbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_nda_policy.",
+      "given": {
+        "answer": "Legal aims to complete the review within 5 business days. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Legal aims to complete the review within 5 business days.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "nda-policy.docx",
+              "section": "Who Can Sign",
+              "citationLabel": "[1]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "nda-policy.docx",
+              "section": "Expiry and Renewal",
+              "citationLabel": "[2]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "nda-policy.docx",
+              "section": "Templates",
+              "citationLabel": "[3]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "nda-policy.docx",
+              "section": "Registering NDAs",
+              "citationLabel": "[4]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "nda-policy.docx",
+              "section": "Purpose",
+              "citationLabel": "[5]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "nda-policy.docx",
+              "section": "Counterparty Redlines",
+              "citationLabel": "[6]",
+              "documentId": "bw_legal_nda_policy"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Related Policies",
+              "citationLabel": "[7]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt032",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_dispute_resolution_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_dispute_resolution_policy",
+        "bw_hr_anti_harassment_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_dispute_resolution_policy.",
+      "given": {
+        "answer": "From that date, both sides have 45 days of good-faith negotiation. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "From that date, both sides have 45 days of good-faith negotiation.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "dispute-resolution-policy.md",
+              "section": "Stage 1: Negotiation (45 Days)",
+              "citationLabel": "[1]",
+              "documentId": "bw_legal_dispute_resolution_policy"
+            },
+            {
+              "source": "dispute-resolution-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[2]",
+              "documentId": "bw_legal_dispute_resolution_policy"
+            },
+            {
+              "source": "dispute-resolution-policy.md",
+              "section": "Stage 2: Mediation (30 Days)",
+              "citationLabel": "[3]",
+              "documentId": "bw_legal_dispute_resolution_policy"
+            },
+            {
+              "source": "anti-harassment-policy.md",
+              "section": "Outcomes",
+              "citationLabel": "[4]",
+              "documentId": "bw_hr_anti_harassment_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt033",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_scheduled_maintenance_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_scheduled_maintenance_policy",
+        "bw_engineering_change_management_policy",
+        "bw_engineering_hub_release_notes_2026"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_scheduled_maintenance_policy.",
+      "given": {
+        "answer": "Customers are told as soon as the work is approved, and at least 2 hours before it starts where that is possible. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Customers are told as soon as the work is approved, and at least 2 hours before it starts where that is possible.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "scheduled-maintenance-policy.md",
+              "section": "Emergency maintenance",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_scheduled_maintenance_policy"
+            },
+            {
+              "source": "scheduled-maintenance-policy.md",
+              "section": "Purpose",
+              "citationLabel": "[2]",
+              "documentId": "bw_operations_scheduled_maintenance_policy"
+            },
+            {
+              "source": "change-management-policy.md",
+              "section": "Change Windows",
+              "citationLabel": "[3]",
+              "documentId": "bw_engineering_change_management_policy"
+            },
+            {
+              "source": "scheduled-maintenance-policy.md",
+              "section": "Approval Summary",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_scheduled_maintenance_policy"
+            },
+            {
+              "source": "scheduled-maintenance-policy.md",
+              "section": "Planned maintenance",
+              "citationLabel": "[5]",
+              "documentId": "bw_operations_scheduled_maintenance_policy"
+            },
+            {
+              "source": "hub-release-notes-2026.pdf",
+              "section": "Body",
+              "citationLabel": "[6]",
+              "documentId": "bw_engineering_hub_release_notes_2026"
+            },
+            {
+              "source": "hub-release-notes-2026.pdf",
+              "section": "Body",
+              "citationLabel": "[7]",
+              "documentId": "bw_engineering_hub_release_notes_2026"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt034",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_discount_approval_policy",
+        "bw_sales_deal_desk_playbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_deal_desk_playbook",
+        "bw_sales_discount_approval_policy",
+        "bw_sales_proposal_and_quote_process",
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_sales_commission_plan"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_discount_approval_policy, bw_sales_deal_desk_playbook.",
+      "given": {
+        "answer": "| Total discount on the deal | Who approves |\n|---|---|\n| Above 25% | CFO |\n\n[2] [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "| Total discount on the deal | Who approves |\n|---|---|\n| Above 25% | CFO |",
+              "citations": [
+                "[2]",
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Discount Approval Through the Desk",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "discount-approval-policy.md",
+              "section": "Approval Levels",
+              "citationLabel": "[2]",
+              "documentId": "bw_sales_discount_approval_policy"
+            },
+            {
+              "source": "discount-approval-policy.md",
+              "section": "Discounts and Commission",
+              "citationLabel": "[3]",
+              "documentId": "bw_sales_discount_approval_policy"
+            },
+            {
+              "source": "proposal-and-quote-process.md",
+              "section": "Approval Chain",
+              "citationLabel": "[4]",
+              "documentId": "bw_sales_proposal_and_quote_process"
+            },
+            {
+              "source": "customer-invoicing-and-payment-terms.md",
+              "section": "Discounts and Quotes",
+              "citationLabel": "[5]",
+              "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Related Policies",
+              "citationLabel": "[6]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Prices and Discounts",
+              "citationLabel": "[7]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "commission-plan.md",
+              "section": "Commission Rates",
+              "citationLabel": "[8]",
+              "documentId": "bw_sales_commission_plan"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt035",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_complaint_escalation_path"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_complaint_escalation_path",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_support_support_channels_and_hours",
+        "bw_engineering_incident_severity_and_escalation",
+        "bw_finance_customer_refund_policy",
+        "bw_support_relay_sync_troubleshooting_runbook",
+        "bw_support_support_sla_policy",
+        "bw_support_ticket_priority_policy",
+        "bw_support_customer_onboarding_checklist"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_support_complaint_escalation_path.",
+      "given": {
+        "answer": "At ESC-4, the CEO's office is notified the same day, and the CEO's office responds to the customer within 1 business day. [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "At ESC-4, the CEO's office is notified the same day, and the CEO's office responds to the customer within 1 business day.",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "complaint-escalation-path.md",
+              "section": "ESC-4: Executive Complaints",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_complaint_escalation_path"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Customer Support",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Customer Support",
+              "citationLabel": "[3]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "complaint-escalation-path.md",
+              "section": "ESC-3: VP Customer Support",
+              "citationLabel": "[4]",
+              "documentId": "bw_support_complaint_escalation_path"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Response Expectations by Channel",
+              "citationLabel": "[5]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "incident-severity-and-escalation.md",
+              "section": "SEV-3: Minor Incident",
+              "citationLabel": "[6]",
+              "documentId": "bw_engineering_incident_severity_and_escalation"
+            },
+            {
+              "source": "complaint-escalation-path.md",
+              "section": "ESC-1: Complaint Logged",
+              "citationLabel": "[7]",
+              "documentId": "bw_support_complaint_escalation_path"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Denials and Appeals",
+              "citationLabel": "[8]",
+              "documentId": "bw_finance_customer_refund_policy"
+            },
+            {
+              "source": "relay-sync-troubleshooting-runbook.md",
+              "section": "Step 10: Communicating With the Customer",
+              "citationLabel": "[9]",
+              "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+            },
+            {
+              "source": "support-sla-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[10]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "ticket-priority-policy.md",
+              "section": "Communication Standards",
+              "citationLabel": "[11]",
+              "documentId": "bw_support_ticket_priority_policy"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Related Policies",
+              "citationLabel": "[12]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Handover to Support",
+              "citationLabel": "[13]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt036",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_postmortem_inc_20931"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_postmortem_inc_20931",
+        "bw_engineering_relay_connector_catalog",
+        "bw_support_relay_sync_troubleshooting_runbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every needed document.",
+      "given": {
+        "answer": "**Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2]\n\nA total of **184 customers** had at least one sync stalled during the window. [10]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "**Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.",
+              "citations": [
+                "[2]"
+              ]
+            },
+            {
+              "text": "A total of **184 customers** had at least one sync stalled during the window.",
+              "citations": [
+                "[10]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "Quick Index",
+              "citationLabel": "[1]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "E4417: Message broker TLS handshake failed",
+              "citationLabel": "[2]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "How to Read This Reference",
+              "citationLabel": "[3]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Timeline",
+              "citationLabel": "[4]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "How to Read This Reference",
+              "citationLabel": "[5]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "E9340: Message broker unavailable",
+              "citationLabel": "[6]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Action Items",
+              "citationLabel": "[7]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "hub-error-code-reference.md",
+              "section": "Quick Index",
+              "citationLabel": "[8]",
+              "documentId": "bw_engineering_hub_error_code_reference"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Timeline",
+              "citationLabel": "[9]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Summary",
+              "citationLabel": "[10]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "relay-connector-catalog.md",
+              "section": "Related Policies and Documents",
+              "citationLabel": "[11]",
+              "documentId": "bw_engineering_relay_connector_catalog"
+            },
+            {
+              "source": "postmortem-inc-20931.md",
+              "section": "Impact",
+              "citationLabel": "[12]",
+              "documentId": "bw_engineering_postmortem_inc_20931"
+            },
+            {
+              "source": "relay-sync-troubleshooting-runbook.md",
+              "section": "Before You Start",
+              "citationLabel": "[13]",
+              "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+            },
+            {
+              "source": "relay-sync-troubleshooting-runbook.md",
+              "section": "Step 1: Confirm the Symptom",
+              "citationLabel": "[14]",
+              "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+            },
+            {
+              "source": "relay-sync-troubleshooting-runbook.md",
+              "section": "Step 9: Escalating to Engineering",
+              "citationLabel": "[15]",
+              "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt037",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_procurement_forms_guide",
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_finance_customer_refund_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_budget_planning_and_forecasting.",
+      "given": {
+        "answer": "Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold. [1]\n\nOver $2,500, up to $25,000 — Director — F-110 [1]\n\n| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |\n\n[2]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "Over $2,500, up to $25,000 — Director — F-110",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |",
+              "citations": [
+                "[2]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "purchasing-and-vendor-policy.docx",
+              "section": "Approval Thresholds",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_purchasing_and_vendor_policy"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "Purchasing Thresholds",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            },
+            {
+              "source": "budget-planning-and-forecasting.docx",
+              "section": "Department Budget Structure",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_budget_planning_and_forecasting"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "Purchase Splitting Is Prohibited",
+              "citationLabel": "[4]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            },
+            {
+              "source": "procurement-forms-guide.md",
+              "section": "Vendor Exception Approval (F-150)",
+              "citationLabel": "[5]",
+              "documentId": "bw_finance_procurement_forms_guide"
+            },
+            {
+              "source": "customer-refund-policy.md",
+              "section": "Who Approves",
+              "citationLabel": "[6]",
+              "documentId": "bw_finance_customer_refund_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt038",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_operations_business_continuity_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_hr_employee_handbook",
+        "bw_operations_business_continuity_policy",
+        "bw_operations_disaster_recovery_runbook",
+        "bw_engineering_change_management_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every needed document.",
+      "given": {
+        "answer": "After any real evacuation the office stays closed until facilities confirms it is safe to reopen. The Head of Facilities makes that call with the building owner or the emergency services. [1]\n\nIf the closure runs longer than 10 business days, the crisis team moves the critical on-site roles to the nearest other office. [6]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "After any real evacuation the office stays closed until facilities confirms it is safe to reopen. The Head of Facilities makes that call with the building owner or the emergency services.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "If the closure runs longer than 10 business days, the crisis team moves the critical on-site roles to the nearest other office.",
+              "citations": [
+                "[6]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "fire-and-emergency-procedures.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_fire_and_emergency_procedures"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "business-continuity-policy.md",
+              "section": "Declaration and Authority",
+              "citationLabel": "[3]",
+              "documentId": "bw_operations_business_continuity_policy"
+            },
+            {
+              "source": "disaster-recovery-runbook.md",
+              "section": "Post-Event Review",
+              "citationLabel": "[4]",
+              "documentId": "bw_operations_disaster_recovery_runbook"
+            },
+            {
+              "source": "change-management-policy.md",
+              "section": "Emergency Changes",
+              "citationLabel": "[5]",
+              "documentId": "bw_engineering_change_management_policy"
+            },
+            {
+              "source": "business-continuity-policy.md",
+              "section": "Office Continuity",
+              "citationLabel": "[6]",
+              "documentId": "bw_operations_business_continuity_policy"
+            },
+            {
+              "source": "business-continuity-policy.md",
+              "section": "Disruption Levels",
+              "citationLabel": "[7]",
+              "documentId": "bw_operations_business_continuity_policy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt039",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_proposal_and_quote_process",
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_sales_commission_plan"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_proposal_and_quote_process",
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_sales_sales_kickoff_2027_notes",
+        "bw_sales_commission_plan",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_deal_desk_playbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every needed document.",
+      "given": {
+        "answer": "The first invoice is raised at contract start, using the quote's prices and terms. [1]\n\nEnterprise customers can be given net 45 terms, but only with approval from the Deal Desk. [2]\n\nCommission is paid monthly, in the month after the customer pays its first invoice. [4]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "The first invoice is raised at contract start, using the quote's prices and terms.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.",
+              "citations": [
+                "[2]"
+              ]
+            },
+            {
+              "text": "Commission is paid monthly, in the month after the customer pays its first invoice.",
+              "citations": [
+                "[4]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "proposal-and-quote-process.md",
+              "section": "From Quote to Order",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_proposal_and_quote_process"
+            },
+            {
+              "source": "customer-invoicing-and-payment-terms.md",
+              "section": "Standard Payment Terms",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+            },
+            {
+              "source": "sales-kickoff-2027-notes.pdf",
+              "section": "Body",
+              "citationLabel": "[3]",
+              "documentId": "bw_sales_sales_kickoff_2027_notes"
+            },
+            {
+              "source": "commission-plan.md",
+              "section": "Payment Schedule",
+              "citationLabel": "[4]",
+              "documentId": "bw_sales_commission_plan"
+            },
+            {
+              "source": "contract-review-and-approval.docx",
+              "section": "Payment Terms and Renewals",
+              "citationLabel": "[5]",
+              "documentId": "bw_legal_contract_review_and_approval"
+            },
+            {
+              "source": "deal-desk-playbook.md",
+              "section": "Payment Terms",
+              "citationLabel": "[6]",
+              "documentId": "bw_sales_deal_desk_playbook"
+            },
+            {
+              "source": "commission-plan.md",
+              "section": "When Commission Is Earned",
+              "citationLabel": "[7]",
+              "documentId": "bw_sales_commission_plan"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt040",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_support_customer_onboarding_checklist",
+        "bw_support_support_channels_and_hours",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_employee_handbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_support_customer_onboarding_checklist",
+        "bw_support_lantern_portal_admin_guide",
+        "bw_support_complaint_escalation_path",
+        "bw_support_support_channels_and_hours",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_support_support_sla_policy",
+        "bw_support_ticket_priority_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every needed document.",
+      "given": {
+        "answer": "Support takes over from the CSM 2 weeks after go-live. [1]\n\nSupport is staffed from 07:00 to 19:00 local time, Monday to Friday. [9] [11] [15]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Support takes over from the CSM 2 weeks after go-live.",
+              "citations": [
+                "[1]"
+              ]
+            },
+            {
+              "text": "Support is staffed from 07:00 to 19:00 local time, Monday to Friday.",
+              "citations": [
+                "[9]",
+                "[11]",
+                "[15]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Handover to Support",
+              "citationLabel": "[1]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Roles",
+              "citationLabel": "[2]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Post-Go-Live Success Check",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "lantern-portal-admin-guide.md",
+              "section": "Going Live",
+              "citationLabel": "[4]",
+              "documentId": "bw_support_lantern_portal_admin_guide"
+            },
+            {
+              "source": "lantern-portal-admin-guide.md",
+              "section": "What You Need Before You Start",
+              "citationLabel": "[5]",
+              "documentId": "bw_support_lantern_portal_admin_guide"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Purpose",
+              "citationLabel": "[6]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "customer-onboarding-checklist.md",
+              "section": "Delayed Onboardings",
+              "citationLabel": "[7]",
+              "documentId": "bw_support_customer_onboarding_checklist"
+            },
+            {
+              "source": "complaint-escalation-path.md",
+              "section": "ESC-2: Support Manager Review",
+              "citationLabel": "[8]",
+              "documentId": "bw_support_complaint_escalation_path"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Staffing and Hours",
+              "citationLabel": "[9]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Response Expectations by Channel",
+              "citationLabel": "[10]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Customer Support",
+              "citationLabel": "[11]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Out-of-Hours Coverage",
+              "citationLabel": "[12]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "support-sla-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[13]",
+              "documentId": "bw_support_support_sla_policy"
+            },
+            {
+              "source": "ticket-priority-policy.md",
+              "section": "Related Policies",
+              "citationLabel": "[14]",
+              "documentId": "bw_support_ticket_priority_policy"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[15]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Phone Support for Hub Enterprise",
+              "citationLabel": "[16]",
+              "documentId": "bw_support_support_channels_and_hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt041",
+      "category": "table",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_price_list_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_price_list_2027",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_price_list_2027.",
+      "given": {
+        "answer": "Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350 [1] [2]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350",
+              "citations": [
+                "[1]",
+                "[2]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "price-list-2027.xlsx",
+              "section": "Price list",
+              "citationLabel": "[1]",
+              "documentId": "bw_sales_price_list_2027"
+            },
+            {
+              "source": "price-list-2027.xlsx",
+              "section": "Price list",
+              "citationLabel": "[2]",
+              "documentId": "bw_sales_price_list_2027"
+            },
+            {
+              "source": "proposal-and-quote-process.md",
+              "section": "Quote Structure",
+              "citationLabel": "[3]",
+              "documentId": "bw_sales_proposal_and_quote_process"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt042",
+      "category": "table",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_fy2027_budget"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_fy2027_budget",
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_legal_compliance_calendar"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_fy2027_budget.",
+      "given": {
+        "answer": "Department: Engineering; FY2026 forecast (USD thousands): 33950; FY2027 budget (USD thousands): 38400; Change: 13.1% [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Department: Engineering; FY2026 forecast (USD thousands): 33950; FY2027 budget (USD thousands): 38400; Change: 13.1%",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "fy2027-budget.xlsx",
+              "section": "Department budgets",
+              "citationLabel": "[1]",
+              "documentId": "bw_finance_fy2027_budget"
+            },
+            {
+              "source": "budget-planning-and-forecasting.docx",
+              "section": "Planning Assumptions for FY2027",
+              "citationLabel": "[2]",
+              "documentId": "bw_finance_budget_planning_and_forecasting"
+            },
+            {
+              "source": "budget-planning-and-forecasting.docx",
+              "section": "Purpose and Ownership",
+              "citationLabel": "[3]",
+              "documentId": "bw_finance_budget_planning_and_forecasting"
+            },
+            {
+              "source": "compliance-calendar.md",
+              "section": "Purpose",
+              "citationLabel": "[4]",
+              "documentId": "bw_legal_compliance_calendar"
+            },
+            {
+              "source": "fy2027-budget.xlsx",
+              "section": "Assumptions",
+              "citationLabel": "[5]",
+              "documentId": "bw_finance_fy2027_budget"
+            },
+            {
+              "source": "budget-planning-and-forecasting.docx",
+              "section": "Related Policies",
+              "citationLabel": "[6]",
+              "documentId": "bw_finance_budget_planning_and_forecasting"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt043",
+      "category": "image",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_org_chart"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_org_chart"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_org_chart.",
+      "given": {
+        "answer": "Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon . [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon .",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "org-chart.png",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_org_chart"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt044",
+      "category": "image",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_office_closure_calendar_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_office_and_facilities_guide",
+        "bw_hr_office_closure_calendar_2027",
+        "bw_support_support_channels_and_hours",
+        "bw_hr_employee_handbook",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_office_closure_calendar_2027.",
+      "given": {
+        "answer": "| Date | Day | Occasion | Denver | Dublin | Toronto |\n| --- | --- | --- | --- | --- | --- |\n| 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed |\n\n[2]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "| Date | Day | Occasion | Denver | Dublin | Toronto |\n| --- | --- | --- | --- | --- | --- |\n| 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed |",
+              "citations": [
+                "[2]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "office-and-facilities-guide.md",
+              "section": "Office Closures",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_office_and_facilities_guide"
+            },
+            {
+              "source": "office-closure-calendar-2027.png",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_office_closure_calendar_2027"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Staffing and Hours",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "support-channels-and-hours.md",
+              "section": "Holiday Coverage",
+              "citationLabel": "[4]",
+              "documentId": "bw_support_support_channels_and_hours"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[5]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Before Day One",
+              "citationLabel": "[6]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "leave-and-time-off-policy.md",
+              "section": "Annual Leave Entitlements",
+              "citationLabel": "[7]",
+              "documentId": "bw_hr_leave_and_time_off_policy"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[8]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "office-closure-calendar-2027.png",
+              "section": "Body",
+              "citationLabel": "[9]",
+              "documentId": "bw_hr_office_closure_calendar_2027"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt045",
+      "category": "scan",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_toronto_lease_summary"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_toronto_lease_summary",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+      "given": {
+        "answer": "Parking: 20 reserved stalls in the building garage [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Parking: 20 reserved stalls in the building garage",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "toronto-lease-summary.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_operations_toronto_lease_summary"
+            },
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_employee_handbook"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt046",
+      "category": "scan",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_vendor_exception_ex_2026_0147"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_vendor_exception_ex_2026_0147"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_vendor_exception_ex_2026_0147.",
+      "given": {
+        "answer": "Requester: Tomás Reilly, Head of Facilities (Dublin) [1]",
+        "structuredAnswer": {
+          "answerType": "grounded",
+          "paragraphs": [
+            {
+              "text": "Requester: Tomás Reilly, Head of Facilities (Dublin)",
+              "citations": [
+                "[1]"
+              ]
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "vendor-exception-ex-2026-0147.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_finance_vendor_exception_ex_2026_0147"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "questionId": "bt047",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "given": {
+        "answer": "I do not have enough retrieved evidence to answer that question.",
+        "structuredAnswer": {
+          "answerType": "insufficient_evidence",
+          "paragraphs": [
+            {
+              "text": "I do not have enough retrieved evidence to answer that question.",
+              "citations": []
+            }
+          ]
+        },
+        "retrieval": {
+          "results": []
+        }
+      }
+    },
+    {
+      "questionId": "bt048",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_leave_and_time_off_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "given": {
+        "answer": "I do not have enough retrieved evidence to answer that question.",
+        "structuredAnswer": {
+          "answerType": "insufficient_evidence",
+          "paragraphs": [
+            {
+              "text": "I do not have enough retrieved evidence to answer that question.",
+              "citations": []
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "leave-and-time-off-policy.md",
+              "section": "Overview and Eligibility",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_leave_and_time_off_policy"
+            }
+          ]
+        },
+        "refusalReason": "model_abstained_with_evidence"
+      }
+    },
+    {
+      "questionId": "bt049",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "given": {
+        "answer": "I do not have enough retrieved evidence to answer that question.",
+        "structuredAnswer": {
+          "answerType": "insufficient_evidence",
+          "paragraphs": [
+            {
+              "text": "I do not have enough retrieved evidence to answer that question.",
+              "citations": []
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "parental-leave-policy.md",
+              "section": "Leave Entitlement",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_parental_leave_policy"
+            }
+          ]
+        },
+        "refusalReason": "model_abstained_with_evidence"
+      }
+    },
+    {
+      "questionId": "bt050",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_employee_handbook",
+        "bw_hr_recruiting_and_interview_policy",
+        "bw_support_knowledge_base_guidelines",
+        "bw_hr_office_closure_calendar_2027",
+        "bw_operations_office_and_facilities_guide",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_sales_customer_referral_program",
+        "bw_operations_equipment_return_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable.",
+      "given": {
+        "answer": "I do not have enough retrieved evidence to answer that question.",
+        "structuredAnswer": {
+          "answerType": "insufficient_evidence",
+          "paragraphs": [
+            {
+              "text": "I do not have enough retrieved evidence to answer that question.",
+              "citations": []
+            }
+          ]
+        },
+        "retrieval": {
+          "results": [
+            {
+              "source": "employee-handbook.pdf",
+              "section": "Body",
+              "citationLabel": "[1]",
+              "documentId": "bw_hr_employee_handbook"
+            },
+            {
+              "source": "recruiting-and-interview-policy.docx",
+              "section": "Body",
+              "citationLabel": "[2]",
+              "documentId": "bw_hr_recruiting_and_interview_policy"
+            },
+            {
+              "source": "knowledge-base-guidelines.docx",
+              "section": "Body",
+              "citationLabel": "[3]",
+              "documentId": "bw_support_knowledge_base_guidelines"
+            },
+            {
+              "source": "office-closure-calendar-2027.png",
+              "section": "Body",
+              "citationLabel": "[4]",
+              "documentId": "bw_hr_office_closure_calendar_2027"
+            },
+            {
+              "source": "office-and-facilities-guide.md",
+              "section": "Desks and Meeting Rooms",
+              "citationLabel": "[5]",
+              "documentId": "bw_operations_office_and_facilities_guide"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Day One: Accounts and Equipment",
+              "citationLabel": "[6]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "customer-referral-program.md",
+              "section": "Worked Example",
+              "citationLabel": "[7]",
+              "documentId": "bw_sales_customer_referral_program"
+            },
+            {
+              "source": "equipment-return-policy.md",
+              "section": "Return Deadline",
+              "citationLabel": "[8]",
+              "documentId": "bw_operations_equipment_return_policy"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Program Overview",
+              "citationLabel": "[9]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "office-closure-calendar-2027.png",
+              "section": "Body",
+              "citationLabel": "[10]",
+              "documentId": "bw_hr_office_closure_calendar_2027"
+            },
+            {
+              "source": "new-hire-onboarding-guide.md",
+              "section": "Program Overview",
+              "citationLabel": "[11]",
+              "documentId": "bw_hr_new_hire_onboarding_guide"
+            },
+            {
+              "source": "office-and-facilities-guide.md",
+              "section": "Our Offices",
+              "citationLabel": "[12]",
+              "documentId": "bw_operations_office_and_facilities_guide"
+            },
+            {
+              "source": "office-and-facilities-guide.md",
+              "section": "Office Closures",
+              "citationLabel": "[13]",
+              "documentId": "bw_operations_office_and_facilities_guide"
+            }
+          ]
+        },
+        "refusalReason": "model_abstained_with_evidence"
+      }
+    }
+  ]
+}
