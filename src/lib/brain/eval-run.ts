@@ -2,9 +2,9 @@ import { PROMPT_VERSION } from "../answer/contract";
 import { isAdminPrincipal } from "../auth/admin";
 import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
-import { WorkerModelCallFailedError } from "../cf/worker-errors";
 import { EXPECTED_DOCUMENT_IDS, questionsFor, scoreAskedQuestion, type AskedQuestion } from "../eval/asked-questions";
 import { answerConfigVersion, answerModel } from "../models/answer-model";
+import { TokenMeter } from "../models/token-usage";
 import type { OperationsDatabase } from "../store/conversations";
 import type { SqlExecutor } from "../store/corpus-d1";
 import {
@@ -45,7 +45,7 @@ export const EVAL_EXTRA_ASKS_PER_RUN = 20;
 
 export type EvalTurnDeps = Omit<
   ExecuteTurnInput,
-  "question" | "requestId" | "persistConversation" | "principal" | "operations"
+  "question" | "requestId" | "persistConversation" | "principal" | "operations" | "meter"
 >;
 
 /** An eval step, or null for any other message on the queue. A malformed eval step throws. */
@@ -140,20 +140,22 @@ async function answerQuestion(
   input: { operations: OperationsDatabase; principal: DirectoryRecord; turn: EvalTurnDeps; runId: string },
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
-  // A failed model call leaves a turn without its answer, or with a draft the call would have repaired or completed.
-  // Neither is scored.
+  // A refused or errored model call (chat, embedding or rerank) leaves a turn without its answer, or with a weaker
+  // one. Neither is scored. A call that ran into our own deadline is: a person would get the same slow turn.
   const base = { id: question.id, category: question.category };
   const started = clock();
+  const meter = new TokenMeter();
   try {
     const answer = await executeTurn({
       ...input.turn,
+      meter,
       operations: input.operations,
       principal: input.principal,
       question: question.query,
       requestId: `eval-${input.runId}-${question.id}`,
       persistConversation: false,
     });
-    const score = answer.failedModelCalls ? null : scoreAskedQuestion(question, answer);
+    const score = meter.serviceFailures > 0 ? null : scoreAskedQuestion(question, answer);
     return {
       result: {
         ...base,
@@ -169,7 +171,7 @@ async function answerQuestion(
     // what the model wrote, so only the error's name is logged and nothing of it is stored.
     console.error("eval_question_failed", question.id, error instanceof Error ? error.name : "unknown");
     return {
-      result: { ...base, status: error instanceof WorkerModelCallFailedError ? "unchecked" : "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
+      result: { ...base, status: meter.serviceFailures > 0 ? "unchecked" : "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
       answerModel: null,
     };
   }

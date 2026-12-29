@@ -130,7 +130,7 @@ describe("SystemHealth", () => {
 });
 
 describe("EvalsSummary", () => {
-  const latest = { passed: 9, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: Date.UTC(2026, 11, 12, 9, 30), change: -1 };
+  const latest = { passed: 9, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: Date.UTC(2026, 11, 12, 9, 30), change: -1, unchecked: 0 };
   it("shows the latest real run, how it moved and the way to Evals", () => {
     const { rerender } = render(<EvalsSummary summary={{ latest, running: false }} />);
     const section = screen.getByRole("region", { name: "Evals" });
@@ -138,6 +138,8 @@ describe("EvalsSummary", () => {
     expect(section).toHaveTextContent("Right documents cited6 of 7");
     expect(section).toHaveTextContent(/Latest run \d/);
     expect(screen.getByRole("link", { name: "Open evals" })).toHaveAttribute("href", "/admin/evals");
+    rerender(<EvalsSummary summary={{ latest: { ...latest, change: null, unchecked: 40 }, running: false }} />);
+    expect(screen.getByText("40 couldn't be checked")).toBeInTheDocument();
     rerender(<EvalsSummary summary={{ latest: { ...latest, change: null }, running: true }} />);
     expect(section).not.toHaveTextContent("last time");
     expect(section).toHaveTextContent("one is running now");

@@ -62,14 +62,6 @@ export class WorkerUnavailableError extends Error {
   }
 }
 
-/** An unsaved turn that couldn't answer while a model call of its own failed, so an eval can ask it again. */
-export class WorkerModelCallFailedError extends WorkerUnavailableError {
-  constructor() {
-    super();
-    this.name = "WorkerModelCallFailedError";
-  }
-}
-
 const failedTurns = new WeakMap<object, FailedTurnRef>();
 
 /**

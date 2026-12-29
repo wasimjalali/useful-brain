@@ -141,6 +141,13 @@ describe("EvalRuns", () => {
     refresh.mockReset();
   });
 
+  it("still says a run with unchecked questions completed", () => {
+    render(<EvalRuns runs={[row({ unchecked: "2 unchecked" })]} selectedId={null} />);
+    const table = screen.getByRole("table", { name: "Eval runs" });
+    expect(within(table).getByText("2 unchecked")).toBeInTheDocument();
+    expect(within(table).getByText("Completed")).toHaveClass("sr-only");
+  });
+
   it("lists runs with their numbers and marks the open one", () => {
     render(<EvalRuns runs={[row({ id: "eval-2" }), row({ id: "eval-1", passed: "7/10" })]} selectedId="eval-1" />);
     const table = screen.getByRole("table", { name: "Eval runs" });

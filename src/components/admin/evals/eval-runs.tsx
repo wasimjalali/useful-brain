@@ -47,7 +47,10 @@ function Result({ run }: { run: EvalRunRowView }) {
     <PlainTableCell className="flex items-center gap-2.5 text-sm leading-5">
       <span className="w-9 font-mono text-xs leading-4 text-foreground">{run.passed}</span>
       {run.status === "completed" && run.unchecked ? (
-        <span className="text-xs leading-4 whitespace-nowrap text-foreground-3">{run.unchecked}</span>
+        <>
+          <span className="text-xs leading-4 whitespace-nowrap text-foreground-3">{run.unchecked}</span>
+          <span className="sr-only">{run.statusLabel}</span>
+        </>
       ) : run.status === "completed" ? (
         <>
           <Meter className="w-20 bg-fill-hover" percent={run.percent} />

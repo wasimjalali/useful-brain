@@ -12,6 +12,8 @@ import {
   type EvalRunMessage,
   type EvalRunQueue,
 } from "../../../src/lib/brain/eval-run";
+import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
+import { RERANKER_MODEL } from "../../../src/lib/retrieve/rerank";
 import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
 import {
   EVAL_RUNS_PER_DAY,
@@ -688,6 +690,46 @@ describe("a question whose turn had a failed model call", () => {
     // The injected runtime throws before any model call: an error that isn't the model's.
     expect(await step("eval-broke", 0)).toBe("done");
     expect(await cases("eval-broke")).toMatchObject([{ status: "fail", answerType: "error" }]);
+  });
+
+  it.each([
+    ["rerank", RERANKER_MODEL],
+    ["embedding", EMBEDDING_MODEL],
+  ])("isn't scored when the search's %s call is refused", async (name, refused) => {
+    await seedRun({ id: `eval-${name}`, status: "running", startedAt: Date.now() });
+    let refusals = 0;
+    // A fresh chat model for every ask: each turn searches first.
+    const aiForOneTurn = () => {
+      const answering = repairLimitedAi(false);
+      return {
+        run: async (model: string, input: Record<string, unknown>) => {
+          if (model === refused) {
+            refusals += 1;
+            throw new Error("429: rate limited");
+          }
+          return model === EMBEDDING_MODEL ? { data: [Array(1024).fill(0.1)] } : answering.run(model, input);
+        },
+      };
+    };
+    const askOnce = (attempt: number) =>
+      advanceEvalRun({
+        operations: env.OPERATIONS_DB,
+        corpus: env.CORPUS_DB,
+        runId: `eval-${name}`,
+        index: 0,
+        attempt,
+        queue,
+        turn: {
+          corpus: env.CORPUS_DB,
+          ai: aiForOneTurn(),
+          vectorize: { query: async () => ({ matches: [] }) } as never,
+          lockFor: (id: string) => env.CONVERSATION.getByName(id),
+        },
+      });
+    expect(await askOnce(1)).toBe("ask_again");
+    expect(refusals).toBeGreaterThan(0);
+    expect(await askOnce(EVAL_QUESTION_TRIES)).toBe("done");
+    expect(await cases(`eval-${name}`)).toMatchObject([{ status: "unchecked" }]);
   });
 
   it("comes back to the queue after the pause, not acked", async () => {

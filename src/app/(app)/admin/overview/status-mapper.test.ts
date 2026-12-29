@@ -13,7 +13,7 @@ const answers = (over: Partial<RecentAnswers> = {}) => ok({ questions: 214, fail
 const evals = (change: number | null) =>
   ok<EvalsSummaryView>({
     running: false,
-    latest: { passed: 8, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 0, change },
+    latest: { passed: 8, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 0, change, unchecked: 0 },
   });
 
 describe("mapStatus", () => {
