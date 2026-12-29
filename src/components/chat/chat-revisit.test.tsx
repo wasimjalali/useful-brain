@@ -15,6 +15,7 @@ import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-su
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
+import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
@@ -296,7 +297,7 @@ describe("revisiting a chat", () => {
     expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
 
     // It fails in the end: what was read stays, and still does after another visit settles on the stored turn.
-    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "a slow question"), requestId: "r1" }]);
     await feeds.at(-1)!.send({ seq: 2, at: 2, kind: "failed" });
     await waitFor(() => expect(screen.getAllByText(/stopped before it finished/)).toHaveLength(2));
     expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
@@ -431,6 +432,7 @@ describe("revisiting a chat", () => {
 
   it("Retry after a revisit never sends an id Brain didn't give", async () => {
     // It failed before Brain stored anything.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
     const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
     brain.c1 = view("c1", []);
     renderApp({ askAction });
@@ -443,6 +445,66 @@ describe("revisiting a chat", () => {
     expect(askAction).toHaveBeenCalledTimes(2);
     expect(askAction.mock.calls[1]![0]).toMatchObject({ question: "never stored" });
     expect(askAction.mock.calls[1]![0]).not.toHaveProperty("retryOfMessageId");
+  });
+
+  it.each(["while Retry still checks", "with the answer, before its reply"])("a retried question's answer shows once when the reread lands %s", async (when) => {
+    const early = when === "while Retry still checks";
+    const lookup = Promise.withResolvers<Response>();
+    const reply = Promise.withResolvers<Awaited<ReturnType<AskAction>>>();
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string) => (/^\/api\/turns\/[^/]+$/.test(url) ? lookup.promise : others(url)));
+    const askAction = vi
+      .fn<AskAction>(() => reply.promise)
+      .mockResolvedValueOnce(actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderApp({ askAction });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "never received" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    await open("Library");
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" }).at(-1)!));
+
+    if (early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => lookup.resolve(new Response("not found", { status: 404 })));
+    expect(askAction).toHaveBeenCalledTimes(2);
+    const { requestId } = askAction.mock.calls[1][0];
+    const answer: GroundedAnswerResponse = {
+      question: "never received",
+      answer: "Leave lasts sixteen weeks. [1]",
+      answerModel: "model",
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "Leave lasts sixteen weeks.", citations: ["[1]"] }] },
+      retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      conversationId: "c1",
+      assistantMessageId: "m2",
+    };
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "never received"), requestId, answer, error: null }]);
+    if (!early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => reply.resolve(actionSuccess(answer)));
+    expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+    expect(screen.getAllByText("never received")).toHaveLength(1);
+    expect(recallChat("c1")?.turns.map((shown) => shown.question)).toEqual(["first question", "never received"]);
+  });
+
+  it("Retry on a question another chat holds lists and opens that chat, and the open one stays as it was", async () => {
+    const lost = { code: "INTERNAL_ERROR" as const, message: "x", retryable: true };
+    const askAction = vi
+      .fn<AskAction>(never)
+      .mockResolvedValueOnce({ ok: false, error: lost })
+      .mockResolvedValueOnce({ ok: false, error: { ...lost, turn: { conversationId: "c2", assistantMessageId: "m9" } } });
+    renderApp({ start: "/chat", askAction });
+    for (const question of ["asked first", "another chat"]) {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    }
+    brain.c9 = view("c9", [{ ...turn("m5", "asked first"), requestId: askAction.mock.calls[0][0].requestId }]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "done", conversationId: "c9" })));
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]));
+    await waitFor(() => expect(window.location.pathname).toBe("/chat/c9"));
+    expect(within(rail()).getByRole("link", { name: /^asked first/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("another chat")).toBeNull();
+    expect(recallChat("c2")?.turns.map((shown) => shown.question)).toEqual(["asked first", "another chat"]);
+    expect(askAction).toHaveBeenCalledTimes(2);
   });
 
   it("a turn retried while the reread was on its way stays one turn, in its place", async () => {
@@ -705,6 +767,47 @@ describe("revisiting a chat", () => {
       expect(askAction).toHaveBeenCalledOnce();
       expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early" });
       expect(askAction.mock.calls[0][0].assumePrincipalId).toBeUndefined();
+    });
+
+    it("leaving View as for another page keeps its chat on screen until that page is here", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+      const app = renderApp({ start: "/chat?viewAs=p1", askAction, arrives: () => arrives });
+      await app.askAbout("d1");
+      await travel("back");
+      await askNow("asked as someone else");
+      await open("Library");
+      expect(screen.getByText(/^Viewing as/)).toBeInTheDocument();
+      expect(thread().getByText("asked as someone else")).toBeInTheDocument();
+      await land();
+      expect(screen.getByText("the library")).toBeInTheDocument();
+    });
+
+    it.each<[string, (app: App) => Promise<void>]>([
+      [
+        "another new chat lands",
+        async (app) => {
+          await app.askAbout("d1");
+          await land();
+        },
+      ],
+      ["it's stopped", () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })))],
+      [
+        "the Library lands",
+        async (app) => {
+          await app.navigate("/library");
+          await land();
+          await open(/New chat/);
+        },
+      ],
+    ])("what's typed after a question sent early stays behind it in the field when %s", async (_name, move) => {
+      const askAction = vi.fn<AskAction>(never);
+      const app = renderApp({ askAction, cancelAction: never, arrives: () => arrives });
+      await open(/New chat/);
+      await askNow("asked early");
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "typed next" } });
+      await move(app);
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early\ntyped next");
+      expect(askAction).not.toHaveBeenCalled();
     });
 
     it("a new chat that gets its address then moves to it once the page is here, and keeps what the page opened", async () => {

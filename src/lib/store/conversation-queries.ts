@@ -409,6 +409,7 @@ export async function loadConversationForUi(
       const cancelled = assistant.error_code === "CANCELLED";
       turns.push({
         id: assistant.id,
+        requestId: assistant.request_id ?? undefined,
         question,
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
@@ -439,6 +440,7 @@ export async function loadConversationForUi(
       : null;
     const completedTurn: ChatTurnView = {
       id: assistant.id,
+      requestId: assistant.request_id ?? undefined,
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,

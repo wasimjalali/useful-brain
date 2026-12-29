@@ -26,7 +26,7 @@ import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { forgetChat, forgetChats } from "../chat/chat-memory";
-import { NEW_CHAT, writeDraft } from "../chat/drafts";
+import { NEW_CHAT, readDraft, unsentThen, writeDraft } from "../chat/drafts";
 
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
 import { deleteChat, renameChat } from "./chat-requests";
@@ -232,11 +232,12 @@ export function AppShell({
   );
   useEffect(() => {
     if (heldQuestion === null || switching || pathname === "/chat") return;
-    writeDraft(NEW_CHAT, heldQuestion.text);
+    writeDraft(NEW_CHAT, unsentThen(heldQuestion.text, readDraft(NEW_CHAT)));
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHeldQuestion(null);
   }, [heldQuestion, pathname, switching]);
   const targetPath = target.split("?")[0];
+  const newChatComing = switching && freshFromPath !== null && targetPath === "/chat";
   // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
   const alreadyBlank = targetPath === "/chat" && routeFamily(pathname) === "/chat";
   const slowPath = switching && slowTarget === target && !alreadyBlank ? targetPath : null;
@@ -495,6 +496,7 @@ export function AppShell({
       conversationError,
       newChatNonce,
       newChatChosen: freshFromPath !== null,
+      newChatComing,
       newChat,
       navigate,
       switching,
@@ -514,6 +516,7 @@ export function AppShell({
     }),
     [
       freshFromPath,
+      newChatComing,
       narrow,
       navigate,
       switching,

@@ -121,7 +121,7 @@ export function ChatSession(props: ChatViewProps) {
 }
 
 function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: string) => void }) {
-  const { newChatNonce, newChatChosen, newChat, navigated, deletedChats, showToast, switching } = useShell();
+  const { newChatNonce, newChatChosen, newChatComing, newChat, navigated, deletedChats, showToast, switching } = useShell();
   const writeAddress = useAddressWrite(switching);
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -130,7 +130,7 @@ function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: str
   const viewAsParam = searchParams?.get("viewAs") || null;
   const [dismissedViewAs, setDismissedViewAs] = useState<string | null>(null);
   // New chat ends View as at once, though the address says so only when its page is here.
-  const viewAsId = viewAsParam !== dismissedViewAs && !(switching && newChatChosen) ? viewAsParam : null;
+  const viewAsId = viewAsParam !== dismissedViewAs && !newChatComing ? viewAsParam : null;
   // /chat?scope=<documentId> scopes a new chat's first question. It's read from the URL, not the page's props, so
   // New chat (which moves the URL to a bare /chat) and dropping the chip both end it: Next keeps
   // useSearchParams in step with history.pushState and replaceState, but not the server page's props.
@@ -342,12 +342,16 @@ function ChatView({
       setStartedId(id);
       moveTo(id);
     },
+    onOtherChat: (id, question) => {
+      shell.upsertConversation(id, deriveConversationTitle(question));
+      shell.navigate(`/chat/${id}`);
+    },
     onNavigate: (id) => moveTo(id),
   });
   const { turns, patchTurn, settle } = chat;
 
-  // Settle on the stored chat, once. While an answer asked here is running it waits: that answer places itself after
-  // the turns it was asked under, and would drop newer ones.
+  // Settle on the stored chat, once. While an answer asked here is running it waits: the stored copy may already
+  // have that answer, which would then show twice.
   const settled = useRef<ConversationView | null>(null);
   const waiting = chat.pendingQuestion !== null;
   useEffect(() => {
@@ -399,7 +403,7 @@ function ChatView({
     holdQuestion(null);
     const meant = new URLSearchParams(heldQuestion.to.split("?")[1]);
     if (meant.get("scope") === scopeDocumentId && meant.get("viewAs") === viewAsId) send(heldQuestion.text);
-    else editQuestion(heldQuestion.text);
+    else questionField.current?.putBack(heldQuestion.text);
   });
 
   // --- evidence panel ------------------------------------------------------
@@ -878,7 +882,7 @@ function ChatView({
             ? () => {
                 if (heldQuestion !== null) {
                   holdQuestion(null);
-                  editQuestion(heldQuestion.text);
+                  questionField.current?.putBack(heldQuestion.text);
                   return;
                 }
                 acted.current = true;

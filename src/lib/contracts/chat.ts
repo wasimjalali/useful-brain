@@ -81,6 +81,8 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
 
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */
 export type ChatTurnExtras = {
+  /** The request the turn was sent as. A page whose reply was lost knows its turn, and what became of it, by this. */
+  requestId?: string;
   /** Stored answer type, never collapsed. Null for failed turns. */
   answerType: ConversationAnswerType | null;
   latencyMs: number | null;

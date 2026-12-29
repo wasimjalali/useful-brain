@@ -14,7 +14,7 @@ import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/age
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
-import { turnFailureCode, type TurnProgress } from "../../../src/lib/cf/turn-progress";
+import { turnFailureCode, type TurnProgress, type TurnProgressReply } from "../../../src/lib/cf/turn-progress";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
 import { toPublicWorkerError, WorkerForbiddenError, WorkerValidationError, workerErrorResponse } from "../../../src/lib/cf/worker-errors";
@@ -1014,7 +1014,8 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        const response = json(progress, requestId);
+        const reply: TurnProgressReply = { ...progress, conversationId: handle.conversationId };
+        const response = json(reply, requestId);
         response.headers.set("cache-control", "no-store");
         return response;
       }
