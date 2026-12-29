@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { TextIcon } from "@/components/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { IconButton } from "@/ui/button";
+import { Tip } from "@/ui/tip";
 
 export type ContentsEntry = {
   heading: string;
@@ -25,11 +26,13 @@ export function ReaderContents({ entries, onPick }: { entries: ContentsEntry[]; 
 
   return (
     <Popover modal onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <IconButton aria-label="Contents">
-          <TextIcon className="size-4" />
-        </IconButton>
-      </PopoverTrigger>
+      <Tip text="Contents">
+        <PopoverTrigger asChild>
+          <IconButton aria-label="Contents">
+            <TextIcon className="size-4" />
+          </IconButton>
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent
         align="end"
         aria-label="Contents"
