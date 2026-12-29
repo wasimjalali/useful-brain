@@ -104,43 +104,53 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array[] {
 }
 
 export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; height: number; channels: number };
+/** A picture as its strips, top to bottom, each as its tiles, left to right. Uncut, it's one strip of one tile. */
+export type Picture<T> = T[][];
 
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
- * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. A page cut into strips comes as
- * its strips, top to bottom, all of one width, and is one picture, in colour if any strip is: they're read in place, never
+ * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
+ * all of one width, and a strip's tiles of one height. It's in colour if any tile is. Tiles are read in place, never
  * copied together.
  */
-export async function encodePng(strips: Pixels[]): Promise<Uint8Array> {
-  const width = strips[0]?.width ?? 0;
-  const isValid = ({ data, height, channels, ...strip }: Pixels) =>
-    strip.width === width && [1, 3, 4].includes(channels) && height >= 1 && data.length >= width * height * channels;
+export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
+  const widthOf = (tiles: Pixels[]) => tiles.reduce((total, tile) => total + tile.width, 0);
+  const width = widthOf(strips[0] ?? []);
+  const isValid = (tiles: Pixels[]) =>
+    widthOf(tiles) === width &&
+    tiles.every(({ data, width: across, height, channels }) => height === tiles[0]!.height && [1, 3, 4].includes(channels) && height >= 1 && data.length >= across * height * channels);
   if (width < 1 || !strips.every(isValid)) {
     throw new UploadFailure("CORRUPT_FILE");
   }
-  const rows = strips.flatMap(({ data, height, channels }) => Array.from({ length: height }, (_, y) => ({ data, channels, start: y * width * channels })));
+  const rows = strips.flatMap((tiles) => Array.from({ length: tiles[0]!.height }, (_, y) => ({ tiles, y })));
   const height = rows.length;
   const step = Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
-  const outChannels = strips.every(({ channels }) => channels === 1) ? 1 : 3;
+  const outChannels = strips.flat().every(({ channels }) => channels === 1) ? 1 : 3;
   const stride = outWidth * outChannels + 1;
   const raw = new Uint8Array(outHeight * stride);
   const area = step * step;
+  const sums = new Float64Array(outWidth * outChannels);
   for (let y = 0; y < outHeight; y += 1) {
-    for (let x = 0; x < outWidth; x += 1) {
-      for (let c = 0; c < outChannels; c += 1) {
-        let sum = 0;
-        for (let dy = 0; dy < step; dy += 1) {
-          const { data, channels, start } = rows[y * step + dy]!;
-          // Grey is the same in every colour.
-          const from = start + (channels === 1 ? 0 : c);
-          for (let dx = 0; dx < step; dx += 1) {
-            sum += data[from + (x * step + dx) * channels]!;
+    sums.fill(0);
+    for (const { tiles, y: tileRow } of rows.slice(y * step, (y + 1) * step)) {
+      let left = 0;
+      for (const { data, width: across, channels } of tiles) {
+        const start = tileRow * across * channels;
+        const end = Math.min(across, outWidth * step - left);
+        for (let x = 0; x < end; x += 1) {
+          const to = Math.floor((left + x) / step) * outChannels;
+          for (let c = 0; c < outChannels; c += 1) {
+            // Grey is the same in every colour.
+            sums[to + c]! += data[start + x * channels + (channels === 1 ? 0 : c)]!;
           }
         }
-        raw[y * stride + 1 + x * outChannels + c] = Math.round(sum / area);
+        left += across;
       }
+    }
+    for (let at = 0; at < sums.length; at += 1) {
+      raw[y * stride + 1 + at] = Math.round(sums[at]! / area);
     }
   }
   const compressed = new Uint8Array(

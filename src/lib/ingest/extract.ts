@@ -22,7 +22,7 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
-/** Pictures read per PDF. A scanned page is one, also when it's cut into strips. */
+/** Pictures read per PDF. A scanned page is one, also when it's cut into strips or tiles, or has photos on it. */
 const MAX_PICTURES_READ = 2 * MAX_SCANNED_PAGES;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -103,7 +103,7 @@ async function pageImageLimit(
 
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
- * their largest picture, whole or in strips, by the vision model and the transcription is added to whatever text the
+ * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
  * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
@@ -197,18 +197,26 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       }
     }
   }
-  let picturesRead = 0;
+  // Every page's pictures are counted before the first is read, so a file that's refused costs no model call. They're let
+  // go again: a page's pixels are too many to keep for all pages at once.
+  let pictures = 0;
+  const pagesToRead: number[] = [];
   for (const index of toRead) {
     const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
     const isEmpty = visible(pages[index]!) === 0;
     if (isEmpty && scans.length === 0 && mayLoseImage) {
       throw new UploadFailure("IMAGE_TOO_LARGE");
     }
-    if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
+    if (typeof scans === "string" || pictures + scans.length > MAX_PICTURES_READ) {
       if (isEmpty) throw new UploadFailure(scans === "too large" ? "IMAGE_TOO_LARGE" : "PAGE_UNREADABLE");
       continue;
     }
-    picturesRead += scans.length;
+    pictures += scans.length;
+    if (scans.length > 0) pagesToRead.push(index);
+  }
+  for (const index of pagesToRead) {
+    const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
+    if (typeof scans === "string") throw new UploadFailure("PAGE_UNREADABLE");
     const read: string[] = [];
     for (const scan of scans) {
       read.push(await readImageText(ai, "image/png", await encodePng(scan)));
