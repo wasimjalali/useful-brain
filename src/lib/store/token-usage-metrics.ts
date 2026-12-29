@@ -30,7 +30,7 @@ function add(totals: TokenTotals, row: TokenUsageRow): void {
   totals.reasoningTokens += row.reasoning_tokens ?? 0;
 }
 
-/** Pure: rows are this week's completed answers and failed turns that called a model. An answer counts once it reported input and output. */
+/** Pure: rows are this week's completed answers and failed or stopped turns that called a model. An answer counts once it reported input and output. */
 export function computeTokenUsage(rows: TokenUsageRow[], now: number): OverviewTokenUsage {
   const start = weekStart(now);
   const daily = Array.from({ length: DAYS }, (_, index) => ({

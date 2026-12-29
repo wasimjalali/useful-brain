@@ -75,6 +75,7 @@ import {
   loadOwnedTurnHandleByRequestId,
   loadReplay,
   persistThenRelease,
+  recordStoppedTurnUsage,
   type OperationsDatabase,
   type StoredHistoryTurn,
 } from "../store/conversations";
@@ -651,6 +652,9 @@ async function executeTurnFull(
     const cancelled = await lock.cancelled().catch(() => false);
     const failure = cancelled ? new WorkerCancelledError() : error;
     events.emit({ kind: failure instanceof WorkerCancelledError ? "cancelled" : "failed" });
+    const modelRun = tokenMeter.ran
+      ? { answerModel: resultModelId(runtime), tokenUsage: tokenMeter.totals() }
+      : undefined;
     await Promise.all([
       failTurn(input.operations, {
         assistantMessageId: pending.assistantMessageId,
@@ -662,10 +666,18 @@ async function executeTurnFull(
               ? "PROVIDER_TEMPORARY"
               : "INTERNAL_ERROR",
         now: Date.now(),
-        modelRun: tokenMeter.ran
-          ? { answerModel: resultModelId(runtime), tokenUsage: tokenMeter.totals() }
-          : undefined,
-      }).catch(() => undefined),
+        modelRun,
+      }).catch(async () => {
+        // Stop marks the turn failed at once, so this turn's own write is refused and only its tokens are left to store.
+        if (!modelRun) {
+          return;
+        }
+        await recordStoppedTurnUsage(input.operations, {
+          assistantMessageId: pending.assistantMessageId,
+          ownerPrincipalId: input.principal.id,
+          modelRun,
+        }).catch(() => console.error("stopped_turn_usage_write_failed"));
+      }),
       stageWrites,
     ]);
     await lock.release(pending.assistantMessageId).catch(() => undefined);

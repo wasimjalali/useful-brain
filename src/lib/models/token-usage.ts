@@ -72,6 +72,8 @@ export class TokenMeter {
     cachedTokens: 0,
     reasoningTokens: 0,
   };
+  /** Calls someone's Stop ended before they answered: they may have cost tokens, but the provider reported no figure. */
+  stoppedCalls = 0;
 
   record(usage: TokenUsage): void {
     this.calls += 1;
@@ -82,9 +84,9 @@ export class TokenMeter {
     }
   }
 
-  /** Whether the turn called a model at all, even if every call failed. */
+  /** Whether the turn called a model at all, even if every call failed or was stopped. */
   get ran(): boolean {
-    return this.calls + this.failedCalls > 0;
+    return this.calls + this.failedCalls + this.stoppedCalls > 0;
   }
 
   /** All null until a call is recorded: a turn with no model call reports nothing. */
@@ -113,7 +115,8 @@ export function meteredChatRunner<Options extends { signal?: AbortSignal }>(runn
       try {
         response = await runUntilAborted(runner.run(model, input, options), options?.signal);
       } catch (error) {
-        if (!stoppedByCaller(options?.signal)) meter.failedCalls += 1;
+        if (stoppedByCaller(options?.signal)) meter.stoppedCalls += 1;
+        else meter.failedCalls += 1;
         if (!options?.signal?.aborted) meter.serviceFailures += 1;
         throw error;
       }
