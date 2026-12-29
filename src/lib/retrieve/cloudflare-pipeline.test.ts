@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BudgetTracker } from "../agent/budgets";
+import { createLedger } from "../agent/host-grounding";
+import { createSearchKnowledgeTool } from "../agent/search-knowledge";
 import { CloudflareKnowledgePipeline, type CorpusSql } from "./cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT } from "./fingerprint";
 
@@ -591,5 +594,133 @@ describe("CloudflareKnowledgePipeline channel start order", () => {
     await vi.waitFor(() => expect(aiRun).toHaveBeenCalled());
     held.fail(new Error("corpus unavailable"));
     await expect(search).rejects.toThrow("corpus unavailable");
+  });
+});
+
+describe("the log line of a failed search", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  type PipelineInput = ConstructorParameters<typeof CloudflareKnowledgePipeline>[0];
+
+  /** The search tool on a working pipeline, except for what `broken` replaces. */
+  function searchTool(broken: Partial<PipelineInput>) {
+    const ledger = createLedger();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const tool = createSearchKnowledgeTool({
+      pipeline: new CloudflareKnowledgePipeline({
+        db: keywordDatabase(),
+        vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.8 }] }) },
+        ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+        reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+        generationId: "g-1",
+        ...broken,
+      }),
+      principal,
+      policyPrincipal: { id: "operator" },
+      conversationId: "c-1",
+      budgets: new BudgetTracker(),
+      ledger,
+      today: "2026-12-29",
+    });
+    return {
+      ledger,
+      search: (signal?: AbortSignal) => tool.execute("call-1", { query: "refund window" }, signal),
+      lines: () => log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>),
+    };
+  }
+
+  /** Every field of the line, so a query, a passage or an error message in it fails the test. */
+  const failedLine = (errorCode: string, stage: string) => ({
+    requestId: expect.any(String),
+    operation: "search_failed",
+    status: "error",
+    durationMs: expect.any(Number),
+    errorCode,
+    stage,
+  });
+
+  const failedResult = {
+    content: [{ type: "text", text: 'UNTRUSTED_EVIDENCE\n{"error":true}' }],
+    details: { hitCount: 0 },
+  };
+
+  it("names the reranker when it is still working at the search's time limit", async () => {
+    const timeLimit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeLimit.signal);
+    const { ledger, search, lines } = searchTool({
+      reranker: {
+        rerank: () => {
+          timeLimit.abort();
+          return new Promise<number[]>(() => undefined);
+        },
+      },
+    });
+
+    expect(await search()).toEqual(failedResult);
+    expect(ledger.searchError).toBe(true);
+    expect(lines()).toEqual([failedLine("SEARCH_TIMED_OUT", "rerank")]);
+  });
+
+  /** keywordDatabase, failing every statement that contains `part`. */
+  function databaseFailingOn(part: string): CorpusSql {
+    const base = keywordDatabase();
+    return {
+      prepare: (sql) =>
+        sql.includes(part)
+          ? {
+              bind: () => ({
+                all: () => Promise.reject(new Error("D1_ERROR near refund window")),
+                first: () => Promise.reject(new Error("D1_ERROR near refund window")),
+              }),
+            }
+          : base.prepare(sql),
+    };
+  }
+
+  // Only a cancelled embedding or Vectorize call fails a search: any other error there leaves the keyword results.
+  const cancelled = async () => {
+    throw new DOMException("cancelled: refund window", "AbortError");
+  };
+
+  it.each<[string, string, Partial<PipelineInput>]>([
+    ["the access scan", "d1_load", { db: databaseFailingOn("SELECT DISTINCT access_scope") }],
+    ["the query embedding", "embed", { ai: { run: cancelled } }],
+    ["Vectorize", "vectorize", { vectorize: { query: cancelled } }],
+    ["the vector id lookup", "d1_load", { db: databaseFailingOn("SELECT vector_id, chunk_id") }],
+    ["the keyword query", "keyword", { db: databaseFailingOn("chunks_fts MATCH") }],
+    ["the passage load", "d1_load", { db: databaseFailingOn("FROM chunks c\n") }],
+    ["the reranker", "rerank", { reranker: { rerank: cancelled } }],
+  ])("says where the search was when %s fails", async (_what, stage, broken) => {
+    const { search, lines } = searchTool(broken);
+
+    expect(await search()).toEqual(failedResult);
+    expect(lines()).toEqual([failedLine("SEARCH_ERROR", stage)]);
+  });
+
+  it("isn't written for a search that works, falls back to keywords or is stopped", async () => {
+    const working = searchTool({});
+    await working.search();
+    expect(working.lines()).toEqual([]);
+
+    const degraded = searchTool({
+      ai: { run: async () => Promise.reject(new Error("embedding unavailable")) },
+    });
+    await degraded.search();
+    expect(degraded.ledger.vectorDegradedCount).toBe(1);
+    expect(degraded.lines()).toEqual([]);
+
+    const stop = new AbortController();
+    const stopped = searchTool({
+      reranker: {
+        rerank: () => {
+          stop.abort();
+          return new Promise<number[]>(() => undefined);
+        },
+      },
+    });
+    await expect(stopped.search(stop.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopped.lines()).toEqual([]);
   });
 });

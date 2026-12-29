@@ -1,3 +1,5 @@
+import type { SearchStage } from "../retrieve/types";
+
 const OPERATIONAL_LOG_FIELDS = [
   "requestId",
   "principalKind",
@@ -10,6 +12,7 @@ const OPERATIONAL_LOG_FIELDS = [
   "retrievalConfigVersion",
   "corpusGeneration",
   "errorCode",
+  "stage",
 ] as const;
 
 export type OperationalLog = {
@@ -24,6 +27,8 @@ export type OperationalLog = {
   retrievalConfigVersion?: string;
   corpusGeneration?: number;
   errorCode?: string;
+  /** What a failed search was waiting on. */
+  stage?: SearchStage;
 };
 
 const ALLOWED_FIELDS = new Set<string>(OPERATIONAL_LOG_FIELDS);
