@@ -279,7 +279,7 @@ export function leaveOut(plan: DrivePlan, issue: DriveIssue, previous: PlannedFi
  * A PDF also counts as new to a reader that never tried it (`read` and the
  * document's `pdfReader` say): at most MAX_REREADS of those per sync, the
  * longest untried first, and the rest stay as they are until the next one. One
- * that failed in MAX_REREAD_TRIES syncs is left alone.
+ * that failed in MAX_REREAD_TRIES syncs is left alone, unless `retry`.
  */
 export function planDriveSync(input: {
   listing: DriveListing;
@@ -320,7 +320,7 @@ export function planDriveSync(input: {
     const issue = known.get(file.fileId);
     const failed = issue && isVersionOf(file, issue.version) && isPermanentIssue(issue.code) ? { ...issue, name: file.name } : null;
     const tried = tries.get(file.fileId);
-    const isSettled = tried?.version === file.version && (tried.failedTries === 0 || tried.failedTries >= MAX_REREAD_TRIES);
+    const isSettled = tried?.version === file.version && (tried.failedTries === 0 || (tried.failedTries >= MAX_REREAD_TRIES && !input.retry));
     const isUntried =
       isPdf(file.name) && !isSettled && !(isLive && documents.get(file.fileId)!.pdfReader === PDF_READER);
     // A document with the old readers changes either way, so it's read whatever the budget.

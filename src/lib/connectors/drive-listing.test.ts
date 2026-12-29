@@ -289,6 +289,8 @@ describe("planDriveSync", () => {
     expect(await pick(read)).toEqual(["p10", "p11", "p09", "p08", "p07", "p06", "p05", "p04", "p03", "p02"]);
     const spent = read.map((tried) => ({ ...tried, failedTries: MAX_REREAD_TRIES }));
     expect(await pick(spent)).toEqual(["p10", "p11"]);
+    // An admin's own sync tries them again.
+    expect(reread(await plan(ids.map((id) => pdf(id)), documents, [], ENGINEERING, { read: spent, retry: true }))).toHaveLength(MAX_REREADS);
     expect(await pick(spent.map((tried) => ({ ...tried, version: "older" })))).toHaveLength(MAX_REREADS);
   });
 

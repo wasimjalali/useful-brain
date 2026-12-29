@@ -12,8 +12,9 @@ import {
   MAX_PDF_PAGES,
   WIDTH,
 } from "./pdf-limits";
+import { distinctImages, pageScans, paintedImages, paintsImage, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
-import { encodePng, readImageText, sniffImage, type Pixels } from "./vision";
+import { encodePng, readImageText, sniffImage } from "./vision";
 
 export type ExtractedUpload = { text: string; title: string };
 
@@ -25,173 +26,11 @@ export const MAX_SCANNED_PAGES = 20;
 const MAX_PICTURES_READ = 2 * MAX_SCANNED_PAGES;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-/** Smaller embedded images are logos and rules, not scanned pages. */
-const MIN_SCAN_PIXELS = 200 * 200;
-/** A page scanned at 72 dpi. Small images that add up to this are a scan cut into tiles, not icons. */
-const MIN_TILED_PIXELS = 500_000;
-
-/** How far apart, in points, two strips of one picture may be drawn. */
-const MAX_STRIP_GAP = 2;
-
-type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
-type PdfPage = {
-  getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
-  objs: { get(key: string, callback: (image: PdfImage | null) => void): void };
-  commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
-  cleanup(): boolean;
-};
-type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage>; destroy(): Promise<void> };
-type PageOps = Record<
-  "save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintImageMaskXObject" | "paintInlineImageXObject",
-  number
->;
 type Unpdf = {
   getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
   getResolvedPDFJS(): Promise<{ OPS: PageOps }>;
 };
-
-/**
- * `key` is null for a small inline image, which is only ever part of something: it's counted, not read. The rest is where
- * its corner is drawn on the page, in points: `left` along its rows, `bottom` and `top` along its columns, upward.
- */
-type PaintedImage = { key: string | null; width: number; height: number; mask: boolean; left: number; bottom: number; top: number };
-type Matrix = [number, number, number, number, number, number];
-
-const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [
-  a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f,
-];
-
-/** Along the image's own directions, so a page scanned sideways, or drawn from the top, has its strips in order too. */
-function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "left" | "bottom" | "top"> {
-  const [across, up] = [Math.hypot(a, b) || 1, Math.hypot(c, d) || 1];
-  const bottom = (e * c + f * d) / up;
-  return { left: (e * a + f * b) / across, bottom, top: bottom + up };
-}
-
-/**
- * The images a page paints, each object once, with the size its dictionary gives. pdf.js 5.6 has three operators for
- * them: `paintImageXObject` [key, width, height], `paintImageMaskXObject` [{ data: key, width, height }] (a 1-bit
- * stencil), and `paintInlineImageXObject` [{ width, height }], which only carries inline images under 200 px in width
- * plus height; larger ones come through the first two. The grouped and repeated variants exist only in lists built for
- * rendering, never in `getOperatorList()`.
- */
-async function paintedImages(page: PdfPage, ops: PageOps): Promise<PaintedImage[]> {
-  const { fnArray, argsArray } = await page.getOperatorList();
-  const images = new Map<string, PaintedImage>();
-  const small: PaintedImage[] = [];
-  const saved: Matrix[] = [];
-  let matrix: Matrix = [1, 0, 0, 1, 0, 0];
-  fnArray.forEach((fn, index) => {
-    const args = argsArray[index]!;
-    if (fn === ops.save) {
-      saved.push(matrix);
-    } else if (fn === ops.restore || fn === ops.paintFormXObjectEnd) {
-      matrix = saved.pop() ?? matrix;
-    } else if (fn === ops.transform) {
-      matrix = multiply(matrix, args as Matrix);
-    } else if (fn === ops.paintFormXObjectBegin) {
-      saved.push(matrix);
-      if (args[0]) matrix = multiply(matrix, args[0] as Matrix);
-    } else if (fn === ops.paintImageXObject) {
-      const [key, width, height] = args as [string, number, number];
-      if (!images.has(key)) images.set(key, { key, width, height, mask: false, ...placeOf(matrix) });
-    } else if (fn === ops.paintImageMaskXObject) {
-      const [{ data: key, width, height }] = args as [{ data: string; width: number; height: number }];
-      if (!images.has(key)) images.set(key, { key, width, height, mask: true, ...placeOf(matrix) });
-    } else if (fn === ops.paintInlineImageXObject) {
-      const [{ width, height }] = args as [{ width: number; height: number }];
-      small.push({ key: null, width, height, mask: false, ...placeOf(matrix) });
-    }
-  });
-  return [...images.values(), ...small];
-}
-
-const area = ({ width, height }: { width: number; height: number }) => width * height;
-const totalArea = (images: Array<{ width: number; height: number }>) => images.reduce((total, image) => total + area(image), 0);
-const isTiled = (images: PaintedImage[]) => totalArea(images) >= MIN_TILED_PIXELS;
-/** The pictures worth reading: not the logos and rules, nor what's small next to the page's largest one. */
-const worthReading = <T extends { width: number; height: number }>(pictures: T[][]) => {
-  const least = Math.max(MIN_SCAN_PIXELS, Math.max(...pictures.map(totalArea)) / 4);
-  return pictures.filter((picture) => totalArea(picture) >= least);
-};
-
-/** A page's images as pictures, top to bottom: images of one width, each drawn right under the last, are one picture cut into strips. */
-function picturesOf(painted: PaintedImage[]): PaintedImage[][] {
-  const pictures: PaintedImage[][] = [];
-  const isNear = (a: number, b: number) => Math.abs(a - b) <= MAX_STRIP_GAP;
-  for (const image of painted.filter(({ key }) => key !== null).sort((a, b) => b.top - a.top)) {
-    const above = pictures.find((picture) => {
-      const last = picture.at(-1)!;
-      return last.width === image.width && isNear(last.left, image.left) && isNear(last.bottom, image.top);
-    });
-    if (above) above.push(image);
-    else pictures.push([image]);
-  }
-  return pictures;
-}
-
-/**
- * A page's scan as pixels: its largest picture and any at least a quarter of its size, each as its strips. "unreadable"
- * when one of them can't be decoded, or the page is a mosaic of images too small to read, "too large" when together
- * they're more than a page may decode. Empty for a page that paints nothing to read.
- * pdf.js hands 1-bit scans (an office scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey
- * channel. An ImageMask is packed the same way, with its `/Decode` applied: 0 is painted and 1 is left bare, so it
- * unpacks to black ink on white paper whatever colour the page paints it in.
- * The page's other images are freed before returning: a 300 dpi page is about 26 MB.
- */
-async function pageScans(pdf: PdfDocument, number: number, ops: PageOps): Promise<Pixels[][] | "unreadable" | "too large"> {
-  const page = await pdf.getPage(number);
-  try {
-    const painted = await paintedImages(page, ops);
-    const pictures = worthReading(picturesOf(painted));
-    if (pictures.length === 0) {
-      return isTiled(painted) ? "unreadable" : [];
-    }
-    if (totalArea(pictures.flat()) > MAX_PAGE_PIXELS) {
-      return "too large";
-    }
-    const read: Pixels[][] = [];
-    for (const picture of pictures) {
-      const strips: Pixels[] = [];
-      for (const { key } of picture) {
-        const strip = await decodedImage(page, key!);
-        if (!strip) return "unreadable";
-        strips.push(strip);
-      }
-      const isOnePicture = strips.every(({ width, channels }) => width === strips[0]!.width && channels === strips[0]!.channels);
-      read.push(...(isOnePicture ? [strips] : worthReading(strips.map((strip) => [strip]))));
-    }
-    return read;
-  } finally {
-    page.cleanup();
-  }
-}
-
-/** An image of the page as pixels, or null when pdf.js couldn't decode it. */
-async function decodedImage(page: PdfPage, key: string): Promise<Pixels | null> {
-  const image = await new Promise<PdfImage | null>((resolve) => (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve));
-  const { data, width = 0, height = 0 } = image ?? {};
-  if (!data) {
-    return null;
-  }
-  const channels = data.length / (width * height);
-  if ([1, 3, 4].includes(channels)) {
-    return { data, width, height, channels };
-  }
-  return data.length === Math.ceil(width / 8) * height ? { data: unpackBits(data, width, height), width, height, channels: 1 } : null;
-}
-
-/** Whether a page paints an image, or a mask or a mosaic large enough to be a scan (small ones are icons and bullets). */
-async function paintsImage(pdf: PdfDocument, number: number, ops: PageOps): Promise<boolean> {
-  const page = await pdf.getPage(number);
-  try {
-    const painted = await paintedImages(page, ops);
-    return isTiled(painted) || painted.some((image) => image.key !== null && (!image.mask || area(image) >= MIN_SCAN_PIXELS));
-  } finally {
-    page.cleanup();
-  }
-}
 
 const MARK_WIDTH = 101;
 /**
@@ -227,8 +66,8 @@ function undecodableCopy(bytes: Uint8Array, markHeight: number | undefined): Uin
     }
     if (markHeight && width * height > MAX_IMAGE_PIXELS && width >= 100 && height >= 100) {
       for (const [pattern, size] of [[WIDTH, MARK_WIDTH], [HEIGHT, markHeight]] as const) {
-        const { index, 0: match, 1: digits } = pattern.exec(text)!;
-        copy.set(new TextEncoder().encode(String(size).padStart(digits!.length, "0")), from + index + match.length - digits!.length);
+        const { index, 0: match, 1: stated } = pattern.exec(text)!;
+        copy.set(new TextEncoder().encode(String(size).padStart(stated!.length, "0")), from + index + match.length - stated!.length);
       }
     }
   }
@@ -247,8 +86,8 @@ async function pageImageLimit(
 ): Promise<"over budget" | "oversize" | null> {
   const page = await undecodable.getPage(number);
   try {
-    const images = await paintedImages(page, ops);
-    const isMarked = ({ width, height }: PaintedImage) => width === MARK_WIDTH && height === markHeight;
+    const images = distinctImages(await paintedImages(page, ops));
+    const isMarked = ({ width, height }: { width: number; height: number }) => width === MARK_WIDTH && height === markHeight;
     // A mask stays packed, 8 pixels to a byte.
     const pixels = images
       .filter((image) => !isMarked(image))
@@ -260,17 +99,6 @@ async function pageImageLimit(
   } finally {
     page.cleanup();
   }
-}
-
-function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
-  const rowBytes = Math.ceil(width / 8);
-  const grey = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      grey[y * width + x] = packed[y * rowBytes + (x >> 3)]! & (0x80 >> (x & 7)) ? 255 : 0;
-    }
-  }
-  return grey;
 }
 
 /**
@@ -332,8 +160,8 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   }
   await checkImageSizes(bytes);
   const { hasOversize, hasUnsized, pixels, markHeight } = measureImages(bytes);
-  // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size the file doesn't
-  // state directly, can't be placed, so a page with nothing on it may have lost it.
+  // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
+  // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
   const mayLoseImage = inline.hasOversize || hasUnsized;
   let readable = blank;
   // Only a file that could hold such a page is opened a second time; most never are.

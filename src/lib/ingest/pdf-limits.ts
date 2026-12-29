@@ -12,8 +12,8 @@ import { UploadFailure } from "./error-codes";
 export const MAX_IMAGE_PIXELS = 12_200_000;
 /** The most a page's images may add up to: decoded at 3 to 4 bytes a pixel, 24.4 million is 73 to 98 MB of a 128 MB Worker. */
 export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
-/** A 1-bit mask takes a byte a pixel at most, and compact scans keep theirs at 600 dpi: 34.8 million pixels for A4, 33.7 for Letter. */
-const MAX_BIT_MASK_PIXELS = 35_000_000;
+/** A 1-bit mask takes a byte a pixel at most, and compact scans keep theirs at 600 dpi: 42.8 million pixels for Legal. */
+const MAX_BIT_MASK_PIXELS = 43_000_000;
 /** The text of one document is at most 1 MB, so a longer file is pages of next to nothing. */
 export const MAX_PDF_PAGES = 2_000;
 /** One page's drawing or one font, unpacked. pdf.js holds it whole. */
@@ -28,8 +28,9 @@ const IMAGE_SLACK_BYTES = 64 * 1024;
 /** Longer than any dictionary, also one with a palette written into it. */
 const MAX_DICTIONARY_BYTES = 64 * 1024;
 
-export const WIDTH = /\/Width\s+(\d+)\b(?!\s+\d+\s+R\b)/;
-export const HEIGHT = /\/Height\s+(\d+)\b(?!\s+\d+\s+R\b)/;
+/** The size an image's dictionary gives: a number, or a reference to one ("9 0 R"). */
+export const WIDTH = /\/Width\s+(\d+\s+\d+\s+R\b|\d+\b)/;
+export const HEIGHT = /\/Height\s+(\d+\s+\d+\s+R\b|\d+\b)/;
 
 type Dictionary = {
   /** Its object's number. */
@@ -105,17 +106,34 @@ function* pdfStreams(file: Buffer): Generator<PdfStream> {
 /** One that can't be identified counts as an image, of unknown size, so a page never loses one without a word. */
 const isImage = ({ dictionary }: PdfStream) => dictionary === null || /\/Subtype\s*\/Image(?!\w)/.test(dictionary.text);
 
-/** `width` and `height` are 0 when the file doesn't state them directly. */
+/** `width` and `height` are 0 when they aren't in the file's plain bytes. */
 export type PdfImage = PdfStream & { width: number; height: number };
 
 /** Every image in the file. An image is a stream, and a stream never sits inside another object, so all are in the plain bytes. */
 export function* pdfImages(bytes: Uint8Array): Generator<PdfImage> {
-  for (const stream of pdfStreams(bufferOf(bytes))) {
+  const file = bufferOf(bytes);
+  let numbers: Map<string, number> | null = null;
+  const sizeOf = (stated = "0") => {
+    if (!stated.endsWith("R")) return Number(stated);
+    numbers ??= numberObjects(file);
+    return numbers.get(stated.split(/\s/)[0]!) ?? 0;
+  };
+  for (const stream of pdfStreams(file)) {
     if (isImage(stream)) {
       const text = stream.dictionary?.text ?? "";
-      yield { ...stream, width: Number(WIDTH.exec(text)?.[1] ?? 0), height: Number(HEIGHT.exec(text)?.[1] ?? 0) };
+      yield { ...stream, width: sizeOf(WIDTH.exec(text)?.[1]), height: sizeOf(HEIGHT.exec(text)?.[1]) };
     }
   }
+}
+
+/** The file's objects that are only a number, by object number. The last one counts, as in a file that was edited. */
+function numberObjects(file: Buffer): Map<string, number> {
+  const numbers = new Map<string, number>();
+  for (let at = file.indexOf("endobj"); at >= 0; at = file.indexOf("endobj", at + 6)) {
+    const [, id, value] = /(\d+)\s+\d+\s+obj\s*(\d+)\s*$/.exec(file.toString("latin1", Math.max(0, at - 48), at)) ?? [];
+    if (id) numbers.set(id, Number(value));
+  }
+  return numbers;
 }
 
 const bufferOf = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
