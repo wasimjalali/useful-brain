@@ -9,6 +9,9 @@
   "dev": {
     "ip": "127.0.0.1"
   },
+  "limits": {
+    "cpu_ms": 120000
+  },
   "observability": {
     "enabled": false
   },

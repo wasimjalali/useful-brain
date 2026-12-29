@@ -294,6 +294,15 @@ describe("protected Worker configuration", () => {
     expect(source).not.toMatch(/cf-access-jwt-assertion|x-useful-brain-principal|LOOPBACK/);
   });
 
+  it("gives ingestion 2 minutes of CPU in every environment: a long colour scan can need more than the default 30 s", () => {
+    const config = readJsonc("workers/ingestion/wrangler.jsonc");
+    expect(config.limits).toEqual({ cpu_ms: 120_000 });
+    // Wrangler hands `limits` down to an environment that sets none of its own.
+    for (const [name, block] of Object.entries(config.env as Record<string, Record<string, unknown>>)) {
+      expect(block.limits, name).toBeUndefined();
+    }
+  });
+
   it("keeps Ingestion off workers.dev in every environment", () => {
     const config = readJsonc("workers/ingestion/wrangler.jsonc");
     expect(config.dev).toEqual({ ip: "127.0.0.1" });
