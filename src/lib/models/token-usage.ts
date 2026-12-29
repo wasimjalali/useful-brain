@@ -82,6 +82,11 @@ export class TokenMeter {
     }
   }
 
+  /** Whether the turn called a model at all, even if every call failed. */
+  get ran(): boolean {
+    return this.calls + this.failedCalls > 0;
+  }
+
   /** All null until a call is recorded: a turn with no model call reports nothing. */
   totals(): TokenUsage {
     return this.calls === 0 ? UNKNOWN_USAGE : { ...this.sums };

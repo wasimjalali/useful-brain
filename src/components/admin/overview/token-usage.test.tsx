@@ -47,6 +47,24 @@ describe("mapTokenUsage", () => {
   });
 });
 
+describe("mapTokenUsage with renamed models", () => {
+  it("shows one row for two model ids with one name, numbers added and re-sorted", () => {
+    const view = mapTokenUsage(
+      usage({
+        byModel: [
+          { model: "google/gemini-3.8-flash", ...zero, answers: 2, inputTokens: 1500, outputTokens: 30 },
+          { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", ...zero, answers: 1, inputTokens: 1000, outputTokens: 10 },
+          { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", ...zero, answers: 1, inputTokens: 900, outputTokens: 5 },
+        ],
+      }),
+    );
+    expect(view?.rows.slice(0, -1).map((row) => [row.name, row.detail])).toEqual([
+      ["DeepSeek V4.1 Flash", "1.9K in · 15 out"],
+      ["Gemini 3.8 Flash", "1.5K in · 30 out"],
+    ]);
+  });
+});
+
 describe("TokenUsage", () => {
   it("lists each row with its counts and the note", () => {
     render(
