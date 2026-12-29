@@ -151,6 +151,10 @@
 .ub-chat-wrap {
   position: relative;
 }
+/* Lifted while focused, so the next row's fill (the open chat's) and the scrollbar don't paint over its ring. */
+.ub-chat-wrap:has(:focus-visible) {
+  z-index: 1;
+}
 /* A long name runs to the row's end and fades out there: the only dots in a row are its menu's. The fade is the label's
    own end padding, so a name that fits never reaches it. */
 .ub-chat-row {

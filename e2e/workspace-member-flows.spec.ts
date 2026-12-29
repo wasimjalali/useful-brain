@@ -809,6 +809,8 @@ test("a long chat name fades out before its menu button, and a short one stays p
         button: more.width > 0 ? more.left : null,
         // What the list's scroll box leaves each side of the row, where its focus ring is drawn.
         ringRoom: Math.min(link.left - clip.left, clip.right - link.right),
+        // A focused row is lifted, so a neighbour's fill can't paint over its ring.
+        lift: getComputedStyle(row).zIndex,
         shadow: getComputedStyle(row.querySelector("a") as HTMLElement).boxShadow,
       };
     });
@@ -856,6 +858,7 @@ test("a long chat name fades out before its menu button, and a short one stays p
           if (state === "focus") {
             expect(long.shadow).toContain("0px 0px 0px 4px");
             expect(long.ringRoom).toBeGreaterThanOrEqual(4);
+            expect(long.lift).toBe("1");
             if (picked === longPath) expect(long.shadow).toContain(longAtRest.shadow);
           }
           await info.attach(`${theme} ${picked === longPath ? "picked" : "plain"} ${state}`, {
