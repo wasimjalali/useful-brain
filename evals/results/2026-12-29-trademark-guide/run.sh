@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Search only, no answer model: records every search of queries.json through the eval Worker, then reports on them.
+# Search only, no answer model: records each search of the turns in queries.json through the eval Worker, then reports on them.
 # On a Mac, run it through the heavy lock. It stops at the first failed or degraded search: run it again to carry on.
 # Usage: run.sh [label]     output: verify/trademark-guide/<label>.jsonl, .report.md and .worker.txt
 #

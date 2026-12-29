@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Principal } from "../../../src/lib/acl/access";
+import { AGENT_BUDGETS } from "../../../src/lib/agent/budgets";
 import { EVAL_PRINCIPALS } from "../../../src/lib/eval/eval-principals";
 
 const ROOT = path.resolve(__dirname, "../../..");
@@ -27,7 +28,8 @@ export function loadTurns(): Turn[] {
   return turns.map((turn) => {
     const question = questions.get(turn.id);
     if (!question) throw new Error(`${turn.id} isn't a tuning question`);
-    return { ...turn, question };
+    // A trace also lists the searches a turn asked for past its cap. Those were refused and never ran.
+    return { ...turn, queries: turn.queries.slice(0, AGENT_BUDGETS.maxSearchKnowledge), question };
   });
 }
 
