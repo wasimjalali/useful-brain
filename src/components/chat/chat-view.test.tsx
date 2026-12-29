@@ -266,6 +266,17 @@ describe("empty chat", () => {
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
   });
 
+  it("a new question after a first one that was never stored stays on the document, and the chip says so", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
+    askQuestion("one");
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    askQuestion("two");
+    await waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "two", scopeDocumentId: "bw_hr_parental_leave_policy" });
+  });
+
   it("a scoped new chat opens the document beside it and says what it asks about", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
     renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
@@ -663,6 +674,24 @@ describe("no evidence", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     expect(await screen.findByText("Declined")).toBeInTheDocument();
     expect(screen.queryByText("Requested")).toBeNull();
+  });
+
+  // An answered request's answer may be in another document, so asking again names no answer: a repeat keeps its document.
+  it.each([
+    ["Ask again", "answered", "", undefined],
+    ["Edit question", "declined", "", "msg-refusal"],
+    ["Edit question", "declined", " And in Dublin?", undefined],
+  ] as const)("%s on a request that was %s, sent with %j added, repeats %s", async (button, outcome, added, repeatOfMessageId) => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+    renderChat({ askAction, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome, refusedAgain: false } }] });
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Question");
+    expect(field).toHaveValue(refusalTurn.question);
+    if (added) fireEvent.change(field, { target: { value: `${field.value}${added}` } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText(/You get sixteen weeks/);
+    expect(askAction.mock.calls[0][0]).toMatchObject({ question: `${refusalTurn.question}${added}`, conversationId: "conversation-1" });
+    expect(askAction.mock.calls[0][0].repeatOfMessageId).toBe(repeatOfMessageId);
   });
 
   it("a refusal from after the outcome is requested again", async () => {
@@ -1331,6 +1360,25 @@ describe("view as", () => {
     expect(screen.getByRole("group", { name: "Source: Parental Leave Policy" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Citation 1" }));
     await vi.waitFor(() => expect(loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy" }));
+  });
+
+  it("a document counts for the first question alone and leaves the address, and Retry on that question keeps it", async () => {
+    nav.search = null;
+    window.history.replaceState(null, "", "/chat?viewAs=p1&scope=bw_hr_parental_leave_policy");
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(viewed));
+    renderChat({ askAction, identity: admin });
+    askQuestion("one");
+    await screen.findByText(/Priya sees this/);
+    expect(window.location.search).toBe("?viewAs=p1");
+    askQuestion("two");
+    await waitFor(() => expect(screen.getAllByText(/Priya sees this/)).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+    await waitFor(() => expect(screen.getAllByText(/Priya sees this/)).toHaveLength(3));
+    expect(askAction.mock.calls.map(([input]) => [input.question, input.scopeDocumentId, input.assumePrincipalId])).toEqual([
+      ["one", "bw_hr_parental_leave_policy", "p1"],
+      ["two", undefined, "p1"],
+      ["one", "bw_hr_parental_leave_policy", "p1"],
+    ]);
   });
 
   it("New chat ends View as", async () => {

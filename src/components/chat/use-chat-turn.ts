@@ -402,6 +402,7 @@ export function useChatTurn({
           question,
           answer: result.data,
           error: null,
+          scopeDocumentId: scope,
           ...shownBy(requestId),
           ...(data.approval ? { approval: data.approval } : {}),
           ...(data.assumedPerson ? { assumedPerson: data.assumedPerson } : {}),
@@ -470,7 +471,7 @@ export function useChatTurn({
         return;
       }
       if (turn.answer) {
-        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined });
+        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined, scopeDocumentId: turn.scopeDocumentId });
         return;
       }
       let failedId = messageIdOf(turn);
