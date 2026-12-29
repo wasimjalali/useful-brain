@@ -1,0 +1,34 @@
+SHOWN BESIDE A FAILED SEARCH base-locked-1 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+SHOWN BESIDE A FAILED SEARCH base-locked-2 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+DIFFERENT branch-tuning-1 cross_doc: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+   base   Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.[2] A total of **184 customers** had at least one sync stalled during the window.[11]
+   branch - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2] A total of **184 customers** had at least one sync stalled during the window. [11]
+SHOWN BESIDE A FAILED SEARCH branch2-locked-1 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+SHOWN BESIDE A FAILED SEARCH branch2-locked-2 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+DIFFERENT branch2-tuning-1 cross_doc: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+   base   Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.[2] A total of **184 customers** had at least one sync stalled during the window.[11] | E4417 | Message broker TLS handshake failed | Critical | [1]
+   branch - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2] A total of **184 customers** had at least one sync stalled during the window. [11] | E4417 | Message broker TLS handshake failed | Critical | [1]
+{
+  turns: 935,
+  asHappened: {
+    'answerable: same': 693,
+    'trap, unanswerable or permission: same': 240,
+    'answerable: answered -> answered': 2
+  },
+  searchFailed: {
+    'answerable: unavailable -> part missing (answered without the failure)': 659,
+    'answerable: unavailable -> unavailable (empty without the failure)': 3,
+    'trap: unavailable -> part missing (answered without the failure)': 78,
+    'answerable: unavailable -> unavailable (needs repair without the failure)': 10,
+    'answerable: unavailable -> unavailable (refused without the failure)': 9,
+    'permission: unavailable -> unavailable (refused without the failure)': 79,
+    'unanswerable: unavailable -> unavailable (refused without the failure)': 78,
+    'permission: unavailable -> part missing (answered without the failure)': 4,
+    'answerable: unavailable -> part missing (part missing without the failure)': 14,
+    'unanswerable: unavailable -> unavailable (empty without the failure)': 1
+  }
+}

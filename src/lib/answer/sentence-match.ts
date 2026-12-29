@@ -3,7 +3,7 @@
  * highlight them server-side.
  */
 
-import { cellKey, DELIMITER_CELL, tableRanges, tableRowCells, withoutMarkers } from "./contract";
+import { cellKey, DELIMITER_CELL, factLineRanges, tableRanges, tableRowCells, withoutMarkers } from "./contract";
 
 export function normalizeForEvidenceMatch(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -247,6 +247,11 @@ export function hasTableRows(chunkText: string): boolean {
 export function findRelianceSentences(chunkText: string, paragraphText: string): SentenceRange[] {
   if (!normalizeForEvidenceMatch(paragraphText)) {
     return [];
+  }
+  // The answer's own check already accepted the line, so here the chunk's first line counts too. Two of them is a guess.
+  const factLines = factLineRanges(paragraphText, chunkText, true);
+  if (factLines.length === 1) {
+    return factLines;
   }
   const tables = chunkTables(chunkText);
   if (tables.lines.length === 0) {

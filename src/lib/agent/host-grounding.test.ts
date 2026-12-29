@@ -453,6 +453,29 @@ describe("completeProseCitations", () => {
   });
 });
 
+describe("a short fact on a line of its own", () => {
+  const ledger = createLedger();
+  ingestSearchPayload(ledger, {
+    hits: ["- **Impact:** Critical. Relay cannot deliver sync events.\n- **Tier:** Gold.", "- **Impact:** Low.\n- **Tier:** Gold."].map((content, index) => ({
+      ...hit(`chunk-${index}`),
+      content,
+      label: `[${index + 1}]`,
+    })),
+  });
+
+  it("grounds only on the passage it cites", () => {
+    expect(markersValidForLedger("- **Impact:** Critical. Relay cannot deliver sync events. [1]", ledger)).toBe(true);
+    expect(markersValidForLedger("Impact: Low. [2]", ledger)).toBe(true);
+    expect(markersValidForLedger("Impact: Low. [1]", ledger)).toBe(false);
+    expect(markersValidForLedger("Impact: Critical. [1]", ledger)).toBe(false);
+  });
+
+  it("survives beside a paragraph that fails, under its own citation only", () => {
+    expect(salvageVerbatimQuotes("Tier: Gold. [2]\n\nIt is quite serious. [1]", ledger)).toBe("Tier: Gold.[2]");
+    expect(salvageVerbatimQuotes("Tier: Gold.\n\nIt is quite serious. [1]", ledger)).toBeNull();
+  });
+});
+
 describe("salvageVerbatimQuotes", () => {
   it("keeps quoted verbatim spans and drops labels, attributions and refusal asides", () => {
     const ledger = twinLedger();

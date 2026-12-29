@@ -503,7 +503,7 @@ async function executeTurnFull(
     }
     // Only the member's own stop (checked above) is a cancellation. An
     // internal abort (model error, exhausted budget or wall time) and a
-    // failed search never produced a validated answer: the turn fails as
+    // failed search that left no cited fact have no validated answer: the turn fails as
     // unavailable, so the member sees a retryable failure instead of a
     // quiet "stopped" turn or an insufficient-evidence answer.
     if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {

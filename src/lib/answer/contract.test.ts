@@ -246,6 +246,61 @@ describe("grounded answer contract", () => {
   });
 });
 
+describe("a fact too short for sentence matching", () => {
+  const ENTRY = "- **Impact:** Critical. Relay cannot deliver sync events to Hub.\n- **Owner:** Platform.\n- **Discount:** 24%.\n- **Window:** 30\ndays with approval.";
+  const items = (...texts: string[]) =>
+    texts.map((text, index) => ({
+      rank: index + 1,
+      score: 0.9,
+      chunkId: `errors__e_${index}__00${index + 4}`,
+      documentId: "errors",
+      source: "errors.md",
+      section: "Severity: High",
+      text,
+      tokenEstimate: 20,
+      citationLabel: `[${index + 1}]`,
+    }));
+  const answer = (text: string, evidence = items(ENTRY, "- **Impact:** Low.\n- **Owner:** Support."), citations = ["[1]"]) =>
+    answerFromEvidence(JSON.stringify({ answerType: "grounded", paragraphs: [{ text, citations }] }), evidence);
+
+  it.each([
+    ["the whole line as written", "- **Impact:** Critical. Relay cannot deliver sync events to Hub."],
+    ["the line without its list marker and bold", "Owner: Platform."],
+  ])("keeps %s, with the citation it came with", (_label, text) => {
+    expect(answer(text).paragraphs).toEqual([{ text, citations: ["[1]"] }]);
+  });
+
+  it("cites no other passage that holds the same short line", () => {
+    const evidence = items("- Impact: Critical.", "- Impact: Critical.");
+    expect(answer("Impact: Critical.", evidence).paragraphs).toEqual([{ text: "Impact: Critical.", citations: ["[1]"] }]);
+    expect(answer("Impact: Critical.", evidence, []).answerType).toBe("insufficient_evidence");
+  });
+
+  it.each([
+    ["the start of a longer line", "Impact: Critical."],
+    ["a value without its label", "Critical."],
+    ["a label without its value", "Owner:"],
+    ["a changed value", "Owner: Support"],
+    ["a value that lost its sign", "Discount: 24."],
+    ["a line from another passage", "Impact: Low."],
+    ["two lines run together", "Owner: Platform. Discount: 24%."],
+    ["a line that goes on in the next one", "Window: 30"],
+    ["the section's heading", "Severity: High"],
+  ])("refuses %s", (_label, text) => {
+    expect(answer(text).answerType).toBe("insufficient_evidence");
+  });
+
+  it.each([
+    ["a heading inside the passage", "Intro text.\n\n### Impact: Critical\n\nMore."],
+    ["a bold heading", "Intro text.\n\n**Impact: Critical**\n\nMore."],
+    ["a table cell", "| Impact: Critical | Owner |\n|---|---|\n| Impact: Critical | Platform |"],
+    ["a chunk's first line, which may have lost its start", "Impact: Critical\n\nMore."],
+    ["a chunk's last line, which may have lost its end", "More.\n\n- Impact: Critical"],
+  ])("refuses %s", (_label, passage) => {
+    expect(answer("Impact: Critical", items(passage)).answerType).toBe("insufficient_evidence");
+  });
+});
+
 describe("citation completion", () => {
   const twinEvidence = addCitationLabels([
     {
