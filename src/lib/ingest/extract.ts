@@ -22,8 +22,10 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
-/** Pictures read per PDF. A scanned page is one, also when it's cut into strips or tiles. */
-const MAX_PICTURES_READ = 2 * MAX_SCANNED_PAGES;
+/** Pictures read per PDF: a scan and two photos on each page. A scanned page is one, also when it's cut into strips or tiles. */
+const MAX_PICTURES_READ = 3 * MAX_SCANNED_PAGES;
+/** Vision calls at once per PDF. At 15 s a picture the most one file may hold take 7.5 of the step's 10 minutes. */
+const MAX_VISION_CALLS = 2;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 type Unpdf = {
@@ -218,21 +220,40 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     });
   }
   let picturesRead = 0;
-  for (const index of toRead) {
-    const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
-    const isEmpty = visible(pages[index]!) === 0;
-    if (isEmpty && scans.length === 0 && mayLoseImage) {
-      throw new UploadFailure("IMAGE_TOO_LARGE");
+  const transcribed = new Map<number, string[]>();
+  const calls = new Set<Promise<void>>();
+  const failures: unknown[] = [];
+  try {
+    for (const index of toRead) {
+      const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
+      const isEmpty = visible(pages[index]!) === 0;
+      if (isEmpty && scans.length === 0 && mayLoseImage) {
+        throw new UploadFailure("IMAGE_TOO_LARGE");
+      }
+      if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
+        if (isEmpty) throw new UploadFailure(scans === "too large" ? "IMAGE_TOO_LARGE" : "PAGE_UNREADABLE");
+        continue;
+      }
+      picturesRead += scans.length;
+      const read: string[] = [];
+      transcribed.set(index, read);
+      for (let at = 0; scans.length > 0; at += 1) {
+        while (calls.size >= MAX_VISION_CALLS) await Promise.race(calls);
+        // Taken off the page, so its pixels are freed once it's encoded, not once the page is read.
+        const png = await encodePng(scans.shift()!);
+        if (failures.length > 0) throw failures[0];
+        const call: Promise<void> = readImageText(ai, "image/png", png)
+          .then((text) => void (read[at] = text), (error: unknown) => void failures.push(error))
+          .finally(() => calls.delete(call));
+        calls.add(call);
+      }
     }
-    if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
-      if (isEmpty) throw new UploadFailure(scans === "too large" ? "IMAGE_TOO_LARGE" : "PAGE_UNREADABLE");
-      continue;
-    }
-    picturesRead += scans.length;
-    const read: string[] = [];
-    for (const scan of scans) {
-      read.push(await readImageText(ai, "image/png", await encodePng(scan)));
-    }
+  } finally {
+    // A file that fails still waits for the call beside the one that did: none goes on after the step ended.
+    await Promise.all(calls);
+  }
+  if (failures.length > 0) throw failures[0];
+  for (const [index, read] of transcribed) {
     pages[index] = [pages[index]!.trim(), ...read].filter(Boolean).join("\n\n");
   }
   const text = pages.join("\n\n");
