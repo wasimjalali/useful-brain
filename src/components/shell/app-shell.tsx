@@ -42,6 +42,7 @@ import {
   type ConversationSummary,
   type PanelRegistration,
   type ShellContextValue,
+  useAddressWrite,
 } from "./shell-context";
 import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
 import { Toasts, useToastStack } from "./toasts";
@@ -223,6 +224,14 @@ export function AppShell({
     const timer = setTimeout(() => setSlowTarget(target), SLOW_PAGE_MS);
     return () => clearTimeout(timer);
   }, [switching, target]);
+  // A held question whose page never came (the person went elsewhere, or Back) is the blank chat's unsent one again.
+  const [heldQuestion, holdQuestion] = useState<string | null>(null);
+  useEffect(() => {
+    if (heldQuestion === null || switching || pathname === "/chat") return;
+    writeDraft(NEW_CHAT, heldQuestion);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    holdQuestion(null);
+  }, [heldQuestion, pathname, switching]);
   const targetPath = target.split("?")[0];
   // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
   const alreadyBlank = targetPath === "/chat" && routeFamily(pathname) === "/chat";
@@ -261,30 +270,30 @@ export function AppShell({
     void prefetchSearch();
   }, []);
 
-  const withSettings = useCallback(
-    (open: boolean) => {
-      const params = new URLSearchParams(searchParams?.toString() ?? "");
-      if (open) {
-        params.set("settings", "1");
-      } else {
-        params.delete("settings");
-      }
-      const query = params.toString();
-      return query ? `${pathname}?${query}` : pathname;
-    },
-    [pathname, searchParams],
-  );
   const settingsOpen = searchParams?.get("settings") === "1";
   // history.pushState/replaceState, not the router: Next folds them into
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
+  const writeAddress = useAddressWrite(switching);
   const openSettings = useCallback(
-    () => window.history.pushState(null, "", withSettings(true)),
-    [withSettings],
+    () =>
+      writeAddress(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("settings") === "1") return;
+        params.set("settings", "1");
+        window.history.pushState(null, "", `${window.location.pathname}?${params}`);
+      }),
+    [writeAddress],
   );
   const closeSettings = useCallback(
-    () => window.history.replaceState(null, "", withSettings(false)),
-    [withSettings],
+    () =>
+      writeAddress(() => {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("settings");
+        const query = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+      }),
+    [writeAddress],
   );
 
   const upsertConversation = useCallback((id: string, title: string) => {
@@ -485,6 +494,8 @@ export function AppShell({
       newChat,
       navigate,
       switching,
+      heldQuestion,
+      holdQuestion,
       navigated,
       outcomesSeenThrough,
       markOutcomesSeen,
@@ -502,6 +513,7 @@ export function AppShell({
       narrow,
       navigate,
       switching,
+      heldQuestion,
       navigated,
       deletedChats,
       retrievalMode,

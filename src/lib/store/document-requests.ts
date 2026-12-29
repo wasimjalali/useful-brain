@@ -105,7 +105,9 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
   const { results } = await db
     .prepare(
       `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at, message_id,
-              question_normalized AS normalized, ${EARLIER} AS earlier
+              question_normalized AS normalized, ${EARLIER} AS earlier,
+              (SELECT own.scope_document_id FROM messages answer JOIN messages own ON own.id = answer.parent_user_message_id
+               WHERE answer.id = document_requests.message_id) AS scope_document_id
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
     )
@@ -118,6 +120,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
       resolved_at: number | null;
       seen_at: number | null;
       message_id: string | null;
+      scope_document_id: string | null;
       normalized: string;
       earlier: string;
     }>();
@@ -130,6 +133,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
     unseen: row.status !== "open" && row.seen_at === null,
     followUpIn: questionBefore(row)?.chat ?? null,
     messageId: row.message_id,
+    scopeDocumentId: row.scope_document_id,
   }));
 }
 

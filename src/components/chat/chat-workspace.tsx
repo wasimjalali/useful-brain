@@ -27,7 +27,7 @@ import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
 /** The question field, for a control elsewhere in the thread. */
-export type QuestionField = { edit: (question: string) => void };
+export type QuestionField = { edit: (question: string, repeatOf?: string) => void };
 
 type ChatWorkspaceProps = {
   /** Lets an answer put its question back in the field. */
@@ -136,7 +136,12 @@ export function ChatWorkspace({
     setQuestion(picked);
     setFocusRequest((n) => n + 1);
   }
-  useImperativeHandle(field, () => ({ edit: pick }));
+  useImperativeHandle(field, () => ({
+    edit: (edited, repeatOf) => {
+      pick(edited);
+      if (draftKey) writeDraft(draftKey, edited, repeatOf);
+    },
+  }));
 
   const composer = (
     <ChatComposer

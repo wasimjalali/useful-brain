@@ -89,8 +89,11 @@ export function LibraryClient({
     );
   }, [markOutcomesSeen, newOutcome, newest, view]);
 
-  // The open document lives in the URL, so a reload or a copied link comes back to it.
+  // The open document lives in the URL, so a reload or a copied link comes back to it. While a page is on its way this
+  // waits: the write would cancel it.
+  const { switching } = shell;
   useEffect(() => {
+    if (switching) return;
     const params = new URLSearchParams(window.location.search);
     if (openId) params.set("doc", openId);
     else params.delete("doc");
@@ -101,7 +104,7 @@ export function LibraryClient({
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [openId, view]);
+  }, [openId, switching, view]);
 
   function closeReader() {
     setOpenId(null);
@@ -141,12 +144,14 @@ export function LibraryClient({
       {view === "requests" ? (
         <div className="px-12 pt-3 pb-8">
           <YourRequests
-            onAskAgain={({ question, followUpIn, messageId }) => {
+            onAskAgain={({ question, followUpIn, messageId, scopeDocumentId }) => {
               // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the
               // answer it repeats, so sent unchanged it's read where it was first asked.
               if (followUpIn) writeDraft(followUpIn, question, messageId ?? undefined);
               else writeDraft(NEW_CHAT, question);
-              shell.navigate(followUpIn ? `/chat/${encodeURIComponent(followUpIn)}` : "/chat");
+              // A first question has no chat to go back to: a new one about the same document asks it.
+              const blank = scopeDocumentId ? `/chat?scope=${encodeURIComponent(scopeDocumentId)}` : "/chat";
+              shell.navigate(followUpIn ? `/chat/${encodeURIComponent(followUpIn)}` : blank);
             }}
             requests={requests}
           />

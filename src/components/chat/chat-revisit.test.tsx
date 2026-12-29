@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/components/shell/test-router"));
@@ -9,6 +9,7 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { AppShell } from "@/components/shell/app-shell";
+import { useShell } from "@/components/shell/shell-context";
 import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
@@ -80,10 +81,21 @@ function renderApp({
   askAction,
   cancelAction,
   blankPage,
-}: { start?: string; askAction?: AskAction; cancelAction?: CancelAction; blankPage?: Promise<ReactNode> } = {}) {
+  arrives,
+}: {
+  start?: string;
+  askAction?: AskAction;
+  cancelAction?: CancelAction;
+  blankPage?: Promise<ReactNode>;
+  /** Holds back every page switched to until it resolves. */
+  arrives?: Promise<void>;
+} = {}) {
   // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
   const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
     if (href === "/chat" && blankPage) return blankPage;
+    return arrives && href !== start ? arrives.then(() => pageOf(href)) : pageOf(href);
+  });
+  const pageOf = (href: string) => {
     const id = /^\/chat\/([^?]+)/.exec(href)?.[1] ?? null;
     if (!href.startsWith("/chat")) return <p>the library</p>;
     return (
@@ -96,7 +108,13 @@ function renderApp({
         initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
       />
     );
-  });
+  };
+  let navigate: (href: string) => void = () => {};
+  const Shell = () => {
+    const shell = useShell();
+    useEffect(() => void (navigate = shell.navigate));
+    return null;
+  };
   const now = Date.now();
   render(
     <TestApp
@@ -114,13 +132,14 @@ function renderApp({
           retrievalReady
           workspace={DEFAULT_WORKSPACE_BRANDING}
         >
+          <Shell />
           {children}
         </AppShell>
       )}
       start={start}
     />,
   );
-  return { pages };
+  return { pages, navigate: (href: string) => act(async () => navigate(href)) };
 }
 
 describe("a question put back in its chat to ask again", () => {
@@ -146,6 +165,28 @@ describe("a question put back in its chat to ask again", () => {
     expect(askAction.mock.calls[1][0].repeatOfMessageId).toBeUndefined();
   });
 });
+
+/** Turn feeds a test speaks for, in the order they were opened. */
+function stubFeeds() {
+  const feeds: Array<{ url: string; closed: boolean; send: (event: object) => Promise<void> }> = [];
+  class Feed {
+    listeners: Record<string, (event: { data: string }) => void> = {};
+    own;
+    constructor(url: string) {
+      const send = (event: object) => act(async () => this.listeners.turn({ data: JSON.stringify(event) }));
+      this.own = { url, closed: false, send };
+      feeds.push(this.own);
+    }
+    addEventListener(type: string, listener: (event: { data: string }) => void) {
+      this.listeners[type] = listener;
+    }
+    close() {
+      this.own.closed = true;
+    }
+  }
+  vi.stubGlobal("EventSource", Feed);
+  return feeds;
+}
 
 const never = () => new Promise<never>(() => {});
 const rereads = (id: string) => requests.filter((url) => url === `/api/conversations/${id}`).length;
@@ -194,23 +235,7 @@ describe("revisiting a chat", () => {
   });
 
   it("keeps a half-written answer when the person leaves the chat and comes back", async () => {
-    const feeds: Array<{ url: string; closed: boolean; send: (event: object) => Promise<void> }> = [];
-    class Feed {
-      listeners: Record<string, (event: { data: string }) => void> = {};
-      own;
-      constructor(url: string) {
-        const send = (event: object) => act(async () => this.listeners.turn({ data: JSON.stringify(event) }));
-        this.own = { url, closed: false, send };
-        feeds.push(this.own);
-      }
-      addEventListener(type: string, listener: (event: { data: string }) => void) {
-        this.listeners[type] = listener;
-      }
-      close() {
-        this.own.closed = true;
-      }
-    }
-    vi.stubGlobal("EventSource", Feed);
+    const feeds = stubFeeds();
     const shown = { seq: 1, at: 1, kind: "paragraph", index: 0, text: "Leave lasts sixteen weeks.", citations: ["[1]"] };
     const running = { requestId: "r1", question: "a slow question", startedAt: Date.now() };
     brain.c1 = view("c1", [turn("m1", "first question")], running);
@@ -511,6 +536,118 @@ describe("revisiting a chat", () => {
       await act(async () => void fireEvent.click(await within(search).findByRole("option", { name: /New chat/ })));
       expect(screen.queryByText("first question")).toBeNull();
       expect(`${window.location.pathname}${window.location.search}`).toBe("/chat");
+    });
+  });
+
+  describe("while a page is on its way", () => {
+    const handbook = { id: "d1", title: "Handbook", version: "1.0", effectiveDate: "2026-02-01", reviewBy: null, ownerDepartment: "HR" };
+    const rest = { fileName: "handbook.md", readers: { kind: "everyone" as const, names: [] }, hasOriginal: false };
+    const sections = [{ heading: "Leave", text: "Ask your manager." }];
+    let arrive: () => void;
+    let arrives: Promise<void>;
+    beforeEach(() => {
+      arrives = new Promise((resolve) => (arrive = resolve));
+      loadDocument.mockResolvedValue(actionSuccess({ ...handbook, ...rest, sections }));
+    });
+    afterEach(() => void loadDocument.mockResolvedValue(actionFailure(new AppError("NOT_FOUND", "x", false))));
+    const land = () => act(async () => arrive());
+    const thread = () => within(screen.getByRole("log"));
+    const askNow = async (question: string) => {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    };
+    const address = () => `${window.location.pathname}${window.location.search}`;
+    const askAboutThis = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Expand" }));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about this" })));
+    };
+
+    it.each([
+      ["New chat", "/chat/c1", () => open(/New chat/), undefined],
+      ["Ask about this in a saved chat", "/chat/c1?evidence=cited&doc=d1", askAboutThis, "d1"],
+      ["Ask about this in a blank chat", "/chat?doc=d1", askAboutThis, "d1"],
+    ])("a question sent right after %s shows in the new chat, keeps its document and gets its own address", async (_name, start, leave, scope) => {
+      const feeds = stubFeeds();
+      const askAction = vi.fn<AskAction>(never);
+      renderApp({ start, askAction, arrives });
+      await leave();
+      await askNow("asked early");
+      expect(thread().getByText("asked early")).toBeInTheDocument();
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early", conversationId: null });
+      expect(askAction.mock.calls[0][0].scopeDocumentId).toBe(scope);
+      await feeds.at(-1)!.send({ seq: 1, at: 1, kind: "started", conversationId: "c9" });
+      expect(window.location.pathname).toBe("/chat/c9");
+      expect(new URLSearchParams(window.location.search).has("scope")).toBe(false);
+      expect(thread().getByText("asked early")).toBeInTheDocument();
+      expect(screen.queryByText("first question")).toBeNull();
+      expect(screen.getByLabelText("Question")).toHaveValue("");
+    });
+
+    it("a question sent early is unsent again when the person goes elsewhere first, or stops it", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      const { navigate } = renderApp({ askAction, cancelAction: never, arrives });
+      await open(/New chat/);
+      await askNow("asked early");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early");
+      await askNow("asked again");
+      await navigate("/library");
+      await land();
+      expect(screen.getByText("the library")).toBeInTheDocument();
+      await open(/New chat/);
+      expect(screen.getByLabelText("Question")).toHaveValue("asked again");
+      expect(askAction).not.toHaveBeenCalled();
+    });
+
+    it("a new chat that gets its address then moves to it once the page is here, and keeps what the page opened", async () => {
+      const feeds = stubFeeds();
+      const { navigate } = renderApp({ start: "/chat", askAction: never, arrives });
+      await askNow("a slow question");
+      await navigate("/chat?doc=d1");
+      await feeds[0].send({ seq: 1, at: 1, kind: "started", conversationId: "c9" });
+      await land();
+      expect(window.location.pathname).toBe("/chat/c9");
+      expect(new URLSearchParams(window.location.search).get("doc")).toBe("d1");
+      expect(await screen.findByRole("heading", { level: 2, name: "Handbook" })).toBeInTheDocument();
+      expect(thread().getByText("a slow question")).toBeInTheDocument();
+    });
+
+    it("one document's link gives way to another's", async () => {
+      const { navigate } = renderApp({ start: "/chat?doc=d1", arrives });
+      await screen.findByRole("heading", { level: 2, name: "Handbook" });
+      await navigate("/chat?doc=d2");
+      await land();
+      expect(new URLSearchParams(window.location.search).get("doc")).toBe("d2");
+      expect(loadDocument).toHaveBeenLastCalledWith({ documentId: "d2" });
+    });
+
+    it("dropping the document doesn't cancel the page, nor take another document from it", async () => {
+      const { navigate } = renderApp({ start: "/chat?scope=d1", arrives });
+      await navigate("/chat?scope=d2");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" })));
+      await land();
+      expect(new URLSearchParams(window.location.search).get("scope")).toBe("d2");
+      expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    });
+
+    it("Exit from View as doesn't cancel the page", async () => {
+      const { navigate } = renderApp({ start: "/chat?viewAs=p1", arrives });
+      await navigate("/library");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Exit" })));
+      await land();
+      expect(address()).toBe("/library");
+      expect(screen.getByText("the library")).toBeInTheDocument();
+    });
+
+    it("Settings opens over the page once it's here", async () => {
+      renderApp({ arrives });
+      await open("Library");
+      await act(async () => void fireEvent.click(within(rail()).getByRole("button", { name: "Settings" })));
+      await land();
+      expect(address()).toBe("/library?settings=1");
+      expect(screen.getByText("the library")).toBeInTheDocument();
     });
   });
 

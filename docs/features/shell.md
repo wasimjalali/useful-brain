@@ -38,6 +38,7 @@ Shell: fast first paint and instant switching
   Selector: the rail's links; the busy skeletons ([aria-busy="true"]) on a full page load or a slow switch
   Expected: the first bytes wait up to 300 ms for the identity and chat list, so the real shell usually paints first. A slower load sends the shell's skeleton (rail rows and an empty stage), then the real shell streams in over it. Its page shows a quiet skeleton (a thread for a saved chat), never a blank screen. A saved chat loads without waiting on the starter questions, which join when Brain answers.
             Switching never paints a loading state on the way: the rail marks the clicked row at once, the page being left stays whole until the next one is ready, and only a switch slower than 400 ms shows the next page's skeleton. There's no fade in or out. A link loads its page once the pointer or focus rests on it for 60 ms, or when pressed.
+            Opening Settings while a page is on its way doesn't cancel that page: Settings opens over it once it's here.
             New chat blanks the open chat at once, before its own page arrives. Leaving it before then (the browser's
             Back, the chat's row or Undo) shows that chat again. So does Back or Forward to a chat started in this tab,
             whose history entry still holds the blank page: it paints what the tab last showed, reads it again and reattaches a

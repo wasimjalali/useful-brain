@@ -456,6 +456,7 @@ describe("Your requests", () => {
     unseen: false,
     followUpIn: null,
     messageId: null,
+    scopeDocumentId: null,
     ...over,
   });
   const resolvedAt = Date.UTC(2026, 11, 3, 10);
@@ -507,6 +508,16 @@ describe("Your requests", () => {
     // Its answer is in another chat, so a new one can't name it.
     expect(draftRepeatOf(NEW_CHAT, "Can Contractors  take leave?")).toBeUndefined();
     expect(push).toHaveBeenCalledWith("/chat");
+  });
+
+  it("Ask again on a first question about one document opens a new chat about that document", () => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const scoped = request("e", { status: "answered", resolvedAt, messageId: "m-e", scopeDocumentId: "doc-1" });
+    renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask again: Question e?" }));
+    expect(readDraft(NEW_CHAT)).toBe("Question e?");
+    expect(push).toHaveBeenCalledWith("/chat?scope=doc-1");
   });
 
   it("Ask again takes a follow-up back to its own chat with the answer it repeats, and leaves a new chat's draft alone", () => {

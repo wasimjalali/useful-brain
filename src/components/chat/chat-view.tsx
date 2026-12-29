@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 
 import { conversationIdFromPath } from "@/components/shell/nav";
 import { PageSkeleton } from "@/components/shell/page-skeleton";
-import { ShellPanel, useShell } from "@/components/shell/shell-context";
+import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-context";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
@@ -109,9 +109,8 @@ export function ChatSession(props: ChatViewProps) {
   // The chat the blank page on screen started, whose address it then took.
   const [started, setStarted] = useState<{ id: string; nonce: number } | null>(null);
   const onStarted = useCallback((id: string) => setStarted({ id, nonce: newChatNonce }), [newChatNonce]);
-  // Back to another chat drops that one's view, so Forward opens it again. While New chat is on its way the address is
-  // still the last chat's, and a question asked by then has already named its own.
-  if (started && addressed && addressed !== started.id && !newChatChosen) setStarted(null);
+  // Back to another chat drops that one's view, so Forward opens it again.
+  if (started && addressed && addressed !== started.id) setStarted(null);
   // That address's history entry keeps the blank page, so the browser's Back brings the blank page for a saved chat.
   // It's opened here as any revisited chat is.
   const own = started !== null && started.id === addressed && started.nonce === newChatNonce;
@@ -122,7 +121,8 @@ export function ChatSession(props: ChatViewProps) {
 }
 
 function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: string) => void }) {
-  const { newChatNonce, newChatChosen, newChat, navigated, deletedChats, showToast } = useShell();
+  const { newChatNonce, newChatChosen, newChat, navigated, deletedChats, showToast, switching } = useShell();
+  const writeAddress = useAddressWrite(switching);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // /chat?viewAs=<principalId> comes from the People page. Exit remembers which
@@ -170,8 +170,12 @@ function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: str
       onStarted={onStarted}
       onExitViewAs={() => {
         setDismissedViewAs(viewAsParam);
-        window.history.replaceState(null, "", window.location.pathname);
-        newChat();
+        writeAddress(() => {
+          // A page that arrived meanwhile without it has already ended View as.
+          if (new URLSearchParams(window.location.search).get("viewAs") !== viewAsParam) return;
+          window.history.replaceState(null, "", window.location.pathname);
+          newChat();
+        });
       }}
       scopeDocumentId={scopeDocumentId}
       seedFromUrl={seedFromUrl}
@@ -282,8 +286,11 @@ function ChatView({
 }) {
   const shell = useShell();
   const questionField = useRef<QuestionField>(null);
-  const editQuestion = useCallback((question: string) => questionField.current?.edit(question), []);
+  const editQuestion = useCallback((question: string, repeatOf?: string) => questionField.current?.edit(question, repeatOf), []);
   const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const { switching, heldQuestion, holdQuestion } = shell;
+  const writeAddress = useAddressWrite(switching);
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
@@ -361,16 +368,33 @@ function ChatView({
   }, [chatId, pendingQuestion, pendingRequestId, savedTitle, startedAt, turns, viewAsId]);
 
   function moveTo(id: string) {
-    // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
-    const path = `/chat/${id}`;
-    if (window.location.pathname !== path) {
+    writeAddress(() => {
+      const path = `/chat/${id}`;
+      if (window.location.pathname === path) return;
       onStarted(id);
-      const params = new URLSearchParams(window.location.search);
-      params.delete("scope");
-      const query = params.toString();
-      window.history.replaceState(null, "", `${path}${query ? `?${query}` : ""}`);
-    }
+      // Keep the query string: it carries the open evidence panel.
+      window.history.replaceState(null, "", `${path}${window.location.search}`);
+    });
   }
+
+  function send(question: string, repeatOf?: string) {
+    // The blank chat's own page isn't here yet: it asks the question.
+    if (switching && shell.newChatChosen && chat.conversationId === null) {
+      holdQuestion(question);
+      return;
+    }
+    void chat.submit(question, { repeatOf });
+    // The document was the first question's alone.
+    if (scoped) dropScope();
+  }
+  const taken = useRef(false);
+  useEffect(() => {
+    if (heldQuestion === null) taken.current = false;
+    if (heldQuestion === null || taken.current || switching || pathname !== "/chat") return;
+    taken.current = true;
+    holdQuestion(null);
+    send(heldQuestion);
+  });
 
   // --- evidence panel ------------------------------------------------------
   const [initialUrl] = useState(() => parseEvidenceUrl(searchParams ?? new URLSearchParams()));
@@ -527,15 +551,18 @@ function ChatView({
 
   function dropScope() {
     setDroppedScope(scopeDocumentId);
-    const params = new URLSearchParams(window.location.search);
-    params.delete("scope");
-    const next = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+    writeAddress(() => {
+      const params = new URLSearchParams(window.location.search);
+      // Another document's page may have arrived meanwhile.
+      if (params.get("scope") !== scopeDocumentId) return;
+      params.delete("scope");
+      const next = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+    });
   }
 
   // The panel state lives in the URL without navigating. While a page is on its way the address is still the one being
   // left, and this write would cancel it (Ask about this from an open reader): it waits.
-  const { switching } = shell;
   const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
   const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
   // A citation with a highlight is its own place in the document; without one, the section is what a reload opens at.
@@ -800,10 +827,11 @@ function ChatView({
       savedTitle ??
       deriveConversationTitle(turns[0].question))
     : "";
-  const showScope = scoped !== null && turns.length === 0 && !chat.pendingQuestion;
+  const shownPending = chat.pendingQuestion ?? (chat.conversationId === null ? heldQuestion : null);
+  const showScope = scoped !== null && turns.length === 0 && !shownPending;
   const placeholder = viewed
     ? `Ask as ${viewed.displayName}`
-    : turns.length > 0 || chat.pendingQuestion
+    : turns.length > 0 || shownPending
       ? "Ask a follow-up"
       : showScope
         ? "Ask about this document"
@@ -841,13 +869,18 @@ function ChatView({
         onStop={
           cancelAction
             ? () => {
+                if (heldQuestion !== null) {
+                  holdQuestion(null);
+                  editQuestion(heldQuestion);
+                  return;
+                }
                 acted.current = true;
                 void chat.stop();
               }
             : undefined
         }
-        onSubmit={(value, repeatOf) => void chat.submit(value, { repeatOf })}
-        pendingQuestion={chat.pendingQuestion}
+        onSubmit={send}
+        pendingQuestion={shownPending}
         placeholder={placeholder}
         scope={
           showScope && scoped
@@ -909,7 +942,8 @@ function ChatView({
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
-                onEditQuestion={() => editQuestion(turn.question)}
+                // It names the answer it repeats: sent unchanged, the question keeps its document and its place, as in Retry.
+                onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}
