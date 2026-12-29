@@ -77,7 +77,10 @@ export function harnessProvenance(
 
 // Bumped when scoring semantics change so a resume never mixes rows scored
 // under different identity or metric rules.
-const HARNESS_VERSION = 5;
+const HARNESS_VERSION = 6;
+
+/** A scored turn with the answer it scored, so a changed key or scorer can be run on it again. */
+export type LiveResult = NorthwindAnswerScore & { given?: NorthwindAnswerForEval };
 
 type LiveCheckpoint = {
   harnessVersion?: number;
@@ -90,7 +93,7 @@ type LiveCheckpoint = {
   questionSetDigest?: string;
   /** Whether unavailable turns were scored as failures; a resume must use the same setting. */
   scoreUnavailable?: boolean;
-  results: NorthwindAnswerScore[];
+  results: LiveResult[];
   latenciesMs?: Record<string, number>;
 };
 
@@ -103,6 +106,7 @@ export function questionSetDigest(questions: EvalQuestion[]): string {
     forbidden: question.forbiddenDocumentIds,
     sections: question.expectedSections,
     // Left out when undefined, so older sets keep their digest.
+    alsoAccepted: question.alsoAcceptedDocumentIds,
     mustNotCite: question.mustNotCiteDocumentIds,
     facts: question.expectedFacts,
     principal: question.principal,
@@ -477,7 +481,7 @@ export async function runLiveLayer(
   config: LiveLayerConfig = {},
 ): Promise<{
   generationId: string;
-  results: NorthwindAnswerScore[];
+  results: LiveResult[];
   latenciesMs: Record<string, number>;
   pipelineVersion: string | undefined;
 }> {
@@ -486,7 +490,7 @@ export async function runLiveLayer(
   const expectedModel = config.expectedModel ?? model ?? CHAT_MODEL_ID;
   const score = config.score ?? scoreNorthwindAnswer;
   const digest = questionSetDigest(questions);
-  let results: NorthwindAnswerScore[] = [];
+  let results: LiveResult[] = [];
   let latenciesMs: Record<string, number> = {};
   let pipelineVersion: string | undefined;
   if (resume) {
@@ -576,8 +580,8 @@ export async function runLiveLayer(
     }
     pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion, config.reasoningEffort);
     assertNoFailedCalls(question.questionId, response);
-    const scored = score(question, toEvalAnswer(response));
-    results.push(scored);
+    const given = toEvalAnswer(response);
+    results.push({ ...score(question, given), given });
     writeJson(paths.checkpoint, {
       harnessVersion: HARNESS_VERSION,
       brainUrl,

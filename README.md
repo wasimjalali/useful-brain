@@ -9,7 +9,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 ![A cited answer beside the Evidence panel, which highlights the exact sentences it used.](docs/images/readme/chat-evidence.jpg)
 
 - **Access control before retrieval.** Departments, roles and groups decide who can read each document. Denied text never reaches the model.
-- **Measured, not assumed.** 118 of 120 (98.3%) on the locked benchmark, with zero access leaks. [See how](#the-eval-story-72-to-983-without-touching-the-scorer).
+- **Measured, not assumed.** 114 of 120 locked questions right on Brightwell, a made-up company with 91 documents in eight formats, with zero access leaks. [See the result](evals/system-evals/2026-12-29-answer-key.md).
 - **Hybrid search.** Keyword and vector search, fused and reranked, with a calibrated relevance floor.
 - **Safe updates.** New documents build a draft that must pass its checks before anyone sees it, and a failed draft never touches the live version.
 - **Shipped through CI.** Type checks, unit tests, browser tests, accessibility checks and a dependency audit run on every pull request. Deploys run migrations and a health check, with a documented rollback.
@@ -75,9 +75,9 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 | Pass 3: pointer-triggered coverage (2026-09-06) | **118/120 (98.3%)** | corpus-agnostic fixes only, unanswerable 10/10 |
 | Current chat model (2026-10-25) | **118/120 (98.3%)** | DeepSeek V4.1 Flash on the fixed build, zero leaks |
 
-Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule has changed.
+Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule changed on this battery.
 
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. On the model it runs now, it scored 113/120 in each of [two runs on 2026-12-28](evals/system-evals/2026-12-28-answer-model-1214.md), with zero leaks.
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 114/120 in the last of [two runs on 2026-12-29](evals/system-evals/2026-12-29-answer-key.md), with zero leaks. That day the answer key changed: it now accepts every document that states the fact, and checks that the answer states it. The score before, 113/120, used the old key, so the two don't compare. The old key gives the same new answers 113.
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 

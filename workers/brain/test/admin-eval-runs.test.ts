@@ -24,7 +24,7 @@ import {
 import { DEMO_MODEL_ID, createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
 import { answerConfigVersion } from "../../../src/lib/models/answer-model";
 import { CHAT_MODEL_ID } from "../../../src/lib/models/selection";
-import { askedQuestion } from "../../../src/lib/eval/asked-questions";
+import { askedQuestion, withAnswerKey } from "../../../src/lib/eval/asked-questions";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { activeGenerationId, promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
@@ -139,7 +139,7 @@ async function seedRun(input: {
       generationId,
       input.heartbeatAt ?? input.startedAt,
       PROMPT_VERSION,
-      answerConfigVersion({}),
+      withAnswerKey(answerConfigVersion({})),
     )
     .run();
 }
@@ -187,7 +187,7 @@ describe("eval run routes", () => {
     expect(run).toMatchObject({ status: "running", total: JORDANS.length, done: 0, startedBy: "Jordan Ellis" });
     expect(run.corpusGenerationId).toMatch(/\S/);
     expect(run.promptVersion).toMatch(/\S/);
-    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high$/);
+    expect(run.retrievalConfigVersion).toMatch(/^real-stack\|.*\|effort-high\|key-[0-9a-f]{12}$/);
     expect(sent).toEqual([{ kind: "eval_run", runId: run.id, index: 0 }]);
 
     const second = await call("/admin/evals/runs", cookies["member-jordan"], "POST");
@@ -326,6 +326,32 @@ describe("eval run routes", () => {
     await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs WHERE started_at >= 3000`).run();
     const { runs } = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
     expect(runs.map((run) => run.previousId)).toEqual(["eval-prev", null, null, null]);
+  });
+
+  it("never compares a run with one scored by another answer key, or with the full check when its key is older", async () => {
+    const scoredBy = async (id: string, startedAt: number, config: string) => {
+      await seedRun({ id, status: "completed", startedAt, results: JORDANS.map((question) => result(question)) });
+      await env.OPERATIONS_DB.prepare(`UPDATE eval_runs SET retrieval_config_version = ? WHERE id = ?`).bind(config, id).run();
+    };
+    const settings = answerConfigVersion({});
+    await scoredBy("eval-no-key-1", 1000, settings);
+    await scoredBy("eval-no-key-2", 2000, settings);
+    await scoredBy("eval-other-key", 3000, `${settings}|key-0123456789ab`);
+    await scoredBy("eval-now-1", 4000, withAnswerKey(settings));
+    await scoredBy("eval-now-2", 5000, withAnswerKey("other-settings"));
+    const { runs } = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
+    expect(runs.map((run) => [run.id, run.previousId])).toEqual([
+      ["eval-now-2", "eval-now-1"],
+      ["eval-now-1", null],
+      ["eval-other-key", null],
+      ["eval-no-key-2", "eval-no-key-1"],
+      ["eval-no-key-1", null],
+    ]);
+    expect(await open("eval-now-1")).toMatchObject({ previous: null, newlyFailing: [], newlyPassing: [] });
+    expect((await open("eval-now-2")).previous?.id).toBe("eval-now-1");
+    expect((await open("eval-now-1")).fullCheckPassed).toBe(JORDANS.length);
+    expect((await open("eval-other-key")).fullCheckPassed).toBeNull();
+    expect((await open("eval-no-key-2")).fullCheckPassed).toBeNull();
   });
 
   it("counts the questions an admin can't read, and says nothing else about them", async () => {
@@ -492,7 +518,8 @@ describe("eval run steps", () => {
   it.each([
     ["prompt", "prompt_version", "grounded-answer.before"],
     ["retrieval settings", "retrieval_config_version", "real-stack-before"],
-    ["model's reasoning effort", "retrieval_config_version", answerConfigVersion({}).replace("effort-high", "effort-low")],
+    ["model's reasoning effort", "retrieval_config_version", withAnswerKey(answerConfigVersion({}).replace("effort-high", "effort-low"))],
+    ["answer key", "retrieval_config_version", answerConfigVersion({})],
     ["answer model", "answer_model", "another-model"],
   ])("stops a run when the %s changed, so no run mixes two versions of the app", async (_name, column, value) => {
     await seedRun({ id: "eval-redeployed", status: "running", startedAt: Date.now(), total: JORDANS.length, results: [result("bw001")] });

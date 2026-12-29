@@ -1,9 +1,9 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BRIGHTWELL_CATEGORIES, BRIGHTWELL_LOCKED_FILE, BRIGHTWELL_TUNING_FILE, loadBrightwellQuestions } from "./brightwell-questions";
+import { BRIGHTWELL_CATEGORIES, BRIGHTWELL_LOCKED_FILE, BRIGHTWELL_TUNING_FILE, loadBrightwellQuestions, type BrightwellQuestion } from "./brightwell-questions";
 import { brightwellSeedDocuments } from "./brightwell-seed";
 import {
   assertBrightwellCorpus,
@@ -19,12 +19,14 @@ import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "../models/selection";
 
 const { questions: locked } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
 
-function answerCiting(documentIds: string[]) {
+const factsOf = (question: BrightwellQuestion) => (question.expectedFacts ?? []).map(([spelling]) => spelling).join(", ");
+
+function answerCiting(documentIds: string[], text = "Twenty days.") {
   return {
-    answer: "Twenty days.",
+    answer: text,
     structuredAnswer: {
       answerType: "grounded" as const,
-      paragraphs: [{ text: "Twenty days.", citations: documentIds.map((_, index) => `S${index + 1}`) }],
+      paragraphs: [{ text, citations: documentIds.map((_, index) => `S${index + 1}`) }],
     },
     retrieval: {
       results: documentIds.map((documentId, index) => ({ source: documentId, citationLabel: `S${index + 1}`, documentId })),
@@ -44,8 +46,9 @@ describe("Brightwell questions on the shared scorer", () => {
       expect(mapped[index].category).toBe(expected ?? "factual");
     }
     const crossDoc = locked.find((question) => question.category === "cross_doc" && question.expectedDocumentIds.length > 1)!;
-    const partial = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds.slice(0, 1)));
-    const full = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds));
+    const facts = factsOf(crossDoc);
+    const partial = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds.slice(0, 1), facts));
+    const full = scoreBrightwellAnswer(toEvalQuestion(crossDoc), answerCiting(crossDoc.expectedDocumentIds, facts));
     expect([partial.status, full.status]).toEqual(["fail", "pass"]);
   });
 
@@ -192,7 +195,7 @@ describe("the live layer with Brightwell's config", () => {
       }
       expect(body).not.toHaveProperty("evalModel");
       return Response.json({
-        ...answerCiting(question.expectedDocumentIds),
+        ...answerCiting(question.expectedDocumentIds, factsOf(question)),
         assumedPrincipal: { userId: question.principal.userId },
         answerModel,
         promptVersion: "test",
@@ -229,6 +232,9 @@ describe("the live layer with Brightwell's config", () => {
     const live = await run();
     expect(seeded).toEqual([{ id: "bw_seed" }]);
     expect(live.results.map((result) => result.status)).toEqual(["pass"]);
+    // The kept answer is enough to score the run again.
+    const { given, ...scored } = (JSON.parse(readFileSync(paths.checkpoint, "utf8")) as typeof live).results[0];
+    expect(scoreBrightwellAnswer(toEvalQuestion(question), given!)).toEqual(scored);
   });
 
   it("fails closed when the backend answers with another model", async () => {

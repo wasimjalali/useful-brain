@@ -150,6 +150,16 @@
       "expected_sections": [
         "Release 9.1.0, April 2026"
       ],
+      "expected_facts": [
+        [
+          "Hub Professional",
+          "Professional"
+        ],
+        [
+          "Hub Enterprise",
+          "Enterprise"
+        ]
+      ],
       "answer": "No. Offline mode (added in Hub 9.1.0) is available on Hub Professional and Hub Enterprise only; on Hub Essentials the mobile app stays online-only.",
       "evidence": [
         {
@@ -170,6 +180,27 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Release 9.4.0, October 2026"
+      ],
+      "expected_facts": [
+        [
+          "changes the default",
+          "changed the default",
+          "change the default",
+          "changing the default",
+          "default changed",
+          "default was changed",
+          "default has changed",
+          "new default",
+          "old default",
+          "previous default",
+          "default for new appointments",
+          "default is now",
+          "default assignment changed",
+          "by design",
+          "expected behaviour",
+          "expected behavior",
+          "intended"
+        ]
       ],
       "answer": "No. Hub 9.4.0 changed the default for new appointments to \"one technician\"; the old default was \"any available technician\", and teams can change it in the admin console.",
       "evidence": [
@@ -192,6 +223,27 @@
       "expected_sections": [
         "Regions"
       ],
+      "expected_facts": [
+        [
+          "planned migration",
+          "migration"
+        ],
+        [
+          "normal change",
+          "Change Management Policy",
+          "change management"
+        ],
+        [
+          "written agreement",
+          "written consent",
+          "written approval",
+          "agreement in writing",
+          "consent in writing",
+          "agree in writing",
+          "agrees in writing",
+          "agreed in writing"
+        ]
+      ],
       "answer": "For the platform account, the move can only happen through a planned migration, which is a normal change under the Change Management Policy and needs the customer's written agreement. (A Lantern portal's own region can't change after go-live; the customer sets up a new portal and migrates the data.)",
       "evidence": [
         {
@@ -212,6 +264,17 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "How to Request Access"
+      ],
+      "expected_facts": [
+        [
+          "12 months",
+          "12 month",
+          "twelve months",
+          "twelve month",
+          "one year",
+          "1 year",
+          "a year"
+        ]
       ],
       "answer": "Standard production access can be granted for up to 12 months.",
       "evidence": [
@@ -234,6 +297,16 @@
       "expected_sections": [
         "Timeline"
       ],
+      "expected_facts": [
+        [
+          "38 minutes",
+          "38 minute",
+          "thirty-eight minutes",
+          "thirty-eight minute",
+          "38 mins",
+          "38 min"
+        ]
+      ],
       "answer": "About 38 minutes passed between the first handshake failure and the page.",
       "evidence": [
         {
@@ -254,6 +327,18 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Annual Meeting and Governance"
+      ],
+      "expected_facts": [
+        [
+          "June 24",
+          "24 June",
+          "June 24th",
+          "24th June",
+          "24th of June",
+          "Jun 24",
+          "24 Jun",
+          "2027-06-24"
+        ]
       ],
       "answer": "The annual shareholder meeting is on June 24, 2027.",
       "evidence": [
@@ -276,6 +361,18 @@
       "expected_sections": [
         "Item 4: Committee Reports"
       ],
+      "expected_facts": [
+        [
+          "August 27",
+          "27 August",
+          "August 27th",
+          "27th August",
+          "27th of August",
+          "Aug 27",
+          "27 Aug",
+          "2026-08-27"
+        ]
+      ],
       "answer": "The audit committee met on August 27, 2026, two weeks before the September 10 board meeting.",
       "evidence": [
         {
@@ -297,6 +394,15 @@
       "expected_sections": [
         "Due Diligence"
       ],
+      "expected_facts": [
+        [
+          "30 days",
+          "30 day",
+          "thirty days",
+          "thirty day",
+          "30 calendar days"
+        ]
+      ],
       "answer": "Due diligence runs for at least 30 days for every deal.",
       "evidence": [
         {
@@ -314,15 +420,31 @@
       "expected_document_ids": [
         "bw_executive_executive_severance_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_executive_executive_severance_policy": [
+          "bw_executive_board_reporting_calendar"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "VP Severance"
+      ],
+      "expected_facts": [
+        [
+          "CEO",
+          "Chief Executive Officer",
+          "Chief Executive"
+        ]
       ],
       "answer": "The CEO approves it after review by the CPO. The compensation committee is not involved, except in its annual review of the policy; it approves CEO and C-suite severance, not VP severance.",
       "evidence": [
         {
           "document_id": "bw_executive_executive_severance_policy",
           "quote": "VP severance is approved by the CEO after review by the CPO. The compensation committee is not involved, except in the annual review of this policy."
+        },
+        {
+          "document_id": "bw_executive_board_reporting_calendar",
+          "quote": "VP severance is approved by the CEO, as the Executive Severance Policy sets out."
         }
       ],
       "note": "Single approver fact from the Executive Severance Policy; tests telling VP approval apart from the CEO and C-suite path in the same document."
@@ -335,15 +457,52 @@
       "expected_document_ids": [
         "bw_executive_company_priorities_2027"
       ],
+      "also_accepted_document_ids": {
+        "bw_executive_company_priorities_2027": [
+          "bw_engineering_relay_connector_catalog",
+          "bw_support_relay_sync_troubleshooting_runbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Priority 1: Launch Relay 5 in Q1 2027"
+      ],
+      "expected_facts": [
+        [
+          "70 connectors",
+          "70 connector",
+          "seventy connectors",
+          "70",
+          "seventy"
+        ],
+        [
+          "version 4",
+          "version of 4",
+          "version is 4",
+          "version number 4",
+          "version: 4",
+          "v4",
+          "Relay 4",
+          "version four"
+        ]
       ],
       "answer": "Relay runs about 70 connectors and is on major version 4.",
       "evidence": [
         {
           "document_id": "bw_executive_company_priorities_2027",
           "quote": "Today it runs about 70 connectors and is on major version 4."
+        },
+        {
+          "document_id": "bw_engineering_relay_connector_catalog",
+          "quote": "Relay has about 70 connectors."
+        },
+        {
+          "document_id": "bw_engineering_relay_connector_catalog",
+          "quote": "Relay is on major version 4."
+        },
+        {
+          "document_id": "bw_support_relay_sync_troubleshooting_runbook",
+          "quote": "Relay is the data integration product, with about 70 connectors and a current major version of 4."
         }
       ],
       "note": "Single fact from the public CEO priorities memo; asker is a realistic support employee."
@@ -359,6 +518,17 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Forecasting During the Year"
+      ],
+      "expected_facts": [
+        [
+          "formal review",
+          "formally reviewed",
+          "formal budget review",
+          "formal CFO review",
+          "review with the CFO",
+          "reviewed with the CFO",
+          "CFO review"
+        ]
       ],
       "answer": "Yes. A department forecast running more than 5% over its budget triggers a formal review with the CFO.",
       "evidence": [
@@ -381,6 +551,12 @@
       "expected_sections": [
         "Flights"
       ],
+      "expected_facts": [
+        [
+          "VP",
+          "Vice President"
+        ]
+      ],
       "answer": "Yes. A business class fare above $2,000 needs VP approval before booking (TripLane enforces the check).",
       "evidence": [
         {
@@ -401,6 +577,20 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Retroactive Approval (F-140)"
+      ],
+      "expected_facts": [
+        [
+          "F-140"
+        ],
+        [
+          "5 business days",
+          "5 business day",
+          "five business days",
+          "five business day",
+          "5 working days",
+          "5 working day",
+          "five working days"
+        ]
       ],
       "answer": "They must file an F-140 (Retroactive Approval) within five business days.",
       "evidence": [
@@ -423,6 +613,23 @@
       "expected_sections": [
         "Late Payment"
       ],
+      "expected_facts": [
+        [
+          "60 days",
+          "60 day",
+          "sixty days",
+          "sixty day",
+          "60 or more days",
+          "60-days"
+        ],
+        [
+          "10 days",
+          "10 day",
+          "ten days",
+          "ten day",
+          "10 calendar days"
+        ]
+      ],
       "answer": "Service can be suspended once the account is 60 days overdue, after 10 days' written notice to the customer.",
       "evidence": [
         {
@@ -443,6 +650,16 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Invoice Cut-Off"
+      ],
+      "expected_facts": [
+        [
+          "12:00",
+          "noon",
+          "12 pm",
+          "12pm",
+          "12 p.m.",
+          "midday"
+        ]
       ],
       "answer": "By 12:00 local time (the approver's office time) on the Tuesday before the Thursday run.",
       "evidence": [
@@ -465,6 +682,16 @@
       "expected_sections": [
         "Pay and Payroll"
       ],
+      "expected_facts": [
+        [
+          "May 1",
+          "1 May",
+          "May 1st",
+          "1st May",
+          "1st of May",
+          "2027-05-01"
+        ]
+      ],
       "answer": "Pay changes after the annual review take effect on May 1.",
       "evidence": [
         {
@@ -485,6 +712,16 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Interview Loop"
+      ],
+      "expected_facts": [
+        [
+          "45 minutes",
+          "45 minute",
+          "forty-five minutes",
+          "forty-five minute",
+          "45 mins",
+          "45 min"
+        ]
       ],
       "answer": "The technical or functional interview with a peer is 45 minutes.",
       "evidence": [
@@ -507,6 +744,17 @@
       "expected_sections": [
         "Outcomes"
       ],
+      "expected_facts": [
+        [
+          "10 business days",
+          "10 business day",
+          "ten business days",
+          "ten business day",
+          "10 working days",
+          "10 working day",
+          "ten working days"
+        ]
+      ],
       "answer": "They can appeal to HR within 10 business days of the written notice.",
       "evidence": [
         {
@@ -527,6 +775,14 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Sabbatical"
+      ],
+      "expected_facts": [
+        [
+          "3 months",
+          "3 month",
+          "three months",
+          "three month"
+        ]
       ],
       "answer": "Sabbatical requests go to HR at least three months ahead.",
       "evidence": [
@@ -549,6 +805,18 @@
       "expected_sections": [
         "Flexible Schedules"
       ],
+      "expected_facts": [
+        [
+          "department head",
+          "department heads",
+          "department's head",
+          "head of the department",
+          "head of your department",
+          "head of department",
+          "dept head",
+          "department lead"
+        ]
+      ],
       "answer": "Manager approval, plus the department head's approval because the shift is more than one hour.",
       "evidence": [
         {
@@ -570,6 +838,15 @@
       "expected_sections": [
         "5. Audit Rights"
       ],
+      "expected_facts": [
+        [
+          "30 days",
+          "30 day",
+          "thirty days",
+          "thirty day",
+          "30 calendar days"
+        ]
+      ],
       "answer": "Under the standard DPA the customer gives prior notice, normally 30 days.",
       "evidence": [
         {
@@ -590,6 +867,26 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Who Can Sign"
+      ],
+      "expected_facts": [
+        [
+          "sales director can sign",
+          "sales director",
+          "directors and above",
+          "director and above",
+          "director or above",
+          "directors or above",
+          "director can sign",
+          "directors can sign",
+          "director must sign",
+          "director has to sign",
+          "director needs to sign",
+          "director should sign",
+          "director signs",
+          "director to sign",
+          "signed by a director",
+          "director's signature"
+        ]
       ],
       "answer": "You can't sign it yourself: directors and above sign the standard template, so a sales director signs the standard mutual NDA with the prospect, unless the prospect redlines it. A redlined NDA goes to Legal.",
       "evidence": [
@@ -616,6 +913,24 @@
       "expected_sections": [
         "Contract Records"
       ],
+      "expected_facts": [
+        [
+          "not sign",
+          "never sign",
+          "don't sign",
+          "not countersign",
+          "don't countersign",
+          "without signing",
+          "avoid signing",
+          "not be signed",
+          "not to sign",
+          "shouldn't sign",
+          "can't sign"
+        ],
+        [
+          "Legal"
+        ]
+      ],
       "answer": "Don't sign it or acknowledge its terms in writing. Send it to Legal first.",
       "evidence": [
         {
@@ -636,6 +951,17 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Small Claims Option"
+      ],
+      "expected_facts": [
+        [
+          "small claims"
+        ],
+        [
+          "$10,000",
+          "10,000",
+          "$10k",
+          "10k"
+        ]
       ],
       "answer": "A claim under $10,000 may be brought in small claims court instead of arbitration, though Brightwell still starts with Stage 1 negotiation first.",
       "evidence": [
@@ -658,6 +984,14 @@
       "expected_sections": [
         "Subprocessor Register, Version 2.1"
       ],
+      "expected_facts": [
+        [
+          "Marrow Mail"
+        ],
+        [
+          "us-central"
+        ]
+      ],
       "answer": "Marrow Mail sends transactional email (invoices, notices, password resets), processing in us-central.",
       "evidence": [
         {
@@ -678,6 +1012,13 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Records and Reporting"
+      ],
+      "expected_facts": [
+        [
+          "30%",
+          "30 percent",
+          "30 per cent"
+        ]
       ],
       "answer": "A single vendor that makes up more than 30% of spend is flagged to the CFO for review.",
       "evidence": [
@@ -700,6 +1041,25 @@
       "expected_sections": [
         "Fire Wardens' Duties"
       ],
+      "expected_facts": [
+        [
+          "count",
+          "counts",
+          "counted",
+          "counting",
+          "head count",
+          "headcount",
+          "roll call"
+        ],
+        [
+          "list of people in the building",
+          "badge access list",
+          "badge list",
+          "badge access",
+          "visitor sign-in log",
+          "visitor log"
+        ]
+      ],
       "answer": "They count people at the assembly point against the list of people in the building, using the badge access list and the visitor sign-in log, then report the count to the lead warden.",
       "evidence": [
         {
@@ -720,6 +1080,15 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Disruption Levels"
+      ],
+      "expected_facts": [
+        [
+          "D3"
+        ],
+        [
+          "COO",
+          "Chief Operating Officer"
+        ]
       ],
       "answer": "That is level D3 (service at risk); the COO convenes the crisis team and the executive team is told the same day.",
       "evidence": [
@@ -742,6 +1111,26 @@
       "expected_sections": [
         "Phase 3: Database promotion (DR-05 to DR-07)"
       ],
+      "expected_facts": [
+        [
+          "30 minutes",
+          "30 minute",
+          "thirty minutes",
+          "thirty minute",
+          "30 mins",
+          "30 min"
+        ],
+        [
+          "60 seconds",
+          "60 second",
+          "sixty seconds",
+          "60 s",
+          "60s",
+          "one minute",
+          "1 minute",
+          "a minute"
+        ]
+      ],
       "answer": "That the standby holds complete transaction logs for the last 30 minutes and that replication lag is below 60 seconds.",
       "evidence": [
         {
@@ -762,6 +1151,26 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Desks and Meeting Rooms"
+      ],
+      "expected_facts": [
+        [
+          "released automatically",
+          "automatically released",
+          "released",
+          "release",
+          "releases",
+          "auto-released",
+          "freed up",
+          "freed"
+        ],
+        [
+          "15 minutes",
+          "15 minute",
+          "fifteen minutes",
+          "fifteen minute",
+          "15 mins",
+          "15 min"
+        ]
       ],
       "answer": "Rooms not checked in within 15 minutes of the start time are released automatically.",
       "evidence": [
@@ -784,6 +1193,22 @@
       "expected_sections": [
         "About the Session"
       ],
+      "expected_facts": [
+        [
+          "Denver"
+        ],
+        [
+          "January 26 and 27",
+          "26 and 27",
+          "26-27",
+          "26 to 27",
+          "26th and 27th",
+          "26 & 27",
+          "January 26 and January 27",
+          "26th to 27th",
+          "26th-27th"
+        ]
+      ],
       "answer": "It ran in Denver on January 26 and 27, 2027.",
       "evidence": [
         {
@@ -804,6 +1229,18 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Action Items"
+      ],
+      "expected_facts": [
+        [
+          "Insight prospect",
+          "prospect",
+          "prospects"
+        ],
+        [
+          "discovery call",
+          "discovery calls",
+          "discovery meeting"
+        ]
       ],
       "answer": "Each account executive should pick one Brightwell Insight prospect from their current pipeline and set up a discovery call with the Insight specialist on the account.",
       "evidence": [
@@ -826,6 +1263,17 @@
       "expected_sections": [
         "Intake and Turnaround"
       ],
+      "expected_facts": [
+        [
+          "2 business days",
+          "2 business day",
+          "two business days",
+          "two business day",
+          "2 working days",
+          "2 working day",
+          "two working days"
+        ]
+      ],
       "answer": "Deals above $250,000 ACV can use the fast-track queue, which aims for two business days (the standard first answer is within four business days).",
       "evidence": [
         {
@@ -843,15 +1291,35 @@
       "expected_document_ids": [
         "bw_sales_discount_approval_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_sales_discount_approval_policy": [
+          "bw_sales_deal_desk_playbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Approval Levels"
+      ],
+      "expected_facts": [
+        [
+          "sales manager",
+          "sales managers",
+          "sales manager's"
+        ]
       ],
       "answer": "It counts as a 16% total discount, so it needs sales manager approval.",
       "evidence": [
         {
           "document_id": "bw_sales_discount_approval_policy",
           "quote": "For example, a 12% discount on Hub and a 4% discount on Insight is a 16% deal, and it needs sales manager approval."
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "| Total discount on the deal | Who approves |"
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "| 10% to 20% | Sales manager |"
         }
       ],
       "note": "Tests the rule that the approval level uses the total deal discount, not the per-line discount."
@@ -867,6 +1335,12 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Account Changes and Transfers"
+      ],
+      "expected_facts": [
+        [
+          "next quarterly review",
+          "quarterly review"
+        ]
       ],
       "answer": "At the next quarterly review it moves to a named account (and transfers take effect at the start of a quarter).",
       "evidence": [
@@ -889,6 +1363,20 @@
       "expected_sections": [
         "Review Cycle"
       ],
+      "expected_facts": [
+        [
+          "6 months",
+          "6 month",
+          "six months",
+          "six month",
+          "twice a year",
+          "twice yearly",
+          "semi-annually",
+          "semiannually",
+          "biannually",
+          "half-yearly"
+        ]
+      ],
       "answer": "Every 6 months; the review is logged against the article.",
       "evidence": [
         {
@@ -909,6 +1397,17 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Accuracy Rules"
+      ],
+      "expected_facts": [
+        [
+          "5 business days",
+          "5 business day",
+          "five business days",
+          "five business day",
+          "5 working days",
+          "5 working day",
+          "five working days"
+        ]
       ],
       "answer": "Within 5 business days of the policy owner's notice to the knowledge base editor.",
       "evidence": [
@@ -931,6 +1430,16 @@
       "expected_sections": [
         "Step 1: Confirm the Symptom"
       ],
+      "expected_facts": [
+        [
+          "15 minutes",
+          "15 minute",
+          "fifteen minutes",
+          "fifteen minute",
+          "15 mins",
+          "15 min"
+        ]
+      ],
       "answer": "A sync is stalled once it has moved no data for longer than its batch window, which is 15 minutes by default.",
       "evidence": [
         {
@@ -951,6 +1460,25 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Sessions and Timeouts"
+      ],
+      "expected_facts": [
+        [
+          "five failed sign-in attempts",
+          "five failed",
+          "5 failed",
+          "five attempts",
+          "5 attempts",
+          "five",
+          "5"
+        ],
+        [
+          "15 minutes",
+          "15 minute",
+          "fifteen minutes",
+          "fifteen minute",
+          "15 mins",
+          "15 min"
+        ]
       ],
       "answer": "Five failed sign-in attempts within 15 minutes lock the account for 15 minutes; an Owner can unlock it early.",
       "evidence": [
@@ -973,6 +1501,14 @@
       "expected_sections": [
         "ESC-3: VP Customer Support"
       ],
+      "expected_facts": [
+        [
+          "$100,000",
+          "100,000",
+          "$100k",
+          "100k"
+        ]
+      ],
       "answer": "When the customer's annual contract value is above $100,000 the complaint moves to ESC-3 (VP Customer Support).",
       "evidence": [
         {
@@ -990,15 +1526,35 @@
       "expected_document_ids": [
         "bw_engineering_incident_severity_and_escalation"
       ],
+      "also_accepted_document_ids": {
+        "bw_engineering_incident_severity_and_escalation": [
+          "bw_support_relay_sync_troubleshooting_runbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "SEV-2: Major Incident"
+      ],
+      "expected_facts": [
+        [
+          "30 minutes",
+          "30 minute",
+          "thirty minutes",
+          "thirty minute",
+          "30 mins",
+          "30 min",
+          "half an hour"
+        ]
       ],
       "answer": "Within 30 minutes (SEV-2 response target).",
       "evidence": [
         {
           "document_id": "bw_engineering_incident_severity_and_escalation",
           "quote": "- **Response:** the on-call engineer responds within **30 minutes**."
+        },
+        {
+          "document_id": "bw_support_relay_sync_troubleshooting_runbook",
+          "quote": "If engineering declares a SEV-2, which is a major feature down for many customers, the response target is 30 minutes and updates are hourly."
         }
       ],
       "note": "Trap pair SEV-2 vs ticket priority. Distractor bw_support_support_sla_policy gives P1 (major feature broken, no workaround) first response 2 hours; the correct answer is the incident SEV-2 target of 30 minutes."
@@ -1011,15 +1567,52 @@
       "expected_document_ids": [
         "bw_engineering_change_management_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_engineering_change_management_policy": [
+          "bw_hr_new_hire_onboarding_guide"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Change Windows"
+      ],
+      "expected_facts": [
+        [
+          "Wednesday",
+          "Wednesdays",
+          "Wed"
+        ],
+        [
+          "Thursday",
+          "Thursdays",
+          "Thu"
+        ],
+        [
+          "15:00",
+          "3 pm",
+          "3pm",
+          "3:00 pm",
+          "3 p.m.",
+          "3-6 pm",
+          "3 to 6 pm"
+        ],
+        [
+          "18:00",
+          "6 pm",
+          "6pm",
+          "6:00 pm",
+          "6 p.m."
+        ]
       ],
       "answer": "Wednesday and Thursday, 15:00 to 18:00 UTC (the change window for normal changes).",
       "evidence": [
         {
           "document_id": "bw_engineering_change_management_policy",
           "quote": "Normal changes run in the change window: **Wednesday and Thursday, 15:00 to 18:00 UTC**."
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "Changes go out in a change window on Wednesday or Thursday between 15:00 and 18:00 UTC."
         }
       ],
       "note": "Trap pair change window vs maintenance window. Distractor bw_operations_scheduled_maintenance_policy gives Sunday 03:00-05:00 UTC for planned downtime maintenance; the question is about a normal change, not downtime."
@@ -1035,6 +1628,14 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Due Diligence"
+      ],
+      "expected_facts": [
+        [
+          "10 years",
+          "10 year",
+          "ten years",
+          "ten year"
+        ]
       ],
       "answer": "Diligence materials are kept for ten years.",
       "evidence": [
@@ -1053,15 +1654,34 @@
       "expected_document_ids": [
         "bw_finance_employee_expense_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_employee_expense_policy": [
+          "bw_hr_employee_handbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Receipts and Documentation"
+      ],
+      "expected_facts": [
+        [
+          "$30",
+          "US$30",
+          "USD 30",
+          "30 USD",
+          "30 dollars",
+          "30 US dollars"
+        ]
       ],
       "answer": "Receipts are required from $30; expenses under $30 can be claimed without one (they must still be itemized).",
       "evidence": [
         {
           "document_id": "bw_finance_employee_expense_policy",
           "quote": "A receipt is required for every expense of $30 or more. In Dublin the threshold is €30, and in Toronto it is CA$40."
+        },
+        {
+          "document_id": "bw_hr_employee_handbook",
+          "quote": "Receipts are required for expenses of $30 and above (€30, CA$40)."
         }
       ],
       "note": "Trap pair: distractor is bw_finance_travel_policy (per-diem meals $70, no receipts needed); contractor policy bw_finance_contractor_expense_policy also has a $40 receipt threshold."
@@ -1077,6 +1697,17 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "Submission and Payment Timing"
+      ],
+      "expected_facts": [
+        [
+          "25 business days",
+          "25 business day",
+          "twenty-five business days",
+          "twenty-five business day",
+          "25 working days",
+          "25 working day",
+          "twenty-five working days"
+        ]
       ],
       "answer": "Within 25 business days of approval, by bank transfer.",
       "evidence": [
@@ -1099,6 +1730,12 @@
       "expected_sections": [
         "Approval"
       ],
+      "expected_facts": [
+        [
+          "$750",
+          "750"
+        ]
+      ],
       "answer": "A manager alone can approve requests up to $750; anything above $750 needs manager and HR approval.",
       "evidence": [
         {
@@ -1120,6 +1757,38 @@
       "expected_sections": [
         "Carryover"
       ],
+      "expected_facts": [
+        [
+          "6 unused annual leave days",
+          "6 unused",
+          "six unused",
+          "6 days",
+          "six days",
+          "6 annual leave",
+          "six annual leave",
+          "6 leave days",
+          "six leave days",
+          "6 vacation days",
+          "six vacation days",
+          "6 of",
+          "six of",
+          "6 carried",
+          "up to 6",
+          "up to six",
+          "maximum of 6",
+          "maximum of six"
+        ],
+        [
+          "April 30",
+          "30 April",
+          "April 30th",
+          "30th April",
+          "30th of April",
+          "Apr 30",
+          "30 Apr",
+          "2028-04-30"
+        ]
+      ],
       "answer": "Up to 6 unused annual leave days carry over, and they must be used by April 30.",
       "evidence": [
         {
@@ -1137,15 +1806,33 @@
       "expected_document_ids": [
         "bw_legal_privacy_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_legal_privacy_policy": [
+          "bw_support_data_subject_request_process"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Security and Breach Notification"
+      ],
+      "expected_facts": [
+        [
+          "72 hours",
+          "72 hour",
+          "seventy-two hours",
+          "three days",
+          "3 days"
+        ]
       ],
       "answer": "Within 72 hours, where the law requires regulator notice.",
       "evidence": [
         {
           "document_id": "bw_legal_privacy_policy",
           "quote": "**Regulators**: Brightwell notifies the relevant data protection authority within 72 hours where the law requires it."
+        },
+        {
+          "document_id": "bw_support_data_subject_request_process",
+          "quote": "Regulators are told within 72 hours where the law requires it."
         }
       ],
       "note": "Trap: bw_legal_data_processing_addendum_handbook gives the tempting 36 hours, which is the customer notice, not the regulator notice."
@@ -1158,15 +1845,32 @@
       "expected_document_ids": [
         "bw_legal_data_retention_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_legal_data_retention_policy": [
+          "bw_legal_contract_review_and_approval"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Contract Records"
+      ],
+      "expected_facts": [
+        [
+          "8 years",
+          "8 year",
+          "eight years",
+          "eight year"
+        ]
       ],
       "answer": "8 years after the contract ends (the clock starts at the end of the contract, not signing).",
       "evidence": [
         {
           "document_id": "bw_legal_data_retention_policy",
           "quote": "Contracts are kept for 8 years after they end. The clock starts when the contract ends, not when it is signed"
+        },
+        {
+          "document_id": "bw_legal_contract_review_and_approval",
+          "quote": "Signed contracts are kept for 8 years after the contract ends, under the Data Retention Policy."
         }
       ],
       "note": "Trap: bw_engineering_log_retention_policy gives 6 years for security logs and bw_hr_termination_and_offboarding_policy gives 7 years for HR records; the contract figure is 8 years."
@@ -1182,6 +1886,28 @@
       "forbidden_document_ids": [],
       "expected_sections": [
         "The Maintenance Window"
+      ],
+      "expected_facts": [
+        [
+          "Sunday",
+          "Sundays"
+        ],
+        [
+          "03:00",
+          "3:00",
+          "3 am",
+          "3am",
+          "3 a.m.",
+          "3-5 am",
+          "3 to 5 am"
+        ],
+        [
+          "05:00",
+          "5:00",
+          "5 am",
+          "5am",
+          "5 a.m."
+        ]
       ],
       "answer": "Sundays, 03:00 to 05:00 UTC (the maintenance window), not the Wednesday and Thursday change window.",
       "evidence": [
@@ -1204,6 +1930,18 @@
       "expected_sections": [
         "When the Payout Is Made"
       ],
+      "expected_facts": [
+        [
+          "$2,500",
+          "2,500",
+          "$2.5k"
+        ],
+        [
+          "first invoice",
+          "first paid invoice",
+          "initial invoice"
+        ]
+      ],
       "answer": "A flat $2,500, paid after the referred customer's first invoice has been paid (in Finance's next payment run).",
       "evidence": [
         {
@@ -1225,6 +1963,21 @@
       "expected_sections": [
         "Partner Commissions and Payouts"
       ],
+      "expected_facts": [
+        [
+          "12%",
+          "12 percent",
+          "12 per cent"
+        ],
+        [
+          "quarterly",
+          "every quarter",
+          "each quarter",
+          "per quarter",
+          "once a quarter",
+          "quarter"
+        ]
+      ],
       "answer": "Resellers earn 12% of collected recurring revenue, paid quarterly within 30 days after the end of each quarter.",
       "evidence": [
         {
@@ -1242,15 +1995,39 @@
       "expected_document_ids": [
         "bw_support_support_sla_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_support_support_sla_policy": [
+          "bw_hr_new_hire_onboarding_guide",
+          "bw_support_support_macros_library"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "P0 Tickets"
+      ],
+      "expected_facts": [
+        [
+          "20 minutes",
+          "20 minute",
+          "twenty minutes",
+          "twenty minute",
+          "20 mins",
+          "20 min"
+        ]
       ],
       "answer": "20 minutes for a first response (P0), with a 4-hour resolution target.",
       "evidence": [
         {
           "document_id": "bw_support_support_sla_policy",
           "quote": "A P0 has a first response target of 20 minutes and a resolution target of 4 hours, around the clock."
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "| P0 | Production down for all users | 20 minutes / 4 hours |"
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "You will receive a first response within 20 minutes."
         }
       ],
       "note": "Trap pair: distractor is bw_engineering_incident_severity_and_escalation, which gives 10 minutes for a SEV-1 incident response; the ticket target is the 20-minute P0 figure."
@@ -1263,15 +2040,56 @@
       "expected_document_ids": [
         "bw_support_status_page_guidelines"
       ],
+      "also_accepted_document_ids": {
+        "bw_support_status_page_guidelines": [
+          "bw_engineering_hub_error_code_reference",
+          "bw_engineering_hub_release_notes_2026",
+          "bw_support_support_macros_library"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Planned Maintenance"
+      ],
+      "expected_facts": [
+        [
+          "Sunday",
+          "Sundays"
+        ],
+        [
+          "03:00",
+          "3:00",
+          "3 am",
+          "3am",
+          "3 a.m.",
+          "3-5 am",
+          "3 to 5 am"
+        ],
+        [
+          "05:00",
+          "5:00",
+          "5 am",
+          "5am",
+          "5 a.m."
+        ]
       ],
       "answer": "Sundays from 03:00 to 05:00 UTC.",
       "evidence": [
         {
           "document_id": "bw_support_status_page_guidelines",
           "quote": "Planned maintenance happens in the scheduled maintenance window, Sunday from 03:00 to 05:00 UTC."
+        },
+        {
+          "document_id": "bw_engineering_hub_error_code_reference",
+          "quote": "Scheduled maintenance runs on Sundays from 03:00 to 05:00 UTC, and a maintenance record (`MNT-####`) is open for it."
+        },
+        {
+          "document_id": "bw_engineering_hub_release_notes_2026",
+          "quote": "Scheduled maintenance is on Sundays from 03:00 to 05:00 UTC, and customers are given 7 days' notice of any planned maintenance that affects them."
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "Planned maintenance happens in our maintenance window, Sunday from 03:00 to 05:00 UTC."
         }
       ],
       "note": "Trap pair: distractor is the release change window, Wednesday or Thursday 15:00-18:00 UTC, in bw_support_customer_onboarding_checklist and bw_engineering_change_management_policy."
@@ -1289,6 +2107,29 @@
       "expected_sections": [
         "SEV-3: Minor Incident",
         "ESC-3: VP Customer Support"
+      ],
+      "expected_facts": [
+        [
+          "VP Customer Support",
+          "VP of Customer Support",
+          "VP, Customer Support",
+          "VP for Customer Support",
+          "Vice President of Customer Support",
+          "Vice President, Customer Support",
+          "Vice President Customer Support",
+          "VP Support",
+          "VP of Support",
+          "Grace Abernathy"
+        ],
+        [
+          "3 business days",
+          "3 business day",
+          "three business days",
+          "three business day",
+          "3 working days",
+          "3 working day",
+          "three working days"
+        ]
       ],
       "answer": "Engineering reviews the SEV-3 with the VP Customer Support, and the ESC-3 complaint review target is 3 business days.",
       "evidence": [
@@ -1317,6 +2158,24 @@
         "Penetration Testing",
         "Emergency Changes"
       ],
+      "expected_facts": [
+        [
+          "72 hours",
+          "72 hour",
+          "seventy-two hours",
+          "three days",
+          "3 days"
+        ],
+        [
+          "2 business days",
+          "2 business day",
+          "two business days",
+          "two business day",
+          "2 working days",
+          "2 working day",
+          "two working days"
+        ]
+      ],
       "answer": "The critical finding must be patched within 72 hours, and the CAB chair ratifies the emergency change within 2 business days.",
       "evidence": [
         {
@@ -1344,6 +2203,23 @@
         "Priority 3: Reach 2,200 Customers by the End of 2027",
         "When the Payout Is Made"
       ],
+      "expected_facts": [
+        [
+          "2,200 customers",
+          "2,200",
+          "2.2k"
+        ],
+        [
+          "$2,500",
+          "2,500",
+          "$2.5k"
+        ],
+        [
+          "first invoice",
+          "first paid invoice",
+          "initial invoice"
+        ]
+      ],
       "answer": "The goal is 2,200 customers by the end of 2027. A non-sales referrer gets $2,500, paid after the referred customer's first invoice has been paid.",
       "evidence": [
         {
@@ -1366,10 +2242,27 @@
         "bw_executive_merger_and_acquisition_approval_policy",
         "bw_legal_contract_review_and_approval"
       ],
+      "also_accepted_document_ids": {
+        "bw_legal_contract_review_and_approval": [
+          "bw_sales_deal_desk_playbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Integration and Post-Deal",
         "When Legal Review Is Required"
+      ],
+      "expected_facts": [
+        [
+          "Contract Review and Approval",
+          "Contract Review & Approval"
+        ],
+        [
+          "$75,000",
+          "75,000",
+          "$75k",
+          "75k"
+        ]
       ],
       "answer": "They are reviewed under the Contract Review and Approval process, and Legal reviews any contract whose total contract value is over $75,000.",
       "evidence": [
@@ -1380,6 +2273,10 @@
         {
           "document_id": "bw_legal_contract_review_and_approval",
           "quote": "The total contract value (TCV) is over $75,000."
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "The Legal team also reviews any contract with a total contract value (TCV) above $75,000"
         }
       ],
       "note": "Cross-department: M&A integration step (Executive) names the process; the TCV trigger comes from Contract Review and Approval (Legal, docx)."
@@ -1393,10 +2290,39 @@
         "bw_finance_customer_refund_policy",
         "bw_support_support_sla_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_customer_refund_policy": [
+          "bw_support_customer_onboarding_checklist",
+          "bw_support_support_macros_library"
+        ],
+        "bw_support_support_sla_policy": [
+          "bw_support_support_macros_library"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Refund Windows",
         "SLA Credits"
+      ],
+      "expected_facts": [
+        [
+          "21 calendar days",
+          "21 days",
+          "21 calendar day",
+          "21 day",
+          "twenty-one calendar days",
+          "twenty-one days"
+        ],
+        [
+          "5% of the monthly fee",
+          "5%",
+          "5 percent",
+          "5 per cent",
+          "10% of the monthly fee",
+          "10% of their monthly fee",
+          "10% of your monthly fee",
+          "10% of one month"
+        ]
       ],
       "answer": "No refund: annual plans are refundable only within 21 calendar days of the subscription start. Instead they earn an SLA credit of 5% of the monthly fee per missed P1 response target (so 10% for two), capped at 25% a month, and must request it within 30 days.",
       "evidence": [
@@ -1407,6 +2333,18 @@
         {
           "document_id": "bw_support_support_sla_policy",
           "quote": "A missed P0 or P1 response target earns a credit of 5% of the monthly fee, for each missed target. Credits are capped at 25% of the monthly fee in any one month."
+        },
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "Annual plans can receive a full refund within 21 calendar days of the subscription start."
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "Annual plans can be refunded in full within 21 calendar days of the subscription start."
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "credits are 5% of your monthly fee for each missed P0 or P1 response target, capped at 25% of the monthly fee in any one month."
         }
       ],
       "note": "Spans finance (refund window) and support (SLA credit); both facts are needed to say no refund and what the credit is."
@@ -1420,10 +2358,49 @@
         "bw_finance_procurement_forms_guide",
         "bw_legal_contract_review_and_approval"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_procurement_forms_guide": [
+          "bw_operations_purchasing_and_vendor_policy",
+          "bw_hr_new_hire_onboarding_guide"
+        ],
+        "bw_legal_contract_review_and_approval": [
+          "bw_sales_deal_desk_playbook",
+          "bw_legal_subprocessor_register",
+          "bw_legal_data_processing_addendum_handbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Purchasing Thresholds",
         "When Legal Review Is Required"
+      ],
+      "expected_facts": [
+        [
+          "CFO",
+          "Chief Financial Officer"
+        ],
+        [
+          "3 quotes",
+          "three quotes",
+          "3 competing quotes",
+          "three competing quotes",
+          "3 written quotes",
+          "three written quotes",
+          "3 vendor quotes",
+          "three vendor quotes",
+          "3 different quotes",
+          "three different quotes",
+          "3 supplier quotes",
+          "three supplier quotes",
+          "quotes required: 3",
+          "3 bids",
+          "three bids"
+        ],
+        [
+          "Legal",
+          "Legal team",
+          "Legal's"
+        ]
       ],
       "answer": "Over $100,000 needs CFO approval plus an F-110 and 3 quotes. Legal must also review the contract, because it is a vendor agreement with access to customer data.",
       "evidence": [
@@ -1434,6 +2411,38 @@
         {
           "document_id": "bw_legal_contract_review_and_approval",
           "quote": "The contract is a vendor agreement under which the vendor gets access to Brightwell data, including customer data or employee data."
+        },
+        {
+          "document_id": "bw_legal_contract_review_and_approval",
+          "quote": "Legal reviews a contract before signature when any of the following applies:"
+        },
+        {
+          "document_id": "bw_finance_procurement_forms_guide",
+          "quote": "two quotes from $25,000 to $100,000, and three quotes above $100,000."
+        },
+        {
+          "document_id": "bw_operations_purchasing_and_vendor_policy",
+          "quote": "Over $100,000 | CFO | F-110, 3 quotes"
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "over $100,000: CFO, plus three quotes"
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "The Legal team also reviews any contract with a total contract value (TCV) above $75,000, any data processing addendum (DPA), and any vendor contract that gives a vendor access to data."
+        },
+        {
+          "document_id": "bw_legal_subprocessor_register",
+          "quote": "A vendor must be listed in this register before it processes any customer data."
+        },
+        {
+          "document_id": "bw_legal_subprocessor_register",
+          "quote": "Legal checks that the vendor's contract includes data protection terms no weaker than the customer DPA."
+        },
+        {
+          "document_id": "bw_legal_data_processing_addendum_handbook",
+          "quote": "Before any vendor is onboarded, the business owner completes a vendor security review, and Legal checks that the vendor's contract has data protection terms that are no weaker than the customer DPA."
         }
       ],
       "note": "Spans finance (approval band and quotes) and legal (vendor data access triggers Legal review); neither document alone answers both halves."
@@ -1451,6 +2460,19 @@
       "expected_sections": [
         "Working Abroad",
         "Flights"
+      ],
+      "expected_facts": [
+        [
+          "60 days",
+          "60 day",
+          "sixty days",
+          "sixty day",
+          "60 calendar days"
+        ],
+        [
+          "VP",
+          "Vice President"
+        ]
       ],
       "answer": "Up to 60 days in any 12-month period with manager approval (so six weeks is fine); a business class fare above $2,000 needs VP approval before booking.",
       "evidence": [
@@ -1474,10 +2496,28 @@
         "bw_hr_relocation_policy",
         "bw_hr_employee_handbook"
       ],
+      "also_accepted_document_ids": {
+        "bw_hr_employee_handbook": [
+          "bw_hr_leave_and_time_off_policy"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Lump Sum",
         "Leave and Time Off"
+      ],
+      "expected_facts": [
+        [
+          "€11,000",
+          "11,000",
+          "€11k"
+        ],
+        [
+          "24 days",
+          "24 annual leave days",
+          "twenty-four days",
+          "24"
+        ]
       ],
       "answer": "The relocation lump sum for Dublin is EUR 11,000, and Dublin employees receive 24 days of annual leave (the destination office's entitlement applies from the move date).",
       "evidence": [
@@ -1488,6 +2528,10 @@
         {
           "document_id": "bw_hr_employee_handbook",
           "quote": "Annual leave depends on your office. Denver employees receive 18 days, Dublin employees receive 24 days and Toronto employees receive 20 days."
+        },
+        {
+          "document_id": "bw_hr_leave_and_time_off_policy",
+          "quote": "| Dublin, Ireland (EUR) | 24 |"
         }
       ],
       "note": "Needs the relocation docx (manager-only, readable by ops_manager) for the euro lump sum and the handbook pdf for the Dublin leave days."
@@ -1501,10 +2545,30 @@
         "bw_legal_contract_review_and_approval",
         "bw_sales_discount_approval_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_sales_discount_approval_policy": [
+          "bw_hr_new_hire_onboarding_guide",
+          "bw_sales_deal_desk_playbook"
+        ],
+        "bw_legal_contract_review_and_approval": [
+          "bw_sales_deal_desk_playbook"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Signature Authority",
         "Approval Levels"
+      ],
+      "expected_facts": [
+        [
+          "CFO",
+          "Chief Financial Officer"
+        ],
+        [
+          "CEO",
+          "Chief Executive Officer",
+          "Chief Executive"
+        ]
       ],
       "answer": "The CFO approves the discount (above 25%), and the CEO signs the contract (total contract value above $2 million).",
       "evidence": [
@@ -1515,6 +2579,18 @@
         {
           "document_id": "bw_sales_discount_approval_policy",
           "quote": "A discount above 25% is approved by the CFO and reviewed at the monthly pricing review."
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "above 25%: the CFO"
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "| Above 25% | CFO |"
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "| Above $2 million | CEO |"
         }
       ],
       "note": "Both approvals needed: discount chain (sales policy) and signature chain (legal docx); mirrors the CFO versus CEO trap pair."
@@ -1532,6 +2608,21 @@
       "expected_sections": [
         "What Sales and Support Should Do",
         "ESC-3: VP Customer Support"
+      ],
+      "expected_facts": [
+        [
+          "same day",
+          "same business day",
+          "today",
+          "immediately",
+          "straight away",
+          "right away"
+        ],
+        [
+          "ESC-3",
+          "ESC 3",
+          "ESC3"
+        ]
       ],
       "answer": "Tell Legal the same day. The complaint moves straight to ESC-3 (VP Customer Support), whatever the timeline.",
       "evidence": [
@@ -1560,6 +2651,33 @@
         "Contractors",
         "Submission and Payment Timing"
       ],
+      "expected_facts": [
+        [
+          "engagement end date",
+          "end date",
+          "day the engagement ends",
+          "day their engagement ends",
+          "date the engagement ends",
+          "date their engagement ends",
+          "day it ends",
+          "engagement ends",
+          "last day",
+          "end of the engagement",
+          "end of their engagement",
+          "removed on Friday",
+          "removed that Friday",
+          "removed on that Friday"
+        ],
+        [
+          "25 business days",
+          "25 business day",
+          "twenty-five business days",
+          "twenty-five business day",
+          "25 working days",
+          "25 working day",
+          "twenty-five working days"
+        ]
+      ],
       "answer": "Their system access is removed on the engagement end date, and approved claims are paid within 25 business days of approval.",
       "evidence": [
         {
@@ -1587,6 +2705,21 @@
         "Status page and email",
         "Communications"
       ],
+      "expected_facts": [
+        [
+          "15 minutes",
+          "15 minute",
+          "fifteen minutes",
+          "fifteen minute",
+          "15 mins",
+          "15 min"
+        ],
+        [
+          "CEO",
+          "Chief Executive Officer",
+          "Chief Executive"
+        ]
+      ],
       "answer": "The first status page post goes live within 15 minutes of declaration, and public statements about a disaster are approved by the CEO.",
       "evidence": [
         {
@@ -1609,10 +2742,39 @@
         "bw_sales_commission_plan",
         "bw_finance_customer_refund_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_customer_refund_policy": [
+          "bw_sales_proposal_and_quote_process",
+          "bw_sales_sales_kickoff_2027_notes",
+          "bw_support_customer_onboarding_checklist"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Clawbacks",
         "Refund Windows"
+      ],
+      "expected_facts": [
+        [
+          "21 calendar days",
+          "21 days",
+          "21 calendar day",
+          "21 day",
+          "twenty-one calendar days",
+          "twenty-one days"
+        ],
+        [
+          "clawback",
+          "clawed back",
+          "claw back",
+          "claws back",
+          "taken back",
+          "taken in full",
+          "next commission payment",
+          "recovered",
+          "repaid",
+          "deducted"
+        ]
       ],
       "answer": "Yes: annual plans get a full refund within 21 calendar days of the subscription start. The refund triggers a clawback, and the commission paid on the deal is taken in full from the rep's next commission payment.",
       "evidence": [
@@ -1623,6 +2785,18 @@
         {
           "document_id": "bw_finance_customer_refund_policy",
           "quote": "**Annual plans:** a full refund can be requested within 21 calendar days of the subscription start date. After that, no refund is given, except for SLA credits."
+        },
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "Annual plans can receive a full refund within 21 calendar days of the subscription start."
+        },
+        {
+          "document_id": "bw_sales_sales_kickoff_2027_notes",
+          "quote": "Customer refunds on annual plans are available for 21 calendar days from the subscription start."
+        },
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "Annual plans can receive a full refund within 21 calendar days of the subscription start."
         }
       ],
       "note": "Needs the refund window from Finance and the clawback rule from the sales-manager-only commission plan."
@@ -1636,10 +2810,36 @@
         "bw_sales_customer_referral_program",
         "bw_finance_customer_refund_policy"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_customer_refund_policy": [
+          "bw_support_customer_onboarding_checklist",
+          "bw_support_support_macros_library"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "When the Payout Is Made",
         "Refund Windows"
+      ],
+      "expected_facts": [
+        [
+          "21 calendar days",
+          "21 days",
+          "21 calendar day",
+          "21 day",
+          "twenty-one calendar days",
+          "twenty-one days"
+        ],
+        [
+          "reversed",
+          "reversal",
+          "reverse",
+          "reverses",
+          "clawed back",
+          "taken back",
+          "cancelled",
+          "canceled"
+        ]
       ],
       "answer": "Annual plans can get a full refund within 21 calendar days of the subscription start, so 10 days qualifies; if the first invoice is refunded the referral payout is reversed (Finance tells you in writing first).",
       "evidence": [
@@ -1650,6 +2850,14 @@
         {
           "document_id": "bw_finance_customer_refund_policy",
           "quote": "**Annual plans:** a full refund can be requested within 21 calendar days of the subscription start date. After that, no refund is given, except for SLA credits."
+        },
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "Annual plans can receive a full refund within 21 calendar days of the subscription start."
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "Annual plans can be refunded in full within 21 calendar days of the subscription start."
         }
       ],
       "note": "Spans Sales and Finance: the refund window is in the Finance policy and the payout reversal is in the Sales referral program."
@@ -1663,10 +2871,41 @@
         "bw_finance_customer_refund_policy",
         "bw_support_complaint_escalation_path"
       ],
+      "also_accepted_document_ids": {
+        "bw_finance_customer_refund_policy": [
+          "bw_support_support_macros_library"
+        ],
+        "bw_support_complaint_escalation_path": [
+          "bw_hr_new_hire_onboarding_guide"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Processing Time",
         "ESC-3: VP Customer Support"
+      ],
+      "expected_facts": [
+        [
+          "10 business days",
+          "10 business day",
+          "ten business days",
+          "ten business day",
+          "10 working days",
+          "10 working day",
+          "ten working days"
+        ],
+        [
+          "VP Customer Support",
+          "VP of Customer Support",
+          "VP, Customer Support",
+          "VP for Customer Support",
+          "Vice President of Customer Support",
+          "Vice President, Customer Support",
+          "Vice President Customer Support",
+          "VP Support",
+          "VP of Support",
+          "Grace Abernathy"
+        ]
       ],
       "answer": "The refund reaches the original payment method within 10 business days. A $6,000 goodwill payment is above the support manager's $2,000 limit, so the VP Customer Support (limit $10,000) approves it.",
       "evidence": [
@@ -1677,6 +2916,18 @@
         {
           "document_id": "bw_support_complaint_escalation_path",
           "quote": "The VP can offer goodwill up to $10,000. The VP can also approve a service credit, extended support terms or an account review with the customer's executive sponsor."
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "| VP Customer Support | Up to $10,000 |"
+        },
+        {
+          "document_id": "bw_support_support_macros_library",
+          "quote": "Refunds reach the original payment method within 10 business days."
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "An agent can approve up to $250, a support manager up to $2,000 and the VP Customer Support up to $10,000."
         }
       ],
       "note": "Needs the Finance refund policy (10 business days) and the support complaint path (goodwill limits); spans finance and support."
@@ -1690,10 +2941,53 @@
         "bw_support_relay_sync_troubleshooting_runbook",
         "bw_engineering_hub_error_code_reference"
       ],
+      "also_accepted_document_ids": {
+        "bw_engineering_hub_error_code_reference": [
+          "bw_engineering_relay_connector_catalog"
+        ]
+      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "Step 7: Slow Syncs, Source Limits and Throughput",
         "E4302: Source rate limit reached"
+      ],
+      "expected_facts": [
+        [
+          "does not apply",
+          "doesn't apply",
+          "not apply",
+          "different limit",
+          "separate limit",
+          "not the cause",
+          "isn't the cause",
+          "not a cause",
+          "not cause",
+          "doesn't cause",
+          "not caused by",
+          "isn't caused by",
+          "not related",
+          "unrelated",
+          "not responsible",
+          "set by the source",
+          "No,",
+          "No."
+        ],
+        [
+          "5 attempts",
+          "five attempts",
+          "5 retry attempts",
+          "five retry attempts",
+          "5 retries",
+          "five retries",
+          "5 times",
+          "five times",
+          "5 tries",
+          "five tries",
+          "fifth attempt",
+          "fifth retry",
+          "5th attempt",
+          "5th retry"
+        ]
       ],
       "answer": "No, the 600 requests a minute per key is Brightwell's API limit and does not apply to Relay's connections to the source; Relay stops retrying after 5 attempts and records E4302 as a failed sync.",
       "evidence": [
@@ -1704,6 +2998,10 @@
         {
           "document_id": "bw_engineering_hub_error_code_reference",
           "quote": "Support advises the customer on the sync schedule. Relay stops retrying after 5 attempts and then records E4302 as a failed sync."
+        },
+        {
+          "document_id": "bw_engineering_relay_connector_catalog",
+          "quote": "A connector never retries more than **5 times** for a single request, and the failure is recorded as a sync error after the fifth retry."
         }
       ],
       "note": "Runbook says which limit applies; Engineering's error code reference gives the retry count; spans support and engineering."
@@ -1718,6 +3016,21 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "$54",
+          "54",
+          "$54.00"
+        ],
+        [
+          "25 users",
+          "25 user",
+          "25 seats",
+          "25 seat",
+          "25",
+          "twenty-five"
+        ]
+      ],
       "answer": "$54 per user per month (annual billing), with a minimum of 25 users.",
       "evidence": [
         {
@@ -1737,6 +3050,13 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "20%",
+          "20 percent",
+          "20 per cent"
+        ]
+      ],
       "answer": "Monthly billing costs 20% more than the annual-billing price.",
       "evidence": [
         {
@@ -1756,6 +3076,14 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "CA$3,264",
+          "3,264",
+          "3,264.0",
+          "3,264.00"
+        ]
+      ],
       "answer": "CA$3,264 per organization per month (USD 2,400 x 1.36).",
       "evidence": [
         {
@@ -1775,6 +3103,21 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "9,850",
+          "9,850k",
+          "9,850,000",
+          "9.85 million",
+          "9.85M",
+          "9.85"
+        ],
+        [
+          "10.7%",
+          "10.7 percent",
+          "10.7 per cent"
+        ]
+      ],
       "answer": "USD 9,850 thousand (about $9.85M), up 10.7% from the FY2026 forecast of USD 8,900 thousand.",
       "evidence": [
         {
@@ -1794,6 +3137,17 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "$118.0 million",
+          "118.0",
+          "118 million",
+          "118",
+          "118M",
+          "118.0M",
+          "118,000,000"
+        ]
+      ],
       "answer": "USD 118.0 million.",
       "evidence": [
         {
@@ -1813,6 +3167,18 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "33 people",
+          "33",
+          "thirty-three"
+        ],
+        [
+          "4 open roles",
+          "4",
+          "four"
+        ]
+      ],
       "answer": "33 people, with 4 open roles (support, Toronto, in the Nov 2026 headcount file).",
       "evidence": [
         {
@@ -1832,6 +3198,11 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "463"
+        ]
+      ],
       "answer": "463 employees (with 35 open roles).",
       "evidence": [
         {
@@ -1851,6 +3222,11 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Clara Byrne"
+        ]
+      ],
       "answer": "Clara Byrne is primary, with Ronan Healy as secondary.",
       "evidence": [
         {
@@ -1870,6 +3246,11 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Rachel Stein"
+        ]
+      ],
       "answer": "Rachel Stein (Mei Lin Tan is primary).",
       "evidence": [
         {
@@ -1889,6 +3270,11 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Sales"
+        ]
+      ],
       "answer": "Sales, up 14.9% (from USD 14,100 thousand to USD 16,200 thousand).",
       "evidence": [
         {
@@ -1908,6 +3294,14 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Daniel Okafor",
+          "Okafor",
+          "CTO",
+          "Chief Technology Officer"
+        ]
+      ],
       "answer": "Hannah Brandt, the CISO, reports to Daniel Okafor, the CTO.",
       "evidence": [
         {
@@ -1927,6 +3321,12 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Amara Nwosu",
+          "Nwosu"
+        ]
+      ],
       "answer": "Amara Nwosu, Support Lead, Toronto (reporting to Grace Abernathy).",
       "evidence": [
         {
@@ -1946,6 +3346,12 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Saoirse Kavanagh",
+          "Kavanagh"
+        ]
+      ],
       "answer": "Saoirse Kavanagh, Engineering Manager, Relay, based in Dublin.",
       "evidence": [
         {
@@ -1965,6 +3371,25 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "is open",
+          "Good Friday | Open | Open",
+          "are open",
+          "will be open",
+          "will stay open",
+          "will remain open",
+          "stays open",
+          "remains open",
+          "Dublin: Open",
+          "Dublin - Open",
+          "Dublin | Open",
+          "not closed",
+          "isn't closed",
+          "Yes,",
+          "Yes."
+        ]
+      ],
       "answer": "Yes. Dublin and Denver are open on Good Friday (March 26, 2027); only Toronto is closed.",
       "evidence": [
         {
@@ -1984,6 +3409,31 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "June 11",
+          "11 June",
+          "June 11th",
+          "11th June",
+          "11th of June",
+          "Jun 11",
+          "11 Jun",
+          "2027-06-11"
+        ],
+        [
+          "all three offices",
+          "all offices",
+          "all 3 offices",
+          "all three",
+          "every office",
+          "all of our offices",
+          "all Brightwell offices",
+          "Denver, Dublin and Toronto",
+          "Denver, Dublin, and Toronto",
+          "Denver, Dublin, Toronto",
+          "Brightwell Day | Closed | Closed | Closed"
+        ]
+      ],
       "answer": "Friday, June 11, 2027. All three offices (Denver, Dublin and Toronto) are closed.",
       "evidence": [
         {
@@ -2003,6 +3453,43 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "December 24",
+          "24 December",
+          "December 24th",
+          "24th December",
+          "24th of December",
+          "Dec 24",
+          "24 Dec",
+          "2027-12-24",
+          "24-31",
+          "24 to 31",
+          "24 through 31",
+          "24th to 31st",
+          "24th to the 31st"
+        ],
+        [
+          "December 31",
+          "31 December",
+          "December 31st",
+          "31st December",
+          "31st of December",
+          "Dec 31",
+          "31 Dec",
+          "2027-12-31",
+          "24-31",
+          "24 to 31",
+          "24 through 31",
+          "27-31",
+          "27 to 31",
+          "27 through 31",
+          "27th to 31st",
+          "27th to the 31st",
+          "24th to 31st",
+          "24th to the 31st"
+        ]
+      ],
       "answer": "The year-end shutdown closes all offices on December 24 and December 27-31, 2027 (December 25-26 fall on a weekend).",
       "evidence": [
         {
@@ -2026,6 +3513,18 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "March 8",
+          "8 March",
+          "March 8th",
+          "8th March",
+          "8th of March",
+          "Mar 8",
+          "8 Mar",
+          "2027-03-08"
+        ]
+      ],
       "answer": "Monday, March 8, 2027.",
       "evidence": [
         {
@@ -2045,6 +3544,23 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "14 customers",
+          "14",
+          "fourteen"
+        ],
+        [
+          "January 11",
+          "11 January",
+          "January 11th",
+          "11th January",
+          "11th of January",
+          "Jan 11",
+          "11 Jan",
+          "2027-01-11"
+        ]
+      ],
       "answer": "14 customers, starting January 11 (2027).",
       "evidence": [
         {
@@ -2064,6 +3580,18 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Larkspur Acoustic Interiors",
+          "Larkspur Acoustic",
+          "Larkspur"
+        ],
+        [
+          "EUR 38,900",
+          "38,900",
+          "42,400"
+        ]
+      ],
       "answer": "Larkspur Acoustic Interiors Ltd, for EUR 38,900 (about USD 42,400).",
       "evidence": [
         {
@@ -2087,6 +3615,18 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "October 16",
+          "16 October",
+          "October 16th",
+          "16th October",
+          "16th of October",
+          "Oct 16",
+          "16 Oct",
+          "2026-10-16"
+        ]
+      ],
       "answer": "October 16, 2026 (Ingrid Solberg). The CFO signed on October 14, 2026.",
       "evidence": [
         {
@@ -2106,6 +3646,27 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "only installer certified",
+          "only certified installer",
+          "only installer",
+          "only one certified",
+          "only vendor certified",
+          "only certified vendor",
+          "only company certified",
+          "only supplier certified",
+          "only certified",
+          "sole source",
+          "sole certified"
+        ],
+        [
+          "fire rating",
+          "fire-rated",
+          "fire certification",
+          "fire safety rating"
+        ]
+      ],
       "answer": "It was a sole-source exception: Larkspur Acoustic Interiors was the only installer certified for the building's fire rating. One quote was obtained where two are normally required.",
       "evidence": [
         {
@@ -2125,6 +3686,28 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "August 31, 2029",
+          "August 31 2029",
+          "31 August 2029",
+          "Aug 31, 2029",
+          "31 Aug 2029",
+          "August 31st, 2029",
+          "31st August 2029",
+          "2029-08-31"
+        ],
+        [
+          "August 31, 2028",
+          "August 31 2028",
+          "31 August 2028",
+          "Aug 31, 2028",
+          "31 Aug 2028",
+          "August 31st, 2028",
+          "31st August 2028",
+          "2028-08-31"
+        ]
+      ],
       "answer": "The lease ends on August 31, 2029. Written notice to use the one 5-year renewal option is due by August 31, 2028.",
       "evidence": [
         {
@@ -2148,6 +3731,17 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "CAD 61,400",
+          "61,400"
+        ],
+        [
+          "2.5%",
+          "2.5 percent",
+          "2.5 per cent"
+        ]
+      ],
       "answer": "CAD 61,400 a month, rising 2.5% every September 1.",
       "evidence": [
         {
@@ -2171,6 +3765,12 @@
       ],
       "forbidden_document_ids": [],
       "expected_sections": [],
+      "expected_facts": [
+        [
+          "Harborview Properties",
+          "Harborview"
+        ]
+      ],
       "answer": "Harborview Properties Inc.",
       "evidence": [
         {
