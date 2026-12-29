@@ -1,14 +1,14 @@
 /**
  * Free. Plays a recording from search.ts back through the real `CloudflareKnowledgePipeline` and reports where each
  * expected document is lost: its rank in the vector list, the keyword list, after fusion and after reranking. Then it
- * plays the same recording with other settings. It refuses a recording that the shipped settings don't reproduce.
+ * plays the same recording with other settings. It refuses a recording its own settings don't reproduce.
  * Usage: jiti replay.ts <corpus.sqlite> <search.jsonl>
  */
 import path from "node:path";
 
 import { aclFilterFor, aclSqlAndParams, filterChunks, fts5MatchQuery, keywordSearchSql } from "../../../src/lib/acl/access";
 import { CloudflareKnowledgePipeline, loadChunks, type CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
-import { REAL_STACK_FINGERPRINT, type RetrievalFingerprint } from "../../../src/lib/retrieve/fingerprint";
+import { REAL_STACK_FINGERPRINT, fingerprintId, type RetrievalFingerprint } from "../../../src/lib/retrieve/fingerprint";
 import { countTokens } from "../../../src/lib/ingest/tokenizer";
 import { fuseCandidates, selectRerankHead, simpleRerank } from "../../../src/lib/retrieve/fusion";
 import { rescoreLocally } from "../../../src/lib/retrieve/keyword-score";
@@ -18,7 +18,8 @@ import { jobKey, readRecords } from "./search";
 import { loadTurns, principalFor, type Question, type Turn } from "./turns";
 import { CANDIDATE_LIMIT, plain, type SearchRecord } from "./record";
 
-const FP = REAL_STACK_FINGERPRINT;
+/** The settings the recording was made with. The floor has changed since the first one, so `report` reads it from the recording. */
+const FP: RetrievalFingerprint = { ...REAL_STACK_FINGERPRINT };
 const TRADEMARK = "bw_legal_trademark_and_brand_usage";
 
 type Variant = {
@@ -32,12 +33,13 @@ type Variant = {
 
 /** Settings a recording can answer for: it holds a score for every candidate, and the other scorings for the head. */
 const VARIANTS: Variant[] = [
-  { name: "shipped" },
+  { name: "as recorded" },
+  { name: "floor 0.045", fingerprint: { relevanceFloor: 0.045 } },
   { name: "floor 0.04", fingerprint: { relevanceFloor: 0.04 } },
-  { name: "floor 0.02", fingerprint: { relevanceFloor: 0.02 } },
+  { name: "floor 0.035", fingerprint: { relevanceFloor: 0.035 } },
+  { name: "floor 0.03", fingerprint: { relevanceFloor: 0.03 } },
   { name: "floor 0.015", fingerprint: { relevanceFloor: 0.015 } },
   { name: "floor 0.01", fingerprint: { relevanceFloor: 0.01 } },
-  { name: "floor 0.005", fingerprint: { relevanceFloor: 0.005 } },
   { name: "at least 3, down to 0.01", atLeast: { count: 3, down: 0.01 } },
   { name: "at least 5, down to 0.001", atLeast: { count: 5, down: 0.001 } },
   { name: "top 10", topK: 10 },
@@ -192,7 +194,7 @@ function targetsOf(corpus: Corpus, question: Question): { targets: Target[]; unm
 }
 
 /** About what one search puts in front of the model: the hits as src/lib/agent/search-knowledge.ts writes them. */
-export function evidenceTokens(corpus: Corpus, ids: string[]): number {
+function evidenceTokens(corpus: Corpus, ids: string[]): number {
   const hits = ids.map((id, index) => {
     const chunk = corpus.chunks.get(id)!;
     const label = `[${index + 1}]`;
@@ -208,6 +210,8 @@ export async function report(corpusFile: string, recordFile: string): Promise<st
   const corpus = await loadCorpus(corpusFile);
   const records = readRecords(recordFile);
   if (records.length === 0) throw new Error("nothing recorded");
+  FP.relevanceFloor = Number(/\|floor([\d.]+)\|/.exec(records[0].fingerprint)?.[1]);
+  if (fingerprintId(FP) !== records[0].fingerprint) throw new Error("more than the floor changed since this recording");
   const byKey = new Map(records.map((record) => [jobKey(record.userId, record.query), record]));
   const keyOf = (turn: Turn, query: string) => jobKey(principalFor(turn.question.principal).userId, query);
   const turns = loadTurns().filter((turn) => turn.queries.every((query) => byKey.has(keyOf(turn, query))));
@@ -310,9 +314,12 @@ export async function report(corpusFile: string, recordFile: string): Promise<st
     "",
     "## Other settings on the same recording",
     "",
-    "| Setting | Documents, two | Documents, tuning | Passages, two | Passages, tuning | b2047 trademark | Newly found | Newly lost | Not allowed | Empty searches | Chunks a search | Evidence tokens a search | Evidence tokens a turn |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "| Setting | Documents, two | Documents, tuning | Passages, two | Passages, tuning | b2047 trademark | Newly found | Newly lost | Not allowed | Empty searches | Must-refuse searches that return something | Chunks a search | Evidence tokens a search | Evidence tokens a turn |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   );
+  const mustRefuse = [
+    ...new Set(asked.filter((turn) => turn.question.expected_document_ids.length === 0).flatMap((turn) => turn.queries.map((query) => keyOf(turn, query)))),
+  ];
   const gainRows: string[] = [];
   for (const variant of VARIANTS) {
     const finals = variant === VARIANTS[0] ? shipped : await play(corpus, records, variant);
@@ -357,6 +364,7 @@ export async function report(corpusFile: string, recordFile: string): Promise<st
         lost,
         denied,
         searches.filter(({ ids }) => ids.length === 0).length,
+        `${mustRefuse.filter((key) => finals.get(key)!.length > 0).length}/${mustRefuse.length}`,
         mean(searches.map(({ ids }) => ids.length)).toFixed(1),
         mean([...text.values()]).toFixed(0),
         mean(asked.map((turn) => turn.queries.reduce((sum, query) => sum + text.get(keyOf(turn, query))!, 0))).toFixed(0),
@@ -367,6 +375,22 @@ export async function report(corpusFile: string, recordFile: string): Promise<st
     }
   }
   out.push("", "## Which recorded turns gain", "", ...gainRows);
+  out.push("", "## The highest floor that finds a missed document, turn by turn", "", "A document's best score in any of the turn's searches. A floor just under a common score is a cliff.", "");
+  for (const [id, wanted] of targets) {
+    for (const target of wanted.filter((item) => item.kind === "document")) {
+      const own = asked.filter((turn) => turn.id === id);
+      if (own.every((turn) => inTurn(shipped, turn, target))) continue;
+      const best = own.map((turn) =>
+        Math.max(
+          ...turn.queries.map((query) => {
+            const { headChunkIds, scores } = byKey.get(keyOf(turn, query))!;
+            return Math.max(0, ...headChunkIds.filter((chunk) => target.ids.includes(chunk)).map((chunk) => scores.plain[chunk]));
+          }),
+        ),
+      );
+      out.push(`- ${id} ${target.documentId}: ${best.sort((left, right) => right - left).map((score) => score.toFixed(4)).join(", ")}`);
+    }
+  }
   const tokens = records.reduce((sum, record) => sum + record.rerankTokens, 0) / 1e6;
   out.push("", `Reranker input: about ${tokens.toFixed(1)}M tokens, $${(tokens * 0.003).toFixed(3)} at $0.003 per million.`);
   return out.join("\n");

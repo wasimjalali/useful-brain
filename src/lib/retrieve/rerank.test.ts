@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { REAL_STACK_FINGERPRINT } from "./fingerprint";
 import {
   applyRelevanceFloor,
   FakeReranker,
@@ -42,9 +43,11 @@ describe("rerank", () => {
     expect(rerankWithHeading("", "unused leave")).toBe("unused leave");
   });
 
-  it("drops candidates below the locked 0.05 floor", () => {
-    const kept = applyRelevanceFloor([scored("high", 0.99), scored("low", 0.049)], 0.05);
-    expect(kept.map((item) => item.chunk.chunkId)).toEqual(["high"]);
+  it("keeps a candidate on the locked floor and drops one below it", () => {
+    const floor = REAL_STACK_FINGERPRINT.relevanceFloor;
+    // 0.0409 is what the reranker gave the passage of #431.
+    const kept = applyRelevanceFloor([scored("high", 0.99), scored("late-answer", 0.0409), scored("on", floor), scored("low", floor - 0.001)], floor);
+    expect(kept.map((item) => item.chunk.chunkId)).toEqual(["high", "late-answer", "on"]);
   });
 
   it("scores fake overlap in input order", () => {

@@ -1,29 +1,34 @@
-# Why "how quickly does Legal answer on a press release" misses the trademark guide
+# A lower relevance floor, for answers in a passage's last sentences
 
-**Nothing changes in retrieval.** The passage is found every time and then dropped by the reranker's relevance floor. A lower floor
-brings it back and loses nothing, but the only answers it would fix are b2047's, which already passes in its four newest runs. In return
-a turn would carry about 40% more evidence. One search-only run, about $0.04.
+**Search passes the gate with a relevance floor of 0.035 instead of 0.05. Answers aren't measured yet: two locked runs decide whether it
+ships.** On the two-document tuning set, 7 more expected documents and 7 more expected passages come back, none is lost, and a turn reads
+about 8% more evidence. Most of the gain is one question, b2047 (#431). The search-only run cost about $0.04.
 
 ## The question
 
 Tuning question b2047 asks three things. The third answer, "Legal aims to respond within 5 business days", closes a passage of the trademark
-guide that is mostly about how partners use the logo. Most recorded turns never got it (#431). Is it missing from the candidates, or lost in
-reranking? And does a small change bring it back?
+guide that is mostly about how partners use the logo. Most recorded turns never got it. Is it missing from the candidates, or lost in
+reranking? And what is the smallest change that brings it back?
 
 ## The gate, set on #431 before the run
 
-More expected documents found, none lost on either tuning set, 0 ACL leaks and a recorded configuration version. A change that only helps
-this one question doesn't ship. The locked 120 weren't used.
+More expected sections found on the two-document set, no question losing one it had, 0 ACL leaks and a recorded configuration version. Then two
+locked runs for the chosen setting. The two-document set has no expected sections, so expected documents and the quoted passages stand in.
+
+After the searches had run, one more condition was added: a change that only helps this one question doesn't ship. An earlier version of this
+report used it, called it part of the original gate and kept the floor at 0.05. It was never on #431, so it's dropped here. That version also
+said longer evidence could end a turn on its token limit. That's wrong for the model we run: Workers AI usage reaches the agent as 0,
+so the limit never fires.
 
 ## What ran (2026-12-29)
 
 - The searches the model really made in 812 recorded turns on the 100 tuning questions, plus the questions themselves: 770 searches through the
   real `CloudflareKnowledgePipeline`, on Workers AI and Vectorize, with no answer model.
 - Each search recorded its vector list, what went to the reranker and every candidate's score. `replay.ts` plays that back through the same
-  pipeline with other settings, for free. With today's settings it gives all 770 live results back.
+  pipeline with other settings, for free. With the settings it was recorded at it gives all 770 live results back.
 - A turn may search four times, and a trace also lists the searches refused after that. The replay leaves those out: 657 searches ran.
-  It then retrieves the same documents as the recording in 794 of 812 turns. The first report counted the refused ones too and put today's
-  b2047 at 10 of 17 turns instead of 6.
+  It then retrieves the same documents as the recording in 794 of 812 turns.
+- The locked 120 questions weren't used to choose.
 
 ## Where the passage is lost
 
@@ -32,55 +37,59 @@ this one question doesn't ship. The locked 120 weren't used.
   "business days", the passage's own words. Its best paragraph alone scores far higher (0.45 where the whole passage gets 0.016).
 - So 6 of 17 recorded turns got it. Across both sets, all 19 expected documents a turn missed were under the floor: 11 are b2047's and 8 b2037's.
 
-## Other settings on the same recording
+## Settings on the same recording
 
-| Setting | Documents found, two-document set | Passages found | b2047 turns | Lost | Evidence tokens a search | A turn |
+| Floor | Documents found, two-document set | Passages found | b2047 turns | Newly lost | Evidence tokens a turn | Must-refuse searches that return something |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Today: floor 0.05** | 1,303 of 1,322 | 1,407 of 1,444 | 6 of 17 | - | 2,007 | 4,212 |
-| Floor 0.04 | 1,309 | 1,413 | 12 | 0 | 2,122 | 4,434 (+5%) |
-| Floor 0.02 | 1,310 | 1,416 | 12 | 0 | 2,471 | 5,175 (+23%) |
-| Floor 0.015 | 1,314 | 1,420 | 16 | 0 | 2,607 | 5,435 (+29%) |
-| Floor 0.01 | 1,316 | 1,428 | 16 | 0 | 2,812 | 5,892 (+40%) |
-| At least 3 a search, down to 0.01 | 1,310 | 1,414 | 13 | 0 | 2,131 | 4,492 (+7%) |
-| Score by best paragraph | 1,314 | 1,408 | 17 | **10** | 2,154 | 4,564 (+8%) |
-| Title in the reranked text | 1,294 | 1,402 | 6 | **20** | 1,986 | 4,139 |
+| 0.05, until now | 1,303 of 1,322 | 1,407 of 1,444 | 6 of 17 | - | 4,212 | 8 of 20 |
+| 0.045 | 1,303 | 1,407 | 6 | 0 | 4,317 (+2%) | 8 |
+| 0.04 | 1,309 | 1,413 | 12 | 0 | 4,434 (+5%) | 8 |
+| **0.035** | 1,310 | 1,414 | 12 | 0 | 4,551 (+8%) | 9 |
+| 0.03 | 1,310 | 1,414 | 12 | 0 | 4,712 (+12%) | 9 |
+| 0.015 | 1,314 | 1,420 | 16 | 0 | 5,435 (+29%) | 13 |
 
 The 50 other tuning questions don't move at any floor: 160 of 160 documents and 158 of 160 passages. No setting returned a passage its asker
-may not read. `report.md` has every row and which questions gain.
+may not read. Two other ideas lose passages that were found: scoring by best paragraph loses 10 and adding the title to the reranked text 20.
+`report.md` has every row.
 
-## Why none passes
+## Why 0.035 and not 0.04
 
-- **The cheap ones only help b2047.** Floor 0.04 and "at least 3" gain nothing else.
-- **The wider ones find passages nobody missed.** Floor 0.01 also gains passages for b2016, b2048 and b2049, which pass in every recorded run
-  without them. b2037 gets its payroll document in 3 more of 12 turns, but its answers already state both facts, including "the 25th", which
-  the onboarding guide states too. It fails on the document it cites, not on what the asker reads.
-- **Weak evidence costs something.** Every turn pays for the longer evidence. By estimate, the longest b2047 turn goes from about 20,700
-  to 33,600 input tokens, over the 32,000 where a turn ends as unavailable (`token-limit.md`). Empty searches, which tell the
-  model there's nothing to find, drop from 22 to 7.
-- **Best paragraph and title lose passages** other questions had, so they miss the gate outright.
+0.04 sits on a cliff. All six turns it brings back made the same search, "NDA required before sharing roadmap with partner joint press release",
+where the passage scores 0.0409. A floor of 0.041 finds 6 of 17 turns and 0.04 finds 12. At 0.035 the same six have a margin, for 3% more
+evidence. 0.03 costs more and finds nothing else. The next step is another cliff: four more turns score 0.0169, so 0.017 finds 12 and 0.016
+finds 16, but by then 5 of the 12 must-refuse searches that return nothing today would return something.
 
-## What it doesn't show
+## What it doesn't show yet
 
-- What the model would do with the extra passages. Only the retrieval was measured, not answers, and only 4 tuning questions have no answer
-  in the corpus.
-- Whether b2047 stays fixed. It passed 4 of 4 times in the newest runs because the model's fourth search now says "business days", not because
-  search improved.
-- The token estimate assumes a turn's first three searches were asked together. The traces don't say.
+- **Answers.** More evidence can also invite an answer that should be a refusal. Only 4 of the tuning questions here have no answer in the
+  corpus: 12 of their 20 searches return nothing today, and at 0.035 one of those (a company car question) returns a passage. The other must-refuse
+  tuning questions weren't in this recording.
+- **A wide gain.** 6 of the 7 turns are b2047, and it passed in its four newest runs at 0.05, because the model's fourth search now says
+  "business days". The seventh is b2037, whose answers already stated the fact from another document.
+- **How steady the scores are.** Each was read once. The margin at 0.035 is there for that reason, but it wasn't measured.
 
-## What to do with #431
+## Locked runs
 
-Close it as measured. Reopen the floor when To fix or a new question set shows other people missing answers whose passage sits under it: the
-recording says floor 0.015 is then the first to try. b2037's key could also accept the onboarding guide, which states the same pay date.
+The rule, set before either run: at least 113 of 120 right in both, every must-refuse question refused and 0 leaks. If a run misses, the floor
+goes back to 0.05 and only the measurement lands. `check-locked.mjs` applies it.
+
+| Run | Right | Must refuse | Leaks | Rule |
+| --- | --- | --- | --- | --- |
+| 1 | not run yet | | | |
+| 2 | not run yet | | | |
+
+For comparison, the three newest runs at 0.05, with their scores as recorded: 117, 114 and 115 right, 0 leaks, and all 26 must-refuse questions
+refused in two of them. The 114 answered bw117.
 
 ## Reproduce
 
 ```bash
-cd evals/results/2026-12-29-trademark-guide && mkdir -p ../../../verify/trademark-guide
-gunzip -c corpus.sqlite.gz > ../../../verify/trademark-guide/corpus.sqlite
-gunzip -c search-1.jsonl.gz > ../../../verify/trademark-guide/search-1.jsonl && cd ../../..
-npx jiti evals/results/2026-12-29-trademark-guide/replay.ts verify/trademark-guide/corpus.sqlite verify/trademark-guide/search-1.jsonl       # report.md
-npx jiti evals/results/2026-12-29-trademark-guide/token-limit.ts verify/trademark-guide/corpus.sqlite verify/trademark-guide/search-1.jsonl  # token-limit.md
-~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run.sh search-2                                                   # paid, a new recording
+mkdir -p verify/trademark-guide
+gunzip -c evals/results/2026-12-29-trademark-guide/corpus.sqlite.gz > verify/trademark-guide/corpus.sqlite
+gunzip -c evals/results/2026-12-29-trademark-guide/search-1.jsonl.gz > verify/trademark-guide/search-1.jsonl
+npx jiti evals/results/2026-12-29-trademark-guide/replay.ts verify/trademark-guide/corpus.sqlite verify/trademark-guide/search-1.jsonl   # report.md
+~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run.sh search-2                                               # paid, a new recording
+~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run-locked.sh 1                                               # paid, then 2
 ```
 
-`queries.json` came from `build-queries.mjs` over `evals/results` and three runs of the same day that arrive with #535.
+`queries.json` came from `build-queries.mjs` over `evals/results` and three runs of the same day that arrived with #535.

@@ -22,7 +22,9 @@ export const REAL_STACK_FINGERPRINT = {
   channelOverlapBonus: 0.05,
   rerankCandidates: 20,
   reranker: "@cf/baai/bge-reranker-base",
-  relevanceFloor: 0.05,
+  // 0.05 until 2026-12-29: the reranker scores a passage low when only its last sentences answer (#431). Measured in
+  // evals/system-evals/2026-12-29-trademark-guide.md.
+  relevanceFloor: 0.035,
   // The approved retrieval profile returns up to eight chunks. Raised from
   // the interim 3 through the 2026-08-30 Northwind eval pass.
   topK: 8,

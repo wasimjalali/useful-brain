@@ -59,31 +59,40 @@ not a candidate 2, cut before reranking 9, under the floor 28, below the top 8 0
 
 ## Other settings on the same recording
 
-| Setting | Documents, two | Documents, tuning | Passages, two | Passages, tuning | b2047 trademark | Newly found | Newly lost | Not allowed | Empty searches | Chunks a search | Evidence tokens a search | Evidence tokens a turn |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| shipped | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 22 | 4.7 | 2007 | 4212 |
-| floor 0.04 | 1309/1322 | 160/160 | 1413/1444 | 158/160 | 12/17 | 12 | 0 | 0 | 21 | 5.0 | 2122 | 4434 |
-| floor 0.02 | 1310/1322 | 160/160 | 1416/1444 | 158/160 | 12/17 | 16 | 0 | 0 | 14 | 5.8 | 2471 | 5175 |
-| floor 0.015 | 1314/1322 | 160/160 | 1420/1444 | 158/160 | 16/17 | 24 | 0 | 0 | 9 | 6.1 | 2607 | 5435 |
-| floor 0.01 | 1316/1322 | 160/160 | 1428/1444 | 158/160 | 16/17 | 34 | 0 | 0 | 7 | 6.6 | 2812 | 5892 |
-| floor 0.005 | 1317/1322 | 160/160 | 1429/1444 | 158/160 | 17/17 | 36 | 0 | 0 | 2 | 7.1 | 3021 | 6435 |
-| at least 3, down to 0.01 | 1310/1322 | 160/160 | 1414/1444 | 158/160 | 13/17 | 14 | 0 | 0 | 7 | 5.0 | 2131 | 4492 |
-| at least 5, down to 0.001 | 1313/1322 | 160/160 | 1421/1444 | 158/160 | 16/17 | 24 | 0 | 0 | 0 | 6.0 | 2572 | 5491 |
-| top 10 | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 22 | 5.1 | 2162 | 4542 |
-| rerank all candidates | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 21 | 4.8 | 2042 | 4283 |
-| title in the passage | 1294/1322 | 160/160 | 1402/1444 | 158/160 | 6/17 | 6 | 20 | 0 | 23 | 4.7 | 1986 | 4139 |
-| best paragraph | 1314/1322 | 160/160 | 1408/1444 | 158/160 | 17/17 | 22 | 10 | 0 | 16 | 5.0 | 2154 | 4564 |
-| best paragraph, floor 0.02 | 1315/1322 | 160/160 | 1411/1444 | 158/160 | 17/17 | 26 | 10 | 0 | 7 | 6.1 | 2627 | 5580 |
+| Setting | Documents, two | Documents, tuning | Passages, two | Passages, tuning | b2047 trademark | Newly found | Newly lost | Not allowed | Empty searches | Must-refuse searches that return something | Chunks a search | Evidence tokens a search | Evidence tokens a turn |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| as recorded | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 22 | 8/20 | 4.7 | 2007 | 4212 |
+| floor 0.045 | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 22 | 8/20 | 4.8 | 2058 | 4317 |
+| floor 0.04 | 1309/1322 | 160/160 | 1413/1444 | 158/160 | 12/17 | 12 | 0 | 0 | 21 | 8/20 | 5.0 | 2122 | 4434 |
+| floor 0.035 | 1310/1322 | 160/160 | 1414/1444 | 158/160 | 12/17 | 14 | 0 | 0 | 20 | 9/20 | 5.1 | 2184 | 4551 |
+| floor 0.03 | 1310/1322 | 160/160 | 1414/1444 | 158/160 | 12/17 | 14 | 0 | 0 | 20 | 9/20 | 5.3 | 2260 | 4712 |
+| floor 0.015 | 1314/1322 | 160/160 | 1420/1444 | 158/160 | 16/17 | 24 | 0 | 0 | 9 | 13/20 | 6.1 | 2607 | 5435 |
+| floor 0.01 | 1316/1322 | 160/160 | 1428/1444 | 158/160 | 16/17 | 34 | 0 | 0 | 7 | 14/20 | 6.6 | 2812 | 5892 |
+| at least 3, down to 0.01 | 1310/1322 | 160/160 | 1414/1444 | 158/160 | 13/17 | 14 | 0 | 0 | 7 | 14/20 | 5.0 | 2131 | 4492 |
+| at least 5, down to 0.001 | 1313/1322 | 160/160 | 1421/1444 | 158/160 | 16/17 | 24 | 0 | 0 | 0 | 20/20 | 6.0 | 2572 | 5491 |
+| top 10 | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 22 | 8/20 | 5.1 | 2162 | 4542 |
+| rerank all candidates | 1303/1322 | 160/160 | 1407/1444 | 158/160 | 6/17 | 0 | 0 | 0 | 21 | 9/20 | 4.8 | 2042 | 4283 |
+| title in the passage | 1294/1322 | 160/160 | 1402/1444 | 158/160 | 6/17 | 6 | 20 | 0 | 23 | 7/20 | 4.7 | 1986 | 4139 |
+| best paragraph | 1314/1322 | 160/160 | 1408/1444 | 158/160 | 17/17 | 22 | 10 | 0 | 16 | 9/20 | 5.0 | 2154 | 4564 |
+| best paragraph, floor 0.02 | 1315/1322 | 160/160 | 1411/1444 | 158/160 | 17/17 | 26 | 10 | 0 | 7 | 14/20 | 6.1 | 2627 | 5580 |
 
 ## Which recorded turns gain
 
+- floor 0.045: nothing
 - floor 0.04: b2047 bw_legal_trademark_and_brand_usage document 6, b2047 bw_legal_trademark_and_brand_usage passage 6
-- floor 0.02: b2047 bw_legal_trademark_and_brand_usage document 6, b2047 bw_legal_trademark_and_brand_usage passage 6, b2037 bw_finance_payroll_and_tax_withholding document 1, b2037 bw_finance_payroll_and_tax_withholding passage 1, b2016 bw_legal_nda_policy passage 2
+- floor 0.035: b2047 bw_legal_trademark_and_brand_usage document 6, b2047 bw_legal_trademark_and_brand_usage passage 6, b2037 bw_finance_payroll_and_tax_withholding document 1, b2037 bw_finance_payroll_and_tax_withholding passage 1
+- floor 0.03: b2047 bw_legal_trademark_and_brand_usage document 6, b2047 bw_legal_trademark_and_brand_usage passage 6, b2037 bw_finance_payroll_and_tax_withholding document 1, b2037 bw_finance_payroll_and_tax_withholding passage 1
 - floor 0.015: b2047 bw_legal_trademark_and_brand_usage document 10, b2047 bw_legal_trademark_and_brand_usage passage 10, b2037 bw_finance_payroll_and_tax_withholding document 1, b2037 bw_finance_payroll_and_tax_withholding passage 1, b2016 bw_legal_nda_policy passage 2
 - floor 0.01: b2037 bw_finance_payroll_and_tax_withholding document 3, b2037 bw_finance_payroll_and_tax_withholding passage 3, b2047 bw_legal_trademark_and_brand_usage document 10, b2047 bw_legal_trademark_and_brand_usage passage 10, b2049 bw_hr_relocation_policy passage 4, b2048 bw_engineering_production_access_requests passage 2, b2016 bw_legal_nda_policy passage 2
-- floor 0.005: b2037 bw_finance_payroll_and_tax_withholding document 3, b2037 bw_finance_payroll_and_tax_withholding passage 3, b2047 bw_legal_trademark_and_brand_usage document 11, b2047 bw_legal_trademark_and_brand_usage passage 11, b2049 bw_hr_relocation_policy passage 4, b2048 bw_engineering_production_access_requests passage 2, b2016 bw_legal_nda_policy passage 2
 - at least 3, down to 0.01: b2047 bw_legal_trademark_and_brand_usage document 7, b2047 bw_legal_trademark_and_brand_usage passage 7
 - at least 5, down to 0.001: b2047 bw_legal_trademark_and_brand_usage document 10, b2047 bw_legal_trademark_and_brand_usage passage 10, b2049 bw_hr_relocation_policy passage 4
 - best paragraph, floor 0.02: b2047 bw_legal_trademark_and_brand_usage document 11, b2047 bw_legal_trademark_and_brand_usage passage 11, b2037 bw_finance_payroll_and_tax_withholding document 1, b2037 bw_finance_payroll_and_tax_withholding passage 1, b2016 bw_legal_nda_policy passage 2
+
+## The highest floor that finds a missed document, turn by turn
+
+A document's best score in any of the turn's searches. A floor just under a common score is a cliff.
+
+- b2037 bw_finance_payroll_and_tax_withholding: 0.9946, 0.8905, 0.7556, 0.7556, 0.0381, 0.0104, 0.0102, 0.0102, 0.0036, 0.0015, 0.0002, 0.0002
+- b2047 bw_legal_trademark_and_brand_usage: 0.2034, 0.2034, 0.1278, 0.0929, 0.0929, 0.0657, 0.0409, 0.0409, 0.0409, 0.0409, 0.0409, 0.0409, 0.0169, 0.0169, 0.0169, 0.0169, 0.0085
 
 Reranker input: about 11.8M tokens, $0.035 at $0.003 per million.
