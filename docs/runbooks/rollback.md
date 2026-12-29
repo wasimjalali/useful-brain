@@ -20,6 +20,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Rollback limits ([Cloudflare docs](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)): only the 100 most recent versions, versions older than 30 days may be gone, no Durable Object class change between the two versions (Brain has one), and bound resources aren't changed. D1 migrations never roll back: a rolled-back Worker runs on the newer, additive schema.
 - Brain's `/config` and Settings change together (#254): roll Brain and web back as a pair across that release. A Brain-only rollback sends old connector rows the new Settings refuses to map, so Settings shows its load error until web follows.
 - Rolling Brain back past #425: an eval run made since then stores no `citedSources`, which the older Brain reads, so that run's detail can't open. The Evals list still loads. Read from the code, not run.
+- Rolling back past #461: roll web and Brain back together. The newer web reads `scored` and a numeric `hidden`, so with an older Brain the Evals totals are wrong.
 - Do not delete staging D1/R2.
 
 ## Data

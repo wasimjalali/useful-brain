@@ -28,7 +28,7 @@ People: edit access
 
 People: remove and re-enable
   Selector: button "More for <name>", menu item "Remove", then "Remove"; button "Re-enable <name>"
-  Expected: Remove asks first ("<first> loses access. Past chats and activity stay."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. Their grants, chats and activity stay, so Re-enable restores them as they were.
+  Expected: Remove asks first ("<first> loses access. Past chats and activity stay."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. Their grants, chats and activity stay, so Re-enable restores them as they were, except that apps they had connected (Claude, ChatGPT) stay disconnected.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             workers/brain/test/admin-people.test.ts, workers/brain/test/session-auth.test.ts
 
