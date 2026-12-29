@@ -23,9 +23,9 @@ export type StoredAnswer = { id: string; paragraphs: GroundedAnswerParagraph[]; 
 const WORD = /[\p{L}\p{N}_]+/gu;
 /** Lines that stand alone: a heading, or a table row. */
 const OWN_LINE = /^(?:[ \t]*#{1,6}[ \t].*|.*\|.*)$/gmu;
-/** A list item's indent and marker: a bullet, or "1." and "1)". */
+/** A list item's indent and marker: a bullet, or "1." and "1)". Four digits are a year. */
 const BULLET = /^([ \t]*)[-*+][ \t]+/u;
-const NUMBERED = /^([ \t]*)\d+[.)][ \t]+/u;
+const NUMBERED = /^([ \t]*)\d{1,3}[.)][ \t]+/u;
 /** A line that starts with a capital or a figure starts something new: a PDF, scan or CSV has one item per line. */
 const NEW_LINE = /\n(?=[ \t]*[\p{Lu}\p{N}])/gu;
 /** Stand in the gap between two words: a list opens here, or a line starts here without a blank one before it. */
@@ -34,7 +34,7 @@ const LINE = "\u0002";
 /** The text without what only formats it: links (their words stay) and line break tags. */
 const unformatted = (text: string) =>
   text
-    .replace(/!?\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/gu, "$1")
+    .replace(/!?\[([^[\]\n]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+"[^"\n]*")?\)/gu, "$1")
     .replace(/<br[ \t]*\/?>/giu, " ")
     .replace(/<\/?a(?:[ \t][^<>\n]*)?>/giu, "");
 
@@ -118,8 +118,8 @@ function read(text: string, whole: boolean, listed: boolean): Reading {
   return { marks, words: marks.replace(/[,.|/+]/gu, " ") };
 }
 
-/** One place a sentence stands: whether it starts and stops there as the text does, and how it ends. */
-type Place = { starts: boolean; stops: boolean; after: string };
+/** One place a sentence stands: whether it starts and stops there as the text does, and what stands beside it. */
+type Place = { starts: boolean; stops: boolean; before: string; after: string };
 
 /** Every place a sentence stands in a text. Part of a longer number isn't one: "1,000" doesn't hold "1". */
 function placesOf(sentence: string, { words, marks }: Reading): Place[] {
@@ -129,7 +129,7 @@ function placesOf(sentence: string, { words, marks }: Reading): Place[] {
     const before = marks[at];
     const after = marks[at + wanted.length - 1];
     if (before !== "," && after !== ",") {
-      places.push({ starts: before !== " ", stops: after !== " ", after });
+      places.push({ starts: before !== " ", stops: after !== " ", before, after });
     }
   }
   return places;
@@ -140,18 +140,20 @@ function placesOf(sentence: string, { words, marks }: Reading): Place[] {
  * "You may carry over 5 days only with approval", "You may carry over 5 days" isn't. A part quoted from a longer
  * sentence only has to be there.
  *
- * A list newly under it may set a condition. So may a new line where its full stop was.
+ * A list newly under it may set a condition. So may a line right above or below it, where none was before.
  */
 function stillStands(then: Place[], now: Place[]): boolean {
   const best = then.reduce((a, b) => (Number(b.starts) * 2 + Number(b.stops) > Number(a.starts) * 2 + Number(a.stops) ? b : a));
   const listed = then.some((place) => place.after === "+");
-  const unstopped = then.some((place) => place.after !== ".");
+  const lineAbove = then.some((place) => place.before === "/");
+  const lineBelow = then.some((place) => place.after === "/");
   return now.some(
     (place) =>
       (place.starts || !best.starts) &&
       (place.stops || !best.stops) &&
       (listed || place.after !== "+") &&
-      (unstopped || place.after !== "/"),
+      (lineAbove || !best.starts || place.before !== "/") &&
+      (lineBelow || !best.stops || place.after !== "/"),
   );
 }
 

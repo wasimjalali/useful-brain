@@ -69,3 +69,18 @@ it.each(["[", "[^", "<a ", "[a](", "¹ "])("reads a long line of unclosed %j onc
   const reader = { userId: "u", roles: [], departments: [] };
   expect((await loadChangedSources(corpusOf("d", `${text}\nMore.`, text), reader, [answer])).size).toBe(0);
 });
+
+it.each([
+  ["a year that opens a line isn't a list number", "2026.", 1],
+  ["a list number is", "2.", 0],
+])("%s", async (_, now, changed) => {
+  const cited = (opening: string) => `Sales closed in May.\n${opening} Revenue grew.`;
+  const quote = cited(changed ? "2025." : "1.");
+  const answer: StoredAnswer = {
+    id: "a",
+    paragraphs: [{ text: quote, citations: ["[1]"] }],
+    evidence: [{ chunk_id: "c", section: "Sales", text: quote, citation_label: "[1]", document_id: "d", generation_id: "g-cited" }],
+  };
+  const reader = { userId: "u", roles: [], departments: [] };
+  expect((await loadChangedSources(corpusOf("d", cited(now), quote), reader, [answer])).size).toBe(changed);
+});
