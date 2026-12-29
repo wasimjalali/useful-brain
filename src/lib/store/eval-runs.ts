@@ -27,7 +27,7 @@ const CURRENT_SET = `r.total > ${OLD_SET_SIZE}`;
 
 /**
  * One stored result: ids only, so a row holds no question, answer or title that a later reader would have to be kept
- * from. What an admin sees is built from these with that admin's own read rights (caseOutcomes).
+ * from. What an admin sees is built from these with that admin's own read rights (evalRunView, caseOutcomes).
  */
 export type StoredEvalCase = {
   id: string;
@@ -87,22 +87,26 @@ export function caseDocumentIds(cases: StoredEvalCase[]): string[] {
   return [...new Set(cases.flatMap((item) => [...askedQuestion(item.id).expectedDocumentIds, ...item.citedDocumentIds]))];
 }
 
+/** The documents a viewer can read, with their titles. */
+type Readable = ReadonlyMap<string, string>;
+
+/** The results a viewer may see: those of questions whose documents they can all read. */
+export function visibleCases(cases: StoredEvalCase[], readable: Readable): StoredEvalCase[] {
+  return cases.filter((item) => askedQuestion(item.id).expectedDocumentIds.every((documentId) => readable.has(documentId)));
+}
+
 /**
- * Pure: a run's results as one viewer may see them. The run may have answered as another admin, so the questions about
- * documents the viewer can't read are only counted, and documents an answer cited that they can't read are left out.
+ * Pure: a run's results as one viewer may see them. The run may have answered as another admin, so of the questions
+ * about documents the viewer can't read only the number is given, and documents an answer cited that they can't read
+ * are left out.
  */
 export function caseOutcomes(
   cases: StoredEvalCase[],
   previous: StoredEvalCase[],
-  readable: ReadonlyMap<string, string>,
+  readable: Readable,
 ): Pick<EvalRunDetailResponse, "cases" | "hidden" | "newlyFailing" | "newlyPassing"> {
   const titles = (ids: string[]) => ids.flatMap((id) => readable.get(id) ?? []);
-  const isVisible = (id: string) => askedQuestion(id).expectedDocumentIds.every((documentId) => readable.has(documentId));
-  const visible = cases.filter((item) => isVisible(item.id));
-  const { newlyFailing, newlyPassing } = diffRuns(previous, cases);
-  const shownFailing = newlyFailing.filter(isVisible);
-  const shownPassing = newlyPassing.filter(isVisible);
-  const passed = (items: StoredEvalCase[]) => items.filter((item) => item.status === "pass").length;
+  const visible = visibleCases(cases, readable);
   return {
     cases: visible.map((item) => {
       const question = askedQuestion(item.id);
@@ -119,14 +123,8 @@ export function caseOutcomes(
         latencyMs: item.latencyMs,
       };
     }),
-    newlyFailing: shownFailing,
-    newlyPassing: shownPassing,
-    hidden: {
-      total: cases.length - visible.length,
-      passed: passed(cases) - passed(visible),
-      newlyFailing: newlyFailing.length - shownFailing.length,
-      newlyPassing: newlyPassing.length - shownPassing.length,
-    },
+    ...diffRuns(previous, visible),
+    hidden: cases.length - visible.length,
   };
 }
 
@@ -142,8 +140,15 @@ function comparable(run: RunQuestions, earlier: RunQuestions): boolean {
   );
 }
 
-/** Pure: the list row for a stored run. */
-function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: string | null): EvalRunListItem {
+/** A run as stored, with the earlier run it's compared with. */
+export type StoredEvalRun = { row: EvalRunRow; cases: StoredEvalCase[]; previousId: string | null };
+
+/**
+ * Pure: a run as one viewer may see it. Its progress counts every question; every result counts only the questions
+ * they may see, so no figure says how another one went.
+ */
+export function evalRunView({ row, cases: answered, previousId }: StoredEvalRun, readable: Readable): EvalRunListItem {
+  const cases = visibleCases(answered, readable);
   const covered = cases.filter((item) => item.category !== "unanswerable");
   return {
     id: row.id,
@@ -152,7 +157,8 @@ function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: stri
     finishedAt: row.finished_at,
     startedBy: row.started_by,
     total: row.total,
-    done: cases.length,
+    done: answered.length,
+    scored: cases.length,
     passed: cases.filter((item) => item.status === "pass").length,
     expectedSources: covered.length,
     expectedCited: covered.filter((item) => citedExpected(askedQuestion(item.id), item.citedDocumentIds)).length,
@@ -363,7 +369,7 @@ export async function loadEvalRunPrincipal(
 }
 
 /** The latest runs from every admin, newest first. */
-export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): Promise<EvalRunListItem[]> {
+export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): Promise<StoredEvalRun[]> {
   const { results } = await db
     .prepare(`SELECT ${RUN_COLUMNS} WHERE ${CURRENT_SET} ORDER BY r.started_at DESC, r.id DESC LIMIT ?`)
     .bind(limit)
@@ -371,7 +377,7 @@ export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): 
   const runs = results.map((row) => ({ row, status: row.status, total: row.total, cases: parseStoredCases(row.results_json) }));
   return runs.map((run, index) => {
     const previous = runs.slice(index + 1).find((earlier) => comparable(run, earlier));
-    return summarizeRun(run.row, run.cases, previous?.row.id ?? null);
+    return { row: run.row, cases: run.cases, previousId: previous?.row.id ?? null };
   });
 }
 
@@ -383,8 +389,7 @@ export async function loadEvalRunDetail(
   db: OperationsDatabase,
   runId: string,
 ): Promise<{
-  run: EvalRunListItem;
-  cases: StoredEvalCase[];
+  run: StoredEvalRun;
   previous: { id: string; startedAt: number; cases: StoredEvalCase[] } | null;
 } | null> {
   // A batch is one transaction, so both statements pick the same run even if another finishes meanwhile.
@@ -424,5 +429,5 @@ export async function loadEvalRunDetail(
       cases: parseStoredCases(earlier.results_json),
     }))
     .find((earlier) => comparable({ status: row.status, total: row.total, cases }, earlier));
-  return { run: summarizeRun(row, cases, previous?.id ?? null), cases, previous: previous ?? null };
+  return { run: { row, cases, previousId: previous?.id ?? null }, previous: previous ?? null };
 }

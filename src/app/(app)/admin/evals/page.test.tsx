@@ -23,6 +23,7 @@ function run(id: string, passed: number, status: EvalRunListItem["status"] = "co
     startedBy: "Jordan Ellis",
     total: 12,
     done: 12,
+    scored: 12,
     passed,
     expectedSources: 0,
     expectedCited: 0,
@@ -50,7 +51,7 @@ function detail(of: EvalRunListItem): EvalRunDetailResponse {
     previous: null,
     newlyFailing: [],
     newlyPassing: [],
-    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    hidden: 0,
     fullCheckPassed: of.status === "completed" ? of.total : null,
   };
 }
@@ -138,7 +139,7 @@ it("reads a run again when it moved on after the list read or before it, so the 
   expect(runReads()).toEqual(["latest", "eval-new"]);
 
   calls = [];
-  brain = { runs: [run("eval-now", 5, "running")], latest: { ...run("eval-now", 4, "running"), done: 11 } };
+  brain = { runs: [run("eval-now", 5, "running")], latest: { ...run("eval-now", 4, "running"), done: 11, scored: 11 } };
   await open();
   expect(runReads()).toEqual(["latest", "eval-now"]);
 });

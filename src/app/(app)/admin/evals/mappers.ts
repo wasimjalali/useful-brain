@@ -1,4 +1,4 @@
-import type { EvalCaseOutcome, EvalHiddenCases, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
+import type { EvalCaseOutcome, EvalRunDetailResponse, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 import { EVAL_CATEGORY_LABEL, FULL_CHECK, PERMISSION_QUESTIONS } from "@/lib/eval/full-check";
 import { isoDayLabel } from "@/lib/format";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
@@ -47,9 +47,9 @@ export type EvalRunRowView = {
   statusLabel: string;
   done: number;
   total: number;
-  /** "8/10", or "-" before any case finished. */
+  /** "8/10" of the finished cases this admin can see, or "-" when there are none. */
   passed: string;
-  /** Share of the finished cases that passed, 0 to 100. */
+  /** Share of those cases that passed, 0 to 100. */
   percent: number;
   /** Passed questions against the completed run before it that asked the same ones; null when there's none. */
   change: { text: string; worse: boolean } | null;
@@ -60,7 +60,7 @@ export type EvalRunRowView = {
   startedBy: string;
 };
 
-/** "7/10", or "-" before any case finished. */
+/** "7/10", or "-" with nothing to count. */
 const fraction = (part: number, whole: number) => (whole === 0 ? "-" : `${part}/${whole}`);
 const percentOf = (part: number, whole: number) => (whole === 0 ? 0 : (part / whole) * 100);
 const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)} s`);
@@ -87,8 +87,8 @@ export function mapRunRows(runs: EvalRunListItem[]): EvalRunRowView[] {
     statusLabel: run.status === "completed" ? STATUS_LABEL.completed : `${STATUS_LABEL[run.status]}, ${run.done} of ${run.total}`,
     done: run.done,
     total: run.total,
-    passed: fraction(run.passed, run.done),
-    percent: percentOf(run.passed, run.done),
+    passed: fraction(run.passed, run.scored),
+    percent: percentOf(run.passed, run.scored),
     change: passedChange(run, runs),
     expectedCited: fraction(run.expectedCited, run.expectedSources),
     latency: seconds(run.medianLatencyMs),
@@ -124,8 +124,8 @@ export function mapRunHistory(runs: EvalRunListItem[], openId: string): EvalHist
   return completed.map((run) => ({
     id: run.id,
     startedAt: run.startedAt,
-    percent: percentOf(run.passed, run.total),
-    value: `${run.passed} of ${run.total} passed`,
+    percent: percentOf(run.passed, run.scored),
+    value: `${run.passed} of ${run.scored} passed`,
   }));
 }
 
@@ -191,19 +191,20 @@ function listed(items: string[]): string {
 
 function headline(run: EvalRunListItem): string {
   if (run.status === "completed") {
-    return run.passed === run.total ? `All ${run.total} passed` : `${run.passed} of ${run.total} passed`;
+    return run.passed === run.scored ? `All ${run.scored} passed` : `${run.passed} of ${run.scored} passed`;
   }
-  const score = `${run.passed} of ${run.done} passed`;
+  if (run.done > 0 && run.scored === 0) return run.status === "running" ? "No answers you can see yet" : "No answers you can see";
+  const score = `${run.passed} of ${run.scored} passed`;
   if (run.status === "running") return run.done === 0 ? "No answers yet" : `${score} so far`;
   return run.done === 0 ? "Stopped before the first answer" : `${score} before it stopped`;
 }
 
 function mapChange(response: EvalRunDetailResponse): EvalRunDetailView["change"] {
-  const { run, previous, hidden } = response;
+  const { run, previous } = response;
   // A partial run has answers missing, so it can't be called the same or better.
   if (!previous || run.status !== "completed") return null;
-  const failing = response.newlyFailing.length + hidden.newlyFailing;
-  const passing = response.newlyPassing.length + hidden.newlyPassing;
+  const failing = response.newlyFailing.length;
+  const passing = response.newlyPassing.length;
   const flips = [...(failing ? [`${failing} newly failing`] : []), ...(passing ? [`${passing} newly passing`] : [])];
   return {
     text: flips.length ? `${listed(flips)} since the run of` : "Same results as the run of",
@@ -234,9 +235,9 @@ function figure(value: string, before: string | null): EvalFigureView {
 
 const HIDDEN_CITED = "Some documents it cited are hidden: they aren't in the library or you can't read them.";
 
-function hiddenLine({ total, passed }: EvalHiddenCases): string | null {
+function hiddenLine(total: number): string | null {
   if (total === 0) return null;
-  return `${total} ${total === 1 ? "question" : "questions"} about ${unavailableTo("you")}, ${passed} passed`;
+  return `${total} ${total === 1 ? "question" : "questions"} about ${unavailableTo("you")}, not counted here`;
 }
 
 /** Why a question failed, from what Brain stored about it. */
@@ -298,7 +299,7 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     differences: mapDifferences(run, compared),
     expectedCited: figure(cited(run), compared ? cited(compared) : null),
     latency: figure(seconds(run.medianLatencyMs), compared ? seconds(compared.medianLatencyMs) : null),
-    fullCheck: response.fullCheckPassed === null ? null : `${response.fullCheckPassed} of ${run.total}`,
+    fullCheck: response.fullCheckPassed === null ? null : `${response.fullCheckPassed} of ${run.scored}`,
     model: run.answerModel ? modelDisplayName(run.answerModel) : "-",
     modelId: run.answerModel,
     generation: run.corpusGenerationId ? shortGenerationId(run.corpusGenerationId) : "-",

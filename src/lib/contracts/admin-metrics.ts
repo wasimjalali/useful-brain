@@ -204,8 +204,13 @@ export type EvalRunListItem = {
   total: number;
   /** Cases with a result so far. */
   done: number;
+  /**
+   * The answered questions the viewing admin may see: those about documents they can read. Every figure below counts
+   * only these.
+   */
+  scored: number;
   passed: number;
-  /** Answered questions that a document covers, and how many of those cited what they needed. */
+  /** Those that a document covers, and how many of them cited what they needed. */
   expectedSources: number;
   expectedCited: number;
   /** Median case latency; null when no case recorded one. */
@@ -231,7 +236,7 @@ export const EVAL_RUNS_PER_DAY = 3;
 export const NOTHING_TO_ASK =
   "The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.";
 
-/** One question's result as one admin may see it. A question about a document they can't read is only in EvalHiddenCases. */
+/** One question's result as one admin may see it. One about a document they can't read is only counted (`hidden`). */
 export type EvalCaseOutcome = {
   id: string;
   question: string;
@@ -247,9 +252,6 @@ export type EvalCaseOutcome = {
   latencyMs: number | null;
 };
 
-/** The questions about documents the viewing admin can't read, as counts only. */
-export type EvalHiddenCases = { total: number; passed: number; newlyFailing: number; newlyPassing: number };
-
 export type EvalAnswerType = "grounded" | "insufficient_evidence" | "error";
 
 export type EvalRunDetailResponse = {
@@ -260,8 +262,9 @@ export type EvalRunDetailResponse = {
   /** Ids among `cases` that passed in the previous run and fail now, and the reverse. */
   newlyFailing: string[];
   newlyPassing: string[];
-  hidden: EvalHiddenCases;
-  /** How many of this run's questions, hidden ones included, the full check passed; null until the run is complete. */
+  /** Answered questions about documents the viewing admin can't read. How they went is never said. */
+  hidden: number;
+  /** How many of `cases` the full check passed; null until the run is complete. */
   fullCheckPassed: number | null;
 };
 
