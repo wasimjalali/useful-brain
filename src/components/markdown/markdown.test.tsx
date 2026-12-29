@@ -268,4 +268,18 @@ describe("Markdown", () => {
   ])("renders %s with a mark without slowing down (the old scan took 25 s and timed out)", (_, text) => {
     expect(cited(text, text.length).querySelector("code")).toHaveTextContent("Leave");
   });
+
+  const row = "| Plan | Note |\n|---|---|\n| Relay | renews yearly |";
+  const last = row.lastIndexOf(" |");
+  it.each<[string, TextMark[], number[]]>([
+    ["inside the last cell", [{ kind: "cite", at: last, n: 1 }, { kind: "cite", at: last, n: 2 }], []],
+    ["after the row's closing pipe", [{ kind: "cite", at: row.length, n: 1 }, { kind: "cite", at: row.length, n: 2 }], []],
+    ["after the answer's last words, spaces between them", [], [1, 2]],
+  ])("keeps a table cell's run of chips on one line: %s", (_, marks, trailing) => {
+    const { container } = render(<Markdown look="answer" marks={marks} renderers={chip} text={row} trailing={trailing} />);
+    const [first, second] = container.querySelectorAll("tbody td:last-child button");
+    expect(first.parentElement).toBe(second.parentElement);
+    expect(first.parentElement?.tagName).toBe("SPAN");
+    expect(first.parentElement).toHaveClass("whitespace-nowrap");
+  });
 });

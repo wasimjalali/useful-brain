@@ -22,7 +22,8 @@ Shell: open the workspace
             A chat name too long for its row fades out at the row's end, with no "...". While the row's menu button shows
             (hover, keyboard focus in the row, menu open), the name ends before the button, and so does an answering
             chat's dot. A name that fits doesn't fade or move, the row keeps its height, and a screen reader gets the
-            whole name. The open chat's row keeps its edge and shows the focus ring over it.
+            whole name. The open chat's row keeps its edge and shows the focus ring over it,
+            and the list leaves room for the ring, so no side of it is cut.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
