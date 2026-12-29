@@ -53,7 +53,9 @@ async function drawInInter(page: Page): Promise<void> {
          Francisco's don't, so words would come out spaced apart. */
       * { font-variant-numeric: normal !important; }
       /* The pictures show the window as it opens, with no scroll thumb. */
-      * { scrollbar-width: none !important; }`,
+      * { scrollbar-width: none !important; }
+      /* The app's own overlay thumb fades on a timer, so it would land in some pictures and not others. */
+      [data-slot="scroll-area-scrollbar"] { display: none !important; }`,
   });
   await page.evaluate(() => document.fonts.ready);
 }
