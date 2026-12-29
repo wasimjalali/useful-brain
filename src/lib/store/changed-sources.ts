@@ -1,11 +1,14 @@
 import { readableCatalogRow, type Principal } from "../acl/access";
 import {
+  cellKey,
   claimChecker,
+  normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
   type Claim,
   type GroundedAnswerParagraph,
 } from "../answer/contract";
+import { NO_HEADING, splitSections } from "../ingest/chunker";
 import type { SqlExecutor } from "./corpus-d1";
 import { stillLive } from "./live-text";
 
@@ -74,6 +77,27 @@ function listBlocks(text: string): string {
       return `\n\n${opens ? OPENS : ""}${line}`;
     })
     .join("\n");
+}
+
+/** A line that opens with a short name and a colon: "Impact: Critical." */
+const LABELLED = /^[^:.!?|#]*\p{L}[^:.!?|#]*:\s/u;
+/** The longest such sentence that Brightwell repeats under several headings of one document has 7 words. */
+const SHORT_FACT_WORDS = 8;
+
+/**
+ * The claims that are a short "Label: value" sentence at the start of a line. Its heading says what it's about, and
+ * other sections often hold the same words, so it only counts as found in the section it was cited from.
+ */
+function shortFacts(text: string): Set<string> {
+  const openings = text
+    .split("\n")
+    .filter((line) => LABELLED.test(cellKey(line)))
+    .flatMap((line) => paragraphClaims(line).slice(0, 1));
+  return new Set(
+    openings.flatMap((claim) =>
+      claim.kind === "sentence" && claim.text.split(" ").length <= SHORT_FACT_WORDS ? [claim.text] : [],
+    ),
+  );
 }
 
 /**
@@ -161,6 +185,7 @@ function stillStands(then: Place[], now: Place[]): boolean {
 class FullText {
   private readonly readings = new Map<boolean, Reading>();
   private tables: ((claim: Claim) => boolean) | undefined;
+  private sections: Map<string, FullText> | undefined;
   constructor(private readonly body: string) {}
   places(sentence: string, listed: boolean): Place[] {
     const reading = this.readings.get(listed) ?? read(this.body, true, listed);
@@ -171,12 +196,37 @@ class FullText {
     this.tables ??= claimChecker([this.body]);
     return this.tables(claim);
   }
+  /** The section under this heading, or every one where several share it. Text under no heading has the whole document. */
+  section(heading: string): FullText | undefined {
+    if (heading === NO_HEADING) return this;
+    if (!this.sections) {
+      const texts = new Map<string, string>();
+      for (const [name, text] of splitSections(this.body)) {
+        const key = normalizeSupportText(name);
+        texts.set(key, `${texts.get(key) ?? ""}# ${name}\n\n${text}\n\n`);
+      }
+      this.sections = new Map([...texts].map(([key, text]) => [key, new FullText(text)]));
+    }
+    return this.sections.get(normalizeSupportText(heading));
+  }
 }
+
+/**
+ * SQL that's true when a cited generation read the same file version as `current`, a catalog row of the live one. A
+ * manual replacement records an empty version, which says nothing about its file.
+ */
+const sameFile = (current: string, cited: string) =>
+  `EXISTS (
+     SELECT 1 FROM document_catalog then_c
+     WHERE then_c.document_id = ${current}.document_id AND then_c.generation_id = ${cited}.id
+       AND json_extract(then_c.metadata, '$.source_sha') <> ''
+       AND json_extract(then_c.metadata, '$.source_sha') = json_extract(${current}.metadata, '$.source_sha'))`;
 
 /**
  * For each stored answer, by its id, the documents it cites that no longer state what it took from them. Answers quote
  * their sources word for word, so each sentence and table row is looked for in the live text: a re-index, a new name
- * or an edit elsewhere in the document changes nothing here.
+ * or an edit elsewhere in the document changes nothing here. Nor does a file that was only read again, however the reader
+ * words it this time.
  *
  * The cited version's own text says where a quoted sentence started and stopped, which a passage cut from it can't.
  * Without that text, the passage is all there is to go by.
@@ -209,23 +259,26 @@ export async function loadChangedSources(
       `WITH cited AS (
          SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS document_id FROM json_each(?)
        ), live AS (
-         SELECT c.document_id, c.generation_id FROM (SELECT DISTINCT document_id FROM cited) d
+         SELECT c.document_id, c.generation_id,
+           (SELECT json_group_array(g.id) FROM cited g WHERE g.document_id = c.document_id AND ${sameFile("c", "g")}) AS same_file
+         FROM (SELECT DISTINCT document_id FROM cited) d
          JOIN corpus_state s ON s.singleton = 1
          JOIN document_catalog c ON c.document_id = d.document_id AND c.generation_id = s.active_generation_id
-         WHERE EXISTS (SELECT 1 FROM cited g WHERE g.document_id = c.document_id AND NOT ${stillLive("c", "g")})
+         WHERE EXISTS (SELECT 1 FROM cited g WHERE g.document_id = c.document_id AND NOT ${stillLive("c", "g")} AND NOT ${sameFile("c", "g")})
            AND ${readable.sql}
        )
        SELECT b.document_id, json_group_array(b.generation_id) AS generation_ids,
-         MAX(b.generation_id = l.generation_id) AS is_live, b.body
+         MAX(b.generation_id = l.generation_id) AS is_live, l.same_file, b.body
        FROM live l JOIN document_bodies b ON b.document_id = l.document_id
        WHERE b.generation_id = l.generation_id
           OR b.generation_id IN (SELECT id FROM cited g WHERE g.document_id = l.document_id)
        GROUP BY b.document_id, b.body`,
     )
     .bind(JSON.stringify([...cited.values()]), ...readable.params)
-    .all<{ document_id: string; generation_ids: string; is_live: number; body: string }>();
+    .all<{ document_id: string; generation_ids: string; is_live: number; same_file: string; body: string }>();
   const versions = new Map<string, FullText>();
   const live = new Map<string, FullText>();
+  const readAgain = new Set<string>();
   for (const row of bodies) {
     const text = new FullText(unformatted(row.body));
     for (const generationId of JSON.parse(row.generation_ids) as string[]) {
@@ -233,6 +286,9 @@ export async function loadChangedSources(
     }
     if (row.is_live) {
       live.set(row.document_id, text);
+      for (const generationId of JSON.parse(row.same_file) as string[]) {
+        readAgain.add(`${generationId}|${row.document_id}`);
+      }
     }
   }
 
@@ -249,30 +305,41 @@ export async function loadChangedSources(
         const taken = passages.filter(
           (row) => row.documentId === documentId && paragraph.citations.includes(row.citation_label),
         );
-        if (taken.length === 0) {
+        // One answer reads one generation.
+        const cites = `${taken[0]?.generation_id}|${documentId}`;
+        if (taken.length === 0 || readAgain.has(cites)) {
           return false;
         }
         const texts = taken.flatMap((row) => [unformatted(row.section), row.text]);
         const inTables = claimChecker(texts, previousChunkPassages(taken, passages));
-        // One answer reads one generation.
-        const version = versions.get(`${taken[0].generation_id}|${documentId}`);
+        const version = versions.get(cites);
         // The answer quotes its source's formatting too, so it's read the same way.
         const quoted = unformatted(paragraph.text);
+        const facts = shortFacts(withoutListMarkers(quoted));
         const changes = (claims: Claim[], listed: boolean) => {
-          const readings = texts.map((text) => read(text, false, listed));
+          const readings = taken.map((row) => ({
+            heading: unformatted(row.section),
+            parts: [unformatted(row.section), row.text].map((text) => read(text, false, listed)),
+          }));
           let unfound = false;
           const changedClaim = claims.some((claim) => {
             if (claim.kind === "table") {
               return inTables(claim) && !now.holdsTable(claim);
             }
-            if (!readings.some(({ words }) => words.includes(` ${claim.text} `))) {
+            const holding = readings.filter(({ parts }) => parts.some(({ words }) => words.includes(` ${claim.text} `)));
+            if (holding.length === 0) {
               unfound = true;
               return false;
             }
-            const then = version
-              ? version.places(claim.text, listed)
-              : readings.flatMap((reading) => placesOf(claim.text, reading));
-            return then.length > 0 && !stillStands(then, now.places(claim.text, listed));
+            const gone = (from: typeof holding, was: FullText | undefined, is: FullText | undefined) => {
+              const then = was
+                ? was.places(claim.text, listed)
+                : from.flatMap(({ parts }) => parts.flatMap((part) => placesOf(claim.text, part)));
+              return then.length > 0 && !stillStands(then, is?.places(claim.text, listed) ?? []);
+            };
+            return facts.has(claim.text)
+              ? holding.some((row) => gone([row], version?.section(row.heading), now.section(row.heading)))
+              : gone(holding, version, now);
           });
           return { changedClaim, unfound };
         };
