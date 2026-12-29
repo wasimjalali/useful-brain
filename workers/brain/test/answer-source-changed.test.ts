@@ -151,6 +151,7 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["a figure that ends the passage changed", "Carry-over limit in days: 5", "Carry-over limit in days: 8", "Carry-over limit in days: 5"],
     ["a figure that opens the passage changed", "5 days may be carried over.", "8 days may be carried over.", "5 days may be carried over."],
     ["one item per line, and a line got a condition", "Carry-over: 5 days\nSick leave: 10 days", "Carry-over: 5 days with approval\nSick leave: 10 days", "Carry-over: 5 days"],
+    ["one bold label per line, and a line got a condition", "**Carry-over:** 5 days\n**Sick leave:** 10 days", "**Carry-over:** 5 days only with approval\n**Sick leave:** 10 days", "**Carry-over:** 5 days\n**Sick leave:** 10 days"],
     ["a condition was added as a list under it", "You may carry over 5 days.", "You may carry over 5 days.\n\n- only with written approval", "You may carry over 5 days."],
     ["a list item got a nested condition", "- You may carry over 5 days.\n- Ask HR.", "- You may carry over 5 days.\n  - only with written approval\n- Ask HR.", "You may carry over 5 days."],
     ["a mailbox size that opens a line changed", "Each mailbox holds at most\n1.5 GB of mail.", "Each mailbox holds at most\n2.5 GB of mail.", "Each mailbox holds at most 1.5 GB of mail."],

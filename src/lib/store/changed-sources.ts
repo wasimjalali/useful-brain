@@ -29,8 +29,8 @@ const OWN_LINE = /^(?:[ \t]*#{1,6}[ \t].*|.*\|.*)$/gmu;
 /** A list item's indent and marker: a bullet, or "1." and "1)". Four digits are a year. */
 const BULLET = /^([ \t]*)[-*+][ \t]+/u;
 const NUMBERED = /^([ \t]*)\d{1,3}[.)][ \t]+/u;
-/** A line that starts with a capital or a figure starts something new: a PDF, scan or CSV has one item per line. */
-const NEW_LINE = /\n(?=[ \t]*[\p{Lu}\p{N}])/gu;
+/** A line that starts with a capital or a figure starts something new: a PDF, scan or CSV has one item per line. Emphasis may come first. */
+const NEW_LINE = /\n(?=[ \t*_]*[\p{Lu}\p{N}])/gu;
 /** Stand in the gap between two words: a list opens here, or a line starts here without a blank one before it. */
 const OPENS = "\u0001";
 const LINE = "\u0002";
