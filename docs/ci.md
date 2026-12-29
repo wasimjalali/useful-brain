@@ -21,6 +21,8 @@ The baselines live in `e2e/visual.spec.ts-snapshots/` and are made only on Linux
 2. `gh run download <run-id> -n e2e-baselines -D e2e/`, check the images, and commit them, so the diff shows in the PR.
 3. The PR's own `e2e` run must pass against them.
 
+The `e2e-baselines` artifact also holds `open-pictures-snapshots/`, the `/open` pictures (`e2e/zz-open-pictures.spec.ts`), and a failed capture turns that run red while the screen baselines are still good.
+
 Dynamic text (dates, weekdays, relative times, durations, clock times and ids) is masked with a fixed placeholder before each shot (`e2e/support.ts`). The axe check holds each screen to its entry in `KNOWN_AXE` (`e2e/visual.spec.ts`): a new issue fails, and so does a fixed one until its entry is lowered, so the list only shrinks.
 
 ## `deploy.yml`

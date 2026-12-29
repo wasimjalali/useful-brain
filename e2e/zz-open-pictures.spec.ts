@@ -48,7 +48,10 @@ async function drawInInter(page: Page): Promise<void> {
     content: `:root, :host { --font-sans: "${FONT}" !important; --default-font-family: "${FONT}" !important; }
       html, body { font-family: "${FONT}" !important; }
       /* Inter runs wider than San Francisco. */
-      body { letter-spacing: -0.016em; }
+      body { letter-spacing: -0.011em; }
+      /* The app asks for tabular figures. Inter's also widen the space, hyphen and other punctuation, which San
+         Francisco's don't, so words would come out spaced apart. */
+      * { font-variant-numeric: normal !important; }
       /* The pictures show the window as it opens, with no scroll thumb. */
       * { scrollbar-width: none !important; }`,
   });
