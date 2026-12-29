@@ -132,6 +132,24 @@ describe("the reader as a sheet, below 1200px", () => {
     expect(screen.queryByRole("dialog", { name: "Document" })).toBeNull();
   });
 
+  it.each(["More", "Contents"])("shows no hint when Escape closes %s after a mouse open, so one more closes the sheet", async (name) => {
+    const sheet = await openSheet();
+    const button = within(sheet).getByRole("button", { name });
+    // Chrome calls the focus a menu hands back visible, even after a mouse open.
+    const matches = button.matches.bind(button);
+    button.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as typeof button.matches;
+    await press(button);
+    const escape = async () => {
+      await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+      await tick();
+    };
+    await escape();
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await escape();
+    expect(screen.queryByRole("dialog", { name: "Document" })).toBeNull();
+  });
+
   it("offers Ask about this", async () => {
     const onAsk = vi.fn();
     const sheet = await openSheet(onAsk);

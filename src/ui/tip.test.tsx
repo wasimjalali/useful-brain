@@ -18,6 +18,15 @@ function iconButton() {
 }
 
 describe("Tip on focus", () => {
+  // First in this file, so no key or pointer has been seen yet.
+  it("opens for a keyboard user whose very first key is Escape", () => {
+    const button = iconButton();
+    button.matches = ((selector: string) => selector === ":focus-visible") as typeof button.matches;
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("More");
+  });
+
   it("opens on an icon button's keyboard focus and closes when it leaves", () => {
     const button = iconButton();
     focusAs("keyboard", button);

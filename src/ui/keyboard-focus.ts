@@ -3,7 +3,14 @@
 let pointerUsedLast = false;
 if (typeof document !== "undefined") {
   document.addEventListener("pointerdown", () => (pointerUsedLast = true), true);
-  document.addEventListener("keydown", () => (pointerUsedLast = false), true);
+  // Escape dismisses, it doesn't move about: closing a mouse-opened menu with it is still the mouse's turn.
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape") pointerUsedLast = false;
+    },
+    true,
+  );
 }
 
 /** Whether the focus an element just got is the keyboard's, not one a click or a closing menu gave. */
