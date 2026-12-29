@@ -6,7 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2026-12-29 | System | [A lower relevance floor](system-evals/2026-12-29-trademark-guide.md) | **0.05 to 0.035, on a rule changed between the runs.** Locked 116 and 116 of 120, 0 leaks, but both answered bw117, which must be refused: the original rule missed, Wasim's amended rule (bw117 aside) met. Finds 7 more expected documents on the two-document set and loses none, 6 of them for one question (#431), for 8% more evidence a turn. Both runs were slower (mean 5.1 and 4.7 s against 3.9 to 4.1 s), cause unknown |
+| 2026-12-29 | System | [A lower relevance floor](system-evals/2026-12-29-trademark-guide.md) | **0.05 to 0.035, on a rule changed between the runs.** Locked 116 and 116 of 120, 0 leaks, but both answered bw117, which must be refused: the original rule missed, Wasim's amended rule (bw117 aside) met. Finds 7 more expected documents on the two-document set and loses none, 6 of them for one question (#431), for 8% more evidence a turn. Both were slower than earlier runs, but 100 paired questions don't show the floor is why (median +0.12 s, 95% interval -0.17 to +0.37 s). Right answers there stay at 99 of 100, for 4% more input tokens and about 24% more DeepSeek cost a turn. About $0.90 in all, an estimate |
 | 2026-12-29 | System | [Host-first search with a rewrite](system-evals/2026-12-29-host-first-rewrite.md) | **Gate missed, nothing shipped.** The model rewrites a thin host search. Two pairs on the 100 tuning questions: 98 against 99, then 99 against 98, so host was one answer lower in pair 2. p50 1.08 and 1.15 s faster, p90 0.23 and 0.71 s slower, 0 leaks. `FIRST_SEARCH` stays `model`; about $0.70 |
 | 2026-12-29 | System | [Half answers](system-evals/2026-12-29-silent-losses.md) | **Over our limit, and no fix built.** 11 of 60 turns on 20 new questions lose a part without saying so (#442), all a figure to work out from two shown ones; 0 of 45 on the other shapes, 2 of 246 on the older sets. The planned fix would have changed none of them; cited sums are an open decision. About $0.77 |
 | 2026-12-29 | System | [What the coverage pass adds](system-evals/2026-12-29-coverage-additions.md) | No app code changes. Free replay of 1,953 turns: of 47 added paragraphs on tuning, 13 are right, 32 repeats and 2 from the wrong section. A same-section rule stops a repeat in 2 answers but can hide a second fact in a document without headings, so it isn't built; #495's rule would lose right answers, and headings in salvage (#448) change nothing. 6 tuning turns still lose a part silently (#442) |
@@ -95,7 +95,8 @@ results/2026-12-29-trademark-guide/
   search-1.jsonl.gz, corpus.sqlite.gz   770 tuning searches with every candidate's score, and the corpus tables they ran on
   replay.ts, report.md         plays them back through the pipeline with other settings
   runs/locked-1/, runs/locked-2/   the two locked runs at 0.035; run-locked.sh made them and check-locked.mjs holds them to both rules
-  run-speed.sh, live-floor-speed-eval.ts, score-speed.ts   the paired speed run of 0.05 against 0.035 (not run yet), with its trace patch
+  runs/speed/                  the paired speed run of 0.05 against 0.035: every turn with its searches and tokens, and the report
+  run-speed.sh, live-floor-speed-eval.ts, score-speed.ts   what ran and scored it, with speed-trace.patch and a free proof
   run.sh, worker.ts, record.ts, search.ts, prove.ts   the recorder (an eval-only Worker) and its free proof
 results/2026-12-29-host-first-rewrite/
   runs/                        two pairs, model against host, on the tuning and two-document sets, and the warm-ups, gzipped
