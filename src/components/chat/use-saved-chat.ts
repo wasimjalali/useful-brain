@@ -6,6 +6,7 @@ import type { ConversationView } from "@/lib/contracts/chat";
 import { fullLoad } from "@/lib/full-load";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
+import { clearAnswering, storedAnswering } from "./answering-store";
 import { forgetChats, paintOf, recallChat, type ChatPaint } from "./chat-memory";
 import { isActionResult } from "./post-turn";
 
@@ -53,10 +54,13 @@ export function useSavedChat({
       else setChat({ painted: null, error: "Couldn't load this chat. Reload to try again.", stored: null });
     };
     const controller = new AbortController();
+    const dotFor = storedAnswering(id);
     void readChat(id, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return;
         if (result.ok) {
+          // The end of the turn the rail's dot was for may never have reached this tab. A newer turn keeps its dot.
+          if (dotFor && !result.data.running) clearAnswering(id, dotFor);
           setChat((current) => ({ painted: current.painted ?? paintOf(result.data), error: null, stored: result.data }));
         } else if (result.error.code === "FORBIDDEN" || result.error.code === "NOT_FOUND") {
           // Access may have changed for more than this chat.

@@ -5,8 +5,8 @@ import { useEffect, useRef, type RefObject } from "react";
 /**
  * Makes a citation's scroll win over one already running (Home, then a citation at once). The browser may run a
  * keyboard scroll on its own thread and let it finish over the citation's, which leaves the passage low. So when a place
- * is picked mid-scroll, the reader goes there again each time a scroll ends, until one ends with the place already where
- * it should be. Anything the person does with the pointer, wheel or keyboard ends it too.
+ * is picked mid-scroll, the reader goes there again each time a scroll ends, until a second after one ends with the place
+ * already where it should be. Anything the person does with the pointer, wheel or keyboard ends it at once.
  *
  * `target` selects the place in the pane (null: nowhere to go); `pick` changes with each pick.
  */
@@ -38,7 +38,9 @@ export function useCitationWins(pane: RefObject<HTMLElement | null>, target: str
       const before = scroller.scrollTop;
       // At once, not smoothly: whether the view moved says whether the place was already right.
       scroller.querySelector(target)?.scrollIntoView({ block: "start", behavior: "instant" });
-      if (scroller.scrollTop === before) stop.abort();
+      // Not yet: that may be the citation's own scroll ending, with the older one still to move the view (#536). But soon,
+      // so a screen reader's later scroll, which sends none of the events below, stands.
+      if (scroller.scrollTop === before) setTimeout(() => stop.abort(), 1_000);
     };
     scroller.addEventListener("scrollend", land, { signal });
     for (const act of ["wheel", "pointerdown", "keydown"]) {

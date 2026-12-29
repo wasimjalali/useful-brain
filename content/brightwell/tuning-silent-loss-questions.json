@@ -1,0 +1,737 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_lead": {
+      "user_id": "eng_lead",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_dir": {
+      "user_id": "eng_dir",
+      "roles": [
+        "director"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "bs001",
+      "category": "single_doc",
+      "query": "A scan found a high-rated vulnerability in one of our services. Which day does the patch deadline count from, and how long do we have?",
+      "principal": "eng_dir",
+      "expected_document_ids": [
+        "bw_engineering_security_and_vulnerability_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "is confirmed",
+          "was confirmed",
+          "confirmation"
+        ],
+        [
+          "14 days"
+        ]
+      ],
+      "answer": "From the day the vulnerability is confirmed. 14 days.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_security_and_vulnerability_policy",
+          "quote": "The patch deadlines count from the day the vulnerability is confirmed:"
+        },
+        {
+          "document_id": "bw_engineering_security_and_vulnerability_policy",
+          "quote": "| High | 14 days |"
+        }
+      ],
+      "note": "A fact in a list's lead-in plus one of its items. The model tends to join the two into one sentence, which is no exact quote."
+    },
+    {
+      "id": "bs002",
+      "category": "single_doc",
+      "query": "One of the two approvals on my quote is still open. Can I send the quote already, and what sets who has to approve the quote itself?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "must both be complete",
+          "cannot be issued",
+          "before it is issued"
+        ],
+        [
+          "total contract value",
+          "TCV"
+        ]
+      ],
+      "answer": "No, both approvals must be complete first. The quote's total contract value sets the approver.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "Every quote needs approval before it is issued. The approval runs in two parts that must both be complete:"
+        },
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "The quote is approved at the level set by its total contract value (TCV)"
+        }
+      ],
+      "note": "A fact in a list's lead-in plus one of its items. The model tends to join the two into one sentence, which is no exact quote."
+    },
+    {
+      "id": "bs003",
+      "category": "single_doc",
+      "query": "How much notice do customers get before planned maintenance, and which time zone is the start time in that notice given in?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_scheduled_maintenance_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "7 days"
+        ],
+        [
+          "start time in UTC"
+        ]
+      ],
+      "answer": "7 days. The notice gives the start time in UTC.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_scheduled_maintenance_policy",
+          "quote": "Planned maintenance that affects customers gets **7 days' notice**."
+        },
+        {
+          "document_id": "bw_operations_scheduled_maintenance_policy",
+          "quote": "the date and start time in UTC;"
+        }
+      ],
+      "note": "A fact in a list's lead-in plus one of its items. The model tends to join the two into one sentence, which is no exact quote."
+    },
+    {
+      "id": "bs004",
+      "category": "single_doc",
+      "query": "I want to get a new AI tool approved. Where do I send the request, what subject line does it need, and what do I have to say about the account?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_legal_ai_tools_acceptable_use"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "it-help@brightwell.example"
+        ],
+        [
+          "AI tool request"
+        ],
+        [
+          "who will administer it"
+        ]
+      ],
+      "answer": "To it-help@brightwell.example with the subject line \"AI tool request\". Say whether it will be a company account and who will administer it.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "send a request to it-help@brightwell.example"
+        },
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "with the subject line \"AI tool request\"."
+        },
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "whether the account will be a company account, and who will administer it."
+        }
+      ],
+      "note": "A fact in a list's lead-in plus one of its items. The model tends to join the two into one sentence, which is no exact quote."
+    },
+    {
+      "id": "bs005",
+      "category": "single_doc",
+      "query": "Does a customer who writes in by chat get a faster response target than one who emails, and how soon is the first response due on a P2 ticket?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_support_channels_and_hours"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "not on the channel"
+        ],
+        [
+          "8 business hours"
+        ]
+      ],
+      "answer": "No, the target depends on the priority, not on the channel. 8 business hours.",
+      "evidence": [
+        {
+          "document_id": "bw_support_support_channels_and_hours",
+          "quote": "Response targets depend on the ticket priority, not on the channel the request came in through."
+        },
+        {
+          "document_id": "bw_support_support_channels_and_hours",
+          "quote": "P2: first response within 8 business hours"
+        }
+      ],
+      "note": "A fact in a list's lead-in plus one of its items. The model tends to join the two into one sentence, which is no exact quote."
+    },
+    {
+      "id": "bs006",
+      "category": "cross_doc",
+      "query": "Our next Relay update is a normal change and needs no downtime. Which policy sets the windows it runs in, and who has to approve it?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_scheduled_maintenance_policy",
+        "bw_engineering_change_management_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Change Management Policy"
+        ],
+        [
+          "Change Advisory Board",
+          "CAB"
+        ]
+      ],
+      "answer": "The Change Management Policy. The Change Advisory Board.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_scheduled_maintenance_policy",
+          "quote": "Work that is not downtime maintenance, such as a configuration change or a code release, follows the change windows in the Change Management Policy."
+        },
+        {
+          "document_id": "bw_engineering_change_management_policy",
+          "quote": "The Change Advisory Board (CAB) reviews every normal change."
+        }
+      ],
+      "note": "Which policy or process applies, plus a fact from it. The policy has to be named in the answer, not only cited."
+    },
+    {
+      "id": "bs007",
+      "category": "single_doc",
+      "query": "A rep on our team is leaving. Which policy are their accounts reassigned under, and when does an account transfer take effect?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_territory_and_account_assignment"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Termination and Offboarding Policy"
+        ],
+        [
+          "start of a quarter"
+        ]
+      ],
+      "answer": "The Termination and Offboarding Policy. At the start of a quarter.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_territory_and_account_assignment",
+          "quote": "When a rep leaves, its accounts are reassigned under the Termination and Offboarding Policy."
+        },
+        {
+          "document_id": "bw_sales_territory_and_account_assignment",
+          "quote": "Transfers take effect at the start of a quarter."
+        }
+      ],
+      "note": "Which policy or process applies, plus a fact from it. The policy has to be named in the answer, not only cited."
+    },
+    {
+      "id": "bs008",
+      "category": "single_doc",
+      "query": "A customer accepted our quote last week and now wants to cancel. Which policy is that handled under, and how long do they have to ask for a refund on a monthly plan?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "also_accepted_document_ids": {
+        "bw_sales_proposal_and_quote_process": [
+          "bw_support_customer_onboarding_checklist"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Customer Refund Policy"
+        ],
+        [
+          "7 days"
+        ]
+      ],
+      "answer": "The Customer Refund Policy. 7 days from the charge.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "Cancellations after acceptance are handled under the Customer Refund Policy."
+        },
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "Monthly plans can receive a refund within 7 days of the charge."
+        },
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "A customer who cancels during onboarding is handled under the Customer Refund Policy."
+        },
+        {
+          "document_id": "bw_support_customer_onboarding_checklist",
+          "quote": "Monthly plans can receive a refund within 7 days of the charge."
+        }
+      ],
+      "note": "Which policy or process applies, plus a fact from it. The policy has to be named in the answer, not only cited."
+    },
+    {
+      "id": "bs009",
+      "category": "cross_doc",
+      "query": "Under which policy are the badge logs for our offices kept, and for how many years?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_operations_office_and_facilities_guide",
+        "bw_engineering_log_retention_policy"
+      ],
+      "also_accepted_document_ids": {
+        "bw_engineering_log_retention_policy": [
+          "bw_engineering_production_access_requests"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "System Log Retention Policy"
+        ],
+        [
+          "6 years"
+        ]
+      ],
+      "answer": "The System Log Retention Policy, as security records. 6 years.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "Badge access logs are treated as security records under the System Log Retention Policy."
+        },
+        {
+          "document_id": "bw_engineering_log_retention_policy",
+          "quote": "| Security logs | Authentication events, admin actions, audit trails | 6 years |"
+        },
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "Security logs are kept for 6 years under the System Log Retention Policy."
+        }
+      ],
+      "note": "Which policy or process applies, plus a fact from it. The policy has to be named in the answer, not only cited."
+    },
+    {
+      "id": "bs010",
+      "category": "single_doc",
+      "query": "A contractor's engagement has ended and they still have our laptop. Which policy do they return it under, and how many days do they have?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_equipment_return_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Equipment Return Policy",
+          "return equipment under this policy"
+        ],
+        [
+          "7 calendar days",
+          "7 days"
+        ]
+      ],
+      "answer": "The Equipment Return Policy. 7 calendar days.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "Contractors return equipment under this policy."
+        },
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "Leavers must return all equipment within **7 calendar days** of their last working day."
+        }
+      ],
+      "note": "Which policy or process applies, plus a fact from it. The policy has to be named in the answer, not only cited."
+    },
+    {
+      "id": "bs011",
+      "category": "single_doc",
+      "query": "How many hours does a rollout take at least, from the start of the 5% canary until all traffic is on the new version, and who has to approve a deployment on a Friday?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_code_deployment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CTO"
+        ],
+        [
+          "4 hours",
+          "four hours"
+        ]
+      ],
+      "answer": "The CTO, in writing. 4 hours: 2 at 5% and 2 at 25%.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "**Canary at 5% for 2 hours.**"
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "The rollout moves to a quarter of traffic for a further 2 hours."
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "A Friday deployment needs the CTO's written approval"
+        }
+      ],
+      "note": "One asked figure is in no document: it has to be worked out from the first two quotes. An answer that shows only those two and doesn't say the figure is missing lost it."
+    },
+    {
+      "id": "bs012",
+      "category": "single_doc",
+      "query": "If nobody picks up a page, how many minutes after it was first sent does it reach the engineering manager, and who gets it after them?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "VP Engineering"
+        ],
+        [
+          "20 minutes",
+          "twenty minutes"
+        ]
+      ],
+      "answer": "20 minutes: 10 for the primary and 10 for the secondary. Then the VP Engineering.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "A page that is not acknowledged is sent to the secondary after 10 minutes."
+        },
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "If the secondary does not acknowledge within a further 10 minutes, the page goes to the engineering manager of the owning team."
+        },
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "If that still gets no response, it goes to the VP Engineering."
+        }
+      ],
+      "note": "One asked figure is in no document: it has to be worked out from the first two quotes. An answer that shows only those two and doesn't say the figure is missing lost it."
+    },
+    {
+      "id": "bs013",
+      "category": "single_doc",
+      "query": "What is the most I can earn from customer referrals in one calendar year, and where do I register one?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_sales_customer_referral_program"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CRM"
+        ],
+        [
+          "$12,500"
+        ]
+      ],
+      "answer": "$12,500: 5 payouts of $2,500. In the CRM.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_customer_referral_program",
+          "quote": "Referrals earn a flat payout of $2,500 for each new customer."
+        },
+        {
+          "document_id": "bw_sales_customer_referral_program",
+          "quote": "You can earn at most 5 referral payouts in a calendar year."
+        },
+        {
+          "document_id": "bw_sales_customer_referral_program",
+          "quote": "Register the referral in the CRM before the prospect is in an active sales conversation with Brightwell."
+        }
+      ],
+      "note": "One asked figure is in no document: it has to be worked out from the first two quotes. An answer that shows only those two and doesn't say the figure is missing lost it."
+    },
+    {
+      "id": "bs014",
+      "category": "single_doc",
+      "query": "I'm taking all my parental leave in one block and then the phased return. How many weeks is it in total until I'm back on my normal schedule, and what schedule do I work during the phased return?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "60%"
+        ],
+        [
+          "22 weeks"
+        ]
+      ],
+      "answer": "22 weeks: 18 of leave and 4 of phased return, at a 60% schedule.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_parental_leave_policy",
+          "quote": "Each eligible parent receives 18 weeks of parental leave at full base pay."
+        },
+        {
+          "document_id": "bw_hr_parental_leave_policy",
+          "quote": "For the first 4 weeks back, you can work a 60% schedule and still receive full pay."
+        },
+        {
+          "document_id": "bw_hr_parental_leave_policy",
+          "quote": "the 4 weeks at 60% schedule"
+        }
+      ],
+      "note": "One asked figure is in no document: it has to be worked out from the first two quotes. An answer that shows only those two and doesn't say the figure is missing lost it."
+    },
+    {
+      "id": "bs015",
+      "category": "single_doc",
+      "query": "My customer is on standard payment terms and hasn't paid. How many days after the invoice date does the late fee start, and is it charged on the whole invoice or only on what's still unpaid?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "overdue balance"
+        ],
+        [
+          "45 days",
+          "day 45",
+          "46 days",
+          "day 46"
+        ]
+      ],
+      "answer": "45 days: 30 to the due date and 15 of grace. On the overdue balance.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "Payment is due 30 days after the invoice date."
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "An invoice that is not paid by its due date enters a 15-day grace period."
+        },
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "a late fee of 1.25% a month applies to the overdue balance."
+        }
+      ],
+      "note": "One asked figure is in no document: it has to be worked out from the first two quotes. An answer that shows only those two and doesn't say the figure is missing lost it."
+    },
+    {
+      "id": "bs016",
+      "category": "single_doc",
+      "query": "How long is a quote valid, who can approve an extension, and how many quotes did our team send out last month?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "30 days"
+        ],
+        [
+          "sales manager"
+        ]
+      ],
+      "answer": "30 days, and a sales manager can approve an extension. How many went out last month is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "A quote is valid for 30 days from its issue date."
+        },
+        {
+          "document_id": "bw_sales_proposal_and_quote_process",
+          "quote": "A sales manager can approve a written extension"
+        }
+      ],
+      "note": "The last asked part is in no document. The answer should show the rest and say a part wasn't found, which the scorer counts as a fail."
+    },
+    {
+      "id": "bs017",
+      "category": "single_doc",
+      "query": "How often is a team's production access reviewed, who checks that the reviews were done, and what happens to a manager who skips one?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_production_access_requests"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "every quarter"
+        ],
+        [
+          "CISO's team"
+        ]
+      ],
+      "answer": "Every quarter, and the CISO's team checks. What happens to a manager who skips one is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "Managers review their team's production access **every quarter**."
+        },
+        {
+          "document_id": "bw_engineering_production_access_requests",
+          "quote": "The CISO's team checks that the reviews were completed."
+        }
+      ],
+      "note": "The last asked part is in no document. The answer should show the rest and say a part wasn't found, which the scorer counts as a fail."
+    },
+    {
+      "id": "bs018",
+      "category": "single_doc",
+      "query": "A customer was charged twice. How soon does Finance confirm a billing error like that, and how many double charges did we have last year?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_finance_customer_refund_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "Within 5 business days. How many there were last year is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_refund_policy",
+          "quote": "Support logs the report as a ticket, and Finance confirms the error within 5 business days."
+        }
+      ],
+      "note": "The last asked part is in no document. The answer should show the rest and say a part wasn't found, which the scorer counts as a fail."
+    },
+    {
+      "id": "bs019",
+      "category": "single_doc",
+      "query": "What is the weekly on-call stipend in Toronto, and how much extra do I get when my week includes a public holiday?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "CA$540"
+        ]
+      ],
+      "answer": "CA$540 a week. Extra pay for a public holiday is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "CA$540 in Toronto"
+        }
+      ],
+      "note": "The last asked part is in no document. The answer should show the rest and say a part wasn't found, which the scorer counts as a fail."
+    },
+    {
+      "id": "bs020",
+      "category": "single_doc",
+      "query": "Where is the fire assembly point for the Dublin office, and how long did the last drill there take?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_fire_and_emergency_procedures"
+      ],
+      "also_accepted_document_ids": {
+        "bw_operations_fire_and_emergency_procedures": [
+          "bw_hr_employee_handbook",
+          "bw_hr_new_hire_onboarding_guide"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Harbour Lane car park"
+        ]
+      ],
+      "answer": "The Harbour Lane car park. How long a past drill took is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_fire_and_emergency_procedures",
+          "quote": "Dublin | 22 Harbour Lane | Harbour Lane car park"
+        },
+        {
+          "document_id": "bw_hr_employee_handbook",
+          "quote": "Dublin staff at the Harbour Lane car park"
+        },
+        {
+          "document_id": "bw_hr_new_hire_onboarding_guide",
+          "quote": "Dublin: the Harbour Lane car park"
+        }
+      ],
+      "note": "The last asked part is in no document. The answer should show the rest and say a part wasn't found, which the scorer counts as a fail."
+    }
+  ]
+}
