@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 
 import { actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
+import { deriveServerConversationTitle } from "@/lib/store/conversations";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
@@ -424,7 +425,7 @@ describe("settings and chats", () => {
     expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
   });
 
-  it("names a new chat at once as the stored name reads, without dots: the rail fades it", () => {
+  it("names a new chat at once as it will be stored, so a reload doesn't change it", () => {
     const question = "How many weeks of paid parental leave does a Brightwell employee get after one year there?";
     expect(question.length).toBeGreaterThan(60);
     function Ask() {
@@ -433,7 +434,7 @@ describe("settings and chats", () => {
     }
     renderShell({ children: <Ask /> });
     fireEvent.click(screen.getByRole("button", { name: "Ask it" }));
-    expect(screen.getByRole("link", { name: question.slice(0, 59).trim() })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: deriveServerConversationTitle(question) })).toBeInTheDocument();
   });
 
   it("an unmount alone (StrictMode remounts in development) deletes nothing", async () => {

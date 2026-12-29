@@ -23,16 +23,13 @@ export type Conversation = {
   updatedAt: number;
 };
 
-/**
- * A new chat's name until the stored one is read. It reads as the stored name (conversations.ts) does, without the dots:
- * the rail's fade does the cutting.
- */
+/** A new chat's name until the stored one is read: the same string (conversations.ts), so a reload changes nothing. */
 export function deriveConversationTitle(question: string): string {
   const normalized = question.trim().replace(/\s+/g, " ");
   if (!normalized) {
     return "New chat";
   }
-  return normalized.length > 60 ? normalized.slice(0, 59) : normalized;
+  return normalized.length > 60 ? `${normalized.slice(0, 59)}…` : normalized;
 }
 
 export function createId(): string {
