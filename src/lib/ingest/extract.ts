@@ -12,7 +12,7 @@ import {
   MAX_PDF_PAGES,
   WIDTH,
 } from "./pdf-limits";
-import { distinctImages, pageScans, paintedImages, paintsImage, type PageOps, type PdfDocument } from "./pdf-pages";
+import { distinctImages, pageScans, paintedImages, paintsImage, pictureCount, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
 import { encodePng, readImageText, sniffImage } from "./vision";
 
@@ -22,7 +22,7 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
-/** Pictures read per PDF. A scanned page is one, also when it's cut into strips. */
+/** Pictures read per PDF. A scanned page is one, also when it's cut into strips or tiles. */
 const MAX_PICTURES_READ = 2 * MAX_SCANNED_PAGES;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -103,7 +103,7 @@ async function pageImageLimit(
 
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
- * their largest picture, whole or in strips, by the vision model and the transcription is added to whatever text the
+ * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
  * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
@@ -154,6 +154,19 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
     }
   };
+  /**
+   * Reads a copy whose image objects can be placed but not decoded, which is what takes a page's time and memory. Images
+   * drawn inline in the page aren't objects, so those are decoded here too.
+   */
+  const onUndecodable = <T,>(mark: number | undefined, read: (doc: PdfDocument) => Promise<T>): Promise<T> =>
+    onPage(async () => {
+      const undecodable = await getDocumentProxy(undecodableCopy(bytes, mark), { maxImageSize: MAX_IMAGE_PIXELS });
+      try {
+        return await read(undecodable);
+      } finally {
+        await undecodable.destroy();
+      }
+    });
   // Which page draws an inline image isn't known here, so a page's worth of them past the budget fails the file.
   if (inline.mostPixels > MAX_PAGE_PIXELS) {
     throw new UploadFailure("IMAGE_TOO_LARGE");
@@ -166,21 +179,16 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   let readable = blank;
   // Only a file that could hold such a page is opened a second time; most never are.
   if (hasOversize || hasUnsized || pixels > MAX_PAGE_PIXELS) {
-    readable = await onPage(async () => {
-      const undecodable = await getDocumentProxy(undecodableCopy(bytes, markHeight), { maxImageSize: MAX_IMAGE_PIXELS });
-      try {
-        const kept: number[] = [];
-        for (const index of blank) {
-          const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight);
-          if (limit && visible(pages[index]!) === 0) {
-            throw new UploadFailure("IMAGE_TOO_LARGE");
-          }
-          if (limit !== "over budget") kept.push(index);
+    readable = await onUndecodable(markHeight, async (undecodable) => {
+      const kept: number[] = [];
+      for (const index of blank) {
+        const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight);
+        if (limit && visible(pages[index]!) === 0) {
+          throw new UploadFailure("IMAGE_TOO_LARGE");
         }
-        return kept;
-      } finally {
-        await undecodable.destroy();
+        if (limit !== "over budget") kept.push(index);
       }
+      return kept;
     });
   }
   let toRead = readable;
@@ -196,6 +204,18 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
         throw new UploadFailure("TOO_MANY_PAGES");
       }
     }
+  }
+  // Every page's pictures are counted before the first is read, so a file with too many costs no model call. Unmarked, an
+  // oversize image is left out here as it is when the page is read.
+  if (toRead.length > 0) {
+    await onUndecodable(undefined, async (undecodable) => {
+      let counted = 0;
+      for (const index of toRead) {
+        const count = await pictureCount(undecodable, index + 1, OPS);
+        if (counted + count <= MAX_PICTURES_READ) counted += count;
+        else if (visible(pages[index]!) === 0) throw new UploadFailure("PAGE_UNREADABLE");
+      }
+    });
   }
   let picturesRead = 0;
   for (const index of toRead) {

@@ -1,14 +1,16 @@
 import { MAX_PAGE_PIXELS } from "./pdf-limits";
-import type { Pixels } from "./vision";
+import type { Picture, Pixels } from "./vision";
 
-/** What a PDF page paints, as the pictures worth reading: strips joined, layers and repeats left out. */
+/** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
 
 /** Smaller embedded images are logos and rules, not scanned pages. */
 const MIN_SCAN_PIXELS = 200 * 200;
 /** A page scanned at 72 dpi. Small images that add up to this are a scan cut into tiles, not icons. */
 const MIN_TILED_PIXELS = 500_000;
-/** How far apart, in points, two strips of one picture may be drawn. */
+/** How far apart, in points, two strips or tiles of one picture may be drawn. */
 const MAX_STRIP_GAP = 2;
+/** A column narrower than this next to its height is a slice of a page. A wider one is read alone: a page, or a phone's screen. */
+const MAX_SLICE_SHAPE = 0.4;
 /** The part of both that two pictures share when they're layers of one. */
 const MIN_LAYER_OVERLAP = 0.75;
 
@@ -29,22 +31,24 @@ type Matrix = [number, number, number, number, number, number];
 type Box = [number, number, number, number];
 /**
  * One paint of an image. `key` is null for a small inline image, which is only ever part of something: it's counted, not
- * read. `left`, `bottom` and `top` are measured along the image's own rows and columns, so a page scanned sideways, or
- * drawn from the top, has its strips in order too.
+ * read. `left`, `right`, `bottom` and `top` are measured along the image's own rows and columns, so a page scanned
+ * sideways, or drawn from the top, has its strips in order too.
  */
-export type PaintedImage = { key: string | null; width: number; height: number; mask: boolean; box: Box; left: number; bottom: number; top: number };
+export type PaintedImage = { key: string | null; width: number; height: number; mask: boolean; box: Box; left: number; right: number; bottom: number; top: number };
 
 const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [
   a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f,
 ];
 
-function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "box" | "left" | "bottom" | "top"> {
+function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "box" | "left" | "right" | "bottom" | "top"> {
   const [across, up] = [Math.hypot(a, b) || 1, Math.hypot(c, d) || 1];
+  const left = (e * a + f * b) / across;
   const bottom = (e * c + f * d) / up;
   const [xs, ys] = [[e, e + a, e + c, e + a + c], [f, f + b, f + d, f + b + d]];
   return {
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
-    left: (e * a + f * b) / across,
+    left,
+    right: left + across,
     bottom,
     top: bottom + up,
   };
@@ -97,12 +101,8 @@ type Sized = { width: number; height: number };
 const area = ({ width, height }: Sized) => width * height;
 const totalArea = (images: Sized[]) => images.reduce((total, image) => total + area(image), 0);
 const isTiled = (painted: PaintedImage[]) => totalArea(distinctImages(painted)) >= MIN_TILED_PIXELS;
-/** The pictures worth reading: not the logos and rules, nor what's small next to the page's largest one. */
-function worthReading<T extends Sized>(pictures: T[][]): T[][] {
-  const areas = pictures.map(totalArea);
-  const least = areas.reduce((most, one) => Math.max(most, one / 4), MIN_SCAN_PIXELS);
-  return pictures.filter((_, index) => areas[index]! >= least);
-}
+/** The fewest pixels worth reading: not the logos and rules, nor what's small next to the page's largest picture. */
+const leastToRead = (pictures: Sized[][]) => pictures.reduce((most, picture) => Math.max(most, totalArea(picture) / 4), MIN_SCAN_PIXELS);
 
 /** Sorts what to read first: the most pixels, and on a tie the 1-bit mask, which is a compact scan's text. */
 const bySharpness = (a: PaintedImage[], b: PaintedImage[]) => totalArea(b) - totalArea(a) || Number(b[0]!.mask) - Number(a[0]!.mask);
@@ -118,31 +118,40 @@ function topLayer(painted: PaintedImage[]): PaintedImage[] {
   return [...places.values()];
 }
 
-/** Images as pictures, top to bottom: images of one width, each drawn right under the last, are one picture cut into strips. */
-function joinStrips(images: PaintedImage[]): PaintedImage[][] {
-  const pictures: PaintedImage[][] = [];
-  // Each picture under where it ends, on a grid of cells twice the gap wide: one that's near is in one of four cells.
-  const ending = new Map<string, PaintedImage[]>();
+/** Where a piece of a picture is along the way it's joined: `size` in pixels and `side` in points are what its neighbours share. */
+type Span = { size: string; side: number; start: number; end: number };
+
+/** Pieces, given in the order they're drawn in, as rows: each that begins where another ended, in line with it and of its size, follows it. */
+function joinPieces<T>(pieces: T[], spanOf: (piece: T) => Span): T[][] {
+  const joined: { pieces: T[]; last: Span }[] = [];
+  // Each row under where it ends, on a grid of cells twice the gap wide: one that's near is in one of four cells.
+  const ending = new Map<string, (typeof joined)[number]>();
   const cell = (value: number) => Math.floor(value / (2 * MAX_STRIP_GAP));
   const cellsNear = (value: number) => new Set([cell(value - MAX_STRIP_GAP), cell(value + MAX_STRIP_GAP)]);
   const isNear = (a: number, b: number) => Math.abs(a - b) <= MAX_STRIP_GAP;
-  const pictureAbove = ({ width, left, top }: PaintedImage) => {
-    for (const x of cellsNear(left)) {
-      for (const y of cellsNear(top)) {
-        const picture = ending.get(`${width} ${x} ${y}`);
-        const last = picture?.at(-1);
-        if (last && isNear(last.left, left) && isNear(last.bottom, top)) return picture;
+  const rowBefore = ({ size, side, start }: Span) => {
+    for (const x of cellsNear(side)) {
+      for (const y of cellsNear(start)) {
+        const row = ending.get(`${size} ${x} ${y}`);
+        if (row && isNear(row.last.side, side) && isNear(row.last.end, start)) return row;
       }
     }
   };
-  for (const image of [...images].sort((a, b) => b.top - a.top)) {
-    let picture = pictureAbove(image);
-    if (!picture) pictures.push((picture = []));
-    picture.push(image);
-    ending.set(`${image.width} ${cell(image.left)} ${cell(image.bottom)}`, picture);
+  for (const piece of pieces) {
+    const span = spanOf(piece);
+    let row = rowBefore(span);
+    if (!row) joined.push((row = { pieces: [], last: span }));
+    row.pieces.push(piece);
+    row.last = span;
+    ending.set(`${span.size} ${cell(span.side)} ${cell(span.end)}`, row);
   }
-  return pictures;
+  return joined.map((row) => row.pieces);
 }
+
+/** A picture as its columns, left to right, each as its images, top to bottom. One that isn't cut into slices is one column. */
+type Columns<T> = T[][];
+
+const isSlice = (column: Sized[]) => column[0]!.width < MAX_SLICE_SHAPE * column.reduce((total, { height }) => total + height, 0);
 
 const boxOf = (picture: PaintedImage[]) =>
   picture.reduce<Box>(
@@ -156,39 +165,80 @@ function isSamePlace(a: Box, b: Box): boolean {
   return shared > 0 && shared >= MIN_LAYER_OVERLAP * Math.max(size(a), size(b));
 }
 
-/**
- * The pictures to read, top to bottom: the page's largest and any at least a quarter of its size. Pictures drawn over
- * the same place are layers of one (a compact scan's text over its colours), and only the sharpest counts. One the page
- * repeats elsewhere counts once. Null when they're more pixels than a page may decode.
- */
-function picturesToRead(painted: PaintedImage[]): PaintedImage[][] | null {
-  const pictures = worthReading(joinStrips(topLayer(painted.filter(({ key }) => key !== null))));
-  const kept = new Map<PaintedImage[], Box>();
-  const seen = new Set<string>();
-  let pixels = 0;
-  for (const picture of [...pictures].sort(bySharpness)) {
-    const keys = picture.map(({ key }) => key).join(" ");
-    const box = boxOf(picture);
-    if (seen.has(keys) || [...kept.values()].some((other) => isSamePlace(box, other))) {
-      continue;
-    }
-    seen.add(keys);
-    kept.set(picture, box);
-    pixels += totalArea(picture);
-    if (pixels > MAX_PAGE_PIXELS) {
-      return null;
-    }
-  }
-  return pictures.filter((picture) => kept.has(picture));
+/** Narrow columns side by side, cut at the same heights, as one picture: a page cut into vertical slices or tiles. */
+function joinSlices(columns: PaintedImage[][]): Columns<PaintedImage>[] {
+  const slices = joinPieces(columns.filter(isSlice).sort((a, b) => a[0]!.left - b[0]!.left), (column) => ({
+    size: column.map(({ height }) => height).join(" "),
+    side: column[0]!.top,
+    start: column[0]!.left,
+    end: column[0]!.right,
+  }));
+  // One image drawn over and over is little to decode, but not to join.
+  return slices.filter((picture) => picture.length > 1 && totalArea(picture.flat()) <= MAX_PAGE_PIXELS);
 }
 
 /**
- * A page's pictures as pixels, each as its strips. "unreadable" when one can't be decoded, its strips don't fit together
+ * The pictures to read, top to bottom. Images of one width drawn under each other are one column, and a column is a picture:
+ * the page's largest and any at least a quarter of its size. Columns drawn over the same place are layers of one (a compact
+ * scan's text over its colours), and only the sharpest counts. One the page repeats elsewhere counts once.
+ * Slices are joined after that, so joining only ever adds to what's read: a slice that was picked is read as part of its
+ * whole, and slices too small to pick are read when they're a picture together, if that fits what a page may decode. Null
+ * when the picked columns alone are more than that.
+ */
+function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null {
+  const images = topLayer(painted.filter(({ key }) => key !== null)).sort((a, b) => b.top - a.top);
+  const columns = joinPieces(images, ({ width, left, top, bottom }) => ({ size: String(width), side: left, start: top, end: bottom }));
+  const least = leastToRead(columns);
+  const isWorthReading = (picture: PaintedImage[]) => totalArea(picture) >= least;
+  const keysOf = (column: PaintedImage[]) => column.map(({ key }) => key).join(" ");
+  const seen = new Set<string>();
+  const isNew = (column: PaintedImage[]) => !seen.has(keysOf(column));
+  let pixels = 0;
+  const count = (column: PaintedImage[]) => {
+    if (isNew(column)) pixels += totalArea(column);
+    seen.add(keysOf(column));
+  };
+  const picked = new Map<PaintedImage[], Box>();
+  for (const column of columns.filter(isWorthReading).sort(bySharpness)) {
+    const box = boxOf(column);
+    if (!isNew(column) || [...picked.values()].some((other) => isSamePlace(box, other))) continue;
+    count(column);
+    if (pixels > MAX_PAGE_PIXELS) return null;
+    picked.set(column, box);
+  }
+  const wholes = new Map<PaintedImage[], Columns<PaintedImage>>();
+  for (const picture of joinSlices(columns)) {
+    const box = boxOf(picture.flat());
+    const isUnder = ([other, place]: [PaintedImage[], Box]) => isSamePlace(box, place) && totalArea(other) >= totalArea(picture.flat());
+    const isPicture = isWorthReading(picture.flat()) && picture.some(isNew) && ![...picked].some(isUnder);
+    const fits = pixels + totalArea(picture.filter(isNew).flat()) <= MAX_PAGE_PIXELS;
+    if (!fits || !(isPicture || picture.some((column) => picked.has(column)))) continue;
+    for (const column of picture) {
+      count(column);
+      wholes.set(column, picture);
+    }
+  }
+  const read = columns.filter((column) => wholes.has(column) || picked.has(column));
+  return [...new Set(read.map((column) => wholes.get(column) ?? [column]))];
+}
+
+/** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */
+export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOps): Promise<number> {
+  const page = await pdf.getPage(number);
+  try {
+    return picturesToRead(await paintedImages(page, ops))?.length ?? 0;
+  } finally {
+    page.cleanup();
+  }
+}
+
+/**
+ * A page's pictures as pixels, each as its strips. "unreadable" when one can't be decoded, its pieces don't fit together
  * and are too small to read alone, or the page is a mosaic of images too small to read; "too large" when together
  * they're more than a page may decode. Empty for a page that paints nothing to read.
  * The page's other images are freed before returning: a 300 dpi page is about 26 MB.
  */
-export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps): Promise<Pixels[][] | "unreadable" | "too large"> {
+export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps): Promise<Picture<Pixels>[] | "unreadable" | "too large"> {
   const page = await pdf.getPage(number);
   try {
     const painted = await paintedImages(page, ops);
@@ -200,17 +250,27 @@ export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps):
       return isTiled(painted) ? "unreadable" : [];
     }
     const decoded = new Map<string, Pixels | null>();
-    const read: Pixels[][] = [];
+    const read: Picture<Pixels>[] = [];
     for (const picture of pictures) {
-      const strips: Pixels[] = [];
-      for (const { key } of picture) {
-        if (!decoded.has(key!)) decoded.set(key!, await decodedImage(page, key!));
-        const strip = decoded.get(key!);
-        if (!strip) return "unreadable";
-        strips.push(strip);
+      const columns: Columns<Pixels> = [];
+      for (const images of picture) {
+        const column: Pixels[] = [];
+        for (const { key } of images) {
+          if (!decoded.has(key!)) decoded.set(key!, await decodedImage(page, key!));
+          const image = decoded.get(key!);
+          if (!image) return "unreadable";
+          column.push(image);
+        }
+        columns.push(column);
       }
-      // A JPEG may turn out another width than its dictionary says.
-      const parts = strips.every(({ width }) => width === strips[0]!.width) ? [strips] : worthReading(strips.map((strip) => [strip]));
+      // A JPEG may turn out another size than its dictionary says.
+      const isWhole = (column: Pixels[]) => column.every(({ width }) => width === column[0]!.width);
+      const isEven = columns.every((column) => isWhole(column) && column.every(({ height }, index) => height === columns[0]![index]!.height));
+      const alone = (column: Pixels[]) => {
+        const least = leastToRead(column.map((image) => [image]));
+        return isWhole(column) ? [column.map((image) => [image])] : column.filter((image) => area(image) >= least).map((image) => [[image]]);
+      };
+      const parts: Picture<Pixels>[] = isEven ? [columns[0]!.map((_, index) => columns.map((column) => column[index]!))] : columns.flatMap(alone);
       if (parts.length === 0) return "unreadable";
       read.push(...parts);
     }
