@@ -88,12 +88,12 @@ function renderApp({
   cancelAction?: CancelAction;
   blankPage?: Promise<ReactNode>;
   /** Holds back every page switched to until it resolves. */
-  arrives?: Promise<void>;
+  arrives?: () => Promise<void>;
 } = {}) {
   // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
   const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
     if (href === "/chat" && blankPage) return blankPage;
-    return arrives && href !== start ? arrives.then(() => pageOf(href)) : pageOf(href);
+    return arrives && href !== start ? arrives().then(() => pageOf(href)) : pageOf(href);
   });
   const pageOf = (href: string) => {
     const id = /^\/chat\/([^?]+)/.exec(href)?.[1] ?? null;
@@ -109,10 +109,10 @@ function renderApp({
       />
     );
   };
-  let navigate: (href: string) => void = () => {};
+  let current: ReturnType<typeof useShell>;
   const Shell = () => {
     const shell = useShell();
-    useEffect(() => void (navigate = shell.navigate));
+    useEffect(() => void (current = shell));
     return null;
   };
   const now = Date.now();
@@ -139,7 +139,16 @@ function renderApp({
       start={start}
     />,
   );
-  return { pages, navigate: (href: string) => act(async () => navigate(href)) };
+  return {
+    pages,
+    navigate: (href: string) => act(async () => current.navigate(href)),
+    /** Ask about this, as Search and the reader do it. */
+    askAbout: (id: string) =>
+      act(async () => {
+        current.newChat({ pushUrl: false });
+        current.navigate(`/chat?scope=${id}`);
+      }),
+  };
 }
 
 describe("a question put back in its chat to ask again", () => {
@@ -546,8 +555,9 @@ describe("revisiting a chat", () => {
     const sections = [{ heading: "Leave", text: "Ask your manager." }];
     let arrive: () => void;
     let arrives: Promise<void>;
+    const holdPages = () => void (arrives = new Promise((resolve) => (arrive = resolve)));
     beforeEach(() => {
-      arrives = new Promise((resolve) => (arrive = resolve));
+      holdPages();
       loadDocument.mockResolvedValue(actionSuccess({ ...handbook, ...rest, sections }));
     });
     afterEach(() => void loadDocument.mockResolvedValue(actionFailure(new AppError("NOT_FOUND", "x", false))));
@@ -570,7 +580,7 @@ describe("revisiting a chat", () => {
     ])("a question sent right after %s shows in the new chat, keeps its document and gets its own address", async (_name, start, leave, scope) => {
       const feeds = stubFeeds();
       const askAction = vi.fn<AskAction>(never);
-      renderApp({ start, askAction, arrives });
+      renderApp({ start, askAction, arrives: () => arrives });
       await leave();
       await askNow("asked early");
       expect(thread().getByText("asked early")).toBeInTheDocument();
@@ -588,7 +598,7 @@ describe("revisiting a chat", () => {
 
     it("a question sent early is unsent again when the person goes elsewhere first, or stops it", async () => {
       const askAction = vi.fn<AskAction>(never);
-      const { navigate } = renderApp({ askAction, cancelAction: never, arrives });
+      const { navigate } = renderApp({ askAction, cancelAction: never, arrives: () => arrives });
       await open(/New chat/);
       await askNow("asked early");
       await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
@@ -602,9 +612,70 @@ describe("revisiting a chat", () => {
       expect(askAction).not.toHaveBeenCalled();
     });
 
+    type App = ReturnType<typeof renderApp>;
+    /** From a blank page to a saved chat that lands, then Ask about this, a question and Back, before the next page. */
+    const backToBlank = async (app: App) => {
+      await open(/^Chat one/);
+      await land();
+      holdPages();
+      await app.askAbout("d1");
+      await askNow("asked early");
+      await travel("back");
+    };
+    it.each<[string, string, (app: App) => Promise<void>, string]>([
+      [
+        "New chat after Ask about this",
+        "/chat/c1",
+        async (app) => {
+          await app.askAbout("d1");
+          await askNow("asked early");
+          await open(/New chat/);
+        },
+        "/chat",
+      ],
+      [
+        "Ask about this after New chat",
+        "/chat/c1",
+        async (app) => {
+          await open(/New chat/);
+          await askNow("asked early");
+          await app.askAbout("d1");
+        },
+        "/chat?scope=d1",
+      ],
+      ["Back to a blank chat", "/chat", backToBlank, "/chat"],
+      ["Back to View as", "/chat?viewAs=p1", backToBlank, "/chat?viewAs=p1"],
+    ])("a question sent early goes back in the field, unsent, when another page lands: %s", async (_name, start, move, landed) => {
+      const askAction = vi.fn<AskAction>(never);
+      await move(renderApp({ start, askAction, arrives: () => arrives }));
+      await land();
+      const { pathname, search } = window.location;
+      const params = new URLSearchParams(search);
+      // The reader beside a scoped chat adds its own.
+      for (const name of ["evidence", "doc"]) params.delete(name);
+      expect(`${pathname}${params.size ? `?${params}` : ""}`).toBe(landed);
+      expect(askAction).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early");
+      expect(screen.queryByRole("log")).toBeNull();
+    });
+
+    it("New chat in View as says at once who asks", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      renderApp({ start: "/chat?viewAs=p1", askAction, arrives: () => arrives });
+      expect(screen.getByText(/^Viewing as/)).toBeInTheDocument();
+      await open(/New chat/);
+      expect(screen.queryByText(/^Viewing as/)).toBeNull();
+      await askNow("asked early");
+      expect(askAction).not.toHaveBeenCalled();
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early" });
+      expect(askAction.mock.calls[0][0].assumePrincipalId).toBeUndefined();
+    });
+
     it("a new chat that gets its address then moves to it once the page is here, and keeps what the page opened", async () => {
       const feeds = stubFeeds();
-      const { navigate } = renderApp({ start: "/chat", askAction: never, arrives });
+      const { navigate } = renderApp({ start: "/chat", askAction: never, arrives: () => arrives });
       await askNow("a slow question");
       await navigate("/chat?doc=d1");
       await feeds[0].send({ seq: 1, at: 1, kind: "started", conversationId: "c9" });
@@ -616,7 +687,7 @@ describe("revisiting a chat", () => {
     });
 
     it("one document's link gives way to another's", async () => {
-      const { navigate } = renderApp({ start: "/chat?doc=d1", arrives });
+      const { navigate } = renderApp({ start: "/chat?doc=d1", arrives: () => arrives });
       await screen.findByRole("heading", { level: 2, name: "Handbook" });
       await navigate("/chat?doc=d2");
       await land();
@@ -625,7 +696,7 @@ describe("revisiting a chat", () => {
     });
 
     it("dropping the document doesn't cancel the page, nor take another document from it", async () => {
-      const { navigate } = renderApp({ start: "/chat?scope=d1", arrives });
+      const { navigate } = renderApp({ start: "/chat?scope=d1", arrives: () => arrives });
       await navigate("/chat?scope=d2");
       await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" })));
       await land();
@@ -634,7 +705,7 @@ describe("revisiting a chat", () => {
     });
 
     it("Exit from View as doesn't cancel the page", async () => {
-      const { navigate } = renderApp({ start: "/chat?viewAs=p1", arrives });
+      const { navigate } = renderApp({ start: "/chat?viewAs=p1", arrives: () => arrives });
       await navigate("/library");
       await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Exit" })));
       await land();
@@ -643,7 +714,7 @@ describe("revisiting a chat", () => {
     });
 
     it("Settings opens over the page once it's here", async () => {
-      renderApp({ arrives });
+      renderApp({ arrives: () => arrives });
       await open("Library");
       await act(async () => void fireEvent.click(within(rail()).getByRole("button", { name: "Settings" })));
       await land();

@@ -510,14 +510,17 @@ describe("Your requests", () => {
     expect(push).toHaveBeenCalledWith("/chat");
   });
 
-  it("Ask again on a first question about one document opens a new chat about that document", () => {
+  it.each([
+    ["declined", "asks about that document again", "/chat?scope=doc-1"],
+    ["answered", "asks every document: the answer may be in another", "/chat"],
+  ] as const)("Ask again on a first question about one document, once %s, %s", (status, _what, href) => {
     nav.search = "view=requests";
     markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
-    const scoped = request("e", { status: "answered", resolvedAt, messageId: "m-e", scopeDocumentId: "doc-1" });
+    const scoped = request("e", { status, resolvedAt, messageId: "m-e", scopeDocumentId: "doc-1" });
     renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
     fireEvent.click(screen.getByRole("button", { name: "Ask again: Question e?" }));
     expect(readDraft(NEW_CHAT)).toBe("Question e?");
-    expect(push).toHaveBeenCalledWith("/chat?scope=doc-1");
+    expect(push).toHaveBeenCalledWith(href);
   });
 
   it("Ask again takes a follow-up back to its own chat with the answer it repeats, and leaves a new chat's draft alone", () => {

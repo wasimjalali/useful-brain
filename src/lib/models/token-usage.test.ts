@@ -104,6 +104,8 @@ describe("TokenMeter", () => {
     if (!failed) stop.abort();
     await expect(call).rejects.toMatchObject({ name: "AbortError" });
     expect(meter.failedCalls).toBe(failed);
+    // Stopped or failed, the call was made: its turn shows as one with no recorded usage.
+    expect(meter.ran).toBe(true);
     // Neither our own deadline nor a Stop is the service's failure.
     expect(meter.serviceFailures).toBe(0);
     settle({ usage: { prompt_tokens: 7, completion_tokens: 3 } });

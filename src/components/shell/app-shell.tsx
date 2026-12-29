@@ -16,7 +16,6 @@ import {
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cleanChatTitle } from "@/lib/chat/chat-title";
 import type { ConversationTitle } from "@/lib/contracts/chat";
@@ -37,6 +36,7 @@ import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { PageSkeleton } from "./page-skeleton";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
+import { SidebarInset, SidebarProvider } from "./rail-parts";
 import {
   ShellContext,
   type ConversationSummary,
@@ -225,12 +225,16 @@ export function AppShell({
     return () => clearTimeout(timer);
   }, [switching, target]);
   // A held question whose page never came (the person went elsewhere, or Back) is the blank chat's unsent one again.
-  const [heldQuestion, holdQuestion] = useState<string | null>(null);
+  const [heldQuestion, setHeldQuestion] = useState<ShellContextValue["heldQuestion"]>(null);
+  const holdQuestion = useCallback(
+    (text: string | null) => setHeldQuestion(text === null ? null : { text, to: target }),
+    [target],
+  );
   useEffect(() => {
     if (heldQuestion === null || switching || pathname === "/chat") return;
-    writeDraft(NEW_CHAT, heldQuestion);
+    writeDraft(NEW_CHAT, heldQuestion.text);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    holdQuestion(null);
+    setHeldQuestion(null);
   }, [heldQuestion, pathname, switching]);
   const targetPath = target.split("?")[0];
   // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
@@ -514,6 +518,7 @@ export function AppShell({
       navigate,
       switching,
       heldQuestion,
+      holdQuestion,
       navigated,
       deletedChats,
       retrievalMode,
@@ -541,13 +546,7 @@ export function AppShell({
   return (
     <ShellContext.Provider value={context}>
       <WorkspaceBrandingProvider value={workspace}>
-        <SidebarProvider
-          className="ub-shell"
-          cookieName={null}
-          data-panel={panelMode}
-          keyboardShortcut={null}
-          mobileBreakpoint={null}
-        >
+        <SidebarProvider className="ub-shell" data-panel={panelMode}>
           <Rail
             conversationError={conversationError}
             conversations={conversations}

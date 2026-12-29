@@ -3,7 +3,7 @@
 // fits on one line beside Send, and a box with Send below once it wraps. Nothing here sends a question.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { VISITOR } from "./support";
+import { settle, THEMES, VISITOR } from "./support";
 
 test.use({ storageState: VISITOR });
 
@@ -81,3 +81,53 @@ test("the composer is measured again when its column changes width", async ({ pa
   });
   await expect.poll(() => size(field)).toMatchObject({ height: LINE, box: 52 });
 });
+
+// A phone, where the rail keeps its width and the stage beside it is about 130px. Pictures only, no baselines.
+for (const theme of THEMES) {
+  test.describe(`${theme} phone`, () => {
+    test.use({ colorScheme: theme, viewport: { width: 390, height: 844 }, hasTouch: true });
+    test("the chip shows which document the chat is about, and its x takes a tap", async ({ page }) => {
+      await page.goto("/chat?scope=bw_hr_parental_leave_policy");
+      const chip = page.getByRole("group", { name: "Asking about Parental Leave Policy" });
+      await expect(chip).toBeVisible();
+      await settle(page, theme);
+      const title = chip.locator(":scope > span");
+      const drop = chip.getByRole("button", { name: "Ask about every document instead" });
+
+      // The title has room for a word, shows all of itself and stays on the screen.
+      const fit = () =>
+        title.evaluate((el) => ({
+          width: el.getBoundingClientRect().width,
+          cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+          pastStage: el.closest("form")!.getBoundingClientRect().right > el.closest("main")!.getBoundingClientRect().right,
+          pastBox: el.parentElement!.getBoundingClientRect().right > el.closest("form")!.getBoundingClientRect().right,
+        }));
+      const shown = await fit();
+      expect(shown).toMatchObject({ cut: false, pastStage: false, pastBox: false });
+      expect(shown.width).toBeGreaterThanOrEqual(60);
+
+      const path = test.info().outputPath(`${theme}-phone-chip.png`);
+      const body = await page.screenshot({ path, animations: "disabled", caret: "hide" });
+      await test.info().attach(`${theme}-phone-chip.png`, { body, contentType: "image/png" });
+
+      // The heading's words fit whole, also a workspace name of 12 letters. No mid-word breaking while measuring.
+      const heading = page.getByRole("heading", { level: 1 });
+      const headingFits = () =>
+        heading.evaluate((el: HTMLElement) => {
+          el.style.overflowWrap = "normal";
+          return el.scrollWidth <= el.clientWidth;
+        });
+      expect(await headingFits()).toBe(true);
+      await heading.evaluate((el) => (el.textContent = "Ask about Northwestern"));
+      expect(await headingFits()).toBe(true);
+
+      // A name with nowhere to break wraps too.
+      await title.evaluate((el) => el.append("x".repeat(120)));
+      expect(await fit()).toMatchObject({ cut: false, pastStage: false, pastBox: false });
+
+      expect((await drop.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+      await drop.tap();
+      await expect(chip).toHaveCount(0);
+    });
+  });
+}

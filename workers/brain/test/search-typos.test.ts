@@ -186,7 +186,8 @@ describe("typo correction", () => {
     expect(words.map((word) => [word, stemOf(word)])).toEqual(results.map(({ doc, term }) => [words[doc], term]));
   });
 
-  it("only ever suggests a word from a readable document, and answers as if the others didn't exist", async () => {
+  // One test per person and topic, so no single one comes near the time limit on a slow runner.
+  describe("only ever suggests a word from a readable document, and answers as if the others didn't exist", () => {
     const random = seededRandom(47);
     const principals = ["member-maya", "member-priya", "member-jordan"] as const;
     const readers: Record<PersonaId, Principal> = {
@@ -212,7 +213,7 @@ describe("typo correction", () => {
       const catalog = randomGrant();
       // Some have a second passage under other grants: readable only when both pass.
       const second = random.chance(0.3) ? randomGrant() : catalog;
-      return { id: `doc-typo-prop-${i}`, word, place: random.pick(["title", "headings", "body"] as const), grants: [catalog, second] };
+      return { id: `doc-typo-prop-${i}`, topic, word, place: random.pick(["title", "headings", "body"] as const), grants: [catalog, second] };
     });
     const insert = (doc: (typeof docs)[number]) => {
       const acl = (grant: ReturnType<typeof randomGrant>) => [
@@ -255,12 +256,15 @@ describe("typo correction", () => {
         ),
       ];
     };
-    await env.CORPUS_DB.batch(docs.flatMap(insert));
+    beforeAll(async () => {
+      await env.CORPUS_DB.batch(docs.flatMap(insert));
+    });
 
     let corrected = 0;
     let offered = 0;
     let hidden = 0;
-    for (const persona of principals) {
+    const cases = principals.flatMap((persona) => topics.map((topic) => ({ persona, topic })));
+    it.each(cases)("holds for $persona searching $topic", async ({ persona, topic }) => {
       const readable = docs.filter((doc) =>
         doc.grants.every(
           (grant) =>
@@ -273,9 +277,10 @@ describe("typo correction", () => {
         ),
       );
       const unreadable = docs.filter((doc) => !readable.includes(doc));
-      // The topics themselves are typos of every twin; an unreadable document's own word is the sharpest probe.
+      // The topic itself is a typo of every twin; an unreadable document's own word is the sharpest probe.
       // With a word that matches, the same typo is offered instead of searched.
-      const queries = [...topics, ...topics.map((topic) => `${topic} handbook`), ...unreadable.map((doc) => doc.word)];
+      const own = unreadable.filter((doc) => doc.topic === topic);
+      const queries = [topic, `${topic} handbook`, ...own.map((doc) => doc.word)];
       const ask = () => Promise.all(queries.map((q) => search(persona, q)));
       const before = await ask();
       for (const [index, result] of before.entries()) {
@@ -286,19 +291,26 @@ describe("typo correction", () => {
         else corrected += 1;
         expect(readable.map((doc) => doc.word), label).toContain(suggestion.replace(" handbook", ""));
       }
-      hidden += unreadable.length;
+      hidden += own.length;
+      // Every document this person can't read goes, whatever its topic.
       const list = JSON.stringify(unreadable.map((doc) => doc.id));
       await env.CORPUS_DB.batch(
         ["chunks", "document_bodies", "document_catalog"].map((table) =>
           env.CORPUS_DB.prepare(`DELETE FROM ${table} WHERE document_id IN (SELECT value FROM json_each(?))`).bind(list),
         ),
       );
-      expect(await ask(), persona).toEqual(before);
-      await env.CORPUS_DB.batch(unreadable.flatMap(insert));
-    }
-    // The grants above give both kinds, so the property isn't empty.
-    expect(corrected).toBeGreaterThan(10);
-    expect(offered).toBeGreaterThan(5);
-    expect(hidden).toBeGreaterThan(10);
+      try {
+        expect(await ask(), persona).toEqual(before);
+      } finally {
+        await env.CORPUS_DB.batch(unreadable.flatMap(insert));
+      }
+    });
+
+    // Runs after the cases above: the grants give both kinds, so the property isn't empty.
+    it("covers corrected, offered and hidden words", () => {
+      expect(corrected).toBeGreaterThan(10);
+      expect(offered).toBeGreaterThan(5);
+      expect(hidden).toBeGreaterThan(10);
+    });
   });
 });

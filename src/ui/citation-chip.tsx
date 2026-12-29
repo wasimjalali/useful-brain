@@ -1,9 +1,9 @@
 "use client";
 
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 type CitationChipProps = Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
+  ComponentProps<"button">,
   "className" | "children" | "onClick"
 > & {
   n: number | string;

@@ -1,0 +1,102 @@
+Answers the additions changed: 69. Score changed by them: 19
+  locked bw058 base-locked-1: fail to pass
+  locked bw058 base-locked-2: fail to pass
+  locked bw062 base-locked-2: fail to pass
+  locked bw058 branch2-locked-1: fail to pass
+  locked bw062 branch2-locked-1: fail to pass
+  locked bw071 branch2-locked-1: fail to pass
+  locked bw058 branch2-locked-2: fail to pass
+  tuning b2015 branch2-two-1: fail to pass
+  locked bw058 locked-1: fail to pass
+  locked bw058 locked-2: fail to pass
+  tuning bh001 base-whole-1: fail to pass
+  tuning bh004 base-whole-1: fail to pass
+  locked bw058 combined-locked-1: fail to pass
+  locked bw058 v18a-locked-1: fail to pass
+  locked bw076 v18a-locked-1: fail to pass
+  locked bw058 v18a-locked-2: fail to pass
+  tuning bh002 v18a-whole-1: fail to pass
+  tuning bh005 v18a-whole-1: fail to pass
+  tuning bh006 v18a-whole-1: fail to pass
+Evidence quotes: 159, "Label: value" lines among them: 3
+
+1. #495: a "Label: value" line whose section neither matches the question nor is cited
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 2 of 32 (bt010 v18a-tuning-1, bh001 v18a-whole-1)
+  right: 0 of 13
+  evidence quotes dropped: 1 of 159 (b2033)
+  locked additions dropped: 12
+  answers whose score changes: locked bw058 base-locked-1: pass to fail; locked bw058 base-locked-2: pass to fail; locked bw058 branch2-locked-1: pass to fail; locked bw058 branch2-locked-2: pass to fail; locked bw058 locked-1: pass to fail; locked bw058 locked-2: pass to fail; locked bw058 combined-locked-1: pass to fail; locked bw058 v18a-locked-1: pass to fail; locked bw058 v18a-locked-2: pass to fail
+
+1b. the same, only for a line too short for the sentence check
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 0 of 32
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 9
+  answers whose score changes: locked bw058 base-locked-1: pass to fail; locked bw058 base-locked-2: pass to fail; locked bw058 branch2-locked-1: pass to fail; locked bw058 branch2-locked-2: pass to fail; locked bw058 locked-1: pass to fail; locked bw058 locked-2: pass to fail; locked bw058 combined-locked-1: pass to fail; locked bw058 v18a-locked-1: pass to fail; locked bw058 v18a-locked-2: pass to fail
+
+2. the same for every quote
+  wrong process: 0 of 0
+  wrong section: 1 of 2 (other three-part-5)
+  repeat: 16 of 32 (b2019 final-2, b2019 final-2, b2019 final-2, b2019 final-3, b2019 final-3, b2019 final-3, bt037 branch-tuning-1, bt036 branch2-tuning-1, bt037 tuning-1, bh003 base-whole-1, bh003 base-whole-2, bt010 v18a-tuning-1, bt025 v18a-tuning-1, bh001 v18a-whole-1, bh002 v18a-whole-1, bh003 v18a-whole-1)
+  right: 3 of 13 (bh001 base-whole-1, bh005 v18a-whole-1, bh006 v18a-whole-1)
+  evidence quotes dropped: 64 of 159 (bt034, bt036, bt037, bt037, bt038, bt039, bt039, b2001, b2002, b2003, b2004, b2005, b2005, b2006, b2007, b2008, b2009, b2010, b2011, b2012, b2013, b2013, b2016, b2017, b2017, b2018, b2018, b2021, b2021, b2023, b2024, b2025, b2026, b2026, b2027, b2029, b2030, b2032, b2033, b2033, b2034, b2034, b2036, b2037, b2038, b2038, b2039, b2041, b2042, b2043, b2046, b2047, b2047, b2048, b2048, b2049, b2049, b2050, bp003, bp012, bh001, bh003, bh005, bh006)
+  locked additions dropped: 31
+  answers whose score changes: locked bw058 base-locked-1: pass to fail; locked bw058 base-locked-2: pass to fail; locked bw058 branch2-locked-1: pass to fail; locked bw058 branch2-locked-2: pass to fail; locked bw058 locked-1: pass to fail; locked bw058 locked-2: pass to fail; tuning bh001 base-whole-1: pass to fail; locked bw058 combined-locked-1: pass to fail; locked bw058 v18a-locked-1: pass to fail; locked bw058 v18a-locked-2: pass to fail; tuning bh005 v18a-whole-1: pass to fail; tuning bh006 v18a-whole-1: pass to fail
+
+3. same words as the answer so far, any citation
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 4 of 32 (b2019 final-2, b2019 final-3, bh001 base-whole-2, bh001 v18a-whole-1)
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 0
+  answers whose score changes: none
+
+4. same words, and its document is already cited
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 4 of 32 (b2019 final-2, b2019 final-3, bh001 base-whole-2, bh001 v18a-whole-1)
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 0
+  answers whose score changes: none
+
+5. same figures and no new word of the question (the 2026-12-28 rule)
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 18 of 32 (b2019 final-2, b2019 final-2, b2019 final-2, b2019 final-3, b2019 final-3, b2019 final-3, bt037 branch-tuning-1, bt037 tuning-1, bh003 base-whole-1, bh001 base-whole-2, bh001 base-whole-2, bh003 base-whole-2, bt025 v18a-tuning-1, bt025 v18a-tuning-1, bt030 v18a-tuning-1, bt037 v18a-tuning-1, bh001 v18a-whole-1, bh003 v18a-whole-1)
+  right: 0 of 13
+  evidence quotes dropped: 2 of 159 (bt030, bt034)
+  locked additions dropped: 15
+  answers whose score changes: none
+
+6. rule 5, and its document is already cited
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 4 of 32 (b2019 final-2, b2019 final-3, bh001 base-whole-2, bh001 v18a-whole-1)
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 7
+  answers whose score changes: none
+
+7. same words in one paragraph that cites the same document
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 2 of 32 (b2019 final-2, b2019 final-3)
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 0
+  answers whose score changes: none
+
+8. same words in one paragraph that cites the same section
+  wrong process: 0 of 0
+  wrong section: 0 of 2
+  repeat: 2 of 32 (b2019 final-2, b2019 final-3)
+  right: 0 of 13
+  evidence quotes dropped: 0 of 159
+  locked additions dropped: 0
+  answers whose score changes: none

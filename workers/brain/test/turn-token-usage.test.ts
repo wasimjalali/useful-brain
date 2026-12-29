@@ -2,8 +2,11 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
+import { WorkerCancelledError } from "../../../src/lib/cf/worker-errors";
+import { createPendingTurn, failTurn, recordStoppedTurnUsage } from "../../../src/lib/store/conversations";
 import { loadTokenUsage } from "../../../src/lib/store/token-usage-metrics";
-import { MAYA, recordingLock, seedChatCorpus } from "./chat-helpers";
+import { aborted } from "./aborted";
+import { MAYA, PRIYA, recordingLock, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals } from "./seed";
 
 // Each answer stores the tokens its turn spent over every chat call (the
@@ -187,6 +190,124 @@ describe("token usage per answer", () => {
     const after = await usageNow();
     expect(after.unreported).toBe(before.unreported + 1);
     expect(after.byModel).toEqual(before.byModel);
+  });
+
+  describe("an answer someone stopped", () => {
+    const MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+    const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
+    const storedRow = (requestId: string) =>
+      env.OPERATIONS_DB.prepare(`SELECT * FROM messages WHERE request_id = ? AND role = 'assistant'`)
+        .bind(requestId)
+        .first<Record<string, unknown> & { id: string; conversation_id: string }>();
+
+    /** What Brain's cancel route does: marks the turn failed at once, then tells the lock. Returns the row it left. */
+    async function stop(requestId: string) {
+      const { id, conversation_id } = (await storedRow(requestId))!;
+      await failTurn(env.OPERATIONS_DB, {
+        assistantMessageId: id,
+        ownerPrincipalId: MAYA.id,
+        errorCode: "CANCELLED",
+        now: 1_000,
+      });
+      const row = await storedRow(requestId);
+      await env.CONVERSATION.getByName(conversation_id).cancel(id);
+      return row;
+    }
+
+    /** Runs a turn that is stopped while its model call number `during` is out. */
+    async function stoppedTurn(requestId: string, during: number, operations = env.OPERATIONS_DB) {
+      const ai = workersAi({ prompt_tokens: 100, completion_tokens: 10 });
+      let atStop: Awaited<ReturnType<typeof stop>> = null;
+      const run = async (model: string, input: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
+        if ("messages" in input && ai.chatCalls() === during - 1) {
+          atStop = await stop(requestId);
+          await aborted(options?.signal);
+        }
+        return ai.run(model, input);
+      };
+      await expect(turn(requestId, { ai: { run }, operations })).rejects.toBeInstanceOf(WorkerCancelledError);
+      return { atStop, after: await storedRow(requestId) };
+    }
+
+    it("keeps the tokens of the calls that answered, and changes nothing else on the turn", async () => {
+      const before = await usageNow();
+      const { atStop, after } = await stoppedTurn("tokens-stopped-second-call", 2);
+      expect(after).toEqual({ ...atStop, answer_model: MODEL, input_tokens: 100, output_tokens: 10 });
+      expect(after).toMatchObject({ status: "failed", error_code: "CANCELLED" });
+      const usage = await usageNow();
+      const inputOf = (read: typeof usage) => read.byModel.find((row) => row.model === MODEL)?.inputTokens ?? 0;
+      expect(inputOf(usage) - inputOf(before)).toBe(100);
+      expect(usage.unreported).toBe(before.unreported);
+    });
+
+    it("counts as unreported when the first call was stopped", async () => {
+      const before = await usageNow();
+      await stoppedTurn("tokens-stopped-first-call", 1);
+      const usage = await usageNow();
+      expect(usage.unreported).toBe(before.unreported + 1);
+      expect(usage.byModel).toEqual(before.byModel);
+    });
+
+    it("logs a failed usage write and still ends as stopped", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const operations = new Proxy(env.OPERATIONS_DB, {
+        get(db, key) {
+          if (key === "prepare") {
+            return (sql: string) => {
+              if (sql.includes("error_code = 'CANCELLED'") && sql.startsWith("UPDATE messages")) {
+                throw new Error("D1 is down");
+              }
+              return db.prepare(sql);
+            };
+          }
+          const value = Reflect.get(db, key);
+          return typeof value === "function" ? value.bind(db) : value;
+        },
+      });
+      try {
+        const { atStop, after } = await stoppedTurn("tokens-stopped-write-fails", 2, operations);
+        expect(after).toEqual(atStop);
+        expect(logged).toHaveBeenCalledWith("stopped_turn_usage_write_failed");
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("writes once, only to the owner's own stopped turn", async () => {
+      const record = (assistantMessageId: string, inputTokens: number, ownerPrincipalId = MAYA.id) =>
+        recordStoppedTurnUsage(env.OPERATIONS_DB, {
+          assistantMessageId,
+          ownerPrincipalId,
+          modelRun: {
+            answerModel: MODEL,
+            tokenUsage: { inputTokens, outputTokens: 1, cachedTokens: null, reasoningTokens: null },
+          },
+        });
+      const start = async (requestId: string, errorCode?: string) => {
+        const { assistantMessageId } = await createPendingTurn(env.OPERATIONS_DB, {
+          ownerPrincipalId: MAYA.id,
+          requestId,
+          question: "How does leave work at Brightwell?",
+          now: Date.now(),
+        });
+        if (errorCode) {
+          await failTurn(env.OPERATIONS_DB, { assistantMessageId, ownerPrincipalId: MAYA.id, errorCode, now: Date.now() });
+        }
+        return assistantMessageId;
+      };
+      for (const [requestId, errorCode] of [["usage-pending"], ["usage-other-failure", "INTERNAL_ERROR"]]) {
+        const id = await start(requestId, errorCode);
+        const row = await storedRow(requestId);
+        await record(id, 5);
+        expect(await storedRow(requestId)).toEqual(row);
+      }
+      const id = await start("usage-stopped", "CANCELLED");
+      await record(id, 5, PRIYA.id);
+      expect(await storedUsage(id)).toMatchObject({ answer_model: null, input_tokens: null });
+      await record(id, 5);
+      await record(id, 9);
+      expect(await storedUsage(id)).toMatchObject({ answer_model: MODEL, input_tokens: 5 });
+    });
   });
 
   it("answers through the gateway on vertex-gateway, with Workers AI left to retrieval", async () => {

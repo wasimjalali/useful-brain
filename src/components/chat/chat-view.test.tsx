@@ -32,6 +32,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { resetAnswering } from "./answering-store";
 import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
+import { loadQuoteCard } from "./answer/late-quote-card";
 import { ChatSession, type ChatActions } from "./chat-view";
 import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
@@ -263,6 +264,17 @@ describe("empty chat", () => {
     await screen.findAllByText(/You get sixteen weeks/);
     expect(askAction.mock.calls[0][0].scopeDocumentId).toBe("bw_hr_parental_leave_policy");
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("a new question after a first one that was never stored stays on the document, and the chip says so", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
+    askQuestion("one");
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    askQuestion("two");
+    await waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "two", scopeDocumentId: "bw_hr_parental_leave_policy" });
   });
 
   it("a scoped new chat opens the document beside it and says what it asks about", async () => {
@@ -665,13 +677,15 @@ describe("no evidence", () => {
     expect(screen.queryByText("Requested")).toBeNull();
   });
 
+  // An answered request's answer may be in another document, so asking again names no answer: a repeat keeps its document.
   it.each([
-    ["unchanged names the answer it repeats, which keeps its document", "", "msg-refusal"],
-    ["edited is a new question", " And in Dublin?", undefined],
-  ])("Ask again on an answered request, sent %s", async (_name, added, repeatOfMessageId) => {
+    ["Ask again", "answered", "", undefined],
+    ["Edit question", "declined", "", "msg-refusal"],
+    ["Edit question", "declined", " And in Dublin?", undefined],
+  ] as const)("%s on a request that was %s, sent with %j added, repeats %s", async (button, outcome, added, repeatOfMessageId) => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
-    renderChat({ askAction, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome: "answered", refusedAgain: false } }] });
-    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    renderChat({ askAction, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome, refusedAgain: false } }] });
+    fireEvent.click(screen.getByRole("button", { name: button }));
     const field = screen.getByLabelText<HTMLTextAreaElement>("Question");
     expect(field).toHaveValue(refusalTurn.question);
     if (added) fireEvent.change(field, { target: { value: `${field.value}${added}` } });
@@ -903,6 +917,7 @@ describe("evidence panel", () => {
   });
 
   it("hovering a number shows its quote card, and Open at passage opens the reader there", async () => {
+    await loadQuoteCard();
     vi.useFakeTimers();
     const actions = makeActions();
     const dated = turn();
@@ -923,7 +938,8 @@ describe("evidence panel", () => {
     }
   });
 
-  it("moving to another number swaps the quote card at once, never two at a time", () => {
+  it("moving to another number swaps the quote card at once, never two at a time", async () => {
+    await loadQuoteCard();
     vi.useFakeTimers();
     try {
       renderChat({ initialTurns: [turn()] });

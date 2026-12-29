@@ -233,13 +233,42 @@ describe("a stored answer whose cited text is no longer live", () => {
   });
 
   it.each([
-    ["says nothing when the same file was only read again", "a1", "a1", undefined],
-    ["names the document when its file changed", "a1", "b2", [LEAVE]],
-    ["still compares two manual replacements, which record no file version", "", "", [LEAVE]],
-    ["still compares a document that records no file version", undefined, undefined, [LEAVE]],
+    ["says nothing when the same file was only read again", { source_sha: "a1" }, { source_sha: "a1" }, undefined],
+    ["names the document when its file changed", { source_sha: "a1" }, { source_sha: "b2" }, [LEAVE]],
+    ["still compares two manual replacements, which record no file version", { source_sha: "" }, { source_sha: "" }, [LEAVE]],
+    ["still compares a document that records no file version", {}, {}, [LEAVE]],
+    [
+      "says nothing when the file was only renamed or moved: a new version with the same bytes",
+      { source_sha: "a1", content_sha: "x" },
+      { source_sha: "b2", content_sha: "x" },
+      undefined,
+    ],
+    [
+      "names the document when its file's bytes changed",
+      { source_sha: "a1", content_sha: "x" },
+      { source_sha: "b2", content_sha: "y" },
+      [LEAVE],
+    ],
+    [
+      "says nothing when one version of a Google Doc was exported again with other bytes",
+      { source_sha: "a1", content_sha: "x" },
+      { source_sha: "a1", content_sha: "y" },
+      undefined,
+    ],
+    [
+      "goes by the version when the cited document was stored before bytes were hashed",
+      { source_sha: "a1" },
+      { source_sha: "b2", content_sha: "a1" },
+      [LEAVE],
+    ],
+    [
+      "still compares a manual replacement of a synced file",
+      { source_sha: "a1", content_sha: "x" },
+      { source_sha: "" },
+      [LEAVE],
+    ],
   ])("%s", async (_, then, now, expected) => {
-    const file = (sentence: string, sha?: string) =>
-      leave(leaveBody(sentence), sha === undefined ? {} : { metadata: { source_sha: sha } });
+    const file = (sentence: string, metadata: Record<string, string>) => leave(leaveBody(sentence), { metadata });
     original = await goLive(file(SENTENCE, then), travel());
     const chat = await answered([QUOTED]);
     await goLive(file("New parents get at most ten.", now), travel());
