@@ -74,8 +74,8 @@ function answerFor(
       embeddingDimensions: 1024,
       results: [
         result(1, "[1]", "Parental Leave Policy", "Paid Leave Duration", "Eligible employees receive sixteen weeks of fully paid leave.", "bw_hr_parental_leave_policy"),
-        result(2, "[2]", "Employee Handbook", "Eligibility", "Eligibility starts after six months of service.", "nw_hr_handbook"),
-        result(3, "[3]", "Travel Policy", "Booking", "Book flights through the portal.", "nw_travel"),
+        result(2, "[2]", "Employee Handbook", "Eligibility", "Eligibility starts after six months of service.", "bw_hr_handbook"),
+        result(3, "[3]", "Travel Policy", "Booking", "Book flights through the portal.", "bw_travel"),
       ],
     },
     conversationId: "conversation-1",

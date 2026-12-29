@@ -284,18 +284,18 @@ describe("readerFromDocument", () => {
 
 describe("evidence url state", () => {
   it("reads evidence, doc and citation", () => {
-    expect(parseEvidenceUrl(new URLSearchParams("evidence=retrieved&doc=nw_x&c=2"))).toEqual({
+    expect(parseEvidenceUrl(new URLSearchParams("evidence=retrieved&doc=bw_x&c=2"))).toEqual({
       evidence: true,
-      doc: "nw_x",
+      doc: "bw_x",
       c: 2,
       section: null,
       m: null,
     });
-    expect(parseEvidenceUrl(new URLSearchParams("doc=nw_x&section=%20Leave%20Entitlement%20"))).toMatchObject({
-      doc: "nw_x",
+    expect(parseEvidenceUrl(new URLSearchParams("doc=bw_x&section=%20Leave%20Entitlement%20"))).toMatchObject({
+      doc: "bw_x",
       section: "Leave Entitlement",
     });
-    expect(parseEvidenceUrl(new URLSearchParams(`doc=nw_x&section=${"x".repeat(201)}`))).toMatchObject({ section: null });
+    expect(parseEvidenceUrl(new URLSearchParams(`doc=bw_x&section=${"x".repeat(201)}`))).toMatchObject({ section: null });
   });
 
   it("rejects unknown tabs and bad citation numbers", () => {
@@ -310,15 +310,15 @@ describe("evidence url state", () => {
   });
 
   it("writes our keys and keeps every other param", () => {
-    expect(applyEvidenceUrl("?settings=1", { evidence: true, doc: "nw_x", c: 1 })).toBe(
-      "settings=1&evidence=cited&doc=nw_x&c=1",
+    expect(applyEvidenceUrl("?settings=1", { evidence: true, doc: "bw_x", c: 1 })).toBe(
+      "settings=1&evidence=cited&doc=bw_x&c=1",
     );
-    expect(applyEvidenceUrl("", { evidence: true, doc: "nw_x", c: 1, m: "msg-9" })).toBe("evidence=cited&doc=nw_x&c=1&m=msg-9");
+    expect(applyEvidenceUrl("", { evidence: true, doc: "bw_x", c: 1, m: "msg-9" })).toBe("evidence=cited&doc=bw_x&c=1&m=msg-9");
     expect(applyEvidenceUrl("?settings=1&evidence=cited&doc=a&c=2&section=x", { evidence: false, doc: null, c: null })).toBe(
       "settings=1",
     );
-    expect(applyEvidenceUrl("", { evidence: true, doc: "nw_x", c: null, section: "Leave Entitlement" })).toBe(
-      "evidence=cited&doc=nw_x&section=Leave+Entitlement",
+    expect(applyEvidenceUrl("", { evidence: true, doc: "bw_x", c: null, section: "Leave Entitlement" })).toBe(
+      "evidence=cited&doc=bw_x&section=Leave+Entitlement",
     );
   });
 });

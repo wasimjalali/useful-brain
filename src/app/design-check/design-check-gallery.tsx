@@ -71,7 +71,7 @@ const CITED: CitedPassageView[] = [
     chunkId: "bw_hr_parental_leave:c02",
     document: "Parental Leave Policy",
     section: "Paid Leave Duration",
-    text: "Every eligible parent receives sixteen weeks of fully paid parental leave per child, at 100% of base salary.",
+    text: "Every eligible parent receives 18 weeks of fully paid parental leave per child, at 100% of base salary.",
     highlights: [{ start: 0, end: 103 }],
   },
   {
@@ -103,7 +103,7 @@ const READER_DOC: ReaderDocumentView = {
   sections: [
     {
       heading: "Paid Leave Duration",
-      text: "Every eligible parent receives sixteen weeks of fully paid parental leave per child, at 100% of base salary.\n\nLeave starts on the date of birth or placement and can be taken in one block or in two parts within the first year.",
+      text: "Every eligible parent receives 18 weeks of fully paid parental leave per child, at 100% of base salary.\n\nLeave starts on the date of birth or placement and can be taken in one block or in two parts within the first year.",
       marks: [{ start: 31, end: 108, citation: 1 }],
     },
     {
@@ -151,11 +151,11 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
     department: "HR",
     section: "Paid leave duration",
     snippet: {
-      text: "Every eligible parent receives sixteen weeks of fully paid leave.",
+      text: "Every eligible parent receives 18 weeks of fully paid leave.",
       matches: [[59, 64]],
     },
     passage: {
-      text: "Every eligible parent receives sixteen weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 16 | Full |\n| 17 to 26 | Unpaid leave |",
+      text: "Every eligible parent receives 18 weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 18 | Full |\n| 19 to 26 | Unpaid leave |",
       matches: [[59, 64], [136, 141]],
     },
   },
@@ -370,7 +370,7 @@ function AnswerAndEvidence() {
           <UserBubble>How much parental leave do I get, and when am I eligible?</UserBubble>
           <AnswerText
             paragraphs={[
-              { text: "You get sixteen weeks of fully paid parental leave per child, at 100% of base salary.", citations: [1] },
+              { text: "You get 18 weeks of fully paid parental leave per child, at 100% of base salary.", citations: [1] },
               { text: "You're eligible after six months of continuous service.", citations: [2] },
             ]}
           />

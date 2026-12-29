@@ -24,7 +24,7 @@ beforeEach(() => {
 describe("chat actions fail closed", () => {
   it("returns the error instead of throwing when Brain rejects", async () => {
     brainJson.mockRejectedValue(new AppError("NOT_FOUND", "missing", false));
-    const result = await loadDocumentAction({ documentId: "nw_x" });
+    const result = await loadDocumentAction({ documentId: "bw_x" });
     expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   });
 
@@ -86,11 +86,11 @@ describe("chat actions call the Brain routes", () => {
   });
 
   it("loads a document with the message and citation that scope its spans", async () => {
-    brainJson.mockResolvedValue({ id: "nw_x" });
-    await loadDocumentAction({ documentId: "nw_x", messageId: "m3", citation: "[2]" });
-    expect(brainJson).toHaveBeenCalledWith("/documents/nw_x?message=m3&citation=%5B2%5D");
-    await loadDocumentAction({ documentId: "nw_x" });
-    expect(brainJson).toHaveBeenLastCalledWith("/documents/nw_x");
+    brainJson.mockResolvedValue({ id: "bw_x" });
+    await loadDocumentAction({ documentId: "bw_x", messageId: "m3", citation: "[2]" });
+    expect(brainJson).toHaveBeenCalledWith("/documents/bw_x?message=m3&citation=%5B2%5D");
+    await loadDocumentAction({ documentId: "bw_x" });
+    expect(brainJson).toHaveBeenLastCalledWith("/documents/bw_x");
   });
 
   it("starts an approval by run id only and decides with the binding Brain returned", async () => {
