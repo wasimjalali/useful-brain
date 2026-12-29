@@ -12,6 +12,7 @@ import {
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCallOrder } from "../agent/call-order";
+import { awaitWithDeadline } from "../agent/deadlines";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { ChatEvidenceRow } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
@@ -226,24 +227,49 @@ async function executeTurnFull(
   // the message's call order, so the trace, the passage count and the live
   // sources match a one-at-a-time run.
   const inCallOrder = createCallOrder();
+  // "Reading" is said once, when no search is running, so no search's sources
+  // come after it. The searches of one message all start before any finishes.
+  let searchesInFlight = 0;
+  let readingSent = false;
+  /** Set by a stored turn, which also writes the polled "reading" stage. */
+  const polled: { reading?: (passages: number) => void } = {};
+  const sendReading = (): void => {
+    if (readingSent || searchesInFlight > 0) {
+      return;
+    }
+    readingSent = true;
+    const passages = firstSearchPassages ?? 0;
+    events.emit({ kind: "reading", passages });
+    polled.reading?.(passages);
+  };
   const pipeline: Pick<KnowledgePipeline, "search"> = {
     search: async (args) => {
       const searchStartedAt = Date.now();
+      searchesInFlight += 1;
       const timed = basePipeline
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
-        .then((result) => ({ result, durationMs: Date.now() - searchStartedAt }));
-      return inCallOrder(timed, ({ result, durationMs }) => {
+        .then((result) => ({ result, endedAt: Date.now() }));
+      const recorded = inCallOrder(timed, ({ result, endedAt }) => {
         // A Stop that lands while this search waits its turn records nothing, as the ledger does.
         args.signal?.throwIfAborted();
         searches.push({
           query: args.query,
-          durationMs,
+          startedAt: searchStartedAt,
+          endedAt,
           hits: result.hits.length,
           trace: result.trace,
         });
         firstSearchPassages ??= result.hits.length;
         events.noteSearch(result.hits);
         return result;
+      });
+      // The tool stops waiting at the deadline, even when the search itself is still running.
+      return (args.signal ? awaitWithDeadline(recorded, args.signal) : recorded).finally(() => {
+        searchesInFlight -= 1;
+        // A Stop aborts with AbortError and says nothing; a search that ran out of time (TimeoutError) doesn't stop the turn.
+        if (!args.signal?.aborted || args.signal.reason?.name === "TimeoutError") {
+          sendReading();
+        }
       });
     },
   };
@@ -282,7 +308,7 @@ async function executeTurnFull(
         runtime: baseRuntime && withWritingSignal(baseRuntime, () => searched, events),
         captureMessages: false,
         onFirstSearchComplete: () => {
-          events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+          sendReading();
           searched = true;
         },
         onCheckingCitations: () => events.emit({ kind: "checking" }),
@@ -457,6 +483,7 @@ async function executeTurnFull(
       }
     });
   };
+  polled.reading = (passages) => markStage("reading", passages);
   let readingMarked = false;
   const runtime: AgentRuntime | undefined = baseRuntime && withWritingSignal(
     {
@@ -506,8 +533,7 @@ async function executeTurnFull(
         }),
       ],
       onFirstSearchComplete: () => {
-        events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
-        markStage("reading", firstSearchPassages ?? 0);
+        sendReading();
         readingMarked = true;
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),
