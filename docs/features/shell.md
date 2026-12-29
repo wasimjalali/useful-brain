@@ -53,8 +53,11 @@ Shell: fast first paint and instant switching
 Shell: chats still answering
   Path:     rail, while a chat's answer runs (here or after leaving it)
   Selector: the chat's link, named "<title>, answering"
-  Expected: a quiet pulsing dot on each chat whose answer is running in this tab, from the run's first step (a new chat joins the rail then) until that same turn ends, even after the person leaves the chat. Only the turn that set the dot clears it. A first step that arrives after the answer sets none.
-  Covered:  src/components/shell/rail.test.tsx, src/components/chat/use-chat-turn.test.tsx, e2e/visual.spec.ts
+  Expected: a quiet pulsing dot on each chat whose answer is running, from the run's first step (a new chat joins the rail then) until that same turn is answered, fails or is stopped, even after the person leaves the chat. Only the turn that set the dot clears it. A first step that arrives after the answer sets none.
+            A reload, or a tab opened later, shows the dot on every listed chat still answering, open or not. A tab that was already open learns of an answer started in another tab the next time it loads the chat list. View as adds none. If an answer's end never reaches the tab, switching to its chat clears the dot. A run that died shows no dot in a tab loaded over 10 minutes after it started; in a tab following it in the background, the dot goes at most 10 minutes after it began following. While its chat is open, that limit doesn't apply.
+  Covered:  src/components/shell/rail.test.tsx, src/components/chat/use-chat-turn.test.tsx, src/components/chat/answering-store.test.tsx,
+            src/components/chat/chat-revisit.test.tsx,
+            src/app/(app)/layout.test.tsx, workers/brain/test/turn-events.test.ts, e2e/visual.spec.ts
 
 Shell: shortcuts and layers
   Path:     anywhere in the workspace

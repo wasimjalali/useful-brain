@@ -6,8 +6,8 @@ import type { DirectoryRecord } from "../../../src/lib/auth/principal";
 import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
-import { MAX_TURN_EVENTS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
-import { loadConversationForUi, RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/store/conversation-queries";
+import { MAX_TURN_EVENTS, RUNNING_TURN_MAX_AGE_MS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
+import { listRecentConversations, loadConversationForUi } from "../../../src/lib/store/conversation-queries";
 import { createPendingTurn } from "../../../src/lib/store/conversations";
 import { TURN_EVENTS_RETENTION_MS } from "../src/conversation-lock";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
@@ -276,6 +276,39 @@ describe("resume after a reload", () => {
     });
     const done = await loadConversationForUi(env.OPERATIONS_DB, answered.conversationId!, MAYA.id);
     expect(done.running).toBeNull();
+  });
+
+  it("the rail's list names a chat's running turn to its owner, and stops once it ends, fails, is stopped or goes stale", async () => {
+    const at = 50_000;
+    const start = (requestId: string, now: number, conversationId?: string) =>
+      createPendingTurn(env.OPERATIONS_DB, { ownerPrincipalId: MAYA.id, requestId, question: "How does leave work?", now, conversationId });
+    const running = async (id: string, now = at + 1_000, owner = MAYA.id) =>
+      (await listRecentConversations(env.OPERATIONS_DB, owner, 1000, now)).find((chat) => chat.id === id)?.runningRequestId;
+    const end = (id: string, status: string) =>
+      env.OPERATIONS_DB.prepare("UPDATE messages SET status = ? WHERE id = ?").bind(status, id).run();
+
+    const first = await start("rail-first", at);
+    const id = first.conversationId;
+    expect(await running(id)).toBe("rail-first");
+    expect((await listRecentConversations(env.OPERATIONS_DB, "member-priya", 1000, at)).some((chat) => chat.id === id)).toBe(false);
+    // The same age limit as the open chat's running turn.
+    const { startedAt } = (await loadConversationForUi(env.OPERATIONS_DB, id, MAYA.id, undefined, { now: at })).running!;
+    for (const [now, expected] of [
+      [startedAt + RUNNING_TURN_MAX_AGE_MS, "rail-first"],
+      [startedAt + RUNNING_TURN_MAX_AGE_MS + 1, undefined],
+    ] as const) {
+      const open = await loadConversationForUi(env.OPERATIONS_DB, id, MAYA.id, undefined, { now });
+      expect(open.running?.requestId).toBe(expected);
+      expect(await running(id, now)).toBe(expected);
+    }
+    // A stopped turn is stored as failed.
+    await end(first.assistantMessageId, "failed");
+    expect(await running(id)).toBeUndefined();
+
+    const second = await start("rail-second", at + 10, id);
+    expect(await running(id)).toBe("rail-second");
+    await end(second.assistantMessageId, "completed");
+    expect(await running(id)).toBeUndefined();
   });
 
   it("a finished turn carries its steps: names, durations and the search count only", async () => {
