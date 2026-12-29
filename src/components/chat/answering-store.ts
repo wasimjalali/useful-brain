@@ -21,6 +21,8 @@ const listeners = new Set<() => void>();
 const watching = new Map<string, () => void>();
 /** Turns this tab saw end: shell data read before then can't bring their dot back. */
 const ended = new Set<string>();
+/** Turns Brain is known to have stored: the shell's list named them, or a background follower heard a step. */
+const stored = new Set<string>();
 
 function stopWatching(requestId: string) {
   watching.get(requestId)?.();
@@ -60,6 +62,7 @@ export function watchUntilDone(conversationId: string, requestId: string): void 
   const end = () => clearAnswering(conversationId, requestId);
   const stopFeed = followTurn(requestId, {
     onEvent: (event) => {
+      stored.add(requestId);
       if (isTerminalTurnEvent(event)) end();
     },
     onFallback: () => {
@@ -80,10 +83,20 @@ export function watchUntilDone(conversationId: string, requestId: string): void 
   });
 }
 
+/**
+ * The turn a chat's dot is for, if Brain has stored it. A read of the chat sent after this that finds nothing running
+ * proves that turn ended. One only just sent may not be stored yet, so it isn't returned.
+ */
+export function storedAnswering(conversationId: string): string | null {
+  const requestId = answering.get(conversationId);
+  return requestId && stored.has(requestId) ? requestId : null;
+}
+
 /** Marks the chats the shell loaded as still answering. A turn this tab already marked in a chat stays. */
 export function seedAnswering(conversations: readonly RecentChat[]): void {
   for (const { id, runningRequestId } of conversations) {
     if (!runningRequestId || answering.has(id) || ended.has(runningRequestId)) continue;
+    stored.add(runningRequestId);
     markAnswering(id, runningRequestId);
     watchUntilDone(id, runningRequestId);
   }
@@ -111,6 +124,7 @@ export function resetAnswering(): void {
   for (const stop of watching.values()) stop();
   watching.clear();
   ended.clear();
+  stored.clear();
   answering.clear();
   publish();
 }

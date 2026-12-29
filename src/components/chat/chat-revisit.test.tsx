@@ -17,7 +17,7 @@ import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type 
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { resetAnswering } from "./answering-store";
+import { answeringChats, markAnswering, resetAnswering, seedAnswering, watchUntilDone } from "./answering-store";
 import { forgetChats, recallChat } from "./chat-memory";
 import { ChatSession } from "./chat-view";
 import { NEW_CHAT, writeDraft } from "./drafts";
@@ -191,6 +191,41 @@ describe("revisiting a chat", () => {
     await open(/^Chat one/);
     await waitFor(() => expect(recallChat("c1")).toMatchObject({ running: null }));
     expect(screen.getAllByText("a slow question")).toHaveLength(1);
+  });
+
+  describe("the rail's dot, when Brain says nothing runs in the chat", () => {
+    const listed = (runningRequestId: string) => [{ id: "c1", title: "Chat one", createdAt: 1, updatedAt: 1, runningRequestId }];
+    /** Opens the chat and lets its reread answer after `meanwhile`. */
+    async function openWhile(meanwhile: () => void) {
+      const read = Promise.withResolvers<ActionResult<ConversationView>>();
+      reread.c1 = () => read.promise;
+      renderApp({ start: "/library" });
+      await open(/^Chat one/);
+      await waitFor(() => expect(rereads("c1")).toBe(1));
+      act(meanwhile);
+      expect([...answeringChats()]).toEqual(["c1"]);
+      brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "its answer")]);
+      await act(async () => read.resolve(actionSuccess(brain.c1)));
+      expect(await screen.findByText("its answer")).toBeInTheDocument();
+    }
+
+    it("goes, though the turn's end never reached this tab", async () => {
+      seedAnswering(listed("r1"));
+      await openWhile(() => {});
+      expect([...answeringChats()]).toEqual([]);
+    });
+
+    it("stays for a turn that started after the chat was read", async () => {
+      await openWhile(() => seedAnswering(listed("r2")));
+      expect([...answeringChats()]).toEqual(["c1"]);
+    });
+
+    it("stays for a question just sent, which Brain may not have stored yet", async () => {
+      markAnswering("c1", "r3");
+      watchUntilDone("c1", "r3");
+      await openWhile(() => {});
+      expect([...answeringChats()]).toEqual(["c1"]);
+    });
   });
 
   it("keeps a half-written answer when the person leaves the chat and comes back", async () => {
