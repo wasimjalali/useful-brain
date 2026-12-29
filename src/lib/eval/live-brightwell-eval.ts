@@ -16,7 +16,8 @@
  * turn makes about 3. A turn with a failed model call stops the run; continue it with `--resume`.
  *
  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
- * document. Every other category passes on citing gold documents; `citedOther` counts answers that also cite another.
+ * document. Every other category passes on citing a document that states each needed fact and on stating those facts;
+ * `citedOther` counts answers that also cite another. Each result keeps the answer it scored, so a run can be rescored.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -44,7 +45,7 @@ import {
   unavailableNotice,
 } from "./live-northwind-eval";
 import type { EvalQuestion } from "./northwind-loader";
-import { scoreNorthwindAnswer, type NorthwindAnswerForEval, type NorthwindAnswerScore } from "./score-northwind-answer";
+import { acceptedDocuments, scoreNorthwindAnswer, type NorthwindAnswerForEval, type NorthwindAnswerScore } from "./score-northwind-answer";
 
 /** When the first paragraph was shown before the answer was finished, and how many were. Absent with the setting off. */
 type EarlyParagraphsScore = { earlyParagraphs?: { count: number; firstMs: number | null } };
@@ -58,6 +59,7 @@ export function toEvalQuestion(question: BrightwellQuestion): EvalQuestion {
     query: question.query,
     principal: question.principal,
     expectedDocumentIds: question.expectedDocumentIds,
+    alsoAcceptedDocumentIds: question.alsoAcceptedDocumentIds,
     expectedSections: question.expectedSections,
     forbiddenDocumentIds: question.forbiddenDocumentIds,
     mustNotCiteDocumentIds: question.mustNotCiteDocumentIds,
@@ -183,13 +185,13 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
   };
 }
 
-/** `citedOther`: answers that also cite a document outside the gold set (on a trap, often the distractor). */
+/** `citedOther`: answers that also cite a document the key doesn't accept (on a trap, often the distractor). */
 type Tally = { scored: number; passed: number; citedOther: number };
 
 const ABSTAINS = new Set<BrightwellCategory>(["permission", "unanswerable"]);
 
 export function summarizeBrightwell(results: BrightwellAnswerScore[], questions: BrightwellQuestion[]) {
-  const expected = new Map(questions.map((question) => [question.questionId, question.expectedDocumentIds]));
+  const expected = new Map(questions.map((question) => [question.questionId, acceptedDocuments(question).flat()]));
   const counted = results.filter((result) => result.status !== "skipped");
   const passed = counted.filter((result) => result.status === "pass").length;
   const byCategory = Object.fromEntries(

@@ -7,7 +7,7 @@ import {
   type EvalRunStatus,
 } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
-import { askedQuestion, citedExpected, type AskedCategory } from "../eval/asked-questions";
+import { askedQuestion, citedExpected, neededDocuments, type AskedCategory } from "../eval/asked-questions";
 import { batchRows, newBoundedId, type OperationsDatabase } from "./conversations";
 
 /** A running run whose heartbeat is older than this lost its worker: it is interrupted, not resumed. */
@@ -113,7 +113,7 @@ export function caseOutcomes(
         category: item.category,
         status: item.status,
         answerType: item.answerType,
-        expected: titles(question.expectedDocumentIds),
+        expected: titles(neededDocuments(question, item.citedDocumentIds)),
         cited,
         citedHidden: cited.length < item.citedDocumentIds.length,
         latencyMs: item.latencyMs,

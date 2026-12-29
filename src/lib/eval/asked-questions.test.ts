@@ -5,6 +5,7 @@ import {
   EXPECTED_DOCUMENT_IDS,
   askedQuestion,
   citedExpected,
+  neededDocuments,
   questionsFor,
   scoreAskedQuestion,
   type AskedQuestion,
@@ -16,11 +17,14 @@ import { scoreBrightwellAnswer, toEvalQuestion } from "./live-brightwell-eval";
 const locked = new Map(loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions.map((question) => [question.questionId, question]));
 const every = new Set(EXPECTED_DOCUMENT_IDS);
 
-const answer = (answerType: "grounded" | "insufficient_evidence", documentIds: string[]) => ({
-  answer: "An answer.",
+/** An answer that states every fact the question needs. */
+const factsOf = (question: AskedQuestion) => (question.expectedFacts ?? []).map(([spelling]) => spelling).join(", ");
+
+const answer = (answerType: "grounded" | "insufficient_evidence", documentIds: string[], text = "An answer.") => ({
+  answer: text,
   structuredAnswer: {
     answerType,
-    paragraphs: [{ text: "An answer.", citations: documentIds.map((_, index) => `S${index}`) }],
+    paragraphs: [{ text, citations: documentIds.map((_, index) => `S${index}`) }],
   },
   retrieval: {
     results: documentIds.map((documentId, index) => ({ source: `${documentId}.md`, citationLabel: `S${index}`, documentId })),
@@ -51,14 +55,16 @@ describe("the questions a run from the page asks", () => {
 
   it("scores every answer as the full check does", () => {
     const right = (question: AskedQuestion) =>
-      question.category === "unanswerable" ? answer("insufficient_evidence", []) : answer("grounded", question.expectedDocumentIds);
+      question.category === "unanswerable" ? answer("insufficient_evidence", []) : answer("grounded", question.expectedDocumentIds, factsOf(question));
     for (const question of questionsFor(every)) {
       const full = toEvalQuestion(locked.get(question.id)!);
       const tries = [
         right(question),
         answer("insufficient_evidence", []),
         answer("grounded", ["bw_other"]),
-        answer("grounded", question.expectedDocumentIds.slice(0, 1)),
+        answer("grounded", question.expectedDocumentIds.slice(0, 1), factsOf(question)),
+        answer("grounded", question.expectedDocumentIds),
+        answer("grounded", neededDocuments(question, Object.values(question.alsoAcceptedDocumentIds ?? {}).flatMap((ids) => ids ?? [])), factsOf(question)),
       ];
       expect(scoreAskedQuestion(question, tries[0]).status, question.id).toBe("pass");
       expect(tries.map((given) => scoreAskedQuestion(question, given).status), question.id).toEqual(
@@ -69,7 +75,7 @@ describe("the questions a run from the page asks", () => {
 
   it("never passes an answer that says part of the question wasn't found, whatever it cites", () => {
     for (const question of questionsFor(every)) {
-      const { structuredAnswer, ...rest } = answer("grounded", question.expectedDocumentIds);
+      const { structuredAnswer, ...rest } = answer("grounded", question.expectedDocumentIds, factsOf(question));
       const paragraphs = [...structuredAnswer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
       const partial = { ...rest, structuredAnswer: { ...structuredAnswer, paragraphs } };
       expect(scoreAskedQuestion(question, partial).status, question.id).toBe("fail");
@@ -81,6 +87,19 @@ describe("the questions a run from the page asks", () => {
     const pair = questionsFor(every).find((question) => question.category === "cross_doc")!;
     expect(citedExpected(pair, pair.expectedDocumentIds)).toBe(true);
     expect(citedExpected(pair, pair.expectedDocumentIds.slice(0, 1))).toBe(false);
+  });
+
+  it("counts a document that states the same, for the part it states and no other", () => {
+    const question: AskedQuestion = {
+      id: "bw999",
+      category: "cross_doc",
+      query: "Who approves it, and does Legal review it?",
+      expectedDocumentIds: ["bw_forms", "bw_contracts"],
+      alsoAcceptedDocumentIds: { bw_forms: ["bw_purchasing"] },
+    };
+    expect(neededDocuments(question, ["bw_purchasing"])).toEqual(["bw_purchasing", "bw_contracts"]);
+    expect(citedExpected(question, ["bw_purchasing", "bw_contracts"])).toBe(true);
+    expect(citedExpected(question, ["bw_purchasing", "bw_forms"])).toBe(false);
   });
 
   it("fails loud on a stored id the set doesn't hold", () => {

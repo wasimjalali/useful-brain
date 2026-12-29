@@ -12,9 +12,11 @@ import {
   LOCKED_FLOORS,
   LOCKED_SET_SIZE,
   loadBrightwellQuestions,
+  parseBrightwellQuestion,
   type BrightwellQuestion,
 } from "./brightwell-questions";
-import { statesFact } from "./score-northwind-answer";
+import { toEvalQuestion } from "./live-brightwell-eval";
+import { acceptedDocuments, scoreNorthwindAnswer, statesFact } from "./score-northwind-answer";
 
 const documents = new Map(loadBrightwellCorpus().map((document) => [document.documentId, document]));
 const locked = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions;
@@ -58,6 +60,61 @@ describe("Brightwell question sets", () => {
         LOCKED_FLOORS[category],
       );
     }
+  });
+
+  const refuses = (question: BrightwellQuestion) => question.category === "unanswerable" || question.category === "permission";
+  const answerable = locked.filter((question) => !refuses(question));
+
+  it.each(answerable.map((question) => [question.questionId, question] as const))(
+    "%s has facts to state, and every accepted document states its own to someone who can read it",
+    (_, question) => {
+      const quoted = (id: string) =>
+        question.evidence.filter((item) => item.documentId === id).map((item) => item.quote).join("\n");
+      const facts = question.expectedFacts ?? [];
+      expect(facts.length).toBeGreaterThan(0);
+      for (const spellings of facts) {
+        expect(question.expectedDocumentIds.some((id) => statesFact(quoted(id), spellings)), spellings[0]).toBe(true);
+      }
+      for (const [expected, ...others] of acceptedDocuments(question)) {
+        const own = facts.filter((spellings) => statesFact(quoted(expected), spellings));
+        expect(own.length, `${expected} states a scored fact`).toBeGreaterThan(0);
+        for (const id of others) {
+          expect(canRead(question.principal, doc(id)), `${id} must be readable`).toBe(true);
+          for (const spellings of own) expect(statesFact(quoted(id), spellings), `${id}: ${spellings[0]}`).toBe(true);
+        }
+      }
+    },
+  );
+
+  it("gives questions that must be refused no fact to state and no other document", () => {
+    for (const question of locked.filter(refuses)) {
+      expect([question.expectedFacts, question.alsoAcceptedDocumentIds], question.questionId).toEqual([undefined, undefined]);
+    }
+  });
+
+  it("fails a trap answered from its look-alike, even when it states the right facts", () => {
+    for (const question of locked.filter(({ category }) => category === "trap")) {
+      const lookAlikes = question.note.match(/bw_[a-z0-9_]+/g) ?? [];
+      expect(lookAlikes.length, question.questionId).toBeGreaterThan(0);
+      const text = question.expectedFacts!.map(([spelling]) => spelling).join(", ");
+      const statusCiting = (documentId: string) =>
+        scoreNorthwindAnswer(toEvalQuestion(question), {
+          answer: text,
+          structuredAnswer: { answerType: "grounded", paragraphs: [{ text, citations: ["[1]"] }] },
+          retrieval: { results: [{ source: documentId, citationLabel: "[1]", documentId }] },
+        }).status;
+      for (const id of lookAlikes) expect(statusCiting(doc(id).documentId), `${question.questionId} from ${id}`).toBe("fail");
+      expect(statusCiting(question.expectedDocumentIds[0]), question.questionId).toBe("pass");
+    }
+  });
+
+  it("refuses another document for one the question doesn't expect", () => {
+    const raw = { category: "single_doc", expected_document_ids: ["bw_a"], forbidden_document_ids: [], expected_sections: [], evidence: [] };
+    const parse = (also: unknown) =>
+      parseBrightwellQuestion("bw999", { ...raw, also_accepted_document_ids: also }, locked[0].principal).alsoAcceptedDocumentIds;
+    expect(parse({ bw_a: ["bw_b"] })).toEqual({ bw_a: ["bw_b"] });
+    expect(() => parse({ bw_c: ["bw_b"] })).toThrow(/bw_c, which isn't an expected document/);
+    expect(() => parse(["bw_b"])).toThrow(/must map/);
   });
 
   it("keeps tuning questions apart from the locked set", () => {

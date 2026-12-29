@@ -54,6 +54,8 @@ export type EvalQuestion = {
   query: string;
   principal: Principal;
   expectedDocumentIds: string[];
+  /** For an expected document, the others that state the same facts and count as well as it does. */
+  alsoAcceptedDocumentIds?: Partial<Record<string, string[]>>;
   expectedSections: string[];
   forbiddenDocumentIds: string[];
   /** Documents a grounded answer may retrieve but not cite, such as an older version of the policy in force. */
