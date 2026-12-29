@@ -177,3 +177,5 @@ export const BRIGHTWELL_TUNING_FILE = path.join(BRIGHTWELL_ROOT, "tuning-questio
 export const BRIGHTWELL_TWO_DOCUMENT_FILE = path.join(BRIGHTWELL_ROOT, "tuning-two-document-questions.json");
 /** Three asked facts each: two stated and one absent (expected_facts names the two), all absent, or all restricted. */
 export const BRIGHTWELL_PARTIAL_FILE = path.join(BRIGHTWELL_ROOT, "tuning-partial-questions.json");
+/** Which process applies plus one of its facts, one stated fact plus an absent one, and single absent facts with a near topic. */
+export const BRIGHTWELL_WHOLE_FILE = path.join(BRIGHTWELL_ROOT, "tuning-whole-questions.json");

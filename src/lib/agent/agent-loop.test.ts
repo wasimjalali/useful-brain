@@ -804,7 +804,9 @@ async function escalationPipeline() {
 }
 
 describe("abstention and citation discipline", () => {
-  it("rechecks an abstention with one strict quote pass before refusing", async () => {
+  // The refusal used to be checked again by the repair pass. In the 2026-12-28 eval that ran on 73 refusals and turned
+  // four into a quote, none of them an answer (#432).
+  it("keeps a refusal without asking the repair pass for a quote, even when it would return one", async () => {
     const pipeline = await tinyPipeline();
     const faux = fauxProvider({ provider: "useful-brain-abstain" });
     faux.setResponses([
@@ -812,14 +814,9 @@ describe("abstention and citation discipline", () => {
         [fauxText("Searching."), fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "stock purchase plan" })],
         { stopReason: "toolUse" },
       ),
-      fauxAssistantMessage(
-        [fauxText("The retrieved documents do not contain any information about a stock purchase plan.")],
-        { stopReason: "stop" },
-      ),
+      fauxAssistantMessage([fauxText(BRAIN_NOT_ENOUGH_EVIDENCE)], { stopReason: "stop" }),
     ]);
-    // The recheck repair model finds no evidence quote answering the
-    // question, so the refusal stands.
-    const repairGroundedAnswer = vi.fn().mockResolvedValue(null);
+    const repairGroundedAnswer = vi.fn().mockResolvedValue("Employees accrue 1.5 days of leave per month.[1]");
 
     const result = await runKnowledgeAgent({
       question: "Does the company offer a stock purchase plan?",
@@ -836,48 +833,7 @@ describe("abstention and citation discipline", () => {
 
     expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
     expect(result.refusalReason).toBe("model_abstained_with_evidence");
-    expect(repairGroundedAnswer).toHaveBeenCalledTimes(1);
-    expect(repairGroundedAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({ lexicalFallback: false }),
-    );
-  }, 20_000);
-
-  it("recovers an over-refused question with an evidence-verbatim recheck quote", async () => {
-    const pipeline = await tinyPipeline();
-    const faux = fauxProvider({ provider: "useful-brain-abstain-recover" });
-    faux.setResponses([
-      fauxAssistantMessage(
-        [fauxText("Searching."), fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "leave accrual" })],
-        { stopReason: "toolUse" },
-      ),
-      fauxAssistantMessage(
-        [fauxText("The retrieved documents do not state how much leave accrues per month.")],
-        { stopReason: "stop" },
-      ),
-    ]);
-    const repairGroundedAnswer = vi
-      .fn()
-      .mockResolvedValue("Employees accrue 1.5 days of leave per month.[1]");
-
-    const result = await runKnowledgeAgent({
-      question: "How many days of leave do employees accrue per month?",
-      pipeline,
-      principal,
-      policyPrincipal,
-      conversationId: "c-abstain-recover",
-      runtime: {
-        model: { ...faux.getModel(), api: "openai-completions" },
-        stream: (model, context, options) => faux.provider.streamSimple(model, context, options),
-        repairGroundedAnswer,
-      },
-    });
-
-    expect(result.finalResponse).toBe("Employees accrue 1.5 days of leave per month.[1]");
-    expect(result.refusalReason).toBeUndefined();
-    expect(repairGroundedAnswer).toHaveBeenCalledTimes(1);
-    expect(repairGroundedAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({ lexicalFallback: false }),
-    );
+    expect(repairGroundedAnswer).not.toHaveBeenCalled();
   }, 20_000);
 
   it("completes the citation for a verbatim second hop before any model repair", async () => {
@@ -1113,10 +1069,10 @@ describe("abstention and citation discipline", () => {
     expect(result.refusalReason).toBeUndefined();
   }, 20_000);
 
-  it("reuses one provider extraction across the strict retry and the abstention recheck", async () => {
+  it("reuses one provider extraction across the citation repair and the strict retry", async () => {
     const store = new MemoryChunkStore();
     const embedder = new FakeEmbeddingProvider(8);
-    const text = "Export stalls page the on-call engineer. ERR-7702 means the export queue is stalled.";
+    const text = "Clause 7.3(b) covers uptime.";
     const embeddings = await embedder.embedTexts([text]);
     store.upsert([
       {
@@ -1141,17 +1097,15 @@ describe("abstention and citation discipline", () => {
     const faux = fauxProvider({ provider: "useful-brain-extraction-reuse" });
     faux.setResponses([
       fauxAssistantMessage(
-        [fauxText("Searching."), fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "ERR-7702" })],
+        [fauxText("Searching."), fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "7.3(b)" })],
         { stopReason: "toolUse" },
       ),
-      fauxAssistantMessage([fauxText("The evidence does not mention this error code.")], {
+      fauxAssistantMessage([fauxText("It is about availability.[1]")], {
         stopReason: "stop",
       }),
     ]);
-    // The strict retry rejects this extraction (the quote lacks ERR-7702);
-    // the abstention recheck accepts the same quote with no token filter.
-    // Without run-local extraction reuse this costs two identical ai.run
-    // calls.
+    // Neither pass accepts this extraction: the quote isn't in the evidence. Without run-local reuse the two identical
+    // requests cost two ai.run calls.
     const run = vi.fn().mockResolvedValue({
       choices: [
         {
@@ -1159,7 +1113,7 @@ describe("abstention and citation discipline", () => {
           message: {
             content: JSON.stringify({
               quotes: [
-                { quote: "Export stalls page the on-call engineer.", citation: "[1]" },
+                { quote: "7.3(b) is harmless.", citation: "[1]" },
               ],
             }),
           },
@@ -1172,7 +1126,7 @@ describe("abstention and citation discipline", () => {
     );
 
     const result = await runKnowledgeAgent({
-      question: "What does error code ERR-7702 indicate?",
+      question: "What does 7.3(b) mean?",
       pipeline,
       principal,
       policyPrincipal,
@@ -1185,12 +1139,8 @@ describe("abstention and citation discipline", () => {
       },
     });
 
-    // Both repair passes ran (strict retry, then abstention recheck) but one
-    // run-local extraction fed them.
-    expect(repairGroundedAnswer).toHaveBeenCalledTimes(2);
+    expect(repairGroundedAnswer.mock.calls.map(([input]) => input.strictTokens)).toEqual([undefined, ["7.3(b)"]]);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(result.finalResponse).toBe("Export stalls page the on-call engineer. [1]");
-    expect(result.refusalReason).toBeUndefined();
   }, 20_000);
 });
 
@@ -1231,7 +1181,7 @@ describe("multi-part coverage pass", () => {
     ]);
     const coverAnswerParts = vi
       .fn()
-      .mockResolvedValue("ESC-3 complaints are owned by the VP of Support. [2]");
+      .mockResolvedValue({ additions: "ESC-3 complaints are owned by the VP of Support. [2]", missing: false });
 
     const result = await runKnowledgeAgent({
       question: "How do billing disputes and complaints interact?",
@@ -1302,7 +1252,7 @@ describe("multi-part coverage pass", () => {
     ]);
     const coverAnswerParts = vi
       .fn()
-      .mockResolvedValue("P2 tickets have a first-response target of 4 hours. [1]");
+      .mockResolvedValue({ additions: "P2 tickets have a first-response target of 4 hours. [1]", missing: false });
 
     const result = await runKnowledgeAgent({
       question: "What are the first-response targets for P1 and P2 tickets?",
@@ -1395,7 +1345,7 @@ describe("multi-part coverage pass", () => {
     ]);
     const coverAnswerParts = vi
       .fn()
-      .mockResolvedValue("ESC-3 complaints are owned by the VP of Support. [2]");
+      .mockResolvedValue({ additions: "ESC-3 complaints are owned by the VP of Support. [2]", missing: false });
 
     const result = await runKnowledgeAgent({
       question: "When do billing disputes escalate to ESC-3?",
@@ -1429,7 +1379,7 @@ describe("multi-part coverage pass", () => {
         { stopReason: "stop" },
       ),
     ]);
-    const coverAnswerParts = vi.fn().mockResolvedValue("A fabricated approval claim.[2]");
+    const coverAnswerParts = vi.fn().mockResolvedValue({ additions: "A fabricated approval claim.[2]", missing: false });
 
     const result = await runKnowledgeAgent({
       question: "How do billing disputes and complaints interact?",
@@ -2123,7 +2073,7 @@ describe("retrieval availability", () => {
       return new KnowledgePipeline({ store, embedder });
     }
 
-    it("keeps a refusal after the cap final: the abstention recheck never runs", async () => {
+    it("keeps a refusal after the cap final: no repair pass runs", async () => {
       const repairGroundedAnswer = vi
         .fn()
         .mockResolvedValue("Employees accrue 1.5 days of leave per month.[1]");
@@ -2245,7 +2195,7 @@ describe("retrieval availability", () => {
     it("skips the coverage pass on a capped turn even for a validated answer", async () => {
       const coverAnswerParts = vi
         .fn()
-        .mockResolvedValue("ESC-3 complaints are owned by the VP of Support. [2]");
+        .mockResolvedValue({ additions: "ESC-3 complaints are owned by the VP of Support. [2]", missing: false });
       const result = await runKnowledgeAgent({
         question: "How do billing disputes and complaints interact?",
         pipeline: await escalationPipeline(),
@@ -2876,12 +2826,12 @@ describe("retrieval availability", () => {
   }
   const abortError = () => new DOMException("The operation was aborted.", "AbortError");
 
-  it("ends unavailable when an abstention recheck uses the last of the wall-time budget", async () => {
+  it("ends unavailable when a citation repair uses the last of the wall-time budget", async () => {
     const pipeline = await tinyPipeline();
     const { clock, restore } = frozenClock();
     try {
       // The repair deadline fires at exactly zero remaining wall time, before
-      // the separate wall signal, and the catch keeps the refusal.
+      // the separate wall signal, and the catch keeps the refused draft.
       const repairGroundedAnswer = vi.fn().mockImplementation(async () => {
         clock.offset = AGENT_BUDGETS.wallTimeMs;
         throw abortError();
@@ -2895,7 +2845,7 @@ describe("retrieval availability", () => {
         runtime: {
           ...scriptedRuntime("useful-brain-wall-repair", [
             searchCall("stock purchase plan"),
-            finalText("The retrieved documents do not contain any information about a stock purchase plan."),
+            finalText("There is a stock purchase plan.[1]"),
           ]),
           repairGroundedAnswer,
         },

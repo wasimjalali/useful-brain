@@ -11,7 +11,7 @@ Chat: ask a question and get a cited answer
             Words wrap near 75 characters (512px). A table or code block lines up with the words, unless one in that answer needs more: then it grows, up to the full 720px column, which the sources row, the actions and the composer keep.
             Each paragraph is Markdown drawn by Streamdown (decision 0011): tables, lists, bold, code and quotes, never a link, a picture or raw HTML; a sentence of one or two words shows only when its paragraph is, word for word, one whole "Label: value" line of a passage it cites ("Impact: Critical."), and the host adds no citation to that paragraph. A piece of a line, a section's or "#" heading, a table cell, a line with a bracketed number and a chunk's last line are refused. So is a line above or below another with no list marker, blank line or full stop between them. A heading in plain text looks like any other line and passes;
             an answer's table is one cited block that keeps its header: each column repeats the header of its own column in one cited table (a table split across chunks reads its rows under the header the unbroken run of chunks before it leads back to, when retrieved; a retrieved chunk that stops inside a table brings the next ones, up to four a search and only those the asker may read, so no rows go missing: decision 0016), and each row is one row of that table read through those columns, cells compared whole; a citation column is dropped;
-            rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table.
+            rows copied without a header (or an OCR'd table's raw lines) become that cited table under its header, and one-row tables under the same header in a row become one table. A delimiter row with the wrong number of cells is written again from the header first, so the table shows whole.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             On a blank chat, the code that draws answers, the evidence panel and the reader loads once the page is idle, before a first answer can arrive; a panel opened sooner says "Loading" until it's there. If that code can't load, the panel closes with a toast and the next open tries again.
             The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name. Under it, "Answers come from the <n> documents you can read, with citations." links to the Library (no number in View as, where the count would be the admin's). A blank chat opens with focus in the field, unless a window or another field already has it.
@@ -103,9 +103,10 @@ Chat: honest refusal
             src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: an answer with a missing part
-  Path:     ask for three facts in one question when one of them is in no document you can read, or ask while one of the turn's searches fails
+  Path:     ask for two or three facts in one question when one of them is in no document you can read, or ask while one of the turn's searches fails
   Selector: the answer's last paragraph
-  Expected: when the turn runs out of searches with at least two different cited paragraphs found, each quoting a passage, those show with their citations, exactly as checked, and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Different paragraphs usually mean different facts, but the check compares words, not meaning: two documents saying one fact in other words count as two. A sentence under two citations, a piece of another paragraph or a section heading doesn't count. One found paragraph, or a question for one or two facts, gives the refusal as before.
+  Expected: when the model finds part of what was asked and says the rest isn't in the documents, the cited paragraphs show and a last line says "I couldn't find part of this in the documents you can read. Try asking for that part on its own." It doesn't show when a second look finds the missing part. An answer that leaves a part out without saying so gets no line.
+            A turn that ran out of searches is stricter: with at least two different cited paragraphs found, each quoting a passage, those show with their citations, exactly as checked, and the same line follows. The line cites nothing and names nothing. It's part of the answer: a reload, Copy, Search and View as have it too, and Activity counts the turn as Answered. Different paragraphs usually mean different facts, but the check compares words, not meaning: two documents saying one fact in other words count as two. A sentence under two citations, a piece of another paragraph or a section heading doesn't count. There, one found paragraph or a question for one or two facts gives the refusal.
             When a search fails or times out beside others that worked, one cited fact is enough: the checked paragraphs show with the same last line. With no cited fact, or with a ticket proposed, that turn is unavailable, never a refusal.
   Covered:  src/lib/agent/partial-answer.test.ts, workers/brain/test/partial-answer.test.ts, src/lib/answer/contract.test.ts,
             src/components/chat/answer-view.test.ts
@@ -132,6 +133,12 @@ Chat: feedback
             Quick clicks end with the last choice saved; a failed save shows what's stored. View as has no feedback.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-feedback.test.ts,
             e2e/workspace-member-flows.spec.ts
+
+Chat: a ticket with details missing
+  Path:     "Create a ticket: my badge doesn't open the door"
+  Selector: the answer's text
+  Expected: no card and no quotes, but a line that says what's missing: "I haven't prepared a ticket yet. Tell me which customer it's for. The Support desk only takes tickets for a customer." It names the customer, the priority (P0 to P3) and the subject, only those that are missing. Nothing is recorded for approval. Answering in the same chat can bring the card. Activity counts the turn as Answered.
+  Covered:  src/lib/agent/partial-answer.test.ts, src/lib/answer/contract.test.ts, workers/brain/test/approval-answer.test.ts
 
 Chat: approve an action
   Path:     an answer that proposes a ticket

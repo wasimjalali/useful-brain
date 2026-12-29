@@ -3,7 +3,7 @@ import type { InForce } from "./in-force";
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "I do not have enough retrieved evidence to answer that question.";
 
-export const PROMPT_VERSION = "grounded-answer.v17";
+export const PROMPT_VERSION = "grounded-answer.v18";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -45,11 +45,28 @@ export const ACTION_NOTE_TEXT = "I've prepared the ticket for the Support desk."
 export const MISSING_PART_TEXT =
   "I couldn't find part of this in the documents you can read. Try asking for that part on its own.";
 
+/** What only the asker can give for a ticket, in the order the reply asks for it. */
+export const TICKET_DETAILS = ["customer", "priority", "subject"] as const;
+export type TicketDetail = (typeof TICKET_DETAILS)[number];
+
+const TICKET_DETAIL_TEXT: Record<TicketDetail, string> = {
+  customer: "which customer it's for",
+  priority: "its priority (P0 to P3)",
+  subject: "what it's about",
+};
+
+/** Fixed host sentences in place of a ticket that can't be proposed yet. Added by the host only, like the two above. */
+export function ticketDetailsText(details: TicketDetail[]): string {
+  const asked = details.map((detail) => TICKET_DETAIL_TEXT[detail]);
+  const list = asked.length > 1 ? `${asked.slice(0, -1).join(", ")} and ${asked.at(-1)}` : asked[0];
+  return `I haven't prepared a ticket yet. Tell me ${list}.${details.includes("customer") ? " The Support desk only takes tickets for a customer." : ""}`;
+}
+
 export type GroundedAnswerParagraph = {
   text: string;
   citations: string[];
   /** Host-typed paragraph. Absent on every grounded (cited) paragraph. */
-  kind?: "action_note" | "missing_part";
+  kind?: "action_note" | "missing_part" | "ticket_details";
 };
 
 export type StructuredGroundedAnswer = {
@@ -149,7 +166,7 @@ export function buildInsufficientEvidenceAnswer(): StructuredGroundedAnswer {
 export function answerFromEvidence(
   rawContent: string,
   evidence: CitedRetrievalResult[],
-  options: { actionNote?: boolean; missingPart?: boolean } = {},
+  options: { actionNote?: boolean; missingPart?: boolean; ticketDetails?: TicketDetail[] } = {},
 ): StructuredGroundedAnswer {
   const answer =
     evidence.length === 0
@@ -159,12 +176,17 @@ export function answerFromEvidence(
   if (options.missingPart && answer.answerType === "grounded") {
     answer.paragraphs = [...answer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
   }
-  if (!options.actionNote) {
+  // A proposed action, or one that waits for details: the validated grounded
+  // paragraphs (if any) followed by the fixed host sentence. A refusal is
+  // never shown next to either.
+  let note: GroundedAnswerParagraph;
+  if (options.actionNote) {
+    note = { text: ACTION_NOTE_TEXT, citations: [], kind: "action_note" };
+  } else if (options.ticketDetails?.length) {
+    note = { text: ticketDetailsText(options.ticketDetails), citations: [], kind: "ticket_details" };
+  } else {
     return answer;
   }
-  // A proposed action: the validated grounded paragraphs (if any) followed by
-  // the fixed host sentence. A refusal is never shown next to the card.
-  const note: GroundedAnswerParagraph = { text: ACTION_NOTE_TEXT, citations: [], kind: "action_note" };
   return {
     answerType: "grounded",
     paragraphs: answer.answerType === "grounded" ? [...answer.paragraphs, note] : [note],
@@ -418,6 +440,36 @@ export function tableRanges(lines: string[]): Array<[number, number]> {
     }
   }
   return ranges;
+}
+
+const CODE_FENCE = /^\s{0,3}(`{3,}|~{3,})/u;
+const INDENTED_CODE = /^(?: {4}|\t)/u;
+
+/**
+ * The text with each table's delimiter row written again from its header when only its number of cells is wrong, which
+ * models get wrong often and which makes the table no table at all. Only that row changes. It must be nothing but
+ * dashes, colons and pipes, between a header line right above it and a row right below it, outside code.
+ */
+export function withTableDelimiters(text: string): string {
+  const lines = text.split("\n");
+  const isPipeLine = (line = "") => line.includes("|") && !INDENTED_CODE.test(line);
+  const isDelimiter = (line: string) => isPipeLine(line) && tableRowCells(line).every((cell) => DELIMITER_CELL.test(cell));
+  let fence: string | null = null;
+  // Set at a table's delimiter row, until the blank line that ends the table.
+  let inTable = false;
+  lines.forEach((line, at) => {
+    const mark = CODE_FENCE.exec(line)?.[1];
+    if (mark && (fence === null || mark.startsWith(fence))) fence = fence === null ? mark : null;
+    if (line.trim() === "") inTable = false;
+    const header = lines[at - 1];
+    if (fence !== null || inTable || !isDelimiter(line) || !isPipeLine(header) || isDelimiter(header)) return;
+    inTable = true;
+    const cells = tableRowCells(line);
+    const columns = tableRowCells(header).length;
+    if (cells.length === columns || !isPipeLine(lines[at + 1])) return;
+    lines[at] = `| ${Array.from({ length: columns }, (_, column) => cells[column] ?? "---").join(" | ")} |`;
+  });
+  return lines.join("\n");
 }
 
 /** True when the text holds a Markdown table (header, delimiter, rows), which must keep its line breaks. */

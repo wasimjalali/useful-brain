@@ -37,7 +37,7 @@ import {
   type BrightwellAnswerScore,
 } from "./live-brightwell-eval";
 import {
-  assertNoFailedModelCalls,
+  assertNoFailedCalls,
   brainJson,
   confirmedPipelineVersion,
   ensureSeeded,
@@ -134,7 +134,7 @@ export async function runConversations(
         throw new Error(`${turn.questionId}: Brain didn't save the turn in its conversation`);
       }
       pipelineVersion = confirmedPipelineVersion(turn.questionId, response, expectedModel, pipelineVersion, effort);
-      assertNoFailedModelCalls(turn.questionId, response);
+      assertNoFailedCalls(turn.questionId, response);
       savedId = response.conversationId;
       earlier.push({ question: turn.query, assistantMessageId: response.assistantMessageId });
       rows.push({

@@ -43,11 +43,11 @@ beforeAll(async () => {
   await promoteGeneration(env.CORPUS_DB, seeded.generationId);
 });
 
-/** A turn that searches past the cap, then ends on two found facts and the not-enough-evidence sentence. */
-function input(): Pick<ExecuteTurnInput, "operations" | "corpus" | "lockFor" | "question" | "requestId" | "runtime"> {
+/** A turn that searches past the cap (or `searches` times), then ends on two found facts and the not-enough-evidence sentence. */
+function input(searches = AGENT_BUDGETS.maxSearchKnowledge + 1): Pick<ExecuteTurnInput, "operations" | "corpus" | "lockFor" | "question" | "requestId" | "runtime"> {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
-    ...Array.from({ length: AGENT_BUDGETS.maxSearchKnowledge + 1 }, () =>
+    ...Array.from({ length: searches }, () =>
       fauxAssistantMessage([fauxToolCall("search_knowledge", { query: "NDA signed term" })], { stopReason: "toolUse" }),
     ),
     fauxAssistantMessage([fauxText(`${NDA} [1]\n\n${TERM} [1]\n\n${INSUFFICIENT_EVIDENCE_ANSWER}`)], { stopReason: "stop" }),
@@ -90,6 +90,11 @@ describe("an answer with a missing part", () => {
     // Only a refusal offers a document request.
     const request = await call(`/messages/${answer.assistantMessageId}/request-document`, cookies["member-maya"], { method: "POST" });
     expect(request.status).toBe(400);
+  });
+
+  it("is the same when the turn had searches left", async () => {
+    const answer = await executeTurn({ ...input(1), principal: MAYA });
+    expect(answer.structuredAnswer).toEqual({ answerType: "grounded", paragraphs: PARAGRAPHS });
   });
 
   it("says the same in View as", async () => {

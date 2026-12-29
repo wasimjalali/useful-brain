@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { answerFromEvidence } from "../../../src/lib/answer/contract";
+import { answerFromEvidence, ticketDetailsText } from "../../../src/lib/answer/contract";
 import { executeTurn, type ExecuteTurnInput } from "../../../src/lib/brain/execute-turn";
 import { ACTION_NOTE_TEXT } from "../../../src/lib/answer/contract";
 import { TICKET_DESK } from "../../../src/lib/contracts/approvals";
@@ -138,6 +138,33 @@ describe("approval answer: failure cases first", () => {
       { text: ACTION_NOTE_TEXT, citations: [], kind: "action_note" },
     ]);
     expect(answer.answer).not.toMatch(NO_EVIDENCE_TEXT);
+  });
+
+  it("a ticket that misses its customer asks for it, records nothing, and the next message can propose it", async () => {
+    const asked = await executeTurn(
+      deps(
+        [
+          fauxAssistantMessage([fauxToolCall("search_knowledge", SEARCH)], { stopReason: "toolUse" }),
+          fauxAssistantMessage([fauxText("Ticket details missing: customer")], { stopReason: "stop" }),
+        ],
+        { question: "Create a ticket: my badge doesn't open the door" },
+      ),
+    );
+    expect(asked.approval).toBeUndefined();
+    expect(asked.refusalReason).toBeUndefined();
+    expect(asked.structuredAnswer).toEqual({
+      answerType: "grounded",
+      paragraphs: [{ text: ticketDetailsText(["customer"]), citations: [], kind: "ticket_details" }],
+    });
+    const approvals = await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM agent_runs WHERE evidence_message_id = ?`)
+      .bind(asked.assistantMessageId)
+      .first<{ n: number }>();
+    expect(approvals?.n).toBe(0);
+
+    const proposed = await executeTurn(
+      deps(searchThenPropose(`${P1_SENTENCE} [1]`), { question: "It's for Acme Logistics, P1", conversationId: asked.conversationId }),
+    );
+    expect(proposed.approval).toMatchObject({ state: "pending", arguments: TICKET });
   });
 
   it("an invented, uncited explanation is omitted rather than stored", async () => {

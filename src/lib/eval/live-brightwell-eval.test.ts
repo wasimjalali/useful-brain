@@ -262,6 +262,11 @@ describe("the live layer with Brightwell's config", () => {
     await expect(run()).rejects.toThrow(/1 model call\(s\) failed inside the turn.*--resume/);
   });
 
+  it("stops on a turn with a failed search instead of scoring the facts it kept", async () => {
+    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ searchFailed: true })));
+    await expect(run()).rejects.toThrow(/a search failed inside the turn.*--resume/);
+  });
+
   describe("with a clock", () => {
     let now = 0;
     beforeEach(() => {

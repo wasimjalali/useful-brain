@@ -4,7 +4,7 @@
 
 ## TL;DR
 
-**114 of 120 is the current score, on a new answer key.** The key changed, not the model, so don't read it as a gain over the 113 before it. On the very same answers, the old key gives 113.
+**114 of 120 is that day's first score on a new answer key.** The key changed, not the model, so don't read it as a gain over the 113 before it. On the very same answers, the old key gives 113.
 
 - 19 of the 94 answerable questions have their fact in more than one document the asker may read. The old key accepted one, so right answers were marked wrong.
 - The old key never checked that a locked answer states the facts. The new one does, on all 94.

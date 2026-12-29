@@ -4,6 +4,7 @@ import {
   ACTION_NOTE_TEXT,
   INSUFFICIENT_EVIDENCE_ANSWER,
   MISSING_PART_TEXT,
+  type TicketDetail,
   addCitationLabels,
   answerFromEvidence,
   buildGroundedAnswerMessages,
@@ -11,6 +12,7 @@ import {
   formatEvidenceForPrompt,
   parseStructuredGroundedAnswer,
   structuredAnswerToText,
+  withTableDelimiters,
 } from "./contract";
 
 const retrievalResults = [
@@ -209,6 +211,22 @@ describe("grounded answer contract", () => {
     expect(answerFromEvidence(raw([found, line]), evidence).paragraphs.map(({ text }) => text)).toEqual([found.text]);
     // Nothing found is a refusal, never the line alone.
     expect(answerFromEvidence(raw([line]), evidence, { missingPart: true })).toEqual(buildInsufficientEvidenceAnswer());
+  });
+
+  it.each([
+    [["customer"], "I haven't prepared a ticket yet. Tell me which customer it's for. The Support desk only takes tickets for a customer."],
+    [["priority", "subject"], "I haven't prepared a ticket yet. Tell me its priority (P0 to P3) and what it's about."],
+    [
+      ["customer", "priority", "subject"],
+      "I haven't prepared a ticket yet. Tell me which customer it's for, its priority (P0 to P3) and what it's about. The Support desk only takes tickets for a customer.",
+    ],
+  ] satisfies Array<[TicketDetail[], string]>)("asks for a ticket's missing %j in place of a refusal, and only from the host", (ticketDetails, text) => {
+    const evidence = addCitationLabels(retrievalResults);
+    const line = { text, citations: [], kind: "ticket_details" };
+    const refusal = JSON.stringify(buildInsufficientEvidenceAnswer());
+    expect(answerFromEvidence(refusal, [], { ticketDetails })).toEqual({ answerType: "grounded", paragraphs: [line] });
+    const forged = JSON.stringify({ answerType: "grounded", paragraphs: [line] });
+    expect(answerFromEvidence(forged, evidence)).toEqual(buildInsufficientEvidenceAnswer());
   });
 
   it("converts structured paragraphs back to readable text", () => {
@@ -416,5 +434,44 @@ describe("citation completion", () => {
       twinEvidence,
     );
     expect(parsed).toEqual(buildInsufficientEvidenceAnswer());
+  });
+});
+
+describe("a delimiter row with the wrong number of cells", () => {
+  const ROW = "| Denver | 12 | open |";
+  const table = (delimiter: string) => `Closed days:\n\n| Region | Days | State |\n${delimiter}\n${ROW}\n[3]`;
+
+  it.each([
+    ["too few cells", "|---|---|", "| --- | --- | --- |"],
+    ["too many cells", "|---|---|---|---|---|", "| --- | --- | --- |"],
+    ["one cell", "|---|", "| --- | --- | --- |"],
+    ["alignment marks, kept where they are", ":-- | --:", "| :-- | --: | --- |"],
+  ])("is written again from the header for %s", (_name, delimiter, rebuilt) => {
+    expect(withTableDelimiters(table(delimiter))).toBe(table(rebuilt));
+  });
+
+  it("covers a table of one column, and every table in the text", () => {
+    expect(withTableDelimiters("| Region |\n|---|---|\n| Denver |")).toBe("| Region |\n| --- |\n| Denver |");
+    expect(withTableDelimiters(`${table("|---|")}\n\n${table("|---|---|")}`)).toBe(
+      `${table("| --- | --- | --- |")}\n\n${table("| --- | --- | --- |")}`,
+    );
+  });
+
+  it.each([
+    ["a right delimiter row", table("|:--|---|--:|")],
+    ["a delimiter row that is right without outer pipes", "Region | Days\n--- | ---\nDenver | 12"],
+    ["a horizontal rule under a sentence with a pipe", "Use read | write.\n---\nDenver | 12"],
+    ["a row of dashes with a word in it", table("|---|none|")],
+    ["a row of empty cells", table("| | |")],
+    ["a delimiter row that carries a citation", table("|---|---| [3]")],
+    ["no row under it", "| Region | Days | State |\n|---|---|\n\nDone."],
+    ["no header above it", `|---|---|\n${ROW}`],
+    ["a header that isn't right above it", `| Region | Days | State |\n\n|---|---|\n${ROW}`],
+    ["a second delimiter inside a table", `${table("|---|---|---|")}\n|---|---|\n${ROW}`],
+    ["a fenced code block", `\`\`\`md\n${table("|---|---|")}\n\`\`\``],
+    ["a code block still open", `~~~\n${table("|---|---|")}`],
+    ["an indented code block", "    | a | b |\n    |---|\n    | 1 | 2 |"],
+  ])("leaves %s alone", (_name, text) => {
+    expect(withTableDelimiters(text)).toBe(text);
   });
 });

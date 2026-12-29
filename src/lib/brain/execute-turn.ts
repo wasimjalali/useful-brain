@@ -576,6 +576,7 @@ async function executeTurnFull(
             rawModelJson,
             actionNote,
             missingPart: result.missingPart,
+            ticketDetails: result.ticketDetails,
             evidence: storedEvidence,
             answerModel: result.model,
             embeddingModel: EMBEDDING_MODEL,
@@ -858,7 +859,7 @@ function historyToAgentMessages(history: StoredHistoryTurn[], modelId: string): 
 
 function withTurnDiagnostics(
   response: GroundedAnswerResponse,
-  result: { vectorDegradedCount: number; extractionTruncatedCount?: number; failedModelCalls: number; refusalReason?: string },
+  result: { vectorDegradedCount: number; extractionTruncatedCount?: number; failedModelCalls: number; searchFailed: boolean; refusalReason?: string },
   assumedPrincipal: Principal | undefined,
 ): GroundedAnswerResponse {
   return {
@@ -870,6 +871,7 @@ function withTurnDiagnostics(
       ? { extractionTruncatedCount: result.extractionTruncatedCount }
       : {}),
     ...(result.failedModelCalls > 0 ? { failedModelCalls: result.failedModelCalls } : {}),
+    ...(result.searchFailed ? { searchFailed: true as const } : {}),
     ...(result.refusalReason ? { refusalReason: result.refusalReason } : {}),
     ...(assumedPrincipal
       ? {

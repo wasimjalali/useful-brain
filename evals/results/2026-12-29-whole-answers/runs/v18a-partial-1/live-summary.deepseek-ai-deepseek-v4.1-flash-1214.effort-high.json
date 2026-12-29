@@ -1,0 +1,265 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-partial-questions.json",
+  "harnessGitSha": "80e68de164667422c9b789eefe416681e973b731",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "cfcb7a001c2e9399c8300b5948801f78",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v18|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-84e46c2d-b241-4b49-af20-05c27940a9f9",
+  "latency": {
+    "count": 14,
+    "total": 14,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4406,
+    "p50Ms": 4663,
+    "p95Ms": 7498
+  },
+  "results": [
+    {
+      "questionId": "bp001",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy",
+        "bw_hr_leave_and_time_off_policy",
+        "bw_hr_employee_handbook",
+        "bw_hr_hybrid_and_remote_work_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "missingPart": true,
+      "status": "fail",
+      "detail": "Cited the expected documents but said part of the question wasn't found."
+    },
+    {
+      "questionId": "bp002",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_operations_office_and_facilities_guide",
+        "bw_hr_employee_handbook"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_employee_handbook",
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_legal_data_processing_addendum_handbook",
+        "bw_finance_employee_expense_policy",
+        "bw_operations_office_and_facilities_guide"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "missingPart": true,
+      "status": "fail",
+      "detail": "Cited the expected documents but said part of the question wasn't found."
+    },
+    {
+      "questionId": "bp003",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_travel_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_travel_policy",
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "missingPart": true,
+      "status": "fail",
+      "detail": "Cited the expected documents but said part of the question wasn't found."
+    },
+    {
+      "questionId": "bp004",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_perks_and_allowances",
+        "bw_hr_hybrid_and_remote_work_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_perks_and_allowances",
+        "bw_hr_hybrid_and_remote_work_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "missingPart": true,
+      "status": "fail",
+      "detail": "Cited the expected documents but said part of the question wasn't found."
+    },
+    {
+      "questionId": "bp005",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_laptop_and_device_standards",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_operations_equipment_return_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "missingFacts": [],
+      "missingPart": true,
+      "status": "fail",
+      "detail": "Cited the expected documents but said part of the question wasn't found."
+    },
+    {
+      "questionId": "bp006",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    },
+    {
+      "questionId": "bp007",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    },
+    {
+      "questionId": "bp008",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    },
+    {
+      "questionId": "bp009",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    },
+    {
+      "questionId": "bp010",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    },
+    {
+      "questionId": "bp011",
+      "category": "permission",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Correct abstention for permission."
+    },
+    {
+      "questionId": "bp012",
+      "category": "permission",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for permission."
+    },
+    {
+      "questionId": "bp013",
+      "category": "permission",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_engineering_production_access_requests",
+        "bw_support_status_page_guidelines"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for permission."
+    },
+    {
+      "questionId": "bp014",
+      "category": "permission",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_legal_nda_policy",
+        "bw_engineering_api_and_integration_standards"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for permission."
+    }
+  ]
+}

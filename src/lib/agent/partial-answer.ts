@@ -11,6 +11,7 @@ import {
   BRAIN_NOT_ENOUGH_EVIDENCE,
   attachLabelParagraphs,
   citedMarkerIndexes,
+  modelSignalsInsufficientEvidence,
   sentenceSignalsInsufficientEvidence,
 } from "./host-grounding";
 
@@ -55,6 +56,16 @@ export function askedFactCount(question: string): number {
     .map((sentence) => sentence.trim().replace(DESCRIBES_RE, ","));
   const words = asking.reduce((sum, sentence) => sum + (sentence.match(QUESTION_WORD_RE)?.length ?? 0), 0);
   return words + (asking.some((sentence) => YES_NO_RE.test(sentence)) ? 1 : 0);
+}
+
+/** Whether a draft of several paragraphs ends with one that only says there isn't enough evidence. */
+export function draftSaysPartMissing(draft: string): boolean {
+  const paragraphs = draft.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean);
+  return paragraphs.length > 1 && modelSignalsInsufficientEvidence(paragraphs.at(-1));
+}
+
+export function withoutLastParagraph(draft: string): string {
+  return draft.trim().split(/\n\s*\n/u).slice(0, -1).join("\n\n");
 }
 
 /** Ends in a colon or a question mark, inside bold or quotes too. */

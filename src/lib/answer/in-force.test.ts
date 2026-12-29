@@ -204,13 +204,13 @@ const statusLines = (request: { messages: Array<{ content: string }> }) =>
   [...request.messages[1].content.matchAll(/^Status: (.+)\nEffective date: (.+)$/gmu)].map(([, status, date]) => [status, date]);
 
 describe("what the search, repair and coverage passes read", () => {
-  it("is the v15 input, version string aside, when no document is upcoming or a version of another", async () => {
+  it("is the pinned input, version string aside, when no document is upcoming or a version of another", async () => {
     const { loop, repair, coverage } = await modelInputs([[[CURRENT, RECEIPTS], [HANDBOOK, CURRENT]], [[RECEIPTS]]]);
-    // Taken from this same turn on prompt v15 (4cae2ae). A later change to any of these prompts replaces them.
+    // Taken from this same turn on prompt v18 (the repair pass is unchanged since v15). A later change to any of these prompts replaces them.
     expect({ loop: loop.map(sha), repair: sha(repair), coverage: sha(coverage) }).toEqual({
-      loop: ["080ac3f339b4b549", "2ea5ca3d6b920355", "6fb0661d3f839c82"],
+      loop: ["d89c09cab350199a", "a15b0810e1818b8c", "e417349f509f3beb"],
       repair: "502614d2b0532dec",
-      coverage: "6614f171047d4291",
+      coverage: "9a86d05b8ff5c6dd",
     });
   }, 20_000);
 
