@@ -87,6 +87,21 @@ async function expectFont(page: Page, clip: Box): Promise<void> {
   expect(found.inter, "text in Inter").toBeGreaterThan(0);
 }
 
+/** Keeps only the picture: the browser adds a colour profile, which the page's size test doesn't read past. */
+function plainWebp(file: Buffer): Buffer {
+  for (let at = 12; at + 8 <= file.length; ) {
+    const size = file.readUInt32LE(at + 4);
+    const end = at + 8 + size + (size % 2);
+    if (file.toString("latin1", at, at + 4) === "VP8 ") {
+      const head = Buffer.from("RIFF....WEBP", "latin1");
+      head.writeUInt32LE(end - at + 4, 4);
+      return Buffer.concat([head, file.subarray(at, end)]);
+    }
+    at = end;
+  }
+  throw new Error("The browser's WebP has no lossy picture.");
+}
+
 /** Re-encodes a PNG shot as a lossy WebP in the browser, and saves it. */
 async function save(page: Page, file: string, png: Buffer): Promise<void> {
   const webp = await page.evaluate(
@@ -103,7 +118,7 @@ async function save(page: Page, file: string, png: Buffer): Promise<void> {
     [png.toString("base64"), QUALITY] as const,
   );
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, file), Buffer.from(webp, "base64"));
+  writeFileSync(join(OUT, file), plainWebp(Buffer.from(webp, "base64")));
 }
 
 /** Checks the font, then saves the part of the page inside `clip` under `file`. */
