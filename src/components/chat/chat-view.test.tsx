@@ -500,7 +500,7 @@ describe("error and retry", () => {
   });
 
   it("retries a live failure through the stored message id", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "failed", conversationId: "conversation-1", messageId: "msg-live-failed" })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "failed", conversationId: "conversation-1" })));
     const askAction = vi
       .fn<AskAction>()
       .mockResolvedValueOnce(actionSuccess(grounded))
@@ -513,7 +513,7 @@ describe("error and retry", () => {
           title: "t",
           createdAt: 0,
           updatedAt: 0,
-          turns: [stored("msg-live-failed", "two", null, { error: "x", answerType: null }) as never],
+          turns: [stored("msg-live-failed", "two", null, { requestId: askAction.mock.calls[1]?.[0].requestId, error: "x", answerType: null }) as never],
         }),
       ),
     });
@@ -1270,7 +1270,7 @@ describe("a source that changed since a stored answer", () => {
       },
     );
     const loadConversation = vi.fn(async () =>
-      actionSuccess({ id: "conversation-1", title: "Saved chat", createdAt: 1, updatedAt: 1, turns: [old] } as never),
+      actionSuccess({ id: "conversation-1", title: "Saved chat", createdAt: 1, updatedAt: 1, turns: [{ ...old, requestId: "r-1" }] } as never),
     );
     renderChat({
       actions: makeActions({ loadConversation }),

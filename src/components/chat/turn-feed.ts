@@ -182,12 +182,12 @@ export function pollTurn(requestId: string, options: PollTurnOptions): () => voi
 }
 
 /**
- * Where Brain stored the asker's request, or null when it never got it. Signed
+ * The chat Brain stored the asker's request in, or null when it never got it. Signed
  * out reads as null too: asking then says so. Throws when Brain can't say.
  */
-export async function findTurn(requestId: string): Promise<Pick<TurnProgressReply, "conversationId" | "messageId"> | null> {
+export async function findTurn(requestId: string): Promise<string | null> {
   const response = await fetch(`/api/turns/${encodeURIComponent(requestId)}`, { cache: "no-store" });
   if (response.status === 404 || response.status === 401) return null;
   if (!response.ok) throw new Error(`The turn couldn't be read (${response.status}).`);
-  return (await response.json()) as TurnProgressReply;
+  return ((await response.json()) as TurnProgressReply).conversationId;
 }

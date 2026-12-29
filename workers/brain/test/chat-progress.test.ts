@@ -98,8 +98,8 @@ describe("progress route payload", () => {
 
   it("returns exactly the closed shapes, integers only", async () => {
     const pending = await pendingFor("req-prog-shapes");
-    // Where the owner's turn is stored: ids only, on every shape.
-    const at = { conversationId: pending.conversationId, messageId: pending.assistantMessageId };
+    // The chat the owner's turn is stored in, on every shape.
+    const at = { conversationId: pending.conversationId };
     const stub = env.CONVERSATION.getByName(pending.conversationId);
     await stub.acquire(pending.assistantMessageId);
 
@@ -136,7 +136,7 @@ describe("progress route payload", () => {
     await stub.acquire(pending.assistantMessageId);
     await stub.setStage(pending.assistantMessageId, "checking_citations");
     const res = await call("/turns/req-prog-legacy/progress", cookies["member-maya"]);
-    expect(await res.json()).toEqual({ stage: "writing", conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+    expect(await res.json()).toEqual({ stage: "writing", conversationId: pending.conversationId });
   });
 
   it("before the lock reports a stage, searching carries the asker's readable count, never the corpus total", async () => {

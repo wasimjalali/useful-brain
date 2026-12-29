@@ -1014,11 +1014,7 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        const reply: TurnProgressReply = {
-          ...progress,
-          conversationId: handle.conversationId,
-          messageId: handle.runId,
-        };
+        const reply: TurnProgressReply = { ...progress, conversationId: handle.conversationId };
         const response = json(reply, requestId);
         response.headers.set("cache-control", "no-store");
         return response;

@@ -296,7 +296,7 @@ describe("revisiting a chat", () => {
     expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
 
     // It fails in the end: what was read stays, and still does after another visit settles on the stored turn.
-    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "a slow question"), requestId: "r1" }]);
     await feeds.at(-1)!.send({ seq: 2, at: 2, kind: "failed" });
     await waitFor(() => expect(screen.getAllByText(/stopped before it finished/)).toHaveLength(2));
     expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
@@ -444,6 +444,27 @@ describe("revisiting a chat", () => {
     expect(askAction).toHaveBeenCalledTimes(2);
     expect(askAction.mock.calls[1]![0]).toMatchObject({ question: "never stored" });
     expect(askAction.mock.calls[1]![0]).not.toHaveProperty("retryOfMessageId");
+  });
+
+  it("Retry on a question another chat holds lists and opens that chat, and the open one stays as it was", async () => {
+    const lost = { code: "INTERNAL_ERROR" as const, message: "x", retryable: true };
+    const askAction = vi
+      .fn<AskAction>(never)
+      .mockResolvedValueOnce({ ok: false, error: lost })
+      .mockResolvedValueOnce({ ok: false, error: { ...lost, turn: { conversationId: "c2", assistantMessageId: "m9" } } });
+    renderApp({ start: "/chat", askAction });
+    for (const question of ["asked first", "another chat"]) {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    }
+    brain.c9 = view("c9", [{ ...turn("m5", "asked first"), requestId: askAction.mock.calls[0][0].requestId }]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "done", conversationId: "c9" })));
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]));
+    await waitFor(() => expect(window.location.pathname).toBe("/chat/c9"));
+    expect(within(rail()).getByRole("link", { name: /^asked first/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("another chat")).toBeNull();
+    expect(recallChat("c2")?.turns.map((shown) => shown.question)).toEqual(["asked first", "another chat"]);
+    expect(askAction).toHaveBeenCalledTimes(2);
   });
 
   it("a turn retried while the reread was on its way stays one turn, in its place", async () => {

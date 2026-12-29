@@ -229,7 +229,7 @@ describe("turn progress route", () => {
     const response = await authed("/turns/req-live-stage/progress");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ stage: "reading", passages: 3, conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+    expect(await response.json()).toEqual({ stage: "reading", passages: 3, conversationId: pending.conversationId });
   });
 
   it("reports the earliest stage when no lock row exists yet", async () => {
@@ -242,7 +242,7 @@ describe("turn progress route", () => {
 
     const response = await authed("/turns/req-not-started/progress");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ stage: "searching", readableDocuments: 0, conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+    expect(await response.json()).toEqual({ stage: "searching", readableDocuments: 0, conversationId: pending.conversationId });
   });
 
   it("reports the earliest stage when the lock belongs to another run", async () => {
@@ -258,7 +258,7 @@ describe("turn progress route", () => {
 
     const response = await authed("/turns/req-stale-lock/progress");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ stage: "searching", readableDocuments: 0, conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+    expect(await response.json()).toEqual({ stage: "searching", readableDocuments: 0, conversationId: pending.conversationId });
   });
 
   it("reports the D1 terminal snapshot for a completed turn", async () => {
@@ -272,7 +272,7 @@ describe("turn progress route", () => {
 
     const response = await authed("/turns/req-done/progress");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ stage: "done", conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+    expect(await response.json()).toEqual({ stage: "done", conversationId: pending.conversationId });
   });
 
   it("reports stored failure codes for failed turns", async () => {
@@ -295,7 +295,7 @@ describe("turn progress route", () => {
       });
       const response = await authed(`/turns/${requestId}/progress`);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ stage: "failed", errorCode, conversationId: pending.conversationId, messageId: pending.assistantMessageId });
+      expect(await response.json()).toEqual({ stage: "failed", errorCode, conversationId: pending.conversationId });
     }
   });
 });

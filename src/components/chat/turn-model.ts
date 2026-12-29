@@ -10,8 +10,6 @@ export type ChatTurnState = ChatTurn &
   Partial<ChatTurnExtras> & {
     /** Id of the failed assistant message, when the server told us. */
     messageId?: string;
-    /** The request a failed turn was sent as: Retry asks Brain what became of it. */
-    requestId?: string;
     /** Ids of the failed messages this turn was retried from: Brain drops them, an older read may still have one. */
     replaces?: string[];
     /** The answered message this turn asked again, for a Retry of a failure Brain never stored. */

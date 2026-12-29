@@ -342,12 +342,16 @@ function ChatView({
       setStartedId(id);
       moveTo(id);
     },
+    onOtherChat: (id, question) => {
+      shell.upsertConversation(id, deriveConversationTitle(question));
+      shell.navigate(`/chat/${id}`);
+    },
     onNavigate: (id) => moveTo(id),
   });
   const { turns, patchTurn, settle } = chat;
 
-  // Settle on the stored chat, once. While an answer asked here is running it waits: that answer places itself after
-  // the turns it was asked under, and would drop newer ones.
+  // Settle on the stored chat, once. While an answer asked here is running it waits: the stored copy may already
+  // have that answer, which would then show twice.
   const settled = useRef<ConversationView | null>(null);
   const waiting = chat.pendingQuestion !== null;
   useEffect(() => {
