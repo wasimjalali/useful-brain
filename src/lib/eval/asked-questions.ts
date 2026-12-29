@@ -40,6 +40,23 @@ const ASKED: AskedQuestion[] = questionsFile.questions
     expectedFacts: question.expected_facts,
   }));
 
+/**
+ * The key and questions these answers are scored with, as the start of their questionSetDigest. A run records it after
+ * its settings, so runs scored by different keys are never compared. asked-questions.test.ts fails with the new value
+ * when the locked set changes.
+ */
+export const ANSWER_KEY = "499ba56f32ea";
+
+/** A run's settings with the answer key that scores it. */
+export function withAnswerKey(configVersion: string): string {
+  return `${configVersion}|key-${ANSWER_KEY}`;
+}
+
+/** The answer key a stored run was scored with; null for the runs from before the key was recorded. */
+export function answerKeyOf(configVersion: string | null): string | null {
+  return configVersion?.match(/\|key-([0-9a-f]+)$/)?.[1] ?? null;
+}
+
 const BY_ID = new Map(ASKED.map((question) => [question.id, question]));
 
 /** Every document a question needs, for one read of which of them someone can open. */

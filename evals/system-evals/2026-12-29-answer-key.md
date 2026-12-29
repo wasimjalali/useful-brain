@@ -96,7 +96,7 @@ Every question that changed is in [`rescored.md`](../results/2026-12-29-answer-k
 ## What changed because of it
 
 - The Evals page's full check, `/open` and the README state 114, and say the key changed.
-- Runs from the Evals page are scored with the same key. A run from before this change isn't comparable with one after it.
+- Runs from the Evals page are scored with the same key. Each run records the key that scored it, and the page never compares runs scored by different keys, so a run from before this change is never set beside one after it.
 - Every live run now keeps each answer, so the next key change can rescore all of it.
 
 ## Reproduce

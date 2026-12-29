@@ -2,17 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { MISSING_PART_TEXT } from "../answer/contract";
 import {
+  ANSWER_KEY,
   EXPECTED_DOCUMENT_IDS,
   askedQuestion,
   citedExpected,
+  answerKeyOf,
   neededDocuments,
   questionsFor,
   scoreAskedQuestion,
+  withAnswerKey,
   type AskedQuestion,
 } from "./asked-questions";
 import { BRIGHTWELL_LOCKED_FILE, loadBrightwellQuestions } from "./brightwell-questions";
 import { FULL_CHECK, PERMISSION_QUESTIONS } from "./full-check";
 import { scoreBrightwellAnswer, toEvalQuestion } from "./live-brightwell-eval";
+import { questionSetDigest } from "./live-northwind-eval";
 
 const locked = new Map(loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions.map((question) => [question.questionId, question]));
 const every = new Set(EXPECTED_DOCUMENT_IDS);
@@ -100,6 +104,15 @@ describe("the questions a run from the page asks", () => {
     expect(neededDocuments(question, ["bw_purchasing"])).toEqual(["bw_purchasing", "bw_contracts"]);
     expect(citedExpected(question, ["bw_purchasing", "bw_contracts"])).toBe(true);
     expect(citedExpected(question, ["bw_purchasing", "bw_forms"])).toBe(false);
+  });
+
+  it("records the locked set's own fingerprint, so a changed key is never compared with this one", () => {
+    expect(ANSWER_KEY).toBe(questionSetDigest([...locked.values()].map(toEvalQuestion)).slice(0, 12));
+  });
+
+  it("reads a run's answer key back from its settings, and none from a run that recorded none", () => {
+    expect(answerKeyOf(withAnswerKey("real-stack|effort-high"))).toBe(ANSWER_KEY);
+    expect([answerKeyOf("real-stack|effort-high"), answerKeyOf(null)]).toEqual([null, null]);
   });
 
   it("fails loud on a stored id the set doesn't hold", () => {

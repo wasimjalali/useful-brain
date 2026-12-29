@@ -2,7 +2,13 @@ import { PROMPT_VERSION } from "../answer/contract";
 import { isAdminPrincipal } from "../auth/admin";
 import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
-import { EXPECTED_DOCUMENT_IDS, questionsFor, scoreAskedQuestion, type AskedQuestion } from "../eval/asked-questions";
+import {
+  EXPECTED_DOCUMENT_IDS,
+  questionsFor,
+  scoreAskedQuestion,
+  withAnswerKey,
+  type AskedQuestion,
+} from "../eval/asked-questions";
 import { answerConfigVersion, answerModel } from "../models/answer-model";
 import { TokenMeter } from "../models/token-usage";
 import type { OperationsDatabase } from "../store/conversations";
@@ -83,11 +89,11 @@ export async function askableQuestions(
 type AnswerModelDeps = Pick<EvalTurnDeps, "runtime" | "ai" | "chatBackend">;
 
 /**
- * What this build answers with: its prompt, and its retrieval settings with the model's reasoning effort. A run records
- * both and stops when a later build differs.
+ * What this build answers and scores with: its prompt, and its retrieval settings with the model's reasoning effort and
+ * the answer key. A run records both and stops when a later build differs.
  */
 function buildVersions({ chatBackend }: AnswerModelDeps) {
-  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: answerConfigVersion({ chatBackend }) };
+  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: withAnswerKey(answerConfigVersion({ chatBackend })) };
 }
 
 /** The model a turn would answer on, without calling it; null when there's none to call. */

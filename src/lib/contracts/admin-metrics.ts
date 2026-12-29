@@ -221,7 +221,7 @@ export type EvalRunListItem = {
   corpusGenerationId: string | null;
   promptVersion: string | null;
   retrievalConfigVersion: string | null;
-  /** The completed run before this one that asked exactly the same questions: the only one it's compared with. */
+  /** The completed run before this one that asked exactly the same questions, scored by the same answer key: the only one it's compared with. */
   previousId: string | null;
 };
 
@@ -262,7 +262,7 @@ export type EvalAnswerType = "grounded" | "insufficient_evidence" | "error";
 export type EvalRunDetailResponse = {
   run: EvalRunListItem;
   cases: EvalCaseOutcome[];
-  /** The completed run before this one that asked the same questions, if any. */
+  /** The completed run before this one it compares with, if any. */
   previous: { id: string; startedAt: number } | null;
   /** Ids among `cases` that passed in the previous run and fail now, and the reverse. */
   newlyFailing: string[];

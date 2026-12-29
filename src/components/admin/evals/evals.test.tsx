@@ -298,14 +298,14 @@ describe("RunReport", () => {
 
   it("says when there's nothing to compare with, and what's left to run", () => {
     render(<RunReport detail={detail({ change: null, differences: null, fullCheck: null, pendingNote: "8 more to run" })} history={[]} latest={false} />);
-    expect(screen.getByText("No earlier run asked the same questions.")).toBeInTheDocument();
+    expect(screen.getByText("No earlier run asked the same questions with the same answer key.")).toBeInTheDocument();
     expect(screen.getByText("8 more to run")).toBeInTheDocument();
     expect(screen.queryByText("Full check scored")).toBeNull();
   });
 
   it("claims nothing about earlier runs until it's complete, and ends with its hidden questions", () => {
     render(<RunReport detail={detail({ status: "running", change: null, hidden: "6 questions hidden, 5 passed" })} history={[]} latest={false} />);
-    expect(screen.queryByText("No earlier run asked the same questions.")).toBeNull();
+    expect(screen.queryByText("No earlier run asked the same questions with the same answer key.")).toBeNull();
     expect(screen.getByText("6 questions hidden, 5 passed")).toBeInTheDocument();
   });
 });

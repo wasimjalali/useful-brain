@@ -8,7 +8,7 @@ import {
   type EvalRunStatus,
 } from "../contracts/admin-metrics";
 import type { DirectoryRecord } from "../auth/principal";
-import { askedQuestion, citedExpected, neededDocuments, type AskedCategory } from "../eval/asked-questions";
+import { answerKeyOf, askedQuestion, citedExpected, neededDocuments, type AskedCategory } from "../eval/asked-questions";
 import { batchRows, newBoundedId, type OperationsDatabase } from "./conversations";
 
 /** A running run whose heartbeat is older than this lost its worker: it is interrupted, not resumed. */
@@ -136,14 +136,15 @@ export function caseOutcomes(
   };
 }
 
-type RunQuestions = { status: EvalRunStatus; total: number; cases: StoredEvalCase[] };
+type RunQuestions = { status: EvalRunStatus; total: number; answerKey: string | null; cases: StoredEvalCase[] };
 
-/** Whether a run is compared with an earlier one: both completed, and both asked the same questions. */
+/** Whether a run is compared with an earlier one: both completed, asked the same questions and were scored by one key. */
 function comparable(run: RunQuestions, earlier: RunQuestions): boolean {
   return (
     run.status === "completed" &&
     earlier.status === "completed" &&
     run.total === earlier.total &&
+    run.answerKey === earlier.answerKey &&
     run.cases.every((item, index) => item.id === earlier.cases[index]?.id)
   );
 }
@@ -384,7 +385,13 @@ export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): 
     .prepare(`SELECT ${RUN_COLUMNS} WHERE ${CURRENT_SET} ORDER BY r.started_at DESC, r.id DESC LIMIT ?`)
     .bind(limit)
     .all<EvalRunRow>();
-  const runs = results.map((row) => ({ row, status: row.status, total: row.total, cases: parseStoredCases(row.results_json) }));
+  const runs = results.map((row) => ({
+    row,
+    status: row.status,
+    total: row.total,
+    answerKey: answerKeyOf(row.retrieval_config_version),
+    cases: parseStoredCases(row.results_json),
+  }));
   return runs.map((run, index) => {
     const previous = runs.slice(index + 1).find((earlier) => comparable(run, earlier));
     return { row: run.row, cases: run.cases, previousId: previous?.row.id ?? null };
@@ -392,7 +399,7 @@ export async function listEvalRuns(db: OperationsDatabase, limit = RUNS_LIMIT): 
 }
 
 /**
- * One run (or LATEST_EVAL_RUN) with the last completed run before it that asked the same questions, in one round trip;
+ * One run (or LATEST_EVAL_RUN) with the last completed run before it that it compares with, in one round trip;
  * null when there's no such run.
  */
 export async function loadEvalRunDetail(
@@ -416,7 +423,8 @@ export async function loadEvalRunDetail(
     db
       .prepare(
         `SELECT earlier.id AS id, earlier.status AS status, earlier.total AS total,
-                earlier.started_at AS started_at, earlier.results_json AS results_json
+                earlier.started_at AS started_at, earlier.results_json AS results_json,
+                earlier.retrieval_config_version AS retrieval_config_version
          FROM eval_runs opened
          JOIN eval_runs earlier ON earlier.status = 'completed' AND earlier.total = opened.total
            AND (earlier.started_at, earlier.id) < (opened.started_at, opened.id)
@@ -430,14 +438,23 @@ export async function loadEvalRunDetail(
     return null;
   }
   const cases = parseStoredCases(row.results_json);
-  const previous = batchRows<Pick<EvalRunRow, "id" | "status" | "total" | "started_at" | "results_json">>(results, 1)
+  const run = {
+    status: row.status,
+    total: row.total,
+    answerKey: answerKeyOf(row.retrieval_config_version),
+    cases,
+  };
+  const previous = batchRows<
+    Pick<EvalRunRow, "id" | "status" | "total" | "started_at" | "results_json" | "retrieval_config_version">
+  >(results, 1)
     .map((earlier) => ({
       id: earlier.id,
       startedAt: earlier.started_at,
       status: earlier.status,
       total: earlier.total,
+      answerKey: answerKeyOf(earlier.retrieval_config_version),
       cases: parseStoredCases(earlier.results_json),
     }))
-    .find((earlier) => comparable({ status: row.status, total: row.total, cases }, earlier));
+    .find((earlier) => comparable(run, earlier));
   return { run: { row, cases, previousId: previous?.id ?? null }, previous: previous ?? null };
 }
