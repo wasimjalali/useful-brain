@@ -71,8 +71,8 @@ describe("knowledge promote authorization", () => {
                 return {
                   results: [
                     {
-                      document_id: "upl-p-other-nw_test",
-                      path: "users/p-other/nw_test.md",
+                      document_id: "upl-p-other-bw_test",
+                      path: "users/p-other/bw_test.md",
                       content: "body",
                       chunk_index: 0,
                       access_scope: "private",

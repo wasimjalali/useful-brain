@@ -2,8 +2,19 @@ import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "./docx";
 import { UploadFailure } from "./error-codes";
 import { csvRecords, extractXlsxText } from "./tabular";
+import {
+  checkDecodedSize,
+  checkImageSizes,
+  HEIGHT,
+  pdfImages,
+  MAX_IMAGE_PIXELS,
+  MAX_PAGE_PIXELS,
+  MAX_PDF_PAGES,
+  WIDTH,
+} from "./pdf-limits";
+import { distinctImages, pageScans, paintedImages, paintsImage, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
-import { encodePng, readImageText, sniffImage, type Pixels } from "./vision";
+import { encodePng, readImageText, sniffImage } from "./vision";
 
 export type ExtractedUpload = { text: string; title: string };
 
@@ -11,155 +22,52 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
+/** Pictures read per PDF. A scanned page is one, also when it's cut into strips. */
+const MAX_PICTURES_READ = 2 * MAX_SCANNED_PAGES;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-/** Smaller embedded images are logos and rules, not scanned pages. */
-const MIN_SCAN_PIXELS = 200 * 200;
-/** The largest image pdf.js will decode: a 300 dpi A4 or Letter scan is about 8.7 million pixels, a standard phone photo (4032 x 3024) 12.19. */
-const MAX_IMAGE_PIXELS = 12_200_000;
-/** The most a page's images may add up to: decoded at 3 to 4 bytes a pixel, 24.4 million is 73 to 98 MB of a 128 MB Worker. */
-const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
-
-type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
-type PdfPage = {
-  getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
-  objs: { get(key: string, callback: (image: PdfImage | null) => void): void };
-  commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
-  cleanup(): boolean;
-};
-type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage>; destroy(): Promise<void> };
-type ImageOps = { paintImageXObject: number; paintImageMaskXObject: number };
 type Unpdf = {
   getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
-  getResolvedPDFJS(): Promise<{ OPS: ImageOps }>;
+  getResolvedPDFJS(): Promise<{ OPS: PageOps }>;
 };
-
-type PaintedImage = { key: string; width: number; height: number; mask: boolean };
-/**
- * The images a page paints, each once, with the size its dictionary gives. pdf.js 5.6 has three operators for them:
- * `paintImageXObject` [key, width, height], `paintImageMaskXObject` [{ data: key, width, height }] (a 1-bit stencil),
- * and `paintInlineImageXObject`, which only carries inline images under 200 px in width plus height. Those are never a
- * scan, so they're left out; larger inline images come through the first two. The grouped and repeated variants exist
- * only in lists built for rendering, never in `getOperatorList()`.
- */
-async function paintedImages(page: PdfPage, ops: ImageOps): Promise<PaintedImage[]> {
-  const { fnArray, argsArray } = await page.getOperatorList();
-  const images = new Map<string, PaintedImage>();
-  fnArray.forEach((fn, index) => {
-    if (fn === ops.paintImageXObject) {
-      const [key, width, height] = argsArray[index] as [string, number, number];
-      images.set(key, { key, width, height, mask: false });
-    } else if (fn === ops.paintImageMaskXObject) {
-      const [{ data: key, width, height }] = argsArray[index] as [{ data: string; width: number; height: number }];
-      images.set(key, { key, width, height, mask: true });
-    }
-  });
-  return [...images.values()];
-}
-
-/**
- * The largest image a page paints, as pixels, or null. pdf.js hands 1-bit scans (an office
- * scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey channel. An
- * ImageMask is packed the same way, with its `/Decode` applied: 0 is painted and 1 is left bare, so
- * it unpacks to black ink on white paper whatever colour the page paints it in.
- * The page's decoded images are freed before returning: a 300 dpi page is about 26 MB.
- */
-async function largestPageImage(pdf: PdfDocument, number: number, ops: ImageOps): Promise<Pixels | null> {
-  const page = await pdf.getPage(number);
-  try {
-    let best: Pixels | null = null;
-    for (const { key } of await paintedImages(page, ops)) {
-      const image = await new Promise<PdfImage | null>((resolve) =>
-        (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve),
-      );
-      const { data, width = 0, height = 0 } = image ?? {};
-      if (!data || width * height < MIN_SCAN_PIXELS || (best && best.width * best.height >= width * height)) {
-        continue;
-      }
-      const channels = data.length / (width * height);
-      if ([1, 3, 4].includes(channels)) {
-        best = { data, width, height, channels };
-      } else if (data.length === Math.ceil(width / 8) * height) {
-        best = { data: unpackBits(data, width, height), width, height, channels: 1 };
-      }
-    }
-    return best;
-  } finally {
-    page.cleanup();
-  }
-}
-
-/** Whether a page paints an image, or a mask large enough to be a scan (small masks are icons and bullets). */
-async function paintsImage(pdf: PdfDocument, number: number, ops: ImageOps): Promise<boolean> {
-  const page = await pdf.getPage(number);
-  try {
-    return (await paintedImages(page, ops)).some(({ mask, width, height }) => !mask || width * height >= MIN_SCAN_PIXELS);
-  } finally {
-    page.cleanup();
-  }
-}
-
-const IMAGE_NAME = [...new TextEncoder().encode("/Image")];
-const latin1 = new TextDecoder("latin1");
-const WIDTH = /\/Width\s+(\d+)\b(?!\s+\d+\s+R\b)/;
-const HEIGHT = /\/Height\s+(\d+)\b(?!\s+\d+\s+R\b)/;
-type ImageDictionary = { from: number; text: string; width: number; height: number };
-/**
- * Every image's dictionary, from the file's bytes alone. An image is a stream, and a stream never sits inside an object
- * stream, so every image's dictionary is in the plain bytes: each `/Subtype /Image` is read with the dictionary text
- * around it, up to the stream it starts. Nothing is decoded. `from` is where `text` starts, one byte per character.
- */
-function* imageDictionaries(bytes: Uint8Array): Generator<ImageDictionary> {
-  for (let at = bytes.indexOf(0x2f); at >= 0; at = bytes.indexOf(0x2f, at + 1)) {
-    if (!IMAGE_NAME.every((byte, offset) => bytes[at + offset] === byte) || /[\w]/.test(String.fromCharCode(bytes[at + 6] ?? 0))) {
-      continue;
-    }
-    const windowStart = Math.max(0, at - 1_024);
-    const around = latin1.decode(bytes.subarray(windowStart, at + 1_024));
-    const middle = at - windowStart;
-    if (!/\/Subtype\s*$/.test(around.slice(0, middle))) {
-      continue;
-    }
-    const start = Math.max(0, around.lastIndexOf("obj", middle));
-    const end = around.indexOf("stream", middle);
-    const text = around.slice(start, end < 0 ? around.length : end);
-    yield { from: windowStart + start, text, width: Number(WIDTH.exec(text)?.[1] ?? 0), height: Number(HEIGHT.exec(text)?.[1] ?? 0) };
-  }
-}
 
 const MARK_WIDTH = 101;
 /**
  * What the file's image dictionaries add up to, keeping only numbers. `markHeight` is a height no image MARK_WIDTH wide
  * has: together they mark an oversize image in the undecodable copy, so no real image is taken for one.
  */
-function measureImages(bytes: Uint8Array): { hasOversize: boolean; pixels: number; markHeight: number | undefined } {
+function measureImages(bytes: Uint8Array): { hasOversize: boolean; hasUnsized: boolean; pixels: number; markHeight: number | undefined } {
   let hasOversize = false;
+  let hasUnsized = false;
   let pixels = 0;
   const freeHeights = new Set(Array.from({ length: 898 }, (_, index) => 997 - index));
-  for (const { width, height } of imageDictionaries(bytes)) {
+  for (const { width, height } of pdfImages(bytes)) {
     hasOversize ||= width * height > MAX_IMAGE_PIXELS;
+    hasUnsized ||= width * height === 0;
     pixels += width * height;
     if (width === MARK_WIDTH) freeHeights.delete(height);
   }
-  return { hasOversize, pixels, markHeight: [...freeHeights][0] };
+  return { hasOversize, hasUnsized, pixels, markHeight: [...freeHeights][0] };
 }
 
 /**
  * A copy of the file whose images pdf.js can place on a page but not decode: each image dictionary loses its `/Filter`,
- * `/Decode` and `/BitsPerComponent` keys (one letter changes, so no offset moves), and an oversize image is given
+ * `/Decode` and `/BitsPerComponent` keys, or their short forms (one letter changes, so no offset moves), and an oversize image is given
  * the mark as its size, because pdf.js leaves an image over the cap out of the page without a word.
  */
 function undecodableCopy(bytes: Uint8Array, markHeight: number | undefined): Uint8Array {
   const copy = new Uint8Array(bytes);
-  for (const { from, text, width, height } of imageDictionaries(bytes)) {
-    for (const key of text.matchAll(/\/(?:Filter|Decode|BitsPerComponent)\b/g)) {
+  for (const { dictionary, width, height } of pdfImages(bytes)) {
+    if (!dictionary) continue;
+    const { from, text } = dictionary;
+    for (const key of text.matchAll(/\/(?:Filter|F|Decode|D|BitsPerComponent|BPC)\b/g)) {
       copy[from + key.index + 1] = 0x58;
     }
     if (markHeight && width * height > MAX_IMAGE_PIXELS && width >= 100 && height >= 100) {
       for (const [pattern, size] of [[WIDTH, MARK_WIDTH], [HEIGHT, markHeight]] as const) {
-        const { index, 0: match, 1: digits } = pattern.exec(text)!;
-        copy.set(new TextEncoder().encode(String(size).padStart(digits!.length, "0")), from + index + match.length - digits!.length);
+        const { index, 0: match, 1: stated } = pattern.exec(text)!;
+        copy.set(new TextEncoder().encode(String(size).padStart(stated!.length, "0")), from + index + match.length - stated!.length);
       }
     }
   }
@@ -173,13 +81,13 @@ function undecodableCopy(bytes: Uint8Array, markHeight: number | undefined): Uin
 async function pageImageLimit(
   undecodable: PdfDocument,
   number: number,
-  ops: ImageOps,
+  ops: PageOps,
   markHeight: number | undefined,
 ): Promise<"over budget" | "oversize" | null> {
   const page = await undecodable.getPage(number);
   try {
-    const images = await paintedImages(page, ops);
-    const isMarked = ({ width, height }: PaintedImage) => width === MARK_WIDTH && height === markHeight;
+    const images = distinctImages(await paintedImages(page, ops));
+    const isMarked = ({ width, height }: { width: number; height: number }) => width === MARK_WIDTH && height === markHeight;
     // A mask stays packed, 8 pixels to a byte.
     const pixels = images
       .filter((image) => !isMarked(image))
@@ -193,27 +101,19 @@ async function pageImageLimit(
   }
 }
 
-function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
-  const rowBytes = Math.ceil(width / 8);
-  const grey = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      grey[y * width + x] = packed[y * rowBytes + (x >> 3)]! & (0x80 >> (x & 7)) ? 255 : 0;
-    }
-  }
-  return grey;
-}
-
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
- * their largest image by the vision model and the transcription is added to whatever text the
+ * their largest picture, whole or in strips, by the vision model and the transcription is added to whatever text the
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
  * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
- * pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images add up to more
- * than MAX_PAGE_PIXELS, by the sizes the file states directly, isn't decoded. A page with no text that loses its image
+ * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
+ * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
+ * add up to more than MAX_PAGE_PIXELS isn't decoded. A page with no text that loses its image
  * this way fails the file as IMAGE_TOO_LARGE before any model call. A page with a few characters (a captioned photo
  * slide) keeps them instead, and a file left with no text at all that holds an oversize image fails the same way.
+ * A page with no text whose scan can't be decoded fails the file as PAGE_UNREADABLE: text from the other pages alone
+ * would pass for the whole document.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
@@ -225,10 +125,18 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     throw new UploadFailure("INTERNAL");
   }
   const { getDocumentProxy, extractText, getResolvedPDFJS } = mod as Unpdf;
+  const inline = await checkDecodedSize(bytes);
   let pdf: PdfDocument;
   let pages: string[];
   try {
     pdf = await getDocumentProxy(new Uint8Array(bytes), { maxImageSize: MAX_IMAGE_PIXELS });
+  } catch {
+    throw new UploadFailure("CORRUPT_FILE");
+  }
+  if (pdf.numPages > MAX_PDF_PAGES) {
+    throw new UploadFailure("TEXT_TOO_LARGE");
+  }
+  try {
     pages = (await extractText(pdf, { mergePages: false })).text;
   } catch {
     throw new UploadFailure("CORRUPT_FILE");
@@ -246,10 +154,18 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
     }
   };
-  const { hasOversize, pixels, markHeight } = measureImages(bytes);
+  // Which page draws an inline image isn't known here, so a page's worth of them past the budget fails the file.
+  if (inline.mostPixels > MAX_PAGE_PIXELS) {
+    throw new UploadFailure("IMAGE_TOO_LARGE");
+  }
+  await checkImageSizes(bytes);
+  const { hasOversize, hasUnsized, pixels, markHeight } = measureImages(bytes);
+  // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
+  // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
+  const mayLoseImage = inline.hasOversize || hasUnsized;
   let readable = blank;
   // Only a file that could hold such a page is opened a second time; most never are.
-  if (hasOversize || pixels > MAX_PAGE_PIXELS) {
+  if (hasOversize || hasUnsized || pixels > MAX_PAGE_PIXELS) {
     readable = await onPage(async () => {
       const undecodable = await getDocumentProxy(undecodableCopy(bytes, markHeight), { maxImageSize: MAX_IMAGE_PIXELS });
       try {
@@ -275,20 +191,32 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     toRead = [];
     for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
       if (await onPage((doc) => paintsImage(doc, index + 1, OPS))) toRead.push(index);
+      else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
       if (toRead.length > MAX_SCANNED_PAGES) {
         throw new UploadFailure("TOO_MANY_PAGES");
       }
     }
   }
+  let picturesRead = 0;
   for (const index of toRead) {
-    const image = await onPage((doc) => largestPageImage(doc, index + 1, OPS));
-    if (image) {
-      const read = await readImageText(ai, "image/png", await encodePng(image));
-      pages[index] = [pages[index]!.trim(), read].filter(Boolean).join("\n\n");
+    const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
+    const isEmpty = visible(pages[index]!) === 0;
+    if (isEmpty && scans.length === 0 && mayLoseImage) {
+      throw new UploadFailure("IMAGE_TOO_LARGE");
     }
+    if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
+      if (isEmpty) throw new UploadFailure(scans === "too large" ? "IMAGE_TOO_LARGE" : "PAGE_UNREADABLE");
+      continue;
+    }
+    picturesRead += scans.length;
+    const read: string[] = [];
+    for (const scan of scans) {
+      read.push(await readImageText(ai, "image/png", await encodePng(scan)));
+    }
+    pages[index] = [pages[index]!.trim(), ...read].filter(Boolean).join("\n\n");
   }
   const text = pages.join("\n\n");
-  if (!text.trim() && hasOversize) {
+  if (!text.trim() && (hasOversize || inline.hasOversize)) {
     throw new UploadFailure("IMAGE_TOO_LARGE");
   }
   return text;

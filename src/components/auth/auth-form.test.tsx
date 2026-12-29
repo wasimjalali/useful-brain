@@ -37,6 +37,15 @@ describe("AuthForm", () => {
     expect(screen.getByText("Acme Corp")).toBeInTheDocument();
   });
 
+  it("goes back to the page that asked for the sign-in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} returnTo="/oauth/authorize?client_id=c" turnstileSiteKey={null} />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(fullLoad).toHaveBeenLastCalledWith("/oauth/authorize?client_id=c"));
+  });
+
   it("toggles password visibility", () => {
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     const password = screen.getByLabelText("Password");

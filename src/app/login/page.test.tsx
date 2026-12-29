@@ -21,7 +21,7 @@ describe("LoginPage", () => {
   it("renders the form with the default names when the workspace read fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     loadWorkspaceBranding.mockRejectedValue(new Error("Brain is down at 10.0.0.4"));
-    render(await LoginPage());
+    render(await LoginPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: "Sign in to Brightwell" })).toBeInTheDocument();
     expect(screen.getByLabelText("Useful Brain")).toHaveTextContent("Useful Brain");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
@@ -40,7 +40,7 @@ describe("LoginPage", () => {
 
   it("shows the saved company and product names when the workspace read works", async () => {
     loadWorkspaceBranding.mockResolvedValue({ companyName: "Acme Corp", productName: "Acme Brain" });
-    render(await LoginPage());
+    render(await LoginPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: "Sign in to Acme Corp" })).toBeInTheDocument();
     expect(screen.getByLabelText("Acme Brain")).toHaveTextContent("Acme Brain");
     await expect(generateMetadata()).resolves.toEqual({ title: "Acme Brain" });

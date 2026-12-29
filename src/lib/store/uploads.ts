@@ -351,6 +351,7 @@ export async function createUploadBatch(db: SqlExecutor, input: CreateBatchInput
       db,
       input.generationId,
       { sql: `EXISTS (SELECT 1 FROM upload_batches WHERE id = ?)`, params: [batchId] },
+      input.createdBy,
       now,
     ),
   );

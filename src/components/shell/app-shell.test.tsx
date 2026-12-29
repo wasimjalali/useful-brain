@@ -28,6 +28,10 @@ vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 const signOutAction = vi.hoisted(() => vi.fn());
+vi.mock("@/app/settings-actions", async (original) => ({
+  ...(await original<object>()),
+  loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
+}));
 vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), signOutAction }));
 
 import { ChatComposer } from "@/components/chat/chat-composer";

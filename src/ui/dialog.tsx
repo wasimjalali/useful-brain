@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { Dialog as DialogRoot, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -74,7 +74,9 @@ export function Dialog({
   width?: number;
 }) {
   const onCloseRef = useRef(onClose);
-  useEffect(() => {
+  // A layout effect, so the handler changes in the same commit as the buttons it answers: a passive effect can run a
+  // moment later, and a press in between is read by the old handler.
+  useLayoutEffect(() => {
     onCloseRef.current = onClose;
   });
   useFocusReturn();

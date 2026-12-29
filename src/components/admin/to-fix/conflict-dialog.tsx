@@ -1,5 +1,7 @@
 "use client";
 
+import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import type { ConflictSideView, ToFixConflict, ToFixDocument } from "@/lib/contracts/to-fix";
 import { effectiveLabel } from "@/lib/library/mappers";
@@ -8,6 +10,9 @@ import { Highlight } from "@/ui/highlight";
 import { InlineAlert } from "@/ui/inline-alert";
 
 import { DocumentLink, WritingWindow } from "./writing-parts";
+
+// The renderer is heavy, and Sources and To fix only need it once Compare opens (sources-first-load.test.ts).
+const Markdown = lazy(() => import("@/components/markdown/markdown").then((module) => ({ default: module.Markdown })));
 
 type ConflictFormProps = {
   conflict: ToFixConflict;
@@ -71,10 +76,8 @@ function Side({ side, busy, onFix }: { side: ConflictSideView; busy: boolean; on
           {[section, ...(effectiveDate ? [`Effective ${effectiveLabel(effectiveDate)}`] : [])].join(" · ")}
         </span>
       </div>
-      <blockquote className="m-0 max-h-90 flex-1 overflow-y-auto rounded-lg bg-fill px-3 py-2 text-base leading-6 wrap-anywhere whitespace-pre-wrap text-foreground-3">
-        {text.slice(0, start)}
-        <Highlight>{text.slice(start, end)}</Highlight>
-        {text.slice(end)}
+      <blockquote className="m-0 max-h-90 flex-1 overflow-y-auto rounded-lg bg-fill px-3 py-2 wrap-anywhere">
+        <Passage end={end} start={start} text={text} />
       </blockquote>
       {document.inDraft ? (
         <span className="text-sm leading-8 text-foreground-3">In the open draft</span>
@@ -86,5 +89,66 @@ function Side({ side, busy, onFix }: { side: ConflictSideView; busy: boolean; on
         </div>
       )}
     </section>
+  );
+}
+
+type PassageProps = { text: string; start: number; end: number };
+
+/** The passage as it was written, its clashing words marked. */
+function PlainPassage({ text, start, end, unseen = false }: PassageProps & { unseen?: boolean }) {
+  return (
+    <p className={`m-0 text-base leading-6 whitespace-pre-wrap text-foreground-3${unseen ? " invisible" : ""}`}>
+      {text.slice(0, start)}
+      <Highlight>{text.slice(start, end)}</Highlight>
+      {text.slice(end)}
+    </p>
+  );
+}
+
+/**
+ * The passage as the reader draws it. The renderer can't mark every place (a code block, a line of HTML), and a clash
+ * nobody can see is worse than Markdown marks: with nothing marked it shows as written, decided before it's painted.
+ */
+function RenderedPassage({ text, start, end }: PassageProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [unmarked, setUnmarked] = useState(false);
+  useLayoutEffect(() => {
+    const marks = [...(box.current?.querySelectorAll("mark") ?? [])];
+    if (box.current && !marks.some((mark) => mark.textContent)) setUnmarked(true);
+  }, []);
+  if (unmarked) return <PlainPassage end={end} start={start} text={text} />;
+  return (
+    <div ref={box}>
+      <Markdown className="text-base leading-6 text-foreground-3" look="passage" marks={[{ kind: "highlight", start, end, id: 0 }]} text={text} />
+    </div>
+  );
+}
+
+/** A renderer that doesn't load takes only its passage with it, not the window and the writing behind it. */
+class PassageBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error("Compare: the passage renderer didn't load.", error);
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function Passage(props: PassageProps) {
+  // Until the renderer arrives the words hold their place unseen, so no raw Markdown marks show. A changed passage
+  // starts over.
+  return (
+    <PassageBoundary fallback={<PlainPassage {...props} />} key={`${props.start}:${props.end}:${props.text}`}>
+      <Suspense fallback={<PlainPassage {...props} unseen />}>
+        <RenderedPassage {...props} />
+      </Suspense>
+    </PassageBoundary>
   );
 }

@@ -146,6 +146,24 @@ describe("upload text extraction", () => {
     expect(await failureOf(() => extractUploadText("report.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
   });
 
+  it("reads a PDF's packed streams, and refuses one that unpacks past the limit, inside workerd", async () => {
+    const packed = async (data: Uint8Array) =>
+      new Uint8Array(await new Response(new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+    const page = async (drawing: Uint8Array) => {
+      const stream = await packed(drawing);
+      const [head, tail] = [
+        `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Filter/FlateDecode/Length ${stream.length}>>stream\n`,
+        "\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF",
+      ].map(enc);
+      return new Uint8Array(await new Blob([head!, stream, tail!] as BlobPart[]).arrayBuffer());
+    };
+    const drawing = enc("BT /F1 18 Tf 20 50 Td (Hello packed page) Tj ET");
+    expect((await extractUploadText("Policy.pdf", await page(drawing), null)).text).toBe("Hello packed page");
+    const bomb = await page(new Uint8Array(33 * 1024 * 1024).fill(32));
+    expect(bomb.byteLength).toBeLessThan(100_000);
+    expect(await failureOf(() => extractUploadText("Policy.pdf", bomb, null))).toBe("ARCHIVE_TOO_LARGE");
+  });
+
   it("decodes a Windows-1252 CSV inside workerd", async () => {
     const bytes = Uint8Array.from([...enc("City,Price\nZ"), 0xfc, ...enc("rich,"), 0x80, ...enc("5")]);
     expect((await extractUploadText("w.csv", bytes, null)).text).toBe("City: Zürich; Price: €5");

@@ -11,6 +11,7 @@ import {
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
 import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
+import { disconnectStatement } from "./connected-apps";
 import type { OperationsDatabase } from "./conversations";
 import { DEMO_VISITOR_ID_PREFIX } from "../auth/session-account";
 
@@ -430,7 +431,7 @@ export async function setPersonAccess(
 }
 
 /**
- * Removes a person: they can't sign in and their sessions end now. Their grants, chats
+ * Removes a person: they can't sign in, and their sessions and connected apps end now. Their grants, chats
  * and activity stay, so re-enabling restores them as they were. Never yourself, never
  * the last enabled admin.
  */
@@ -467,6 +468,8 @@ export async function removePerson(
   const ok = audit.ifAudited;
   const results = await db.batch([
     audit.statement,
+    // Before the account closes, while its connected apps still count as live: re-enabling it must not bring them back.
+    disconnectStatement(db, all(condition(`c.principal_id = ?`, personId), ok), now),
     db
       .prepare(`UPDATE auth_users SET disabled_at = ?, disabled_by = ?, updated_at = ? WHERE id = ? AND ${ok.sql}`)
       .bind(now, actorId, now, personId, ...ok.params),

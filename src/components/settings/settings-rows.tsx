@@ -21,6 +21,7 @@ export function SettingsRow({
   description,
   media,
   wrap = false,
+  stack = false,
   children,
 }: {
   title: ReactNode;
@@ -28,16 +29,21 @@ export function SettingsRow({
   media?: ReactNode;
   /** Shows a long title or description in full instead of cutting it at one line. */
   wrap?: boolean;
+  /** Puts the control under the text where there's no room beside it, as on a phone. */
+  stack?: boolean;
   children?: ReactNode;
 }) {
   return (
     <Item
-      className="flex-nowrap gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border"
+      className={cn(
+        "gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border",
+        stack ? "flex-wrap gap-y-2" : "flex-nowrap",
+      )}
       role="listitem"
       size="sm"
     >
       {media ? <ItemMedia>{media}</ItemMedia> : null}
-      <ItemContent className="min-w-0 gap-0.5">
+      <ItemContent className={cn("min-w-0 gap-0.5", stack && "basis-32")}>
         <ItemTitle
           className={cn(
             "w-auto max-w-full text-[13px] leading-5 font-medium text-foreground",

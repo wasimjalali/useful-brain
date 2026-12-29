@@ -107,17 +107,23 @@ export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; heig
 
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
- * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque.
+ * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. A page cut into strips comes as
+ * its strips, top to bottom, all of one width, and is one picture, in colour if any strip is: they're read in place, never
+ * copied together.
  */
-export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
-  const { data, width, height, channels } = pixels;
-  if (![1, 3, 4].includes(channels) || data.length < width * height * channels || width < 1 || height < 1) {
+export async function encodePng(strips: Pixels[]): Promise<Uint8Array> {
+  const width = strips[0]?.width ?? 0;
+  const isValid = ({ data, height, channels, ...strip }: Pixels) =>
+    strip.width === width && [1, 3, 4].includes(channels) && height >= 1 && data.length >= width * height * channels;
+  if (width < 1 || !strips.every(isValid)) {
     throw new UploadFailure("CORRUPT_FILE");
   }
+  const rows = strips.flatMap(({ data, height, channels }) => Array.from({ length: height }, (_, y) => ({ data, channels, start: y * width * channels })));
+  const height = rows.length;
   const step = Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
-  const outChannels = channels === 1 ? 1 : 3;
+  const outChannels = strips.every(({ channels }) => channels === 1) ? 1 : 3;
   const stride = outWidth * outChannels + 1;
   const raw = new Uint8Array(outHeight * stride);
   const area = step * step;
@@ -126,9 +132,11 @@ export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
       for (let c = 0; c < outChannels; c += 1) {
         let sum = 0;
         for (let dy = 0; dy < step; dy += 1) {
-          const row = (y * step + dy) * width;
+          const { data, channels, start } = rows[y * step + dy]!;
+          // Grey is the same in every colour.
+          const from = start + (channels === 1 ? 0 : c);
           for (let dx = 0; dx < step; dx += 1) {
-            sum += data[(row + x * step + dx) * channels + c]!;
+            sum += data[from + (x * step + dx) * channels]!;
           }
         }
         raw[y * stride + 1 + x * outChannels + c] = Math.round(sum / area);

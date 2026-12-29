@@ -248,7 +248,7 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
 
         <Group title="Highlight and alert">
           <p className="text-[13px] leading-[21px] text-foreground-3">
-            You get <Highlight>sixteen weeks of fully paid parental leave</Highlight> per child.
+            You get <Highlight>18 weeks of fully paid parental leave</Highlight> per child.
             Eligible after <Highlight active>six months of continuous service</Highlight>.
           </p>
           <InlineAlert action={{ label: "Retry", onClick: () => {} }}>

@@ -152,6 +152,16 @@ export type ExecuteTurnInput = {
    * message points at this same user message and no second user row is made.
    */
   reuseUserMessageId?: string;
+  /**
+   * The earlier user message this turn's question asks again, resolved by the Brain route (owner and conversation
+   * checked). Stored with the new question and bound to the request id.
+   */
+  repeatOfUserMessageId?: string;
+  /**
+   * Read the turn against the turns before this user message, not the newest ones: the question a repeat asks again, or
+   * a retried turn's own. Resolved by the Brain route like the ids above; it isn't part of the request id's binding.
+   */
+  historyBeforeUserMessageId?: string;
   requestId: string;
   persistConversation?: boolean;
   now?: number;
@@ -318,6 +328,7 @@ async function executeTurnFull(
       question: input.question,
       scopeDocumentId: input.scopeDocumentId,
       reuseUserMessageId: input.reuseUserMessageId,
+      repeatOfUserMessageId: input.repeatOfUserMessageId,
       now,
     });
   } catch (error) {
@@ -369,7 +380,12 @@ async function executeTurnFull(
   // may have been retrieved under a different principal's ACL scope.
   const historyRead: Promise<StoredHistoryTurn[]> = input.assumedPrincipal
     ? Promise.resolve([])
-    : loadBoundedHistory(input.operations, pending.conversationId, input.principal.id);
+    : loadBoundedHistory(
+        input.operations,
+        pending.conversationId,
+        input.principal.id,
+        input.historyBeforeUserMessageId,
+      );
   // A history failure surfaces where it is awaited, inside the turn below; this
   // handler only keeps a refused turn from leaving it unobserved.
   historyRead.catch(() => undefined);

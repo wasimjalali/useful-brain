@@ -403,7 +403,7 @@ function twinLedger() {
           label: "[1]",
           citation: {
             chunk_id: "chunk-a",
-            document_id: "nw_finance_invoicing_payment",
+            document_id: "bw_finance_invoicing_payment",
             section_heading: "Billing Disputes",
             label: "[1]",
           },
@@ -414,7 +414,7 @@ function twinLedger() {
           label: "[2]",
           citation: {
             chunk_id: "chunk-b",
-            document_id: "nw_support_complaint_escalation",
+            document_id: "bw_support_complaint_escalation",
             section_heading: "ESC-3: VP Support",
             label: "[2]",
           },

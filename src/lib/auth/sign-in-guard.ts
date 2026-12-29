@@ -75,9 +75,9 @@ function clientIpOf(headers: Headers): string {
   return headers.get("cf-connecting-ip") ?? "unknown";
 }
 
-/** One budget per IP, shared by every public sign-in surface. */
-async function underIpLimit(config: GuardConfig, headers: Headers): Promise<boolean> {
-  const { success } = await config.limiter.limit({ key: `auth:${clientIpOf(headers)}` });
+/** One budget per IP, shared by every public sign-in surface. Apps registering themselves have their own. */
+async function underIpLimit(config: GuardConfig, headers: Headers, budget = "auth"): Promise<boolean> {
+  const { success } = await config.limiter.limit({ key: `${budget}:${clientIpOf(headers)}` });
   return success;
 }
 
@@ -85,9 +85,9 @@ async function underIpLimit(config: GuardConfig, headers: Headers): Promise<bool
  * The per-IP limit on its own, for a page load, which has no Turnstile token to check.
  * True when the guard is off. Throws on a partly configured guard.
  */
-export async function allowSignInByIp(env: SignInGuardEnv, headers: Headers): Promise<boolean> {
+export async function allowSignInByIp(env: SignInGuardEnv, headers: Headers, budget?: "app-register"): Promise<boolean> {
   const config = guardConfig(env);
-  return config ? underIpLimit(config, headers) : true;
+  return config ? underIpLimit(config, headers, budget) : true;
 }
 
 function refuse(status: number, code: string, message: string): Response {

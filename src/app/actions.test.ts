@@ -52,6 +52,17 @@ describe("askGroundedQuestion", () => {
     expect(brainJson.mock.calls[0][1].json).not.toHaveProperty("history");
   });
 
+  it("names the answered message a question asks again, but not in View as, which reads no earlier turns", async () => {
+    brainJson.mockResolvedValue({});
+    const askGroundedQuestion = await importAction();
+    const input = { question: "And for part-timers?", conversationId: "c-1", requestId: "r-1", repeatOfMessageId: "m-1" };
+
+    await askGroundedQuestion(input);
+    expect(brainJson.mock.calls[0][1].json).toMatchObject({ conversationId: "c-1", repeatOfMessageId: "m-1" });
+    await askGroundedQuestion({ ...input, assumePrincipalId: "member-maya" });
+    expect(brainJson.mock.calls[1][1].json.repeatOfMessageId).toBeUndefined();
+  });
+
   it("returns stable provider error data instead of throwing", async () => {
     // The action's own AppError class: resetModules gives every test a fresh module graph.
     const { AppError } = await import("@/lib/rag/app-errors");
