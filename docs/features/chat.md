@@ -49,13 +49,13 @@ Chat: live progress
   Path:     /chat, send a question (also View as, and a follow-up)
   Selector: role "status" in the thread, list "Sources found"
   Expected: Three decorative dots move with the displayed step. They breathe on start, sweep while searching, gather when sources arrive, highlight in sequence while reading, bounce while writing and converge while checking citations. They stay still for no sources or reduced motion.
-            The line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. Up to 4 source titles show as found, the rest counted, until the answer's first paragraph shows; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
+            The line shows only steps the run sent, newest wins, each held at least 260 ms: "Starting", "Searching 42 documents", "Found 6 sources", "Reading 8 passages", "Writing", "Checking citations". It says nothing before the server takes the send but keeps its height. A "· 12s" clock shows from the first whole second, anchored on the turn's start and hidden from screen readers. "Reading" comes once, right after the first search's sources and before any later search's. Up to 4 source titles show as found, the rest counted, until the answer's first paragraph shows; titles are only ones the asker (or the person viewed as) can read. Brain stores each turn's steps in its own channel on the conversation Durable Object (turn:<principal>:<requestId>, so only the asker can read it) and streams them as server-sent events through GET /api/turns/<id>/events, with a 15 s ping; the client reconnects from the last step with a backoff and falls back to the 2 s poll after 3 drops in a row (View as has no poll).
             The poll ends the turn as failed after 3 not-found or forbidden answers in a row (the turn is gone or isn't the asker's).
   Covered:  src/components/chat/live-turn.test.ts, src/components/chat/task-clock.test.tsx,
             src/components/chat/turn-feed.test.ts, src/components/chat/use-chat-turn.test.tsx,
             src/components/chat/answer/answer.test.tsx, src/components/chat/chat-view.test.tsx,
             src/lib/cf/turn-events.test.ts, src/app/api/turns/[requestId]/events/route.test.ts,
-            workers/brain/test/turn-events.test.ts, workers/brain/test/turn-progress.test.ts
+            workers/brain/test/turn-events.test.ts, workers/brain/test/turn-progress.test.ts, workers/brain/test/parallel-searches.test.ts
 
 Chat: reattach after a reload
   Path:     reload /chat/<id> (or open it from the rail) while its newest answer is still running
@@ -66,8 +66,8 @@ Chat: reattach after a reload
 Chat: a finished answer's steps
   Path:     any stored answer
   Selector: button "Answered in <n> s" at the end of the answer's actions row
-  Expected: how long the answer took, on one line (a narrow column cuts it with an ellipsis); it opens to one row per stored step with its time. Without stored steps it's plain text; without a time it reads "Searched N times, M steps". Only step names and times reach the page: no queries, ids or scores.
-  Covered:  src/components/chat/answer/answer.test.tsx, workers/brain/test/turn-events.test.ts
+  Expected: how long the answer took, on one line (a narrow column cuts it with an ellipsis); it opens to one row per stored step with its time. The search step's time is the time at least one search was running: searches that overlap count once, the model's thinking between rounds not at all. Without stored steps it's plain text; without a time it reads "Searched N times, M steps". Only step names and times reach the page: no queries, ids or scores.
+  Covered:  src/components/chat/answer/answer.test.tsx, workers/brain/test/turn-events.test.ts, src/lib/brain/turn-trace.test.ts
 
 Chat: composer
   Path:     /chat, the question field (empty state, then the dock under the answers)

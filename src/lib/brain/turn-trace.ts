@@ -9,7 +9,8 @@ const TOP_CHUNKS = 3;
 
 export type SearchRecord = {
   query: string;
-  durationMs: number;
+  startedAt: number;
+  endedAt: number;
   hits: number;
   trace: RetrievalTrace;
 };
@@ -62,10 +63,20 @@ function queryWordCount(query: string): number {
   return query.split(/\s+/u).filter(Boolean).length;
 }
 
+/** Time with at least one search running: overlapping searches count once, the model's time between rounds not at all. */
+function searchingMs(searches: SearchRecord[]): number {
+  let total = 0;
+  let coveredTo = -Infinity;
+  for (const { startedAt, endedAt } of [...searches].sort((a, b) => a.startedAt - b.startedAt)) {
+    total += Math.max(0, endedAt - Math.max(startedAt, coveredTo));
+    coveredTo = Math.max(coveredTo, endedAt);
+  }
+  return total;
+}
+
 export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
   const steps: TurnStepInput[] = [];
   const first = input.searches[0];
-  const searchMs = input.searches.reduce((sum, search) => sum + search.durationMs, 0);
 
   if (first && first.query.trim() !== input.question.trim()) {
     steps.push({ step: "rewrite", detail: safeStepDetail({ queryTokens: queryWordCount(first.query) }) });
@@ -82,7 +93,7 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
         candidates: first.trace.candidateCount ?? first.hits,
         searches: input.searches.length,
       }),
-      durationMs: Math.max(0, Math.round(searchMs)),
+      durationMs: Math.round(searchingMs(input.searches)),
     });
     const top: Record<string, unknown> = { floor: input.relevanceFloor };
     first.trace.finalChunkIds.slice(0, TOP_CHUNKS).forEach((chunkId, index) => {

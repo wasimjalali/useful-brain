@@ -161,14 +161,8 @@ async function turn(requestId: string, finishOrder: number[]) {
       steps: await stored(`SELECT seq, step, detail_json FROM turn_steps WHERE message_id = ? ORDER BY seq`),
       passages: await stored(`SELECT passages_retrieved FROM messages WHERE id = ?`),
       stages,
-      // Live steps apart from "reading", with the per-turn conversation id
-      // left out. "reading" carries the same count either way, but it is
-      // sent when the first search's tool call returns, which can come after
-      // later searches already reported their sources.
-      events: events
-        .filter((step) => step.kind !== "reading")
-        .map((step) => (step.kind === "started" ? { kind: step.kind } : step)),
-      reading: events.filter((step) => step.kind === "reading"),
+      // Live steps, with the per-turn conversation id left out.
+      events: events.map((step) => (step.kind === "started" ? { kind: step.kind } : step)),
     },
   };
 }
@@ -192,6 +186,9 @@ describe("searches of one message run at the same time", () => {
       CHUNKS.expense.id,
     ]);
     expect(inCallOrder.record.passages).toEqual([{ passages_retrieved: QUERIES[0]!.hits.length }]);
+    // "reading" follows the first search's sources, before any later search's.
+    expect(inCallOrder.record.events.map((step) => step.kind).filter((kind) => kind === "sources" || kind === "reading"))
+      .toEqual(["sources", "reading", "sources", "sources"]);
     expect(inCallOrder.record.stages).toContainEqual(["reading", QUERIES[0]!.hits.length]);
     const retrieve = inCallOrder.record.steps.find((step) => step.step === "retrieve");
     expect(JSON.parse(String(retrieve?.detail_json))).toMatchObject({ searches: 3 });

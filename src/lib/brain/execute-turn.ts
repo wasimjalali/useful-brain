@@ -226,23 +226,35 @@ async function executeTurnFull(
   // the message's call order, so the trace, the passage count and the live
   // sources match a one-at-a-time run.
   const inCallOrder = createCallOrder();
+  // "Reading" is said once: as soon as the first search's sources are noted, so
+  // no later search's sources come before it. When that search failed, the
+  // run's first-search hook says it instead.
+  let readingSent = false;
+  const sendReading = (): void => {
+    if (!readingSent) {
+      readingSent = true;
+      events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+    }
+  };
   const pipeline: Pick<KnowledgePipeline, "search"> = {
     search: async (args) => {
       const searchStartedAt = Date.now();
       const timed = basePipeline
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
-        .then((result) => ({ result, durationMs: Date.now() - searchStartedAt }));
-      return inCallOrder(timed, ({ result, durationMs }) => {
+        .then((result) => ({ result, endedAt: Date.now() }));
+      return inCallOrder(timed, ({ result, endedAt }) => {
         // A Stop that lands while this search waits its turn records nothing, as the ledger does.
         args.signal?.throwIfAborted();
         searches.push({
           query: args.query,
-          durationMs,
+          startedAt: searchStartedAt,
+          endedAt,
           hits: result.hits.length,
           trace: result.trace,
         });
         firstSearchPassages ??= result.hits.length;
         events.noteSearch(result.hits);
+        sendReading();
         return result;
       });
     },
@@ -282,7 +294,7 @@ async function executeTurnFull(
         runtime: baseRuntime && withWritingSignal(baseRuntime, () => searched, events),
         captureMessages: false,
         onFirstSearchComplete: () => {
-          events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+          sendReading();
           searched = true;
         },
         onCheckingCitations: () => events.emit({ kind: "checking" }),
@@ -506,7 +518,7 @@ async function executeTurnFull(
         }),
       ],
       onFirstSearchComplete: () => {
-        events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+        sendReading();
         markStage("reading", firstSearchPassages ?? 0);
         readingMarked = true;
       },
