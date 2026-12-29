@@ -110,7 +110,8 @@ was asked again and none fell back to keyword-only search.
 | bw077 | Table | 1 | 2 | Didn't retrieve the document, refused |
 | bw016 | Single document | 0 | 1 | Inkling retrieved the handbook, then refused |
 
-Both models steadily miss bw010, bw060 and bw062. DeepSeek alone steadily misses bw058, bw081 and bw117.
+Both models steadily miss bw010 and bw062. Inkling missed bw060 in all three runs, DeepSeek in these two but not in the two
+later runs below. DeepSeek alone steadily misses bw058, bw081 and bw117, in the later runs too.
 
 ### Against the gate
 
@@ -134,7 +135,7 @@ anyway. This was recorded before either started. The rule for recommending a swi
 
 **Accuracy: Inkling is at least about as good.** It never scored below DeepSeek's 113. Its 1.7-point lead is within the spread
 between runs of one build, so it isn't proven better overall. On three questions the difference held in every run: bw058, bw081
-and bw117. Inkling refuses more readily, which cost it bw042 twice and bw016 once. The 0 leaks mostly test the permission
+and bw117. Inkling refuses more readily, which cost it bw042 twice and bw016 once. It also cites an extra document more often: 9 to 11 answers per run against 5 to 7. The 0 leaks mostly test the permission
 filter, which runs before the model.
 
 **Speed: no advantage is shown.** The agreed baseline ran 15:18 to 16:40 UTC, five to six hours before Inkling. Another eval ran
@@ -151,8 +152,8 @@ DeepSeek's own speed moved by about a second within the day, more than any gap b
 the gate, and they don't change its verdict. They do mean the p95 lead over the baseline may only be the time of day. Settling it
 would take runs of both models in turns.
 
-**Other load on the Mac:** other projects' jobs pushed the load average to 40 to 80 for at least the last third of run 2 and the
-start of run 3 (`load-run-2.txt`, `load-run-3.txt`). It doesn't seem to have slowed the answers: run 2's last 35 questions, all
+**Other load on the Mac:** other projects' jobs pushed the load average to 40 to 80 from question 88 of run 2 and at the
+start of run 3 (`load-run-2.txt`, `load-run-3.txt`). It doesn't seem to have slowed the answers: run 2's last 33 questions, all
 asked under that load, were a median 0.5 s faster than in run 1.
 
 ## Would a lower effort be faster?
