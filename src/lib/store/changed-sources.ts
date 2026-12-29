@@ -3,6 +3,7 @@ import {
   claimChecker,
   paragraphClaims,
   previousChunkPassages,
+  withoutMarkers,
   type Claim,
   type GroundedAnswerParagraph,
 } from "../answer/contract";
@@ -23,13 +24,53 @@ export type StoredAnswer = { id: string; paragraphs: GroundedAnswerParagraph[]; 
 const WORD = /[\p{L}\p{N}_]+/gu;
 /** Lines that stand alone: a heading, or a table row. */
 const OWN_LINE = /^(?:[ \t]*#{1,6}[ \t].*|.*\|.*)$/gmu;
-const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/gmu;
+/** A list item's indent and marker: a bullet, "1." or "1)", or a heading number like "1.1" before a capital. */
+const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+[.)]|\d+(?:\.\d+)+[.)]?(?=[ \t]+\p{Lu}))[ \t]+/u;
+/** A line that starts with a capital or a figure starts something new: a PDF, scan or CSV has one item per line. */
+const NEW_LINE = /\n(?=[ \t]*[\p{Lu}\p{N}])/gu;
+/** Stands where a list opens under the text before it. */
+const OPENS = "\u0001";
 /** Between two words: a sentence's end, a blank line or a table cell's edge. */
 const STOP = /[.!?]\S*\s|\n\s*\n|\|/u;
 
+/** The text without what only formats it: footnote marks, links (their words stay) and line break tags. */
+const unformatted = (text: string) =>
+  withoutMarkers(
+    text
+      .replace(/\[\^[^\]\n]+\]:?/gu, "")
+      .replace(/\[\d{1,2}\]\((?:[^()\n]|\([^()\n]*\))*\)/gu, "")
+      .replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/gu, "$1"),
+  )
+    // Superscript figures after a word or punctuation; "m²" keeps its own.
+    .replace(/(?<=\p{L}{3}|[.,;:!?)])[⁰¹²³⁴-⁹]+/gu, "")
+    .replace(/<br[ \t]*\/?>/giu, " ")
+    .replace(/<\/?a(?:[ \t][^>\n]*)?>/giu, "");
+
+/**
+ * The text with each list item as its own block and no marker, so a renumbered list reads the same. A list that opens,
+ * or nests under an item, is marked.
+ */
+function listBlocks(text: string): string {
+  let indent: number | null = null;
+  return text
+    .split("\n")
+    .map((line) => {
+      const item = LIST_ITEM.exec(line);
+      if (!item) {
+        if (/^\S/u.test(line)) indent = null;
+        return line;
+      }
+      const opens = indent === null || item[1].length > indent;
+      indent = item[1].length;
+      return `\n\n${opens ? OPENS : ""}${line.slice(item[0].length)}`;
+    })
+    .join("\n");
+}
+
 /**
  * A text as the grounding check compares it (its words, one space apart), and a copy of the same length that keeps
- * what stood between them: "|" where a sentence, line or cell ends, "," inside a number (1,000 or 10.5), else a space.
+ * what stood between them: "|" where a sentence, line or cell ends, "+" where one ends and a list opens under it, ","
+ * inside a number (1,000 or 10.5), else a space.
  */
 type Reading = { words: string; marks: string };
 
@@ -38,24 +79,24 @@ type Reading = { words: string; marks: string };
  * nothing, and where it stops only does after a sentence's end.
  */
 function read(text: string, whole: boolean): Reading {
-  const source = text.toLowerCase().replace(OWN_LINE, "\n\n$&\n\n").replace(LIST_MARKER, "\n\n$&\n\n");
+  const source = listBlocks(text).replace(NEW_LINE, "\n\n").toLowerCase().replace(OWN_LINE, "\n\n$&\n\n");
   const cut = (digit: boolean) => (whole ? "|" : digit ? "," : " ");
   const parts: string[] = [];
   let end = 0;
   for (const match of source.matchAll(WORD)) {
     const gap = source.slice(end, match.index);
     const inNumber = /^[.,]$/u.test(gap) && /\d/u.test(source[end - 1] ?? "") && /^\d/u.test(match[0]);
-    const mark = inNumber ? "," : STOP.test(gap) ? "|" : " ";
+    const mark = inNumber ? "," : gap.includes(OPENS) ? "+" : STOP.test(gap) ? "|" : " ";
     parts.push(parts.length === 0 ? cut(/^\d/u.test(match[0])) : mark, match[0]);
     end = match.index + match[0].length;
   }
   parts.push(/[.!?]/u.test(source.slice(end)) ? "|" : cut(/\d/u.test(source[end - 1] ?? "")));
   const marks = parts.join("");
-  return { marks, words: marks.replace(/[,|]/gu, " ") };
+  return { marks, words: marks.replace(/[,|+]/gu, " ") };
 }
 
-/** Whether a sentence starts and stops where the text does, for one place it stands. */
-type Place = { starts: boolean; stops: boolean };
+/** Whether a sentence starts and stops where the text does, and has a list under it, for one place it stands. */
+type Place = { starts: boolean; stops: boolean; listed: boolean };
 
 /** Every place a sentence stands in a text. Part of a longer number isn't one: "1,000" doesn't hold "1". */
 function placesOf(sentence: string, { words, marks }: Reading): Place[] {
@@ -65,7 +106,8 @@ function placesOf(sentence: string, { words, marks }: Reading): Place[] {
     const before = marks[at];
     const after = marks[at + wanted.length - 1];
     if (before !== "," && after !== ",") {
-      places.push({ starts: before === "|", stops: after === "|" });
+      const stop = (mark: string) => mark === "|" || mark === "+";
+      places.push({ starts: stop(before), stops: stop(after), listed: after === "+" });
     }
   }
   return places;
@@ -74,11 +116,14 @@ function placesOf(sentence: string, { words, marks }: Reading): Place[] {
 /**
  * Whether a sentence that stood in `then` still stands in `now`. Where it was a whole sentence it must be one still: in
  * "You may carry over 5 days only with approval", "You may carry over 5 days" isn't. A part quoted from a longer
- * sentence only has to be there.
+ * sentence only has to be there. A list newly under it may set a condition, so it counts as a change too.
  */
 function stillStands(then: Place[], now: Place[]): boolean {
   const best = then.reduce((a, b) => (Number(b.starts) * 2 + Number(b.stops) > Number(a.starts) * 2 + Number(a.stops) ? b : a));
-  return now.some((place) => (place.starts || !best.starts) && (place.stops || !best.stops));
+  const listed = then.some((place) => place.listed);
+  return now.some(
+    (place) => (place.starts || !best.starts) && (place.stops || !best.stops) && (listed || !place.listed),
+  );
 }
 
 /** A document's full text in one generation, read once and only when it's needed. */
@@ -125,7 +170,8 @@ export async function loadChangedSources(
     return new Map();
   }
   const readable = readableCatalogRow(reader);
-  // One JSON parameter, however long the chat. A document whose text is the same in every version cited never leaves D1.
+  // One JSON parameter, however long the chat. A document whose text is the same in every version cited never leaves D1,
+  // and a text that several versions share leaves it once.
   const { results: bodies } = await corpus
     .prepare(
       `WITH cited AS (
@@ -137,18 +183,22 @@ export async function loadChangedSources(
          WHERE EXISTS (SELECT 1 FROM cited g WHERE g.document_id = c.document_id AND NOT ${stillLive("c", "g")})
            AND ${readable.sql}
        )
-       SELECT b.document_id, b.generation_id, b.generation_id = l.generation_id AS is_live, b.body
+       SELECT b.document_id, json_group_array(b.generation_id) AS generation_ids,
+         MAX(b.generation_id = l.generation_id) AS is_live, b.body
        FROM live l JOIN document_bodies b ON b.document_id = l.document_id
        WHERE b.generation_id = l.generation_id
-          OR b.generation_id IN (SELECT id FROM cited g WHERE g.document_id = l.document_id)`,
+          OR b.generation_id IN (SELECT id FROM cited g WHERE g.document_id = l.document_id)
+       GROUP BY b.document_id, b.body`,
     )
     .bind(JSON.stringify([...cited.values()]), ...readable.params)
-    .all<{ document_id: string; generation_id: string; is_live: number; body: string }>();
+    .all<{ document_id: string; generation_ids: string; is_live: number; body: string }>();
   const versions = new Map<string, FullText>();
   const live = new Map<string, FullText>();
   for (const row of bodies) {
-    const text = new FullText(row.body);
-    versions.set(`${row.generation_id}|${row.document_id}`, text);
+    const text = new FullText(unformatted(row.body));
+    for (const generationId of JSON.parse(row.generation_ids) as string[]) {
+      versions.set(`${generationId}|${row.document_id}`, text);
+    }
     if (row.is_live) {
       live.set(row.document_id, text);
     }
@@ -156,7 +206,12 @@ export async function loadChangedSources(
 
   const changed = new Map<string, string[]>();
   for (const { id, paragraphs, evidence } of answers) {
-    const passages = evidence.map((row) => ({ ...row, chunkId: row.chunk_id, documentId: row.document_id }));
+    const passages = evidence.map((row) => ({
+      ...row,
+      text: unformatted(row.text),
+      chunkId: row.chunk_id,
+      documentId: row.document_id,
+    }));
     const documents = [...live].filter(([documentId, now]) =>
       paragraphs.some((paragraph) => {
         const taken = passages.filter(
@@ -165,10 +220,15 @@ export async function loadChangedSources(
         if (taken.length === 0) {
           return false;
         }
-        const texts = taken.flatMap((row) => [row.section, row.text]);
+        const texts = taken.flatMap((row) => [unformatted(row.section), row.text]);
         const inTables = claimChecker(texts, previousChunkPassages(taken, passages));
         const readings = texts.map((text) => read(text, false));
-        return paragraphClaims(paragraph.text).some((claim) => {
+        // The answer quotes its source's formatting too, so it's read the same way.
+        const quoted = unformatted(paragraph.text)
+          .split("\n")
+          .map((line) => line.replace(LIST_ITEM, ""))
+          .join("\n");
+        return paragraphClaims(quoted).some((claim) => {
           if (claim.kind === "table") {
             return inTables(claim) && !now.holdsTable(claim);
           }
@@ -177,9 +237,10 @@ export async function loadChangedSources(
           }
           // One answer reads one generation.
           const version = versions.get(`${taken[0].generation_id}|${documentId}`);
+          // A passage may be cut above a list, so without the cited text a list under the sentence proves nothing.
           const then = version
             ? version.places(claim.text)
-            : readings.flatMap((reading) => placesOf(claim.text, reading));
+            : readings.flatMap((reading) => placesOf(claim.text, reading)).map((place) => ({ ...place, listed: true }));
           return then.length > 0 && !stillStands(then, now.places(claim.text));
         });
       }),

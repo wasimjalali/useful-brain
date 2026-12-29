@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
-import { promoteGeneration, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
+import { loadChangedSources } from "../../../src/lib/store/changed-sources";
+import { promoteGeneration, rollbackGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { completeTurn, createPendingTurn } from "../../../src/lib/store/conversations";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 import { call } from "./chat-helpers";
@@ -148,6 +149,9 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["a table cell got a condition", "| Plan | Rule |\n|---|---|\n| Full | You may carry over 5 days |", `| Plan | Rule |\n|---|---|\n| Full | ${CONDITION} |`, "You may carry over 5 days"],
     ["a figure that ends the passage changed", "Carry-over limit in days: 5", "Carry-over limit in days: 8", "Carry-over limit in days: 5"],
     ["a figure that opens the passage changed", "5 days may be carried over.", "8 days may be carried over.", "5 days may be carried over."],
+    ["one item per line, and a line got a condition", "Carry-over: 5 days\nSick leave: 10 days", "Carry-over: 5 days with approval\nSick leave: 10 days", "Carry-over: 5 days"],
+    ["a condition was added as a list under it", "You may carry over 5 days.", "You may carry over 5 days.\n\n- only with written approval", "You may carry over 5 days."],
+    ["a list item got a nested condition", "- You may carry over 5 days.\n- Ask HR.", "- You may carry over 5 days.\n  - only with written approval\n- Ask HR.", "You may carry over 5 days."],
   ])("names the document when %s, and not when only other text changed", async (_, then, now, quote) => {
     const section = (text: string, other = "") => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}${other}`);
     original = await goLive(section(then), travel());
@@ -156,6 +160,56 @@ describe("a stored answer whose cited text is no longer live", () => {
     expect(await changed(chat)).toEqual([undefined]);
     await goLive(section(now), travel());
     expect(await changed(chat)).toEqual([[LEAVE]]);
+  });
+
+  it.each([
+    ["a footnote mark was added after it", "You may carry over 5 days.", "You may carry over 5 days.[^1]\n\n[^1]: See HR.", "You may carry over 5 days."],
+    ["a footnote mark was added inside it", "You may carry over 5 days.", "You may carry over[^note] 5 days¹.", "You may carry over 5 days."],
+    ["a link was added inside it", "You may carry over 5 days.", "You may [carry over](https://example.com/leave_(2)) 5 days.", "You may carry over 5 days."],
+    ["a numbered footnote link was added", "You may carry over 5 days.", "You may carry over 5 days[1](#fn1).", "You may carry over 5 days."],
+    ["its list item was renumbered", "1. You may carry over 5 days\n2. Ask HR", "1.1 You may carry over 5 days\n1.2 Ask HR", "You may carry over 5 days"],
+    ["a line break tag was added", "You may carry over 5 days.", "You may carry over<br>5 days.<br/>", "You may carry over 5 days."],
+    ["the text was wrapped onto more lines", "You may carry over 5 days of unused leave.", "You may carry over 5 days\nof unused leave.", "You may carry over 5 days of unused leave."],
+  ])("says nothing when only the formatting changed: %s", async (_, then, now, quote) => {
+    const section = (text: string) => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}`);
+    original = await goLive(section(then), travel());
+    const chat = await answered([{ text: quote, citations: ["[1]"] }], undefined, then);
+    await goLive(section(now), travel());
+    expect(await changed(chat)).toEqual([undefined]);
+  });
+
+  it("reads a text that several cited versions share from D1 once", async () => {
+    const versions = [original, await goLive(leave(leaveBody()), travel())];
+    await goLive(leave(leaveBody("New parents get 20.")), travel());
+    const bodies: string[] = [];
+    const counted = {
+      prepare: (sql: string) => ({
+        bind: (...params: unknown[]) => ({
+          all: async () => {
+            const result = await env.CORPUS_DB.prepare(sql).bind(...params).all<{ body: string }>();
+            bodies.push(...result.results.map((row) => row.body));
+            return result;
+          },
+        }),
+      }),
+    } as unknown as SqlExecutor;
+    const answers = versions.map((generation, index) => ({
+      id: String(index),
+      paragraphs: [QUOTED],
+      evidence: [
+        {
+          chunk_id: `${LEAVE}__section__001`,
+          section: "Paid leave",
+          text: SENTENCE,
+          citation_label: "[1]",
+          document_id: LEAVE,
+          generation_id: generation,
+        },
+      ],
+    }));
+    const found = await loadChangedSources(counted, { userId: "member-maya", roles: [], departments: [] }, answers);
+    expect([...found.keys()]).toEqual(["0", "1"]);
+    expect(bodies.sort()).toEqual([leaveBody(), leaveBody("New parents get 20.")].sort());
   });
 
   it("keeps a part of a sentence as the part it was, and reads the snapshot when the cited version is gone", async () => {
