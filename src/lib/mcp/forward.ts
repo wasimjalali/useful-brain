@@ -1,6 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 import { allowSignInByIp, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
+import { boundedBody } from "@/lib/cf/bounded-body";
 import type { BrainService } from "@/lib/cf/service-binding-identity";
 
 /** What an app may send to each public path, in bytes. Reads (GET) send nothing. */
@@ -16,30 +17,6 @@ export type AppPath =
 type Env = SignInGuardEnv & { BRAIN?: BrainService };
 
 const refuse = (status: number): Response => new Response(null, { status, headers: { "cache-control": "no-store" } });
-
-/** The body, or null once it's over the limit, whatever its declared length. */
-async function boundedBody(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body?.getReader();
-  while (reader) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return body;
-}
 
 /**
  * Hands a request from Claude, ChatGPT or another app to Brain, which isn't public and makes every decision. This only

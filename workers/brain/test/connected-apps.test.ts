@@ -522,6 +522,13 @@ describe("the sign-in", () => {
     expect(back.searchParams.has("code")).toBe(false);
   });
 
+  it("names an app that only sent invisible characters as one with no name", async () => {
+    // Zero width space, combining grapheme joiner, Hangul fillers and a variation selector: all drawn as nothing.
+    const { client_id } = await registered({ client_name: "\u200b\u034f\u115f\u3164\uffa0\ufe0f" });
+    const shown = (await (await post("/connected-apps/consent", { query: await asking(client_id) }, "member-maya")).json()) as ConnectRequest;
+    expect(shown.name).toBe("An app with no name");
+  });
+
   it("cleans the name an app gives itself", async () => {
     const { client_id } = await registered({ client_name: `Claude\u202e\n\nApproved by your admin ${"x".repeat(200)}` });
     const shown = (await (await post("/connected-apps/consent", { query: await asking(client_id) }, "member-maya")).json()) as ConnectRequest;
@@ -555,6 +562,80 @@ describe("the sign-in", () => {
   });
 });
 
+describe("the token endpoint", () => {
+  const form = (fields: Record<string, string>, headers: Record<string, string> = {}) =>
+    send("/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body: new URLSearchParams(fields).toString(),
+    });
+  const stored = async () => (await env.OAUTH_KV.list()).keys.map(({ name }) => name).sort();
+  const APP = "https://app.brightwell.example/client.json";
+  const unknown = `cn-${crypto.randomUUID()}:${"g".repeat(16)}:${"s".repeat(32)}`;
+
+  it("keeps each grant under the key Brain looks up, in the library version installed", async () => {
+    const app = new AppSignIn(HOSTED, "Claude");
+    const code = (await approve(await askToConnect(app), "member-maya")).searchParams.get("code")!;
+    await transport(app).finishAuth(code);
+    for (const issued of [code, app.saved!.access_token, app.saved!.refresh_token!]) {
+      expect(issued).toMatch(/^cn-[0-9a-f-]{36}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{32}$/);
+      const [connection, grant] = issued.split(":");
+      expect(await stored()).toContain(`grant:${connection}:${grant}`);
+    }
+  });
+
+  it.each([
+    ["a code", { grant_type: "authorization_code", code: unknown }],
+    ["a refresh token", { grant_type: "refresh_token", refresh_token: unknown }],
+    ["a token given back", { token: unknown }],
+    ["a code beside another grant type", { grant_type: "refresh_token", code: unknown }],
+    ["another shape", { grant_type: "refresh_token", refresh_token: "a:b:c" }],
+    ["a very long token", { grant_type: "refresh_token", refresh_token: `${"a".repeat(300)}${unknown}` }],
+    ["another grant type", { grant_type: "client_credentials" }],
+    ["nothing", {}],
+  ])("answers invalid_grant for %s with no stored grant, before it resolves the app", async (_name, fields) => {
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const before = await stored();
+    const signed = `${btoa("{}")}.${btoa(JSON.stringify({ iss: APP, sub: APP }))}.x`;
+    const type = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+    for (const response of [
+      await form({ ...fields, client_id: APP }),
+      await form({ ...fields, client_assertion: signed, client_assertion_type: type }),
+      await form(fields, { authorization: `Basic ${btoa(`${encodeURIComponent(APP)}:x`)}` }),
+    ]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+    }
+    expect(fetched).not.toHaveBeenCalled();
+    expect(await stored()).toEqual(before);
+  });
+
+  it("reads no more than its limit and only a form", async () => {
+    const { app } = await connect("member-maya");
+    const fields = { grant_type: "refresh_token", refresh_token: app.saved!.refresh_token!, client_id: app.client!.client_id };
+    expect((await form({ ...fields, pad: "x".repeat(16 * 1024) })).status).toBe(400);
+    expect((await send("/oauth/token", { method: "POST", body: JSON.stringify(fields), headers: { "content-type": "application/json" } })).status).toBe(400);
+    expect((await form(fields)).status).toBe(200);
+  });
+
+  it("takes a refresh token back and ends its access", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    expect((await form({ token: refresh_token!, client_id: app.client!.client_id })).status).toBe(200);
+    expect((await refresh(app)).status).toBe(400);
+    expect((await callMcp(access_token)).status).toBe(401);
+  });
+
+  it("writes the library's own warnings as a code", async () => {
+    const warned = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no route"));
+    const query = new URLSearchParams({ response_type: "code", client_id: APP, redirect_uri: HOSTED }).toString();
+    expect((await post("/connected-apps/consent", { query }, "member-maya")).status).toBe(400);
+    expect(warned).toHaveBeenCalled();
+    expect(logs.some((line) => line.includes("LIBRARY_WARNING"))).toBe(true);
+    expect(logs.join("\n")).not.toContain("app.brightwell.example");
+  });
+});
+
 describe("the /mcp endpoint", () => {
   it("points an app without a valid token at the sign-in", async () => {
     for (const token of [null, "nonsense", "a:b:c", "x".repeat(5000)]) {
@@ -569,6 +650,29 @@ describe("the /mcp endpoint", () => {
     // A token in the URL counts for nothing.
     const { app } = await connect("member-maya");
     expect((await send(`/mcp?access_token=${encodeURIComponent(app.saved!.access_token)}`, { method: "POST", body: "{}" })).status).toBe(401);
+  });
+
+  it("logs a code when it can't look the connection up, and sends nothing", async () => {
+    const { app } = await connect("member-maya");
+    const real = env.OPERATIONS_DB;
+    const failing = {
+      prepare: (sql: string) => {
+        if (sql.includes("JOIN principals")) throw new Error("D1 is down for member-maya");
+        return real.prepare(sql);
+      },
+    };
+    const response = await send(
+      "/mcp",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${app.saved!.access_token}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      },
+      { ...sessionEnv, OPERATIONS_DB: failing } as unknown as typeof env,
+    );
+    expect(response.status).toBe(503);
+    expect(logs.some((line) => line.includes("CONNECTION_LOOKUP_FAILED"))).toBe(true);
+    expect(logs.join("\n")).not.toContain("D1 is down");
   });
 
   it("refuses a token whose permission isn't reading", async () => {
