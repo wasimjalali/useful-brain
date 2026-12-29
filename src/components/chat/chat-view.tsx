@@ -129,7 +129,8 @@ function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: str
   // id was dismissed so the same URL does not bring it back.
   const viewAsParam = searchParams?.get("viewAs") || null;
   const [dismissedViewAs, setDismissedViewAs] = useState<string | null>(null);
-  const viewAsId = viewAsParam !== dismissedViewAs ? viewAsParam : null;
+  // New chat ends View as at once, though the address says so only when its page is here.
+  const viewAsId = viewAsParam !== dismissedViewAs && !(switching && newChatChosen) ? viewAsParam : null;
   // /chat?scope=<documentId> scopes a new chat's first question. It's read from the URL, not the page's props, so
   // New chat (which moves the URL to a bare /chat) and dropping the chip both end it: Next keeps
   // useSearchParams in step with history.pushState and replaceState, but not the server page's props.
@@ -372,8 +373,11 @@ function ChatView({
       const path = `/chat/${id}`;
       if (window.location.pathname === path) return;
       onStarted(id);
-      // Keep the query string: it carries the open evidence panel.
-      window.history.replaceState(null, "", `${path}${window.location.search}`);
+      // Keep the query string: it carries the open evidence panel. The scope was the first question's alone.
+      const params = new URLSearchParams(window.location.search);
+      params.delete("scope");
+      const query = params.toString();
+      window.history.replaceState(null, "", `${path}${query ? `?${query}` : ""}`);
     });
   }
 
@@ -384,8 +388,8 @@ function ChatView({
       return;
     }
     void chat.submit(question, { repeatOf });
-    // The document was the first question's alone.
-    if (scoped) dropScope();
+    // The document was the first question's alone. View as has no chat to move to, which would end it.
+    if (viewAsId && scoped) dropScope();
   }
   const taken = useRef(false);
   useEffect(() => {
@@ -393,7 +397,9 @@ function ChatView({
     if (heldQuestion === null || taken.current || switching || pathname !== "/chat") return;
     taken.current = true;
     holdQuestion(null);
-    send(heldQuestion);
+    const meant = new URLSearchParams(heldQuestion.to.split("?")[1]);
+    if (meant.get("scope") === scopeDocumentId && meant.get("viewAs") === viewAsId) send(heldQuestion.text);
+    else editQuestion(heldQuestion.text);
   });
 
   // --- evidence panel ------------------------------------------------------
@@ -827,8 +833,9 @@ function ChatView({
       savedTitle ??
       deriveConversationTitle(turns[0].question))
     : "";
-  const shownPending = chat.pendingQuestion ?? (chat.conversationId === null ? heldQuestion : null);
-  const showScope = scoped !== null && turns.length === 0 && !shownPending;
+  const shownPending = chat.pendingQuestion ?? (chat.conversationId === null ? (heldQuestion?.text ?? null) : null);
+  // Also after a first question that failed before Brain stored it: the next one is still about the document.
+  const showScope = scoped !== null && chat.conversationId === null && !shownPending;
   const placeholder = viewed
     ? `Ask as ${viewed.displayName}`
     : turns.length > 0 || shownPending
@@ -871,7 +878,7 @@ function ChatView({
             ? () => {
                 if (heldQuestion !== null) {
                   holdQuestion(null);
-                  editQuestion(heldQuestion);
+                  editQuestion(heldQuestion.text);
                   return;
                 }
                 acted.current = true;
@@ -942,8 +949,11 @@ function ChatView({
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
-                // It names the answer it repeats: sent unchanged, the question keeps its document and its place, as in Retry.
-                onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
+                // It names the answer it repeats: sent unchanged, the question keeps its document and its place, as in
+                // Retry. Once its request was answered it's a new question: the answer may be in another document.
+                onEditQuestion={() =>
+                  editQuestion(turn.question, turn.requestOutcome?.outcome === "answered" ? undefined : (messageIdOf(turn) ?? undefined))
+                }
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}

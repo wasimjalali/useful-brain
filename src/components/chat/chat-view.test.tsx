@@ -266,6 +266,17 @@ describe("empty chat", () => {
     expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
   });
 
+  it("a new question after a first one that was never stored stays on the document, and the chip says so", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
+    askQuestion("one");
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    askQuestion("two");
+    await waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "two", scopeDocumentId: "bw_hr_parental_leave_policy" });
+  });
+
   it("a scoped new chat opens the document beside it and says what it asks about", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
     renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
@@ -665,13 +676,15 @@ describe("no evidence", () => {
     expect(screen.queryByText("Requested")).toBeNull();
   });
 
+  // An answered request's answer may be in another document, so asking again names no answer: a repeat keeps its document.
   it.each([
-    ["unchanged names the answer it repeats, which keeps its document", "", "msg-refusal"],
-    ["edited is a new question", " And in Dublin?", undefined],
-  ])("Ask again on an answered request, sent %s", async (_name, added, repeatOfMessageId) => {
+    ["Ask again", "answered", "", undefined],
+    ["Edit question", "declined", "", "msg-refusal"],
+    ["Edit question", "declined", " And in Dublin?", undefined],
+  ] as const)("%s on a request that was %s, sent with %j added, repeats %s", async (button, outcome, added, repeatOfMessageId) => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
-    renderChat({ askAction, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome: "answered", refusedAgain: false } }] });
-    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    renderChat({ askAction, initialTurns: [{ ...refusalTurn, requestOutcome: { outcome, refusedAgain: false } }] });
+    fireEvent.click(screen.getByRole("button", { name: button }));
     const field = screen.getByLabelText<HTMLTextAreaElement>("Question");
     expect(field).toHaveValue(refusalTurn.question);
     if (added) fireEvent.change(field, { target: { value: `${field.value}${added}` } });

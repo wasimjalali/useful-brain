@@ -225,12 +225,16 @@ export function AppShell({
     return () => clearTimeout(timer);
   }, [switching, target]);
   // A held question whose page never came (the person went elsewhere, or Back) is the blank chat's unsent one again.
-  const [heldQuestion, holdQuestion] = useState<string | null>(null);
+  const [heldQuestion, setHeldQuestion] = useState<ShellContextValue["heldQuestion"]>(null);
+  const holdQuestion = useCallback(
+    (text: string | null) => setHeldQuestion(text === null ? null : { text, to: target }),
+    [target],
+  );
   useEffect(() => {
     if (heldQuestion === null || switching || pathname === "/chat") return;
-    writeDraft(NEW_CHAT, heldQuestion);
+    writeDraft(NEW_CHAT, heldQuestion.text);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    holdQuestion(null);
+    setHeldQuestion(null);
   }, [heldQuestion, pathname, switching]);
   const targetPath = target.split("?")[0];
   // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
@@ -514,6 +518,7 @@ export function AppShell({
       navigate,
       switching,
       heldQuestion,
+      holdQuestion,
       navigated,
       deletedChats,
       retrievalMode,

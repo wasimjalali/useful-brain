@@ -60,9 +60,10 @@ export type ShellContextValue = {
   switching: boolean;
   /**
    * A question sent in the blank chat while its page was still on its way. That page brings its own view of the chat,
-   * and the document it's about, so the question waits here and is asked there.
+   * and the document it's about, so the question waits here and is asked there. `to` is that page's address: another
+   * page that lands instead may be about another document or person, and doesn't ask it.
    */
-  heldQuestion: string | null;
+  heldQuestion: { text: string; to: string } | null;
   holdQuestion: (question: string | null) => void;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
