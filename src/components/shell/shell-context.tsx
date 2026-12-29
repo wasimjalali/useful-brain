@@ -55,6 +55,8 @@ export type ShellContextValue = {
   newChat: (options?: { chosen?: boolean; pushUrl?: boolean }) => void;
   /** Goes to a page of the app. The rail follows at once, and a page slow to arrive shows its skeleton. */
   navigate: (href: string) => void;
+  /** A page is on its way. Writing to the address now would make Next drop it (it discards a pending navigation). */
+  switching: boolean;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
   /** The newest request outcome this tab has shown (its `resolvedAt`), 0 before any. */

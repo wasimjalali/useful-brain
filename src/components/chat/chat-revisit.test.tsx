@@ -12,6 +12,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
@@ -43,7 +44,7 @@ const view = (id: string, turns: ChatTurnState[], running: RunningTurnView | nul
 let brain: Record<string, ConversationView>;
 let reread: Record<string, () => Promise<ActionResult<ConversationView>>>;
 let requests: string[];
-const loadDocument = vi.fn(async () => actionFailure(new AppError("NOT_FOUND", "x", false)));
+const loadDocument = vi.fn(async (): Promise<ActionResult<DocumentResponse>> => actionFailure(new AppError("NOT_FOUND", "x", false)));
 
 beforeEach(() => {
   clearViewport();
@@ -467,6 +468,50 @@ describe("revisiting a chat", () => {
     expect(loadDocument).toHaveBeenCalledExactlyOnceWith({ documentId: "d1" });
     expect(await screen.findByText("This document isn't available")).toBeInTheDocument();
     expect(window.location.search).toContain("doc=d1");
+  });
+
+  describe("a new chat started from an open document", () => {
+    const handbook: DocumentResponse = {
+      id: "d1",
+      title: "Handbook",
+      version: "1.0",
+      effectiveDate: "2026-02-01",
+      reviewBy: null,
+      ownerDepartment: "HR",
+      fileName: "handbook.md",
+      readers: { kind: "everyone", names: [] },
+      hasOriginal: false,
+      sections: [{ heading: "Leave", text: "Ask your manager." }],
+    };
+    beforeEach(() => void loadDocument.mockResolvedValue(actionSuccess(handbook)));
+    afterEach(() => void loadDocument.mockResolvedValue(actionFailure(new AppError("NOT_FOUND", "x", false))));
+
+    it("keeps the document it asks about, and shows the question asked there", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+      renderApp({ start: "/chat/c1?evidence=cited&doc=d1", askAction });
+      fireEvent.click(await screen.findByRole("button", { name: "Expand" }));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about this" })));
+
+      expect(window.location.pathname).toBe("/chat");
+      expect(new URLSearchParams(window.location.search).get("scope")).toBe("d1");
+      expect(await screen.findByRole("group", { name: "Asking about Handbook" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "who do I ask?" } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "who do I ask?", scopeDocumentId: "d1" });
+      expect(askAction.mock.calls[0][0].conversationId).toBeNull();
+      expect(within(screen.getByRole("log")).getByText("who do I ask?")).toBeInTheDocument();
+      expect(screen.queryByText("first question")).toBeNull();
+    });
+
+    it("goes to the blank chat's own address from Search's New chat", async () => {
+      renderApp({ start: "/chat/c1?evidence=cited&doc=d1" });
+      await screen.findByRole("heading", { level: 2, name: "Handbook" });
+      fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+      const search = await screen.findByRole("dialog", { name: "Search" });
+      await act(async () => void fireEvent.click(await within(search).findByRole("option", { name: /New chat/ })));
+      expect(screen.queryByText("first question")).toBeNull();
+      expect(`${window.location.pathname}${window.location.search}`).toBe("/chat");
+    });
   });
 
   describe("an unsent question", () => {

@@ -517,6 +517,29 @@ test("a Library row opens the document beside the list, and Ask about this scope
   await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
 });
 
+test("Ask about this from a cited passage scopes a new chat to that document, wide and in the sheet", async ({ page }) => {
+  const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_hr_parental_leave_policy")!;
+  const title = titleOf(item.documentId);
+  for (const width of [1440, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await askStarter(page, item);
+    const left = new URL(page.url()).pathname;
+    await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().click();
+    if (width >= 1200) await page.getByRole("complementary", { name: "Document" }).getByRole("button", { name: "Expand" }).click();
+    await page.getByRole("button", { name: "Ask about this" }).click();
+
+    await expect(page).toHaveURL((url) => url.pathname === "/chat" && url.searchParams.get("scope") === item.documentId);
+    await expect(page.getByRole("group", { name: `Asking about ${title}` })).toBeVisible();
+    // The question gets its own chat, and that's the one on screen.
+    const question = `Who feeds the office zebra at ${width}?`;
+    await page.getByRole("textbox", { name: "Question" }).fill(question);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page).toHaveURL((url) => /^\/chat\/[^/]+$/.test(url.pathname) && url.pathname !== left);
+    await expect(page.getByRole("log").getByText(question, { exact: true })).toBeVisible();
+    await expect(page.getByRole("log").getByText(item.question, { exact: true })).toHaveCount(0);
+  }
+});
+
 test("below 1200px the reader is a sheet with Ask about this in its header", async ({ page }, info) => {
   const id = "bw_hr_parental_leave_policy";
   // Pictures for the report, not baselines.
