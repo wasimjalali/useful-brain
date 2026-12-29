@@ -4,11 +4,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { MAX_REREAD_TRIES } from "../../../src/lib/connectors/drive-listing";
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
+import { reserveCheckRun } from "../../../src/lib/ingest/draft-checks";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { syncFileId } from "../../../src/lib/store/connector-syncs";
-import { activeGenerationId, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
+import { activeGenerationId, ensureDraftGeneration, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import {
   autoPromoteDraft,
@@ -586,6 +587,54 @@ describe("PDFs an older reader read", () => {
     expect(await run(id)).toBe("no_changes");
     expect((await syncRow(id)).generation_id).toBeNull();
     expect(await reads()).toEqual([{ file_id: LEASE, reader: PDF_READER, failed_tries: 0 }]);
+  });
+
+  /** Leaves today with `today` check runs, and the ones before them on the day before. */
+  async function checkRuns(today: number): Promise<void> {
+    await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = started_at - ?").bind(24 * 60 * 60 * 1000).run();
+    for (let index = 0; index < today; index += 1) {
+      const id = `g-runs-${crypto.randomUUID()}`;
+      await ensureDraftGeneration(db(), id);
+      await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, started_at) VALUES (?, 'passed', ?)").bind(id, Date.now()).run();
+    }
+  }
+
+  it("still reads one again after 5 of the day's check runs", async () => {
+    await liveLease({ body: "Only the cover sheet." });
+    await checkRuns(5);
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    expect((await leaseIn((await syncRow(id)).generation_id!))!.body).toContain(TEXT);
+  });
+
+  it("leaves it for the next day after 6, so an admin's upload is checked at once", async () => {
+    await liveLease({ body: "Only the cover sheet." });
+    await checkRuns(6);
+    const id = await queue();
+    expect(await run(id)).toBe("no_changes");
+    expect((await syncRow(id)).generation_id).toBeNull();
+    const { draft, created } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    expect(created).toBe(true);
+    await env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'upload' WHERE generation_id = ?").bind(draft.generationId).run();
+    expect(await reserveCheckRun(db(), draft.generationId, "upload")).toBe("started");
+    // The next day it's read.
+    await env.CORPUS_DB.prepare("UPDATE drafts SET closed_at = 1 WHERE generation_id = ?").bind(draft.generationId).run();
+    await checkRuns(0);
+    expect(await run(await queue())).toBe("succeeded");
+  });
+
+  it("brings in the folder's own changes after 6, and keeps why a waiting one failed before", async () => {
+    putLease(UNREADABLE);
+    await synced();
+    await env.CORPUS_DB.prepare("UPDATE drive_pdf_reads SET reader = reader - 1").run();
+    const [issue] = await driveFileIssues(db(), folderId);
+    await env.SOURCES.put(syncedObjectKey(folderId, issue!.version), readable(TEXT));
+    await checkRuns(6);
+    drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Thursdays.", { parent: SUBFOLDER });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    expect((await syncRow(id)).changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["changed Engineering/Deploys.md"]);
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
   });
 
   it("brings in one that failed before, by itself", async () => {
