@@ -1,4 +1,5 @@
 import { isTerminalTurnEvent, parseTurnEvent, type TurnEvent } from "@/lib/cf/turn-events";
+import type { TurnProgressReply } from "@/lib/cf/turn-progress";
 
 /** The part of a browser EventSource the feed uses (a test passes its own). */
 export type EventSourceLike = {
@@ -178,4 +179,15 @@ export function pollTurn(requestId: string, options: PollTurnOptions): () => voi
     stopped = true;
     if (timer !== null) cancel(timer);
   };
+}
+
+/**
+ * Where Brain stored the asker's request, or null when it never got it. Signed
+ * out reads as null too: asking then says so. Throws when Brain can't say.
+ */
+export async function findTurn(requestId: string): Promise<Pick<TurnProgressReply, "conversationId" | "messageId"> | null> {
+  const response = await fetch(`/api/turns/${encodeURIComponent(requestId)}`, { cache: "no-store" });
+  if (response.status === 404 || response.status === 401) return null;
+  if (!response.ok) throw new Error(`The turn couldn't be read (${response.status}).`);
+  return (await response.json()) as TurnProgressReply;
 }

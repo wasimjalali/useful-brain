@@ -488,6 +488,7 @@ describe("error and retry", () => {
   });
 
   it("retries a live failure through the stored message id", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "failed", conversationId: "conversation-1", messageId: "msg-live-failed" })));
     const askAction = vi
       .fn<AskAction>()
       .mockResolvedValueOnce(actionSuccess(grounded))

@@ -1,6 +1,6 @@
 /**
  * Turn progress is host-controlled: a payload carries only a stage enum (or
- * a terminal snapshot) and has no field that could hold model text, tool
+ * a terminal snapshot) and the turn's own ids, and has no field that could hold model text, tool
  * arguments, evidence text or the question itself. The stage set is a
  * closed union; unknown stages are rejected rather than defaulted.
  */
@@ -47,6 +47,13 @@ export type TurnProgress =
   | { stage: "writing"; passages?: number }
   | { stage: "done" }
   | { stage: "failed"; errorCode: TurnFailureCode };
+
+/**
+ * GET /turns/:id/progress: the progress plus where the turn is stored, by id
+ * only. Sent to the turn's owner alone, so a page that lost its connection
+ * finds the same turn again.
+ */
+export type TurnProgressReply = TurnProgress & { conversationId: string; messageId: string };
 
 export function isTurnStage(value: unknown): value is TurnStage {
   return (

@@ -387,6 +387,7 @@ describe("revisiting a chat", () => {
 
   it("Retry after a revisit never sends an id Brain didn't give", async () => {
     // It failed before Brain stored anything.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
     const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
     brain.c1 = view("c1", []);
     renderApp({ askAction });
