@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import worker from "../src";
 import { handleAdminGithubRoute } from "../src/routes/admin-github";
 import { syncBatchId } from "../../../src/lib/store/connector-syncs";
+import { promoteGeneration, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -635,6 +636,92 @@ describe("settings that aren't live yet", () => {
           "DELETE FROM documents WHERE id = 'gh-live'",
         ].map((sql) => env.CORPUS_DB.prepare(sql)),
       );
+    }
+  });
+
+  it("compares with the sync that made the live version, not the newest sync", async () => {
+    let { revision } = await connected();
+    let clock = Date.now();
+    const unsynced = async () => (await call(BASE)).body.connector.unsynced;
+    const point = async (pathPrefix: string) => {
+      const { body } = await call(`${BASE}/edit`, {
+        repository: CONNECT.repository, branch: "main", pathPrefix, readers: CONNECT.readers, revision,
+      });
+      revision = body.connector.revision;
+    };
+    /** A sync of the saved place, ended as the workflow ends one. */
+    const sync = async (status: "succeeded" | "no_changes", generationId: string | null = null) => {
+      const key = `sync-key-live-${(clock += 1)}`;
+      expect((await call(`${BASE}/sync`, { idempotencyKey: key })).status).toBe(200);
+      await env.CORPUS_DB.prepare(
+        "UPDATE connector_syncs SET status = ?, generation_id = ?, created_at = ?, finished_at = ? WHERE idempotency_key = ?",
+      ).bind(status, generationId, clock, clock, key).run();
+    };
+    const draft = async () =>
+      (await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" })).draft.generationId;
+    const promote = async (generationId: string) => {
+      await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(generationId).run();
+      await promoteGeneration(env.CORPUS_DB as never, generationId);
+    };
+    /** Syncs the saved place into its own draft. The sync is requested before the draft opens, as Brain requires. */
+    const syncDraft = async () => {
+      await sync("succeeded");
+      const generationId = await draft();
+      await env.CORPUS_DB.prepare("UPDATE connector_syncs SET generation_id = ? WHERE created_at = ?").bind(generationId, clock).run();
+      return generationId;
+    };
+    const rollBack = (generationId: string) =>
+      rollbackGeneration(env.CORPUS_DB as never, generationId, (clock += 1), {
+        adminPrincipalId: "member-jordan",
+        requestId: `rollback-${clock}`,
+      });
+    try {
+      const uploadsOnly = await draft();
+      await promote(uploadsOnly);
+      // No sync yet, and live documents from uploads only.
+      expect(await unsynced()).toBe(false);
+
+      const docs = await syncDraft();
+      await promote(docs);
+      const docsAgain = await syncDraft();
+      await promote(docsAgain);
+      await rollBack(docs);
+      // The same place.
+      expect(await unsynced()).toBe(false);
+
+      await point("guides");
+      expect(await unsynced()).toBe(true);
+      const guides = await syncDraft();
+      // The newest sync read the saved place, but its draft is still open, then discarded.
+      expect(await unsynced()).toBe(true);
+      await failDraft(env.CORPUS_DB as never, guides, "DISCARDED");
+      expect(await unsynced()).toBe(true);
+
+      const published = await syncDraft();
+      await promote(published);
+      expect(await unsynced()).toBe(false);
+      // A later upload keeps the synced files.
+      await promote(await draft());
+      expect(await unsynced()).toBe(false);
+
+      // Another place.
+      await rollBack(docs);
+      expect(await unsynced()).toBe(true);
+      // A sync that found nothing to change speaks for the version live since the last rollback, not before it.
+      await sync("no_changes");
+      expect(await unsynced()).toBe(false);
+      await rollBack(published);
+      await point("docs");
+      expect(await unsynced()).toBe(true);
+
+      // Back to before any GitHub files.
+      await rollBack(uploadsOnly);
+      expect(await unsynced()).toBe(true);
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("DELETE FROM connector_syncs"),
+        env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = NULL"),
+      ]);
     }
   });
 });
