@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 
 /**
  * Focuses an element and says which kind of focus it got. jsdom's `:focus-visible` doesn't follow the browser's rule,
@@ -8,5 +8,6 @@ export function focusAs(input: "keyboard" | "mouse", element: HTMLElement) {
   const matches = element.matches.bind(element);
   element.matches = ((selector: string) =>
     selector === ":focus-visible" ? input === "keyboard" : matches(selector)) as typeof element.matches;
+  if (input === "keyboard") fireEvent.keyDown(document.body, { key: "Tab" });
   act(() => element.focus());
 }

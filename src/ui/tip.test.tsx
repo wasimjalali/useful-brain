@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { focusAs } from "@/test/focus";
@@ -31,6 +31,17 @@ describe("Tip on focus", () => {
   it("stays shut when focus isn't the keyboard's", () => {
     const button = iconButton();
     focusAs("mouse", button);
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  // Chrome can call that handed-back focus visible: the menu button cancelled the mouse's own focus.
+  it("stays shut after a pointer press, even when the browser calls the focus visible", () => {
+    const button = iconButton();
+    focusAs("keyboard", button);
+    act(() => button.blur());
+    fireEvent.pointerDown(document.body);
+    act(() => button.focus());
     expect(button).toHaveFocus();
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
