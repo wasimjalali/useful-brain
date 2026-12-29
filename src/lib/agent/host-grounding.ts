@@ -1,6 +1,7 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
   claimChecker,
+  hasShortSentence,
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
@@ -257,6 +258,9 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
       const cited = new Set(citedMarkerIndexes(trimmed));
       // Sentences, and a table's rows: a table is one paragraph, cited as a block.
       const claims = paragraphClaims(withoutMarkers(trimmed));
+      if (hasShortSentence(claims)) {
+        return paragraph;
+      }
       const additions: number[] = [];
       for (const { label, supports } of labels) {
         if (!cited.has(label) && claims.some(supports)) {

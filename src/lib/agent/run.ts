@@ -1046,6 +1046,10 @@ export async function runKnowledgeAgent(input: {
     Boolean(budgetErrorMessage) ||
     input.abort?.signal.aborted === true ||
     wall.aborted;
+  if (keepsFound && !aborted) {
+    // The turn doesn't fail any more, so this is the only record that a search did.
+    console.warn("facts_kept_beside_failed_search");
+  }
   if (early && early.released.length > 0 && !aborted && !searchFailed) {
     early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
   }

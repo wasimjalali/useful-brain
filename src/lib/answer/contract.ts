@@ -242,7 +242,7 @@ function paragraphSupportedByCitations(
 }
 
 const LIST_MARKER = /^(?:[-*+•]|\d{1,2}[.)])\s+/u;
-/** A short name, a colon, a space and a value, compared as `cellKey` writes them. A heading or a table row is neither. */
+/** A short name, a colon, a space and a value, compared as `cellKey` writes them. A "#" heading or a table row is neither. */
 const LABEL_VALUE = /^[^:.!?|#]*\p{L}[^:.!?|#]*:\s[^|]*[\p{L}\p{N}][^|]*$/u;
 /** A line that is bold from end to end is a heading in all but name. */
 const BOLD_LINE = /^(\*\*|__)(?:(?!\1).)+\1$/u;
@@ -254,8 +254,11 @@ function factLineKey(line: string): string {
 
 /**
  * Where `passage` holds the paragraph as one whole "Label: value" line, a list marker and emphasis aside. Signs and
- * punctuation count, so "24%" is not "24". A line that may be only a piece of one is left out: extracted text wraps
- * long lines, and a chunk can start or stop inside one. `startsWhole`: the passage's first line is known to be whole.
+ * punctuation count, so "24%" is not "24". A line that may be only a piece of one is left out: a chunk can start or stop
+ * inside a line, so its last one never counts and its first only with a list marker or `startsWhole` (it's known to be
+ * whole), and between other lines it needs a list marker, a blank line or a full stop at each end. Two things still
+ * pass: a heading in plain text, which looks like any other line, and a wrapped line that breaks after "approx.".
+ * A line with a bracketed number is left out, since "[5] days" would show as a citation and "days".
  */
 export function factLineRanges(paragraph: string, passage: string, startsWhole: boolean): Array<{ start: number; end: number }> {
   const key = factLineKey(withoutMarkers(paragraph));
@@ -268,8 +271,8 @@ export function factLineRanges(paragraph: string, passage: string, startsWhole: 
     const [before, after] = [lines[at - 1]?.trim(), lines[at + 1]?.trim()];
     const starts =
       LIST_MARKER.test(line) || (before === undefined ? startsWhole : before === "" || ENDS_SENTENCE.test(before));
-    const ends = ENDS_SENTENCE.test(line) || after === "" || (after !== undefined && LIST_MARKER.test(after));
-    if (starts && ends && !BOLD_LINE.test(line.replace(LIST_MARKER, "")) && factLineKey(line) === key) {
+    const ends = after !== undefined && (ENDS_SENTENCE.test(line) || after === "" || LIST_MARKER.test(after));
+    if (withoutMarkers(raw) === raw && starts && ends && !BOLD_LINE.test(line.replace(LIST_MARKER, "")) && factLineKey(line) === key) {
       const start = offset + raw.length - raw.trimStart().length;
       found.push({ start, end: start + line.length });
     }
@@ -666,7 +669,7 @@ export function claimChecker(passages: string[], context: PreviousPassages = new
   let tables: SourceTable[] | undefined;
   return (claim) => {
     if (claim.kind === "sentence") {
-      if (claim.text.split(" ").length < 3) return false;
+      if (isShort(claim.text)) return false;
       prose ??= passages.map(normalizeSupportText);
       return prose.some((passage) => passage.includes(claim.text));
     }
@@ -674,6 +677,18 @@ export function claimChecker(passages: string[], context: PreviousPassages = new
     tables ??= passages.flatMap((passage) => sourceTables(passage, passages, context));
     return tables.some((source) => tableBound(claim, source));
   };
+}
+
+/**
+ * Whether a paragraph has a sentence too short for `claimChecker`. The host adds no citation to one: another passage can
+ * hold its longer sentence and contradict the short one ("Impact: Low. Relay cannot deliver sync events.").
+ */
+export function hasShortSentence(claims: Claim[]): boolean {
+  return claims.some((claim) => claim.kind === "sentence" && isShort(claim.text));
+}
+
+function isShort(sentence: string): boolean {
+  return sentence.split(" ").length < 3;
 }
 
 /**
@@ -693,7 +708,7 @@ export function addSupportedCitations(
   }));
   return paragraphs.map((paragraph) => {
     const claims = paragraphClaims(paragraph.text);
-    if (claims.length === 0) {
+    if (claims.length === 0 || hasShortSentence(claims)) {
       return paragraph;
     }
     const cited = new Set(paragraph.citations);

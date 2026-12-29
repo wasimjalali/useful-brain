@@ -247,7 +247,7 @@ describe("grounded answer contract", () => {
 });
 
 describe("a fact too short for sentence matching", () => {
-  const ENTRY = "- **Impact:** Critical. Relay cannot deliver sync events to Hub.\n- **Owner:** Platform.\n- **Discount:** 24%.\n- **Window:** 30\ndays with approval.";
+  const ENTRY = "- **Impact:** Critical. Relay cannot deliver sync events to Hub.\n- **Owner:** Platform.\n- **Discount:** 24%.\n- **Window:** 30\ndays with approval.\n- **Tier:** Gold.";
   const items = (...texts: string[]) =>
     texts.map((text, index) => ({
       rank: index + 1,
@@ -260,7 +260,7 @@ describe("a fact too short for sentence matching", () => {
       tokenEstimate: 20,
       citationLabel: `[${index + 1}]`,
     }));
-  const answer = (text: string, evidence = items(ENTRY, "- **Impact:** Low.\n- **Owner:** Support."), citations = ["[1]"]) =>
+  const answer = (text: string, evidence = items(ENTRY, "- **Impact:** Low.\n- **Owner:** Support.\n- **Tier:** Gold."), citations = ["[1]"]) =>
     answerFromEvidence(JSON.stringify({ answerType: "grounded", paragraphs: [{ text, citations }] }), evidence);
 
   it.each([
@@ -271,9 +271,17 @@ describe("a fact too short for sentence matching", () => {
   });
 
   it("cites no other passage that holds the same short line", () => {
-    const evidence = items("- Impact: Critical.", "- Impact: Critical.");
+    const evidence = items("- Impact: Critical.\n\nMore.", "- Impact: Critical.\n\nMore.");
     expect(answer("Impact: Critical.", evidence).paragraphs).toEqual([{ text: "Impact: Critical.", citations: ["[1]"] }]);
     expect(answer("Impact: Critical.", evidence, []).answerType).toBe("insufficient_evidence");
+  });
+
+  it("gets no citation from the host when only the short part differs between two passages", () => {
+    const evidence = items("- Impact: Critical. Relay cannot deliver sync events.\n- Tier: Gold.", "- Impact: Low. Relay cannot deliver sync events.\n- Tier: Gold.");
+    const critical = "Impact: Critical. Relay cannot deliver sync events.";
+    expect(answer(critical, evidence).paragraphs).toEqual([{ text: critical, citations: ["[1]"] }]);
+    expect(answer(critical, evidence, []).answerType).toBe("insufficient_evidence");
+    expect(answer("Impact: Low. Relay cannot deliver sync events.", evidence).answerType).toBe("insufficient_evidence");
   });
 
   it.each([
@@ -296,8 +304,11 @@ describe("a fact too short for sentence matching", () => {
     ["a table cell", "| Impact: Critical | Owner |\n|---|---|\n| Impact: Critical | Platform |"],
     ["a chunk's first line, which may have lost its start", "Impact: Critical\n\nMore."],
     ["a chunk's last line, which may have lost its end", "More.\n\n- Impact: Critical"],
+    ["a chunk's last line that stops after a sentence", "More.\n\n- Impact: Critical."],
   ])("refuses %s", (_label, passage) => {
-    expect(answer("Impact: Critical", items(passage)).answerType).toBe("insufficient_evidence");
+    for (const text of ["Impact: Critical", "Impact: Critical."]) {
+      expect(answer(text, items(passage)).answerType).toBe("insufficient_evidence");
+    }
   });
 });
 

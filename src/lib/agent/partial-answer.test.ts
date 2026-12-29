@@ -151,7 +151,10 @@ describe("a turn with one failed search beside others that worked", () => {
     ["a draft that lost its citations", TERM, `${TERM}[2][4]`],
     ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM}[2][4]`],
   ])("keeps the cited facts of %s and says a part is missing, without a model pass", async (_label, draft, kept) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { result, hostPass } = await ask(draft, failed);
+    expect(warn.mock.calls).toEqual([["facts_kept_beside_failed_search"]]);
+    warn.mockRestore();
     expect(result.finalResponse).toBe(kept);
     expect(result.missingPart).toBe(true);
     expect(result.aborted).toBe(false);

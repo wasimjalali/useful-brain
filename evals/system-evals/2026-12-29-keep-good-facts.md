@@ -15,9 +15,10 @@ Two ways a good fact got lost (#429, #430):
 
 **A short fact** passes when its paragraph is, word for word, one whole "Label: value" line of a passage it cites. A list
 marker, bold and letter case aside, everything counts, signs and punctuation too. Refused: a piece of a line, a changed
-value, a line from a passage it doesn't cite, a heading, a table cell, and a line that a chunk's edge or a wrapped line
-may have cut. The rule never adds a citation, because many passages can hold the same short line ("Impact: Critical."
-stands under five error codes).
+value, a line from a passage it doesn't cite, a section's or "#" heading, a line bold from end to end, a table cell, a line
+with a bracketed number, and a line that a chunk's edge may have cut. The host never adds a citation to such a paragraph,
+because many passages can hold the same short line ("Impact: Critical." stands under five error codes). Changes made after
+review are under "After review".
 
 **A failed search** no longer throws away cited facts from the others. They show with the existing line that a part wasn't
 found. Without a cited fact the turn stays unavailable, never a refusal, and so does a turn that proposes a ticket. Ranking
@@ -25,17 +26,18 @@ is the same, and no unranked result is used.
 
 ## Replay without a model
 
-`replay.ts` runs the 935 turns recorded on 2026-12-28 (16 runs) through `main` (`b9a4d154`) and this branch. The repair pass
-wasn't recorded, so it's off on both sides.
+`replay.ts` runs 1,225 recorded turns through `main` (`b9a4d154`) and this branch: 935 from 2026-12-28 (16 runs) and the 290 of
+this PR's three runs. The repair pass wasn't recorded, so it's off on both sides. The table is for the code after review.
+Before the gate, the 935 gave the same picture.
 
 | Replay | Result |
 | --- | --- |
-| As it happened | 2 turns differ, both bt036, and both now keep "**Impact:** Critical." |
-| Trap, unanswerable and permission questions, as it happened (240) | none differ |
-| With a last search that fails: answers with cited facts (755) | all kept, with the missing-part line |
-| With a last search that fails: refusals (166), empty drafts (4), drafts that need a repair (10) | all unavailable |
+| As it happened | 3 turns differ, all bt036, and all now keep "**Impact:** Critical." |
+| Trap, unanswerable and permission questions, as it happened (335) | none differ |
+| With a last search that fails: answers with cited facts (981) | all kept, with the missing-part line |
+| With a last search that fails: refusals (225), empty drafts (4), drafts that need a repair (15) | all unavailable |
 
-4 of the 755 are one permission question, "do my unused sick days transfer with me?". It answers from a document the asker
+6 of the 981 are one permission question, "do my unused sick days transfer with me?". It answers from a document the asker
 may read, with or without the failure, on both sides.
 
 ## The gate
@@ -92,10 +94,38 @@ failed.
 
 ## What the rules still leave out
 
-- A short fact on a chunk's first line without a list marker, or on its last line without a full stop, is refused: the chunk
-  may have cut it.
+Refused, though it may be right:
+
+- A short fact on a chunk's last line, or on its first line without a list marker: the chunk may have cut it.
+- A short fact stacked on other lines with no list marker, blank line or full stop between them, as in many document headers
+  ("Owner: People Ops" over "Status: Active").
+- A short fact with a bracketed number ("Cure period: [5] days"): the number reads as a citation and would be dropped.
 - Two short lines written as one paragraph are refused. The prompt asks for one copied line per paragraph.
 - A draft beside a failed search that would need the repair pass stays unavailable, since no extra model call is made.
+- A short fact quoted by the coverage or repair pass (#472).
+
+Let through, though it isn't a fact on its own line:
+
+- A heading in plain text with blank lines around it ("Severity: High"), common in extracted PDFs. It looks like any other line.
+- The first half of a wrapped line that breaks after an abbreviation ("Fee: approx." over "$500 per year").
+
+## After review
+
+Sonnet 5.6 and Opus 5.6 passed `f881e836`. Three gaps they found are closed since, and each makes the rule stricter:
+
+- The host adds no citation to a paragraph with a sentence under three words. Before, "Impact: Critical. Relay cannot deliver
+  sync events. [1]" could also get [2], a passage that says "Impact: Low." and then the same sentence.
+- A source line with a bracketed number is left out.
+- A chunk's last line is left out, also when it ends in a full stop.
+
+A turn that keeps facts beside a failed search now logs `facts_kept_beside_failed_search`, so it can be counted.
+
+**The paid runs stand for the new code, without a new run.** They ran at `b282eec8`. The replay gives the same result for the
+reviewed code and the new one on all 1,225 turns. All 290 answers this PR's runs stored, the 240 locked ones among them,
+also come out identical when rebuilt from each turn's final prose with its exact passages. On `main`'s code one of the 290
+differs: bt036.
+
+Still open: a short fact that changed can go unnoticed under an old answer (#473), and the slow reranker itself (#474).
 
 ## Reproduce
 
