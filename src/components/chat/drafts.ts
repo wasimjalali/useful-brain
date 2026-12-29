@@ -20,6 +20,9 @@ export function writeDraft(chat: string, text: string, repeatOf?: string): void 
   else drafts.delete(chat);
 }
 
+/** A question that never went out, back in the field ahead of what was typed there since. */
+export const unsentThen = (question: string, typed: string) => (typed.trim() ? `${question}\n${typed}` : question);
+
 /** The answer this chat's draft asks again, only while the draft is still exactly `text`. */
 export function draftRepeatOf(chat: string, text: string): string | undefined {
   const draft = drafts.get(chat);

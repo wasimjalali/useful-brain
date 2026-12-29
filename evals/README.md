@@ -7,6 +7,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
 | 2026-12-29 | System | [A lower relevance floor](system-evals/2026-12-29-trademark-guide.md) | **Search passes, answers not measured yet:** two locked runs decide. A floor of 0.035 instead of 0.05 finds 7 more expected documents on the two-document set and loses none, 6 of them for one question (#431), for 8% more evidence a turn; 0.04 sits on a cliff. Replay of 770 recorded searches; about $0.04 |
+| 2026-12-29 | System | [Host-first search with a rewrite](system-evals/2026-12-29-host-first-rewrite.md) | **Gate missed, nothing shipped.** The model rewrites a thin host search. Two pairs on the 100 tuning questions: 98 against 99, then 99 against 98, so host was one answer lower in pair 2. p50 1.08 and 1.15 s faster, p90 0.23 and 0.71 s slower, 0 leaks. `FIRST_SEARCH` stays `model`; about $0.70 |
 | 2026-12-29 | System | [Half answers](system-evals/2026-12-29-silent-losses.md) | **Over our limit, and no fix built.** 11 of 60 turns on 20 new questions lose a part without saying so (#442), all a figure to work out from two shown ones; 0 of 45 on the other shapes, 2 of 246 on the older sets. The planned fix would have changed none of them; cited sums are an open decision. About $0.77 |
 | 2026-12-29 | System | [What the coverage pass adds](system-evals/2026-12-29-coverage-additions.md) | No app code changes. Free replay of 1,953 turns: of 47 added paragraphs on tuning, 13 are right, 32 repeats and 2 from the wrong section. A same-section rule stops a repeat in 2 answers but can hide a second fact in a document without headings, so it isn't built; #495's rule would lose right answers, and headings in salvage (#448) change nothing. 6 tuning turns still lose a part silently (#442) |
 | 2026-12-29 | System | [Wrong answers that passed the fact check](system-evals/2026-12-29-wrong-statements.md) | **The score stays 115/120 on the tightened key.** Five wrong answers that had the right words now fail (#469). All 11 locked runs with stored answers rescored: no result changes; no model run, $0 |
@@ -95,6 +96,12 @@ results/2026-12-29-trademark-guide/
   replay.ts, report.md         plays them back through the pipeline with other settings
   run-locked.sh, check-locked.mjs   one locked run on this commit, and the rule it must meet
   run.sh, worker.ts, record.ts, search.ts, prove.ts   the recorder (an eval-only Worker) and its free proof
+results/2026-12-29-host-first-rewrite/
+  runs/                        two pairs, model against host, on the tuning and two-document sets, and the warm-ups, gzipped
+  app-and-harness.patch        the code measured and not shipped, on 76c5088d
+  run.sh, trace.patch, warm-questions.json     the driver, the trace logging and the warm-up questions
+  score.ts, score.txt          right answers, times, leaks, thin rate, model calls and the gate
+  question-searches.json, thin-rule.ts, .txt   the 100 tuning questions searched as asked, and the thin rule's free check
 results/2026-12-29-table-headers/
   replay.txt                   recorded drafts through `main` and the change, with replay-review-fixes.ts below
   accepted-quotes.ts, .txt     the quotes only the change accepts, and the chunks that hold them

@@ -21,13 +21,17 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
-import { draftRepeatOf, readDraft, writeDraft } from "./drafts";
+import { draftRepeatOf, readDraft, unsentThen, writeDraft } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
 /** The question field, for a control elsewhere in the thread. */
-export type QuestionField = { edit: (question: string) => void };
+export type QuestionField = {
+  edit: (question: string, repeatOf?: string) => void;
+  /** Puts a question that never went out back, keeping what was typed since. */
+  putBack: (question: string) => void;
+};
 
 type ChatWorkspaceProps = {
   /** Lets an answer put its question back in the field. */
@@ -136,7 +140,13 @@ export function ChatWorkspace({
     setQuestion(picked);
     setFocusRequest((n) => n + 1);
   }
-  useImperativeHandle(field, () => ({ edit: pick }));
+  useImperativeHandle(field, () => ({
+    edit: (edited, repeatOf) => {
+      pick(edited);
+      if (draftKey) writeDraft(draftKey, edited, repeatOf);
+    },
+    putBack: (unsent) => pick(unsentThen(unsent, question)),
+  }));
 
   const composer = (
     <ChatComposer

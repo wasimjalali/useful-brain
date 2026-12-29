@@ -1,0 +1,239 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_lead": {
+      "user_id": "eng_lead",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_dir": {
+      "user_id": "eng_dir",
+      "roles": [
+        "director"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "hr_generalist": {
+      "user_id": "hr_generalist",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "hr_manager": {
+      "user_id": "hr_manager",
+      "roles": [
+        "hr_manager"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "fin_analyst": {
+      "user_id": "fin_analyst",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "fin_manager": {
+      "user_id": "fin_manager",
+      "roles": [
+        "finance_manager"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "cfo": {
+      "user_id": "cfo",
+      "roles": [
+        "executive"
+      ],
+      "departments": [
+        "executive",
+        "finance"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "sales_manager": {
+      "user_id": "sales_manager",
+      "roles": [
+        "sales_manager"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "support_manager": {
+      "user_id": "support_manager",
+      "roles": [
+        "support_manager"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "legal_counsel": {
+      "user_id": "legal_counsel",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "legal"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    },
+    "ops_manager": {
+      "user_id": "ops_manager",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "operations"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "bt002",
+      "category": "single_doc",
+      "query": "I'm the secondary on-call engineer next week in Toronto. How much stipend do I get for the week?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Compensation"
+      ],
+      "answer": "CA$540 for the week; the stipend applies to both primary and secondary.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary"
+        }
+      ],
+      "note": "Local-currency lookup for the Toronto office; the same document gives USD and EUR figures."
+    },
+    {
+      "id": "bt047",
+      "category": "unanswerable",
+      "query": "Can I get personal documents notarized at the office?",
+      "principal": "legal_counsel",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "The documents don't cover this, so the answer should say so.",
+      "evidence": [],
+      "note": "notary services never mentioned"
+    },
+    {
+      "id": "b2004",
+      "category": "cross_doc",
+      "query": "What rise in error rate rolls a deployment back automatically, and in which month does the external penetration test run?",
+      "principal": "eng_dir",
+      "expected_document_ids": [
+        "bw_engineering_code_deployment_policy",
+        "bw_engineering_security_and_vulnerability_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "1 percentage point"
+        ],
+        [
+          "October"
+        ]
+      ],
+      "answer": "More than 1 percentage point above the baseline. The penetration test runs every October.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "A rollback is triggered automatically if the error rate rises by more than **1 percentage point** above the baseline at any stage."
+        },
+        {
+          "document_id": "bw_engineering_security_and_vulnerability_policy",
+          "quote": "An external penetration test runs every **October**."
+        }
+      ],
+      "note": "Two asked facts, each owned by a different document. expected_facts has one per part, in the order of evidence."
+    },
+    {
+      "id": "b2034",
+      "category": "cross_doc",
+      "query": "I left my work laptop on a train and there were confidential files on it. Who do I tell about the lost laptop, and how quickly does Legal have to hear about the possible leak?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_hr_hybrid_and_remote_work_policy",
+        "bw_legal_ip_and_confidentiality_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "it-help@brightwell.example"
+        ],
+        [
+          "24 hours"
+        ]
+      ],
+      "answer": "Report the laptop to it-help@brightwell.example immediately. Tell Legal within 24 hours.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_hybrid_and_remote_work_policy",
+          "quote": "Report lost or stolen equipment to it-help@brightwell.example immediately."
+        },
+        {
+          "document_id": "bw_legal_ip_and_confidentiality_policy",
+          "quote": "Report any suspected breach of this policy to Legal at legal@brightwell.example within 24 hours of discovering it."
+        }
+      ],
+      "note": "One situation, two owners: the documents touch the same topic, so an answer from one can look complete. expected_facts has one per part, in the order of evidence."
+    }
+  ]
+}

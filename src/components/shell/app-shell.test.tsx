@@ -306,6 +306,7 @@ describe("settings and chats", () => {
   it("opens the settings dialog from ?settings=1 and closes by dropping the param", async () => {
     setViewport(1400);
     nav.search = "settings=1";
+    window.history.replaceState(null, "", "/chat?settings=1");
     renderShell();
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
     const replaceState = vi.spyOn(window.history, "replaceState");

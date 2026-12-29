@@ -1,10 +1,9 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 
-import type { ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
+import type { RecentChat, ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
 import { brainJson } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
-import type { Conversation } from "@/lib/rag/chat-history";
 import {
   emptyEmbeddingStorageStatus,
   type EmbeddingStorageStatus,
@@ -15,7 +14,7 @@ import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/worksp
 
 export type ShellData = {
   identity: WorkspaceIdentity | null;
-  conversations: Array<Pick<Conversation, "id" | "title" | "createdAt" | "updatedAt">>;
+  conversations: RecentChat[];
   embeddingStorageStatus: EmbeddingStorageStatus;
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;

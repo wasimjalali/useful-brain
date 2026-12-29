@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -48,6 +49,8 @@ export type ShellContextValue = {
   newChatNonce: number;
   /** New chat was chosen on the page still on screen: its blank chat is on the way. */
   newChatChosen: boolean;
+  /** That blank chat is the page on its way, not one the person has gone to since. */
+  newChatComing: boolean;
   /**
    * Puts the blank chat on screen, with the unsent question left in it. `chosen`: the person picked New chat itself,
    * which on the blank chat empties it. pushUrl: false skips the /chat history entry when the caller navigates itself.
@@ -57,6 +60,13 @@ export type ShellContextValue = {
   navigate: (href: string) => void;
   /** A page is on its way. Writing to the address now would make Next drop it (it discards a pending navigation). */
   switching: boolean;
+  /**
+   * A question sent in the blank chat while its page was still on its way. That page brings its own view of the chat,
+   * and the document it's about, so the question waits here and is asked there. `to` is that page's address: another
+   * page that lands instead may be about another document or person, and doesn't ask it.
+   */
+  heldQuestion: { text: string; to: string } | null;
+  holdQuestion: (question: string | null) => void;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
   /** The newest request outcome this tab has shown (its `resolvedAt`), 0 before any. */
@@ -82,6 +92,27 @@ export function useShell(): ShellContextValue {
     throw new Error("useShell must be used inside <AppShell>.");
   }
   return value;
+}
+
+/**
+ * For writes to the address that don't navigate. Next drops a page still on its way when the address is written, so a
+ * write made while `switching` waits for that page. A component the page replaces takes its waiting writes with it.
+ * `write` runs late: it must read the address when it runs.
+ */
+export function useAddressWrite(switching: boolean): (write: () => void) => void {
+  const busy = useRef(switching);
+  const waiting = useRef<(() => void)[]>([]);
+  useLayoutEffect(() => {
+    busy.current = switching;
+  }, [switching]);
+  useEffect(() => {
+    if (switching) return;
+    for (const write of waiting.current.splice(0)) write();
+  }, [switching]);
+  return useCallback((write) => {
+    if (busy.current) waiting.current.push(write);
+    else write();
+  }, []);
 }
 
 /**

@@ -8,9 +8,10 @@ import type {
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
 import type { Principal } from "../acl/access";
+import { RUNNING_TURN_MAX_AGE_MS } from "../cf/turn-events";
 import type { RequestOutcome } from "../contracts/document-requests";
+import type { RecentChat } from "../contracts/shell";
 import type { TurnStepName } from "../contracts/admin-metrics";
-import type { Conversation } from "../rag/chat-history";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
@@ -51,9 +52,6 @@ type AssistantRow = {
   created_at: number;
 };
 
-/** A pending turn older than this is stuck (its worker died), not running: no page reattaches to it. */
-export const RUNNING_TURN_MAX_AGE_MS = 10 * 60 * 1000;
-
 type EvidenceRow = {
   rank: number;
   score: number;
@@ -71,26 +69,33 @@ type EvidenceRow = {
   rerank_score: number | null;
 };
 
+/** The owner's newest chats. One still answering names its running turn, by the same rule as `runningTurn` below. */
 export async function listRecentConversations(
   db: OperationsDatabase,
   ownerPrincipalId: string,
   limit = 30,
-): Promise<Array<Pick<Conversation, "id" | "title" | "createdAt" | "updatedAt">>> {
+  now = Date.now(),
+): Promise<RecentChat[]> {
   const rows = await db
     .prepare(
-      `SELECT id, title, created_at, updated_at
+      `SELECT id, title, created_at, updated_at,
+              (SELECT CASE WHEN m.status = 'pending' AND m.created_at >= ? THEN m.request_id END
+               FROM messages m
+               WHERE m.conversation_id = conversations.id AND m.role = 'assistant'
+               ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS running_request_id
        FROM conversations
        WHERE owner_principal_id = ?
        ORDER BY updated_at DESC, id DESC
        LIMIT ?`,
     )
-    .bind(ownerPrincipalId, limit)
-    .all<ConversationRow>();
+    .bind(now - RUNNING_TURN_MAX_AGE_MS, ownerPrincipalId, limit)
+    .all<ConversationRow & { running_request_id: string | null }>();
   return rows.results.map((row) => ({
     id: row.id,
     title: row.title,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.running_request_id ? { runningRequestId: row.running_request_id } : {}),
   }));
 }
 
@@ -404,6 +409,7 @@ export async function loadConversationForUi(
       const cancelled = assistant.error_code === "CANCELLED";
       turns.push({
         id: assistant.id,
+        requestId: assistant.request_id ?? undefined,
         question,
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
@@ -434,6 +440,7 @@ export async function loadConversationForUi(
       : null;
     const completedTurn: ChatTurnView = {
       id: assistant.id,
+      requestId: assistant.request_id ?? undefined,
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,

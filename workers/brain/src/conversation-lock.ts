@@ -6,6 +6,7 @@ import {
   isTerminalTurnEvent,
   MAX_TURN_EVENTS,
   parseTurnEventStep,
+  RUNNING_TURN_MAX_AGE_MS,
   type TurnEvent,
 } from "../../../src/lib/cf/turn-events";
 import {
@@ -14,7 +15,6 @@ import {
   turnStageCount,
   type TurnStage,
 } from "../../../src/lib/cf/turn-progress";
-import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/store/conversation-queries";
 
 export type ConversationLockResult =
   | { ok: true; runId: string }

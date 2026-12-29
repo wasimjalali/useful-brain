@@ -7,7 +7,7 @@ import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
 import type { TurnEvent, TurnEventStep } from "@/lib/cf/turn-events";
 
-import { answeringChats, resetAnswering } from "./answering-store";
+import { answeringChats, resetAnswering, seedAnswering } from "./answering-store";
 import { EMPTY_LIVE_TURN } from "./live-turn";
 import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
 import { useChatTurn, type AskAction, type CancelAction, type StoppedTurn } from "./use-chat-turn";
@@ -29,6 +29,15 @@ const answer: GroundedAnswerResponse = {
   },
   conversationId: "conversation-1",
 };
+
+/** What GET /api/turns/:id says about the request a Retry asks after: the chat it's in, or null (never got it). */
+function brainFinds(conversationId: string | null) {
+  const fetcher = vi.fn<(url: string) => Promise<Response>>(async () =>
+    conversationId ? Response.json({ stage: "done", conversationId }) : new Response("not found", { status: 404 }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
 
 const never = () => new Promise<ActionResult<GroundedAnswerResponse>>(() => undefined);
 
@@ -381,7 +390,7 @@ describe("useChatTurn live steps", () => {
   it("reattaches to a turn still running after a reload and shows the stored answer when it ends", async () => {
     const seams = liveSeams();
     const stored = [
-      { id: "m-2", question: "Q", answer, error: null, answerType: "grounded", latencyMs: 900 },
+      { id: "m-2", requestId: "r-1", question: "Q", answer, error: null, answerType: "grounded", latencyMs: 900 },
     ];
     const loadConversation = vi.fn(async () =>
       actionSuccess({ id: "c-1", title: "Q", turns: stored } as never),
@@ -421,7 +430,7 @@ describe("useChatTurn live steps", () => {
     const paragraph = { text: "Opened products may be returned within 30 days.", citations: ["[1]"] };
     const last = { id: "m-2", question: "later", answer, error: null };
     const loadConversation = vi.fn(async () =>
-      actionSuccess({ id: "c-1", title: "Q", turns: [{ id: "m-3", question: "Q", answer, error: null }, last] } as never),
+      actionSuccess({ id: "c-1", title: "Q", turns: [{ id: "m-3", requestId: "r-1", question: "Q", answer, error: null }, last] } as never),
     );
     const { result } = renderHook(() =>
       useChatTurn({
@@ -486,6 +495,40 @@ describe("useChatTurn live steps", () => {
     unmount();
     // The chat was left mid-answer: the rail keeps its dot until the turn ends.
     expect(answeringNow()).toContain("c-1");
+  });
+
+  describe("when the reply is lost", () => {
+    afterEach(() => resetAnswering());
+    const failure = (turn?: { conversationId: string; assistantMessageId: string }) => async () =>
+      ({ ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "x", retryable: true, turn } });
+    const refused = async () => ({ ok: false as const, error: { code: "RATE_LIMITED" as const, message: "x", retryable: true } });
+    const thrown = async () => {
+      throw new Error("offline");
+    };
+    // "listed": the shell's list, loaded later, says the turn still runs.
+    it.each([
+      ["stays when a live step had arrived", failure(), true, ["c-1"], ["c-1"]],
+      ["stays when a live step had arrived and the ask threw", thrown, true, ["c-1"], ["c-1"]],
+      ["goes when Brain may never have got the question, until the list says it runs", failure(), false, [], ["c-1"]],
+      ["goes for good when Brain stored the failure", failure({ conversationId: "c-1", assistantMessageId: "m-1" }), true, [], []],
+      ["goes for good when Brain refused the question", refused, false, [], []],
+    ] as const)("the chat's dot %s", async (_name, end, stepped, now, listed) => {
+      vi.stubGlobal("fetch", vi.fn(never));
+      const seams = liveSeams();
+      const lose = Promise.withResolvers<void>();
+      const askAction = vi.fn<AskAction>(() => lose.promise.then<Awaited<ReturnType<AskAction>>>(end));
+      const { result } = renderHook(() =>
+        useChatTurn({ askAction, initialConversationId: "c-1", follow: seams.follow, poll: seams.poll }),
+      );
+      act(() => void result.current.submit("Q"));
+      if (stepped) seams.emit({ kind: "started", conversationId: "c-1" });
+      await act(async () => lose.resolve());
+      expect(result.current.pendingQuestion).toBeNull();
+      expect(answeringNow()).toEqual(now);
+      const { requestId } = askAction.mock.calls[0][0];
+      act(() => seedAnswering([{ id: "c-1", title: "Q", createdAt: 1, updatedAt: 1, runningRequestId: requestId }]));
+      expect(answeringNow()).toEqual(listed);
+    });
   });
 });
 
@@ -701,6 +744,7 @@ describe("useChatTurn retry", () => {
   });
 
   it("finds the failed message of a live failure by reading the conversation back", async () => {
+    brainFinds("conversation-1");
     const askAction = vi
       .fn()
       .mockResolvedValueOnce(actionSuccess(answer))
@@ -713,7 +757,7 @@ describe("useChatTurn retry", () => {
         createdAt: 0,
         updatedAt: 0,
         turns: [
-          { id: "m-failed-live", question: "second", answer: null, error: "x", answerType: null, latencyMs: null, passagesRetrieved: null, feedback: null, documentRequested: false },
+          { id: "m-failed-live", requestId: askAction.mock.calls[1][0].requestId, question: "second", answer: null, error: "x", answerType: null, latencyMs: null, passagesRetrieved: null, feedback: null, documentRequested: false },
         ],
       }),
     );
@@ -737,6 +781,7 @@ describe("useChatTurn retry", () => {
   });
 
   it("asks the saved question again when Brain never stored the failure", async () => {
+    brainFinds(null);
     const askAction = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } })
@@ -784,6 +829,7 @@ describe("useChatTurn retry", () => {
     ["an error", async () => ({ ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "x", retryable: true } })],
     ["a lost request", async () => { throw new Error("offline"); }],
   ])("still names the answered turn when asking it again ended in %s before Brain stored it", async (_name, fail) => {
+    brainFinds(null);
     const askAction = vi.fn<AskAction>(async () => actionSuccess(answer)).mockImplementationOnce(fail);
     const { result } = renderHook(() =>
       useChatTurn({
@@ -885,17 +931,17 @@ describe("useChatTurn when a new chat's first answer is lost after it started", 
   afterEach(() => resetAnswering());
 
   const lost = { id: "m-lost", question: "Q", answer: null, error: "Stopped", errorCode: "PROVIDER_TEMPORARY" };
-  const finished = { id: "m-done", question: "Q", answer, error: null };
   it.each([
-    ["retries the failed turn Brain stored", lost, { retryOfMessageId: "m-lost" }],
-    ["asks again when Brain stored no failure", finished, {}],
-  ])("Retry stays in that chat and on its document, and %s", async (_name, stored, expected) => {
+    ["retries the failed turn Brain stored", "c-new", { retryOfMessageId: "m-lost" }],
+    ["asks again when Brain stored no failure", null, {}],
+  ])("Retry stays in that chat and on its document, and %s", async (_name, found, expected) => {
+    brainFinds(found);
     const seams = liveSeams();
     let lose!: (error: Error) => void;
     const askAction = vi
       .fn<AskAction>(async () => actionSuccess(answer))
       .mockImplementationOnce(() => new Promise((_resolve, reject) => (lose = reject)));
-    const loadConversation = vi.fn(async () => actionSuccess({ id: "c-new", title: "Q", turns: [stored] } as unknown as ConversationView));
+    const loadConversation = vi.fn(async () => actionSuccess({ id: "c-new", title: "Q", turns: [{ ...lost, requestId: askAction.mock.calls[0][0].requestId }] } as unknown as ConversationView));
     const { result, rerender } = renderHook(
       ({ scopeDocumentId }: { scopeDocumentId: string | null }) =>
         useChatTurn({ askAction, loadConversation, scopeDocumentId, follow: seams.follow, poll: seams.poll }),
@@ -909,7 +955,6 @@ describe("useChatTurn when a new chat's first answer is lost after it started", 
     await act(async () => {
       await result.current.retryTurn(result.current.turns[0].id);
     });
-    expect(loadConversation).toHaveBeenCalledWith("c-new");
     const { requestId, question, conversationId, scopeDocumentId, retryOfMessageId } = askAction.mock.calls[1][0];
     expect(requestId).not.toBe(askAction.mock.calls[0][0].requestId);
     expect({ question, conversationId, scopeDocumentId, retryOfMessageId }).toEqual({
@@ -981,5 +1026,221 @@ describe("useChatTurn early paragraphs", () => {
     await act(async () => finish(actionSuccess(answer)));
     expect(result.current.turns[0]).toMatchObject({ shownEarly: [first] });
     expect(result.current.turns[1]).not.toHaveProperty("shownEarly");
+  });
+});
+
+describe("useChatTurn Retry after a lost connection", () => {
+  afterEach(() => resetAnswering());
+
+  const done = (id: string, requestId = `r-${id}`, question = "Q") => ({ id, requestId, question, answer: { ...answer, assistantMessageId: id }, error: null });
+
+  /** Brain's ids of the answers on screen, or "card" for a failed one. */
+  const ids = (result: { current: ReturnType<typeof useChatTurn> }) =>
+    result.current.turns.map((turn) => turn.answer?.assistantMessageId ?? "card");
+
+  /** Asks "Q" and loses the connection, with `stored` as the chat Brain has by then. */
+  async function loseAnswer(
+    stored: () => Record<string, unknown>,
+    { first = null, ...options }: Partial<Parameters<typeof useChatTurn>[0]> & { first?: string | null } = {},
+  ) {
+    const seams = liveSeams();
+    const askAction = vi
+      .fn<AskAction>(async () => actionSuccess(answer))
+      .mockImplementationOnce(async () => {
+        throw new Error("offline");
+      });
+    const loadConversation = vi.fn(async () => actionSuccess({ id: "c-1", title: "Q", turns: [], ...stored() } as unknown as ConversationView));
+    const onConversationStarted = vi.fn();
+    const onOtherChat = vi.fn();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction, loadConversation, onConversationStarted, onOtherChat, follow: seams.follow, poll: seams.poll, ...options }),
+    );
+    await act(async () => {
+      if (first) await result.current.retryTurn(first);
+      else await result.current.submit("Q");
+    });
+    expect(result.current.turns.at(-1)?.error).toBe("Could not generate an answer.");
+    const { requestId } = askAction.mock.calls[0][0];
+    const retry = (at = -1) => act(async () => void (await result.current.retryTurn(result.current.turns.at(at)!.id)));
+    return { result, seams, askAction, loadConversation, onConversationStarted, onOtherChat, requestId, retry };
+  }
+
+  it("follows the answer still being written, in the chat this tab never heard of, and asks nothing", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored);
+    const fetcher = brainFinds("c-1");
+    stored = { turns: [], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now() } };
+    await chat.retry();
+    expect(fetcher.mock.calls[0][0]).toBe(`/api/turns/${chat.requestId}`);
+    expect(chat.result.current).toMatchObject({ pendingQuestion: "Q", pendingRequestId: chat.requestId, conversationId: "c-1" });
+    // The page leaves this card out while the question runs.
+    expect(chat.result.current.turns.map((turn) => turn.id)).toEqual([chat.result.current.retryingTurnId]);
+    expect(chat.onConversationStarted).toHaveBeenCalledWith("c-1", "Q");
+    expect(chat.seams.feeds.at(-1)?.requestId).toBe(chat.requestId);
+
+    stored = { turns: [done("m-2", chat.requestId)] };
+    await act(async () => chat.seams.emit({ kind: "done" }));
+    expect(chat.loadConversation).toHaveBeenLastCalledWith("c-1");
+    expect(ids(chat.result)).toEqual(["m-2"]);
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, retryingTurnId: null });
+    expect(chat.result.current.freshTurnId).toBe(chat.result.current.turns[0].id);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lost retry still being written shows no failed card beside it, before or after it ends", async () => {
+    const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true };
+    // Brain lists the first failure until the retry has ended.
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { first: "m-1", initialTurns: [failed], initialConversationId: "c-1" });
+    brainFinds("c-1");
+    stored = { turns: [failed], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now() } };
+    await chat.retry();
+    expect(chat.result.current.pendingRequestId).toBe(chat.requestId);
+    expect(chat.result.current.turns.map((turn) => turn.id)).toEqual([chat.result.current.retryingTurnId]);
+    stored = { turns: [done("m-2", chat.requestId)] };
+    await act(async () => chat.seams.emit({ kind: "done" }));
+    expect(ids(chat.result)).toEqual(["m-2"]);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the answer that finished meanwhile, in the failed card's place, without asking or paying again", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialTurns: [done("m-1")], initialConversationId: "c-1" });
+    stored = { turns: [done("m-1"), done("m-2", chat.requestId)] };
+    brainFinds("c-1");
+    await chat.retry();
+    expect(ids(chat.result)).toEqual(["m-1", "m-2"]);
+    expect(chat.result.current.freshTurnId).toBe(chat.result.current.turns[1].id);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when Brain never got the question, even with the same question answered earlier in the chat", async () => {
+    const chat = await loseAnswer(() => ({ turns: [done("m-1")] }), {
+      initialTurns: [done("m-1")],
+      initialConversationId: "c-1",
+    });
+    brainFinds(null);
+    await chat.retry();
+    expect(chat.askAction).toHaveBeenCalledTimes(2);
+    expect(chat.askAction.mock.calls[1][0]).toMatchObject({ question: "Q", conversationId: "c-1" });
+    expect(chat.askAction.mock.calls[1][0]).not.toHaveProperty("retryOfMessageId");
+    expect(chat.result.current.turns).toHaveLength(2);
+  });
+
+  it("a retry Brain never got retries the first failure again", async () => {
+    const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true };
+    const chat = await loseAnswer(() => ({ turns: [failed] }), { first: "m-1", initialTurns: [failed], initialConversationId: "c-1" });
+    brainFinds(null);
+    await chat.retry();
+    expect(chat.askAction.mock.calls[1][0]).toMatchObject({ retryOfMessageId: "m-1" });
+  });
+
+  it("keeps the card and asks nothing while Brain can't say, and the next Retry still finds the answer", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored);
+    stored = { turns: [done("m-2", chat.requestId)] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    await chat.retry();
+    expect(chat.result.current.turns).toMatchObject([{ answer: null, errorCode: "PROVIDER_TEMPORARY" }]);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+    brainFinds("c-1");
+    await chat.retry();
+    expect(ids(chat.result)).toEqual(["m-2"]);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["running", "finished", "failed"])("a question lost before its chat was known, now %s, opens in that chat and leaves the open one alone", async (state) => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored);
+    chat.askAction.mockResolvedValueOnce(
+      actionSuccess({ ...answer, conversationId: "c-2", assistantMessageId: "m-other" }),
+    );
+    await act(async () => void (await chat.result.current.submit("Another")));
+    expect(ids(chat.result)).toEqual(["card", "m-other"]);
+    const before = chat.result.current.turns;
+    brainFinds("c-1");
+    stored = {
+      running: { turns: [], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now() } },
+      finished: { turns: [done("m-2", chat.requestId)] },
+      failed: { turns: [{ id: "m-2", requestId: chat.requestId, question: "Q", answer: null, error: "x" }] },
+    }[state]!;
+    await chat.retry(0);
+    expect(chat.onOtherChat).toHaveBeenCalledExactlyOnceWith("c-1", "Q");
+    expect(chat.result.current).toMatchObject({ conversationId: "c-2", pendingQuestion: null });
+    expect(chat.result.current.turns).toBe(before);
+    expect(chat.askAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("two lost questions Brain answered each show once after one Retry", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialConversationId: "c-1" });
+    chat.askAction.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => void (await chat.result.current.submit("Another")));
+    const second = chat.askAction.mock.calls[1][0].requestId;
+    stored = { turns: [done("m-1", chat.requestId), done("m-2", second, "Another")] };
+    brainFinds("c-1");
+    await chat.retry();
+    expect(ids(chat.result)).toEqual(["m-1", "m-2"]);
+  });
+
+  it("an answer keeps its id through a Retry, so a request or a vote that finishes after it still shows", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialConversationId: "c-1" });
+    chat.askAction.mockResolvedValueOnce(actionSuccess({ ...answer, conversationId: "c-1", assistantMessageId: "m-2" }));
+    await act(async () => void (await chat.result.current.submit("Another")));
+    const { id } = chat.result.current.turns[1];
+    stored = { turns: [done("m-1", chat.requestId), done("m-2", "r-2", "Another")] };
+    brainFinds("c-1");
+    await chat.retry(0);
+    expect(ids(chat.result)).toEqual(["m-1", "m-2"]);
+    act(() => chat.result.current.patchTurn(id, { documentRequested: true }));
+    expect(chat.result.current.turns[1]).toMatchObject({ id, documentRequested: true });
+  });
+
+  it("a vote made while Retry checks stays once the question is asked again", async () => {
+    const chat = await loseAnswer(() => ({ turns: [] }), { initialTurns: [done("m-1")], initialConversationId: "c-1" });
+    const reply = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", () => reply.promise);
+    let retrying!: Promise<void>;
+    act(() => void (retrying = chat.result.current.retryTurn(chat.result.current.turns[1].id)));
+    act(() => chat.result.current.patchTurn("m-1", { feedback: "up" }));
+    await act(async () => {
+      reply.resolve(new Response("not found", { status: 404 }));
+      await retrying;
+    });
+    expect(chat.askAction).toHaveBeenCalledTimes(2);
+    expect(chat.result.current.turns).toMatchObject([{ id: "m-1", feedback: "up" }, { question: "Q", error: null }]);
+  });
+
+  it("asks an answer that got stuck again in the new chat Brain made for it", async () => {
+    // Too old to be running: Brain lists neither a turn nor a running one.
+    const chat = await loseAnswer(() => ({ turns: [], running: null }));
+    brainFinds("c-1");
+    await chat.retry();
+    expect(chat.askAction.mock.calls[1][0]).toMatchObject({ question: "Q", conversationId: "c-1" });
+  });
+
+  it("View as stores no chat, so its Retry asks again without looking for one", async () => {
+    const chat = await loseAnswer(() => ({ turns: [] }), { assumePrincipalId: "priya" });
+    const fetcher = brainFinds(null);
+    await chat.retry();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(chat.askAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("learns a new chat's id from the poll when the stream gave up before the first step", () => {
+    const seams = liveSeams();
+    const onConversationStarted = vi.fn();
+    const { result } = renderHook(() =>
+      useChatTurn({ askAction: vi.fn(never), onConversationStarted, follow: seams.follow, poll: seams.poll }),
+    );
+    act(() => void result.current.submit("Q"));
+    act(() => seams.feeds[0].options.onFallback());
+    const body = { stage: "searching", readableDocuments: 3, conversationId: "c-1" };
+    act(() => void seams.polls[0].options.onBody(body));
+    act(() => void seams.polls[0].options.onBody(body));
+    expect(result.current.conversationId).toBe("c-1");
+    expect(onConversationStarted).toHaveBeenCalledExactlyOnceWith("c-1", "Q");
+    expect(answeringNow()).toEqual(["c-1"]);
   });
 });

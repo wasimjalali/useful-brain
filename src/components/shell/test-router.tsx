@@ -62,11 +62,11 @@ export function TestApp({
   // Like Next, the address follows a pushed page only once it commits, before any of its effects run. The address New
   // chat already moved to gets no second entry.
   useInsertionEffect(() => {
+    shown.current = { page: location.page };
     if (!location.pushed || `${window.location.pathname}${window.location.search}` === location.url) return;
     History.prototype.pushState.call(window.history, { page: location.page }, "", location.url);
   }, [location]);
   useEffect(() => {
-    shown.current = { page: location.page };
     // The prototype's: the page's own replaceState below also moves the address.
     if (`${window.location.pathname}${window.location.search}` === location.url) {
       History.prototype.replaceState.call(window.history, shown.current, "");

@@ -13,6 +13,8 @@
 import { parseBoundedId } from "./bounded-id";
 import { isTurnProgressCount } from "./turn-progress";
 
+/** A pending turn older than this is stuck (its worker died), not running: no page reattaches to it. */
+export const RUNNING_TURN_MAX_AGE_MS = 10 * 60 * 1000;
 /** The most titles a "sources" event carries, and the longest title kept. */
 export const MAX_SOURCE_TITLES = 8;
 export const MAX_SOURCE_TITLE_CHARS = 120;

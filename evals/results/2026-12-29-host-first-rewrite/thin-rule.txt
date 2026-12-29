@@ -1,0 +1,11 @@
+100 questions searched as asked, 14 of them without a document the answer needs
+thin at a minimum score of 0.05: 13 (b2005, b2032, b2034, b2038, b2047, b2050, bt004, bt008, bt021, bt030, bt037, bt047, bt048)
+  a needed document was missing: 8 (b2005, b2032, b2034, b2038, b2047, b2050, bt030, bt037)
+  no document answers the question: 2 (bt047, bt048)
+  complete, so the rewrite only costs time: 3 (bt004, bt008, bt021)
+incomplete and not caught: 6 (b2012, b2021, b2022, b2028, b2037, b2049)
+relevance floor 0.005: 13 thin, same questions: true
+relevance floor 0.01: 13 thin, same questions: true
+relevance floor 0.02: 13 thin, same questions: true
+relevance floor 0.05: 13 thin, same questions: true
+relevance floor 0.1: 23 thin, same questions: false

@@ -1,0 +1,33 @@
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index 43524632..9494a30c 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -587,6 +587,7 @@ export async function runKnowledgeAgent(input: {
+           !evidenceLedger.searchError &&
+           isThinFirstSearch(evidenceLedger.byLabel.values(), isMultiPartQuestion(input.question))
+         ) {
++          console.log(`TRACE ${JSON.stringify({ question: input.question, thin: true })}`);
+           return streamFn(nextModel, withoutHostSearch(context), { ...streamOptions, signal });
+         }
+       }
+diff --git a/src/lib/brain/execute-turn.ts b/src/lib/brain/execute-turn.ts
+index e9e75612..33618f76 100644
+--- a/src/lib/brain/execute-turn.ts
++++ b/src/lib/brain/execute-turn.ts
+@@ -346,6 +346,16 @@ async function executeTurnFull(
+         { ...result, failedModelCalls: tokenMeter.failedCalls },
+         input.assumedPrincipal,
+       );
++      console.log(
++        `TRACE ${JSON.stringify({
++          question: input.question,
++          mode: input.evalFirstSearch ?? "model",
++          modelCalls: Reflect.get(tokenMeter, "calls"),
++          tokens: tokenMeter.totals(),
++          durationMs: Date.now() - turnStartedAt,
++          searches: searches.map((search) => ({ query: search.query, hits: search.hits, ms: search.endedAt - search.startedAt })),
++        })}`,
++      );
+       events.emit({ kind: "done" });
+       return onParagraph ? { ...response, earlyParagraphs: shownEarly } : response;
+     } catch (error) {
