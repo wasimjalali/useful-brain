@@ -9,7 +9,7 @@
 // Links: an answer links nowhere (its words are the model's); a document passage or the reader opens https links in
 // a new tab, nothing else. Pictures never load: their words show instead.
 
-import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import remarkBreaks from "remark-breaks";
 import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins, type Components, type ExtraProps } from "streamdown";
 
@@ -79,6 +79,33 @@ function Mark({ node, children }: Props<"span">) {
   }
   // The sanitizer turns a link or picture it blocks into a span of its words: plain words.
   return <>{children}</>;
+}
+
+const isChip = (child: ReactNode) => isValidElement<ExtraProps>(child) && child.props.node?.properties?.dataMark === "cite";
+
+/** A cell's chips side by side (spaces between them too) stay on one line: a narrow column would stack them. */
+function keepChipsTogether(children: ReactNode): ReactNode[] {
+  const parts = Children.toArray(children);
+  const out: ReactNode[] = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    if (!isChip(parts[i])) {
+      out.push(parts[i]);
+      continue;
+    }
+    let end = i + 1;
+    for (let next = end; next < parts.length; next += 1) {
+      const part = parts[next];
+      if (isChip(part)) end = next + 1;
+      else if (typeof part !== "string" || part.trim()) break;
+    }
+    out.push(
+      <span className="whitespace-nowrap" key={`chips-${i}`}>
+        {parts.slice(i, end)}
+      </span>,
+    );
+    i = end - 1;
+  }
+  return out;
 }
 
 function build(look: MarkdownLook): Components {
@@ -165,7 +192,7 @@ function build(look: MarkdownLook): Components {
           className={cn("px-3 py-2 align-top text-foreground", number ? "whitespace-nowrap" : "min-w-24 max-w-80 break-words")}
           data-cell={number ? "number" : "text"}
         >
-          {children}
+          {keepChipsTogether(children)}
         </td>
       );
     },
