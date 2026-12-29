@@ -243,6 +243,16 @@ describe("one folder", () => {
     expect(screen.queryByRole("link", { name: /Odd link/ })).toBeNull();
   });
 
+  it("says why a document leaves whose file is still in the folder", async () => {
+    const reason = "No readable text found in this file.";
+    await openFolder({
+      ...HR,
+      lastChange: { ...HR.lastChange!, outcome: "ready", autoPublished: false, changes: [{ kind: "removed", name: "Lease.pdf", reason }] },
+    });
+    expect(within(screen.getByRole("region", { name: "What changed" })).getByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(/It waits for you: "Lease\.pdf"/)).toBeInTheDocument();
+  });
+
   it("links a ready draft to Sources and reads that page again when it's already behind Settings", async () => {
     await openFolder({ ...HR, lastChange: { ...HR.lastChange!, outcome: "ready", autoPublished: false } });
     expect(screen.getByText("A draft is ready to promote")).toBeInTheDocument();

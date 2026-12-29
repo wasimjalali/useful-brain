@@ -12,11 +12,15 @@
 import type { DriveFileIssueCode } from "../contracts/drive-connector";
 import type { UploadErrorCode } from "../contracts/sources";
 import { sha256Hex } from "../ingest/digests";
+import { isPdf, PDF_READER } from "../ingest/pdf-reader";
+import { isImageFile } from "../ingest/pipe-tables";
 import { fileExtension, MAX_UPLOAD_BYTES, type UploadAcl, type UploadExtension } from "../ingest/upload-validation";
 import { DriveClientError, FOLDER_MIME, SHORTCUT_MIME, type DriveClient, type DriveEntry } from "./drive-client";
 import { isPermanentFileFailure, isRetracted, sameAcl } from "./github-tree";
 
 export const DRIVE_LIMITS = { maxFiles: 500, maxFolders: 200 };
+/** PDFs an older reader read that one sync reads again. Each can take 20 calls to the vision model. */
+export const MAX_REREADS = 10;
 /** The longest path kept for a file. Drive allows deeper and longer names than a document needs. */
 const MAX_NAME_CHARS = 400;
 
@@ -69,8 +73,18 @@ export type DriveFile = {
 /** A file the sync leaves out, and why. */
 export type DriveIssue = { fileId: string; name: string; version: string; code: DriveIssueCode };
 
-/** One of this folder's documents in the live generation. */
-export type DriveDocument = { documentId: string; fileId: string; version: string; name: string; acl: UploadAcl };
+/** One of this folder's documents in the live generation. `pdfReader` is the reader's version that read a PDF, when it says. */
+export type DriveDocument = {
+  documentId: string;
+  fileId: string;
+  version: string;
+  name: string;
+  acl: UploadAcl;
+  pdfReader: number | null;
+};
+
+/** A version of a PDF that today's reader was tried on, without changing a document. */
+export type PdfRead = { fileId: string; version: string };
 
 export type ListingFailure = {
   ok: false;
@@ -207,8 +221,11 @@ export async function listDriveFolder(
   return { ok: true, name: root.name, digest, files, issues };
 }
 
-/** An added or changed file. `previous` is the document it replaces. */
-export type PlannedFile = { file: DriveFile; previous: { documentId: string; aclMatches: boolean } | null };
+/** An added or changed file. `previous` is the document it replaces; `sameVersion`, that it holds this very version. */
+export type PlannedFile = {
+  file: DriveFile;
+  previous: { documentId: string; aclMatches: boolean; sameVersion: boolean } | null;
+};
 
 /** A planned file that can't come in, with what it would have replaced. */
 type LeftOut = { code: DriveIssueCode; previous: PlannedFile["previous"] };
@@ -216,19 +233,33 @@ type LeftOut = { code: DriveIssueCode; previous: PlannedFile["previous"] };
 export type DrivePlan = {
   /** To read and index. */
   fetch: PlannedFile[];
-  /** Documents that leave the draft. */
-  remove: Array<{ documentId: string; name: string }>;
+  /** PDFs that didn't change, but that an older reader read. They're read before a draft opens, and join `fetch` only if that changes something. `issue` is how one failed before. */
+  reread: Array<PlannedFile & { issue: DriveIssue | null }>;
+  /** Documents that leave the draft. `unreadable` is why their file can't come in, when an admin has to agree first. */
+  remove: Array<{ documentId: string; name: string; unreadable?: DriveIssueCode }>;
   /** Every file left out, for Settings. */
   issues: DriveIssue[];
+  /** PDFs the next sync needn't read again. */
+  read: PdfRead[];
 };
 
 /**
  * Whether a file left out also takes its old document with it: that document
  * has readers the folder no longer has, or the file was emptied and its old
- * text would live on. Otherwise the last version that worked stays.
+ * text would live on. Otherwise the last version that worked stays, also when
+ * only the reader changed: the file still says what the document does.
  */
 export function dropsOldVersion({ code, previous }: LeftOut): boolean {
-  return previous !== null && (!previous.aclMatches || isRetracted(code));
+  return previous !== null && (!previous.aclMatches || (isRetracted(code) && !previous.sameVersion));
+}
+
+/**
+ * The removal of a file left out. Its owner didn't delete the file, so an admin has to agree before the document leaves
+ * the library (`autoPromoteDraft`). Only a file its owner emptied says "no content" by itself, and a PDF or a picture
+ * never does: one without text may be a scan nobody could read.
+ */
+export function removalOf(name: string, documentId: string, code: DriveIssueCode): DrivePlan["remove"][number] {
+  return isRetracted(code) && !isPdf(name) && !isImageFile(name) ? { documentId, name } : { documentId, name, unreadable: code };
 }
 
 /**
@@ -237,30 +268,24 @@ export function dropsOldVersion({ code, previous }: LeftOut): boolean {
  * counts too, so shipping them re-reads nothing, unless two listed files or two
  * documents had it: one of those may hold the other's text. `known` holds the files that
  * failed before: one with the same version would fail the same way, so it's
- * left out without being fetched again. An admin's own sync passes none.
+ * left out without being fetched again, unless an admin's own sync says `retry`.
+ * A PDF also counts as new to a reader that never tried it (`read` and the
+ * document's `pdfReader` say): at most MAX_REREADS of those per sync, and the
+ * rest stay as they are until the next one.
  */
 export function planDriveSync(input: {
   listing: DriveListing;
   acl: UploadAcl;
   documents: readonly DriveDocument[];
   known: readonly DriveIssue[];
+  read: readonly PdfRead[];
+  retry: boolean;
 }): DrivePlan {
   const { listing, acl } = input;
   const documents = new Map(input.documents.map((document) => [document.fileId, document]));
   const known = new Map(input.known.map((issue) => [issue.fileId, issue]));
-  const plan: DrivePlan = { fetch: [], remove: [], issues: [] };
-  const previousOf = (fileId: string): PlannedFile["previous"] => {
-    const document = documents.get(fileId);
-    return document ? { documentId: document.documentId, aclMatches: sameAcl(document.acl, acl) } : null;
-  };
-  const leaveOut = (issue: DriveIssue) => {
-    plan.issues.push(issue);
-    if (dropsOldVersion({ code: issue.code, previous: previousOf(issue.fileId) })) {
-      const document = documents.get(issue.fileId)!;
-      plan.remove.push({ documentId: document.documentId, name: document.name });
-    }
-  };
-  listing.issues.forEach(leaveOut);
+  const read = new Map(input.read.map(({ fileId, version }) => [fileId, version]));
+  const plan: DrivePlan = { fetch: [], reread: [], remove: [], issues: [], read: [] };
   const withoutId = new Set<string>();
   const shared = new Set<string>();
   for (const { versionWithoutId } of listing.files) {
@@ -272,18 +297,37 @@ export function planDriveSync(input: {
   for (const { version } of input.documents) {
     (stored.has(version) ? shared : stored).add(version);
   }
-  const isVersionOf = (file: DriveFile, stored: string) =>
+  const isVersionOf = (file: Pick<DriveFile, "version" | "versionWithoutId">, stored: string) =>
     stored === file.version || (stored === file.versionWithoutId && !shared.has(stored));
+  const previousOf = (file: Pick<DriveFile, "fileId" | "version" | "versionWithoutId">): PlannedFile["previous"] => {
+    const document = documents.get(file.fileId);
+    return document
+      ? { documentId: document.documentId, aclMatches: sameAcl(document.acl, acl), sameVersion: isVersionOf(file, document.version) }
+      : null;
+  };
+  const leaveOut = (issue: DriveIssue, previous: PlannedFile["previous"]) => {
+    plan.issues.push(issue);
+    if (previous && dropsOldVersion({ code: issue.code, previous })) {
+      plan.remove.push(removalOf(issue.name, previous.documentId, issue.code));
+    }
+  };
+  listing.issues.forEach((issue) => leaveOut(issue, previousOf({ ...issue, versionWithoutId: null })));
   for (const file of listing.files) {
-    const previous = previousOf(file.fileId);
-    if (previous?.aclMatches && isVersionOf(file, documents.get(file.fileId)!.version)) {
+    const previous = previousOf(file);
+    const isLive = previous !== null && previous.aclMatches && previous.sameVersion;
+    if (isLive && (!isPdf(file.name) || documents.get(file.fileId)!.pdfReader === PDF_READER)) {
       continue;
     }
-    const failed = known.get(file.fileId);
-    if (failed && isVersionOf(file, failed.version) && isPermanentIssue(failed.code)) {
-      leaveOut({ ...failed, name: file.name });
-    } else {
+    const issue = known.get(file.fileId);
+    const failed = issue && isVersionOf(file, issue.version) && isPermanentIssue(issue.code) ? { ...issue, name: file.name } : null;
+    const isUntried = isPdf(file.name) && read.get(file.fileId) !== file.version;
+    // A document with the old readers is read again whatever the budget: left out, it would leave the library.
+    if (!isLive && (!failed || input.retry || (isUntried && previous?.aclMatches === false))) {
       plan.fetch.push({ file, previous });
+    } else if ((isUntried || (failed && input.retry)) && plan.reread.length < MAX_REREADS) {
+      plan.reread.push({ file, previous, issue: failed });
+    } else if (failed) {
+      leaveOut(failed, previous);
     }
   }
   const listed = new Set([...listing.files, ...listing.issues].map((item) => item.fileId));

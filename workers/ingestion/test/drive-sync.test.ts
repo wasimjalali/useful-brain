@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
+import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { syncFileId } from "../../../src/lib/store/connector-syncs";
@@ -23,6 +24,8 @@ import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/st
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
 import { ACTIVE_DOCUMENTS, db, docxBytes, resetPipeline } from "./helpers";
+import { imagePdf } from "../../../src/test/pdf-fixtures";
+import { syncedObjectKey } from "../../../src/lib/store/connector-syncs";
 
 const ENGINEERING = readersToAcl({ kind: "departments", names: ["engineering"] });
 const HR = readersToAcl({ kind: "departments", names: ["hr"] });
@@ -39,12 +42,14 @@ const consoleLines: string[] = [];
 
 beforeAll(async () => {
   key = await fakeServiceAccountKey();
+  // The PDF library takes seconds to load on a busy machine: here, not on the first PDF test's clock.
+  await import("unpdf");
 });
 
 beforeEach(async () => {
   await resetPipeline();
   await env.CORPUS_DB.batch(
-    ["drive_file_issues", "drive_syncs", "drive_folders", "admin_audit"].map((table) => env.CORPUS_DB.prepare(`DELETE FROM ${table}`)),
+    ["drive_pdf_reads", "drive_file_issues", "drive_syncs", "drive_folders", "admin_audit"].map((table) => env.CORPUS_DB.prepare(`DELETE FROM ${table}`)),
   );
   (env as unknown as Record<string, unknown>).GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY = key;
   drive = new FakeDrive();
@@ -395,6 +400,7 @@ describe("a click just before the last step", () => {
       db: db(),
       sources: env.SOURCES,
       serviceAccountKey: key,
+      readFile: async () => ({ text: "" }),
       removeDocument: async () => {},
       finalizeDraft,
       // The draft's own job, as far as this sync waits for it.
@@ -426,6 +432,7 @@ describe("waiting for the draft", () => {
       db: db(),
       sources: env.SOURCES,
       serviceAccountKey: key,
+      readFile: async () => ({ text: "" }),
       removeDocument: async () => {},
       finalizeDraft: async () => {},
       workflow: { create: async () => {} },
@@ -534,6 +541,133 @@ describe("files that may come in next time", () => {
   });
 });
 
+describe("PDFs an older reader read", () => {
+  const LEASE = "1LeaseScanDocument";
+  /** The test Worker has no vision model, so a page that's only an image can't be read. */
+  const UNREADABLE = imagePdf(1);
+  const readable = (text: string) => imagePdf(1, { caption: text });
+  const TEXT = "The Toronto lease ends in June 2029.";
+  const putLease = (content: Uint8Array) => drive.put({ id: LEASE, name: "Lease.pdf", mimeType: "application/pdf", parent: ROOT, content });
+  const leaseIn = async (generationId: string) => (await documents(generationId)).find((row) => row.file_name === "Lease.pdf");
+
+  /** A live PDF as an older reader left it. `now` is what today's reader finds in the same file. */
+  async function liveLease(now: { body?: string; original?: Uint8Array } = {}): Promise<string> {
+    putLease(readable(TEXT));
+    const live = await synced();
+    const { document_id: id, metadata } = (await leaseIn(live))!;
+    expect(JSON.parse(metadata)).toMatchObject({ pdf_reader: PDF_READER });
+    await env.CORPUS_DB.prepare("UPDATE document_catalog SET metadata = json_remove(metadata, '$.pdf_reader') WHERE document_id = ?").bind(id).run();
+    if (now.body) await env.CORPUS_DB.prepare("UPDATE document_bodies SET body = ? WHERE document_id = ?").bind(now.body, id).run();
+    if (now.original) await env.SOURCES.put(syncedObjectKey(folderId, JSON.parse(metadata).source_sha), now.original);
+    return live;
+  }
+  const reads = async () => (await env.CORPUS_DB.prepare("SELECT file_id, reader FROM drive_pdf_reads").all()).results;
+
+  it("brings in the text one missed with the next hourly check, without asking Drive for the file", async () => {
+    await liveLease({ body: "Only the cover sheet." });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const { generation_id: generationId, changes } = await syncRow(id);
+    const lease = (await leaseIn(generationId!))!;
+    expect(lease.body).toContain(TEXT);
+    // So the next check leaves it alone.
+    expect(JSON.parse(lease.metadata)).toMatchObject({ pdf_reader: PDF_READER });
+    expect(changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["changed Lease.pdf"]);
+    expect(drive.count("download") + drive.count("export")).toBe(0);
+  });
+
+  it("opens no draft for one that reads the same, and doesn't read it again", async () => {
+    await liveLease();
+    const id = await queue();
+    expect(await run(id)).toBe("no_changes");
+    expect((await syncRow(id)).generation_id).toBeNull();
+    expect(await reads()).toEqual([{ file_id: LEASE, reader: PDF_READER }]);
+  });
+
+  it("brings in one that failed before, by itself", async () => {
+    putLease(UNREADABLE);
+    await synced();
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
+    // An older reader's failure, of a file today's can read.
+    await env.CORPUS_DB.prepare("UPDATE drive_pdf_reads SET reader = reader - 1").run();
+    const [issue] = await driveFileIssues(db(), folderId);
+    await env.SOURCES.put(syncedObjectKey(folderId, issue!.version), readable(TEXT));
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    expect((await leaseIn((await syncRow(id)).generation_id!))!.body).toContain(TEXT);
+    expect(await issueCodes()).toEqual({});
+  });
+
+  it("keeps a live one that can't be read any more, without a draft, and says why", async () => {
+    const live = await liveLease({ original: UNREADABLE });
+    const id = await queue();
+    expect(await run(id)).toBe("no_changes");
+    expect((await syncRow(id)).generation_id).toBeNull();
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
+    expect(await activeGenerationId(db())).toBe(live);
+    expect((await leaseIn(live))!.body).toContain(TEXT);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["its folder's readers change", async () => {
+      await liveLease({ original: UNREADABLE });
+      const folder = (await getDriveFolder(db(), folderId))!;
+      expect(await setDriveReaders(db(), { id: folderId, expectedRevision: folder.revision, acl: HR, by: BY })).toBe("updated");
+    }],
+    ["its new version has no text", async () => {
+      await liveLease();
+      putLease(UNREADABLE);
+    }],
+  ])("takes an unreadable one out only with an admin's yes when %s", async (_case, change) => {
+    await change();
+    const live = await activeGenerationId(db());
+    const folder = (await getDriveFolder(db(), folderId))!;
+    await setDriveAutoPublish(db(), { id: folderId, expectedRevision: folder.revision, on: true, by: BY });
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const { generation_id: generationId, changes } = await syncRow(id);
+    // The draft holds nothing with the old readers.
+    expect(await leaseIn(generationId!)).toBeUndefined();
+    expect(await syncedSourceAclCheck(db(), generationId!)).toMatchObject({ aclMismatches: 0 });
+    expect(changes).toContainEqual(expect.objectContaining({ kind: "removed", name: "Lease.pdf", unreadable: "NO_TEXT" }));
+    await passChecks(generationId!);
+    expect(await autoPromoteDraft(db(), generationId!)).toBe(false);
+    expect(await activeGenerationId(db())).toBe(live);
+    await promoteGeneration(db(), generationId!, Date.now(), BY);
+    expect(await activeGenerationId(db())).toBe(generationId);
+  });
+
+  it.each([
+    ["one can't be read this time", 1],
+    ["half its time is used up", 0],
+  ])("doesn't hold up the folder's own changes when %s", async (_case, tries) => {
+    await liveLease();
+    drive.items.delete(DEPLOYS);
+    const id = await queue();
+    if (tries === 0) await env.CORPUS_DB.prepare("UPDATE drive_syncs SET deadline_at = ? WHERE id = ?").bind(Date.now() + 30 * 60_000, id).run();
+    const readFile = vi.fn(() => Promise.reject(new Error("vision model returned no text")));
+    const host: DriveSyncHost = {
+      db: db(),
+      sources: env.SOURCES,
+      serviceAccountKey: key,
+      readFile,
+      removeDocument: async () => {},
+      finalizeDraft: async () => {},
+      workflow: { create: async () => env.CORPUS_DB.prepare("UPDATE drafts SET base_copied_at = 1 WHERE closed_at IS NULL").run() },
+    };
+    const step = {
+      sleep: async () => {},
+      do: async (_name: string, _config: unknown, work: (ctx: { attempt: number }) => Promise<unknown>) => work({ attempt: 1 }),
+    };
+    expect(await runDriveSyncJob(host, step as never, id, "test")).toBe("succeeded");
+    expect((await syncRow(id)).changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["removed Engineering/Deploys.md"]);
+    expect(await reads()).toEqual([]);
+    expect(readFile).toHaveBeenCalledTimes(tries);
+    // A read that failed is in the log.
+    expect(consoleLines.filter((line) => line.includes("drive-reread"))).toHaveLength(tries);
+  });
+});
+
 describe("publishing without a click", () => {
   /** A finished sync's draft with every check passed, and publishing on. */
   async function readyDraft(): Promise<string> {
@@ -606,6 +740,12 @@ describe("publishing without a click", () => {
     expect(await autoPromoteDraft(db(), generationId)).toBe(false);
     expect(await activeGenerationId(db())).toBe(live);
     expect(live).not.toBe(generationId);
+  });
+
+  it("still publishes the removal of a text file its owner emptied", async () => {
+    await synced();
+    drive.file(DEPLOYS, "Deploys.md", "", { parent: SUBFOLDER });
+    expect(await autoPromoteDraft(db(), await readyDraft())).toBe(true);
   });
 
   it("doesn't undo a rollback: the next draft waits for a click", async () => {

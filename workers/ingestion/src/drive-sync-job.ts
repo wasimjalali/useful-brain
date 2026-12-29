@@ -20,6 +20,7 @@ import {
   isPermanentIssue,
   listDriveFolder,
   planDriveSync,
+  removalOf,
   type DriveFile,
   type DriveIssue,
   type DriveIssueCode,
@@ -29,13 +30,15 @@ import {
 } from "../../../src/lib/connectors/drive-listing";
 import { planRateLimitWait } from "../../../src/lib/connectors/github-rate-limit";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
-import { isUploadErrorCode } from "../../../src/lib/ingest/error-codes";
+import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { isPdf } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES } from "../../../src/lib/ingest/upload-validation";
 import {
   DRIVE_LEDGER,
   endSyncNothingChanged,
   finishSync,
   insertSyncedFile,
+  SYNC_DEADLINE_MS,
   syncDocumentId,
   syncedObjectKey,
   syncFileId,
@@ -46,8 +49,10 @@ import { getOpenDraft } from "../../../src/lib/store/drafts";
 import {
   driveDocuments,
   driveFileIssues,
+  drivePdfReads,
   failDriveSync,
   getDriveSync,
+  liveBody,
   otherFolderIds,
   recordDriveResult,
   renameDriveFolder,
@@ -74,7 +79,11 @@ const INSERT_PAGE = 25;
 /** Rounds of list, fetch and list again before a folder that keeps changing is left for the next check. */
 const MAX_ROUNDS = 3;
 
-export type DriveSyncHost = SyncDraftHost & { serviceAccountKey: unknown };
+export type DriveSyncHost = SyncDraftHost & {
+  serviceAccountKey: unknown;
+  /** The text of a stored original. A file that can't be read throws UploadFailure. */
+  readFile(r2Key: string, fileName: string): Promise<{ text: string }>;
+};
 
 /** The codes a Drive sync fails with (driveSyncErrorMessage says each). A thrown error's message is one of them, never free text. */
 const SYNC_ERROR_CODES = new Set([
@@ -95,6 +104,9 @@ const SYNC_ERROR_CODES = new Set([
   "BASE_CHANGED",
   "DRAFT_CLOSED",
 ]);
+
+/** A pause, a disconnect or the deadline, met inside a step whose other failures don't end the sync. */
+const STOPS_SYNC = new Set(["SYNC_CLOSED", "PAUSED", "DISCONNECTED", "TIMED_OUT"]);
 
 function syncErrorCode(error: unknown): string {
   const message = (error instanceof Error ? error.message : "").replace(/^(?:[A-Za-z]*Error: )+/, "");
@@ -194,7 +206,9 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
     listing,
     acl: sync.acl,
     documents: base ? await driveDocuments(host.db, base, folder.sourceId) : [],
-    known: sync.trigger === "manual" ? [] : await driveFileIssues(host.db, folder.id),
+    known: await driveFileIssues(host.db, folder.id),
+    read: await drivePdfReads(host.db, folder.id),
+    retry: sync.trigger === "manual",
   });
   return { ok: true, digest: listing.digest, base, plan };
 }
@@ -267,6 +281,27 @@ async function fetchStep(
   return result;
 }
 
+/** What today's reader makes of a PDF an older one read: a changed document, the text that's live already, or why it failed. */
+type Reread = "changed" | "same" | DriveIssueCode;
+
+async function rereadStep(host: DriveSyncHost, syncId: string, base: string | null, { file, previous }: PlannedFile): Promise<Reread | null> {
+  const { folder, deadlineAt } = await guard(host, syncId, ["queued"]);
+  // Half the time is for the folder's own changes and the draft: what isn't read by then waits for the next sync.
+  if (Date.now() > deadlineAt - SYNC_DEADLINE_MS / 2) {
+    return null;
+  }
+  try {
+    const { text } = await host.readFile(syncedObjectKey(folder.id, file.version), file.name);
+    const isLive = base !== null && previous?.sameVersion === true;
+    return isLive && (await liveBody(host.db, base, previous.documentId)) === text ? "same" : "changed";
+  } catch (error) {
+    if (error instanceof UploadFailure && isPermanentIssue(error.code)) {
+      return error.code;
+    }
+    throw error;
+  }
+}
+
 type Ctx = { syncId: string; generationId: string; connectorId: string; sourceId: string };
 
 /** A row and a job for each file whose original is stored. */
@@ -302,7 +337,7 @@ async function indexStep(host: DriveSyncHost, ctx: Ctx, files: DriveFile[]): Pro
 
 /** Moves the files that couldn't be read out of the plan, and their old documents with them where they must go. */
 function leaveOut(plan: DrivePlan, failures: ReadonlyMap<string, DriveIssueCode>): DrivePlan {
-  const left = plan.fetch.filter(({ file }) => failures.has(file.fileId));
+  const left = [...plan.fetch, ...plan.reread].filter(({ file }) => failures.has(file.fileId));
   const issues = left.map(({ file }): DriveIssue => ({
     fileId: file.fileId,
     name: file.name,
@@ -312,12 +347,33 @@ function leaveOut(plan: DrivePlan, failures: ReadonlyMap<string, DriveIssueCode>
   const dropped = left.filter(({ file, previous }) => dropsOldVersion({ code: failures.get(file.fileId)!, previous }));
   return {
     fetch: plan.fetch.filter(({ file }) => !failures.has(file.fileId)),
-    remove: [...plan.remove, ...dropped.map(({ file, previous }) => ({ documentId: previous!.documentId, name: file.name }))],
+    reread: plan.reread.filter(({ file }) => !failures.has(file.fileId)),
+    remove: [
+      ...plan.remove,
+      ...dropped.map(({ file, previous }) => removalOf(file.name, previous!.documentId, failures.get(file.fileId)!)),
+    ],
     issues: [...plan.issues, ...issues],
+    // A failure that may pass is no answer: that file is tried again.
+    read: [...plan.read, ...issues.filter((issue) => isPdf(issue.name) && isPermanentIssue(issue.code))],
   };
 }
 
 const changesNothing = (plan: DrivePlan) => plan.fetch.length === 0 && plan.remove.length === 0;
+
+const rereadKey = ({ fileId, version }: DriveFile) => `${fileId} ${version}`;
+
+/** The plan once its PDFs were read again: the changed ones are indexed, the rest leave the live documents alone. */
+function settleRereads(plan: DrivePlan, rereads: ReadonlyMap<string, Reread>): DrivePlan {
+  const withResult = (result?: Reread) => plan.reread.filter(({ file }) => rereads.get(rereadKey(file)) === result);
+  return {
+    ...plan,
+    fetch: [...plan.fetch, ...withResult("changed")],
+    reread: [],
+    // One that couldn't be read this time is still what it was before.
+    issues: [...plan.issues, ...withResult(undefined).flatMap(({ issue }) => (issue ? [issue] : []))],
+    read: [...plan.read, ...withResult("same").map(({ file }) => ({ fileId: file.fileId, version: file.version }))],
+  };
+}
 
 function pages<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, page) => items.slice(page * size, (page + 1) * size));
@@ -366,12 +422,28 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     }
     return listed;
   };
-  const endWithoutChanges = async (issues: DriveIssue[]): Promise<string> => {
+  /**
+   * Reads one PDF again, in a step of its own: one can take minutes and most of a Worker's memory. When it can't be read
+   * this time, or time is short, the folder's own changes don't wait for it: it stays as it is, and the next sync tries again.
+   */
+  const reread = async (name: string, base: string | null, planned: PlannedFile): Promise<Reread | null> => {
+    try {
+      return await step.do(name, STEP_CONFIG, () => rereadStep(host, syncId, base, planned));
+    } catch (error) {
+      const code = syncErrorCode(error);
+      if (STOPS_SYNC.has(code)) {
+        throw error;
+      }
+      writeOperationalLog({ requestId: crypto.randomUUID(), operation: "drive-reread", status: "error", durationMs: 0, errorCode: code });
+      return null;
+    }
+  };
+  const endWithoutChanges = async ({ issues, read }: DrivePlan): Promise<string> => {
     await step.do("drive-no-changes", STEP_CONFIG, async () => {
       if ((await getDriveSync(host.db, syncId))?.status !== "no_changes") {
         await guard(host, syncId, ["queued"]);
       }
-      await recordDriveResult(host.db, { syncId, folderId, changes: [], issues });
+      await recordDriveResult(host.db, { syncId, folderId, changes: [], issues, read });
       const ended = await finishSync(host.db, syncId, "no_changes", Date.now(), DRIVE_LEDGER);
       if (!ended && (await getDriveSync(host.db, syncId))?.status !== "no_changes") {
         throw new NonRetryableError("SYNC_CLOSED");
@@ -391,27 +463,45 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
 
     let listed = await list(0);
     let plan = listed.plan;
+    /** Kept from round to round, so none is read twice. */
+    const rereads = new Map<string, Reread>();
     for (let round = 1; ; round += 1) {
-      if (changesNothing(listed.plan)) {
-        return await endWithoutChanges(listed.plan.issues);
+      if (changesNothing(listed.plan) && listed.plan.reread.length === 0) {
+        return await endWithoutChanges(listed.plan);
       }
       const failures = new Map<string, DriveIssueCode>();
       let moved = false;
-      for (const [page, files] of pages(listed.plan.fetch, DRIVE_FETCH_PAGE).entries()) {
+      for (const [page, files] of pages([...listed.plan.fetch, ...listed.plan.reread], DRIVE_FETCH_PAGE).entries()) {
         const fetched = await driveStep<Fetched>(`drive-fetch-${round}-${page}`, (attempt) =>
           fetchStep(host, syncId, files.map(({ file }) => file), attempt),
         );
         fetched.failed.forEach(({ fileId, code }) => failures.set(fileId, code));
         moved ||= fetched.moved;
       }
+      for (const [index, planned] of listed.plan.reread.entries()) {
+        const key = rereadKey(planned.file);
+        if (moved || failures.has(planned.file.fileId) || rereads.has(key)) {
+          continue;
+        }
+        const result = await reread(`drive-reread-${round}-${index}`, listed.base, planned);
+        if (result !== null) {
+          rereads.set(key, result);
+        }
+      }
       const again = await list(round);
       // One undelivered file can be that file's own fault. When it's all of several, Drive was down, so nothing changes.
       const undelivered = [...failures.values()].filter((code) => code === "NOT_DELIVERED").length;
-      if (undelivered > 1 && undelivered === listed.plan.fetch.length) {
+      if (undelivered > 1 && undelivered === listed.plan.fetch.length + listed.plan.reread.length) {
         throw new SyncStop("DRIVE_UNAVAILABLE");
       }
       if (!moved && again.digest === listed.digest && again.base === listed.base) {
-        plan = leaveOut(listed.plan, failures);
+        for (const { file } of listed.plan.reread) {
+          const result = rereads.get(rereadKey(file));
+          if (result && result !== "changed" && result !== "same") {
+            failures.set(file.fileId, result);
+          }
+        }
+        plan = settleRereads(leaveOut(listed.plan, failures), rereads);
         break;
       }
       if (round === MAX_ROUNDS) {
@@ -420,7 +510,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       listed = again;
     }
     if (changesNothing(plan)) {
-      return await endWithoutChanges(plan.issues);
+      return await endWithoutChanges(plan);
     }
 
     const { base } = listed;
@@ -459,7 +549,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     const done = leaveOut(plan, failures);
     if (changesNothing(done)) {
       const ended = await step.do("drive-nothing-changed", STEP_CONFIG, async () => {
-        await recordDriveResult(host.db, { syncId, folderId, changes: [], issues: done.issues });
+        await recordDriveResult(host.db, { syncId, folderId, changes: [], issues: done.issues, read: done.read });
         return { ended: await endSyncNothingChanged(host.db, { syncId, generationId: ctx.generationId }, DRIVE_LEDGER) };
       });
       if (ended.ended) {
@@ -485,9 +575,9 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
             documentId: await syncDocumentId(ctx.sourceId, file.fileId, "gd"),
           })),
         )),
-        ...done.remove.map(({ documentId, name }) => ({ kind: "removed" as const, name, documentId })),
+        ...done.remove.map((removal) => ({ kind: "removed" as const, ...removal })),
       ];
-      await recordDriveResult(host.db, { syncId, folderId, changes, issues: done.issues });
+      await recordDriveResult(host.db, { syncId, folderId, changes, issues: done.issues, read: done.read });
       const ended = await finishSync(host.db, syncId, "succeeded", Date.now(), DRIVE_LEDGER);
       if (!ended && (await getDriveSync(host.db, syncId))?.status !== "succeeded") {
         throw new NonRetryableError("SYNC_CLOSED");

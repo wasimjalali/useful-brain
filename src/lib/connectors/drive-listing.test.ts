@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../ingest/digests";
 import { readersToAcl } from "../ingest/upload-validation";
 import { DriveClientError, FOLDER_MIME, SHORTCUT_MIME, type DriveEntry } from "./drive-client";
-import { listDriveFolder, planDriveSync, type DriveDocument, type DriveListing } from "./drive-listing";
+import { PDF_READER } from "../ingest/pdf-reader";
+import { listDriveFolder, MAX_REREADS, planDriveSync, type DriveDocument, type DriveListing, type PdfRead } from "./drive-listing";
 
 const ROOT = "root-folder";
 const DOC = "application/vnd.google-apps.document";
@@ -152,7 +153,7 @@ describe("listDriveFolder", () => {
 });
 
 describe("planDriveSync", () => {
-  async function plan(entries: DriveEntry[], documents: Partial<DriveDocument>[] = [], known: DriveListing["issues"] = [], acl = ENGINEERING) {
+  async function plan(entries: DriveEntry[], documents: Partial<DriveDocument>[] = [], known: DriveListing["issues"] = [], acl = ENGINEERING, more: { read?: PdfRead[]; retry?: boolean } = {}) {
     const listing = await listed({ [ROOT]: entries });
     const at = new Map([...listing.files, ...listing.issues].map((file) => [file.fileId, file]));
     return planDriveSync({
@@ -164,8 +165,11 @@ describe("planDriveSync", () => {
         name: `${document.fileId}.md`,
         version: document.version ?? at.get(document.fileId!)?.version ?? "gone",
         acl: document.acl ?? ENGINEERING,
+        pdfReader: document.pdfReader ?? null,
       })),
       known,
+      read: more.read ?? [],
+      retry: more.retry ?? false,
     });
   }
   const fetched = (result: Awaited<ReturnType<typeof plan>>) => result.fetch.map(({ file }) => file.fileId);
@@ -175,7 +179,7 @@ describe("planDriveSync", () => {
     const result = await plan([entry("same"), entry("edited"), entry("new")], [{ fileId: "same" }, { fileId: "edited", version: "old" }, { fileId: "gone" }]);
     expect(fetched(result)).toEqual(["edited", "new"]);
     expect(removed(result)).toEqual(["gd-gone"]);
-    expect(result.fetch[0]!.previous).toEqual({ documentId: "gd-edited", aclMatches: true });
+    expect(result.fetch[0]!.previous).toEqual({ documentId: "gd-edited", aclMatches: true, sameVersion: false });
   });
 
   // What a Google file's version was before its file id joined it: documents synced then still carry it.
@@ -233,5 +237,56 @@ describe("planDriveSync", () => {
     const blocked = entry("a", { canDownload: false });
     expect(removed(await plan([blocked], [{ fileId: "a", version: "old" }]))).toEqual([]);
     expect(removed(await plan([blocked], [{ fileId: "a", version: "old", acl: HR }]))).toEqual(["gd-a"]);
+  });
+
+  const pdf = (id: string, more: Partial<DriveEntry> = {}) => entry(id, { name: `${id}.pdf`, mimeType: "application/pdf", ...more });
+  const versionOf = async (file: DriveEntry) => (await listed({ [ROOT]: [file] })).files[0]!.version;
+  const failedPdf = async (id: string, code: "NO_TEXT" | "IMAGE_TOO_LARGE" = "NO_TEXT") => ({ fileId: id, name: `${id}.pdf`, version: await versionOf(pdf(id)), code });
+  const reread = (result: Awaited<ReturnType<typeof plan>>) => result.reread.map(({ file }) => file.fileId);
+
+  it("reads PDFs an older reader read again, live or failed, and no other file", async () => {
+    const known = [await failedPdf("failed"), { fileId: "note", name: "note.md", version: await versionOf(entry("note")), code: "EMPTY_FILE" as const }];
+    const result = await plan(
+      [pdf("older"), pdf("today"), pdf("failed"), entry("md"), entry("note")],
+      [{ fileId: "older" }, { fileId: "today", pdfReader: PDF_READER }, { fileId: "md" }],
+      known,
+    );
+    expect(reread(result)).toEqual(["failed", "older"]);
+    expect([fetched(result), result.issues.map(({ fileId }) => fileId)]).toEqual([[], ["note"]]);
+  });
+
+  it("doesn't read a PDF again once today's reader tried that version, and keeps saying why one failed", async () => {
+    const read = await Promise.all(["same", "failed", "unread"].map(async (fileId) => ({ fileId, version: await versionOf(pdf(fileId)) })));
+    const known = [await failedPdf("failed"), await failedPdf("unread", "IMAGE_TOO_LARGE")];
+    const entries = [pdf("same"), pdf("failed"), pdf("unread")];
+    // The last one is live from an older reader, and today's can't read it.
+    const documents = [{ fileId: "same" }, { fileId: "unread" }];
+    const result = await plan(entries, documents, known, ENGINEERING, { read });
+    expect([reread(result), fetched(result), removed(result)]).toEqual([[], [], []]);
+    expect(result.issues.map(({ fileId }) => fileId)).toEqual(["failed", "unread"]);
+    const byHand = await plan(entries, documents, known, ENGINEERING, { read, retry: true });
+    expect([reread(byHand), fetched(byHand)]).toEqual([["unread"], ["failed"]]);
+  });
+
+  it("reads only so many PDFs again per sync, and leaves the rest as they are", async () => {
+    const ids = Array.from({ length: MAX_REREADS + 2 }, (_, index) => `p${String(index).padStart(2, "0")}`);
+    const last = ids.at(-1)!;
+    const result = await plan(ids.map((id) => pdf(id)), ids.slice(0, -1).map((fileId) => ({ fileId })), [await failedPdf(last)]);
+    expect(reread(result)).toEqual(ids.slice(0, MAX_REREADS));
+    expect([fetched(result), removed(result), result.issues.map(({ fileId }) => fileId)]).toEqual([[], [], [last]]);
+  });
+
+  it("marks a removal nobody asked for with its reason, and not one of an emptied text file", async () => {
+    const files = [pdf("scan"), entry("blocked", { canDownload: false }), entry("emptied")];
+    const known = [await failedPdf("scan"), { fileId: "emptied", name: "emptied.md", version: await versionOf(entry("emptied")), code: "EMPTY_FILE" as const }];
+    const read = [{ fileId: "scan", version: known[0]!.version }];
+    const documents = files.map(({ id }) => ({ fileId: id, version: "old", acl: HR }));
+    const { remove } = await plan([...files], [...documents, { fileId: "deleted" }], known, ENGINEERING, { read });
+    expect(Object.fromEntries(remove.map(({ documentId, unreadable }) => [documentId, unreadable ?? null]))).toEqual({
+      "gd-scan": "NO_TEXT",
+      "gd-blocked": "DOWNLOAD_BLOCKED",
+      "gd-emptied": null,
+      "gd-deleted": null,
+    });
   });
 });

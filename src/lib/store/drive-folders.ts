@@ -8,7 +8,8 @@
  */
 
 import type { DriveChange, DriveFolderAction, DriveFolderState } from "../contracts/drive-connector";
-import type { DriveDocument, DriveIssue, DriveIssueCode } from "../connectors/drive-listing";
+import type { DriveDocument, DriveIssue, DriveIssueCode, PdfRead } from "../connectors/drive-listing";
+import { PDF_READER } from "../ingest/pdf-reader";
 import type { UploadAcl } from "../ingest/upload-validation";
 import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
 import { DRIVE_LEDGER, failSync, SYNC_DEADLINE_MS, syncBatchId, type SyncStatus } from "./connector-syncs";
@@ -460,7 +461,7 @@ export async function driveDocuments(db: SqlExecutor, generationId: string, sour
     .bind(generationId, sourceId)
     .all<AclColumns & { document_id: string; file_name: string; metadata: string }>();
   return rows.results.map((row) => {
-    const metadata = JSON.parse(row.metadata) as { source_path?: unknown; source_sha?: unknown };
+    const metadata = JSON.parse(row.metadata) as { source_path?: unknown; source_sha?: unknown; pdf_reader?: unknown };
     if (typeof metadata.source_path !== "string" || typeof metadata.source_sha !== "string") {
       throw new Error("a Drive document has no recorded file id or version");
     }
@@ -470,6 +471,7 @@ export async function driveDocuments(db: SqlExecutor, generationId: string, sour
       version: metadata.source_sha,
       name: row.file_name,
       acl: toAcl(row),
+      pdfReader: typeof metadata.pdf_reader === "number" ? metadata.pdf_reader : null,
     };
   });
 }
@@ -487,6 +489,24 @@ export async function driveFileIssues(db: SqlExecutor, id: string): Promise<Driv
   }));
 }
 
+/** The folder's PDFs today's reader was tried on without changing a document. */
+export async function drivePdfReads(db: SqlExecutor, id: string): Promise<PdfRead[]> {
+  const rows = await db
+    .prepare(`SELECT file_id, version FROM drive_pdf_reads WHERE drive_folder_id = ? AND reader = ?`)
+    .bind(id, PDF_READER)
+    .all<{ file_id: string; version: string }>();
+  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version }));
+}
+
+/** The text of a live document. */
+export async function liveBody(db: SqlExecutor, generationId: string, documentId: string): Promise<string | null> {
+  const row = await db
+    .prepare(`SELECT body FROM document_bodies WHERE generation_id = ? AND document_id = ?`)
+    .bind(generationId, documentId)
+    .first<{ body: string }>();
+  return row?.body ?? null;
+}
+
 /** A renamed folder, in Settings and beside its documents in Sources. */
 export async function renameDriveFolder(db: SqlExecutor, folder: DriveFolderRow, name: string, now = Date.now()): Promise<void> {
   await db.batch([
@@ -495,15 +515,16 @@ export async function renameDriveFolder(db: SqlExecutor, folder: DriveFolderRow,
   ]);
 }
 
-export type RecordedChange = DriveChange & { documentId: string };
+/** `unreadable` marks a removal that waits for an admin: why the document's file can't come in. */
+export type RecordedChange = Pick<DriveChange, "kind" | "name"> & { documentId: string; unreadable?: DriveIssueCode };
 
 /**
  * What a sync that's about to end did: its changes, and the files it left out
- * in place of the last sync's. Only while it's still live, and safe to repeat.
+ * in place of the last sync's, and the PDFs it needn't read again. Only while it's still live, and safe to repeat.
  */
 export async function recordDriveResult(
   db: SqlExecutor,
-  input: { syncId: string; folderId: string; changes: RecordedChange[]; issues: DriveIssue[]; now?: number },
+  input: { syncId: string; folderId: string; changes: RecordedChange[]; issues: DriveIssue[]; read: PdfRead[]; now?: number },
 ): Promise<void> {
   const now = input.now ?? Date.now();
   const live = `EXISTS (SELECT 1 FROM drive_syncs WHERE id = ? AND status IN ('queued', 'running'))`;
@@ -519,6 +540,13 @@ export async function recordDriveResult(
          FROM json_each(?) WHERE ${live}`,
       )
       .bind(input.folderId, now, JSON.stringify(input.issues), input.syncId),
+    db
+      .prepare(
+        `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader)
+         SELECT ?, value ->> 'fileId', value ->> 'version', ? FROM json_each(?) WHERE ${live}
+         ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET version = excluded.version, reader = excluded.reader`,
+      )
+      .bind(input.folderId, PDF_READER, JSON.stringify(input.read), input.syncId),
   ]);
 }
 
@@ -570,7 +598,8 @@ export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
  * from. Everything is read in the promotion's own batch: the folder still
  * connected with publishing on, under an active admin, with the readers this
  * draft carries; the draft opened by that folder's sync and holding nothing
- * else; every check passed with 0 leaks; the live generation still the one the
+ * else; no document in it leaves because its file can't be read, which an
+ * admin has to agree to; every check passed with 0 leaks; the live generation still the one the
  * draft was built on. After a rollback nothing publishes by itself until an
  * admin promotes something, or the next sync would undo it. False when it
  * isn't allowed, which is the normal case for any other draft.
@@ -594,6 +623,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND f.auto_publish_by = ? AND f.auto_publish_stopped = 0
           AND f.access_scope = s.access_scope AND f.allowed_roles = s.allowed_roles
           AND f.allowed_departments = s.allowed_departments
+          AND NOT EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'unreadable' IS NOT NULL)
       )
       AND EXISTS (
         SELECT 1 FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id

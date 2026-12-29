@@ -1,7 +1,6 @@
 import {
   DRIVE_FILE_ISSUES,
   driveSyncErrorMessage,
-  type DriveChange,
   type DriveDraftOutcome,
   type DriveFileIssueCode,
   type DriveFolderStatus,
@@ -13,7 +12,7 @@ import { sameAcl } from "../connectors/github-tree";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { driveFileIssues, heldByRollback, type DriveFolderRow } from "./drive-folders";
+import { driveFileIssues, heldByRollback, type DriveFolderRow, type RecordedChange } from "./drive-folders";
 
 function issueReason(code: DriveIssueCode): string {
   return Object.hasOwn(DRIVE_FILE_ISSUES, code)
@@ -158,7 +157,11 @@ export async function driveFolderStatus(
     lastChange: change
       ? {
           at: change.finished_at,
-          changes: (JSON.parse(change.changes_json) as DriveChange[]).map(({ kind, name }) => ({ kind, name })),
+          changes: (JSON.parse(change.changes_json) as RecordedChange[]).map(({ kind, name, unreadable }) => ({
+            kind,
+            name,
+            ...(unreadable ? { reason: issueReason(unreadable) } : {}),
+          })),
           outcome: draftOutcome(change),
           outdated: !hasReaders(change, folder.acl),
           autoPublished: change.auto_published === 1,

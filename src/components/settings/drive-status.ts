@@ -20,6 +20,15 @@ export function isMoving(folder: DriveFolderStatus): boolean {
 /** Why a folder that may publish by itself doesn't. */
 export const HELD = "Publishing by itself is on hold since the rollback. Promote a draft to resume it.";
 
+/** What an admin agrees to by promoting a draft that takes out documents whose files can't be read, or null. */
+function removalNote(changes: DriveChange[]): string | null {
+  const unreadable = changes.filter((change) => change.reason !== undefined);
+  if (unreadable.length === 0) return null;
+  return unreadable.length === 1
+    ? `It waits for you: "${unreadable[0]!.name}" can't be read any more, so promoting takes it out of the library.`
+    : `It waits for you: ${unreadable.length} files can't be read any more, so promoting takes them out of the library.`;
+}
+
 /**
  * Where one folder stands, as the one thing worth saying. An open draft of its own comes before a pause, a wait or a
  * failure, since it's what an admin acts on; a pause comes before a failure, since pausing ends a running sync as
@@ -38,6 +47,7 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
   });
 
   const draft = lastChange?.outcome;
+  const removal = removalNote(lastChange?.changes ?? []);
   const byItself = autoPublish.on && !autoPublish.stopped && !autoPublish.held;
 
   if (state === "disconnected") {
@@ -60,13 +70,13 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
     return say(OLD_DRAFT.label, { tone: "warning", detail: OLD_DRAFT.detail, next: "sources" });
   }
   if (draft === "checking") {
-    const detail = byItself ? "It's published when every check passes, usually within 5 minutes." : CHECKING_NOTE;
+    const detail = removal ?? (byItself ? "It's published when every check passes, usually within 5 minutes." : CHECKING_NOTE);
     return say("Checking the draft", { tone: "muted", detail, next: null });
   }
   if (draft === "ready") {
     return say("A draft is ready to promote", {
       tone: "warning",
-      detail: autoPublish.on && autoPublish.held ? HELD : null,
+      detail: removal ?? (autoPublish.on && autoPublish.held ? HELD : null),
       next: "sources",
     });
   }
