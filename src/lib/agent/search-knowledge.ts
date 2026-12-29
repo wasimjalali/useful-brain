@@ -135,7 +135,7 @@ export function createSearchKnowledgeTool(input: {
 
 /**
  * One line per failed search, to count them by stage. It never holds the query, a passage or the error's own message.
- * A search with no stage failed before it reached a service, or had its result and was waiting for an earlier search.
+ * A search with no stage failed before it reached a service.
  */
 function logFailedSearch(timedOut: boolean, stage: SearchStage | null, durationMs: number): void {
   writeOperationalLog({

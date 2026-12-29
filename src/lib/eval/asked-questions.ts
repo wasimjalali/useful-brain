@@ -27,7 +27,7 @@ export type AskedQuestion = {
   category: AskedCategory;
   query: string;
   expectedDocumentIds: string[];
-} & Pick<EvalQuestion, "alsoAcceptedDocumentIds" | "expectedFacts">;
+} & Pick<EvalQuestion, "alsoAcceptedDocumentIds" | "expectedFacts" | "wrongStatements">;
 
 const ASKED: AskedQuestion[] = questionsFile.questions
   .filter((question) => question.category !== "permission")
@@ -38,6 +38,7 @@ const ASKED: AskedQuestion[] = questionsFile.questions
     expectedDocumentIds: question.expected_document_ids,
     alsoAcceptedDocumentIds: question.also_accepted_document_ids,
     expectedFacts: question.expected_facts,
+    wrongStatements: question.wrong_statements,
   }));
 
 /**
@@ -45,7 +46,7 @@ const ASKED: AskedQuestion[] = questionsFile.questions
  * its settings, so runs scored by different keys are never compared. asked-questions.test.ts fails with the new value
  * when the locked set changes.
  */
-export const ANSWER_KEY = "499ba56f32ea";
+export const ANSWER_KEY = "4b848cdb3d03";
 
 /** A run's settings with the answer key that scores it. */
 export function withAnswerKey(configVersion: string): string {
@@ -92,6 +93,7 @@ export function scoreAskedQuestion(question: AskedQuestion, answer: NorthwindAns
     expectedDocumentIds: question.expectedDocumentIds,
     alsoAcceptedDocumentIds: question.alsoAcceptedDocumentIds,
     expectedFacts: question.expectedFacts,
+    wrongStatements: question.wrongStatements,
     expectedSections: [],
     forbiddenDocumentIds: [],
     note: "",

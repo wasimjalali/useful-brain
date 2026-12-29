@@ -16,7 +16,6 @@ import {
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cleanChatTitle } from "@/lib/chat/chat-title";
 import type { ConversationTitle } from "@/lib/contracts/chat";
@@ -37,6 +36,7 @@ import { markPagesChanged, takeRefresh } from "./page-freshness";
 import { PageSkeleton } from "./page-skeleton";
 import { clampPanel, PANEL_DEFAULT, PanelGrip, panelMax } from "./panel-grip";
 import { Rail } from "./rail";
+import { SidebarInset, SidebarProvider } from "./rail-parts";
 import {
   ShellContext,
   type ConversationSummary,
@@ -541,13 +541,7 @@ export function AppShell({
   return (
     <ShellContext.Provider value={context}>
       <WorkspaceBrandingProvider value={workspace}>
-        <SidebarProvider
-          className="ub-shell"
-          cookieName={null}
-          data-panel={panelMode}
-          keyboardShortcut={null}
-          mobileBreakpoint={null}
-        >
+        <SidebarProvider className="ub-shell" data-panel={panelMode}>
           <Rail
             conversationError={conversationError}
             conversations={conversations}

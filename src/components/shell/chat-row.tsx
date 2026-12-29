@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { EllipsisIcon } from "@/components/icons";
-import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
 import { ChatMenu, loadChatMenu, prefetchChatMenu, RenameField } from "./lazy-chat-menu";
 import { NavLink } from "./nav-link";
+import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "./rail-parts";
 import type { ConversationSummary } from "./shell-context";
 
 /** One chat in the rail: its link, and a menu with Rename (in place) and Delete. */

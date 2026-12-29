@@ -32,6 +32,7 @@ import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { resetAnswering } from "./answering-store";
 import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
+import { loadQuoteCard } from "./answer/late-quote-card";
 import { ChatSession, type ChatActions } from "./chat-view";
 import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
@@ -902,6 +903,7 @@ describe("evidence panel", () => {
   });
 
   it("hovering a number shows its quote card, and Open at passage opens the reader there", async () => {
+    await loadQuoteCard();
     vi.useFakeTimers();
     const actions = makeActions();
     const dated = turn();
@@ -922,7 +924,8 @@ describe("evidence panel", () => {
     }
   });
 
-  it("moving to another number swaps the quote card at once, never two at a time", () => {
+  it("moving to another number swaps the quote card at once, never two at a time", async () => {
+    await loadQuoteCard();
     vi.useFakeTimers();
     try {
       renderChat({ initialTurns: [turn()] });

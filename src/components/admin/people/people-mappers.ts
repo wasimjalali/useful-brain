@@ -1,3 +1,4 @@
+import { foldForSearch } from "@/lib/search/fold";
 import { utcDayLabel } from "@/lib/format";
 import { departmentLabel, roleLabel } from "@/lib/labels";
 import type {
@@ -64,9 +65,9 @@ export function mapInvites(invites: OpenInviteView[], now = Date.now()): Invited
 }
 
 export function filterInvites(invites: InvitedRowView[], query: string): InvitedRowView[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   return needle
-    ? invites.filter((invite) => [invite.email, invite.department].some((text) => text.toLowerCase().includes(needle)))
+    ? invites.filter((invite) => [invite.email, invite.department].some((text) => foldForSearch(text).includes(needle)))
     : invites;
 }
 
@@ -103,13 +104,11 @@ export function mapGroups(groups: GroupView[]): GroupRowView[] {
 }
 
 export function filterPeople(people: PersonRowView[], query: string, admins = false): PersonRowView[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   return people.filter(
     (person) =>
       (!admins || (person.role === "Admin" && !person.removed)) &&
-      (person.name.toLowerCase().includes(needle) ||
-        person.email.toLowerCase().includes(needle) ||
-        person.department.toLowerCase().includes(needle)),
+      [person.name, person.email, person.department].some((text) => foldForSearch(text).includes(needle)),
   );
 }
 
