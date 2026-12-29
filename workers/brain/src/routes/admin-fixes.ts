@@ -8,7 +8,7 @@ import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { REQUEST_WORDING_MAX_CHARS } from "../../../../src/lib/contracts/document-requests";
 import type { DocumentReaders } from "../../../../src/lib/contracts/library";
-import type { UploadReaders } from "../../../../src/lib/contracts/sources";
+import { UPLOAD_MAX_BYTES, type UploadReaders } from "../../../../src/lib/contracts/sources";
 import {
   ANSWER_BODY_MAX,
   ANSWER_TITLE_MAX,
@@ -158,6 +158,8 @@ function parseFixBody(body: Body): AddFixBody {
     at < 0 ||
     typeof before !== "string" ||
     before.length === 0 ||
+    // With no passage to point at, `before` is the whole document, so only an upload's own limit bounds it.
+    before.length > UPLOAD_MAX_BYTES ||
     typeof after !== "string" ||
     after.length > fixMax(before)
   ) {
