@@ -50,6 +50,7 @@ const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderS
   documents: 3,
   waiting: false,
   unsynced: false,
+  rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: { status: "no_changes", startedAt: Date.now() - HOUR, finishedAt: Date.now() - HOUR, error: null },
   lastChange: null,

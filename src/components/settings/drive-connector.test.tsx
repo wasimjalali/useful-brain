@@ -34,6 +34,7 @@ const HR: DriveFolderStatus = {
   documents: 12,
   waiting: false,
   unsynced: false,
+  rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
   lastChange: { at: AT, changes: [{ kind: "changed", name: "Leave policy" }], outcome: "published", outdated: false, autoPublished: true },
@@ -77,6 +78,14 @@ afterEach(() => vi.useRealTimers());
 
 /** The form's wait before it reads a link (LINK_SETTLE_MS in drive-connect-form.tsx). */
 const LINK_SETTLE_MS = 250;
+
+it.each([
+  [1, "1 file can't be read again until after midnight UTC."],
+  [2, "2 files can't be read again until after midnight UTC."],
+])("says how many files wait for the day's check runs: %i", async (rereadsWaiting, line) => {
+  await openFolder({ ...HR, rereadsWaiting });
+  expect(await screen.findByText(line)).toBeInTheDocument();
+});
 
 describe("connecting a folder", () => {
   it("lists the folders shared with the address, and connects the picked one only once readers are picked", async () => {
