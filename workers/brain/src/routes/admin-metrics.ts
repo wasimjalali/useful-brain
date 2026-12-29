@@ -6,7 +6,7 @@ import {
   WorkerValidationError,
 } from "../../../../src/lib/cf/worker-errors";
 import { startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
-import { EXPECTED_DOCUMENT_IDS, questionsFor } from "../../../../src/lib/eval/asked-questions";
+import { ANSWER_KEY, answerKeyOf, EXPECTED_DOCUMENT_IDS, questionsFor } from "../../../../src/lib/eval/asked-questions";
 import { FULL_CHECK } from "../../../../src/lib/eval/full-check";
 import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
 import {
@@ -355,8 +355,9 @@ export async function handleAdminMetricsRoute(input: {
       run,
       previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
       ...caseOutcomes(cases, detail.previous?.cases ?? [], titles),
+      // The full check is scored by this build's key, so a run scored by another isn't set beside it.
       fullCheckPassed:
-        run.status === "completed"
+        run.status === "completed" && answerKeyOf(run.retrievalConfigVersion) === ANSWER_KEY
           ? scoredCases(cases, titles).filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
           : null,
     };

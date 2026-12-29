@@ -233,6 +233,40 @@ describe("scoreNorthwindAnswer", () => {
     expect(scoreNorthwindAnswer(question(), answer())).not.toHaveProperty("missingFacts");
   });
 
+  describe("with documents that state the same fact", () => {
+    const citing = (documentIds: string[]) =>
+      answer({
+        structuredAnswer: {
+          answerType: "grounded",
+          paragraphs: [{ text: "CFO, and Legal reviews it.", citations: documentIds.map((_, index) => `[${index}]`) }],
+        },
+        retrieval: { results: documentIds.map((documentId, index) => ({ source: "", citationLabel: `[${index}]`, documentId })) },
+      });
+    const twoParts = question({
+      category: "multi_hop",
+      expectedDocumentIds: ["forms", "contracts"],
+      alsoAcceptedDocumentIds: { forms: ["purchasing", "deal_desk"], contracts: ["deal_desk"] },
+    });
+
+    it.each([
+      [["forms", "contracts"], "pass"],
+      [["purchasing", "contracts"], "pass"],
+      [["deal_desk"], "pass"],
+      [["forms", "purchasing"], "fail"],
+      [["purchasing"], "fail"],
+      [["contracts"], "fail"],
+      [["handbook"], "fail"],
+    ])("needs a valid document for each part: %j is a %s", (documentIds, status) => {
+      expect(scoreNorthwindAnswer(twoParts, citing(documentIds)).status).toBe(status);
+    });
+
+    it("counts a needed document as found and cited through the one that states the same", () => {
+      expect(scoreNorthwindAnswer(twoParts, citing(["purchasing"]))).toMatchObject({ liveRecall: 0.5, goldRetrievedUncited: [] });
+      const single = question({ expectedDocumentIds: ["forms"], alsoAcceptedDocumentIds: { forms: ["purchasing"] } });
+      expect(scoreNorthwindAnswer(single, citing(["purchasing"]))).toMatchObject({ status: "pass", liveRecall: 1 });
+    });
+  });
+
   it("fails an answer that says part of the question wasn't found, whatever it cites", () => {
     const partial = answer();
     partial.structuredAnswer.paragraphs.push({ text: MISSING_PART_TEXT, citations: [], kind: "missing_part" });
@@ -252,6 +286,7 @@ describe("statesFact", () => {
     ["Up to CA$80 a day.", "$80", false],
     ["It takes 2.5 hours.", "5 hours", false],
     ["It takes 2.5 hours.", "2", false],
+    ["After 10 days\u2019 written notice.", "10 days' written notice", true],
     ["It ends on 31 August 2029.", "31 august 2029", true],
   ])("%s states %s: %s", (text, fact, expected) => {
     expect(statesFact(text, [fact])).toBe(expected);

@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [A fairer answer key](system-evals/2026-12-29-answer-key.md) | **114/120 is the current score, on a new key**, not a gain: the old key gives the same answers 113. 19 of the 94 answerable questions have their fact in more than one document, and answers must now state the facts. Two runs of `main`: 115 and 114, 0 leaks, $0.39 |
 | 2026-12-29 | System | [Short facts, and facts beside a failed search](system-evals/2026-12-29-keep-good-facts.md) | **Gate passed:** locked 115 and 114, the same as `main` under the new key (#441), 0 leaks. bt036 shows its impact level again (#429). A failed search no longer drops cited facts (#430): shown by a replay of 1,225 recorded turns, since no search failed in the paid runs |
 | 2026-12-28 | Model | [Inkling 2 Small as the answer model](model-evals/2026-12-28-inkling-2-small.md) | 115, 116 and 113 of 120, 0 leaks, against DeepSeek's 113 twice, but not clearly faster (p50 4.40, 4.70 and 4.09 s against 5.10 and 4.41 s) and about 1.8 times the cost a run, so DeepSeek stays; $1.13 |
 | 2026-12-28 | System | [Keeping the facts a capped turn found](system-evals/2026-12-28-partial-answers.md) | **Gate failed on one line.** A capped turn keeps its cited paragraphs and says a part is missing (#359): 5 of 5 right, none on 9 questions that must refuse. Locked 114 and 113 against 115 and 113, 0 leaks, but unanswerable was 10/11 once. Given the same repair reply, a replay gives the same answer without the change. The rule against repeated additions (#360) cost a citation and is gone |
@@ -75,6 +76,10 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-29-answer-key/
+  run-1/ run-2/                the locked Brightwell battery on the new key, each answer kept as `given`
+  rescore.ts, rescored.md      scores stored runs again with the current key; its output for the 2026-12-28 runs
+  workers-ai-usage.json        Workers AI calls, tokens and neurons per run window
 results/2026-12-28-inkling-2-small/
   run-1/ run-2/ run-3/         the locked Brightwell battery on Inkling 2 Small
   smoke/, smoke-questions.json ten tuning questions, run first
@@ -119,7 +124,7 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --exp
 
 `--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part. `tuning-partial-questions.json` asks 14 with three asked facts each (`bp001` to `bp014`): 5 with one fact missing from the corpus, 9 that must refuse. An answer that says part of the question wasn't found (`missingPart` in the results) never passes.
 
-For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing gold documents, not on the answer's wording; `citedOther` counts answers that also cite a non-gold document (on a trap, usually the distractor).
+For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing a document that states each needed fact, and on stating those facts; `citedOther` counts answers that also cite a document the key doesn't accept (on a trap, usually the distractor). Each result keeps the answer it scored as `given`, so a later key or scorer can be run on it again.
 
 The live follow-up eval asks short Brightwell conversations (`content/brightwell/follow-up-questions.json`, 8 locked; `tuning-follow-up-questions.json`, 4 tuning) on the same kind of Brain:
 
@@ -140,4 +145,15 @@ npx jiti src/lib/eval/live-policy-dates-eval.ts --live http://127.0.0.1:8789 --q
 
 Three questions each: an old and a current version (`dates-old-new`), a current and a future one (`dates-future`), the same pair asked about the future one (`dates-asked-future`), an undated right document (`dates-undated`) and a newer document on another topic (`dates-other-topic`). Their dates sit only in the metadata, never in a title, path or body, and the future ones are in 2030 or later. The 3 tuning questions (`dates-title`) are about versions told apart in the title: a year, "v2 (final)", "v3". A question passes on citing the right document, stating its fact and not citing the other one. Results land in `eval-output/brightwell/policy-dates/` (the tuning file's under `eval-output/brightwell/tuning/title-variant-questions/`); the findings record the prompt version, so a run on an older Brain can't pass for a new one.
 
-Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed) and `must_not_cite_document_ids` (documents it may retrieve but not cite).
+Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed), `must_not_cite_document_ids` (documents it may retrieve but not cite) and `also_accepted_document_ids`.
+
+### The locked answer key
+
+Since 2026-12-29 (#441) the locked 120 are scored on facts as well as documents, so a score from before that date can't be compared with one after it.
+
+- `expected_document_ids` holds one document per needed fact or set of facts. `also_accepted_document_ids` lists, per expected document, the others that state the same. A two-document question needs a valid document for each part; one document counts for both when it's listed under both.
+- A document is accepted only when it states the asked fact by itself, for the case asked, and the question's asker may read it. Out: one that states a rule for something narrower (partner agreements, a laptop's patches, a portal's tickets), one that reports a single past event, and one that needs a second document to reach the answer.
+- A trap's look-alike, named in its `note`, is never accepted, even where it repeats the right fact (`bw_engineering_change_management_policy` on bw050 and bw054).
+- The fact check looks for a fact's words. It doesn't read negation or who does what, so a wrong answer that cites the right documents can pass (#469). Pick spellings that a denial doesn't contain: "will be open", not "be open".
+- `evidence` holds a word-for-word quote for every accepted document. `brightwell-questions.test.ts` checks the quotes, the facts in them and the asker's rights.
+- Facts and spellings come from the documents, never from an answer. A right answer that fails on its wording is reported as a miss, not fixed by adding its wording.

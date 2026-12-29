@@ -29,7 +29,7 @@ export function FullCheck({ lead = false }: { lead?: boolean }) {
               <p className="mt-3 mb-0 text-sm leading-5 font-medium text-foreground">{SCORE}</p>
             )}
             <p className="mt-1.5 mb-0 max-w-prose text-sm leading-5 text-foreground-3">
-              {`Right means the answer cited the documents it needed, or said there isn't enough evidence when there isn't. The questions were asked as ${FULL_CHECK.people} people with different access, and no one was shown a document they can't read.`}
+              {`Right means the answer stated the facts and cited a document for each, or said there isn't enough evidence when there isn't. The questions were asked as ${FULL_CHECK.people} people with different access, and no one was shown a document they can't read. The answer key changed on ${FULL_CHECK_DAY}, so earlier scores don't compare.`}
             </p>
           </div>
           <section aria-label="Full check by kind of question">

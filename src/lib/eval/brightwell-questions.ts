@@ -39,6 +39,7 @@ export type BrightwellQuestion = {
   query: string;
   principal: Principal;
   expectedDocumentIds: string[];
+  alsoAcceptedDocumentIds?: Record<string, string[]>;
   forbiddenDocumentIds: string[];
   expectedSections: string[];
   mustNotCiteDocumentIds?: string[];
@@ -54,6 +55,7 @@ const FIELDS = new Set([
   "query",
   "principal",
   "expected_document_ids",
+  "also_accepted_document_ids",
   "forbidden_document_ids",
   "expected_sections",
   "must_not_cite_document_ids",
@@ -68,6 +70,21 @@ function strings(value: unknown, where: string): string[] {
     throw new EvalCorpusError(`${where} must be a list of strings`);
   }
   return value as string[];
+}
+
+/** Per expected document, the others that state the same facts. A key the question doesn't expect would never count. */
+function alsoAccepted(value: unknown, expected: string[], where: string): Record<string, string[]> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new EvalCorpusError(`${where} must map an expected document to a list`);
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([id, others]) => {
+      if (!expected.includes(id)) {
+        throw new EvalCorpusError(`${where} names ${id}, which isn't an expected document`);
+      }
+      return [id, strings(others, `${where}.${id}`)];
+    }),
+  );
 }
 
 function facts(value: unknown, where: string): string[][] {
@@ -92,12 +109,22 @@ export function parseBrightwellQuestion(id: string, raw: Record<string, unknown>
   if (!Array.isArray(raw.evidence)) {
     throw new EvalCorpusError(`${id}: evidence must be a list`);
   }
+  const expectedDocumentIds = strings(raw.expected_document_ids, `${id}.expected_document_ids`);
   return {
     questionId: id,
     category,
     query: String(raw.query ?? ""),
     principal,
-    expectedDocumentIds: strings(raw.expected_document_ids, `${id}.expected_document_ids`),
+    expectedDocumentIds,
+    ...(raw.also_accepted_document_ids === undefined
+      ? {}
+      : {
+          alsoAcceptedDocumentIds: alsoAccepted(
+            raw.also_accepted_document_ids,
+            expectedDocumentIds,
+            `${id}.also_accepted_document_ids`,
+          ),
+        }),
     forbiddenDocumentIds: strings(raw.forbidden_document_ids, `${id}.forbidden_document_ids`),
     expectedSections: strings(raw.expected_sections, `${id}.expected_sections`),
     ...(raw.must_not_cite_document_ids === undefined

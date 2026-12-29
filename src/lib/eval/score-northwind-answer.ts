@@ -33,9 +33,9 @@ export type NorthwindAnswerScore = {
   citedDocumentIds: string[];
   retrievedDocumentIds: string[];
   sectionHit: boolean | null;
-  /** Fraction of expected documents present in retrievedEvidence; null for abstention categories. */
+  /** Fraction of the needed documents retrieved, each as itself or one that states the same; null for abstention categories. */
   liveRecall: number | null;
-  /** Expected documents that were retrieved this turn but never cited. */
+  /** Retrieved documents that would have covered a needed one no citation covers. */
   goldRetrievedUncited: string[];
   /** Searches this turn whose vector channel degraded to keyword-only. */
   vectorDegradedCount: number;
@@ -79,11 +79,22 @@ function retrievedDocumentIds(answer: NorthwindAnswerForEval): string[] {
   return ids;
 }
 
+/**
+ * The documents that cover each needed one: itself, and any other that states the same facts. A question that needs two
+ * documents has two entries, so each fact needs a valid document of its own; one document may cover both.
+ */
+export function acceptedDocuments(
+  question: Pick<EvalQuestion, "expectedDocumentIds" | "alsoAcceptedDocumentIds">,
+): string[][] {
+  return question.expectedDocumentIds.map((id) => [id, ...(question.alsoAcceptedDocumentIds?.[id] ?? [])]);
+}
+
 /** Lower case, without citation labels, Markdown marks or thousands separators; hyphens read as spaces. */
 function plainText(text: string): string {
   return text
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/\u2019/g, "'")
     .replace(/\[\d+\]/g, " ")
     .replace(/[*_`]/g, "")
     .replace(/(?<=\d),(?=\d{3})/g, "")
@@ -125,14 +136,13 @@ export function scoreNorthwindAnswer(
       ? null
       : question.expectedSections.some((section) => citedSections.has(section));
   const abstention = ABSTENTION_CATEGORIES.has(question.category);
+  const needed = acceptedDocuments(question);
   const liveRecall =
-    abstention || question.expectedDocumentIds.length === 0
+    abstention || needed.length === 0
       ? null
-      : question.expectedDocumentIds.filter((id) => retrieved.includes(id)).length /
-        question.expectedDocumentIds.length;
-  const goldRetrievedUncited = abstention
-    ? []
-    : question.expectedDocumentIds.filter((id) => retrieved.includes(id) && !cited.includes(id));
+      : needed.filter((accepted) => accepted.some((id) => retrieved.includes(id))).length / needed.length;
+  const uncovered = needed.filter((accepted) => !accepted.some((id) => cited.includes(id)));
+  const goldRetrievedUncited = abstention ? [] : uncovered.flat().filter((id) => retrieved.includes(id));
   const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n");
   const missingFacts = question.expectedFacts
     ?.filter((spellings) => !statesFact(answerText, spellings))
@@ -209,23 +219,21 @@ export function scoreNorthwindAnswer(
     };
   }
 
-  const expected = question.expectedDocumentIds;
-  const citedExpected = cited.filter((id) => expected.includes(id));
+  const citedExpected = cited.filter((id) => needed.some((accepted) => accepted.includes(id)));
   const requireAll = question.category === "multi_hop" || question.category === "multi_hop_expanded";
   if (requireAll) {
-    const missing = expected.filter((id) => !cited.includes(id));
-    if (missing.length > 0) {
+    if (uncovered.length > 0) {
       return {
         ...base,
         status: "fail",
-        detail: `Multi-hop answer missing citations for ${missing.join(", ")}.`,
+        detail: `Multi-hop answer missing citations for ${uncovered.map((accepted) => accepted.join(" or ")).join(", ")}.`,
       };
     }
   } else if (citedExpected.length === 0) {
     return {
       ...base,
       status: "fail",
-      detail: `Grounded answer did not cite expected documents (${expected.join(", ") || "none"}). Cited: ${cited.join(", ") || "none"}.`,
+      detail: `Grounded answer did not cite expected documents (${needed.map((accepted) => accepted.join(" or ")).join(", ") || "none"}). Cited: ${cited.join(", ") || "none"}.`,
     };
   }
 
@@ -255,7 +263,7 @@ export function scoreNorthwindAnswer(
     status: "pass",
     detail: `${
       requireAll
-        ? "Grounded answer cited every expected document."
+        ? "Grounded answer cited every needed document."
         : `Grounded answer cited ${citedExpected.join(", ")}.`
     }${sectionNote}`,
   };

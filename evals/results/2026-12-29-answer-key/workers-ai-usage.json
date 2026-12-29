@@ -1,0 +1,48 @@
+{
+  "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, grouped by modelId, queried 2026-12-29 after the runs. Times are UTC.",
+  "pricePer1000Neurons": 0.011,
+  "windows": {
+    "seeding and run-1 (02:02:00 to 02:27:00)": {
+      "@cf/baai/bge-m3": {
+        "calls": 388,
+        "inputTokens": 275428,
+        "outputTokens": 0,
+        "neurons": 295.97
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 373,
+        "inputTokens": 1083412,
+        "outputTokens": 33620,
+        "neurons": 19917.45
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 253,
+        "inputTokens": 1644180,
+        "outputTokens": 0,
+        "neurons": 464.69
+      }
+    },
+    "run-2 (02:27:00 to 02:47:30)": {
+      "@cf/baai/bge-m3": {
+        "calls": 236,
+        "inputTokens": 2902,
+        "outputTokens": 0,
+        "neurons": 3.12
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 346,
+        "inputTokens": 1101640,
+        "outputTokens": 32358,
+        "neurons": 14132.63
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 236,
+        "inputTokens": 1542080,
+        "outputTokens": 0,
+        "neurons": 435.84
+      }
+    }
+  },
+  "totalNeurons": 35249.7,
+  "totalUsd": 0.39
+}

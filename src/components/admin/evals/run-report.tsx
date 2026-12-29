@@ -62,7 +62,7 @@ export function RunReport({
               </div>
             </div>
           ) : detail.status === "completed" ? (
-            <p className="mt-1.5 mb-0 text-sm leading-5 text-foreground-3">No earlier run asked the same questions.</p>
+            <p className="mt-1.5 mb-0 text-sm leading-5 text-foreground-3">No earlier run asked the same questions with the same answer key.</p>
           ) : null}
           <p className="mt-3 mb-0 max-w-prose text-sm leading-5 text-foreground-3">{detail.scope}</p>
         </div>

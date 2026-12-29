@@ -7,7 +7,7 @@
 import questionsFile from "../../../content/brightwell/questions.json";
 import type { BrightwellCategory } from "./brightwell-questions";
 import type { EvalCategory, EvalQuestion } from "./northwind-loader";
-import { scoreNorthwindAnswer, type NorthwindAnswerForEval, type NorthwindAnswerScore } from "./score-northwind-answer";
+import { acceptedDocuments, scoreNorthwindAnswer, type NorthwindAnswerForEval, type NorthwindAnswerScore } from "./score-northwind-answer";
 
 /** How the shared scorer reads each Brightwell category: cross-document answers must cite every gold document. */
 export const SCORED_AS: Record<BrightwellCategory, EvalCategory> = {
@@ -22,7 +22,12 @@ export const SCORED_AS: Record<BrightwellCategory, EvalCategory> = {
 };
 
 export type AskedCategory = Exclude<BrightwellCategory, "permission">;
-export type AskedQuestion = { id: string; category: AskedCategory; query: string; expectedDocumentIds: string[] };
+export type AskedQuestion = {
+  id: string;
+  category: AskedCategory;
+  query: string;
+  expectedDocumentIds: string[];
+} & Pick<EvalQuestion, "alsoAcceptedDocumentIds" | "expectedFacts">;
 
 const ASKED: AskedQuestion[] = questionsFile.questions
   .filter((question) => question.category !== "permission")
@@ -31,7 +36,26 @@ const ASKED: AskedQuestion[] = questionsFile.questions
     category: question.category as AskedCategory,
     query: question.query,
     expectedDocumentIds: question.expected_document_ids,
+    alsoAcceptedDocumentIds: question.also_accepted_document_ids,
+    expectedFacts: question.expected_facts,
   }));
+
+/**
+ * The key and questions these answers are scored with, as the start of their questionSetDigest. A run records it after
+ * its settings, so runs scored by different keys are never compared. asked-questions.test.ts fails with the new value
+ * when the locked set changes.
+ */
+export const ANSWER_KEY = "499ba56f32ea";
+
+/** A run's settings with the answer key that scores it. */
+export function withAnswerKey(configVersion: string): string {
+  return `${configVersion}|key-${ANSWER_KEY}`;
+}
+
+/** The answer key a stored run was scored with; null for the runs from before the key was recorded. */
+export function answerKeyOf(configVersion: string | null): string | null {
+  return configVersion?.match(/\|key-([0-9a-f]+)$/)?.[1] ?? null;
+}
 
 const BY_ID = new Map(ASKED.map((question) => [question.id, question]));
 
@@ -66,6 +90,8 @@ export function scoreAskedQuestion(question: AskedQuestion, answer: NorthwindAns
     // Who asks and which sections hold the answer don't decide a pass; the run asks as its starter.
     principal: { userId: "", roles: [], departments: [] },
     expectedDocumentIds: question.expectedDocumentIds,
+    alsoAcceptedDocumentIds: question.alsoAcceptedDocumentIds,
+    expectedFacts: question.expectedFacts,
     expectedSections: [],
     forbiddenDocumentIds: [],
     note: "",
@@ -73,10 +99,17 @@ export function scoreAskedQuestion(question: AskedQuestion, answer: NorthwindAns
   return scoreNorthwindAnswer(scored, answer);
 }
 
-/** Whether an answer cited what the question needs: every document of a two-document question, else one of them. */
+/**
+ * The documents an answer is held to: each needed one, or the one it cited that states the same. What's left uncited is
+ * what it missed.
+ */
+export function neededDocuments(question: AskedQuestion, citedDocumentIds: readonly string[]): string[] {
+  return acceptedDocuments(question).map((accepted) => accepted.find((id) => citedDocumentIds.includes(id)) ?? accepted[0]);
+}
+
+/** Whether an answer cited what the question needs: a document for each part of a two-document question, else one. */
 export function citedExpected(question: AskedQuestion, citedDocumentIds: readonly string[]): boolean {
-  const { category, expectedDocumentIds } = question;
-  return category === "cross_doc"
-    ? expectedDocumentIds.every((id) => citedDocumentIds.includes(id))
-    : expectedDocumentIds.some((id) => citedDocumentIds.includes(id));
+  const isCited = (id: string) => citedDocumentIds.includes(id);
+  const needed = neededDocuments(question, citedDocumentIds);
+  return question.category === "cross_doc" ? needed.every(isCited) : needed.some(isCited);
 }

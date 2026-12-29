@@ -186,7 +186,7 @@ export function OpenLanding() {
                 model. Some have no answer in the documents, and there the only right answer is to say so.
               </p>
               <p className="text-base text-foreground-3">
-                Measured on {BRIGHTWELL_SCORE.measuredOn}.{" "}
+                Measured on {BRIGHTWELL_SCORE.measuredOn}, with a corrected answer key, so earlier scores don&apos;t compare.{" "}
                 <a className={`text-foreground ${LINK}`} href={`${OPEN_GITHUB_HREF}/blob/main/${BRIGHTWELL_SCORE.source}`}>
                   Read the full result
                 </a>
