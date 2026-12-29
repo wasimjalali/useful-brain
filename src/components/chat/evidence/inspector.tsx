@@ -51,17 +51,23 @@ export function InspectorAction({
   icon,
   label,
   onClick,
-}: {
+  ...props
+}: Omit<ComponentProps<"button">, "className" | "onClick"> & {
   icon: ComponentType<{ className?: string }>;
   label: string;
   onClick: () => void;
 }) {
-  return <ArtifactAction className={iconButtonClass} icon={icon} label={label} onClick={onClick} size="icon" />;
+  // The rest is what a `Tip` around it hands down.
+  return <ArtifactAction {...props} className={iconButtonClass} icon={icon} label={label} onClick={onClick} size="icon" />;
 }
 
 /** The close action. `label` names what it closes when "Close" alone is unclear. */
-export function InspectorClose({ label, onClick }: { label?: string; onClick: () => void }) {
-  return <ArtifactClose aria-label={label} className={iconButtonClass} onClick={onClick} size="icon" />;
+export function InspectorClose({
+  label,
+  onClick,
+  ...props
+}: Omit<ComponentProps<"button">, "className" | "onClick"> & { label?: string; onClick: () => void }) {
+  return <ArtifactClose {...props} aria-label={label} className={iconButtonClass} onClick={onClick} size="icon" />;
 }
 
 /**

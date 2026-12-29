@@ -1,0 +1,46 @@
+DIFFERENT 2026-12-28-partial-answers/base-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-28-partial-answers/base-locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-28-partial-answers/branch2-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-28-partial-answers/branch2-locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-29-keep-good-facts/locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-29-keep-good-facts/locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[8]
+  before      The total contract value (TCV) is over $75,000.[8]
+  now         The total contract value (TCV) is over $75,000.[8] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-29-whole-answers/combined-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[10] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [10]
+  before      The total contract value (TCV) is over $75,000.[10] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [10]
+  now         The total contract value (TCV) is over $75,000.[10] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [10]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-1: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[7] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [7]
+  before      The total contract value (TCV) is over $75,000.[7] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [7]
+  now         The total contract value (TCV) is over $75,000.[7] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [3] The total contract value (TCV) is over $75,000. TCV is the full value of the agreement over its committed term, including the first year and any committed renewal years. [7]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-2: Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  shown then  The total contract value (TCV) is over $75,000.[10]
+  before      The total contract value (TCV) is over $75,000.[10]
+  now         The total contract value (TCV) is over $75,000.[10] 4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy. [2]
+  bw058 (cross_doc) scores pass; 1 of 11 chunks hold it alone: bw_legal_contract_review_and_approval__when_legal_review_is_required__003
+1953 drafts, 1095 with a coverage reply, 60 with the missing-part line now, 9 different

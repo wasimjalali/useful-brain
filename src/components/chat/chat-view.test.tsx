@@ -328,16 +328,12 @@ describe("empty chat", () => {
     await screen.findByText(/You get sixteen weeks/);
     expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
   });
-  it("under 1200px, closing a scoped chat's reader and then asking leaves the answer uncovered", async () => {
+  it("under 1200px, a scoped new chat names the document with no sheet over the field, also after asking", async () => {
     setViewport(1100);
     const { rerenderChat } = renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
-    const sheet = screen.getByRole("dialog", { name: "Evidence" });
-    await within(sheet).findByRole("heading", { level: 2, name: "Parental Leave Policy" });
-    // Next renders again after each replaceState, so the search params catch up with the reader's URL.
-    rerenderChat();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close document" }));
-    rerenderChat();
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
+    expect(screen.getByLabelText("Question")).toHaveFocus();
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     rerenderChat();
@@ -1037,6 +1033,22 @@ describe("evidence panel", () => {
     // Only the query changes on /chat, so the old conversation must not stay on screen and take the next question.
     expect(screen.queryByText(/You get sixteen weeks/)).toBeNull();
     expect(nav.push).toHaveBeenCalledWith("/chat?scope=bw_hr_parental_leave_policy");
+  });
+
+  it("below 1200px, Ask about this in the sheet lands on the question field, not back in the sheet", async () => {
+    setViewport(1100);
+    const { rerenderChat } = renderChat();
+    askQuestion("How much parental leave do I get?");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Citation 1" }))[0]);
+    const sheet = screen.getByRole("dialog", { name: "Evidence" });
+    await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: "Ask about this" })));
+    // The router moves the URL to the scope.
+    nav.search = null;
+    window.history.replaceState(null, "", nav.push.mock.lastCall![0]);
+    await act(async () => rerenderChat());
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
+    expect(screen.getByLabelText("Question")).toHaveFocus();
   });
 
   it("shows the chat's title as its heading below 1200px too, with no width-hiding classes", () => {
