@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { DriveChange, DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 
 import type { NextStep } from "./connector-summary";
 
@@ -90,17 +90,6 @@ describe("folderSummary", () => {
     expect(folderSummary(folder({ state: "paused", unsynced: true })).detail).toBe(
       "Nothing syncs until you resume it. Files already live keep the old readers.",
     );
-  });
-
-  it.each(["checking", "ready"] as const)("names the file whose document a draft would take out, while it's %s", (outcome) => {
-    const autoPublish = { on: true, by: "Jordan Ellis", stopped: false, held: false };
-    const lost = { kind: "removed" as const, name: "Lease.pdf", reason: "No readable text found in this file." };
-    const detail = (changes: DriveChange[]) => folderSummary(folder({ autoPublish, lastChange: { ...change(outcome), changes } })).detail;
-    expect(detail([lost, { kind: "removed", name: "Old.md" }])).toBe(
-      'It waits for you: "Lease.pdf" can\'t be read any more, so promoting takes it out of the library.',
-    );
-    expect(detail([lost, lost])).toMatch(/^It waits for you: 2 files can't be read any more/);
-    expect(detail([{ kind: "removed", name: "Old.md" }]) ?? "").not.toMatch(/waits for you/);
   });
 
   it("gives a failed sync's reason", () => {

@@ -318,18 +318,6 @@ describe("the last draft", () => {
     }
     expect((await status()).lastChange).toMatchObject({ outcome: "failed", changes: [{ kind: "added", name: "Leave policy" }] });
   });
-
-  it("says why it takes out a document whose file is still in the folder", async () => {
-    const generationId = await draftFrom(await connect());
-    try {
-      await env.CORPUS_DB.prepare("UPDATE drive_syncs SET changes_json = ? WHERE generation_id = ?")
-        .bind(JSON.stringify([{ kind: "removed", name: "Lease.pdf", documentId: "gd-1", unreadable: "NO_TEXT" }]), generationId)
-        .run();
-      expect((await status()).lastChange?.changes).toEqual([{ kind: "removed", name: "Lease.pdf", reason: "No readable text found in this file." }]);
-    } finally {
-      await failDraft(env.CORPUS_DB as never, generationId, "DISCARDED");
-    }
-  });
 });
 
 describe("a draft made before its folder's readers changed", () => {

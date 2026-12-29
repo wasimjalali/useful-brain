@@ -22,8 +22,7 @@ export type DriveDraftOutcome =
   | "failed"
   | "discarded";
 
-/** `reason` is why a removed file's document leaves although the file is still in the folder. Its draft never publishes by itself. */
-export type DriveChange = { kind: "added" | "changed" | "removed"; name: string; reason?: string };
+export type DriveChange = { kind: "added" | "changed" | "removed"; name: string };
 
 export type DriveFolderStatus = {
   id: string;

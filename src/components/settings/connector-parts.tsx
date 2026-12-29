@@ -393,10 +393,7 @@ export function WhatChanged({
             {shown.map((file, index) => (
               <li className="flex gap-3 text-[13px] leading-5" key={index}>
                 <span className="w-16 shrink-0 text-muted-foreground">{CHANGE_LABEL[file.kind]}</span>
-                <span className="min-w-0 wrap-anywhere">
-                  {file.name}
-                  {file.reason ? <span className="block text-muted-foreground">{file.reason}</span> : null}
-                </span>
+                <span className="min-w-0 wrap-anywhere">{file.name}</span>
               </li>
             ))}
           </ul>

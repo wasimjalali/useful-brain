@@ -227,16 +227,15 @@ export type PlannedFile = {
   previous: { documentId: string; aclMatches: boolean; sameVersion: boolean } | null;
 };
 
-/** A planned file that can't come in, with what it would have replaced. */
-type LeftOut = { code: DriveIssueCode; previous: PlannedFile["previous"] };
-
 export type DrivePlan = {
   /** To read and index. */
   fetch: PlannedFile[];
   /** PDFs that didn't change, but that an older reader read. They're read before a draft opens, and join `fetch` only if that changes something. `issue` is how one failed before. */
   reread: Array<PlannedFile & { issue: DriveIssue | null }>;
-  /** Documents that leave the draft. `unreadable` is why their file can't come in, when an admin has to agree first. */
-  remove: Array<{ documentId: string; name: string; unreadable?: DriveIssueCode }>;
+  /** Documents that keep their text and get the folder's readers, because their file can't come in. */
+  readers: Array<{ documentId: string; name: string }>;
+  /** Documents that leave the draft. */
+  remove: Array<{ documentId: string; name: string }>;
   /** Every file left out, for Settings. */
   issues: DriveIssue[];
   /** PDFs the next sync needn't read again. */
@@ -244,22 +243,26 @@ export type DrivePlan = {
 };
 
 /**
- * Whether a file left out also takes its old document with it: that document
- * has readers the folder no longer has, or the file was emptied and its old
- * text would live on. Otherwise the last version that worked stays, also when
- * only the reader changed: the file still says what the document does.
+ * Whether a file left out takes its document with it: its owner emptied it, and
+ * the old text would live on. A PDF or a picture without text isn't emptied, it
+ * may be a scan nobody could read. Any other file left out keeps the last text
+ * that worked, under the readers the folder has now.
  */
-export function dropsOldVersion({ code, previous }: LeftOut): boolean {
-  return previous !== null && (!previous.aclMatches || (isRetracted(code) && !previous.sameVersion));
+function isEmptied(name: string, code: DriveIssueCode, previous: NonNullable<PlannedFile["previous"]>): boolean {
+  return code === "EMPTY_FILE" || (isRetracted(code) && !isPdf(name) && !isImageFile(name) && !previous.sameVersion);
 }
 
-/**
- * The removal of a file left out. Its owner didn't delete the file, so an admin has to agree before the document leaves
- * the library (`autoPromoteDraft`). Only a file its owner emptied says "no content" by itself, and a PDF or a picture
- * never does: one without text may be a scan nobody could read.
- */
-export function removalOf(name: string, documentId: string, code: DriveIssueCode): DrivePlan["remove"][number] {
-  return isRetracted(code) && !isPdf(name) && !isImageFile(name) ? { documentId, name } : { documentId, name, unreadable: code };
+/** Puts a file that can't come in on the plan, with what becomes of its document. */
+export function leaveOut(plan: DrivePlan, issue: DriveIssue, previous: PlannedFile["previous"]): void {
+  plan.issues.push(issue);
+  if (previous === null) {
+    return;
+  }
+  if (isEmptied(issue.name, issue.code, previous)) {
+    plan.remove.push({ documentId: previous.documentId, name: issue.name });
+  } else if (!previous.aclMatches) {
+    plan.readers.push({ documentId: previous.documentId, name: issue.name });
+  }
 }
 
 /**
@@ -285,7 +288,7 @@ export function planDriveSync(input: {
   const documents = new Map(input.documents.map((document) => [document.fileId, document]));
   const known = new Map(input.known.map((issue) => [issue.fileId, issue]));
   const read = new Map(input.read.map(({ fileId, version }) => [fileId, version]));
-  const plan: DrivePlan = { fetch: [], reread: [], remove: [], issues: [], read: [] };
+  const plan: DrivePlan = { fetch: [], reread: [], readers: [], remove: [], issues: [], read: [] };
   const withoutId = new Set<string>();
   const shared = new Set<string>();
   for (const { versionWithoutId } of listing.files) {
@@ -305,29 +308,21 @@ export function planDriveSync(input: {
       ? { documentId: document.documentId, aclMatches: sameAcl(document.acl, acl), sameVersion: isVersionOf(file, document.version) }
       : null;
   };
-  const leaveOut = (issue: DriveIssue, previous: PlannedFile["previous"]) => {
-    plan.issues.push(issue);
-    if (previous && dropsOldVersion({ code: issue.code, previous })) {
-      plan.remove.push(removalOf(issue.name, previous.documentId, issue.code));
-    }
-  };
-  listing.issues.forEach((issue) => leaveOut(issue, previousOf({ ...issue, versionWithoutId: null })));
+  listing.issues.forEach((issue) => leaveOut(plan, issue, previousOf({ ...issue, versionWithoutId: null })));
   for (const file of listing.files) {
     const previous = previousOf(file);
     const isLive = previous !== null && previous.aclMatches && previous.sameVersion;
-    if (isLive && (!isPdf(file.name) || documents.get(file.fileId)!.pdfReader === PDF_READER)) {
-      continue;
-    }
     const issue = known.get(file.fileId);
     const failed = issue && isVersionOf(file, issue.version) && isPermanentIssue(issue.code) ? { ...issue, name: file.name } : null;
-    const isUntried = isPdf(file.name) && read.get(file.fileId) !== file.version;
-    // A document with the old readers is read again whatever the budget: left out, it would leave the library.
+    const isUntried =
+      isPdf(file.name) && read.get(file.fileId) !== file.version && !(isLive && documents.get(file.fileId)!.pdfReader === PDF_READER);
+    // A document with the old readers changes either way, so it's read whatever the budget.
     if (!isLive && (!failed || input.retry || (isUntried && previous?.aclMatches === false))) {
       plan.fetch.push({ file, previous });
     } else if ((isUntried || (failed && input.retry)) && plan.reread.length < MAX_REREADS) {
       plan.reread.push({ file, previous, issue: failed });
     } else if (failed) {
-      leaveOut(failed, previous);
+      leaveOut(plan, failed, previous);
     }
   }
   const listed = new Set([...listing.files, ...listing.issues].map((item) => item.fileId));

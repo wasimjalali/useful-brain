@@ -1,6 +1,7 @@
 import {
   DRIVE_FILE_ISSUES,
   driveSyncErrorMessage,
+  type DriveChange,
   type DriveDraftOutcome,
   type DriveFileIssueCode,
   type DriveFolderStatus,
@@ -12,7 +13,7 @@ import { sameAcl } from "../connectors/github-tree";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
 import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { driveFileIssues, heldByRollback, type DriveFolderRow, type RecordedChange } from "./drive-folders";
+import { driveFileIssues, heldByRollback, type DriveFolderRow } from "./drive-folders";
 
 function issueReason(code: DriveIssueCode): string {
   return Object.hasOwn(DRIVE_FILE_ISSUES, code)
@@ -71,7 +72,7 @@ export function hasReaders(row: AclRow, acl: UploadAcl): boolean {
 
 /**
  * Whether live documents of this source have other readers than `acl`. A published sync leaves none: it gives every
- * document the readers it was asked with, and removes one it can't.
+ * document the readers it was asked with, also one whose file can't be read any more.
  */
 export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: UploadAcl): Promise<boolean> {
   const { results } = await db
@@ -157,11 +158,7 @@ export async function driveFolderStatus(
     lastChange: change
       ? {
           at: change.finished_at,
-          changes: (JSON.parse(change.changes_json) as RecordedChange[]).map(({ kind, name, unreadable }) => ({
-            kind,
-            name,
-            ...(unreadable ? { reason: issueReason(unreadable) } : {}),
-          })),
+          changes: (JSON.parse(change.changes_json) as DriveChange[]).map(({ kind, name }) => ({ kind, name })),
           outcome: draftOutcome(change),
           outdated: !hasReaders(change, folder.acl),
           autoPublished: change.auto_published === 1,

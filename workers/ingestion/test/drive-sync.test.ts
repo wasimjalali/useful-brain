@@ -609,32 +609,57 @@ describe("PDFs an older reader read", () => {
   });
 
   it.each<[string, () => Promise<unknown>]>([
-    ["its folder's readers change", async () => {
-      await liveLease({ original: UNREADABLE });
-      const folder = (await getDriveFolder(db(), folderId))!;
-      expect(await setDriveReaders(db(), { id: folderId, expectedRevision: folder.revision, acl: HR, by: BY })).toBe("updated");
-    }],
-    ["its new version has no text", async () => {
+    ["can't be read any more", () => liveLease({ original: UNREADABLE })],
+    ["has a new version that can't be read", async () => {
       await liveLease();
       putLease(UNREADABLE);
     }],
-  ])("takes an unreadable one out only with an admin's yes when %s", async (_case, change) => {
-    await change();
-    const live = await activeGenerationId(db());
-    const folder = (await getDriveFolder(db(), folderId))!;
+  ])("moves one that %s to the folder's new readers with the readable ones, and publishes it by itself", async (_case, setUp) => {
+    await setUp();
+    let folder = (await getDriveFolder(db(), folderId))!;
     await setDriveAutoPublish(db(), { id: folderId, expectedRevision: folder.revision, on: true, by: BY });
+    folder = (await getDriveFolder(db(), folderId))!;
+    expect(await setDriveReaders(db(), { id: folderId, expectedRevision: folder.revision, acl: HR, by: BY })).toBe("updated");
     const id = await queue();
     expect(await run(id)).toBe("succeeded");
     const { generation_id: generationId, changes } = await syncRow(id);
-    // The draft holds nothing with the old readers.
-    expect(await leaseIn(generationId!)).toBeUndefined();
-    expect(await syncedSourceAclCheck(db(), generationId!)).toMatchObject({ aclMismatches: 0 });
-    expect(changes).toContainEqual(expect.objectContaining({ kind: "removed", name: "Lease.pdf", unreadable: "NO_TEXT" }));
+    expect(changes).toContainEqual(expect.objectContaining({ kind: "changed", name: "Lease.pdf" }));
+    // The draft's own checks ran after the reader change, and found no leak.
+    const checks = await vi.waitFor(
+      async () => {
+        const row = await env.CORPUS_DB.prepare("SELECT status, acl_leaks FROM draft_checks WHERE generation_id = ?").bind(generationId).first();
+        expect(row?.status ?? "running").not.toBe("running");
+        return row!;
+      },
+      { timeout: 4_000 },
+    );
+    expect(checks.acl_leaks).toBe(0);
     await passChecks(generationId!);
-    expect(await autoPromoteDraft(db(), generationId!)).toBe(false);
-    expect(await activeGenerationId(db())).toBe(live);
-    await promoteGeneration(db(), generationId!, Date.now(), BY);
-    expect(await activeGenerationId(db())).toBe(generationId);
+    expect(await autoPromoteDraft(db(), generationId!)).toBe(true);
+    // Every live chunk of the folder, the unreadable file's old text included: only HR reads any of it.
+    expect((await leaseIn(generationId!))!.body).toContain(TEXT);
+    const readable = async (department: string) =>
+      (
+        await env.CORPUS_DB.prepare(
+          `SELECT DISTINCT k.file_name FROM chunks c JOIN document_catalog k ON k.document_id = c.document_id AND k.generation_id = c.generation_id
+           JOIN documents d ON d.id = c.document_id
+           WHERE c.generation_id = ? AND d.source_id = ? AND c.allowed_departments = ? AND k.allowed_departments = c.allowed_departments
+           ORDER BY k.file_name`,
+        )
+          .bind(await activeGenerationId(db()), sourceId, JSON.stringify([department]))
+          .all<{ file_name: string }>()
+      ).results.map((row) => row.file_name);
+    expect(await readable("engineering")).toEqual([]);
+    expect(await readable("hr")).toEqual(["Engineering/Deploys.md", "Lease.pdf", "Leave policy.docx"]);
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
+  });
+
+  it("keeps a live one whose new version has no text, under the same readers", async () => {
+    await liveLease();
+    putLease(UNREADABLE);
+    expect(await run(await queue())).toBe("no_changes");
+    expect((await leaseIn((await activeGenerationId(db()))!))!.body).toContain(TEXT);
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
   });
 
   it.each([
@@ -724,6 +749,10 @@ describe("publishing without a click", () => {
       VALUES ('ub-other', :g, 'someone', 'public', 'k-other', 1)`)],
     ["an admin changed a document in the draft", sql(`INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at)
       VALUES ('da-other', :g, 'remove', 'base-salary', 'pending', 'someone', 1)`)],
+    ["an admin gave a document in the draft other readers", sql(`INSERT INTO draft_actions (id, generation_id, kind, document_id, access_scope,
+        allowed_roles, allowed_departments, status, requested_by, created_at, finished_at)
+      SELECT 'da-other', :g, 'readers', value ->> 'documentId', 'public', '[]', '[]', 'done', 'someone', 1, 2
+      FROM drive_syncs, json_each(changes_json) WHERE generation_id = :g LIMIT 1`)],
     ["a check failed", sql("UPDATE draft_checks SET status = 'failed', error_code = 'RECALL_LOW' WHERE generation_id = :g")],
     ["the index wasn't reconciled", sql("UPDATE draft_checks SET reconciled = 0 WHERE generation_id = :g")],
     ["a document leaked", sql("UPDATE draft_checks SET acl_leaks = 1 WHERE generation_id = :g")],

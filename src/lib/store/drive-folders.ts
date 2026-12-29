@@ -515,8 +515,7 @@ export async function renameDriveFolder(db: SqlExecutor, folder: DriveFolderRow,
   ]);
 }
 
-/** `unreadable` marks a removal that waits for an admin: why the document's file can't come in. */
-export type RecordedChange = Pick<DriveChange, "kind" | "name"> & { documentId: string; unreadable?: DriveIssueCode };
+export type RecordedChange = DriveChange & { documentId: string };
 
 /**
  * What a sync that's about to end did: its changes, and the files it left out
@@ -598,8 +597,8 @@ export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
  * from. Everything is read in the promotion's own batch: the folder still
  * connected with publishing on, under an active admin, with the readers this
  * draft carries; the draft opened by that folder's sync and holding nothing
- * else; no document in it leaves because its file can't be read, which an
- * admin has to agree to; every check passed with 0 leaks; the live generation still the one the
+ * else (the folder's readers on a document whose file can't be read are the
+ * sync's own); every check passed with 0 leaks; the live generation still the one the
  * draft was built on. After a rollback nothing publishes by itself until an
  * admin promotes something, or the next sync would undo it. False when it
  * isn't allowed, which is the normal case for any other draft.
@@ -623,7 +622,6 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND f.auto_publish_by = ? AND f.auto_publish_stopped = 0
           AND f.access_scope = s.access_scope AND f.allowed_roles = s.allowed_roles
           AND f.allowed_departments = s.allowed_departments
-          AND NOT EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'unreadable' IS NOT NULL)
       )
       AND EXISTS (
         SELECT 1 FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
@@ -632,7 +630,14 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND c.status = 'passed' AND c.reconciled = 1 AND c.acl_leaks = 0
       )
       AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
-      AND NOT EXISTS (SELECT 1 FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck')
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
+        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
+          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
+          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
+          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
+        )
+      )
       AND NOT (${ROLLED_BACK})`,
     params: [
       sync.id,
@@ -641,6 +646,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
       generationId,
       generationId,
       syncBatchId(sync.id),
+      sync.id,
       generationId,
     ],
   };

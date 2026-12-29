@@ -525,11 +525,118 @@ describe("images and scanned pages go through the vision model", () => {
     ["a drawing that unpacks past the limit", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}`, Buffer.alloc(48_400), [["<</Filter/FlateDecode", deflateSync(Buffer.alloc(33 * 1024 * 1024, 32))]])],
     ["image data larger than its stated size", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter/FlateDecode`, deflateSync(Buffer.alloc(4_000_000)))],
     ["a JPEG larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode", jpegHead)],
+    ["a JPEG larger than its stated size, wrapped in text", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter[/ASCII85Decode/DCTDecode]`, ascii85(jpegHead))],
+    ["a JBIG2 scan larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode", Buffer.from([0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 0, 0, 0]))],
+    ["a fax row wider than any page", "ARCHIVE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 500000000>>", Buffer.alloc(9))],
     ["a mask past the pixel cap", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/SMask 6 0 R`, Buffer.alloc(48_400), [[`<</Subtype/Image/Width 9000/Height 9000${GREY}`, Buffer.alloc(9)]])],
   ])("refuses a PDF with %s before reading it", async (_, code, build) => {
     const { ai, calls } = fakeVision();
     expect(await failureOf(() => extractUploadText("report.pdf", build(), ai))).toBe(code);
     expect(calls).toEqual([]);
+  });
+
+  /** LZW codes as PDF writes them: most significant bit first, 9 to 12 bits wide as the table grows. */
+  function lzwBytes(codes: Iterable<number>): Buffer {
+    const out: number[] = [];
+    let [held, value, bits, next] = [0, 0, 9, 257];
+    for (const code of codes) {
+      value = (value << bits) | code;
+      for (held += bits; held >= 8; held -= 8) out.push((value >> (held - 8)) & 255);
+      value &= (1 << held) - 1;
+      next += 1;
+      if (code === 256) [bits, next] = [9, 258];
+      else if (next >= 1 << bits && bits < 12) bits += 1;
+    }
+    return Buffer.from([...out, (value << (8 - held)) & 255]);
+  }
+  function lzw(data: Buffer): Buffer {
+    const codes = [256];
+    let table = new Map<string, number>();
+    let sequence = "";
+    const codeOf = (text: string) => (text.length === 1 ? text.charCodeAt(0) : table.get(text)!);
+    for (const byte of data) {
+      const longer = sequence + String.fromCharCode(byte);
+      if (longer.length === 1 || table.has(longer)) {
+        sequence = longer;
+        continue;
+      }
+      codes.push(codeOf(sequence));
+      table.set(longer, 258 + table.size);
+      if (table.size === 3_800) {
+        codes.push(256);
+        table = new Map();
+      }
+      sequence = String.fromCharCode(byte);
+    }
+    return lzwBytes([...codes, codeOf(sequence), 257]);
+  }
+  /** 36 MB of spaces: each code is the last one's text and a space more. */
+  const lzwSpaces = () => lzwBytes([...Array.from({ length: 5 }, () => [256, 32, ...Array.from({ length: 3_800 }, (_, index) => 258 + index)]).flat(), 257]);
+  function ascii85(data: Buffer): Buffer {
+    let text = "";
+    for (let at = 0; at < data.length; at += 4) {
+      const part = data.subarray(at, at + 4);
+      let value = Buffer.concat([part, Buffer.alloc(4 - part.length)]).readUInt32BE();
+      const digits = Array.from({ length: 5 }, () => {
+        const digit = value % 85;
+        value = Math.floor(value / 85);
+        return String.fromCharCode(33 + digit);
+      }).reverse();
+      text += digits.slice(0, part.length + 1).join("");
+    }
+    return Buffer.from(`${text}~>`);
+  }
+  const hex = (data: Buffer) => Buffer.from(`${data.toString("hex")}>`);
+  /** Runs of one byte, 128 at a time at most. */
+  function runLength(data: Buffer): Buffer {
+    const parts: Buffer[] = [];
+    for (let at = 0; at < data.length; at += 128) {
+      const part = data.subarray(at, at + 128);
+      parts.push(part.every((byte) => byte === part[0]) && part.length > 1 ? Buffer.from([257 - part.length, part[0]!]) : Buffer.concat([Buffer.from([part.length - 1]), part]));
+    }
+    return Buffer.concat([...parts, Buffer.from([128])]);
+  }
+  const textPdf = (filter: string, packed: Buffer, keyword = "stream\n") =>
+    new Uint8Array(
+      Buffer.concat([
+        Buffer.from(
+          `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Filter${filter}/Length ${packed.length}>>${keyword}`,
+        ),
+        packed,
+        Buffer.from("\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF"),
+      ]),
+    );
+  const random = seededRandom(7);
+  // Long and varied enough that LZW uses codes of every width and starts over.
+  const DRAWING = Buffer.from(`BT /F1 10 Tf 20 20 Td (${TYPED}) Tj ET ${Array.from({ length: 9_000 }, () => `${random.int(0, 999_999)} w`).join(" ")}`);
+  const SPACES = Buffer.alloc(33 * 1024 * 1024, 32);
+
+  it.each<[string, string, (data: Buffer) => Buffer, (() => Buffer)?]>([
+    ["LZW", "/LZWDecode", lzw, lzwSpaces],
+    ["run lengths", "/RunLengthDecode", runLength],
+    ["ASCII85 over deflate", "[/ASCII85Decode/FlateDecode]", (data) => ascii85(deflateSync(data))],
+    ["hex over deflate", "[/ASCIIHexDecode/FlateDecode]", (data) => hex(deflateSync(data))],
+    ["a filter name spelled in codes", "[/A#53CII85Decode/Fl#61teDecode]", (data) => ascii85(deflateSync(data))],
+  ])("reads a page packed with %s, and refuses one that unpacks past the limit", async (_, filter, pack, spaces = () => pack(SPACES)) => {
+    expect((await extractUploadText("page.pdf", textPdf(filter, pack(DRAWING)), null)).text).toBe(TYPED);
+    expect(await failureOf(() => extractUploadText("page.pdf", textPdf(filter, spaces()), null))).toBe("ARCHIVE_TOO_LARGE");
+  });
+
+  it("doesn't measure the packed data of an encrypted file, which reads as noise", async () => {
+    const noise = Buffer.from(Array.from({ length: 700_000 }, () => 129 + random.int(0, 20)));
+    const plain = Buffer.from(textPdf("/RunLengthDecode", noise));
+    expect(await failureOf(() => extractUploadText("page.pdf", new Uint8Array(plain), null))).toBe("ARCHIVE_TOO_LARGE");
+    // pdf.js then says what's wrong with this one: its key is missing.
+    const encrypted = new Uint8Array(Buffer.from(plain.toString("latin1").replace("/Root 1 0 R", "/Root 1 0 R/Encrypt 9 0 R"), "latin1"));
+    expect(await failureOf(() => extractUploadText("page.pdf", encrypted, null))).not.toBe("ARCHIVE_TOO_LARGE");
+  });
+
+  it.each<[string, () => Uint8Array]>([
+    ["packed twice", () => textPdf("[/FlateDecode/FlateDecode]", deflateSync(deflateSync(DRAWING)))],
+    ["whose filter is named elsewhere", () => textPdf(" 9 0 R", deflateSync(DRAWING))],
+    ["whose keyword shares its line", () => textPdf("/FlateDecode", deflateSync(SPACES), "stream %\n")],
+  ])("refuses a page %s, as it can't be measured or is too large", async (_, build) => {
+    expect(await failureOf(() => extractUploadText("page.pdf", build(), null))).toBe("ARCHIVE_TOO_LARGE");
   });
 
   it("refuses a PDF with more pages than a document can fill", async () => {

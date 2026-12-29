@@ -85,7 +85,7 @@ Settings: sync a Google Drive folder
             Each file is indexed with its own text, also two Google Docs that share a name and a modified time.
             A file left out because its downloads were off comes in with the next check once they're on.
             When the way PDFs are read improves, the hourly check reads the folder's PDFs again by itself, up to 10 per check: ones that failed and live ones read the old way. One that reads the same opens no draft, one that can't be read any more keeps its live text and shows its reason, and other files aren't read again.
-            A draft that takes out a document whose file is still in the folder but can't be read (its readers changed, or a new version has no text) says so: the status line names the file ("It waits for you: ..."), and What changed gives the reason under it.
+            A file that can't come in keeps the last text that worked, under the folder's readers: when an admin changes them, that document gets the new ones in the same draft as the rest, shows as Changed and stays in the list of files that didn't sync with its reason. Only a file deleted, moved out or emptied by its owner takes its document out. A PDF or picture without text counts as unread, not emptied.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
             src/app/settings-actions.test.ts, src/lib/drive-href.test.ts,
             src/lib/connectors/drive-listing.test.ts, workers/ingestion/test/drive-sync.test.ts,
@@ -94,9 +94,9 @@ Settings: sync a Google Drive folder
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage
   Selector: switch "Publish when checks pass", button "Turn on again"
-  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A draft that takes out a document because its file can't be read never publishes by itself, also when every check passed: it waits for an admin's Promote, and until then the live files keep the old readers. A file deleted from the folder, or a text file its owner emptied, still leaves without a click. A change made from an older view changes nothing and shows the folder as it is now.
+  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A file that can't be read doesn't hold a draft back. A change made from an older view changes nothing and shows the folder as it is now.
   Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts,
-            src/components/settings/drive-status.test.ts, workers/ingestion/test/drive-sync.test.ts
+            workers/ingestion/test/drive-sync.test.ts
 
 Settings: disconnect a Google Drive folder
   Path:     Settings, Connectors, Google Drive, Manage, Disconnect

@@ -233,10 +233,12 @@ describe("planDriveSync", () => {
     expect(fetched(await plan([entry("a")], [], known))).toEqual([]);
   });
 
-  it("keeps the last version that worked of a file it can't read, unless its readers changed", async () => {
+  it("keeps the last version that worked of a file it can't read, under the folder's readers", async () => {
     const blocked = entry("a", { canDownload: false });
-    expect(removed(await plan([blocked], [{ fileId: "a", version: "old" }]))).toEqual([]);
-    expect(removed(await plan([blocked], [{ fileId: "a", version: "old", acl: HR }]))).toEqual(["gd-a"]);
+    const same = await plan([blocked], [{ fileId: "a", version: "old" }]);
+    expect([removed(same), same.readers]).toEqual([[], []]);
+    const changed = await plan([blocked], [{ fileId: "a", version: "old", acl: HR }]);
+    expect([removed(changed), changed.readers]).toEqual([[], [{ documentId: "gd-a", name: "a.md" }]]);
   });
 
   const pdf = (id: string, more: Partial<DriveEntry> = {}) => entry(id, { name: `${id}.pdf`, mimeType: "application/pdf", ...more });
@@ -276,17 +278,22 @@ describe("planDriveSync", () => {
     expect([fetched(result), removed(result), result.issues.map(({ fileId }) => fileId)]).toEqual([[], [], [last]]);
   });
 
-  it("marks a removal nobody asked for with its reason, and not one of an emptied text file", async () => {
+  it("takes out only what its owner emptied or deleted, and gives a file nobody could read the folder's readers", async () => {
     const files = [pdf("scan"), entry("blocked", { canDownload: false }), entry("emptied")];
     const known = [await failedPdf("scan"), { fileId: "emptied", name: "emptied.md", version: await versionOf(entry("emptied")), code: "EMPTY_FILE" as const }];
     const read = [{ fileId: "scan", version: known[0]!.version }];
     const documents = files.map(({ id }) => ({ fileId: id, version: "old", acl: HR }));
-    const { remove } = await plan([...files], [...documents, { fileId: "deleted" }], known, ENGINEERING, { read });
-    expect(Object.fromEntries(remove.map(({ documentId, unreadable }) => [documentId, unreadable ?? null]))).toEqual({
-      "gd-scan": "NO_TEXT",
-      "gd-blocked": "DOWNLOAD_BLOCKED",
-      "gd-emptied": null,
-      "gd-deleted": null,
-    });
+    const result = await plan(files, [...documents, { fileId: "deleted" }], known, ENGINEERING, { read });
+    expect(removed(result)).toEqual(["gd-emptied", "gd-deleted"]);
+    expect(result.readers.map(({ documentId }) => documentId)).toEqual(["gd-blocked", "gd-scan"]);
+    expect(result.issues.map(({ fileId }) => fileId)).toEqual(["blocked", "emptied", "scan"]);
+  });
+
+  it("goes on listing a live file that couldn't be read when its readers changed", async () => {
+    const known = [await failedPdf("scan"), { fileId: "note", name: "note.md", version: await versionOf(entry("note")), code: "CORRUPT_FILE" as const }];
+    const read = [{ fileId: "scan", version: known[0]!.version }];
+    const result = await plan([pdf("scan"), entry("note")], [{ fileId: "scan", pdfReader: PDF_READER }, { fileId: "note" }], known, ENGINEERING, { read });
+    expect(result.issues.map(({ fileId }) => fileId)).toEqual(["note", "scan"]);
+    expect([fetched(result), reread(result), result.readers, removed(result)]).toEqual([[], [], [], []]);
   });
 });
