@@ -7,12 +7,19 @@ No Playwright spec yet. The CI stack signs everyone in through the demo, so thes
 Auth: sign in
   Path:     /login (session identity mode)
   Selector: labels "Email" and "Password", button "Sign in" ("Signing in" while it runs), role "alert"
-  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. An empty email or password is asked for without calling the server. A dropped connection and a fault on our side each say so instead, and after any failure focus is on the password. A removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`; if Brain can't be reached, it still renders with the default names and logs the failed read once.
+  Expected: a valid account gets an HttpOnly session cookie and lands in the workspace; a wrong password gets a generic error. An empty email or password is asked for without calling the server. A dropped connection and a fault on our side each say so instead, and after any failure focus is on the password. Sign-in takes the same steps for every email, so a removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`; if Brain can't be reached, it still renders with the default names and logs the failed read once.
             On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
   Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts,
             src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts,
             src/app/login/page.test.tsx, src/app/auth-branding.test.ts
+
+Auth: connect an app
+  Path:     /oauth/authorize, opened by Claude, ChatGPT or another app
+  Selector: heading "Connect this app?", buttons "Connect app" ("Connecting" while it runs) and "Cancel"
+  Expected: a signed-out person signs in first and comes back to the same request; sign-in returns nowhere else. The page shows the app's name, who publishes it or that the name can't be checked, the host it goes back to (with a warning for an app on this computer), the account, what the app can do and that the text it opens goes to the app's company. Nothing is connected until Connect app, every time. Cancel goes back to the app with a refusal. A request that isn't valid, or arrives while it's off, says so and never sends anyone on. Another site can't frame the page or answer for the person, and an answer from another account than the one shown is refused.
+  Covered:  src/app/oauth/authorize/page.test.tsx, src/app/api/connected-apps/decision/route.test.ts, src/proxy.test.ts,
+            src/lib/auth/return-path.test.ts, src/components/auth/auth-form.test.tsx, workers/brain/test/connected-apps.test.ts
 
 Auth: invite only
   Path:     /login

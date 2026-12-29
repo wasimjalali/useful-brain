@@ -17,7 +17,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 ## Staging surfaces
 
 - Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
-- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live, see `docs/backlog.md`) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
+- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
@@ -106,6 +106,21 @@ Behavior to know:
 - A sync that failed shows why in Settings. The codes are in `drive_syncs.error_code` in the corpus database.
 - To stop every folder at once, delete the key in Google.
 
+## Claude and ChatGPT access (Brain)
+
+Decision 0023. The code ships dormant: until Brain has its token store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. Nothing has to exist before that first release. To switch staging on, each a Lane 4 step for Wasim:
+
+1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
+2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
+3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
+4. After that deploy, an admin opens Settings, Connectors and presses Turn on. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
+
+`PUBLIC_ORIGIN` in the same block must be the web app's own host: tokens are bound to `<PUBLIC_ORIGIN>/mcp`, so changing it ends every connection (a test compares it with the web route). Never bind the store in the demo.
+
+- **Stop everything now:** Turn off in Settings. It works from the next request, and turning it on again doesn't bring old connections back.
+- **Who looked at what:** `connected_app_events` in operations D1 holds each connect, refresh, search, fetch (with the document id) and disconnect. Never search words, text or tokens.
+- **Emptying or replacing the store** signs every app out. Nothing else is in it.
+
 ## Connector token key pair (Ingestion and Brain)
 
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.
@@ -130,7 +145,7 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
 
 Behavior to know:
 
-- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (`docs/backlog.md`). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (#453). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.

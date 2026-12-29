@@ -2,6 +2,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
+import { AUTHORIZE_PATH } from "@/lib/contracts/connected-apps";
 import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
 
@@ -30,6 +31,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
   const response = NextResponse.next();
+  // Another site must not be able to show the consent page in a frame and steal the click. An escaped path can spell
+  // the same page (/oauth/%61uthorize), so those are covered too.
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith(AUTHORIZE_PATH) || pathname.includes("%")) {
+    response.headers.set("x-frame-options", "DENY");
+    response.headers.set("content-security-policy", "frame-ancestors 'none'");
+  }
   if (robotsTag) {
     response.headers.set("x-robots-tag", robotsTag);
   }

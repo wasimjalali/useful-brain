@@ -322,7 +322,7 @@ describe("citation completion", () => {
       section: "Benefits Summary",
       text: "Employees receive 10 sick days each year.",
       tokenEstimate: 12,
-      documentId: "nw_hr_employee_handbook",
+      documentId: "bw_hr_employee_handbook",
     },
     {
       rank: 2,

@@ -17,6 +17,7 @@ Storage and services:
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files. **Queues and Workflows**: ingestion and approval resume.
 - **Workers AI**: chat (DeepSeek V4.1 Flash), embeddings (BGE-M3) and reranking (BGE reranker base). Choices and evidence: [model-selection-report.md](model-selection-report.md) and `evals/`.
+- **KV** (`OAUTH_KV`, not bound anywhere yet): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
 
 Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one history per database.
@@ -38,6 +39,10 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 
 Mutating tools stop at `pending_approval`. An approval binds the normalized arguments and an idempotency key; a Workflow waits for the event, rechecks the binding and resumes once.
 
+## Claude and ChatGPT (MCP)
+
+Off by default (decision 0023). The web Worker forwards `/mcp`, `/oauth/token`, `/oauth/register` and two `/.well-known` files to Brain without cookies (`src/lib/mcp/forward.ts`), and shows the consent page `/oauth/authorize`. Brain (`workers/brain/src/connected-apps/`) runs OAuth and the two read-only tools, `search` and `fetch`, over the library's own queries as the connected person, read fresh from D1 on each request.
+
 ## Corpus generations
 
 Uploads stream to R2 and land in one open draft generation. The draft passes reconciliation (D1 against the Vectorize inventory) and the retrieval and ACL guard (0 leaks) before an admin can promote it. Promotion and rollback move a pointer; a failed draft never changes the active generation. Runbooks: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md).
@@ -50,6 +55,7 @@ Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIE
 - Root development: `@cloudflare/vitest-plugin@1.1.0` and `esbuild@0.28.2` (the OpenNext build and `seed:demo` use it without declaring it). Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
 - Connectors: `@modelcontextprotocol/sdk@1.30.0`.
+- Connected apps (decision 0023): `@cloudflare/workers-oauth-provider@1.5.0`.
 - Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
 - Corpus build, dev only (Python, never shipped): `reportlab`, `python-docx`, `openpyxl` and `Pillow`, pinned in `scripts/corpus/requirements.txt`. To rebuild the Brightwell renders, run `python3 scripts/corpus/build_brightwell.py` on macOS (its fonts make the output byte-stable).
 - Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.

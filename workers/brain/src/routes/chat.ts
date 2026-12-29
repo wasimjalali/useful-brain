@@ -118,7 +118,8 @@ export async function pendingTurnProgress(
  * Resolves POST /turns { retryOfMessageId }. 404 for an unknown message or one
  * the caller does not own (same answer for both). A message the caller owns
  * that has not failed is a 400. The question is the saved user message; the
- * conversation is the original one.
+ * conversation is the original one. `repeatOfUserMessageId` is set when the
+ * failed turn was itself a question asked again.
  */
 export async function resolveTurnRetry(
   env: ChatRouteEnv,
@@ -126,14 +127,14 @@ export async function resolveTurnRetry(
   retryOfMessageId: unknown,
   /** The retry's own request id: its replay is not a duplicate of itself. */
   requestId?: unknown,
-): Promise<{ question: string; conversationId: string; userMessageId: string }> {
+): Promise<{ question: string; conversationId: string; userMessageId: string; repeatOfUserMessageId?: string }> {
   if (typeof retryOfMessageId !== "string") {
     throw new WorkerValidationError();
   }
   const messageId = parseBoundedId(retryOfMessageId, "message id");
   const row = await operations(env)
     .prepare(
-      `SELECT a.status, a.conversation_id, a.parent_user_message_id, u.content,
+      `SELECT a.status, a.conversation_id, a.parent_user_message_id, u.content, u.parent_user_message_id AS repeat_of,
               EXISTS (
                 SELECT 1 FROM messages n
                 WHERE n.parent_user_message_id = a.parent_user_message_id AND n.role = 'assistant'
@@ -154,6 +155,7 @@ export async function resolveTurnRetry(
       conversation_id: string;
       parent_user_message_id: string | null;
       content: string | null;
+      repeat_of: string | null;
       superseded: number;
     }>();
   if (!row) {
@@ -167,7 +169,45 @@ export async function resolveTurnRetry(
     question: row.content,
     conversationId: row.conversation_id,
     userMessageId: row.parent_user_message_id,
+    repeatOfUserMessageId: row.repeat_of ?? undefined,
   };
+}
+
+/**
+ * Resolves POST /turns { repeatOfMessageId, conversationId }: an answered question asked again at the end of its chat.
+ * 404 for a message that isn't an assistant message of this conversation and this person (same answer for all), 400
+ * for one that isn't completed. The question is the saved one. `repeatOfUserMessageId` is the user message whose place
+ * in the chat the question is read in: the first one, when the named turn was itself asked again.
+ */
+export async function resolveTurnRepeat(
+  env: ChatRouteEnv,
+  principal: DirectoryRecord,
+  repeatOfMessageId: unknown,
+  conversationIdInput: unknown,
+): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string }> {
+  if (typeof repeatOfMessageId !== "string" || typeof conversationIdInput !== "string") {
+    throw new WorkerValidationError();
+  }
+  const messageId = parseBoundedId(repeatOfMessageId, "message id");
+  const conversationId = parseBoundedId(conversationIdInput, "conversation id");
+  const row = await operations(env)
+    .prepare(
+      `SELECT a.status, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of
+       FROM messages a
+       JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
+       JOIN messages u
+         ON u.id = a.parent_user_message_id AND u.role = 'user' AND u.conversation_id = a.conversation_id
+       WHERE a.id = ? AND a.conversation_id = ? AND a.role = 'assistant'`,
+    )
+    .bind(principal.id, messageId, conversationId)
+    .first<{ status: string; content: string; repeat_of: string }>();
+  if (!row) {
+    throw new WorkerNotFoundError();
+  }
+  if (row.status !== "completed") {
+    throw new WorkerValidationError();
+  }
+  return { question: row.content, conversationId, repeatOfUserMessageId: row.repeat_of };
 }
 
 type ChatRouteContext = {

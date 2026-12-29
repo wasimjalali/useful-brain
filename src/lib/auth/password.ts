@@ -2,20 +2,13 @@ const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const KEY_BITS = 256;
 
-class PasswordHashError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PasswordHashError";
-  }
-}
-
 function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function hexToBytes(hex: string): Uint8Array {
+function hexToBytes(hex: string): Uint8Array | null {
   if (hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
-    throw new PasswordHashError("password hash encoding is invalid");
+    return null;
   }
   const bytes = new Uint8Array(hex.length / 2);
   for (let index = 0; index < bytes.length; index += 1) {
@@ -51,30 +44,37 @@ export async function hashPassword(password: string): Promise<string> {
   return `pbkdf2$sha256$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(key)}`;
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+type StoredHash = { iterations: number; salt: Uint8Array; key: Uint8Array };
+
+function parseHash(stored: string): StoredHash | null {
   const parts = stored.split("$");
   if (parts.length !== 5 || parts[0] !== "pbkdf2" || parts[1] !== "sha256") {
-    return false;
+    return null;
   }
   const iterations = Number.parseInt(parts[2], 10);
-  if (!Number.isFinite(iterations) || iterations < 1) {
-    return false;
-  }
-  let salt: Uint8Array;
-  let expected: Uint8Array;
-  try {
-    salt = hexToBytes(parts[3]);
-    expected = hexToBytes(parts[4]);
-  } catch {
-    return false;
-  }
+  const salt = hexToBytes(parts[3]);
+  const key = hexToBytes(parts[4]);
+  return Number.isFinite(iterations) && iterations >= 1 && salt && key ? { iterations, salt, key } : null;
+}
+
+/** What a password is checked against when there's no usable hash. The answer is always no. */
+const NO_HASH: StoredHash = {
+  iterations: PBKDF2_ITERATIONS,
+  salt: new Uint8Array(SALT_BYTES),
+  key: new Uint8Array(KEY_BITS / 8),
+};
+
+/** Whether the password matches. Derives one key every time, also with no hash (null) or one that can't be read. */
+export async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
+  const usable = stored === null ? null : parseHash(stored);
+  const { iterations, salt, key } = usable ?? NO_HASH;
   const actual = await deriveKey(password, salt, iterations);
-  if (actual.byteLength !== expected.byteLength) {
+  if (!usable || actual.byteLength !== key.byteLength) {
     return false;
   }
   let mismatch = 0;
   for (let index = 0; index < actual.byteLength; index += 1) {
-    mismatch |= actual[index] ^ expected[index];
+    mismatch |= actual[index] ^ key[index];
   }
   return mismatch === 0;
 }

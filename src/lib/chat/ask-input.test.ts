@@ -13,6 +13,7 @@ describe("parseAskInput", () => {
       scopeDocumentId: "bw_hr_leave_and_time_off_policy",
       assumePrincipalId: "member-maya",
       retryOfMessageId: "m-1",
+      repeatOfMessageId: "m-2",
     };
     expect(parseAskInput(full)).toEqual(full);
     expect(parseAskInput({ question: "q", conversationId: null, requestId: "r" })).toEqual({
@@ -36,6 +37,7 @@ describe("parseAskInput", () => {
       { ...base, assumePrincipal: { userId: "u", roles: "admin", departments: [] } },
       { ...base, assumePrincipal: { userId: "u", roles: [], departments: [], isAdmin: true } },
       { ...base, scopeDocumentId: 3 },
+      { ...base, repeatOfMessageId: {} },
     ];
     for (const body of bad) {
       expect(parseAskInput(body)).toBeNull();
@@ -44,7 +46,7 @@ describe("parseAskInput", () => {
 
   it("property: a parsed body holds only known fields of the right type", () => {
     const pool: unknown[] = ["text", "", 0, null, undefined, [], ["a"], {}, true];
-    const keys = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "assumePrincipalId", "retryOfMessageId", "history", "role"];
+    const keys = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "assumePrincipalId", "retryOfMessageId", "repeatOfMessageId", "history", "role"];
     for (let seed = 1; seed <= 2000; seed += 1) {
       const random = seededRandom(seed);
       const body: Record<string, unknown> = {};

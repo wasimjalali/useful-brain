@@ -12,6 +12,7 @@ import {
   type DraftContents,
 } from "../contracts/admin-changes";
 import { SUPPORT_DESK_CONNECTOR_ID } from "../contracts/brain-config";
+import { CONNECTED_APPS_ID, CONNECTED_APPS_NAME } from "../contracts/connected-apps";
 import type { UploadReaders } from "../contracts/sources";
 import { aclToReaders } from "../ingest/upload-validation";
 import type { SqlCondition } from "./admin-audit";
@@ -236,6 +237,11 @@ async function loadNames(operations: OperationsDatabase, principalIds: string[])
   return new Map(results.map((row) => [row.id, row.name]));
 }
 
+const CONNECTOR_NAMES: Record<string, string> = {
+  [SUPPORT_DESK_CONNECTOR_ID]: "Support desk",
+  [CONNECTED_APPS_ID]: CONNECTED_APPS_NAME,
+};
+
 /** The actions about a whole draft. A discard names it only as its target. */
 const DRAFT_ACTIONS = new Set(["generation.promote", "generation.auto_promote", "draft.discard"]);
 
@@ -359,7 +365,7 @@ function described(row: AuditRow, { names, titles, drafts }: Lookups): Pick<Admi
     case "workspace":
       return { target: null, details: { workspace: changedFields(before, after, ["companyName", "productName"]) } };
     case "connector":
-      return { target: row.target_id === SUPPORT_DESK_CONNECTOR_ID ? "Support desk" : null, details: {} };
+      return { target: CONNECTOR_NAMES[row.target_id] ?? null, details: {} };
     case "github":
       return {
         target: text(after.repository) ?? text(before.repository) ?? null,

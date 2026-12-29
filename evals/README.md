@@ -7,6 +7,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
 | 2026-12-29 | System | [Short facts, and facts beside a failed search](system-evals/2026-12-29-keep-good-facts.md) | **Gate passed:** locked 115 and 114, the same as `main` under the new key (#441), 0 leaks. bt036 shows its impact level again (#429). A failed search no longer drops cited facts (#430): shown by a replay of 1,225 recorded turns, since no search failed in the paid runs |
+| 2026-12-28 | Model | [Inkling 2 Small as the answer model](model-evals/2026-12-28-inkling-2-small.md) | 115, 116 and 113 of 120, 0 leaks, against DeepSeek's 113 twice, but not clearly faster (p50 4.40, 4.70 and 4.09 s against 5.10 and 4.41 s) and about 1.8 times the cost a run, so DeepSeek stays; $1.13 |
 | 2026-12-28 | System | [Keeping the facts a capped turn found](system-evals/2026-12-28-partial-answers.md) | **Gate failed on one line.** A capped turn keeps its cited paragraphs and says a part is missing (#359): 5 of 5 right, none on 9 questions that must refuse. Locked 114 and 113 against 115 and 113, 0 leaks, but unanswerable was 10/11 once. Given the same repair reply, a replay gives the same answer without the change. The rule against repeated additions (#360) cost a citation and is gone |
 | 2026-12-28 | System | [DeepSeek V4.1 Flash 1214 and its reasoning effort](system-evals/2026-12-28-answer-model-1214.md) | 1214, live from today, scored 113/120 twice, 0 leaks (1017: 113 to 117). `low` and `none` averaged 111.5 and missed the gate by half an answer, so `high` stays, though `none` was 1.1 s faster at p50 and 45% at p95; $1.54 |
 | 2026-12-24 | System | [Where a draft's minutes go](system-evals/2026-12-24-draft-check-time.md) | A Drive sync took up to 11.5 minutes: 30 s polling, test questions in a row and Vectorize's own lag (#379). Vectorize also refused writes in 4 of 10 library copies, 3 of them down to the last try, so the copy is now one upsert instead of 50. That doesn't shorten the index lag itself (140 s against 141 s) |
@@ -74,6 +75,10 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-28-inkling-2-small/
+  run-1/ run-2/ run-3/         the locked Brightwell battery on Inkling 2 Small
+  smoke/, smoke-questions.json ten tuning questions, run first
+  run-battery.sh, compare.mjs  the driver and the comparison with DeepSeek's two runs; comparison.md is its output
 results/2026-12-19-page-load/
   page-bench.js                the browser-side page timer (Aside REPL)
   baseline-staging.txt         staging before #218

@@ -5,9 +5,9 @@
  *   node scripts/deploy-preflight.mjs <target> --list   print the checks, touch nothing
  *
  * 1. Every resource the target's Brain and Ingestion configs bind already exists: D1 databases, R2
- *    buckets, queues (dead-letter queues included) and Vectorize indexes with their acl_group metadata
- *    index. A real deploy creates a D1 database or bucket that's bound by name and missing (automatic
- *    provisioning), so a missing one fails here instead. Resources come only from the runbooks.
+ *    buckets, KV namespaces, queues (dead-letter queues included) and Vectorize indexes with their
+ *    acl_group metadata index. A real deploy creates a database, bucket or namespace that's bound and
+ *    missing (automatic provisioning), so a missing one fails here instead. Resources come only from the runbooks.
  * 2. Forward-only: every migration a target database records as applied is still a file in this commit.
  *    A database ahead of the commit (a dropped fleet on the preview) fails with the runbook step.
  *
@@ -31,36 +31,44 @@ function targetBlock(configPath, target) {
   return config.env?.[target];
 }
 
+/** Every resource one Worker's target block binds. */
+export function blockResources(block, configPath) {
+  const resources = [];
+  for (const db of block.d1_databases ?? []) {
+    resources.push({
+      kind: "d1",
+      name: db.database_name,
+      config: configPath,
+      migrationsDir: path.join(path.dirname(configPath), db.migrations_dir),
+    });
+  }
+  for (const bucket of block.r2_buckets ?? []) {
+    resources.push({ kind: "r2", name: bucket.bucket_name, jurisdiction: bucket.jurisdiction });
+  }
+  // A namespace has no name in a config, only its id.
+  for (const namespace of block.kv_namespaces ?? []) resources.push({ kind: "kv", name: namespace.binding, id: namespace.id });
+  for (const producer of block.queues?.producers ?? []) resources.push({ kind: "queue", name: producer.queue });
+  for (const consumer of block.queues?.consumers ?? []) {
+    resources.push({ kind: "queue", name: consumer.queue });
+    if (consumer.dead_letter_queue) resources.push({ kind: "queue", name: consumer.dead_letter_queue });
+  }
+  for (const index of block.vectorize ?? []) resources.push({ kind: "vectorize", name: index.index_name });
+  return resources;
+}
+
 /** Every named resource the target binds, deduplicated, with the config that binds it. */
 export function targetResources(target) {
   if (!TARGETS.includes(target)) {
     throw new Error(`unknown target "${target}"; expected one of ${TARGETS.join(", ")}`);
   }
   const resources = new Map();
-  const add = (resource) => {
-    const key = `${resource.kind}:${resource.name}`;
-    if (!resources.has(key)) resources.set(key, resource);
-  };
   for (const configPath of CONFIGS) {
     const block = targetBlock(configPath, target);
     if (!block) continue;
-    for (const db of block.d1_databases ?? []) {
-      add({
-        kind: "d1",
-        name: db.database_name,
-        config: configPath,
-        migrationsDir: path.join(path.dirname(configPath), db.migrations_dir),
-      });
+    for (const resource of blockResources(block, configPath)) {
+      const key = `${resource.kind}:${resource.name}`;
+      if (!resources.has(key)) resources.set(key, resource);
     }
-    for (const bucket of block.r2_buckets ?? []) {
-      add({ kind: "r2", name: bucket.bucket_name, jurisdiction: bucket.jurisdiction });
-    }
-    for (const producer of block.queues?.producers ?? []) add({ kind: "queue", name: producer.queue });
-    for (const consumer of block.queues?.consumers ?? []) {
-      add({ kind: "queue", name: consumer.queue });
-      if (consumer.dead_letter_queue) add({ kind: "queue", name: consumer.dead_letter_queue });
-    }
-    for (const index of block.vectorize ?? []) add({ kind: "vectorize", name: index.index_name });
   }
   if (resources.size === 0) {
     throw new Error(`no resources found for "${target}"; check the Wrangler configs`);
@@ -75,6 +83,8 @@ export function existenceCheck(resource, target) {
       return ["d1", "info", resource.name, "--env", target, "-c", resource.config];
     case "r2":
       return ["r2", "bucket", "info", resource.name, ...(resource.jurisdiction ? ["--jurisdiction", resource.jurisdiction] : [])];
+    case "kv":
+      return ["kv", "namespace", "list"];
     case "queue":
       return ["queues", "info", resource.name];
     case "vectorize":
@@ -82,6 +92,11 @@ export function existenceCheck(resource, target) {
     default:
       throw new Error(`no existence check for ${resource.kind}`);
   }
+}
+
+/** Whether the account's namespaces include the bound one. A binding with no id would be created by the deploy. */
+export function hasNamespace(resource, namespaces) {
+  return typeof resource.id === "string" && namespaces.some((namespace) => namespace.id === resource.id);
 }
 
 function wrangler(args, { capture = false } = {}) {
@@ -120,7 +135,9 @@ function run(target) {
   for (const resource of resources) {
     console.log(`\n== ${resource.kind} ${resource.name}`);
     try {
-      wrangler(existenceCheck(resource, target));
+      const check = existenceCheck(resource, target);
+      if (resource.kind !== "kv") wrangler(check);
+      else if (!hasNamespace(resource, JSON.parse(wrangler(check, { capture: true })))) throw new Error("no such namespace");
     } catch {
       failures.push(`${resource.kind} ${resource.name} is missing or unreadable. Create it from ${RUNBOOK[target]} (Lane 4).`);
       continue;

@@ -48,16 +48,31 @@ function readsPlace(row: PlaceRow, view: ConnectorView): boolean {
   return row.owner === view.owner && row.repo === view.repo && row.branch === view.branch && row.path_prefix === view.pathPrefix;
 }
 
-/** Whether the newest sync read another repository, branch or folder than the connector names now. */
-async function readElsewhere(db: SqlExecutor, view: ConnectorView): Promise<boolean> {
-  const newest = await db
+/**
+ * Whether the live documents were synced from another repository, branch or folder than the connector names now.
+ * A sync speaks for the live version when its draft is that version or one it was built on (a rollback leaves the
+ * newer ones out), or when it found nothing to change since the last rollback. The newest such sync counts. A
+ * connector whose syncs are all outside the live version reads as elsewhere; one that never finished a sync doesn't.
+ */
+async function liveFromElsewhere(db: SqlExecutor, view: ConnectorView): Promise<boolean> {
+  const sync = await db
     .prepare(
-      `SELECT owner, repo, branch, path_prefix FROM connector_syncs WHERE connector_id = ?
-       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      `WITH RECURSIVE live(id) AS (
+         SELECT active_generation_id FROM corpus_state WHERE singleton = 1
+         UNION
+         SELECT d.base_generation_id FROM drafts d JOIN live ON d.generation_id = live.id
+       )
+       SELECT owner, repo, branch, path_prefix,
+              CASE status
+                WHEN 'succeeded' THEN COALESCE(generation_id IN (SELECT id FROM live), 0)
+                ELSE created_at > COALESCE((SELECT MAX(created_at) FROM admin_audit WHERE action = 'generation.rollback'), 0)
+              END AS speaks
+       FROM connector_syncs WHERE connector_id = ? AND status IN ('succeeded', 'no_changes')
+       ORDER BY speaks DESC, created_at DESC, id DESC LIMIT 1`,
     )
     .bind(view.id)
-    .first<PlaceRow>();
-  return newest !== null && !readsPlace(newest, view);
+    .first<PlaceRow & { speaks: number }>();
+  return sync !== null && (sync.speaks !== 1 || !readsPlace(sync, view));
 }
 
 /** The connector as Settings shows it. */
@@ -79,7 +94,7 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
       .bind(view.id)
       .first<ChangeRow>(),
     draftIsOpen(db),
-    readElsewhere(db, view),
+    liveFromElsewhere(db, view),
     liveReadersDiffer(db, view.sourceId, view.acl),
   ]);
   return {
