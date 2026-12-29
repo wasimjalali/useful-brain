@@ -165,9 +165,9 @@ To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
 - `workers/ingestion/`: upload finalization and the draft-generation workflow.
 - `migrations/`: forward-only D1 migrations for the corpus and operations databases.
 - `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set and a tuning set. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
-- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history for the benchmark the Evals screen shows.
+- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history.
 - `evals/`: eval write-ups and frozen results.
-- `docs/`: architecture, the master plan, runbooks, decisions and the backlog. [docs/README.md](docs/README.md) indexes it.
+- `docs/`: architecture, the master plan, runbooks and decisions. [docs/README.md](docs/README.md) indexes it.
 
 ## Contributing
 
@@ -178,7 +178,7 @@ Start with [AGENTS.md](AGENTS.md). It covers the stack, commands, how work lands
 - [DESIGN.md](DESIGN.md): the design bar, tokens and UI copy.
 - [FEATURE_MAP.md](FEATURE_MAP.md): every screen and flow with the tests that cover it.
 
-The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues; older ones are still in [docs/backlog.md](docs/backlog.md).
+The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues.
 
 ## License
 
