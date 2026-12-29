@@ -1056,7 +1056,8 @@ export async function runKnowledgeAgent(input: {
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed || ticketAsk ? undefined : refusalReason,
     missingPart: (missingPart || keepsFound) && !unavailable,
-    searchFailed,
+    // Only a search that ran and failed. A call the model made wrong never reached one.
+    searchFailed: evidenceLedger.searchError,
     ...(ticketAsk && !unavailable ? { ticketDetails: ticketAsk.details } : {}),
   };
 }

@@ -51,7 +51,7 @@ export type EvalRunRowView = {
   passed: string;
   /** Share of the finished cases that passed, 0 to 100. */
   percent: number;
-  /** "1 unchecked" when a failed model call left questions unscored; null otherwise. */
+  /** "1 unchecked" when a failed model call or search left questions unscored; null otherwise. */
   unchecked: string | null;
   /** Passed questions against the completed run before it that asked the same ones; null when there's none. */
   change: { text: string; worse: boolean } | null;
@@ -178,7 +178,7 @@ export type EvalRunDetailView = {
   /** Failures, what newly fails first. */
   failed: EvalCaseView[];
   newlyPassing: EvalCaseView[];
-  /** Left unscored by a failed model call. */
+  /** Left unscored by a failed model call or search. */
   unchecked: EvalCaseView[];
   /** Everything else that passed. */
   passed: EvalCaseView[];
@@ -280,7 +280,7 @@ function mapCase(c: EvalCaseOutcome, flipped: boolean): EvalCaseView {
   // An unchecked turn's answer isn't judged, so how it answered isn't shown.
   const parts: string[] = [EVAL_CATEGORY_LABEL[c.category], ...(unchecked ? [] : [ANSWER_TYPE[c.answerType]])];
   if (passed && c.cited.length) parts.push(`cited ${listed(c.cited)}`);
-  const why = unchecked ? "A model call failed, so this question wasn't scored." : passed ? null : failureReason(c);
+  const why = unchecked ? "A model call or a search failed, so this question wasn't scored." : passed ? null : failureReason(c);
   const reasons = [...(why ? [why] : []), ...(c.citedHidden ? [HIDDEN_CITED] : [])];
   return {
     id: c.id,

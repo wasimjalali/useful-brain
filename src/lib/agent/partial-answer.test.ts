@@ -34,11 +34,11 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[] } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[] } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
-      fauxAssistantMessage([fauxToolCall("search_knowledge", { query: `press release ${index}` })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("search_knowledge", { query: options.queries?.[index] ?? `press release ${index}` })], { stopReason: "toolUse" }),
     ),
     fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
   ]);
@@ -312,6 +312,16 @@ describe("a turn with one failed search beside others that worked", () => {
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();
     expect(cover).not.toHaveBeenCalled();
+  });
+});
+
+describe("a search the model called wrong, beside one that worked", () => {
+  it("isn't reported as a failed search", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result } = await ask(`${TERM} [2]`, { searches: 2, queries: ["press release", ""] });
+    warn.mockRestore();
+    // The turn itself still treats it as one: it keeps the cited fact and says a part is missing.
+    expect(result).toMatchObject({ finalResponse: `${TERM} [2]`, missingPart: true, searchFailed: false });
   });
 });
 

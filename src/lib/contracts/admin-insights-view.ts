@@ -45,7 +45,7 @@ export type EvalsSummaryView = {
   /** The newest completed run, null before the first one finishes. */
   latest: {
     passed: number;
-    /** Questions a failed model call kept out of the score. */
+    /** Questions a failed model call or search kept out of the score. */
     unchecked: number;
     total: number;
     expectedCited: number;

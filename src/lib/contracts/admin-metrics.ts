@@ -210,7 +210,7 @@ export type EvalRunListItem = {
    */
   scored: number;
   passed: number;
-  /** Questions about documents they can read that a failed model call kept from being scored. */
+  /** Questions about documents they can read that a failed model call or search kept from being scored. */
   unchecked: number;
   /** Scored questions that a document covers, and how many of them cited what they needed. */
   expectedSources: number;
@@ -238,7 +238,7 @@ export const EVAL_RUNS_PER_DAY = 3;
 export const NOTHING_TO_ASK =
   "The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.";
 
-/** "unchecked": a model call failed inside every turn that asked it, so it wasn't scored. */
+/** "unchecked": a model call or a search failed inside every turn that asked it, so it wasn't scored. */
 export type EvalCaseStatus = "pass" | "fail" | "unchecked";
 
 /** One question's result as one admin may see it. One about a document they can't read is only counted (`hidden`). */
