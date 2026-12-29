@@ -75,14 +75,14 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
     const first = firstName(confirm.person.name);
     return {
       title: `Remove ${first}'s admin role?`,
-      body: `${first} won't be able to manage sources or people anymore. What they can read stays the same.`,
+      body: `${first} won't be able to manage sources or people anymore. What they can read stays the same. Open invites they sent close too.`,
       confirmLabel: "Remove admin",
     };
   }
   if (confirm.kind === "remove") {
     return {
       title: `Remove ${confirm.person.name}?`,
-      body: `${firstName(confirm.person.name)} loses access. Past chats and activity stay.`,
+      body: `${firstName(confirm.person.name)} loses access. Past chats and activity stay. Open invites they sent close too.`,
       confirmLabel: "Remove",
     };
   }
