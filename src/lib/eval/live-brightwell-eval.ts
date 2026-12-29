@@ -64,6 +64,7 @@ export function toEvalQuestion(question: BrightwellQuestion): EvalQuestion {
     forbiddenDocumentIds: question.forbiddenDocumentIds,
     mustNotCiteDocumentIds: question.mustNotCiteDocumentIds,
     expectedFacts: question.expectedFacts,
+    wrongStatements: question.wrongStatements,
     note: question.note,
   };
 }
