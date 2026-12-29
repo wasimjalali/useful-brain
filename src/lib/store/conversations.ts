@@ -1012,6 +1012,9 @@ export async function completeTurn(
   throw new ConversationStoreError("assistant turn is not pending");
 }
 
+/** The model a failed or stopped turn called, and what its calls reported. */
+type ModelRun = { answerModel: string; tokenUsage: TokenUsage };
+
 export async function failTurn(
   db: OperationsDatabase,
   input: {
@@ -1020,7 +1023,7 @@ export async function failTurn(
     errorCode: string;
     now: number;
     /** Given only when the turn called a model: its tokens were spent even though it failed. */
-    modelRun?: { answerModel: string; tokenUsage: TokenUsage };
+    modelRun?: ModelRun;
   },
 ): Promise<void> {
   const result = await db
@@ -1048,6 +1051,37 @@ export async function failTurn(
   if ((result.meta?.changes ?? 0) !== 1) {
     throw new ConversationStoreError("FORBIDDEN");
   }
+}
+
+/**
+ * Adds the tokens of a turn that Stop already marked failed, which its own `failTurn` can no longer write to.
+ * It touches nothing else, and only once: a turn with a model has its usage. Any other turn is left as it is.
+ */
+export async function recordStoppedTurnUsage(
+  db: OperationsDatabase,
+  input: { assistantMessageId: string; ownerPrincipalId: string; modelRun: ModelRun },
+): Promise<void> {
+  const { answerModel, tokenUsage } = input.modelRun;
+  await db
+    .prepare(
+      `UPDATE messages SET answer_model = ?,
+         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?
+       WHERE id = ? AND role = 'assistant' AND status = 'failed' AND error_code = 'CANCELLED'
+         AND answer_model IS NULL
+         AND conversation_id IN (
+           SELECT id FROM conversations WHERE owner_principal_id = ?
+         )`,
+    )
+    .bind(
+      answerModel,
+      metricOrNull(tokenUsage.inputTokens ?? undefined),
+      metricOrNull(tokenUsage.outputTokens ?? undefined),
+      metricOrNull(tokenUsage.cachedTokens ?? undefined),
+      metricOrNull(tokenUsage.reasoningTokens ?? undefined),
+      parseBoundedId(input.assistantMessageId, "message id"),
+      parseBoundedId(input.ownerPrincipalId, "principal id"),
+    )
+    .run();
 }
 
 const REPLAY_MESSAGE_SQL = `SELECT m.id, m.conversation_id, m.request_id, m.parent_user_message_id, m.role, m.content, m.status, m.answer_type,

@@ -52,7 +52,7 @@ export type OverviewResponse = {
 };
 
 /**
- * Tokens from completed answers, and failed turns that called a model, that
+ * Tokens from completed answers, and failed or stopped turns that called a model, that
  * recorded them, retries included (each attempt spent its own). A cached or
  * reasoning sum covers only the answers that reported that figure.
  */
@@ -70,7 +70,7 @@ export type OverviewTokenUsage = {
   daily: Array<TokenTotals & { day: string }>;
   /** One row per answer model, most input tokens first. */
   byModel: Array<TokenTotals & { model: string }>;
-  /** Completed answers, and failed turns that called a model, this week with no usage recorded (older turns, the scripted demo, a provider that didn't report it). */
+  /** Completed answers, and failed or stopped turns that called a model, this week with no usage recorded (older turns, the scripted demo, a provider that didn't report it). */
   unreported: number;
 };
 
