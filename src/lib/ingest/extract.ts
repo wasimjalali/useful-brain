@@ -154,7 +154,10 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
     }
   };
-  /** Reads a copy whose images can be placed but not decoded, which is what takes a page's time and memory. */
+  /**
+   * Reads a copy whose image objects can be placed but not decoded, which is what takes a page's time and memory. Images
+   * drawn inline in the page aren't objects, so those are decoded here too.
+   */
   const onUndecodable = <T,>(mark: number | undefined, read: (doc: PdfDocument) => Promise<T>): Promise<T> =>
     onPage(async () => {
       const undecodable = await getDocumentProxy(undecodableCopy(bytes, mark), { maxImageSize: MAX_IMAGE_PIXELS });

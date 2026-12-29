@@ -107,9 +107,6 @@ export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; heig
 /** A picture as its strips, top to bottom, each as its tiles, left to right. Uncut, it's one strip of one tile. */
 export type Picture<T> = T[][];
 
-/** How many times smaller a picture this size is sent. */
-export const shrinkOf = ({ width, height }: { width: number; height: number }) => Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
-
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
  * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
@@ -127,7 +124,7 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   }
   const rows = strips.flatMap((tiles) => Array.from({ length: tiles[0]!.height }, (_, y) => ({ tiles, y })));
   const height = rows.length;
-  const step = shrinkOf({ width, height });
+  const step = Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
   const outChannels = strips.flat().every(({ channels }) => channels === 1) ? 1 : 3;

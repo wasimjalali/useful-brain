@@ -610,8 +610,8 @@ describe("images and scanned pages go through the vision model", () => {
     ],
     [
       "vertical slices of a page scanned sideways",
-      { sizes: [[300, 500], [200, 500]], shades: [1, 2], content: "q 0 475.2 -612 0 612 0 cm /Im0 Do Q q 0 316.8 -612 0 612 475.2 cm /Im1 Do Q" },
-      [[...Array<number>(300).fill(1), ...Array<number>(200).fill(2)]],
+      { sizes: [[180, 500], [120, 500]], shades: [1, 2], content: "q 0 475.2 -612 0 612 0 cm /Im0 Do Q q 0 316.8 -612 0 612 475.2 cm /Im1 Do Q" },
+      [[...Array<number>(180).fill(1), ...Array<number>(120).fill(2)]],
     ],
   ])("reads a page drawn as %s as one picture, every piece in its place", async (_, page, bands) => {
     const { ai, calls } = fakeVision();
@@ -625,11 +625,40 @@ describe("images and scanned pages go through the vision model", () => {
 
   it.each<[string, PhotoPage]>([
     ["a screenshot drawn over a larger background", { sizes: [[1_000, 1_400], [700, 600]], content: [paintAt(0, 0, 0, 612, 792), paintAt(1, 60, 60, 300, 250)].join(" ") }],
-    ["two pages side by side, each at full size", { sizes: [[1_240, 1_754], [1_240, 1_754]], content: [paintAt(0, 0, 0, 306, 433), paintAt(1, 306, 0, 306, 433)].join(" ") }],
+    ["each of three pages side by side", { sizes: Array(3).fill([1_240, 1_754]), content: [0, 1, 2].map((index) => paintAt(index, index * 200, 0, 200, 283)).join(" ") }],
+    ["each of two small pages side by side", { sizes: Array(2).fill([1_000, 1_400]), content: [0, 1].map((index) => paintAt(index, index * 300, 0, 300, 420)).join(" ") }],
   ])("reads %s as its own picture", async (_, page) => {
     const { ai, calls } = fakeVision();
     await extractUploadText("scan.pdf", photoPdf([page]), ai);
     expect(calls.map(({ image }) => pngSize(image))).toEqual(page.sizes!.map(([width, height]) => ({ width, height })));
+  });
+
+  /** Tiles of `width` by `height` pixels in columns of so many rows, 10 pixels to a point, from the page's top left. */
+  const columnsOf = (width: number, height: number, rows: number[]): PhotoPage => {
+    const cells = rows.flatMap((count, column) => Array.from({ length: count }, (_, row) => [column, row] as const));
+    return {
+      sizes: cells.map(() => [width, height]),
+      content: cells.map(([column, row], index) => paintAt(index, (column * width) / 10, 792 - ((row + 1) * height) / 10, width / 10, height / 10)).join(" "),
+    };
+  };
+  it.each<[string, PhotoPage, [number, number][]]>([
+    ["tiles whose last one is left out", columnsOf(1_275, 412, [8, 7]), [[637, 1_648], [637, 1_442]]],
+    ["two pictures in strips, one longer", columnsOf(1_000, 100, [13, 15]), [[1_000, 1_300], [1_000, 1_500]]],
+    [
+      "strips with a small picture beside the first",
+      { sizes: [...Array<[number, number]>(10).fill([1_000, 100]), [300, 100]], content: [...Array.from({ length: 10 }, (_, row) => paintAt(row, 0, 700 - row * 40, 400, 40)), paintAt(10, 400, 700, 120, 40)].join(" ") },
+      [[1_000, 1_000]],
+    ],
+    [
+      "slices under a picture that covers most of them",
+      { sizes: [[500, 1_400], [500, 1_400], [500, 1_400], [1_200, 1_200]], content: [0, 1, 2].map((index) => paintAt(index, index * 200, 0, 200, 560)).concat(paintAt(3, 40, 30, 520, 500)).join(" ") },
+      [[1_500, 1_400], [1_200, 1_200]],
+    ],
+    ["one label over and over", { sizes: [[1_240, 700]], content: Array.from({ length: 32 }, (_, index) => paintAt(0, (index % 4) * 124, 700 - Math.floor(index / 4) * 70, 124, 70)).join(" ") }, [[413, 1_866]]],
+  ])("loses nothing of a page of %s", async (_, page, sent) => {
+    const { ai, calls } = fakeVision();
+    await extractUploadText("scan.pdf", photoPdf([page]), ai);
+    expect(calls.map(({ image }) => pngSize(image))).toEqual(sent.map(([width, height]) => ({ width, height })));
   });
 
   it("reads a page in two columns of tiles as one picture when that loses no detail", async () => {
