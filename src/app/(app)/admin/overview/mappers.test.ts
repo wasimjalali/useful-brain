@@ -179,14 +179,14 @@ describe("uploadHref", () => {
 
 describe("mapEvalsSummary", () => {
   const run = (over: Partial<EvalRunListItem>): EvalRunListItem => ({
-    id: "eval-1", status: "completed", startedAt: 1000, finishedAt: 2000, startedBy: "Jordan Ellis", total: 10, done: 10,
-    passed: 9, expectedSources: 7, expectedCited: 6, medianLatencyMs: 2000, answerModel: null, corpusGenerationId: null,
+    id: "eval-1", status: "completed", startedAt: 1000, finishedAt: 2000, startedBy: "Jordan Ellis", total: 12, done: 12,
+    scored: 10, passed: 9, unchecked: 0, expectedSources: 7, expectedCited: 6, medianLatencyMs: 2000, answerModel: null, corpusGenerationId: null,
     promptVersion: null, retrievalConfigVersion: null, previousId: null, ...over,
   });
   it("reads the newest completed run and notes one running", () => {
     expect(mapEvalsSummary([run({ id: "eval-2", status: "running", finishedAt: null }), run({})])).toEqual({
       running: true,
-      latest: { passed: 9, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 2000, change: null },
+      latest: { passed: 9, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 2000, change: null, unchecked: 0 },
     });
   });
   it("sets the newest completed run against the one Brain compares it with, and no other", () => {

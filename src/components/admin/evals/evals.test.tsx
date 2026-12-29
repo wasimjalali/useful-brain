@@ -126,6 +126,7 @@ describe("EvalRuns", () => {
     total: 10,
     passed: "8/10",
     percent: 80,
+    unchecked: null,
     change: null,
     expectedCited: "6/7",
     latency: "2.4 s",
@@ -138,6 +139,13 @@ describe("EvalRuns", () => {
   afterEach(() => {
     vi.useRealTimers();
     refresh.mockReset();
+  });
+
+  it("still says a run with unchecked questions completed", () => {
+    render(<EvalRuns runs={[row({ unchecked: "2 unchecked" })]} selectedId={null} />);
+    const table = screen.getByRole("table", { name: "Eval runs" });
+    expect(within(table).getByText("2 unchecked")).toBeInTheDocument();
+    expect(within(table).getByText("Completed")).toHaveClass("sr-only");
   });
 
   it("lists runs with their numbers and marks the open one", () => {
@@ -180,7 +188,7 @@ describe("EvalRuns", () => {
 
 describe("RunStatus", () => {
   const row: EvalRunRowView = {
-    id: "eval-9", startedAt: 0, status: "running", statusLabel: "Running, 3 of 10", done: 3, total: 10, passed: "2/3", percent: 66,
+    id: "eval-9", startedAt: 0, status: "running", statusLabel: "Running, 3 of 10", done: 3, total: 10, passed: "2/3", percent: 66, unchecked: null,
     change: null, expectedCited: "-", latency: "-", model: "-", generation: "-", startedBy: "Jordan Ellis",
   };
 
@@ -229,6 +237,7 @@ describe("RunReport", () => {
     versions: null,
     failed: [item("eval-04", { reason: "Found no evidence to answer from.", flipped: true })],
     newlyPassing: [],
+    unchecked: [],
     passed: [item("eval-05")],
     pendingNote: null,
     hidden: null,
@@ -259,6 +268,14 @@ describe("RunReport", () => {
     expect(screen.queryByText("Question eval-05")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Passed 1" }));
     expect(within(screen.getByRole("list", { name: "Passed" })).getByText("Question eval-05")).toBeInTheDocument();
+  });
+
+  it("lists what couldn't be checked apart from the failures", () => {
+    render(<RunReport detail={detail({ unchecked: [item("eval-06", { reason: "A model call failed, so this answer wasn't scored." })] })} history={[]} latest />);
+    const unchecked = screen.getByRole("list", { name: "Couldn't be checked" });
+    expect(within(unchecked).getByText("Question eval-06")).toBeInTheDocument();
+    expect(within(unchecked).queryByText("Failed")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Failed" })).queryByText("Question eval-06")).not.toBeInTheDocument();
   });
 
   it("names what newly passes without opening anything", () => {

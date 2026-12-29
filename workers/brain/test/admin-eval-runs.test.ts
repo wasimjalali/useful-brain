@@ -4,12 +4,16 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
 import {
+  EVAL_EXTRA_ASKS_PER_RUN,
+  EVAL_QUESTION_TRIES,
   EVAL_STEP_DELAY_SECONDS,
   advanceEvalRun,
   parseEvalRunMessage,
   type EvalRunMessage,
   type EvalRunQueue,
 } from "../../../src/lib/brain/eval-run";
+import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
+import { RERANKER_MODEL } from "../../../src/lib/retrieve/rerank";
 import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
 import {
   EVAL_RUNS_PER_DAY,
@@ -85,6 +89,7 @@ const step = (runId: string, index: number | null = 0, runtime: unknown = offlin
     corpus: env.CORPUS_DB,
     runId,
     index,
+    attempt: 1,
     queue: on,
     turn: {
       corpus: env.CORPUS_DB,
@@ -94,7 +99,7 @@ const step = (runId: string, index: number | null = 0, runtime: unknown = offlin
   });
 
 /** A stored result: it cites what its question needs when it passes, and nothing when it fails. */
-function result(id: string, status: "pass" | "fail" = "pass", over: Partial<StoredEvalCase> = {}): StoredEvalCase {
+function result(id: string, status: StoredEvalCase["status"] = "pass", over: Partial<StoredEvalCase> = {}): StoredEvalCase {
   const { category, expectedDocumentIds } = askedQuestion(id);
   const refuses = category === "unanswerable";
   return {
@@ -323,7 +328,7 @@ describe("eval run routes", () => {
     expect(runs.map((run) => run.previousId)).toEqual(["eval-prev", null, null, null]);
   });
 
-  it("puts the questions an admin can't read into one count, and names nothing else about them", async () => {
+  it("counts the questions an admin can't read, and says nothing else about them", async () => {
     const ids = ["bw001", "bw003", "bw109"];
     await seedRun({ id: "eval-before", owner: "admin-engineering", status: "completed", startedAt: 500, total: 15, results: ids.map((id) => result(id)) });
     const results = [
@@ -335,24 +340,43 @@ describe("eval run routes", () => {
 
     const mine = await open("eval-acl", engineering);
     expect(mine.cases.map((item) => item.id)).toEqual(ids);
-    expect(mine.hidden).toEqual({ total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 });
+    expect(mine.hidden).toBe(0);
     expect(mine.newlyFailing).toEqual(ids);
     const [notes, overview] = [mine.cases[0].cited[0], mine.cases[1].expected[0]];
     expect(mine.cases[0]).toMatchObject({ question: askedQuestion("bw001").query, cited: [notes, overview], citedHidden: false });
 
     const theirs = await open("eval-acl");
     expect(theirs.cases.map((item) => item.id)).toEqual(["bw001", "bw109"]);
-    expect(theirs.hidden).toEqual({ total: 1, passed: 0, newlyFailing: 1, newlyPassing: 0 });
+    expect(theirs.hidden).toBe(1);
     expect(theirs.newlyFailing).toEqual(["bw001", "bw109"]);
     expect(theirs.cases[0]).toMatchObject({ cited: [notes], citedHidden: true });
     expect(theirs.cases[1]).toMatchObject({ question: askedQuestion("bw109").query, cited: [], citedHidden: true });
-    // The run's own score and the full check's on the same questions stay whole.
-    expect([theirs.run.done, theirs.run.passed, theirs.fullCheckPassed]).toEqual([3, 0, 3]);
+    expect([theirs.run.done, theirs.run.scored, theirs.run.passed, theirs.fullCheckPassed]).toEqual([3, 2, 0, 2]);
     const text = JSON.stringify(theirs);
     for (const hidden of [overview, ARCHITECTURE, "bw003", askedQuestion("bw003").query, "7777"]) {
       expect(text).not.toContain(hidden);
     }
   });
+
+  it.each(["running", "interrupted", "completed"] as const)(
+    "sends the same %s run whatever became of a question the admin can't read",
+    async (status) => {
+      const read = async (hidden: StoredEvalCase) => {
+        await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs`).run();
+        const results = [result("bw001"), hidden, result("bw109")];
+        const before = [result("bw001"), result("bw003"), result("bw109")];
+        await seedRun({ id: "eval-before", owner: "admin-engineering", status: "completed", startedAt: 500, total: 15, results: before });
+        await seedRun({ id: "eval-now", owner: "admin-engineering", status, startedAt: 1000, total: 15, results });
+        const list = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
+        return { list, detail: await open("eval-now") };
+      };
+      const passed = await read(result("bw003"));
+      expect(passed.detail.run).toMatchObject({ done: 3, scored: 2, unchecked: 0, passed: 2, expectedSources: 1, expectedCited: 1 });
+      expect(passed.list.runs[0]).toEqual(passed.detail.run);
+      expect(await read(result("bw003", "fail", { answerType: "error", latencyMs: 9000 }))).toEqual(passed);
+      expect(await read(result("bw003", "unchecked", { citedDocumentIds: [], latencyMs: 9000, tries: 3 }))).toEqual(passed);
+    },
+  );
 
   it("answers 404 for an unknown or malformed run id", async () => {
     expect((await call("/admin/evals/runs/eval-missing", cookies["member-jordan"])).status).toBe(404);
@@ -550,6 +574,175 @@ describe("eval run steps", () => {
     await worker.scheduled({} as never, sessionEnv);
     expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-quiet"))?.status).toBe("interrupted");
     expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-busy"))?.status).toBe("running");
+  });
+});
+
+/**
+ * Workers AI for one turn: it searches, drafts an answer with no citation, and the repair of that draft (the third chat
+ * call) is refused while `limited`. Brain keeps the draft, so only the response's failed-call count shows it.
+ */
+function repairLimitedAi(limited: boolean) {
+  let chatCalls = 0;
+  return {
+    run: async (_model: string, input: Record<string, unknown>) => {
+      if (typeof input.query === "string" && "contexts" in input) {
+        return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      }
+      chatCalls += 1;
+      if (chatCalls === 3 && limited) {
+        throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      }
+      const search = { id: "call-1", type: "function", function: { name: "search_knowledge", arguments: '{"query":"release notes 2026"}' } };
+      const first = chatCalls === 1;
+      return {
+        choices: [
+          {
+            finish_reason: first ? "tool_calls" : "stop",
+            message: first ? { content: null, tool_calls: [search] } : { content: "The release notes cover 2026." },
+          },
+        ],
+      };
+    },
+  };
+}
+
+describe("a question whose turn had a failed model call", () => {
+  const ask = (runId: string, index: number, attempt: number, limited = true) =>
+    advanceEvalRun({
+      operations: env.OPERATIONS_DB,
+      corpus: env.CORPUS_DB,
+      runId,
+      index,
+      attempt,
+      queue,
+      turn: { corpus: env.CORPUS_DB, ai: repairLimitedAi(limited), lockFor: (id: string) => env.CONVERSATION.getByName(id) },
+    });
+  const cases = async (runId: string) => (await loadEvalRunState(env.OPERATIONS_DB, runId))!.cases;
+
+  it("isn't scored: it's asked again, and after the last try kept out of the score as unchecked", async () => {
+    await seedRun({ id: "eval-limited", status: "running", startedAt: Date.now() });
+    for (let attempt = 1; attempt < EVAL_QUESTION_TRIES; attempt += 1) {
+      expect(await ask("eval-limited", 0, attempt)).toBe("ask_again");
+    }
+    expect(await cases("eval-limited")).toEqual([]);
+    expect(sent).toEqual([]);
+
+    expect(await ask("eval-limited", 0, EVAL_QUESTION_TRIES)).toBe("done");
+    expect(await cases("eval-limited")).toMatchObject([
+      { id: "bw001", status: "unchecked", citedDocumentIds: [], tries: EVAL_QUESTION_TRIES },
+    ]);
+    expect(sent.map((message) => message.index)).toEqual([1]);
+    // The same delivery again asks nothing.
+    await ask("eval-limited", 0, EVAL_QUESTION_TRIES);
+    expect(await cases("eval-limited")).toHaveLength(1);
+  });
+
+  it("is scored as usual when a later try goes through", async () => {
+    await seedRun({ id: "eval-recovered", status: "running", startedAt: Date.now() });
+    expect(await ask("eval-recovered", 0, 1)).toBe("ask_again");
+    expect(await ask("eval-recovered", 0, 2, false)).toBe("done");
+    const [first] = await cases("eval-recovered");
+    expect(first.status).not.toBe("unchecked");
+    expect(first.tries).toBe(2);
+  });
+
+  it("stops asking again once the run has used its extra tries, and still finishes", async () => {
+    const spent = EVAL_EXTRA_ASKS_PER_RUN - 1;
+    const earlier = [result("bw001", "pass", { tries: spent + 1 })];
+    await seedRun({ id: "eval-spent", status: "running", startedAt: Date.now(), total: JORDANS.length, results: earlier });
+    expect(await ask("eval-spent", 1, 1)).toBe("ask_again");
+    expect(await ask("eval-spent", 1, 2)).toBe("done");
+    expect(await ask("eval-spent", 2, 1)).toBe("done");
+    expect((await cases("eval-spent")).map((item) => item.status)).toEqual(["pass", "unchecked", "unchecked"]);
+    for (let index = 3; index < JORDANS.length; index += 1) await ask("eval-spent", index, 1);
+    expect((await loadEvalRunState(env.OPERATIONS_DB, "eval-spent"))?.status).toBe("completed");
+  });
+
+  it("counts apart from passes and failures, and out of the full check's figure", async () => {
+    const results = [result("bw001"), result("bw002", "unchecked", { citedDocumentIds: [] })];
+    await seedRun({ id: "eval-mixed", status: "completed", startedAt: 1000, total: 12, results });
+    const body = await open("eval-mixed");
+    expect(body.run).toMatchObject({ done: 2, scored: 1, passed: 1, unchecked: 1, expectedSources: 1, expectedCited: 1 });
+    expect(body.cases.map((item) => item.status)).toEqual(["pass", "unchecked"]);
+    expect(body.fullCheckPassed).toBe(1);
+  });
+
+  it("is asked again when the failed model call fails the whole turn, and then left unchecked", async () => {
+    await seedRun({ id: "eval-down", status: "running", startedAt: Date.now() });
+    const down = { run: async () => { throw new Error("3040: Capacity temporarily exceeded, please try again."); } };
+    const askDown = (attempt: number) =>
+      advanceEvalRun({
+        operations: env.OPERATIONS_DB,
+        corpus: env.CORPUS_DB,
+        runId: "eval-down",
+        index: 0,
+        attempt,
+        queue,
+        turn: { corpus: env.CORPUS_DB, ai: down, lockFor: (id: string) => env.CONVERSATION.getByName(id) },
+      });
+    expect(await askDown(1)).toBe("ask_again");
+    expect(await askDown(EVAL_QUESTION_TRIES)).toBe("done");
+    expect(await cases("eval-down")).toMatchObject([{ status: "unchecked", answerType: "error", citedDocumentIds: [] }]);
+  });
+
+  it("is a failed question, asked once, when the turn errors without a failed model call", async () => {
+    await seedRun({ id: "eval-broke", status: "running", startedAt: Date.now() });
+    // The injected runtime throws before any model call: an error that isn't the model's.
+    expect(await step("eval-broke", 0)).toBe("done");
+    expect(await cases("eval-broke")).toMatchObject([{ status: "fail", answerType: "error" }]);
+  });
+
+  it.each([
+    ["rerank", RERANKER_MODEL],
+    ["embedding", EMBEDDING_MODEL],
+  ])("isn't scored when the search's %s call is refused", async (name, refused) => {
+    await seedRun({ id: `eval-${name}`, status: "running", startedAt: Date.now() });
+    let refusals = 0;
+    // A fresh chat model for every ask: each turn searches first.
+    const aiForOneTurn = () => {
+      const answering = repairLimitedAi(false);
+      return {
+        run: async (model: string, input: Record<string, unknown>) => {
+          if (model === refused) {
+            refusals += 1;
+            throw new Error("429: rate limited");
+          }
+          return model === EMBEDDING_MODEL ? { data: [Array(1024).fill(0.1)] } : answering.run(model, input);
+        },
+      };
+    };
+    const askOnce = (attempt: number) =>
+      advanceEvalRun({
+        operations: env.OPERATIONS_DB,
+        corpus: env.CORPUS_DB,
+        runId: `eval-${name}`,
+        index: 0,
+        attempt,
+        queue,
+        turn: {
+          corpus: env.CORPUS_DB,
+          ai: aiForOneTurn(),
+          vectorize: { query: async () => ({ matches: [] }) } as never,
+          lockFor: (id: string) => env.CONVERSATION.getByName(id),
+        },
+      });
+    expect(await askOnce(1)).toBe("ask_again");
+    expect(refusals).toBeGreaterThan(0);
+    expect(await askOnce(EVAL_QUESTION_TRIES)).toBe("done");
+    expect(await cases(`eval-${name}`)).toMatchObject([{ status: "unchecked" }]);
+  });
+
+  it("comes back to the queue after the pause, not acked", async () => {
+    await seedRun({ id: "eval-queued", status: "running", startedAt: Date.now() });
+    const settled: unknown[] = [];
+    const message = {
+      body: { kind: "eval_run", runId: "eval-queued", index: 0 },
+      attempts: 1,
+      ack: () => settled.push("ack"),
+      retry: (options: unknown) => settled.push(options),
+    };
+    await worker.queue({ messages: [message] }, { ...sessionEnv, AI: repairLimitedAi(true) } as unknown as typeof env);
+    expect(settled).toEqual([{ delaySeconds: EVAL_STEP_DELAY_SECONDS }]);
   });
 });
 

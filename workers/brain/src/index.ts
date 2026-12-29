@@ -60,7 +60,12 @@ import {
 import { cleanupDemoVisitors } from "../../../src/lib/demo/demo-cleanup";
 import { createDemoRuntime, DEMO_MODEL_ID } from "../../../src/lib/demo/demo-runtime";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
-import { advanceEvalRun, parseEvalRunMessage, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
+import {
+  EVAL_STEP_DELAY_SECONDS,
+  advanceEvalRun,
+  parseEvalRunMessage,
+  type EvalRunMessage,
+} from "../../../src/lib/brain/eval-run";
 import {
   ensureLoopbackPrincipal,
   LOOPBACK_DEPARTMENTS,
@@ -1311,7 +1316,9 @@ const brainWorker = {
     }
   },
   async queue(
-    batch: { messages: { body: unknown; ack(): void; retry(): void }[] },
+    batch: {
+      messages: { body: unknown; attempts: number; ack(): void; retry(options?: { delaySeconds: number }): void }[];
+    },
     env: BrainEnv,
   ): Promise<void> {
     assertWorkerStartup(env);
@@ -1322,11 +1329,12 @@ const brainWorker = {
           if (!env.APPROVAL_RESUME_QUEUE || !env.CORPUS_DB) {
             throw new Error("eval runs need the Brain queue and corpus bindings");
           }
-          await advanceEvalRun({
+          const outcome = await advanceEvalRun({
             operations: env.OPERATIONS_DB as OperationsDatabase,
             corpus: env.CORPUS_DB as SqlExecutor,
             runId: evalStep.runId,
             index: evalStep.index,
+            attempt: message.attempts,
             queue: env.APPROVAL_RESUME_QUEUE,
             turn: {
               corpus: env.CORPUS_DB as CorpusSql | undefined,
@@ -1339,7 +1347,11 @@ const brainWorker = {
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
             },
           });
-          message.ack();
+          if (outcome === "ask_again") {
+            message.retry({ delaySeconds: EVAL_STEP_DELAY_SECONDS });
+          } else {
+            message.ack();
+          }
           continue;
         }
         const payload = parseApprovalResumeMessage(message.body);
