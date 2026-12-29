@@ -46,6 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -64,11 +65,27 @@ describe("a citation picked while the reader is scrolling", () => {
     expect(top).toBe(900);
   });
 
-  it("lets go once a scroll ends with the passage in place, so a screen reader's later one stands", () => {
+  it("ends at the passage when its own scroll ends first and the older one then moves the view on", () => {
+    vi.useFakeTimers();
     const { rerender } = render(reader(0));
     homeStarts();
     rerender(reader(1));
     fireEvent(scroller(), new Event("scrollend"));
+    vi.advanceTimersByTime(500);
+    // What Home had left to go, as in #536.
+    top -= 233;
+    fireEvent.scroll(scroller());
+    fireEvent(scroller(), new Event("scrollend"));
+    expect(top).toBe(900);
+  });
+
+  it("lets go a second after a scroll ends with the passage in place, so a screen reader's later one stands", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(reader(0));
+    homeStarts();
+    rerender(reader(1));
+    fireEvent(scroller(), new Event("scrollend"));
+    vi.advanceTimersByTime(1_000);
     top = 300;
     fireEvent(scroller(), new Event("scrollend"));
     expect(top).toBe(300);
