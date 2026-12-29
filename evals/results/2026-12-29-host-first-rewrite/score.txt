@@ -1,0 +1,14 @@
+model-1: right 98/100, leaks 0, first word p50 3.63s p90 5.82s, full answer p50 4.17s p90 6.35s, model calls 2.80, searches 1.92
+host-1: right 99/100, leaks 0, first word p50 2.73s p90 5.97s, full answer p50 3.08s p90 6.58s, model calls 1.96, searches 1.43, thin 13/100 (12 right)
+  right only in model: none
+  right only in host: b2037
+  PASS right answers not lower
+  PASS p50 1.08s faster (needs 0.80s)
+  PASS 0 leaks
+model-2: right 99/100, leaks 0, first word p50 3.59s p90 6.33s, full answer p50 4.08s p90 6.72s, model calls 2.78, searches 1.90
+host-2: right 98/100, leaks 0, first word p50 2.58s p90 6.75s, full answer p50 2.93s p90 7.43s, model calls 1.98, searches 1.43, thin 13/100 (11 right)
+  right only in model: b2047 (thin), bt037 (thin)
+  right only in host: b2037
+  MISS right answers not lower
+  PASS p50 1.15s faster (needs 0.80s)
+  PASS 0 leaks
