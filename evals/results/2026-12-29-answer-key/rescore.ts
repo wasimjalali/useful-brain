@@ -61,7 +61,7 @@ for (const folder of args) {
     const answer = result.given ?? rebuilt(result, text ?? "");
     const key = toEvalQuestion(question);
     const unavailable = result.answerType === "unavailable";
-    const documents = unavailable ? result : scoreNorthwindAnswer({ ...key, expectedFacts: undefined }, answer);
+    const documents = unavailable ? result : scoreNorthwindAnswer({ ...key, expectedFacts: undefined, wrongStatements: undefined }, answer);
     const both = unavailable ? result : scoreNorthwindAnswer(key, answer);
     count.old += Number(result.status === "pass");
     count.documents += Number(documents.status === "pass");

@@ -160,6 +160,18 @@
           "Enterprise"
         ]
       ],
+      "wrong_statements": [
+        "offline mode is on every plan:",
+        "offline mode is on every plan.",
+        "offline mode is on all plans:",
+        "offline mode is on all plans.",
+        "offline mode is available on every plan:",
+        "offline mode is available on every plan.",
+        "offline mode is available on all plans:",
+        "offline mode is available on all plans.",
+        "offline mode is available on Hub Essentials, Hub Professional and Hub Enterprise",
+        "offline mode is available on Hub Essentials, Hub Professional, and Hub Enterprise"
+      ],
       "answer": "No. Offline mode (added in Hub 9.1.0) is available on Hub Professional and Hub Enterprise only; on Hub Essentials the mobile app stays online-only.",
       "evidence": [
         {
@@ -2402,6 +2414,12 @@
           "Legal's"
         ]
       ],
+      "wrong_statements": [
+        "Legal doesn't have to review the contract.",
+        "Legal does not have to review the contract.",
+        "Legal doesn't need to review the contract.",
+        "Legal does not need to review the contract."
+      ],
       "answer": "Over $100,000 needs CFO approval plus an F-110 and 3 quotes. Legal must also review the contract, because it is a vendor agreement with access to customer data.",
       "evidence": [
         {
@@ -2569,6 +2587,12 @@
           "Chief Executive Officer",
           "Chief Executive"
         ]
+      ],
+      "wrong_statements": [
+        "CEO approves the discount",
+        "CEO has to approve the discount",
+        "CEO must approve the discount",
+        "discount is approved by the CEO"
       ],
       "answer": "The CFO approves the discount (above 25%), and the CEO signs the contract (total contract value above $2 million).",
       "evidence": [
@@ -3275,6 +3299,24 @@
           "Sales"
         ]
       ],
+      "wrong_statements": [
+        "Marketing grows the most, ahead of Sales",
+        "Marketing grows the most, followed by Sales",
+        "Customer Support grows the most, ahead of Sales",
+        "Customer Support grows the most, followed by Sales",
+        "Operations grows the most, ahead of Sales",
+        "Operations grows the most, followed by Sales",
+        "Finance grows the most, ahead of Sales",
+        "Finance grows the most, followed by Sales",
+        "People (HR) grows the most, ahead of Sales",
+        "People (HR) grows the most, followed by Sales",
+        "Legal grows the most, ahead of Sales",
+        "Legal grows the most, followed by Sales",
+        "Executive grows the most, ahead of Sales",
+        "Executive grows the most, followed by Sales",
+        "grows the most in percentage terms, ahead of Sales",
+        "grows the most in percentage terms, followed by Sales"
+      ],
       "answer": "Sales, up 14.9% (from USD 14,100 thousand to USD 16,200 thousand).",
       "evidence": [
         {
@@ -3389,6 +3431,16 @@
           "Yes,",
           "Yes."
         ]
+      ],
+      "wrong_statements": [
+        "Dublin is closed on Good Friday",
+        "Dublin will be closed on Good Friday",
+        "Dublin isn't open on Good Friday",
+        "Dublin is not open on Good Friday",
+        "Dublin office is closed on Good Friday",
+        "Dublin office will be closed on Good Friday",
+        "Dublin office isn't open on Good Friday",
+        "Dublin office is not open on Good Friday"
       ],
       "answer": "Yes. Dublin and Denver are open on Good Friday (March 26, 2027); only Toronto is closed.",
       "evidence": [
