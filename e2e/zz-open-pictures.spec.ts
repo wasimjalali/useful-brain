@@ -24,6 +24,9 @@ const QUALITY = 0.8;
 const PARENTAL = "How much parental leave do I get, and when am I eligible?";
 const TUITION = "Does Brightwell pay tuition for a master's degree?";
 
+// Linux's font hinting snaps letters to whole pixels, which leaves uneven gaps inside words; a Mac doesn't.
+test.use({ launchOptions: { args: ["--font-render-hinting=none"] } });
+
 type Box = { x: number; y: number; width: number; height: number };
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -44,8 +47,10 @@ async function drawInInter(page: Page): Promise<void> {
   await page.addStyleTag({
     content: `:root, :host { --font-sans: "${FONT}" !important; --default-font-family: "${FONT}" !important; }
       html, body { font-family: "${FONT}" !important; }
-      /* Inter runs wider than San Francisco, and Linux hinting spaces its letters unevenly. */
-      body { letter-spacing: -0.011em; text-rendering: geometricPrecision; }`,
+      /* Inter runs wider than San Francisco. */
+      body { letter-spacing: -0.016em; }
+      /* The pictures show the window as it opens, with no scroll thumb. */
+      * { scrollbar-width: none !important; }`,
   });
   await page.evaluate(() => document.fonts.ready);
 }
