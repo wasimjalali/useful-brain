@@ -55,7 +55,7 @@ import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
-import { TokenMeter } from "../models/token-usage";
+import { TokenMeter, watchedRunner } from "../models/token-usage";
 import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
@@ -95,6 +95,8 @@ export type ExecuteTurnInput = {
   corpus?: CorpusSql;
   vectorize?: VectorizeIndex;
   ai?: WorkersAiRunner;
+  /** A meter the caller reads after the turn, answered or thrown: an eval asks a turn again on the service's failures. */
+  meter?: TokenMeter;
   lockFor(conversationId: string): ConversationLockStub;
   /**
    * The live-steps channel of this turn, named by its request id (the Brain
@@ -150,6 +152,16 @@ export type ExecuteTurnInput = {
    * message points at this same user message and no second user row is made.
    */
   reuseUserMessageId?: string;
+  /**
+   * The earlier user message this turn's question asks again, resolved by the Brain route (owner and conversation
+   * checked). Stored with the new question and bound to the request id.
+   */
+  repeatOfUserMessageId?: string;
+  /**
+   * Read the turn against the turns before this user message, not the newest ones: the question a repeat asks again, or
+   * a retried turn's own. Resolved by the Brain route like the ids above; it isn't part of the request id's binding.
+   */
+  historyBeforeUserMessageId?: string;
   requestId: string;
   persistConversation?: boolean;
   now?: number;
@@ -207,7 +219,8 @@ async function executeTurnFull(
       ? (documentIds) => loadCatalogTitles(corpusForTitles, generationIdValue, documentIds)
       : undefined,
   );
-  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai);
+  // Only a caller that asked for the count has the search's embedding and rerank calls watched.
+  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai && input.meter ? watchedRunner(ai, input.meter) : ai);
   const searches: SearchRecord[] = [];
   // Searches of one model message run at the same time; they are recorded in
   // the message's call order, so the trace, the passage count and the live
@@ -235,7 +248,7 @@ async function executeTurnFull(
     },
   };
   // Every chat call of the turn reports its tokens here; stored with the answer.
-  const tokenMeter = new TokenMeter();
+  const tokenMeter = input.meter ?? new TokenMeter();
   const baseRuntime =
     input.runtime ??
     liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on");
@@ -315,6 +328,7 @@ async function executeTurnFull(
       question: input.question,
       scopeDocumentId: input.scopeDocumentId,
       reuseUserMessageId: input.reuseUserMessageId,
+      repeatOfUserMessageId: input.repeatOfUserMessageId,
       now,
     });
   } catch (error) {
@@ -366,7 +380,12 @@ async function executeTurnFull(
   // may have been retrieved under a different principal's ACL scope.
   const historyRead: Promise<StoredHistoryTurn[]> = input.assumedPrincipal
     ? Promise.resolve([])
-    : loadBoundedHistory(input.operations, pending.conversationId, input.principal.id);
+    : loadBoundedHistory(
+        input.operations,
+        pending.conversationId,
+        input.principal.id,
+        input.historyBeforeUserMessageId,
+      );
   // A history failure surfaces where it is awaited, inside the turn below; this
   // handler only keeps a refused turn from leaving it unobserved.
   historyRead.catch(() => undefined);
@@ -503,7 +522,7 @@ async function executeTurnFull(
     }
     // Only the member's own stop (checked above) is a cancellation. An
     // internal abort (model error, exhausted budget or wall time) and a
-    // failed search never produced a validated answer: the turn fails as
+    // failed search that left no cited fact have no validated answer: the turn fails as
     // unavailable, so the member sees a retryable failure instead of a
     // quiet "stopped" turn or an insufficient-evidence answer.
     if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {

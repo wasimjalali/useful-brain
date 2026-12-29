@@ -111,6 +111,23 @@ Both reviews passed the head and named three edge cases, none seen in a recorded
 `replay-review-fixes.ts` runs all 1,343 recorded drafts, 742 with their coverage reply, through the measured code and the new code:
 no answer differs.
 
+## The combined code, gate written before its run
+
+`main` moved while this was in review: #463 (short facts, facts beside a failed search) and #461 (failed model calls) landed.
+So one more locked run measures this branch merged with `main` at `fdcb9741`, in a side checkout that also holds the final answer key
+(#455 at `95d98b20`). That checkout is never pushed. Cap $0.30.
+
+| Line | Passes when |
+| --- | --- |
+| Leaks | 0 |
+| Refusals | unanswerable 11/11 and trap 14/14 |
+| Permission | at least 14/15 |
+| Total | at least 113, since it's one run |
+| Latency | p50 at most 3,940 ms, as before |
+| The missing-part line | on no complete answer and no refusal (read by hand) |
+
+`main`'s two runs are scored again with the same key for the comparison.
+
 ## Reproduce
 
 ```bash

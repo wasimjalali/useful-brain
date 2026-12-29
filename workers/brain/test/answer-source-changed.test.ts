@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
-import { promoteGeneration, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
+import { loadChangedSources } from "../../../src/lib/store/changed-sources";
+import { promoteGeneration, rollbackGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { completeTurn, createPendingTurn } from "../../../src/lib/store/conversations";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 import { call } from "./chat-helpers";
@@ -99,8 +100,9 @@ async function answered(
 async function changed(conversationId: string): Promise<Array<string[] | undefined>> {
   const response = await call(`/conversations/${conversationId}`, cookies["member-maya"]);
   expect(response.status).toBe(200);
-  const { turns } = (await response.json()) as { turns: Array<{ answer: unknown; changedDocumentIds?: string[] }> };
-  expect(turns.every((turn) => turn.answer)).toBe(true);
+  const { turns } = (await response.json()) as { turns: Array<{ answerType: string; changedDocumentIds?: string[] }> };
+  // An answer its passage doesn't support reads as a refusal, which never has the line.
+  expect(turns.filter((turn) => turn.answerType !== "grounded")).toEqual([]);
   return turns.map((turn) => turn.changedDocumentIds);
 }
 
@@ -148,6 +150,31 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["a table cell got a condition", "| Plan | Rule |\n|---|---|\n| Full | You may carry over 5 days |", `| Plan | Rule |\n|---|---|\n| Full | ${CONDITION} |`, "You may carry over 5 days"],
     ["a figure that ends the passage changed", "Carry-over limit in days: 5", "Carry-over limit in days: 8", "Carry-over limit in days: 5"],
     ["a figure that opens the passage changed", "5 days may be carried over.", "8 days may be carried over.", "5 days may be carried over."],
+    ["one item per line, and a line got a condition", "Carry-over: 5 days\nSick leave: 10 days", "Carry-over: 5 days with approval\nSick leave: 10 days", "Carry-over: 5 days"],
+    ["a condition was added as a list under it", "You may carry over 5 days.", "You may carry over 5 days.\n\n- only with written approval", "You may carry over 5 days."],
+    ["a list item got a nested condition", "- You may carry over 5 days.\n- Ask HR.", "- You may carry over 5 days.\n  - only with written approval\n- Ask HR.", "You may carry over 5 days."],
+    ["a mailbox size that opens a line changed", "Each mailbox holds at most\n1.5 GB of mail.", "Each mailbox holds at most\n2.5 GB of mail.", "Each mailbox holds at most 1.5 GB of mail."],
+    ["a time that opens a line changed", "The day starts early.\n9.30 AM is the start time.", "The day starts early.\n10.30 AM is the start time.", "9.30 AM is the start time."],
+    ["a headcount that opens a line changed", "2.5 FTE are funded.", "1.5 FTE are funded.", "2.5 FTE are funded."],
+    ["an allowance that opens a line changed", "You get a daily meal allowance of up to\n12.50 USD without a receipt.", "You get a daily meal allowance of up to\n25.00 USD without a receipt.", "You get a daily meal allowance of up to 12.50 USD without a receipt."],
+    ["a figure on its own line changed", "Meal allowance per day\n12.50 EUR", "Meal allowance per day\n15.00 EUR", "Meal allowance per day 12.50 EUR"],
+    ["a date before a year that opens a line changed", "The policy applies from 1 January\n2025. Ask HR.", "The policy applies from 1 June\n2025. Ask HR.", "The policy applies from 1 January 2025."],
+    ["a year after a finished line was quoted and changed", "It starts in January.\nThe first year is\n2025. Ask HR.", "It starts in January.\nThe first year is\n2026. Ask HR.", "The first year is 2025."],
+    ["a clause number that opens a line changed", "Exceptions are listed in clause\n4.2 Remote work.", "Exceptions are listed in clause\n5.3 Remote work.", "Exceptions are listed in clause 4.2 Remote work."],
+    ["an inline numbered list got a new figure", "1) Submit the form\n2) Ask HR within 5 days", "1) Submit the form\n2) Ask HR within 9 days", "1) Submit the form 2) Ask HR within 5 days"],
+    ["a linked figure changed", "You may carry over [5](https://example.com/cap) days.", "You may carry over [10](https://example.com/cap) days.", "You may carry over [5](https://example.com/cap) days."],
+    ["a footnote with a condition was added", "You may carry over 5 days.", "You may carry over 5 days.[^1]\n\n[^1]: Only with written approval.", "You may carry over 5 days."],
+    ["a footnote mark points at another note", "You may carry over 5 days[^1].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days[^2].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days[^1]."],
+    ["a superscript mark points at another note", "You may carry over 5 days¹.\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days².\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days¹."],
+    ["a table cell got a footnote with a condition", "| Plan | Days |\n|---|---|\n| Full | 5 |", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: Only with written approval.", "| Plan | Days |\n|---|---|\n| Full | 5 |"],
+    ["a condition was added on its own line above it", "Employees can work remotely.", "With approval from HR,\nEmployees can work remotely.", "Employees can work remotely."],
+    ["its full stop gave way to a condition above a list", "Take 5 days.\n\n- Ask HR", "Take 5 days\nOnly if approved.\n\n- Ask HR", "Take 5 days."],
+    ["words in brackets that aren't a link changed", "Staff [all](full time) get 5 days.", "Staff [all](part time) get 5 days.", "Staff [all](full time) get 5 days."],
+    ["a condition moved onto its own line with a capital", "You may carry over 5 days.", "You may carry over 5 days\nIf your manager approves.", "You may carry over 5 days."],
+    ["a footnote mark was added after it", "You may carry over 5 days.", "You may carry over 5 days.[^1]", "You may carry over 5 days."],
+    ["footnote marks were added inside it", "You may carry over 5 days.", "You may carry over[^note] 5 days¹.", "You may carry over 5 days."],
+    ["a numbered footnote link was added", "You may carry over 5 days.", "You may carry over 5 days[1](#fn1).", "You may carry over 5 days."],
+    ["a quoted footnote mark got another number", "You may carry over 5 days[^1].\n\n[^1]: See HR.", "You may carry over 5 days[^7].\n\n[^7]: See HR.", "You may carry over 5 days[^1]."],
   ])("names the document when %s, and not when only other text changed", async (_, then, now, quote) => {
     const section = (text: string, other = "") => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}${other}`);
     original = await goLive(section(then), travel());
@@ -156,6 +183,55 @@ describe("a stored answer whose cited text is no longer live", () => {
     expect(await changed(chat)).toEqual([undefined]);
     await goLive(section(now), travel());
     expect(await changed(chat)).toEqual([[LEAVE]]);
+  });
+
+  it.each([
+    ["a link was added inside it", "You may carry over 5 days.", "You may [carry over](https://example.com/leave_(2)) 5 days.", "You may carry over 5 days."],
+    ["its list item was renumbered", "1. You may carry over 5 days\n2. Ask HR", "2. You may carry over 5 days\n3. Ask HR", "You may carry over 5 days"],
+    ["a line break tag was added", "You may carry over 5 days.", "You may carry over<br>5 days.<br/>", "You may carry over 5 days."],
+    ["the text was wrapped onto more lines", "You may carry over 5 days of unused leave.", "You may carry over 5 days\nof unused leave.", "You may carry over 5 days of unused leave."],
+    ["a list item was wrapped onto an unindented line", "- You may carry over 5 days of unused leave.\n- Ask HR.", "- You may carry over 5 days of unused\nleave.\n- Ask HR.", "You may carry over 5 days of unused leave."],
+    ["a footnoted table had an edit elsewhere", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: See HR.", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: See HR.\n\nMore text.", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |"],
+  ])("says nothing when only the formatting changed: %s", async (_, then, now, quote) => {
+    const section = (text: string) => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}`);
+    original = await goLive(section(then), travel());
+    const chat = await answered([{ text: quote, citations: ["[1]"] }], undefined, then);
+    await goLive(section(now), travel());
+    expect(await changed(chat)).toEqual([undefined]);
+  });
+
+  it("reads a text that several cited versions share from D1 once", async () => {
+    const versions = [original, await goLive(leave(leaveBody()), travel())];
+    await goLive(leave(leaveBody("New parents get 20.")), travel());
+    const bodies: string[] = [];
+    const counted = {
+      prepare: (sql: string) => ({
+        bind: (...params: unknown[]) => ({
+          all: async () => {
+            const result = await env.CORPUS_DB.prepare(sql).bind(...params).all<{ body: string }>();
+            bodies.push(...result.results.map((row) => row.body));
+            return result;
+          },
+        }),
+      }),
+    } as unknown as SqlExecutor;
+    const answers = versions.map((generation, index) => ({
+      id: String(index),
+      paragraphs: [QUOTED],
+      evidence: [
+        {
+          chunk_id: `${LEAVE}__section__001`,
+          section: "Paid leave",
+          text: SENTENCE,
+          citation_label: "[1]",
+          document_id: LEAVE,
+          generation_id: generation,
+        },
+      ],
+    }));
+    const found = await loadChangedSources(counted, { userId: "member-maya", roles: [], departments: [] }, answers);
+    expect([...found.keys()]).toEqual(["0", "1"]);
+    expect(bodies.sort()).toEqual([leaveBody(), leaveBody("New parents get 20.")].sort());
   });
 
   it("keeps a part of a sentence as the part it was, and reads the snapshot when the cited version is gone", async () => {

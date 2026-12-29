@@ -325,7 +325,7 @@ export function useChatTurn({
   const submit = useCallback(
     async (
       rawValue: string,
-      options: { retryOfMessageId?: string; replaceTurnId?: string } = {},
+      options: { retryOfMessageId?: string; replaceTurnId?: string; repeatOf?: string } = {},
     ) => {
       const question = rawValue.trim();
       if (!question || pendingQuestion) {
@@ -359,6 +359,7 @@ export function useChatTurn({
           assumePrincipal: latest.current.getAssumedPrincipal?.() ?? null,
           ...(assumePrincipalId ? { assumePrincipalId } : {}),
           ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
+          repeatOfMessageId: options.repeatOf,
           ...(conversationId === null && scopeDocumentId ? { scopeDocumentId } : {}),
         });
         if (guard.current !== guardToken) return;
@@ -375,6 +376,7 @@ export function useChatTurn({
             answer: null,
             error: cancelled ? null : result.error.message,
             errorRetryable: result.error.retryable,
+            repeatOf: options.repeatOf,
             ...(cancelled ? {} : { errorCode: result.error.code }),
             ...(storedTurn ? { messageId: storedTurn.assistantMessageId } : {}),
             cancelled,
@@ -422,6 +424,7 @@ export function useChatTurn({
             question,
             answer: null,
             error: "Could not generate an answer.",
+            repeatOf: options.repeatOf,
             ...shownBy(requestId),
           }),
         );
@@ -453,7 +456,7 @@ export function useChatTurn({
   /**
    * Retry. A failed or stopped turn re-runs its saved question through
    * retryOfMessageId and takes the failed turn's place. An answered turn is
-   * asked again as a new turn: Brain only retries failed messages.
+   * asked again as a new turn, which Brain reads where the answered one stands.
    */
   const retryTurn = useCallback(
     async (turnId: string) => {
@@ -462,7 +465,7 @@ export function useChatTurn({
         return;
       }
       if (turn.answer) {
-        await submit(turn.question);
+        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined });
         return;
       }
       let failedId = messageIdOf(turn);
@@ -484,7 +487,7 @@ export function useChatTurn({
       } else {
         // Brain never stored this failure (it came before the turn existed),
         // so there is no message to retry. Ask the saved question again.
-        await submit(turn.question, { replaceTurnId: turn.id });
+        await submit(turn.question, { replaceTurnId: turn.id, repeatOf: turn.repeatOf });
       }
     },
     [conversationId, loadConversation, pendingQuestion, submit, turns],

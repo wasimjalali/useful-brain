@@ -40,11 +40,11 @@ describe("corpus seed merge", () => {
 
   it("keeps existing documents and lets incoming ids replace", () => {
     const merged = mergeSeedDocuments(
-      [publicDoc("nw_a", "A"), publicDoc("nw_b", "B")],
-      [publicDoc("nw_b", "B2"), publicDoc("nw_c", "C")],
+      [publicDoc("bw_a", "A"), publicDoc("bw_b", "B")],
+      [publicDoc("bw_b", "B2"), publicDoc("bw_c", "C")],
     );
-    expect(merged.map((document) => document.documentId).sort()).toEqual(["nw_a", "nw_b", "nw_c"]);
-    expect(merged.find((document) => document.documentId === "nw_b")?.body).toBe("B2");
+    expect(merged.map((document) => document.documentId).sort()).toEqual(["bw_a", "bw_b", "bw_c"]);
+    expect(merged.find((document) => document.documentId === "bw_b")?.body).toBe("B2");
   });
 
   it("does not call Workers AI when Vectorize upsert is unavailable", async () => {
@@ -93,7 +93,7 @@ describe("corpus seed merge", () => {
 
     const result = await seedCorpusDocuments({
       db,
-      documents: [publicDoc("nw_a", "# Hello\n\nWorld.")],
+      documents: [publicDoc("bw_a", "# Hello\n\nWorld.")],
       ai: {
         run: async () => {
           throw new Error("Workers AI should not run without Vectorize");
@@ -152,7 +152,7 @@ describe("corpus seed merge", () => {
     await expect(
       seedCorpusDocuments({
         db,
-        documents: [publicDoc("nw_a", "# Refunds\n\nAnnual plans have a refund window.")],
+        documents: [publicDoc("bw_a", "# Refunds\n\nAnnual plans have a refund window.")],
         ai: {
           run: async () => {
             throw new Error("embedding unavailable");
@@ -179,7 +179,7 @@ describe("corpus seed merge", () => {
                 return {
                   results: [
                     {
-                      document_id: "nw_a",
+                      document_id: "bw_a",
                       path: "brightwell/a.md",
                       content: "First.",
                       chunk_index: 0,
@@ -189,7 +189,7 @@ describe("corpus seed merge", () => {
                       metadata: '{"title":"Finance note","source_name":"Finance"}',
                     },
                     {
-                      document_id: "nw_a",
+                      document_id: "bw_a",
                       path: "brightwell/a.md",
                       content: "Second.",
                       chunk_index: 1,
@@ -210,7 +210,7 @@ describe("corpus seed merge", () => {
     const documents = await loadSeedDocumentsFromGeneration(db, "g-1");
     expect(documents).toEqual([
       {
-        documentId: "nw_a",
+        documentId: "bw_a",
         title: "Finance note",
         sourceName: "Finance",
         sourcePath: "brightwell/a.md",

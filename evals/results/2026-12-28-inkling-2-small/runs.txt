@@ -1,0 +1,4 @@
+smoke model=@cf/thinkingmachines/inkling-2-small set=smoke pace=10 started=2026-12-28T21:52:09Z ended=2026-12-28T21:55:33Z exit=0 load=8.71 6.35 4.78
+run-1 model=@cf/thinkingmachines/inkling-2-small set=locked pace=10 started=2026-12-28T21:57:18Z ended=2026-12-28T22:17:19Z exit=0 load=2.51 4.63 6.24
+run-2 model=@cf/thinkingmachines/inkling-2-small set=locked pace=10 started=2026-12-28T22:23:45Z ended=2026-12-28T22:43:46Z exit=0 load=39.71 50.28 37.96
+run-3 model=@cf/thinkingmachines/inkling-2-small set=locked pace=10 started=2026-12-28T22:44:25Z ended=2026-12-28T23:04:26Z exit=0 load=8.24 8.11 17.81

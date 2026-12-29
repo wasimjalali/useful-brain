@@ -12,6 +12,8 @@ export type ChatTurnState = ChatTurn &
     messageId?: string;
     /** Ids of the failed messages this turn was retried from: Brain drops them, an older read may still have one. */
     replaces?: string[];
+    /** The answered message this turn asked again, for a Retry of a failure Brain never stored. */
+    repeatOf?: string;
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
     assumedPerson?: AssumedPersonEcho;

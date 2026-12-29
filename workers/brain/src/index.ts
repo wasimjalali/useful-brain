@@ -39,6 +39,7 @@ import {
 } from "../../../src/lib/store/principal-directory";
 import { evaluateToolPolicy, type ApprovalBinding } from "../../../src/lib/agent/policy";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "../../../src/lib/contracts/brain-config";
+import { CONNECTED_APPS_ID } from "../../../src/lib/contracts/connected-apps";
 import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
@@ -59,7 +60,12 @@ import {
 import { cleanupDemoVisitors } from "../../../src/lib/demo/demo-cleanup";
 import { createDemoRuntime, DEMO_MODEL_ID } from "../../../src/lib/demo/demo-runtime";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
-import { advanceEvalRun, parseEvalRunMessage, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
+import {
+  EVAL_STEP_DELAY_SECONDS,
+  advanceEvalRun,
+  parseEvalRunMessage,
+  type EvalRunMessage,
+} from "../../../src/lib/brain/eval-run";
 import {
   ensureLoopbackPrincipal,
   LOOPBACK_DEPARTMENTS,
@@ -102,10 +108,13 @@ import {
 import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
-import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRetry } from "./routes/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
+import { handleConnectedAppsRoute } from "./routes/connected-apps";
+import { connectedAppsRuntime, type ConnectedAppsEnv } from "./connected-apps/config";
+import { handleConnectedAppsProtocol } from "./connected-apps/oauth";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
@@ -126,7 +135,7 @@ import {
 
 export { ConversationRunLock, ApprovalWorkflow };
 
-export type BrainEnv = ChatBackendEnv & {
+export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" | "OAUTH_KV"> & {
   /** Who makes the first search of a conversation's first question: model (unset) or host. */
   FIRST_SEARCH?: string;
   /** Whether the asker sees each paragraph once it is checked: off or on. */
@@ -367,6 +376,13 @@ const brainWorker = {
         return workspaceResponse;
       }
 
+      // Before identity: apps carry their own tokens here, and a session cookie counts for nothing.
+      const connectedApps = connectedAppsRuntime(env);
+      const protocolResponse = await handleConnectedAppsProtocol({ request, path, runtime: connectedApps, requestId, started });
+      if (protocolResponse) {
+        return protocolResponse;
+      }
+
       if (path === "/auth/demo" && request.method === "POST") {
         operation = "auth-demo";
         if (!demo) {
@@ -499,6 +515,19 @@ const brainWorker = {
         return libraryResponse;
       }
 
+      const connectedAppsResponse = await handleConnectedAppsRoute({
+        request,
+        path,
+        env,
+        runtime: connectedApps,
+        principal,
+        requestId,
+        started,
+      });
+      if (connectedAppsResponse) {
+        return connectedAppsResponse;
+      }
+
       const ticketResponse = await handleTicketRoute({
         request,
         path,
@@ -525,12 +554,13 @@ const brainWorker = {
         // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
         // no approval workflow, so Support desk isn't connected there.
         const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
-        const [activeId, github, driveFolders, deskState] = await Promise.all([
+        const [activeId, github, driveFolders, deskState, appsState] = await Promise.all([
           env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
           // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
           env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
           env.CORPUS_DB && !demo ? listDriveFolders(env.CORPUS_DB as SqlExecutor) : [],
           deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
+          connectedApps ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CONNECTED_APPS_ID) : null,
         ]);
         // Exactly the rows Settings shows, in its order.
         const connectors: BrainConfig["connectors"] = [
@@ -553,6 +583,10 @@ const brainWorker = {
             status: driveFolders.some((folder) => folder.state !== "disconnected") ? "connected" : "not_connected",
             connectable: Boolean(env.CORPUS_DB) && !demo,
           },
+          // No row where it can't run: the demo, and an environment with no token store yet.
+          ...(appsState === null
+            ? []
+            : [{ id: CONNECTED_APPS_ID, kind: "apps", status: appsState === "active" ? "on" : "off" } as const]),
         ];
         writeOperationalLog({
           requestId,
@@ -799,6 +833,7 @@ const brainWorker = {
           evalModel?: unknown;
           evalReasoningEffort?: unknown;
           retryOfMessageId?: unknown;
+          repeatOfMessageId?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -811,8 +846,18 @@ const brainWorker = {
           body.retryOfMessageId === undefined
             ? null
             : await resolveTurnRetry(env, principal, body.retryOfMessageId, body.requestId);
-        const question = retry
-          ? retry.question
+        if (retry && body.repeatOfMessageId !== undefined) {
+          throw new WorkerValidationError();
+        }
+        // Asking an answered question again: a new turn, read where the saved
+        // question stands. Any question text sent with it is ignored.
+        const repeat =
+          body.repeatOfMessageId === undefined
+            ? null
+            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId);
+        const saved = retry ?? repeat;
+        const question = saved
+          ? saved.question
           : typeof body.question === "string"
             ? body.question.trim()
             : "";
@@ -843,7 +888,7 @@ const brainWorker = {
           // in loopback mode and ignored in session mode.
           requireAdmin(principal);
           if (
-            retry ||
+            saved ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
             body.persistConversation === true
@@ -901,8 +946,8 @@ const brainWorker = {
           throw error;
         }
         const turnRequestId = parseBoundedId(body.requestId ?? requestId, "request id");
-        const conversationId = retry
-          ? retry.conversationId
+        const conversationId = saved
+          ? saved.conversationId
           : body.conversationId
             ? parseBoundedId(body.conversationId, "conversation id")
             : undefined;
@@ -915,8 +960,11 @@ const brainWorker = {
           question,
           conversationId,
           reuseUserMessageId: retry?.userMessageId,
+          repeatOfUserMessageId: saved?.repeatOfUserMessageId,
+          // Both are read where the saved question stands; a failed repeat keeps the original's place.
+          historyBeforeUserMessageId: saved?.repeatOfUserMessageId ?? retry?.userMessageId,
           requestId: turnRequestId,
-          persistConversation: retry ? true : body.persistConversation,
+          persistConversation: saved ? true : body.persistConversation,
         });
         writeOperationalLog({
           requestId,
@@ -1268,7 +1316,9 @@ const brainWorker = {
     }
   },
   async queue(
-    batch: { messages: { body: unknown; ack(): void; retry(): void }[] },
+    batch: {
+      messages: { body: unknown; attempts: number; ack(): void; retry(options?: { delaySeconds: number }): void }[];
+    },
     env: BrainEnv,
   ): Promise<void> {
     assertWorkerStartup(env);
@@ -1279,11 +1329,12 @@ const brainWorker = {
           if (!env.APPROVAL_RESUME_QUEUE || !env.CORPUS_DB) {
             throw new Error("eval runs need the Brain queue and corpus bindings");
           }
-          await advanceEvalRun({
+          const outcome = await advanceEvalRun({
             operations: env.OPERATIONS_DB as OperationsDatabase,
             corpus: env.CORPUS_DB as SqlExecutor,
             runId: evalStep.runId,
             index: evalStep.index,
+            attempt: message.attempts,
             queue: env.APPROVAL_RESUME_QUEUE,
             turn: {
               corpus: env.CORPUS_DB as CorpusSql | undefined,
@@ -1296,7 +1347,11 @@ const brainWorker = {
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),
             },
           });
-          message.ack();
+          if (outcome === "ask_again") {
+            message.retry({ delaySeconds: EVAL_STEP_DELAY_SECONDS });
+          } else {
+            message.ack();
+          }
           continue;
         }
         const payload = parseApprovalResumeMessage(message.body);

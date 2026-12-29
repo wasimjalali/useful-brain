@@ -342,18 +342,28 @@ type RequestIdClaim = {
 
 /**
  * Binds the request id to the question and, when the turn is scoped, to the
- * document scope: replaying a request id with a different scope must not
+ * document scope, and when it repeats an earlier question, to that question's
+ * place in the chat: replaying a request id with a different scope must not
  * return the stored answer produced under the first one. An unscoped request
  * keeps the plain question digest, which is also what claims written before
  * scoping existed hold.
  */
-async function requestPayloadDigest(question: string, scopeDocumentId?: string): Promise<string> {
-  if (scopeDocumentId === undefined) {
-    return sha256Hex(question);
-  }
+async function requestPayloadDigest(
+  question: string,
+  scopeDocumentId?: string,
+  repeatOfUserMessageId?: string,
+): Promise<string> {
   // Length-prefixed fields behind a leading NUL, which /turns rejects in a
-  // question, so no unscoped question can produce the same preimage.
-  return sha256Hex(`\u0000scope1\u0000${question.length}:${question}\u0000${scopeDocumentId.length}:${scopeDocumentId}`);
+  // question, so no plain question can produce the same preimage.
+  const asked =
+    scopeDocumentId === undefined
+      ? question
+      : `\u0000scope1\u0000${question.length}:${question}\u0000${scopeDocumentId.length}:${scopeDocumentId}`;
+  return sha256Hex(
+    repeatOfUserMessageId === undefined
+      ? asked
+      : `\u0000repeat1\u0000${repeatOfUserMessageId.length}:${repeatOfUserMessageId}\u0000${asked}`,
+  );
 }
 
 async function loadRequestIdClaim(
@@ -429,7 +439,7 @@ async function assertReplayPayload(
 async function materializeClaimedTurn(
   db: OperationsDatabase,
   claim: RequestIdClaim,
-  input: { question: string; now: number },
+  input: { question: string; repeatOfUserMessageId?: string; now: number },
 ): Promise<void> {
   await db.batch([
     db
@@ -448,10 +458,17 @@ async function materializeClaimedTurn(
     db
       .prepare(
         `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
-         VALUES (?, ?, NULL, NULL, 'user', ?, 'completed', ?, ?)
+         VALUES (?, ?, NULL, ?, 'user', ?, 'completed', ?, ?)
          ON CONFLICT(id) DO NOTHING`,
       )
-      .bind(claim.user_message_id, claim.conversation_id, input.question, input.now, input.now),
+      .bind(
+        claim.user_message_id,
+        claim.conversation_id,
+        input.repeatOfUserMessageId ?? null,
+        input.question,
+        input.now,
+        input.now,
+      ),
     db
       .prepare(
         `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
@@ -483,12 +500,17 @@ export async function createPendingTurn(
     scopeDocumentId?: string;
     /** Retry: answer this existing user message again instead of inserting a new one. */
     reuseUserMessageId?: string;
+    /**
+     * The earlier user message this question asks again. Stored as the new user message's own
+     * parent_user_message_id, so a retry or a further repeat is read in the same place of the chat.
+     */
+    repeatOfUserMessageId?: string;
     now: number;
   },
 ): Promise<{ conversationId: string; assistantMessageId: string; duplicate: boolean }> {
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
   const requestId = parseBoundedId(input.requestId, "request id");
-  const payloadDigest = await requestPayloadDigest(input.question, input.scopeDocumentId);
+  const payloadDigest = await requestPayloadDigest(input.question, input.scopeDocumentId, input.repeatOfUserMessageId);
   const fresh = await tryCreateFreshTurn(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
   if (fresh) {
     return { ...fresh, duplicate: false };
@@ -536,6 +558,7 @@ async function tryCreateFreshTurn(
     requestId: string;
     question: string;
     reuseUserMessageId?: string;
+    repeatOfUserMessageId?: string;
     payloadDigest: string;
     now: number;
   },
@@ -608,10 +631,19 @@ async function tryCreateFreshTurn(
       db
         .prepare(
           `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
-           SELECT ?, ?, NULL, NULL, 'user', ?, 'completed', ?, ? WHERE ${claimIsOurs}
+           SELECT ?, ?, NULL, ?, 'user', ?, 'completed', ?, ? WHERE ${claimIsOurs}
            ON CONFLICT(id) DO NOTHING`,
         )
-        .bind(userId, conversationId, input.question, input.now, input.now, input.requestId, assistantMessageId),
+        .bind(
+          userId,
+          conversationId,
+          input.repeatOfUserMessageId ?? null,
+          input.question,
+          input.now,
+          input.now,
+          input.requestId,
+          assistantMessageId,
+        ),
       db
         .prepare(
           `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
@@ -670,6 +702,7 @@ async function createPendingTurnByClaim(
     requestId: string;
     question: string;
     reuseUserMessageId?: string;
+    repeatOfUserMessageId?: string;
     payloadDigest: string;
     now: number;
   },
@@ -1129,13 +1162,49 @@ function buildReplay(
   };
 }
 
+/**
+ * The history of a question asked again or retried: the turns whose question stands before `userMessageId`, in the order
+ * they were asked (as the chat shows them), however late an answer came. One scan of the chat, trimmed like any other.
+ */
+async function loadHistoryBefore(
+  db: OperationsDatabase,
+  conversationId: string,
+  ownerPrincipalId: string,
+  userMessageId: string,
+): Promise<StoredHistoryTurn[]> {
+  const results = await db.batch([
+    db.prepare(`SELECT owner_principal_id FROM conversations WHERE id = ?`).bind(conversationId),
+    db
+      .prepare(
+        `SELECT m.id, m.role, m.content, m.status, m.parent_user_message_id
+         FROM messages m
+         JOIN messages before ON before.id = ? AND before.conversation_id = m.conversation_id
+         LEFT JOIN messages q ON q.id = m.parent_user_message_id AND m.role = 'assistant'
+         WHERE m.conversation_id = ?
+           AND (COALESCE(q.created_at, m.created_at), COALESCE(q.id, m.id)) < (before.created_at, before.id)
+         ORDER BY COALESCE(q.created_at, m.created_at), COALESCE(q.id, m.id), m.created_at, m.id`,
+      )
+      .bind(userMessageId, conversationId),
+  ]);
+  const owner = batchRows<{ owner_principal_id: string }>(results, 0)[0];
+  if (!owner || owner.owner_principal_id !== ownerPrincipalId) {
+    throw new ConversationStoreError("FORBIDDEN");
+  }
+  return trimStoredHistory(pairCompletedHistoryTurns(batchRows<HistoryMessageRow>(results, 1)));
+}
+
 export async function loadBoundedHistory(
   db: OperationsDatabase,
   conversationIdInput: string,
   ownerPrincipalIdInput: string,
+  /** Read the turns before this user message instead of the newest ones. */
+  beforeUserMessageId?: string,
 ): Promise<StoredHistoryTurn[]> {
   const conversationId = parseBoundedId(conversationIdInput, "conversation id");
   const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
+  if (beforeUserMessageId !== undefined) {
+    return loadHistoryBefore(db, conversationId, ownerPrincipalId, parseBoundedId(beforeUserMessageId, "message id"));
+  }
   // Fetch a bounded tail from the end. The trim keeps at most
   // MAX_HISTORY_TURNS completed turns, so scanning the newest
   // HISTORY_TAIL_ROWS rows backwards and falling back to the full scan when

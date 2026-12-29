@@ -3,6 +3,7 @@ import {
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
+  quotesFactLine,
   withoutMarkers,
   type CitedRetrievalResult,
 } from "../answer/contract";
@@ -74,8 +75,18 @@ const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
 function quotesPassage(paragraph: string, evidence: CitedRetrievalResult[]): boolean {
   const labels = new Set(citedMarkerIndexes(paragraph).map((index) => `[${index}]`));
   const cited = evidence.filter((item) => labels.has(item.citationLabel));
-  return paragraphClaims(withoutMarkers(paragraph)).some(
-    claimChecker(cited.map((item) => item.text), previousChunkPassages(cited, evidence)),
+  const texts = cited.map((item) => item.text);
+  const context = previousChunkPassages(cited, evidence);
+  return (
+    paragraphClaims(withoutMarkers(paragraph)).some(claimChecker(texts, context)) ||
+    quotesFactLine(paragraph, texts, context)
+  );
+}
+
+/** Whether a checked answer states a fact from a passage it cites: a heading or a lead-in on its own is none. */
+export function statesCitedFact(answer: string, evidence: CitedRetrievalResult[]): boolean {
+  return attachLabelParagraphs(answer.split(/\n\s*\n/u)).some(
+    (paragraph) => quotesPassage(paragraph, evidence) && !LEADS_IN_RE.test(withoutMarkers(paragraph)),
   );
 }
 

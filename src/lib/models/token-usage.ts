@@ -64,6 +64,8 @@ export class TokenMeter {
   private calls = 0;
   /** Calls that threw or ran past their deadline, not ones a person stopped. A failed repair or coverage call doesn't fail its turn, so this is the only sign of it. */
   failedCalls = 0;
+  /** Failures that weren't our doing: the service refused or errored. Not a Stop, not our own deadline. */
+  serviceFailures = 0;
   private readonly sums: Record<(typeof FIELDS)[number], number | null> = {
     inputTokens: 0,
     outputTokens: 0,
@@ -107,10 +109,28 @@ export function meteredChatRunner<Options extends { signal?: AbortSignal }>(runn
         response = await runUntilAborted(runner.run(model, input, options), options?.signal);
       } catch (error) {
         if (!stoppedByCaller(options?.signal)) meter.failedCalls += 1;
+        if (!options?.signal?.aborted) meter.serviceFailures += 1;
         throw error;
       }
       meter.record(usageFromChatResponse(response));
       return response;
+    },
+  };
+}
+
+/**
+ * Counts the service's failures of embedding and rerank calls on the meter. Their usage isn't recorded, and they aren't
+ * in `failedCalls`, so what a turn reports and stores is unchanged.
+ */
+export function watchedRunner<Options extends { signal?: AbortSignal }>(runner: ChatRunner<Options>, meter: TokenMeter): ChatRunner<Options> {
+  return {
+    run: async (model, input, options) => {
+      try {
+        return await runner.run(model, input, options);
+      } catch (error) {
+        if (!options?.signal?.aborted) meter.serviceFailures += 1;
+        throw error;
+      }
     },
   };
 }

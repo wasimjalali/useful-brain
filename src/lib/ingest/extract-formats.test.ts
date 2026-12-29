@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
+import { checkDecodedSize, checkImageSizes, MAX_PDF_PAGES } from "./pdf-limits";
 import { csvRecords, parseCsv } from "./tabular";
 import { encodePng, VISION_MODEL } from "./vision";
 import { imagePdf } from "../../test/pdf-fixtures";
@@ -330,28 +331,44 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  type PhotoPage = { side?: number; text?: string; copies?: number; sizes?: [number, number][]; mask?: boolean; content?: string };
+  type PhotoPage = { side?: number; text?: string; copies?: number; sizes?: [number, number][]; mask?: boolean; broken?: boolean; content?: string; colorSpace?: string; softMask?: boolean; layout?: "strips" | "sideways"; shades?: number[]; masks?: boolean[]; rgb?: boolean[]; drawn?: number[]; referenced?: boolean };
   /**
    * Pages that each may paint deflated images (one of `side` pixels, `copies` different ones, or one per width and height in `sizes`; grey, or an all-ink
-   * 1-bit ImageMask) and a line of text; small next to their pixel count.
+   * 1-bit ImageMask) and a line of text; small next to their pixel count. They cover the page, or share it as strips of `sizes`.
+   * `drawn` says which image each strip draws, `masks` and `rgb` which images are of that kind. `referenced` gives an image its size by reference.
    */
   function photoPdf(pages: PhotoPage[]): Uint8Array {
     const parts: Buffer[] = [];
     const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
     const kids: string[] = [];
-    for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, content: raw = "" } of pages) {
+    for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, broken, content: raw = "", colorSpace = "/DeviceGray", softMask, layout, shades, masks, rgb, drawn, referenced } of pages) {
       const id = objects.length + 1;
       kids.push(`${id} 0 R`);
       const names = sizes.map((_, index) => `/Im${index}`);
-      const paint = names.map((name) => `q 612 0 0 792 0 0 cm ${name} Do Q`).join(" ");
-      const content = [raw, paint, text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
-      const images = `/XObject<<${names.map((name, index) => `${name} ${id + 2 + index} 0 R`).join("")}>>`;
+      const rows = sizes.reduce((sum, [, height]) => sum + height, 0);
+      const paint = names
+        .map((name, index) => {
+          const [above, own] = [sizes.slice(0, index), sizes.slice(index, index + 1)].map((part) => part.reduce((sum, [, height]) => sum + height / rows, 0)) as [number, number];
+          if (!layout) return `q 612 0 0 792 0 0 cm ${name} Do Q`;
+          if (layout === "sideways") return `q 0 792 ${-612 * own} 0 ${612 * (above + own)} 0 cm ${name} Do Q`;
+          // From the last strip up, as some scanners write them.
+          return `q 612 0 0 792 0 0 cm 1 0 0 ${own} 0 ${(1 - above - own).toFixed(6)} cm ${name} Do Q`;
+        })
+        .reverse()
+        .join(" ");
+      const content = [raw, raw.includes("/Im") ? "" : paint, text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
+      const images = `/XObject<<${names.map((name, index) => `${name} ${id + 2 + (drawn?.[index] ?? index)} 0 R`).join("")}>>`;
       objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${id + 1} 0 R/Resources<</Font<</F1 3 0 R>>${images}>>>>`);
       objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
-      for (const [width, height] of sizes) {
-        const pixels = deflateSync(Buffer.alloc((mask ? Math.ceil(width / 8) : width) * height, mask ? 0 : 0x80));
-        const kind = mask ? "/ImageMask true/BitsPerComponent 1" : "/ColorSpace/DeviceGray/BitsPerComponent 8";
-        objects.push([`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
+      for (const [index, [width, height]] of sizes.entries()) {
+        const isMask = masks?.[index] ?? mask;
+        const rowBytes = isMask ? Math.ceil(width / 8) : width * (rgb?.[index] ? 3 : 1);
+        const pixels = deflateSync(Buffer.alloc(rowBytes * height, shades?.[index] ?? (isMask ? 0 : 0x80)));
+        const kind = isMask ? "/ImageMask true/BitsPerComponent 1" : `/ColorSpace${rgb?.[index] ? "/DeviceRGB" : colorSpace}${broken ? "" : "/BitsPerComponent 8"}${softMask ? `/SMask ${objects.length + 2} 0 R` : ""}`;
+        const size = referenced ? [objects.length + 2, objects.length + 3].map((number) => `${number} 0 R`) : [width, height];
+        objects.push([`<</Type/XObject/Subtype/Image/Width ${size[0]}/Height ${size[1]}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
+        if (referenced) objects.push(String(width), String(height));
+        if (softMask) objects.push([`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
       }
     }
     objects[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${pages.length}>>`;
@@ -474,6 +491,265 @@ describe("images and scanned pages go through the vision model", () => {
     expect(await greyRow(calls[0]!.image, 100)).toEqual([...Array(112).fill(0), ...Array(112).fill(255)]);
   });
 
+  /** An inline image as a content stream draws it, in hex so its bytes can't end it early. */
+  const inlineImage = (width: number, height: number, drawn = height) =>
+    `q 612 0 0 792 0 0 cm BI /W ${width} /H ${height} /CS /G /BPC 8 /F /AHx ID ${"80".repeat(width * drawn)}> EI Q`;
+
+  /** A compact scan: the text at 300 dpi over two colour layers at 150. */
+  const LAYERED: PhotoPage = { sizes: [[1_275, 1_650], [1_275, 1_650], [2_550, 3_300]], masks: [false, false, true] };
+  const LAYERED_STRIPS: PhotoPage = {
+    sizes: Array(4).fill([1_000, 700]),
+    content: [0, 1, 2, 3].map((index) => `q 612 0 0 396 0 ${index % 2 ? 0 : 396} cm /Im${index} Do Q`).join(" "),
+  };
+
+  it.each<[string, PhotoPage[], number]>([
+    ["cut into two strips", [{ layout: "strips", sizes: [[1_000, 700], [1_000, 700]] }], 1],
+    ["cut into two uneven strips, the last too short to be a scan", [{ layout: "strips", sizes: [[1_000, 1_300], [1_000, 30]] }], 1],
+    ["cut into strips that are each too short to be one", [{ layout: "strips", sizes: Array(12).fill([600, 60]) }], 1],
+    ["on two pages of 26 strips", Array(2).fill({ layout: "strips", sizes: Array(26).fill([1_700, 85]) }), 2],
+    ["in two parts of different widths", [{ layout: "strips", sizes: [[1_000, 700], [900, 700]] }], 2],
+    ["in layers of the same size", [{ sizes: Array(3).fill([2_550, 3_300]), mask: true }], 1],
+    ["on 14 pages, each a text mask over two colour layers", Array(14).fill(LAYERED), 14],
+    ["in two layers that are each cut into strips", [LAYERED_STRIPS], 1],
+    ["over a smaller background", [{ sizes: [[220, 220], [900, 900], [210, 210]] }], 1],
+    ["drawn inline", [{ content: inlineImage(220, 220) }], 1],
+  ])("reads a scan %s", async (_, pages, images) => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, ...pages]), ai);
+    expect(text).toBe([TYPED, ...Array(images).fill("TRANSCRIBED")].join("\n\n"));
+    expect(calls).toHaveLength(images);
+  });
+
+  it.each(["strips", "sideways"] as const)("joins the strips of a page in order, top to bottom, whatever order they're painted in (%s)", async (layout) => {
+    const { ai, calls } = fakeVision();
+    const page: PhotoPage = { layout, mask: true, sizes: [[240, 200], [240, 210], [240, 20]], shades: [0, 0xff, 0] };
+    expect((await extractUploadText("scan.pdf", photoPdf([page]), ai)).text).toBe("TRANSCRIBED");
+    const shade = async (row: number) => (await greyRow(calls[0]!.image, row))[0];
+    expect(await Promise.all([0, 199, 200, 409, 410, 429].map(shade))).toEqual([0, 0, 255, 255, 0, 0]);
+  });
+
+  it.each<[string, [number, number][]]>([
+    ["two equal strips", [[1_000, 700], [1_000, 700]]],
+    ["a short last strip", [[1_000, 1_300], [1_000, 30]]],
+    ["26 strips", Array(26).fill([1_000, 50])],
+  ])("sends every row of a page in %s to the model", async (_, sizes) => {
+    const { ai, calls } = fakeVision();
+    await extractUploadText("scan.pdf", photoPdf([{ layout: "strips", sizes }]), ai);
+    const png = Buffer.from(calls[0]!.image.slice("data:image/png;base64,".length), "base64");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1_000, sizes.reduce((rows, [, height]) => rows + height, 0)]);
+  });
+
+  /** The rows of the picture a page was read from, each by its first sample. */
+  const rowsSent = (image: string) => {
+    const png = Buffer.from(image.slice("data:image/png;base64,".length), "base64");
+    const stride = png.readUInt32BE(16) * (png[25] === 2 ? 3 : 1) + 1;
+    const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    return Array.from({ length: png.readUInt32BE(20) }, (_, row) => [...raw.subarray(row * stride + 1, row * stride + (png[25] === 2 ? 4 : 2))]);
+  };
+
+  it("reads a strip in both places when a page draws it twice", async () => {
+    const { ai, calls } = fakeVision();
+    const page: PhotoPage = { layout: "strips", sizes: Array(7).fill([1_000, 100]), shades: [1, 2, 3, 4, 5, 6, 7], drawn: [0, 1, 2, 3, 4, 1, 6] };
+    await extractUploadText("scan.pdf", photoPdf([page]), ai);
+    expect(calls).toHaveLength(1);
+    const rows = rowsSent(calls[0]!.image);
+    expect(rows).toHaveLength(700);
+    expect([50, 150, 250, 350, 450, 550, 650].map((row) => rows[row]![0])).toEqual([1, 2, 3, 4, 5, 2, 7]);
+  });
+
+  it.each([
+    ["in one piece", [[1_000, 1_400]], "q 612 0 0 792 0 0 cm /Im0 Do /Im1 Do Q"],
+    ["in strips", [[1_000, 700], [1_000, 700]], "q 612 0 0 396 0 396 cm /Im0 Do Q q 612 0 0 396 0 0 cm /Im1 Do Q q 612 0 0 792 0 0 cm /Im2 Do Q"],
+  ] as [string, [number, number][], string][])("reads the text mask of a compact scan whose background, %s, is just as sharp", async (_, background, content) => {
+    const { ai, calls } = fakeVision();
+    const sizes: [number, number][] = [...background, [1_000, 1_400]];
+    await extractUploadText("scan.pdf", photoPdf([{ sizes, content, masks: sizes.map((_, index) => index === background.length) }]), ai);
+    expect(calls).toHaveLength(1);
+    const rows = rowsSent(calls[0]!.image);
+    expect([rows.length, rows[0], rows[1_399]]).toEqual([1_400, [0], [0]]);
+  });
+
+  it("joins colour, grey and 1-bit strips into one picture in colour", async () => {
+    const { ai, calls } = fakeVision();
+    const page: PhotoPage = { layout: "strips", sizes: [[1_000, 400], [1_000, 30], [1_000, 30]], rgb: [true], masks: [false, true, false], shades: [0x40, 0xff, 0x80] };
+    await extractUploadText("scan.pdf", photoPdf([page]), ai);
+    expect(calls).toHaveLength(1);
+    const rows = rowsSent(calls[0]!.image);
+    expect([rows.length, rows[399], rows[400], rows[430]]).toEqual([460, [0x40, 0x40, 0x40], [255, 255, 255], [0x80, 0x80, 0x80]]);
+  });
+
+  it("reads a picture that a page repeats once", async () => {
+    const { ai, calls } = fakeVision();
+    const paints = Array.from({ length: 60 }, (_, index) => `q 50 0 0 50 ${(index % 6) * 90} ${Math.floor(index / 6) * 75} cm /Im0 Do Q`).join(" ");
+    expect((await extractUploadText("wall.pdf", photoPdf([{ side: 220, content: paints }]), ai)).text).toBe("TRANSCRIBED");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("finds an image's size when the file gives it by reference", async () => {
+    const { ai } = fakeVision();
+    const read = async (pages: PhotoPage[]) => (await extractUploadText("report.pdf", photoPdf(pages), ai)).text.trim();
+    expect(await read([{ side: 220, text: TYPED, referenced: true }, {}])).toBe(TYPED);
+    expect(await read([{ side: PAST_CAP, text: TYPED, referenced: true }, {}])).toBe(TYPED);
+    expect(await failureOf(() => read([{ text: TYPED }, { side: PAST_CAP, referenced: true }]))).toBe("IMAGE_TOO_LARGE");
+  });
+
+  it("refuses a page whose strips add up to more than a page may decode, before any model call", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = photoPdf([{ text: TYPED }, { layout: "strips", mask: true, sizes: Array(3).fill([5_000, 2_000]) }]);
+    expect(await failureOf(() => extractUploadText("scan.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+  });
+
+  it.each<[string, string, PhotoPage]>([
+    ["is a mosaic of small inline images", "PAGE_UNREADABLE", { content: Array(60).fill(inlineImage(95, 95)).join(" ") }],
+    ["has a scan that can't be decoded", "PAGE_UNREADABLE", { sizes: [[600, 700]], broken: true }],
+    ["lost an inline image past the pixel cap", "IMAGE_TOO_LARGE", { content: inlineImage(4_000, 4_000, 1) }],
+    ["draws more inline than a page may decode", "IMAGE_TOO_LARGE", { content: Array(3).fill(inlineImage(3_400, 3_400, 1)).join(" ") }],
+  ])("never indexes the typed pages alone when another page %s", async (_, code, page) => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("report.pdf", photoPdf([{ text: TYPED }, page]), ai))).toBe(code);
+    expect(calls).toEqual([]);
+  });
+
+  /** A page that paints an image with this dictionary and data. */
+  const imageFile = (dictionary: string, data: Buffer, more: [string, Buffer][] = []) => {
+    const objects: [string, Buffer | null][] = [
+      ["<</Type/Catalog/Pages 2 0 R>>", null],
+      ["<</Type/Pages/Kids[3 0 R]/Count 1>>", null],
+      ["<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</XObject<</Im0 5 0 R>>>>>>", null],
+      ["<<", Buffer.from("q 612 0 0 792 0 0 cm /Im0 Do Q")],
+      [`<</Subtype/Image${dictionary}`, data],
+      ...more,
+    ];
+    const parts = objects.flatMap(([head, body], index) => [
+      Buffer.from(`${index + 1} 0 obj\n${head}${body ? `/Length ${body.length}>>stream\n` : ""}`),
+      ...(body ? [body, Buffer.from("\nendstream")] : []),
+      Buffer.from("\nendobj\n"),
+    ]);
+    return new Uint8Array(Buffer.concat([Buffer.from("%PDF-1.4\n"), ...parts, Buffer.from("trailer<</Root 1 0 R/Size 9>>\n%%EOF")]));
+  };
+  const GREY = "/ColorSpace/DeviceGray/BitsPerComponent 8";
+  const jpegHead = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0xea, 0x60, 0xea, 0x60, 1, 1, 0x11, 0]);
+
+  it.each<[string, string, () => Uint8Array]>([
+    ["a drawing that unpacks past the limit", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}`, Buffer.alloc(48_400), [["<</Filter/FlateDecode", deflateSync(Buffer.alloc(33 * 1024 * 1024, 32))]])],
+    ["image data larger than its stated size", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter/FlateDecode`, deflateSync(Buffer.alloc(4_000_000)))],
+    ["a JPEG larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode", jpegHead)],
+    ["a JPEG larger than its stated size, wrapped in text", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter[/ASCII85Decode/DCTDecode]`, ascii85(jpegHead))],
+    ["a mask past the pixel cap", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/SMask 6 0 R`, Buffer.alloc(48_400), [[`<</Subtype/Image/Width 9000/Height 9000${GREY}`, Buffer.alloc(9)]])],
+  ])("refuses a PDF with %s before reading it", async (_, code, build) => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("report.pdf", build(), ai))).toBe(code);
+    expect(calls).toEqual([]);
+  });
+
+  function ascii85(data: Buffer): Buffer {
+    let text = "";
+    for (let at = 0; at < data.length; at += 4) {
+      const part = data.subarray(at, at + 4);
+      let value = Buffer.concat([part, Buffer.alloc(4 - part.length)]).readUInt32BE();
+      const digits = Array.from({ length: 5 }, () => {
+        const digit = value % 85;
+        value = Math.floor(value / 85);
+        return String.fromCharCode(33 + digit);
+      }).reverse();
+      text += digits.slice(0, part.length + 1).join("");
+    }
+    return Buffer.from(`${text}~>`);
+  }
+  const hex = (data: Buffer) => Buffer.from(`${data.toString("hex")}>`);
+  const textPdf = (entries: string, packed: Buffer) =>
+    new Uint8Array(
+      Buffer.concat([
+        Buffer.from(
+          `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n6 0 obj/FlateDecode endobj\n4 0 obj % a comment\n<<${entries}/Length ${packed.length}>>stream\n`,
+        ),
+        packed,
+        Buffer.from("\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF"),
+      ]),
+    );
+  const DRAWING = Buffer.from(`BT /F1 10 Tf 20 20 Td (${TYPED}) Tj ET`);
+  const SPACES = Buffer.alloc(33 * 1024 * 1024, 32);
+
+  it.each<[string, string, (data: Buffer) => Buffer]>([
+    ["deflate", "/FlateDecode", deflateSync],
+    ["deflate under its short names", "", deflateSync],
+    ["ASCII85 over deflate", "[/ASCII85Decode/FlateDecode]", (data) => ascii85(deflateSync(data))],
+    ["hex over deflate", "[/ASCIIHexDecode /FlateDecode]", (data) => hex(deflateSync(data))],
+  ])("reads a page packed with %s, and refuses one that unpacks past the limit", async (_, filter, pack) => {
+    const build = (data: Buffer) => (filter ? textPdf(`/Filter${filter}`, pack(data)) : textPdf("/F/Fl", pack(data)));
+    expect((await extractUploadText("page.pdf", build(DRAWING), null)).text).toBe(TYPED);
+    expect(await failureOf(() => extractUploadText("page.pdf", build(SPACES), null))).toBe("ARCHIVE_TOO_LARGE");
+  });
+
+  it.each<[string, string, Buffer]>([
+    ["packed twice", "/Filter[/FlateDecode/FlateDecode]", deflateSync(deflateSync(DRAWING))],
+    ["whose filter is named elsewhere", "/Filter 6 0 R", deflateSync(DRAWING)],
+    ["packed as run lengths", "/Filter/RunLengthDecode", Buffer.concat([Buffer.from([DRAWING.length - 1]), DRAWING, Buffer.from([128])])],
+    ["with a wide row in its filter's settings", "/Filter/FlateDecode/DecodeParms<</Predictor 1/Columns 200000>>", deflateSync(DRAWING)],
+  ])("reads a page %s", async (_, entries, packed) => {
+    expect((await extractUploadText("page.pdf", textPdf(entries, packed), null)).text).toBe(TYPED);
+  });
+
+  it("measures a file of very many small streams in time that grows with its size", async () => {
+    // None ends, so a search for each one's end would read the rest of the file every time.
+    const file = Buffer.from("1 0 obj<</Filter/ASCII85Decode>>stream\n123456789 ".repeat(200_000));
+    const start = performance.now();
+    await checkDecodedSize(file);
+    await checkImageSizes(file);
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+
+  /** A palette of greys, whose bytes are also brackets, or a long one, as text in the image's dictionary. */
+  const LONG_PALETTE = `[/Indexed/DeviceRGB 255<${"3c3e28 ".repeat(256)}>]`;
+  const RAW_PALETTE = Buffer.concat([
+    Buffer.from("[/Indexed/DeviceRGB 255("),
+    Buffer.from(Array.from({ length: 256 }, (_, grey) => [grey, grey, grey]).flat().flatMap((byte) => ([0x28, 0x29, 0x5c, 0x0d].includes(byte) ? [0x5c, byte] : [byte]))),
+    Buffer.from(" 9 0 obj )]"),
+  ]).toString("latin1");
+  /** A blank page's worth of image with a palette, on a page that may have typed text, before or after a typed page. */
+  const palettePdf = (side: number, palette: string, text = "") =>
+    photoPdf([{ text: TYPED }, { side, text, colorSpace: palette }, { side: 220 }]);
+
+  it.each([["long", LONG_PALETTE], ["raw", RAW_PALETTE]])("finds an image whose dictionary holds a %s palette", async (_, palette) => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("report.pdf", palettePdf(5_000, palette), ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+    expect((await extractUploadText("report.pdf", palettePdf(6_000, palette, TYPED), ai)).text).toBe(`${TYPED}\n\n${TYPED}\n\nTRANSCRIBED`);
+    expect((await extractUploadText("report.pdf", palettePdf(600, palette), ai)).text).toBe(`${TYPED}\n\nTRANSCRIBED\n\nTRANSCRIBED`);
+  });
+
+  it("says so when it can't tell what a stream is and a page came out empty", async () => {
+    const pdf = photoPdf([{ text: TYPED }, { side: PAST_CAP, colorSpace: `[/Indexed/DeviceRGB 255<${"00".repeat(40_000)}>]` }]);
+    expect(await failureOf(() => extractUploadText("report.pdf", pdf, fakeVision().ai))).toBe("IMAGE_TOO_LARGE");
+  });
+
+  it.each<[string, number, number]>([
+    ["400 dpi A4", 3_307, 4_677],
+    ["600 dpi A4", 4_960, 7_016],
+    ["600 dpi Letter", 5_100, 6_600],
+    ["600 dpi Legal", 5_100, 8_400],
+  ])("reads a compact scan: a colour page at 150 dpi under a %s 1-bit mask", async (_, width, height) => {
+    const { ai, calls } = fakeVision();
+    const mask = deflateSync(Buffer.alloc(Math.ceil(width / 8) * height));
+    const pdf = imageFile("/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Mask 6 0 R", deflateSync(Buffer.alloc(1_240 * 1_754 * 3, 0xee)), [
+      [`<</Subtype/Image/Width ${width}/Height ${height}/ImageMask true/BitsPerComponent 1/Filter/FlateDecode`, mask],
+    ]);
+    expect((await extractUploadText("scan.pdf", pdf, ai)).text).toBe("TRANSCRIBED");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps the text of a page with an oversize transparent picture when another page is blank", async () => {
+    const { ai } = fakeVision();
+    const pdf = photoPdf([{ side: PAST_CAP, text: TYPED, softMask: true }, {}]);
+    expect((await extractUploadText("report.pdf", pdf, ai)).text.trim()).toBe(TYPED);
+  });
+
+  it("refuses a PDF with more pages than a document can fill", async () => {
+    const pages = Array.from({ length: MAX_PDF_PAGES + 1 }, () => ({ text: "x" }));
+    expect(await failureOf(() => extractUploadText("long.pdf", photoPdf(pages), null))).toBe("TEXT_TOO_LARGE");
+  });
+
   it("counts pages drawn as ImageMasks toward the scanned page cap, but not small mask icons", async () => {
     const { ai, calls } = fakeVision();
     const many = (side: number) => photoPdf([{ text: TYPED }, ...Array.from({ length: MAX_SCANNED_PAGES + 1 }, () => ({ side, mask: true }))]);
@@ -530,9 +806,9 @@ describe("images and scanned pages go through the vision model", () => {
 
   it("encodes page pixels as a PNG scaled to a 2,048 px long side", async () => {
     const rgba = { data: new Uint8ClampedArray(4100 * 10 * 4).fill(200), width: 4100, height: 10, channels: 4 };
-    const png = await encodePng(rgba);
+    const png = await encodePng([rgba]);
     const view = new DataView(png.buffer, png.byteOffset);
     expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([1366, 3, 2]);
-    await expect(encodePng({ ...rgba, channels: 2 })).rejects.toBeInstanceOf(UploadFailure);
+    await expect(encodePng([{ ...rgba, channels: 2 }])).rejects.toBeInstanceOf(UploadFailure);
   });
 });

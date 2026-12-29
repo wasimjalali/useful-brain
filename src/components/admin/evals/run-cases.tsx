@@ -3,21 +3,30 @@
 import type { ReactNode } from "react";
 
 import type { EvalCaseView, EvalRunDetailView } from "@/app/(app)/admin/evals/mappers";
-import { ChevronRightIcon, CircleCheckIcon, CircleXIcon } from "@/components/icons";
+import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleXIcon } from "@/components/icons";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { StatusLabel } from "@/ui/status-label";
 
-function Case({ item, passed }: { item: EvalCaseView; passed: boolean }) {
+type Outcome = "passed" | "failed" | "unchecked";
+
+const OUTCOME = {
+  passed: { label: "Passed", color: "text-success", Icon: CircleCheckIcon },
+  failed: { label: "Failed", color: "text-destructive", Icon: CircleXIcon },
+  unchecked: { label: "Couldn't be checked", color: "text-foreground-3", Icon: CircleAlertIcon },
+} as const;
+
+function Case({ item, outcome }: { item: EvalCaseView; outcome: Outcome }) {
+  const { label, color, Icon } = OUTCOME[outcome];
   return (
     <li className="grid grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-border py-3">
-      <span className={passed ? "pt-0.5 text-success" : "pt-0.5 text-destructive"}>
-        {passed ? <CircleCheckIcon className="size-4" /> : <CircleXIcon className="size-4" />}
-        <span className="sr-only">{passed ? "Passed" : "Failed"}</span>
+      <span className={`pt-0.5 ${color}`}>
+        <Icon className="size-4" />
+        <span className="sr-only">{label}</span>
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm leading-5 font-medium text-foreground">
           {item.question}
-          {!passed && item.flipped ? <StatusLabel tone="danger">Newly failing</StatusLabel> : null}
+          {outcome === "failed" && item.flipped ? <StatusLabel tone="danger">Newly failing</StatusLabel> : null}
         </span>
         {item.reason ? <span className="text-sm leading-5 text-foreground wrap-anywhere">{item.reason}</span> : null}
         <span className="text-xs leading-4 text-muted-foreground wrap-anywhere">
@@ -35,7 +44,7 @@ function Count({ children }: { children: ReactNode }) {
   return <span className="text-sm font-normal text-muted-foreground">{children}</span>;
 }
 
-function CaseGroup({ title, cases, passed }: { title: string; cases: EvalCaseView[]; passed: boolean }) {
+function CaseGroup({ title, cases, outcome }: { title: string; cases: EvalCaseView[]; outcome: Outcome }) {
   if (cases.length === 0) return null;
   return (
     <div className="flex flex-col gap-2.5">
@@ -44,7 +53,7 @@ function CaseGroup({ title, cases, passed }: { title: string; cases: EvalCaseVie
       </h3>
       <ul aria-label={title} className="m-0 list-none p-0">
         {cases.map((item) => (
-          <Case item={item} key={item.id} passed={passed} />
+          <Case item={item} key={item.id} outcome={outcome} />
         ))}
       </ul>
     </div>
@@ -53,11 +62,12 @@ function CaseGroup({ title, cases, passed }: { title: string; cases: EvalCaseVie
 
 /** A run's questions: what failed and why, what newly passes, then the rest folded away until asked for. */
 export function RunCases({ detail }: { detail: EvalRunDetailView }) {
-  const { failed, newlyPassing, passed, hidden, pendingNote } = detail;
+  const { failed, newlyPassing, unchecked, passed, hidden, pendingNote } = detail;
   return (
     <div className="flex flex-col gap-6">
-      <CaseGroup cases={failed} passed={false} title="Failed" />
-      <CaseGroup cases={newlyPassing} passed title="Newly passing" />
+      <CaseGroup cases={failed} outcome="failed" title="Failed" />
+      <CaseGroup cases={unchecked} outcome="unchecked" title="Couldn't be checked" />
+      <CaseGroup cases={newlyPassing} outcome="passed" title="Newly passing" />
       {passed.length > 0 ? (
         <Collapsible className="group/passed flex flex-col gap-2.5">
           <h3 className={HEADING}>
@@ -72,7 +82,7 @@ export function RunCases({ detail }: { detail: EvalRunDetailView }) {
           <CollapsibleContent>
             <ul aria-label="Passed" className="m-0 list-none p-0">
               {passed.map((item) => (
-                <Case item={item} key={item.id} passed />
+                <Case item={item} key={item.id} outcome="passed" />
               ))}
             </ul>
           </CollapsibleContent>

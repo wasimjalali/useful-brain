@@ -19,6 +19,8 @@ export class EvalModelOverrideInvalid extends Error {
   }
 }
 
+const INKLING_2_SMALL_ID = "@cf/thinkingmachines/inkling-2-small";
+
 /**
  * Cloudflare-hosted chat candidates approved for eval-only comparison runs.
  * This list gates the loopback `evalModel` turn field; the production
@@ -33,6 +35,7 @@ export const EVAL_CHAT_MODELS = [
   "@cf/zai-org/glm-5.3",
   "@cf/deepseek-ai/deepseek-v4-pro-0813",
   "@cf/moonshotai/kimi-k2.6",
+  INKLING_2_SMALL_ID,
 ] as const;
 
 /** Models whose Workers AI schema does not accept `chat_template_kwargs`. */
@@ -48,10 +51,13 @@ export const MODELS_WITHOUT_THINKING_TOGGLE: ReadonlySet<string> = new Set([
  * 1,024-token completion cap the reasoning alone used the whole budget on
  * most extraction calls (finish_reason "length", empty content). Gemini 3.8
  * Flash on Vertex refuses MINIMAL thinking, and LOW alone may use 1,024 tokens.
+ * Inkling 2 Small documents `none`, but measured 2026-12-28 it reasons at every effort, and `enable_thinking: false`
+ * moves that reasoning into the answer text, where it would corrupt the extraction's JSON.
  */
 export const MODELS_WITH_MANDATORY_REASONING: ReadonlySet<string> = new Set([
   GLM_5_3_FLASH_ID,
   "@cf/zai-org/glm-5.3",
+  INKLING_2_SMALL_ID,
   VERTEX_CHAT_MODEL_ID,
 ]);
 

@@ -1,5 +1,6 @@
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { BrainConfig, BrainConfigConnector } from "@/lib/contracts/brain-config";
+import { CONNECTED_APPS_NAME } from "@/lib/contracts/connected-apps";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -53,6 +54,13 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
         description: "Keep documents from shared folders up to date",
         status: connector.status,
         connectable: connector.connectable,
+      };
+    case "connected-apps":
+      return {
+        id: connector.id,
+        name: CONNECTED_APPS_NAME,
+        description: "People connect their own account and read only what they can read here. The text of documents they open goes to that app's company.",
+        status: connector.status,
       };
     default:
       throw new Error(`Settings doesn't know the connector ${String((connector as { id: unknown }).id)}`);

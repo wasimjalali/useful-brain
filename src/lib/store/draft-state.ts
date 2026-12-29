@@ -1,5 +1,6 @@
 import type { SqlCondition } from "./admin-audit";
 import type { SqlExecutor } from "./corpus-d1";
+import { newBoundedId } from "./conversations";
 import { canMarkReady } from "./generations";
 import { EMBEDDING_DIMENSIONS } from "../embeddings/instructions";
 
@@ -16,20 +17,39 @@ export const DRAFT_TAKES_CHANGES = `EXISTS (
 )`;
 
 /**
+ * How many check runs started since a time, every run counted: the one each draft's check row holds, plus a `recheck`
+ * action for each re-run an admin asked for and each run a later change ended (`reopenStatements`). A paused draft
+ * hasn't run. Binds the time twice.
+ */
+export const CHECK_RUNS_SINCE = `(
+  (SELECT COUNT(*) FROM draft_checks WHERE started_at >= ? AND status <> 'paused')
+  + (SELECT COUNT(*) FROM draft_actions WHERE kind = 'recheck' AND created_at >= ?)
+)`;
+
+/**
  * Sends a draft that is being checked, or passed, back to indexing with its check result gone, so nobody can promote
  * it until the new checks pass. Put these in the batch that records the change, after it, with `when` true only if
  * the change was recorded: a refused change must not reopen a draft nothing would then finish. A draft still building
- * isn't touched. The check run it interrupts no longer owns the draft, so its verdict is dropped (`finishCheckRun`).
+ * isn't touched. The check run it interrupts no longer owns the draft, so its verdict is dropped (`finishCheckRun`),
+ * but it still counts toward its day: it's kept as a finished `recheck` action by `changedBy`.
  */
 export function reopenStatements(
   db: SqlExecutor,
   generationId: string,
   when: SqlCondition,
+  changedBy: string,
   now = Date.now(),
 ): Statement[] {
   const params = when.params as Array<string | number>;
   const checked = `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state IN ('reconciling', 'ready'))`;
   return [
+    db
+      .prepare(
+        `INSERT INTO draft_actions (id, generation_id, kind, status, requested_by, created_at, finished_at)
+         SELECT ?, generation_id, 'recheck', 'done', ?, started_at, ? FROM draft_checks
+         WHERE generation_id = ? AND status <> 'paused' AND ${checked} AND ${when.sql}`,
+      )
+      .bind(newBoundedId("da"), changedBy, now, generationId, generationId, ...params),
     db
       .prepare(`DELETE FROM draft_checks WHERE generation_id = ? AND ${checked} AND ${when.sql}`)
       .bind(generationId, generationId, ...params),

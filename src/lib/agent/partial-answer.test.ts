@@ -133,8 +133,8 @@ describe("a capped turn that found part of the question", () => {
     expect(result.missingPart).toBe(false);
   });
 
-  it("is unavailable, not partial, when one of its searches failed", async () => {
-    const { result } = await ask(`${NDA} [1]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { failAt: 2 });
+  it("is unavailable, not a refusal, when one of its searches failed and too little was found", async () => {
+    const { result } = await ask(`${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { failAt: 2 });
     expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
     expect(result.missingPart).toBe(false);
   });
@@ -259,10 +259,58 @@ describe("a ticket that can't be proposed yet", () => {
     expect((await ask(draft, options)).result.ticketDetails).toBeUndefined();
   });
 
-  it("is unavailable when a search failed", async () => {
-    const { result } = await ask("Ticket details missing: customer", { ...ASK, failAt: 1 });
+  it("is unavailable when a search failed and the draft holds no cited fact", async () => {
+    const { result } = await ask("Ticket details missing: customer", { ...ASK, searches: 2, failAt: 2 });
     expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
     expect(result.ticketDetails).toBeUndefined();
+    expect(result.missingPart).toBe(false);
+  });
+
+  it("keeps the ticket reply under a cited fact found beside a failed search", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result, hostPass, cover } = await ask(`${TERM} [2]\n\nTicket details missing: customer`, { ...ASK, searches: 2, failAt: 2 });
+    warn.mockRestore();
+    expect(result.finalResponse).toBe(`${TERM} [2]`);
+    expect(result.ticketDetails).toEqual(["customer"]);
+    expect(result.missingPart).toBe(true);
+    expect(result.refusalReason).toBeUndefined();
+    expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
+  });
+});
+
+describe("a turn with one failed search beside others that worked", () => {
+  const failed = { searches: 2, failAt: 2 };
+
+  it.each([
+    ["a finished draft", `${NDA} [1]\n\n${TERM} [2]`, `${NDA} [1]\n\n${TERM} [2]`],
+    ["a draft that lost its citations", TERM, `${TERM}[2][4]`],
+    ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM}[2][4]`],
+  ])("keeps the cited facts of %s and says a part is missing, without a model pass", async (_label, draft, kept) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result, hostPass, cover } = await ask(draft, failed);
+    expect(warn.mock.calls).toEqual([["facts_kept_beside_failed_search"]]);
+    warn.mockRestore();
+    expect(result.finalResponse).toBe(kept);
+    expect(result.missingPart).toBe(true);
+    expect(result.aborted).toBe(false);
+    expect(result.refusalReason).toBeUndefined();
+    expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a refusal", BRAIN_NOT_ENOUGH_EVIDENCE],
+    ["a paraphrase", "NDAs last about three years. [2]"],
+    ["only a section's heading", "How Long an NDA Runs [2]"],
+    ["only a lead-in", `${LEAD_IN} [4]`],
+  ])("is unavailable, never a refusal, for %s", async (_label, draft) => {
+    const { result, hostPass, cover } = await ask(draft, failed);
+    expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+    expect(result.missingPart).toBe(false);
+    expect(result.refusalReason).toBeUndefined();
+    expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
   });
 });
 

@@ -403,7 +403,7 @@ function twinLedger() {
           label: "[1]",
           citation: {
             chunk_id: "chunk-a",
-            document_id: "nw_finance_invoicing_payment",
+            document_id: "bw_finance_invoicing_payment",
             section_heading: "Billing Disputes",
             label: "[1]",
           },
@@ -414,7 +414,7 @@ function twinLedger() {
           label: "[2]",
           citation: {
             chunk_id: "chunk-b",
-            document_id: "nw_support_complaint_escalation",
+            document_id: "bw_support_complaint_escalation",
             section_heading: "ESC-3: VP Support",
             label: "[2]",
           },
@@ -450,6 +450,44 @@ describe("completeProseCitations", () => {
     ledger.labelConflict = true;
     const prose = "ESC-3 complaints are owned by the VP of Support.";
     expect(completeProseCitations(prose, ledger)).toBe(prose);
+  });
+});
+
+describe("a short fact on a line of its own", () => {
+  const ledger = createLedger();
+  ingestSearchPayload(ledger, {
+    hits: ["- **Impact:** Critical. Relay cannot deliver sync events.\n- **Tier:** Gold.", "- **Impact:** Low. Relay cannot deliver sync events.\n- **Tier:** Gold.\n- **Owner:** Support."].map((content, index) => ({
+      ...hit(`chunk-${index}`),
+      content,
+      label: `[${index + 1}]`,
+    })),
+  });
+
+  it("grounds only on the passage it cites", () => {
+    expect(markersValidForLedger("- **Impact:** Critical. Relay cannot deliver sync events. [1]", ledger)).toBe(true);
+    expect(markersValidForLedger("Tier: Gold. [2]", ledger)).toBe(true);
+    expect(markersValidForLedger("Tier: Gold. [1]", ledger)).toBe(false);
+    expect(markersValidForLedger("Impact: Low. Relay cannot deliver sync events. [1]", ledger)).toBe(false);
+    expect(markersValidForLedger("Impact: Critical. [1]", ledger)).toBe(false);
+  });
+
+  it("gets no citation from the host, even when its longer sentence stands in another passage", () => {
+    for (const draft of ["Impact: Low. Relay cannot deliver sync events. [1]", "Impact: Critical. Relay cannot deliver sync events."]) {
+      expect(completeProseCitations(draft, ledger)).toBe(draft);
+    }
+  });
+
+  it.each(["Cure period: [5] days [1]", "Cure period: days [1]"])("refuses %s, which would show without its bracketed number", (draft) => {
+    const lease = createLedger();
+    ingestSearchPayload(lease, {
+      hits: [1, 2, 3, 4, 5].map((n) => ({ ...hit(`lease-${n}`), content: "Terms.\n\n- Cure period: [5] days\n- Notice: None.", label: `[${n}]` })),
+    });
+    expect(markersValidForLedger(draft, lease)).toBe(false);
+  });
+
+  it("survives beside a paragraph that fails, under its own citation only", () => {
+    expect(salvageVerbatimQuotes("Tier: Gold. [2]\n\nIt is quite serious. [1]", ledger)).toBe("Tier: Gold.[2]");
+    expect(salvageVerbatimQuotes("Tier: Gold.\n\nIt is quite serious. [1]", ledger)).toBeNull();
   });
 });
 

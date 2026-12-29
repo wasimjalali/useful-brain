@@ -28,7 +28,9 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   startedBy: "Jordan Ellis",
   total: 10,
   done: 10,
+  scored: 10,
   passed: 8,
+  unchecked: 0,
   expectedSources: 7,
   expectedCited: 6,
   medianLatencyMs: 2400,
@@ -38,6 +40,49 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   retrievalConfigVersion: "real-stack-v2",
   previousId: null,
   ...over,
+});
+
+describe("questions a failed model call left unchecked", () => {
+  const partly = run({ scored: 8, unchecked: 2, previousId: "eval-0" });
+  const before = run({ id: "eval-0", passed: 9 });
+
+  it("are kept out of the score and counted beside it, and the totals aren't compared", () => {
+    expect(mapRunRows([partly, before])[0]).toMatchObject({ passed: "8/8", percent: 100, unchecked: "2 unchecked", change: null });
+    expect(mapRunHistory([partly, before], "eval-1")[1]).toMatchObject({ percent: 100, value: "8 of 8 passed, 2 couldn't be checked" });
+  });
+
+  it("are named in the run's headline, figures and list", () => {
+    const view = mapRunDetail(
+      {
+        run: partly,
+        cases: [{ id: "bw001", question: "Q", category: "single_doc", status: "unchecked", answerType: "grounded", expected: [], cited: [], citedHidden: false, latencyMs: 1000 }],
+        previous: { id: "eval-0", startedAt: 1 },
+        newlyFailing: [],
+        newlyPassing: [],
+        hidden: 0,
+        fullCheckPassed: 7,
+      },
+      [partly, before],
+    );
+    expect(view.headline).toBe("8 of 8 passed, 2 couldn't be checked");
+    expect(view.fullCheck).toBe("7 of 8");
+    expect(view.change?.text).toBe("No change in the questions both runs checked, compared with the run of");
+    expect(view.unchecked[0]).toMatchObject({ meta: "One document", reason: "A model call failed, so this question wasn't scored." });
+  });
+
+  it("leave nothing to score or compare when every visible one is unchecked or hidden", () => {
+    const none = run({ scored: 0, unchecked: 10, passed: 0, previousId: "eval-0" });
+    const unseen = run({ scored: 0, passed: 0, previousId: "eval-0" });
+    const open = (of: EvalRunListItem) =>
+      mapRunDetail(
+        { run: of, cases: [], previous: { id: "eval-0", startedAt: 1 }, newlyFailing: [], newlyPassing: [], hidden: 0, fullCheckPassed: 0 },
+        [of, before],
+      );
+    expect(open(none)).toMatchObject({ headline: "None could be checked", fullCheck: null, change: { text: "Nothing to compare with the run of" } });
+    expect(open(unseen).headline).toBe("No answers you can see");
+    expect(mapRunRows([unseen, before])[0]).toMatchObject({ passed: "-", change: null });
+    expect(mapRunHistory([none, before, run({ id: "eval-00" })], "eval-1").map((point) => point.id)).not.toContain("eval-1");
+  });
 });
 
 describe("mapRunRows", () => {
@@ -54,7 +99,7 @@ describe("mapRunRows", () => {
   });
 
   it("shows progress while running and placeholders before any case or version", () => {
-    const running = run({ status: "running", done: 0, passed: 0, expectedSources: 0, expectedCited: 0, medianLatencyMs: null, answerModel: null, corpusGenerationId: null });
+    const running = run({ status: "running", done: 0, scored: 0, passed: 0, expectedSources: 0, expectedCited: 0, medianLatencyMs: null, answerModel: null, corpusGenerationId: null });
     expect(mapRunRows([running])[0]).toMatchObject({
       statusLabel: "Running, 0 of 10", passed: "-", percent: 0, expectedCited: "-", latency: "-", model: "-", generation: "-", change: null,
     });
@@ -90,9 +135,9 @@ describe("mapRunHistory", () => {
   it("leaves out runs that asked other questions than the open one", () => {
     const runs = [
       run({ id: "mine-2", previousId: "mine-1" }),
-      run({ id: "theirs-2", total: 6, previousId: "theirs-1" }),
+      run({ id: "theirs-2", total: 6, done: 6, scored: 6, previousId: "theirs-1" }),
       run({ id: "mine-1" }),
-      run({ id: "theirs-1", total: 6 }),
+      run({ id: "theirs-1", total: 6, done: 6, scored: 6 }),
     ];
     expect(mapRunHistory(runs, "mine-2").map((point) => point.id)).toEqual(["mine-1", "mine-2"]);
     expect(mapRunHistory(runs, "theirs-1").map((point) => point.id)).toEqual(["theirs-1", "theirs-2"]);
@@ -117,7 +162,7 @@ describe("mapRunDetail", () => {
     previous: { id: "eval-0", startedAt: 500 },
     newlyFailing: ["eval-03"],
     newlyPassing: ["eval-04"],
-    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    hidden: 0,
     fullCheckPassed: 9,
     ...over,
   });
@@ -190,9 +235,11 @@ describe("mapRunDetail", () => {
   it.each([
     [{}, "8 of 10 passed"],
     [{ passed: 10 }, "All 10 passed"],
-    [{ status: "running" as const, done: 3, passed: 2 }, "2 of 3 passed so far"],
+    [{ scored: 8, passed: 7 }, "7 of 8 passed"],
+    [{ status: "running" as const, done: 1, scored: 0, passed: 0 }, "No answers you can see yet"],
+    [{ status: "running" as const, done: 3, scored: 3, passed: 2 }, "2 of 3 passed so far"],
     [{ status: "running" as const, done: 0, passed: 0 }, "No answers yet"],
-    [{ status: "interrupted" as const, done: 3, passed: 2 }, "2 of 3 passed before it stopped"],
+    [{ status: "interrupted" as const, done: 3, scored: 3, passed: 2 }, "2 of 3 passed before it stopped"],
     [{ status: "interrupted" as const, done: 0, passed: 0 }, "Stopped before the first answer"],
   ])("leads with the score: %j", (over, headline) => {
     expect(mapRunDetail(detail({ run: run(over) }), []).headline).toBe(headline);
@@ -226,13 +273,11 @@ describe("mapRunDetail", () => {
     });
   });
 
-  it("puts hidden questions in one line, and counts what flipped among them", () => {
-    const hidden = { total: 6, passed: 5, newlyFailing: 1, newlyPassing: 0 };
-    const view = mapRunDetail(detail({ hidden, newlyFailing: [], newlyPassing: [] }), []);
-    expect(view.hidden).toBe("6 questions about documents that aren't in the library or that you can't read, 5 passed");
-    expect(view.change).toMatchObject({ text: "1 newly failing since the run of", tone: "danger" });
+  it("says how many questions an admin can't see, and never how they went", () => {
+    const line = "about documents that aren't in the library or that you can't read";
+    expect(mapRunDetail(detail({ hidden: 6 }), []).hidden).toBe(`6 questions ${line}, not counted here`);
+    expect(mapRunDetail(detail({ hidden: 1 }), []).hidden).toBe(`1 question ${line}, not counted here`);
     expect(mapRunDetail(detail(), []).hidden).toBeNull();
-    expect(mapRunDetail(detail({ hidden: { ...hidden, total: 1, passed: 0 } }), []).hidden).toMatch(/^1 question about .+, 0 passed$/);
   });
 
   it("says what's left of a running run and what an interrupted run never answered", () => {

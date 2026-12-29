@@ -82,6 +82,7 @@ describe("mapAdminSettings", () => {
       { id: "github", kind: "github", status: "not_connected", connectable: false },
       { id: "support-desk", kind: "action", approval: false, status: "revoked" },
       { id: "google-drive", kind: "google-drive", status: "connected", connectable: true },
+      { id: "connected-apps", kind: "apps", status: "off" },
     ];
     expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
       { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected", connectable: false },
@@ -92,6 +93,12 @@ describe("mapAdminSettings", () => {
         description: "Keep documents from shared folders up to date",
         status: "connected",
         connectable: true,
+      },
+      {
+        id: "connected-apps",
+        name: "Claude and ChatGPT",
+        description: "People connect their own account and read only what they can read here. The text of documents they open goes to that app's company.",
+        status: "off",
       },
     ]);
   });

@@ -30,7 +30,7 @@ function item(
 
 const DSAR_ARRIVE = item(
   "[6]",
-  "nw_support_dsar_process",
+  "bw_support_dsar_process",
   "customer-data-access-requests.md",
   "How Requests Arrive",
   "Requests arrive through privacy@brightwell.example, the portal, or a support ticket. A request is not a ticket: it does not run on the Support SLA Policy clock, it runs on the 30-day response window.",
@@ -38,7 +38,7 @@ const DSAR_ARRIVE = item(
 
 const PRIVACY_RIGHTS = item(
   "[3]",
-  "nw_legal_privacy_policy",
+  "bw_legal_privacy_policy",
   "privacy-policy.md",
   "Individual Rights",
   "Brightwell responds within 30 days; where a request is complex or the volume is large, the response can be extended by up to 60 days, with notice to the requester. Deletion requests are completed within 30 days.",
@@ -46,7 +46,7 @@ const PRIVACY_RIGHTS = item(
 
 const HIRING_BONUS = item(
   "[1]",
-  "nw_hr_recruiting_interview",
+  "bw_hr_recruiting_interview",
   "recruiting-and-interview-policy.md",
   "Employee Referral Bonus",
   "Employees can refer candidates through the referral portal. The referral bonus is $1,000 per successful hire, paid in the first paycheck after the new hire completes 90 days of service.",
@@ -54,7 +54,7 @@ const HIRING_BONUS = item(
 
 const REFERRAL_PURPOSE = item(
   "[3]",
-  "nw_sales_referral_program",
+  "bw_sales_referral_program",
   "referral-program.md",
   "Purpose",
   "The referral program pays Brightwell employees for introducing new customers. The payout is a flat $2,000 per new customer, and the program is open to all employees.",
@@ -62,7 +62,7 @@ const REFERRAL_PURPOSE = item(
 
 const REFERRAL_RELATIONSHIP = item(
   "[4]",
-  "nw_sales_referral_program",
+  "bw_sales_referral_program",
   "referral-program.md",
   "Relationship to Other Policies",
   "The Recruiting and Interview Policy's referral bonus ($1,000 for hires) is a different program with a different payout, and the two are not interchangeable.",
@@ -70,7 +70,7 @@ const REFERRAL_RELATIONSHIP = item(
 
 const REFUND_DATA = item(
   "[3]",
-  "nw_finance_refund_policy",
+  "bw_finance_refund_policy",
   "refund-policy.md",
   "Refund and Data",
   "When a refund is granted for a full plan termination, the customer's data is scheduled for deletion 30 days after the refund is processed, under the Privacy Policy's deletion rules. Customers can request earlier deletion through the Customer Data Access Requests process (DSAR-####, 30-day response window).",
@@ -78,7 +78,7 @@ const REFUND_DATA = item(
 
 const DSAR_RESPONSE = item(
   "[10]",
-  "nw_support_dsar_process",
+  "bw_support_dsar_process",
   "customer-data-access-requests.md",
   "Response Windows",
   "Deletion requests are completed within 30 days: the data is deleted from production and from backups no later than the next backup cycle, per the Data Retention Policy.",
@@ -104,7 +104,7 @@ describe("hintedUncitedDocuments", () => {
     const question = "How long do we have to respond to a customer data access request?";
     const draft = "It runs on the 30-day response window. [6]";
     const groups = hintedUncitedDocuments(question, draft, [DSAR_ARRIVE, PRIVACY_RIGHTS]);
-    expect(groups.map((group) => group[0]?.documentId)).toEqual(["nw_legal_privacy_policy"]);
+    expect(groups.map((group) => group[0]?.documentId)).toEqual(["bw_legal_privacy_policy"]);
   });
 
   it("hints a single-word title on one match", () => {
@@ -113,7 +113,7 @@ describe("hintedUncitedDocuments", () => {
     const question = "What does the privacy rule say about the response window?";
     const draft = "It runs on the 30-day response window. [6]";
     const groups = hintedUncitedDocuments(question, draft, [DSAR_ARRIVE, PRIVACY_RIGHTS]);
-    expect(groups.map((group) => group[0]?.documentId)).toEqual(["nw_legal_privacy_policy"]);
+    expect(groups.map((group) => group[0]?.documentId)).toEqual(["bw_legal_privacy_policy"]);
   });
 
   it("hints the referral program through its contrast with the cited hiring bonus", () => {
@@ -130,7 +130,7 @@ describe("hintedUncitedDocuments", () => {
       "A customer received a full refund on a terminated annual plan and now wants their data deleted right away. What timelines apply?";
     const draft = "Data is scheduled for deletion 30 days after the refund is processed. [3]";
     const groups = hintedUncitedDocuments(question, draft, [REFUND_DATA, DSAR_RESPONSE]);
-    expect(groups.map((group) => group[0]?.documentId)).toEqual(["nw_support_dsar_process"]);
+    expect(groups.map((group) => group[0]?.documentId)).toEqual(["bw_support_dsar_process"]);
   });
 
   it("hints nothing when no title is named and nothing contrasts", () => {

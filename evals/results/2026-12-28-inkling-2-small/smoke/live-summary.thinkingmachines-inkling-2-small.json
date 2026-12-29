@@ -1,0 +1,212 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/thinkingmachines/inkling-2-small",
+  "questionsFile": "evals/results/2026-12-28-inkling-2-small/smoke-questions.json",
+  "harnessGitSha": "46b9b5c03a7f2131e3764bf6992a14ca1e0bb34e",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "d8b29fb11a52a9abc70fc3715386b551",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-default",
+  "generationId": "g-978577e4-32b6-425a-8257-330e10ddb09d",
+  "latency": {
+    "count": 10,
+    "total": 10,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4710,
+    "p50Ms": 5496,
+    "p95Ms": 8884
+  },
+  "results": [
+    {
+      "questionId": "bt003",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_executive_board_minutes_2026_q3"
+      ],
+      "retrievedDocumentIds": [
+        "bw_executive_executive_severance_policy",
+        "bw_executive_board_minutes_2026_q3",
+        "bw_executive_board_reporting_calendar",
+        "bw_executive_merger_and_acquisition_approval_policy"
+      ],
+      "sectionHit": false,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_executive_board_minutes_2026_q3. Cited expected documents but not an expected section (Item 4: Committee Reports)."
+    },
+    {
+      "questionId": "bt009",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_hr_employee_handbook",
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_finance_payroll_and_tax_withholding."
+    },
+    {
+      "questionId": "bt020",
+      "category": "single_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_contract_review_and_approval"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_customer_invoicing_and_payment_terms",
+        "bw_sales_deal_desk_playbook",
+        "bw_legal_contract_review_and_approval",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_deal_desk_playbook."
+    },
+    {
+      "questionId": "bt031",
+      "category": "trap",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_legal_nda_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_legal_nda_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_legal_nda_policy."
+    },
+    {
+      "questionId": "bt036",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_engineering_postmortem_inc_20931",
+        "bw_engineering_hub_error_code_reference"
+      ],
+      "retrievedDocumentIds": [
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_postmortem_inc_20931",
+        "bw_engineering_relay_connector_catalog"
+      ],
+      "sectionHit": false,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document. Cited expected documents but not an expected section (E4417: Message broker TLS handshake failed, Summary)."
+    },
+    {
+      "questionId": "bt037",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_operations_purchasing_and_vendor_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_hr_new_hire_onboarding_guide",
+        "bw_operations_purchasing_and_vendor_policy",
+        "bw_finance_customer_refund_policy"
+      ],
+      "sectionHit": true,
+      "liveRecall": 0.5,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "fail",
+      "detail": "Multi-hop answer missing citations for bw_finance_procurement_forms_guide."
+    },
+    {
+      "questionId": "bt038",
+      "category": "cross_doc",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_operations_business_continuity_policy"
+      ],
+      "retrievedDocumentIds": [
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_operations_business_continuity_policy",
+        "bw_hr_employee_handbook"
+      ],
+      "sectionHit": true,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited every expected document."
+    },
+    {
+      "questionId": "bt041",
+      "category": "table",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_sales_price_list_2027"
+      ],
+      "retrievedDocumentIds": [
+        "bw_sales_price_list_2027",
+        "bw_sales_proposal_and_quote_process"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_sales_price_list_2027."
+    },
+    {
+      "questionId": "bt043",
+      "category": "image",
+      "answerType": "grounded",
+      "citedDocumentIds": [
+        "bw_hr_org_chart"
+      ],
+      "retrievedDocumentIds": [
+        "bw_hr_org_chart"
+      ],
+      "sectionHit": null,
+      "liveRecall": 1,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "status": "pass",
+      "detail": "Grounded answer cited bw_hr_org_chart."
+    },
+    {
+      "questionId": "bt049",
+      "category": "unanswerable",
+      "answerType": "insufficient_evidence",
+      "citedDocumentIds": [],
+      "retrievedDocumentIds": [
+        "bw_hr_parental_leave_policy"
+      ],
+      "sectionHit": null,
+      "liveRecall": null,
+      "goldRetrievedUncited": [],
+      "vectorDegradedCount": 0,
+      "refusalReason": "model_abstained_with_evidence",
+      "status": "pass",
+      "detail": "Correct abstention for unanswerable."
+    }
+  ]
+}

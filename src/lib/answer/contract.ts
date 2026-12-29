@@ -256,11 +256,60 @@ function paragraphSupportedByCitations(
   if (cited.length === 0) {
     return false;
   }
-  return textSupportedByPassages(
-    paragraph.text,
-    cited.flatMap((item) => [item.section, item.text]),
-    previousChunkPassages(cited, evidence),
+  const context = previousChunkPassages(cited, evidence);
+  return (
+    textSupportedByPassages(paragraph.text, cited.flatMap((item) => [item.section, item.text]), context) ||
+    quotesFactLine(paragraph.text, cited.map((item) => item.text), context)
   );
+}
+
+const LIST_MARKER = /^(?:[-*+•]|\d{1,2}[.)])\s+/u;
+/** A short name, a colon, a space and a value, compared as `cellKey` writes them. A "#" heading or a table row is neither. */
+const LABEL_VALUE = /^[^:.!?|#]*\p{L}[^:.!?|#]*:\s[^|]*[\p{L}\p{N}][^|]*$/u;
+/** A line that is bold from end to end is a heading in all but name. */
+const BOLD_LINE = /^(\*\*|__)(?:(?!\1).)+\1$/u;
+const ENDS_SENTENCE = /[.!?][*_`]*$/u;
+
+function factLineKey(line: string): string {
+  return cellKey(line.trim().replace(LIST_MARKER, ""));
+}
+
+/**
+ * Where `passage` holds the paragraph as one whole "Label: value" line, a list marker and emphasis aside. Signs and
+ * punctuation count, so "24%" is not "24". A line that may be only a piece of one is left out: a chunk can start or stop
+ * inside a line, so its last one never counts and its first only with a list marker or `startsWhole` (it's known to be
+ * whole), and between other lines it needs a list marker, a blank line or a full stop at each end. Two things still
+ * pass: a heading in plain text, which looks like any other line, and a wrapped line that breaks after "approx.".
+ * A line with a bracketed number is left out, since "[5] days" would show as a citation and "days".
+ */
+export function factLineRanges(paragraph: string, passage: string, startsWhole: boolean): Array<{ start: number; end: number }> {
+  const key = factLineKey(withoutMarkers(paragraph));
+  if (!LABEL_VALUE.test(key)) return [];
+  const lines = passage.split("\n");
+  const found: Array<{ start: number; end: number }> = [];
+  let offset = 0;
+  lines.forEach((raw, at) => {
+    const line = raw.trim();
+    const [before, after] = [lines[at - 1]?.trim(), lines[at + 1]?.trim()];
+    const starts =
+      LIST_MARKER.test(line) || (before === undefined ? startsWhole : before === "" || ENDS_SENTENCE.test(before));
+    const ends = after !== undefined && (ENDS_SENTENCE.test(line) || after === "" || LIST_MARKER.test(after));
+    if (withoutMarkers(raw) === raw && starts && ends && !BOLD_LINE.test(line.replace(LIST_MARKER, "")) && factLineKey(line) === key) {
+      const start = offset + raw.length - raw.trimStart().length;
+      found.push({ start, end: start + line.length });
+    }
+    offset += raw.length + 1;
+  });
+  return found;
+}
+
+/**
+ * Whether a paragraph is one whole "Label: value" line of a cited passage's text. It lets through the facts too short
+ * for `claimChecker` ("Impact: Critical."). Give it the passages the paragraph cites and nothing else: many passages
+ * can hold the same short line, so it must never choose a citation. A section's heading states no fact, so it isn't one.
+ */
+export function quotesFactLine(paragraph: string, texts: string[], context: PreviousPassages): boolean {
+  return texts.some((text) => factLineRanges(paragraph, text, context.get(text)?.[0] === "").length > 0);
 }
 
 /**
@@ -642,7 +691,7 @@ export function claimChecker(passages: string[], context: PreviousPassages = new
   let tables: SourceTable[] | undefined;
   return (claim) => {
     if (claim.kind === "sentence") {
-      if (claim.text.split(" ").length < 3) return false;
+      if (isShort(claim.text)) return false;
       prose ??= passages.map(normalizeSupportText);
       return prose.some((passage) => passage.includes(claim.text));
     }
@@ -650,6 +699,18 @@ export function claimChecker(passages: string[], context: PreviousPassages = new
     tables ??= passages.flatMap((passage) => sourceTables(passage, passages, context));
     return tables.some((source) => tableBound(claim, source));
   };
+}
+
+/**
+ * Whether a paragraph has a sentence too short for `claimChecker`. The host adds no citation to one: another passage can
+ * hold its longer sentence and contradict the short one ("Impact: Low. Relay cannot deliver sync events.").
+ */
+export function hasShortSentence(claims: Claim[]): boolean {
+  return claims.some((claim) => claim.kind === "sentence" && isShort(claim.text));
+}
+
+function isShort(sentence: string): boolean {
+  return sentence.split(" ").length < 3;
 }
 
 /**
@@ -669,7 +730,7 @@ export function addSupportedCitations(
   }));
   return paragraphs.map((paragraph) => {
     const claims = paragraphClaims(paragraph.text);
-    if (claims.length === 0) {
+    if (claims.length === 0 || hasShortSentence(claims)) {
       return paragraph;
     }
     const cited = new Set(paragraph.citations);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toolDeadlineSignal } from "../agent/deadlines";
-import { meteredChatRunner, TokenMeter, UNKNOWN_USAGE, usageFromChatResponse } from "./token-usage";
+import { meteredChatRunner, watchedRunner, TokenMeter, UNKNOWN_USAGE, usageFromChatResponse } from "./token-usage";
 import { runUntilAborted } from "./workers-ai-chat";
 
 describe("usageFromChatResponse", () => {
@@ -66,6 +66,28 @@ describe("TokenMeter", () => {
     await expect(runner.run("m", {})).rejects.toThrow("provider down");
     expect(meter.totals()).toEqual({ inputTokens: 7, outputTokens: 3, cachedTokens: null, reasoningTokens: null });
     expect(meter.failedCalls).toBe(1);
+    expect(meter.serviceFailures).toBe(1);
+  });
+
+  it.each([
+    ["the service's refusal", undefined, 1],
+    ["our own deadline", new DOMException("deadline", "TimeoutError"), 0],
+    ["a person's Stop", new DOMException("stop", "AbortError"), 0],
+  ])("on a watched embedding or rerank call, counts %s apart from a chat call", async (_name, reason, expected) => {
+    const meter = new TokenMeter();
+    const abort = new AbortController();
+    if (reason) abort.abort(reason);
+    const runner = watchedRunner(
+      {
+        run: async () => {
+          throw new Error("429");
+        },
+      },
+      meter,
+    );
+    await expect(runner.run("m", {}, { signal: abort.signal })).rejects.toThrow("429");
+    expect(meter.serviceFailures).toBe(expected);
+    expect([meter.failedCalls, meter.totals()]).toEqual([0, UNKNOWN_USAGE]);
   });
 
   it.each([
@@ -82,6 +104,8 @@ describe("TokenMeter", () => {
     if (!failed) stop.abort();
     await expect(call).rejects.toMatchObject({ name: "AbortError" });
     expect(meter.failedCalls).toBe(failed);
+    // Neither our own deadline nor a Stop is the service's failure.
+    expect(meter.serviceFailures).toBe(0);
     settle({ usage: { prompt_tokens: 7, completion_tokens: 3 } });
     await Promise.resolve();
     expect(meter.failedCalls).toBe(failed);

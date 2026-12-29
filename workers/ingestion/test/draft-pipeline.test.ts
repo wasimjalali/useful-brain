@@ -1338,6 +1338,67 @@ describe("check budget and decision", () => {
     await env.CORPUS_DB.prepare("DELETE FROM drafts WHERE generation_id LIKE 'g-budget-%'").run();
   });
 
+  it("counts every run of a draft that keeps changing, and pauses it once the day's runs are used", async () => {
+    const now = Date.UTC(2026, 9, 9, 12);
+    const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
+    const id = draft.generationId;
+    const outcomes: string[] = [];
+    for (let run = 0; run <= DRAFT_CHECKS_PER_DAY; run += 1) {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'reconciling' WHERE id = ?").bind(id),
+        env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = ? WHERE generation_id = ?").bind(`run-${run}`, id),
+      ]);
+      outcomes.push(await reserveCheckRun(db(), id, `run-${run}`, now));
+      // Another file joins the draft, which ends that run.
+      await createUploadBatch(db(), {
+        generationId: id,
+        createdBy: "admin-test",
+        acl: readersToAcl({ kind: "everyone" }),
+        idempotencyKey: `key-change-${run}`,
+        files: [{ name: `change-${run}.md`, size: 5 }],
+        now,
+      });
+      expect(await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM draft_checks WHERE generation_id = ?").bind(id).first()).toEqual({ n: 0 });
+    }
+    expect(outcomes).toEqual([...Array<string>(DRAFT_CHECKS_PER_DAY).fill("started"), "paused"]);
+    // The next day starts from none.
+    await env.CORPUS_DB.prepare("UPDATE drafts SET finalize_owner = 'next-day' WHERE generation_id = ?").bind(id).run();
+    expect(await reserveCheckRun(db(), id, "next-day", now + 24 * 60 * 60 * 1000)).toBe("started");
+  });
+
+  it("gives the day's last run to one of two drafts that ask together", async () => {
+    const now = Date.UTC(2026, 9, 10, 12);
+    for (let index = 1; index < DRAFT_CHECKS_PER_DAY; index += 1) {
+      await claimedDraft(`g-together-${index}`);
+      expect(await reserveCheckRun(db(), `g-together-${index}`, "instance-a", now)).toBe("started");
+    }
+    await claimedDraft("g-together-a");
+    await claimedDraft("g-together-b");
+    let second: string | null = null;
+    // The other draft's reservation lands in full just before this one writes its row.
+    const racing = {
+      prepare: (sql: string) => {
+        const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
+          new Proxy(statement, {
+            get(target, key) {
+              if (key === "bind") return (...values: unknown[]) => wrap(target.bind(...values));
+              const value = Reflect.get(target, key) as unknown;
+              if ((key !== "run" && key !== "first") || !/INSERT INTO draft_checks/.test(sql)) {
+                return typeof value === "function" ? value.bind(target) : value;
+              }
+              return async () => {
+                second = await reserveCheckRun(db(), "g-together-b", "instance-a", now);
+                return (value as () => Promise<unknown>).call(target);
+              };
+            },
+          });
+        return wrap(env.CORPUS_DB.prepare(sql));
+      },
+    } as unknown as ReturnType<typeof db>;
+    const first = await reserveCheckRun(racing, "g-together-a", "instance-a", now);
+    expect([first, second]).toEqual(["paused", "started"]);
+  });
+
   it("decides pass only when every gate holds", () => {
     const ok = { reconciled: true, aclLeaks: 0, parityErrors: 0, liveRecall: 0.995, retrievalAvailable: true, documentsAdded: 2, documentsRemoved: 0 };
     expect(decideChecks(ok)).toEqual({ status: "passed", errorCode: null });

@@ -81,10 +81,14 @@ export async function recordDocumentRequest(
 /** How far back to look for another question. Only the same one asked this many times in a row hides what came before. */
 const EARLIER_MAX = 20;
 
-/** What was asked before a request's own question in its chat, the newest first. Empty without a chat. */
+/**
+ * What was asked before a request's own question in its chat, the newest first. Empty without a chat. A question asked
+ * again was read where the first one stands (its parent id), so what came before is taken from there.
+ */
 const EARLIER = `(SELECT json_group_array(json_object('content', content, 'chat', chat) ORDER BY created_at DESC, id DESC) FROM (
      SELECT earlier.content, earlier.conversation_id AS chat, earlier.created_at, earlier.id FROM messages answer
-     JOIN messages asked ON asked.id = answer.parent_user_message_id
+     JOIN messages own ON own.id = answer.parent_user_message_id
+     JOIN messages asked ON asked.id = COALESCE(own.parent_user_message_id, own.id)
      JOIN messages earlier ON earlier.conversation_id = asked.conversation_id AND earlier.role = 'user'
        AND earlier.created_at < asked.created_at
      WHERE answer.id = document_requests.message_id

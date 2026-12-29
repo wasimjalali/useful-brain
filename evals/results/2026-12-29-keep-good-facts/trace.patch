@@ -1,0 +1,45 @@
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index 4f2f283a..ee00bed8 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -1001,6 +1001,11 @@ export async function runKnowledgeAgent(input: {
+   ) {
+     early.releaseFinished(answerParagraphs(grounded, evidence) ?? [], covers);
+   }
++  const trace: Record<string, unknown> = {
++    question: input.question, rawFinal, beforeCover: grounded, covers, refusalFinal, refusalReason, searchFailed,
++    searches: toolCallsFromMessages(agent.state.messages).map((c) => [c.normalizedArguments, c.status]),
++    evidence: evidence.map((e) => [e.citationLabel, e.documentId, e.section, e.chunkId]),
++  };
+   if (covers && typeof grounded === "string") {
+     try {
+       budgets.assertWithinWallTime();
+@@ -1015,6 +1020,7 @@ export async function runKnowledgeAgent(input: {
+         ),
+       });
+       const extra = additions?.trim();
++      trace.additions = extra ?? null;
+       // enforce() passes text through unvalidated once the run counts as
+       // interrupted, so a wall timeout during the coverage call must drop
+       // the additions rather than accept them unchecked.
+@@ -1029,6 +1035,8 @@ export async function runKnowledgeAgent(input: {
+       // Keep the validated draft.
+     }
+   }
++  trace.final = grounded;
++  console.log(`TRACE ${JSON.stringify(trace)}`);
+ 
+   // The repair, recovery and coverage passes above run on their own
+   // deadlines, which can fire before the wall signal; their catches keep the
+diff --git a/src/lib/models/workers-ai-citation-repair.ts b/src/lib/models/workers-ai-citation-repair.ts
+index 08192828..6dbc7375 100644
+--- a/src/lib/models/workers-ai-citation-repair.ts
++++ b/src/lib/models/workers-ai-citation-repair.ts
+@@ -401,6 +401,7 @@ export function createWorkersAiCoveragePass(
+       .map((part) => part.text)
+       .join("")
+       .trim();
++    console.log(`COVERRAW ${JSON.stringify({ question, raw })}`);
+     if (!raw) {
+       return null;
+     }

@@ -1,6 +1,6 @@
 import { sha256Hex } from "../ingest/digests";
 import type { DirectoryRecord } from "./principal";
-import { hashPassword, verifyPassword } from "./password";
+import { verifyPassword } from "./password";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./password-rules";
 import {
   AuthInvalidCredentialsError,
@@ -145,20 +145,15 @@ export async function authenticateAccount(
   if ((await failedLoginCount(db, email, now)) >= MAX_FAILED_LOGINS) {
     throw new AuthRateLimitedError();
   }
-  // A removed account answers exactly like an unknown one: no enumeration.
+  // Sign-in takes the same steps for every email: a removed account and an unknown one answer like a wrong password.
   const user = await db
     .prepare(
       `SELECT id, email, name, password_hash FROM auth_users WHERE email = ? AND disabled_at IS NULL`,
     )
     .bind(email)
     .first<AuthUserRow>();
-  if (!user) {
-    await verifyPassword(password, await hashPassword("timing-pad"));
-    await recordFailedLogin(db, email, now);
-    throw new AuthInvalidCredentialsError();
-  }
-  const ok = await verifyPassword(password, user.password_hash);
-  if (!ok) {
+  const ok = await verifyPassword(password, user?.password_hash ?? null);
+  if (!user || !ok) {
     await recordFailedLogin(db, email, now);
     throw new AuthInvalidCredentialsError();
   }

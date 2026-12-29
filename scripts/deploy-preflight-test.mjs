@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { existenceCheck, targetResources } from './deploy-preflight.mjs'
+import { blockResources, existenceCheck, hasNamespace, targetResources } from './deploy-preflight.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const names = (target) => targetResources(target).map((r) => `${r.kind}:${r.name}`).sort()
@@ -37,9 +37,10 @@ test("each preview check matches a command in the runbook's Check section", () =
   }
 })
 
+// The token store for Claude and ChatGPT (decision 0023) is staging's alone, so it has no twin on the preview.
 test('staging mirrors preview on its own names', () => {
   assert.deepEqual(
-    names('staging'),
+    names('staging').filter((name) => name !== 'kv:OAUTH_KV'),
     names('preview').map((name) => name.replace('-preview-bge-m3', '-staging-bge-m3').replace(/-preview$/, '-staging')),
   )
 })
@@ -59,6 +60,14 @@ test('every database points at a migrations folder that exists', () => {
 test('R2 checks carry the bucket jurisdiction', () => {
   const bucket = targetResources('preview').find((r) => r.kind === 'r2')
   assert.deepEqual(existenceCheck(bucket, 'preview'), ['r2', 'bucket', 'info', 'useful-brain-sources-preview', '--jurisdiction', 'eu'])
+})
+
+test('a KV namespace must exist by its id, and one bound without an id fails', () => {
+  const [bound, unbound] = blockResources({ kv_namespaces: [{ binding: 'OAUTH_KV', id: 'a1' }, { binding: 'OAUTH_KV' }] }, 'x')
+  assert.deepEqual(existenceCheck(bound, 'staging'), ['kv', 'namespace', 'list'])
+  assert.equal(hasNamespace(bound, [{ id: 'a1', title: 'tokens' }]), true)
+  assert.equal(hasNamespace(bound, [{ id: 'b2', title: 'other' }]), false)
+  assert.equal(hasNamespace(unbound, [{ id: 'a1', title: 'tokens' }]), false)
 })
 
 test('production and unknown targets are refused', () => {

@@ -1685,7 +1685,7 @@ describe("retrieval availability", () => {
     expect(result.refusalReason).toBeUndefined();
   }, 20_000);
 
-  it("fails closed when any search in the turn failed, even beside a grounded draft", async () => {
+  it("keeps a grounded draft beside a failed search, with a part missing and no repair", async () => {
     const pipeline = await tinyPipeline();
     let calls = 0;
     const repairGroundedAnswer = vi.fn().mockResolvedValue(null);
@@ -1713,9 +1713,10 @@ describe("retrieval availability", () => {
       },
     });
 
-    // The second hop never ran, so the answer cannot be trusted as complete.
+    // The second hop never ran, so the answer is shown as incomplete.
     expect(calls).toBe(2);
-    expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+    expect(result.finalResponse).toBe("Employees accrue 1.5 days of leave per month.[1]");
+    expect(result.missingPart).toBe(true);
     expect(repairGroundedAnswer).not.toHaveBeenCalled();
   }, 20_000);
 
@@ -1832,7 +1833,7 @@ describe("retrieval availability", () => {
       expect(result.toolCalls[4]?.status).toBe("error");
     }, 20_000);
 
-    it("still fails closed on a real search error beside a blocked fifth search", async () => {
+    it("says a part is missing on a real search error beside a blocked fifth search", async () => {
       const pipeline = await tinyPipeline();
       let calls = 0;
       const result = await runKnowledgeAgent({
@@ -1856,7 +1857,8 @@ describe("retrieval availability", () => {
       });
 
       expect(calls).toBe(AGENT_BUDGETS.maxSearchKnowledge);
-      expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+      expect(result.finalResponse).toBe("Employees accrue 1.5 days of leave per month.[1]");
+      expect(result.missingPart).toBe(true);
       expect(result.refusalReason).toBeUndefined();
     }, 20_000);
 
@@ -2607,7 +2609,8 @@ describe("retrieval availability", () => {
       // The capped search sits beside an echo call, so its block is hard and
       // counted as a failed search even though the run continued.
       expect(executed).toHaveLength(1);
-      expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+      expect(result.finalResponse).toBe("Employees accrue 1.5 days of leave per month.[1]");
+      expect(result.missingPart).toBe(true);
     }, 20_000);
 
     it("counts a real error that shares a tool-call id with the capped call", async () => {

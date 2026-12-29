@@ -31,6 +31,12 @@
       "bucket_name": "useful-brain-sources-test"
     }
   ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "00000000000000000000000000000003"
+    }
+  ],
   "queues": {
     "producers": [
       {

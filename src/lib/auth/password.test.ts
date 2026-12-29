@@ -21,5 +21,7 @@ describe("password hashing", () => {
   it("rejects a truncated or unknown hash string without throwing", async () => {
     expect(await verifyPassword("secret", "not-a-hash")).toBe(false);
     expect(await verifyPassword("secret", "pbkdf2$sha256$100000$ab")).toBe(false);
+    expect(await verifyPassword("secret", "pbkdf2$sha256$100000$zz$zz")).toBe(false);
+    expect(await verifyPassword("secret", null)).toBe(false);
   });
 });

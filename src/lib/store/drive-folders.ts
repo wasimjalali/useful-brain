@@ -8,7 +8,8 @@
  */
 
 import type { DriveChange, DriveFolderAction, DriveFolderState } from "../contracts/drive-connector";
-import type { DriveDocument, DriveIssue, DriveIssueCode } from "../connectors/drive-listing";
+import type { DriveDocument, DriveIssue, DriveIssueCode, PdfRead, PdfTry } from "../connectors/drive-listing";
+import { PDF_READER } from "../ingest/pdf-reader";
 import type { UploadAcl } from "../ingest/upload-validation";
 import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
 import { DRIVE_LEDGER, failSync, SYNC_DEADLINE_MS, syncBatchId, type SyncStatus } from "./connector-syncs";
@@ -460,7 +461,7 @@ export async function driveDocuments(db: SqlExecutor, generationId: string, sour
     .bind(generationId, sourceId)
     .all<AclColumns & { document_id: string; file_name: string; metadata: string }>();
   return rows.results.map((row) => {
-    const metadata = JSON.parse(row.metadata) as { source_path?: unknown; source_sha?: unknown };
+    const metadata = JSON.parse(row.metadata) as { source_path?: unknown; source_sha?: unknown; pdf_reader?: unknown };
     if (typeof metadata.source_path !== "string" || typeof metadata.source_sha !== "string") {
       throw new Error("a Drive document has no recorded file id or version");
     }
@@ -470,6 +471,7 @@ export async function driveDocuments(db: SqlExecutor, generationId: string, sour
       version: metadata.source_sha,
       name: row.file_name,
       acl: toAcl(row),
+      pdfReader: typeof metadata.pdf_reader === "number" ? metadata.pdf_reader : null,
     };
   });
 }
@@ -487,6 +489,42 @@ export async function driveFileIssues(db: SqlExecutor, id: string): Promise<Driv
   }));
 }
 
+/** The folder's PDFs today's reader was tried on without changing a document. */
+export async function drivePdfReads(db: SqlExecutor, id: string): Promise<PdfTry[]> {
+  const rows = await db
+    .prepare(`SELECT file_id, version, failed_tries, tried_at FROM drive_pdf_reads WHERE drive_folder_id = ? AND reader = ?`)
+    .bind(id, PDF_READER)
+    .all<{ file_id: string; version: string; failed_tries: number; tried_at: number }>();
+  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version, failedTries: row.failed_tries, triedAt: row.tried_at }));
+}
+
+/** Counts a sync's try of a PDF that failed for a reason that may pass, at once: the sync itself may still fail. */
+export async function recordFailedPdfTry(
+  db: SqlExecutor,
+  input: { syncId: string; folderId: string; file: PdfRead; now?: number },
+): Promise<void> {
+  const isSame = "version = excluded.version AND reader = excluded.reader";
+  await db
+    .prepare(
+      `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader, failed_tries, tried_at, sync_id) VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET
+         failed_tries = CASE WHEN ${isSame} THEN failed_tries + (sync_id <> excluded.sync_id) ELSE 1 END,
+         version = excluded.version, reader = excluded.reader, tried_at = excluded.tried_at, sync_id = excluded.sync_id
+       WHERE NOT (${isSame} AND failed_tries = 0)`,
+    )
+    .bind(input.folderId, input.file.fileId, input.file.version, PDF_READER, input.now ?? Date.now(), input.syncId)
+    .run();
+}
+
+/** The text of a live document. */
+export async function liveBody(db: SqlExecutor, generationId: string, documentId: string): Promise<string | null> {
+  const row = await db
+    .prepare(`SELECT body FROM document_bodies WHERE generation_id = ? AND document_id = ?`)
+    .bind(generationId, documentId)
+    .first<{ body: string }>();
+  return row?.body ?? null;
+}
+
 /** A renamed folder, in Settings and beside its documents in Sources. */
 export async function renameDriveFolder(db: SqlExecutor, folder: DriveFolderRow, name: string, now = Date.now()): Promise<void> {
   await db.batch([
@@ -499,11 +537,11 @@ export type RecordedChange = DriveChange & { documentId: string };
 
 /**
  * What a sync that's about to end did: its changes, and the files it left out
- * in place of the last sync's. Only while it's still live, and safe to repeat.
+ * in place of the last sync's, and the PDFs it needn't read again. Only while it's still live, and safe to repeat.
  */
 export async function recordDriveResult(
   db: SqlExecutor,
-  input: { syncId: string; folderId: string; changes: RecordedChange[]; issues: DriveIssue[]; now?: number },
+  input: { syncId: string; folderId: string; changes: RecordedChange[]; issues: DriveIssue[]; read: PdfRead[]; now?: number },
 ): Promise<void> {
   const now = input.now ?? Date.now();
   const live = `EXISTS (SELECT 1 FROM drive_syncs WHERE id = ? AND status IN ('queued', 'running'))`;
@@ -519,6 +557,14 @@ export async function recordDriveResult(
          FROM json_each(?) WHERE ${live}`,
       )
       .bind(input.folderId, now, JSON.stringify(input.issues), input.syncId),
+    db
+      .prepare(
+        `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader, failed_tries, tried_at, sync_id)
+         SELECT ?, value ->> 'fileId', value ->> 'version', ?, 0, ?, ? FROM json_each(?) WHERE ${live}
+         ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET version = excluded.version, reader = excluded.reader,
+           failed_tries = 0, tried_at = excluded.tried_at, sync_id = excluded.sync_id`,
+      )
+      .bind(input.folderId, PDF_READER, now, input.syncId, JSON.stringify(input.read), input.syncId),
   ]);
 }
 
@@ -570,7 +616,8 @@ export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
  * from. Everything is read in the promotion's own batch: the folder still
  * connected with publishing on, under an active admin, with the readers this
  * draft carries; the draft opened by that folder's sync and holding nothing
- * else; every check passed with 0 leaks; the live generation still the one the
+ * else (the folder's readers on a document whose file can't be read are the
+ * sync's own); every check passed with 0 leaks; the live generation still the one the
  * draft was built on. After a rollback nothing publishes by itself until an
  * admin promotes something, or the next sync would undo it. False when it
  * isn't allowed, which is the normal case for any other draft.
@@ -602,7 +649,14 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND c.status = 'passed' AND c.reconciled = 1 AND c.acl_leaks = 0
       )
       AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
-      AND NOT EXISTS (SELECT 1 FROM draft_actions WHERE generation_id = ? AND kind <> 'recheck')
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
+        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
+          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
+          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
+          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
+        )
+      )
       AND NOT (${ROLLED_BACK})`,
     params: [
       sync.id,
@@ -611,6 +665,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
       generationId,
       generationId,
       syncBatchId(sync.id),
+      sync.id,
       generationId,
     ],
   };
