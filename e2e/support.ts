@@ -67,7 +67,7 @@ export async function settle(
 // Text that changes from run to run or day to day: dates, weekdays, relative times, durations, clock times and ids.
 // Each match is replaced with the same placeholder before a shot, so the layout around it stays the same too. Order
 // matters: longer forms first.
-const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)"; // en-GB writes "Sept"
 const WEEKDAY = "(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)";
 const DYNAMIC_TEXT: RegExp[] = [
   /\b[a-z]{1,4}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // prefixed UUID ids (g-…, c-…)
