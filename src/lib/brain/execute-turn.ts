@@ -96,7 +96,7 @@ export type ExecuteTurnInput = {
   corpus?: CorpusSql;
   vectorize?: VectorizeIndex;
   ai?: WorkersAiRunner;
-  /** A meter the caller reads after the turn, answered or thrown: an eval asks a turn again on the service's failures. */
+  /** A meter the caller reads after the turn, answered or thrown: an eval asks a turn again on the service's failures, or on a failed search. */
   meter?: TokenMeter;
   lockFor(conversationId: string): ConversationLockStub;
   /**
@@ -246,31 +246,33 @@ async function executeTurnFull(
     search: async (args) => {
       const searchStartedAt = Date.now();
       searchesInFlight += 1;
-      const timed = basePipeline
+      const running = basePipeline
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
         .then((result) => ({ result, endedAt: Date.now() }));
-      const recorded = inCallOrder(timed, ({ result, endedAt }) => {
-        // A Stop that lands while this search waits its turn records nothing, as the ledger does.
-        args.signal?.throwIfAborted();
-        searches.push({
-          query: args.query,
-          startedAt: searchStartedAt,
-          endedAt,
-          hits: result.hits.length,
-          trace: result.trace,
-        });
-        firstSearchPassages ??= result.hits.length;
-        events.noteSearch(result.hits);
-        return result;
-      });
-      // The tool stops waiting at the deadline, even when the search itself is still running.
-      return (args.signal ? awaitWithDeadline(recorded, args.signal) : recorded).finally(() => {
+      // The deadline covers this search only, so one that hangs gives up its place in line when its own time is up.
+      const search = args.signal ? awaitWithDeadline(running, args.signal) : running;
+      void inCallOrder(search.catch(() => null), (found) => {
         searchesInFlight -= 1;
-        // A Stop aborts with AbortError and says nothing; a search that ran out of time (TimeoutError) doesn't stop the turn.
-        if (!args.signal?.aborted || args.signal.reason?.name === "TimeoutError") {
-          sendReading();
+        // A Stop aborts with AbortError and records nothing, as in the ledger. A deadline (TimeoutError) doesn't stop
+        // the turn, and one that ends while a finished search waits its turn takes nothing from it.
+        if (args.signal?.aborted && args.signal.reason?.name !== "TimeoutError") {
+          return;
         }
+        if (found) {
+          searches.push({
+            query: args.query,
+            startedAt: searchStartedAt,
+            endedAt: found.endedAt,
+            hits: found.result.hits.length,
+            trace: found.result.trace,
+          });
+          firstSearchPassages ??= found.result.hits.length;
+          events.noteSearch(found.result.hits);
+        }
+        sendReading();
       });
+      // The tool gets its result, or the failure, without the wait for earlier searches: its deadline is still running.
+      return (await search).result;
     },
   };
   // Every chat call of the turn reports its tokens here; stored with the answer.
@@ -321,7 +323,7 @@ async function executeTurnFull(
       // error or an exhausted wall-time budget. Like a failed search, it is
       // unavailable, never an insufficient-evidence answer.
       if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
-        throw new WorkerUnavailableError();
+        throw unavailable(result, tokenMeter);
       }
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
       // `inForce` was for the model: like a stored answer, this one doesn't carry it.
@@ -552,7 +554,7 @@ async function executeTurnFull(
     // unavailable, so the member sees a retryable failure instead of a
     // quiet "stopped" turn or an insufficient-evidence answer.
     if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
-      throw new WorkerUnavailableError();
+      throw unavailable(result, tokenMeter);
     }
     markStage("writing");
     let rawModelJson = structuredJsonFromGroundedProse(result.finalResponse, result.evidence);
@@ -675,6 +677,13 @@ async function executeTurnFull(
     cancellationWatchStop.abort();
     await cancellationWatch;
   }
+}
+
+/** The error of a turn with no answer. The error is the same whatever the cause, so a failed search is noted on the meter. */
+function unavailable(result: RunForSideData, meter: TokenMeter): WorkerUnavailableError {
+  // An aborted run ended on a model error or an exhausted budget, whatever its searches did.
+  meter.endedByFailedSearch = result.searchFailed && !result.aborted;
+  return new WorkerUnavailableError();
 }
 
 /**

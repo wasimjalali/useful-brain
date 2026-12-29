@@ -12,6 +12,7 @@ import {
   type EvalRunMessage,
   type EvalRunQueue,
 } from "../../../src/lib/brain/eval-run";
+import { AGENT_BUDGETS } from "../../../src/lib/agent/budgets";
 import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
 import { RERANKER_MODEL } from "../../../src/lib/retrieve/rerank";
 import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
@@ -640,6 +641,29 @@ function repairLimitedAi(limited: boolean) {
   };
 }
 
+const d1Down = async (): Promise<never> => {
+  throw new Error("D1_ERROR: network connection lost");
+};
+
+/** The seeded corpus, but reads for a search with this word in its query end as `read` does. */
+function corpusFailingOn(word: string, read: () => Promise<never>): typeof env.CORPUS_DB {
+  return {
+    batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
+    prepare: (sql: string) => {
+      const statement = env.CORPUS_DB.prepare(sql);
+      return {
+        bind: (...values: unknown[]) =>
+          values.some((value) => typeof value === "string" && value.includes(word))
+            ? { all: read, first: read, run: read }
+            : statement.bind(...values),
+        all: () => statement.all(),
+        first: () => statement.first(),
+        run: () => statement.run(),
+      };
+    },
+  } as unknown as typeof env.CORPUS_DB;
+}
+
 describe("a question whose turn had a failed model call", () => {
   const ask = (runId: string, index: number, attempt: number, limited = true) =>
     advanceEvalRun({
@@ -804,24 +828,7 @@ describe("a question whose turn had a failed model call", () => {
       };
     };
     // D1 fails the second search only, so no model call fails.
-    const corpus = {
-      batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
-      prepare: (sql: string) => {
-        const statement = env.CORPUS_DB.prepare(sql);
-        return {
-          bind: (...values: unknown[]) => {
-            if (values.some((value) => typeof value === "string" && value.includes("zebra"))) {
-              const down = async () => { throw new Error("D1_ERROR: network connection lost"); };
-              return { all: down, first: down, run: down };
-            }
-            return statement.bind(...values);
-          },
-          all: () => statement.all(),
-          first: () => statement.first(),
-          run: () => statement.run(),
-        };
-      },
-    } as unknown as typeof env.CORPUS_DB;
+    const corpus = corpusFailingOn("zebra", d1Down);
     const askOnce = (attempt: number) =>
       advanceEvalRun({
         operations: env.OPERATIONS_DB,
@@ -837,6 +844,70 @@ describe("a question whose turn had a failed model call", () => {
     expect(await askOnce(EVAL_QUESTION_TRIES)).toBe("done");
     // Grounded: the turn kept a partial answer, and it's neither a pass nor a fail.
     expect(await cases("eval-half-searched")).toMatchObject([{ status: "unchecked", answerType: "grounded" }]);
+  });
+
+  /** One ask whose only search reads the corpus as `read` does; the model then answers. */
+  const askWithFailedSearch = (runId: string, attempt: number, read: () => Promise<never>, onAnswering = () => {}) => {
+    let chatCalls = 0;
+    const search = { id: "call-1", type: "function", function: { name: "search_knowledge", arguments: '{"query":"zebra policy"}' } };
+    const ai = {
+      run: async () => {
+        chatCalls += 1;
+        if (chatCalls === 2) onAnswering();
+        const message = chatCalls === 1 ? { content: null, tool_calls: [search] } : { content: "The release notes cover 2026." };
+        return { choices: [{ finish_reason: chatCalls === 1 ? "tool_calls" : "stop", message }] };
+      },
+    };
+    return advanceEvalRun({
+      operations: env.OPERATIONS_DB,
+      corpus: env.CORPUS_DB,
+      runId,
+      index: 0,
+      attempt,
+      queue,
+      turn: { corpus: corpusFailingOn("zebra", read), ai, lockFor: (id: string) => env.CONVERSATION.getByName(id) },
+    });
+  };
+
+  it.each(["d1", "time-limit"])("isn't scored when a failed search left the turn without an answer (%s)", async (name) => {
+    const runId = `eval-search-${name}`;
+    await seedRun({ id: runId, status: "running", startedAt: Date.now() });
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    let limit = new AbortController();
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      if (ms !== AGENT_BUDGETS.readToolTimeoutMs) return timeout(ms);
+      limit = new AbortController();
+      return limit.signal;
+    });
+    const hangsToTheLimit = () => {
+      limit.abort(new DOMException("timed out", "TimeoutError"));
+      return new Promise<never>(() => {});
+    };
+    const read = name === "d1" ? d1Down : hangsToTheLimit;
+    try {
+      expect(await askWithFailedSearch(runId, 1, read)).toBe("ask_again");
+      expect(await cases(runId)).toEqual([]);
+      expect(await askWithFailedSearch(runId, EVAL_QUESTION_TRIES, read)).toBe("done");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await cases(runId)).toMatchObject([{ status: "unchecked", answerType: "error", citedDocumentIds: [] }]);
+  });
+
+  it("is a failed question, asked once, when the turn used up its budget, even with a failed search in it", async () => {
+    await seedRun({ id: "eval-budget", status: "running", startedAt: Date.now() });
+    const realNow = Date.now;
+    let offset = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() + offset);
+    const useUpWallTime = () => {
+      offset = AGENT_BUDGETS.wallTimeMs + 1_000;
+    };
+    try {
+      expect(await askWithFailedSearch("eval-budget", 1, d1Down, useUpWallTime)).toBe("done");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await cases("eval-budget")).toMatchObject([{ status: "fail", answerType: "error" }]);
   });
 });
 
