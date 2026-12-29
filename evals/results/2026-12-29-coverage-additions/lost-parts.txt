@@ -1,0 +1,150 @@
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [5] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply not asked
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [3]
+RUNS branch2-two-2
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [6] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply not asked
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / pricing, roadmap, security or financial discussions; [1] / NDAs have a fixed three-year term. [3]
+RUNS base-two-1
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [7] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply not asked
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [3]
+RUNS branch-two-2
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [8] bw_legal_data_processing_addendum_handbook > Body (not in the key), in draft false, after grounding false, in coverage reply not asked
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [5]
+RUNS three-part-5, three-part-6
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [8] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply not asked
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [5]
+RUNS final-2
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [8] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply not asked
+DROPPED Examples include: pricing, roadmap, security or financial discussions;
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [4]
+RUNS final-1
+
+## b2047 (search cap) +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [9] bw_legal_nda_policy > Who Can Sign (not in the key); [11] bw_legal_data_processing_addendum_handbook > Body (not in the key), in draft false, after grounding false, in coverage reply not asked
+DROPPED Examples include: pricing, roadmap, security or financial discussions;
+ANSWER An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [4]
+RUNS final-3
+
+## b2047 (search cap) refused
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST must be signed before: passages that state it: [2] bw_legal_nda_policy > When an NDA Is Required; [4] bw_legal_ip_and_confidentiality_policy > Related Policies (not in the key); [6] bw_legal_contract_review_and_approval > Related Policies (not in the key), in draft true, after grounding false, in coverage reply not asked
+LOST 3 years: passages that state it: none retrieved, in draft false, after grounding false, in coverage reply not asked
+LOST 5 business days: passages that state it: none retrieved, in draft false, after grounding false, in coverage reply not asked
+DROPPED An NDA must be signed before any confidential information is shared with an outside party.
+ANSWER I do not have enough retrieved evidence to answer that question.
+RUNS branch-two-2
+
+## b2047 +line
+Q: A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+LOST 5 business days: passages that state it: [8] bw_legal_nda_policy > Who Can Sign (not in the key), in draft false, after grounding false, in coverage reply false
+ANSWER An NDA must be signed before any confidential information is shared with an outside party.[1] / pricing, roadmap, security or financial discussions;[1] / NDAs have a fixed three-year term.[5] / Public information does not need an NDA. This includes published pricing, released product documentation, marketing material and press releases. [1]
+RUNS three-part-4
+
+## bh002
+Q: A customer wants compensation because their Relay sync stalled for two days. Which process does that request go through, and how much can the support manager offer?
+LOST Customer Complaint Escalation Path: passages that state it: [16] bw_support_support_sla_policy > Related Policies (not in the key); [18] bw_support_ticket_priority_policy > Communication Standards (not in the key), in draft false, after grounding false, in coverage reply false
+ANSWER Complaints have their own escalation levels, ESC-1 to ESC-4. [14] / An apology is not a complaint, but a request for a manager, a demand for compensation or a statement that the customer is leaving because of how an issue was handled is. [14] / The support manager can offer goodwill up to $2,000. [9]
+RUNS base-whole-2
+
+## bt030
+Q: A friend I recommended just got hired as a finance analyst. What bonus do I get and when is it paid?
+UNCITED bw_hr_new_hire_onboarding_guide, retrieved true
+ANSWER The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire. [1] / It is paid after the new hire completes 90 days of employment. [1]
+RUNS branch-tuning-1, branch2-tuning-1, tuning-1
+
+## bt034
+Q: A prospect wants 27% off a deal. Who has to approve a discount that size?
+UNCITED bw_sales_deal_desk_playbook, retrieved true
+ANSWER | Total discount on the deal | Who approves | / |---|---| / | Above 25% | CFO | / [2]
+RUNS tuning-1
+
+## bt037
+Q: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?
+UNCITED bw_finance_budget_planning_and_forecasting, retrieved true
+ANSWER Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold. [1] / Over $2,500, up to $25,000 Director F-110 [1] / | $2,500-$25,000 | Director, plus the F-110 | None | F-110 | [2]
+RUNS branch-tuning-1
+
+## bt037
+Q: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?
+UNCITED bw_finance_budget_planning_and_forecasting, retrieved true
+ANSWER Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold. [1] / Over $2,500, up to $25,000 — Director — F-110 [1] / | $2,500-$25,000 | Director, plus the F-110 | None | F-110 | [2]
+RUNS tuning-1
+
+## bt037
+Q: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?
+UNCITED bw_finance_budget_planning_and_forecasting, retrieved true
+UNCITED bw_finance_procurement_forms_guide, retrieved true
+DROPPED | Purchase value | Approval | Other requirements |
+DROPPED | Over $2,500, up to $25,000 | Director | F-110 |
+ANSWER If a purchase is not in the budget, Finance does not approve it.[1] / Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.[1]
+RUNS branch2-tuning-1
+
+CUT b2015: A consultant wants to send us a customer for Lantern Plus. What share of the first year's revenue does a referral partner earn, plus what is the list price in USD?
+  DROPPED SKU: LTN-PLS; Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350; EUR: 1255.5; CAD: 1836; Minimum: none
+  ANSWER  Referral partners** earn 8% of the first year's revenue from a referred customer.[1] / Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350; EUR: 1255.5; CAD: 1836; Minimum: none [2]
+  RUNS branch2-two-1
+CUT b2025: My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who has to approve a settlement if it becomes a formal dispute?
+  DROPPED | Total contract value (TCV) | Who approves and signs |
+  DROPPED | Up to $100,000 | Sales director |
+  ANSWER  Billing responds within 5 business days.[1] / The General Counsel approves every settlement document before signature.[7] / The CFO approves settlements over the amount set in the signature authority rules in the Contract Review and Approval policy.[7]
+  RUNS branch-two-1
+CUT b2041: We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, and when is the retrospective due?
+  DROPPED The on-call engineering director approves the emergency and the CAB chair ratifies the change within **2 business days**.
+  ANSWER  Each emergency deployment has a retrospective filed within **5 business days**.[1] / The on-call engineering director approves the emergency and the CAB chair ratifies it, as set out in the Change Management Policy. [1]
+  RUNS branch-two-2, branch2-two-2
+CUT b2047 (search cap): A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+  DROPPED An NDA must be signed before any confidential information is shared with an outside party.
+  ANSWER  I do not have enough retrieved evidence to answer that question.
+  RUNS branch-two-2
+CUT b2047 (search cap): A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?
+  DROPPED Examples include: pricing, roadmap, security or financial discussions;
+  ANSWER  An NDA must be signed before any confidential information is shared with an outside party. [1] / NDAs have a fixed three-year term. [4]
+  RUNS final-1, final-3
+CUT bh006: One of our contractors bought a software license for the job. Which policy is it paid back under, and above what amount does Procurement review the claim?
+  DROPPED In practice that means: software licenses that the engagement needs
+  ANSWER  Contractor expenses are reimbursed under the Contractor Expense Policy, not the Employee Expense Policy.[3] / A contractor can claim only the expenses written into their engagement.[1] / software licenses that the engagement needs[1] / Claims over $1,500 also need review by Procurement before payment.[9]
+  RUNS base-whole-1
+CUT bp003: I'm flying to a customer in the US. How far ahead should I book the flight, what's the nightly cap for the hotel, and which airport lounge can I use?
+  DROPPED | Location | Nightly cap |
+  ANSWER  Book flights at least 14 days ahead wherever the schedule allows.[1][3][7] / United States $260 [3]
+  RUNS base-partial-2
+CUT bt037: Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?
+  DROPPED | Purchase value | Approval | Other requirements |
+  DROPPED | Over $2,500, up to $25,000 | Director | F-110 |
+  ANSWER  If a purchase is not in the budget, Finance does not approve it.[1] / Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.[1]
+  RUNS branch2-tuning-1
+CUT bt039: An enterprise customer approved for net 45 has a contract starting March 1, 2027 and pays its first invoice exactly on the due date. In which month is the rep's commission paid?
+  DROPPED Invoice raised March 1, 2027; net 45 makes it due April 15, 2027, so the customer pays in April 2027 and the commission is paid in May 2027.
+  ANSWER  The first invoice is raised at contract start, using the quote's prices and terms.[1] / Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.[2] / Commission is paid monthly, in the month after the customer pays its first invoice.[4]
+  RUNS tuning-1
+CUT bt039: An enterprise customer approved for net 45 has a contract starting March 1, 2027 and pays its first invoice exactly on the due date. In which month is the rep's commission paid?
+  DROPPED The invoice is raised March 1, 2027, so on net 45 it falls due April 15, 2027; the customer pays in April 2027, and the rep's commission is therefore paid in May 2027.
+  ANSWER  The first invoice is raised at contract start, using the quote's prices and terms.[1] / Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.[2] / Commission is paid monthly, in the month after the customer pays its first invoice.[7]
+  RUNS branch-tuning-1
+CUT bt039: An enterprise customer approved for net 45 has a contract starting March 1, 2027 and pays its first invoice exactly on the due date. In which month is the rep's commission paid?
+  DROPPED The invoice is raised March 1, 2027, so with net 45 it is due April 15, 2027; the customer pays in April 2027, and the commission is paid in **May 2027**.
+  ANSWER  The first invoice is raised at contract start, using the quote's prices and terms.[1] / Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.[2] / Commission is paid monthly, in the month after the customer pays its first invoice.[4]
+  RUNS branch2-tuning-1
+CUT bt039: An enterprise customer approved for net 45 has a contract starting March 1, 2027 and pays its first invoice exactly on the due date. In which month is the rep's commission paid?
+  DROPPED With the contract starting March 1, 2027, the first invoice is raised March 1, 2027 and, on net 45, is due and paid on April 15, 2027 — so the commission is paid in May 2027.
+  ANSWER  Commission is paid monthly, in the month after the customer pays its first invoice.[7] / The first invoice is raised at contract start, using the quote's prices and terms.[1] / Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.[2]
+  RUNS v18a-tuning-1
+19 failed turns left out. 758 answerable tuning turns, 18 miss a part
+Salvage run on every draft, needed or not: 0 differ with headings, 1953 don't

@@ -14,7 +14,7 @@ import {
   type PersonView,
 } from "../../../src/lib/contracts/people";
 import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
-import { removePerson, setPersonRole } from "../../../src/lib/store/people";
+import { listPeople, removePerson, setPersonRole } from "../../../src/lib/store/people";
 import { CORPUS_DOCUMENT_IDS, EXPECTED_READABLE, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -286,6 +286,68 @@ describe("GET /admin/people search and pages", () => {
     expect(found.people.map((p) => p.id)).toEqual(expect.arrayContaining(ids));
     expect(found.matched).toBe(found.people.length);
     expect(found.total).toBeGreaterThan(PEOPLE_PAGE_SIZE);
+  });
+
+  it.each(["élodie", "Élodie", "elodie", "ELODIE MARTIN"])("finds accented and plain names by %j", async (query) => {
+    for (const [id, name] of [
+      ["accent-composed", "Élodie Martin"],
+      ["accent-decomposed", "Élodie Stored Apart".normalize("NFD")],
+      ["accent-plain", "Elodie Plain"],
+    ] as const) {
+      await seedSessionUser({ id, email: `${id}@accents.example`, name, roles: ["standard"], departments: ["sales"] });
+    }
+    const found = await list(new URLSearchParams({ q: query }).toString());
+    const expected = query === "ELODIE MARTIN" ? ["accent-composed"] : ["accent-composed", "accent-decomposed", "accent-plain"];
+    expect(found.people.map((p) => p.id).sort()).toEqual(expected);
+    expect(found.matched).toBe(expected.length);
+  });
+
+  it("pages a search, counting every match", async () => {
+    const first = await list("q=paged%20person");
+    const second = await list(`q=paged%20person&offset=${PEOPLE_PAGE_SIZE}`);
+    expect(first.people).toHaveLength(PEOPLE_PAGE_SIZE);
+    expect(first.matched).toBe(PEOPLE_PAGE_SIZE + 3);
+    expect(second.matched).toBe(first.matched);
+    expect(new Set([...first.people, ...second.people].map((p) => p.id)).size).toBe(first.matched);
+  });
+
+  it("reads each person's own messages for last active, not everyone's", async () => {
+    const db = env.OPERATIONS_DB;
+    await db.batch(
+      Array.from({ length: 20 }, (_, chat) => [
+        db
+          .prepare(`INSERT INTO conversations (id, owner_principal_id, title, created_at, updated_at) VALUES (?, ?, 'Chat', 1, 1)`)
+          .bind(`reads-${chat}`, `page-${chat}`),
+        ...Array.from({ length: 50 }, (_, turn) =>
+          db
+            .prepare(`INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at) VALUES (?, ?, 'user', 'Hi', 'completed', 1, 1)`)
+            .bind(`reads-${chat}-${turn}`, `reads-${chat}`),
+        ),
+      ]).flat(),
+    );
+    let rowsRead = 0;
+    const metered = {
+      prepare: (sql: string) => {
+        const statement = db.prepare(sql);
+        return {
+          bind: (...params: unknown[]) => {
+            const bound = statement.bind(...params);
+            return {
+              all: async () => {
+                const result = await bound.all();
+                rowsRead += result.meta.rows_read;
+                return result;
+              },
+              first: () => bound.first(),
+            };
+          },
+        };
+      },
+    } as unknown as Parameters<typeof listPeople>[0];
+    const found = await listPeople(metered, undefined, "member-jordan", { query: "page-7@paging" });
+    expect(found.people.map((p) => p.id)).toEqual(["page-7"]);
+    // Over 50 people and 1,000 messages: walking every message per person reads tens of thousands of rows.
+    expect(rowsRead).toBeLessThan(10_000);
   });
 
   it("counts the admins who can sign in, and lists only admins with role=admin", async () => {

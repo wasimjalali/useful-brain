@@ -62,6 +62,8 @@ export type EvalQuestion = {
   mustNotCiteDocumentIds?: string[];
   /** What the answer must say: one list of accepted spellings per fact, and every fact is needed. */
   expectedFacts?: string[][];
+  /** What the documents contradict: an answer that says one, and doesn't deny it, fails whatever facts it states. */
+  wrongStatements?: string[];
   note: string;
 };
 

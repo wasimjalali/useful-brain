@@ -209,6 +209,21 @@ describe("a Drive folder into its own draft", () => {
     expect(drive.calls.filter((call) => call.startsWith("download") || call.startsWith("export"))).toEqual([`download ${DEPLOYS}`]);
   });
 
+  it("records a renamed and moved file as a new version with the same bytes, and an edited one with other bytes", async () => {
+    const recorded = async (generationId: string) => {
+      const row = (await documents(generationId)).find(({ metadata }) => JSON.parse(metadata).source_path === DEPLOYS)!;
+      const { source_sha: version, content_sha: bytes } = JSON.parse(row.metadata) as Record<string, string>;
+      return { name: row.file_name, version, bytes };
+    };
+    const first = await recorded(await synced());
+    expect(first.bytes).toMatch(/^[0-9a-f]{64}$/);
+    drive.file(DEPLOYS, "Releases.md", "# Deploys\n\nDeploys go out on Tuesdays.");
+    const renamed = await recorded(await synced());
+    expect(renamed).toEqual({ name: "Releases.md", version: expect.not.stringMatching(first.version!), bytes: first.bytes });
+    drive.file(DEPLOYS, "Releases.md", "# Deploys\n\nDeploys go out on Thursdays.");
+    expect((await recorded(await synced())).bytes).not.toBe(first.bytes);
+  });
+
   it("opens no draft when nothing changed, and keeps one row for its hourly checks", async () => {
     await synced();
     const first = await queue();
