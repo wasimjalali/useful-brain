@@ -711,7 +711,8 @@ describe("settings that aren't live yet", () => {
       await sync("no_changes");
       expect(await unsynced()).toBe(false);
       await rollBack(published);
-      await point("docs");
+      expect(await unsynced()).toBe(false);
+      await rollBack(docs);
       expect(await unsynced()).toBe(true);
 
       // Back to before any GitHub files.
