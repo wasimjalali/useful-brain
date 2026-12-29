@@ -24,6 +24,8 @@ import type { VectorInventory } from "./vector-inventory";
 
 /** Draft checks per UTC day. Above it a draft waits as "paused". */
 export const DRAFT_CHECKS_PER_DAY = 10;
+/** From this many check runs in a UTC day, a sync reads no old PDF again: the rest of the day's are for people and real edits. */
+export const REREAD_CHECKS_PER_DAY = 6;
 export { DRAFT_LIVE_RECALL_FLOOR };
 export const RETRIEVAL_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
@@ -556,6 +558,16 @@ export function aggregateRecall(batches: RetrievalBatchResult[]): {
 export function startOfUtcDay(now: number): number {
   const date = new Date(now);
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+/** Whether a sync may still read old PDFs again today, which can open a draft and use a check run. */
+export async function hasRereadBudget(db: SqlExecutor, now = Date.now()): Promise<boolean> {
+  const since = startOfUtcDay(now);
+  const row = await db.prepare(`SELECT ${CHECK_RUNS_SINCE} AS runs`).bind(since, since).first<{ runs: number }>();
+  if (!row) {
+    throw new Error("the day's check runs couldn't be counted");
+  }
+  return row.runs < REREAD_CHECKS_PER_DAY;
 }
 
 /**

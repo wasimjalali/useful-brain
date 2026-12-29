@@ -29,6 +29,7 @@ import {
 } from "../../../src/lib/connectors/drive-listing";
 import { planRateLimitWait } from "../../../src/lib/connectors/github-rate-limit";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
+import { hasRereadBudget } from "../../../src/lib/ingest/draft-checks";
 import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { isPdf } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES } from "../../../src/lib/ingest/upload-validation";
@@ -211,6 +212,12 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
     read: await drivePdfReads(host.db, folder.id),
     retry: sync.trigger === "manual",
   });
+  // Decided before a draft opens: one paused for want of a check run would hold up an admin's upload.
+  if (plan.reread.length > 0 && !(await hasRereadBudget(host.db))) {
+    for (const { previous, issue } of plan.reread.splice(0)) {
+      if (issue) leaveOut(plan, issue, previous);
+    }
+  }
   return { ok: true, digest: listing.digest, base, plan };
 }
 
