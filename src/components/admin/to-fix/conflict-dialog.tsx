@@ -1,5 +1,7 @@
 "use client";
 
+import { lazy, Suspense } from "react";
+
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import type { ConflictSideView, ToFixConflict, ToFixDocument } from "@/lib/contracts/to-fix";
 import { effectiveLabel } from "@/lib/library/mappers";
@@ -8,6 +10,9 @@ import { Highlight } from "@/ui/highlight";
 import { InlineAlert } from "@/ui/inline-alert";
 
 import { DocumentLink, WritingWindow } from "./writing-parts";
+
+// The renderer is heavy, and Sources and To fix only need it once Compare opens (sources-first-load.test.ts).
+const Markdown = lazy(() => import("@/components/markdown/markdown").then((module) => ({ default: module.Markdown })));
 
 type ConflictFormProps = {
   conflict: ToFixConflict;
@@ -71,10 +76,19 @@ function Side({ side, busy, onFix }: { side: ConflictSideView; busy: boolean; on
           {[section, ...(effectiveDate ? [`Effective ${effectiveLabel(effectiveDate)}`] : [])].join(" · ")}
         </span>
       </div>
-      <blockquote className="m-0 max-h-90 flex-1 overflow-y-auto rounded-lg bg-fill px-3 py-2 text-base leading-6 wrap-anywhere whitespace-pre-wrap text-foreground-3">
-        {text.slice(0, start)}
-        <Highlight>{text.slice(start, end)}</Highlight>
-        {text.slice(end)}
+      <blockquote className="m-0 max-h-90 flex-1 overflow-y-auto rounded-lg bg-fill px-3 py-2 wrap-anywhere">
+        {/* Until the renderer arrives the words hold their place unseen, so no raw Markdown marks show. */}
+        <Suspense
+          fallback={
+            <p className="invisible m-0 text-base leading-6 whitespace-pre-wrap">
+              {text.slice(0, start)}
+              <Highlight>{text.slice(start, end)}</Highlight>
+              {text.slice(end)}
+            </p>
+          }
+        >
+          <Markdown className="text-base leading-6 text-foreground-3" look="passage" marks={[{ kind: "highlight", start, end, id: 0 }]} text={text} />
+        </Suspense>
       </blockquote>
       {document.inDraft ? (
         <span className="text-sm leading-8 text-foreground-3">In the open draft</span>
