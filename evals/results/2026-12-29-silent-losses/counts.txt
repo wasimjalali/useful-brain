@@ -1,0 +1,23 @@
+whole 1: 18 turns, 5 must refuse and do, silent losses 1 ['bh003'] only a document ['bh006']
+whole 2: 18 turns, 5 must refuse and do, silent losses 1 ['bh002'] only a document 0
+whole 3: 18 turns, 5 must refuse and do, silent losses 0  only a document 0
+two 1: 50 turns, 0 must refuse and do, silent losses 0  only a document ['b2037']
+two 2: 50 turns, 0 must refuse and do, silent losses 0  only a document ['b2037']
+two 3: 50 turns, 0 must refuse and do, silent losses 0  only a document 0
+partial 1: 14 turns, 9 must refuse and do, silent losses 0  only a document 0
+partial 2: 14 turns, 9 must refuse and do, silent losses 0  only a document 0
+partial 3: 14 turns, 9 must refuse and do, silent losses 0  only a document 0
+silent 1: 20 turns, 0 must refuse and do, silent losses 4 ['bs011', 'bs012', 'bs013', 'bs015'] only a document 0
+silent 2: 20 turns, 0 must refuse and do, silent losses 4 ['bs011', 'bs012', 'bs013', 'bs015'] only a document 0
+silent 3: 20 turns, 0 must refuse and do, silent losses 3 ['bs012', 'bs013', 'bs015'] only a document 0
+
+new questions, by shape (silent losses, with the line, turns)
+  lead-in plus an item: 0, 0, 15
+  which policy plus a fact: 0, 2, 15
+  worked-out figure: 11, 4, 15
+  one absent part: 0, 15, 15
+
+silent losses: 13, of which the checks had dropped something from the draft: 0
+turns with something to answer: 264
+the coverage pass listed an open part and no line was shown: 1
+  bs011 run 1: ['total minimum hours from start of 5% canary to 100% traffic']
