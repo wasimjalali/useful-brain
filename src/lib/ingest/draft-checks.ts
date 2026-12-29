@@ -17,6 +17,7 @@ import {
 } from "../retrieve/cloudflare-pipeline";
 import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
 import { auditStoreConsistency } from "../store/inventory-audit";
+import { CHECK_RUNS_SINCE } from "../store/draft-state";
 import { loadExpectedVectorIds, recordAudit, type SqlExecutor } from "../store/corpus-d1";
 import type { VectorPort } from "./draft-index";
 import type { VectorInventory } from "./vector-inventory";
@@ -558,8 +559,8 @@ export function startOfUtcDay(now: number): number {
 }
 
 /**
- * Starts (or resumes) the check row for a draft. A draft gets one run; once
- * DRAFT_CHECKS_PER_DAY runs have started in the UTC day, new drafts wait as paused.
+ * Starts (or resumes) the check row for a draft. A draft gets one run each time it finishes building; once
+ * DRAFT_CHECKS_PER_DAY runs have started in the UTC day, of any draft, it waits as paused.
  * "superseded" when the draft was reopened since `owner` claimed it: another run checks it.
  */
 export async function reserveCheckRun(
@@ -568,39 +569,27 @@ export async function reserveCheckRun(
   owner: string,
   now = Date.now(),
 ): Promise<"started" | "paused" | "existing" | "superseded"> {
-  const current = await db
-    .prepare(
-      `SELECT d.finalize_owner AS owner, c.status FROM drafts d LEFT JOIN draft_checks c ON c.generation_id = d.generation_id
-       WHERE d.generation_id = ?`,
-    )
-    .bind(generationId)
-    .first<{ owner: string | null; status: string | null }>();
-  if (current?.owner !== owner) {
-    return "superseded";
-  }
-  if (current.status !== null && current.status !== "paused") {
-    return "existing";
-  }
-  const used = await db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM draft_checks
-       WHERE started_at >= ? AND status <> 'paused' AND generation_id <> ?`,
-    )
-    .bind(startOfUtcDay(now), generationId)
-    .first<{ n: number }>();
-  const status = (used?.n ?? 0) >= DRAFT_CHECKS_PER_DAY ? "paused" : "running";
+  const since = startOfUtcDay(now);
+  // Counted and written in one statement, so two drafts finishing together can't both take the day's last run.
   const reserved = await db
     .prepare(
       `INSERT INTO draft_checks (generation_id, status, started_at)
-       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM drafts WHERE generation_id = ? AND finalize_owner = ?)
-       ON CONFLICT(generation_id) DO UPDATE SET status = excluded.status, started_at = excluded.started_at`,
+       SELECT ?, CASE WHEN ${CHECK_RUNS_SINCE} < ? THEN 'running' ELSE 'paused' END, ?
+       WHERE EXISTS (SELECT 1 FROM drafts WHERE generation_id = ? AND finalize_owner = ?)
+       ON CONFLICT(generation_id) DO UPDATE SET status = excluded.status, started_at = excluded.started_at
+         WHERE draft_checks.status = 'paused'
+       RETURNING status`,
     )
-    .bind(generationId, status, now, generationId, owner)
-    .run();
-  if ((reserved.meta?.changes ?? 0) === 0) {
-    return "superseded";
+    .bind(generationId, since, since, DRAFT_CHECKS_PER_DAY, now, generationId, owner)
+    .first<{ status: "running" | "paused" }>();
+  if (reserved) {
+    return reserved.status === "paused" ? "paused" : "started";
   }
-  return status === "paused" ? "paused" : "started";
+  const draft = await db
+    .prepare(`SELECT finalize_owner AS owner FROM drafts WHERE generation_id = ?`)
+    .bind(generationId)
+    .first<{ owner: string | null }>();
+  return draft?.owner === owner ? "existing" : "superseded";
 }
 
 /**

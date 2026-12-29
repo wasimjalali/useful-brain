@@ -4,7 +4,7 @@ import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./adm
 import { newBoundedId } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
-import { DRAFT_TAKES_CHANGES, reopenStatements } from "./draft-state";
+import { CHECK_RUNS_SINCE, DRAFT_TAKES_CHANGES, reopenStatements } from "./draft-state";
 
 /**
  * Admin changes that go through the draft (migration corpus 0008): remove a
@@ -150,7 +150,7 @@ export async function requestDocumentChange(
         now,
         ...(audit.ifAudited.params as string[]),
       ),
-    ...reopenStatements(db, generationId, audit.ifAudited, now),
+    ...reopenStatements(db, generationId, audit.ifAudited, input.by.adminPrincipalId, now),
   ]);
   if (audited(results)) {
     return { status: "requested", actionId };
@@ -207,10 +207,6 @@ export async function requestRecheck(
       WHERE d.generation_id = ? AND d.closed_at IS NULL AND g.state = 'reconciling'
         AND c.status = 'failed' AND c.error_code = 'RECONCILIATION_FAILED'
     )`;
-  // A draft has one check row however often it's re-run, so each re-run is counted from its audit row, which
-  // outlives a discarded or reopened draft.
-  const withinBudget = `(SELECT COUNT(*) FROM draft_checks WHERE started_at >= ? AND status <> 'paused')
-      + (SELECT COUNT(*) FROM admin_audit WHERE action = 'draft.recheck' AND created_at >= ?) < ?`;
   const actionId = newBoundedId("da");
   const audit = adminAuditStatement(
     db,
@@ -224,7 +220,7 @@ export async function requestRecheck(
       requestId: input.by.requestId,
     },
     {
-      sql: `${recheckable} AND ${withinBudget}`,
+      sql: `${recheckable} AND ${CHECK_RUNS_SINCE} < ?`,
       params: [generationId, input.budget.since, input.budget.since, input.budget.limit],
     },
     now,

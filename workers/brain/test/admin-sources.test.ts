@@ -1613,7 +1613,14 @@ describe("changing a document through the draft", () => {
     expect(await draftNow(draft)).toEqual({ state: "ready", finalize_owner: "upf-checker", checks: 1 });
     expect((await remove("doc-support-playbook")).status).toBe(200);
     expect(await draftNow(draft)).toEqual({ state: "indexing", finalize_owner: null, checks: 0 });
-    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?", draft)).toBe(2);
+    expect(await count("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ? AND kind = 'remove'", draft)).toBe(2);
+    // The run the change ended is kept for the day's count, and asks for nothing.
+    expect(
+      await env.CORPUS_DB.prepare("SELECT status, requested_by, created_at FROM draft_actions WHERE generation_id = ? AND kind = 'recheck'")
+        .bind(draft)
+        .all()
+        .then(({ results }) => results),
+    ).toEqual([{ status: "done", requested_by: "member-jordan", created_at: 1 }]);
   });
 
   it("shows the change on the active document it changes", async () => {
@@ -1699,8 +1706,6 @@ describe("re-running a draft's checks", () => {
     const id = await laggedDraft();
     // The draft's first run was today.
     await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = ? WHERE generation_id = ?").bind(Date.now(), id).run();
-    // Earlier tests' re-runs are on record for today too.
-    await env.CORPUS_DB.prepare("DELETE FROM admin_audit WHERE action = 'draft.recheck'").run();
     const statuses: number[] = [];
     for (let run = 0; run < DRAFT_CHECKS_PER_DAY; run += 1) {
       statuses.push((await recheck(id)).status);
